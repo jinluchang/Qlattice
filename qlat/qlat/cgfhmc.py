@@ -427,6 +427,7 @@ def _cgfhmc_evolve_pure_gauge(
     gauge_fix_max_iter,
     gauge_fix_eps,
     gauge_fix_alpha,
+    gauge_fix_check_every,
     fix_records,
     refresh_stats,
 ):
@@ -466,7 +467,11 @@ def _cgfhmc_evolve_pure_gauge(
         # sub-update and before the next step's first one: the same symmetric
         # phase point on every step.
         gt, info = q.fix_landau_gauge(
-            gf, max_iter=gauge_fix_max_iter, eps=gauge_fix_eps, alpha=gauge_fix_alpha
+            gf,
+            max_iter=gauge_fix_max_iter,
+            eps=gauge_fix_eps,
+            alpha=gauge_fix_alpha,
+            check_every=gauge_fix_check_every,
         )
         # fix_landau_gauge does NOT mutate gf: it returns (gt, info) with
         # gt * gf the fixed field, copied into the existing buffer so the
@@ -521,6 +526,7 @@ def run_hmc_cgfhmc_pure_gauge(
     gauge_fix_max_iter=25,
     gauge_fix_eps=1.0e-10,
     gauge_fix_alpha=0.1,
+    gauge_fix_check_every=25,
     info_out=None,
 ):
     """Run a single CGFHMC trajectory for pure gauge theory.\n
@@ -552,11 +558,21 @@ def run_hmc_cgfhmc_pure_gauge(
         Total molecular dynamics time (default 1.0).
     is_always_accept : bool
         If True, skip the Metropolis test and always update.
-    gauge_fix_max_iter, gauge_fix_eps, gauge_fix_alpha
+    gauge_fix_max_iter, gauge_fix_eps, gauge_fix_alpha, gauge_fix_check_every
         Passed to :func:`qlat.gauge_fixing.fix_landau_gauge` for the per-step
         Landau fixing.  ``max_iter`` is deliberately small (25): the field is
         re-fixed every MD step and starts already near Landau gauge, so only
-        the first step after a cold start needs many sweeps.
+        the first step after a cold start needs many sweeps.\n
+        ``gauge_fix_check_every`` defaults to **25**, i.e. to ``max_iter``, so
+        a fixing run of at most ``max_iter = 25`` sweeps performs only its final
+        check: one global reduction per MD step instead of one per sweep.  The
+        per-sweep gauge updates -- and therefore the fixed field -- do not
+        depend on it, and the reported metrics of the fixing (``functional``,
+        ``divergence``) are the final-field values either way.  Note that with
+        ``check_every == max_iter`` a non-converged run cannot stop early: the
+        first check is already the last sweep, so ``converged`` is only True
+        when the 25th sweep itself reaches ``eps``.  Use a smaller
+        ``gauge_fix_check_every`` if the call should be able to stop early.
     info_out : dict, optional
         Filled in place with diagnostics: ``dK_sum``,
         ``n_refresh_applied``, ``n_step``, ``n_fix``, ``fix_n_iter_total``,
@@ -595,6 +611,7 @@ def run_hmc_cgfhmc_pure_gauge(
         gauge_fix_max_iter,
         gauge_fix_eps,
         gauge_fix_alpha,
+        gauge_fix_check_every,
         fix_records,
         refresh_stats,
     )

@@ -34,8 +34,30 @@ namespace qlat
 // One sweep is a Jacobi sweep over all sites.  The loop stops when the RMS
 // divergence theta (which vanishes exactly in the gauge) is at most eps or
 // after max_iter sweeps.  There is no Fourier acceleration and no FFT.
+//
+// The local update of a sweep is unchanged by `check_every`: it only uses the
+// local gradient D(x), which is computed by a single pass over the sites with
+// no global reduction.  What `check_every` throttles is the *check* of a sweep,
+// i.e. the global reduction that produces the functional and the divergence,
+// the history entries, and the convergence test.  A sweep is checked when
+// `n_iter % check_every == 0` or when it is the last allowed sweep
+// (`n_iter == max_iter`), so with `check_every = 1` every sweep is checked and
+// the behaviour is exactly the historical per-sweep one.  With a larger
+// `check_every` the number of global reductions per fixing drops by that
+// factor, while the sequence of gauge updates -- and therefore the gauge-fixed
+// field for a run of a given number of sweeps -- is bit-identical.  The price
+// is that convergence is only detected at a check point, i.e. up to
+// `check_every - 1` sweeps late, and the recorded history has one entry per
+// check point instead of one entry per sweep.
 
 // Convergence history and final values of a gauge-fixing run.
+//
+// `functional_list` and `divergence_list` hold one entry per *check point*
+// (see `check_every`), in sweep order; with `check_every = 1` that is one
+// entry per sweep.  `functional` and `divergence` are always the values of the
+// returned field, recomputed after the loop, so they are the last recorded
+// values only when the run converged (a run that exhausts `max_iter` performs
+// its final gauge update after the last check point).
 struct GaugeFixingInfo {
   bool converged;
   Int n_iter;
@@ -73,22 +95,29 @@ RealD gf_gauge_unitarity_error(const Field<ColorMatrix>& f);
 // `gt * gf` is the gauge-fixed field.  `gt` is initialised by the callee.
 // `gt` is not unique: it depends on the convergence path and is defined only up
 // to the residual stabiliser of the fixed field.
+//
+// `check_every` is the cadence of the (globally reduced) check of a sweep: see
+// the comment at the top of this file.  It must be at least 1; `check_every =
+// 1` checks every sweep, which is the historical behaviour.
 GaugeFixingInfo gf_fix_gauge(GaugeTransform& gt, const GaugeField& gf,
                              const std::vector<Int>& dirs,
                              const Int max_iter = 10000,
                              const RealD eps = 1e-10, const RealD alpha = 0.1,
-                             const bool verbose = false);
+                             const bool verbose = false,
+                             const Int check_every = 10);
 
 GaugeFixingInfo gf_fix_landau_gauge(GaugeTransform& gt, const GaugeField& gf,
                                     const Int max_iter = 10000,
                                     const RealD eps = 1e-10,
                                     const RealD alpha = 0.1,
-                                    const bool verbose = false);
+                                    const bool verbose = false,
+                                    const Int check_every = 10);
 
 GaugeFixingInfo gf_fix_coulomb_gauge(GaugeTransform& gt, const GaugeField& gf,
                                      const Int max_iter = 10000,
                                      const RealD eps = 1e-10,
                                      const RealD alpha = 0.1,
-                                     const bool verbose = false);
+                                     const bool verbose = false,
+                                     const Int check_every = 10);
 
 }  // namespace qlat

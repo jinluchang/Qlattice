@@ -9,6 +9,13 @@
 # fixed field through ``gt * gf`` and asserts explicitly that the input field
 # is unchanged (bit-for-bit, plus its plaquette and gauge functional).
 #
+# The check cadence (``check_every``, default 10) only throttles the globally
+# reduced part of a sweep -- the functional, the divergence, the history
+# entries and the convergence test -- and never the gauge updates, so the fixed
+# field is the same for every cadence.  ``check_cadence`` below asserts that
+# bit-for-bit, together with the ``check_every=1`` compatibility path that
+# reproduces the historical per-sweep history.
+#
 # Run through the examples-py test suite / nixpkgs/run-one-example-py.py
 # (target gauge-fixing.log).
 
@@ -256,6 +263,110 @@ def check_unitarity_error_accepted_types(fname, geo, rs):
     )
     q.json_results_append(f"{fname}: unitarity rejected types = {rejected}")
 
+def get_check_sweeps(max_iter, check_every):
+    """Return the sweeps a fixing run of ``max_iter`` sweeps checks."""
+    sweeps = [n for n in range(1, max_iter + 1) if n % check_every == 0]
+    if max_iter not in sweeps:
+        # The last allowed sweep is always checked.
+        sweeps.append(max_iter)
+    return sweeps
+
+def check_check_cadence(fname, geo, rs):
+    # ``check_every`` (default 10) is the cadence of the CHECKED sweeps: a sweep
+    # is checked when ``n_iter % check_every == 0`` and always when it is the
+    # last allowed one.  The check is the global reduction (functional +
+    # divergence in one fused ``field_glb_sum``), the history entries and the
+    # convergence test; the gauge updates are never skipped.  Hence:
+    #   * the fixed field and the accumulated transform are independent of the
+    #     cadence for a run of the same length (asserted bit-for-bit below);
+    #   * ``check_every=1`` reproduces the historical per-sweep history;
+    #   * a larger cadence reports one history entry per check point and can
+    #     only stop at a check point, so convergence may lag by up to
+    #     ``check_every - 1`` sweeps;
+    #   * an exhausted run always checks its last sweep, so it still reports the
+    #     values of the returned field.
+    gf = q.GaugeField(geo)
+    gf.set_rand(rs.split("gf-cadence"), 0.5, 1)
+    # A cap that is not a multiple of the cadence and an unreachable ``eps``:
+    # both runs perform exactly MAX_ITER_CADENCE sweeps, which isolates the
+    # cadence from any convergence-delay effect.
+    max_iter = 23
+    eps = 1.0e-30
+    gt_ref, info_ref = q.fix_landau_gauge(
+        gf, max_iter=max_iter, eps=eps, alpha=ALPHA, check_every=1
+    )
+    assert info_ref["n_iter"] == max_iter
+    assert not info_ref["converged"]
+    assert len(info_ref["functional_list"]) == max_iter
+    assert len(info_ref["divergence_list"]) == max_iter
+    n_checks = 0
+    n_checks_25 = 0
+    for check_every in (2, 5, 10, 25):
+        gt, info = q.fix_landau_gauge(
+            gf, max_iter=max_iter, eps=eps, alpha=ALPHA, check_every=check_every
+        )
+        n_checks = len(info["functional_list"])
+        expected_n_checks = len(get_check_sweeps(max_iter, check_every))
+        assert n_checks == expected_n_checks
+        assert len(info["divergence_list"]) == expected_n_checks
+        # The cadence never changes the iteration: same sweeps, same transform,
+        # same fixed field, bit for bit.
+        assert np.array_equal(np.asarray(gt), np.asarray(gt_ref))
+        assert np.array_equal(np.asarray(gt * gf), np.asarray(gt_ref * gf))
+        assert info["n_iter"] == max_iter
+        assert info["converged"] is False
+        # A check point records the value of the sweep it is, so the history of
+        # a cadence run is the per-sweep history sampled at the checked sweeps
+        # (multiples of ``check_every``, plus the always-checked last sweep).
+        check_sweeps = get_check_sweeps(max_iter, check_every)
+        for k, sweep in enumerate(check_sweeps):
+            assert info["functional_list"][k] == info_ref["functional_list"][sweep - 1]
+            assert info["divergence_list"][k] == info_ref["divergence_list"][sweep - 1]
+        # The last sweep is always checked, so the reported final values are
+        # the per-sweep run's final values, recomputed on the same field.
+        assert info["functional"] == info_ref["functional"]
+        assert info["divergence"] == info_ref["divergence"]
+        if check_every == 25:
+            n_checks_25 = n_checks
+        q.displayln_info(
+            f"{fname}: cadence: check_every = {check_every}:"
+            f" {info['n_iter']} sweeps, {n_checks} checks;"
+            f" fixed field identical to check_every=1"
+        )
+    # The default cadence is 10.
+    gt_default, info_default = q.fix_landau_gauge(
+        gf, max_iter=max_iter, eps=eps, alpha=ALPHA
+    )
+    n_checks_default = len(info_default["functional_list"])
+    assert n_checks_default == len(get_check_sweeps(max_iter, 10))
+    assert np.array_equal(np.asarray(gt_default), np.asarray(gt_ref))
+    # An out-of-range cadence is rejected instead of silently misbehaving.
+    for bad in (0, -1, -10):
+        try:
+            q.fix_landau_gauge(gf, max_iter=10, check_every=bad)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"check_every = {bad} was accepted")
+    # A converged run also reproduces the historical per-sweep history with
+    # check_every=1: exactly one entry per sweep up to and including n_iter.
+    gt_conv, info_conv = q.fix_landau_gauge(
+        gf, max_iter=MAX_ITER, eps=EPS, alpha=ALPHA, check_every=1
+    )
+    assert info_conv["converged"]
+    assert len(info_conv["functional_list"]) == info_conv["n_iter"]
+    assert len(info_conv["divergence_list"]) == info_conv["n_iter"]
+    q.json_results_append(f"{fname}: cadence fixed field identical = True")
+    q.json_results_append(
+        f"{fname}: cadence n_checks for check_every=10 = {n_checks_default}"
+    )
+    q.json_results_append(
+        f"{fname}: cadence n_checks for check_every=25 = {n_checks_25}"
+    )
+    q.json_results_append(
+        f"{fname}: cadence per-sweep history length = {len(info_conv['functional_list'])}"
+    )
+
 def main():
     fname = q.get_fname()
     q.begin_with_mpi(size_node_list)
@@ -267,6 +378,7 @@ def main():
     check_coulomb_gauge_fixing(fname, geo, rs)
     check_distributed_field(fname, geo)
     check_unitarity_error_accepted_types(fname, geo, rs)
+    check_check_cadence(fname, geo, rs)
     q.timer_display()
     if q.is_test():
         q.check_log_json(__file__, check_eps=1.0e-10)

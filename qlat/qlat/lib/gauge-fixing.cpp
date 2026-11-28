@@ -235,7 +235,7 @@ RealD gf_gauge_unitarity_error(const Field<ColorMatrix>& f)
 GaugeFixingInfo gf_fix_gauge(GaugeTransform& gt, const GaugeField& gf,
                              const std::vector<Int>& dirs, const Int max_iter,
                              const RealD eps, const RealD alpha,
-                             const bool verbose)
+                             const bool verbose, const Int check_every)
 {
   TIMER("gf_fix_gauge");
   Qassert(gf.initialized);
@@ -243,6 +243,9 @@ GaugeFixingInfo gf_fix_gauge(GaugeTransform& gt, const GaugeField& gf,
   for (Int i = 0; i < (Int)dirs.size(); ++i) {
     Qassert(0 <= dirs[i] and dirs[i] < 4);
   }
+  Qassert_info(check_every >= 1, {
+    displayln_info(ssprintf("gf_fix_gauge: check_every = %d", check_every));
+  });
   const Geometry& geo = gf.geo();
   const Geometry geo_expanded = get_expanded_geometry(geo);
   // The expanded field is the running configuration; the const input `gf` is
@@ -275,25 +278,33 @@ GaugeFixingInfo gf_fix_gauge(GaugeTransform& gt, const GaugeField& gf,
     // The halo of `gfe` is valid here: refreshed before the loop for sweep 1,
     // at the bottom of the loop body for the following sweeps.
     gf_set_random_local_gradient(D, gfe, gfe, dirs);
-    // The functional is part of the reported history (info.functional_list),
-    // and the convergence test below needs the divergence; both are per-site
-    // densities reduced over the same geometry, so they share one pass and one
-    // reduction.  This is the only evaluation of the functional in the loop.
-    RealD functional;
-    RealD divergence;
-    gf_functional_and_divergence(functional, divergence, gfe, D, dirs);
-    info.functional_list.push_back(functional);
-    info.divergence_list.push_back(divergence);
-    info.n_iter = n_iter;
-    if (verbose) {
-      displayln_info(
-          ssprintf("gf_fix_gauge: sweep %d: functional = %.15e;"
-                   " divergence = %.3e",
-                   n_iter, functional, divergence));
-    }
-    if (divergence <= eps) {
-      info.converged = true;
-      break;
+    // The check of a sweep -- the globally reduced functional and divergence,
+    // the history entries and the convergence test -- is throttled by
+    // `check_every`.  It always happens on the last allowed sweep so that a
+    // final convergence test is performed on the final field.  The per-sweep
+    // update below is NOT throttled: it needs only the local `D`, so the
+    // sequence of gauge updates, and the gauge-fixed field, are the same for
+    // every `check_every`.  Skipping the check also skips its single fused
+    // reduction (one pass for both densities + one `field_glb_sum`), which is
+    // the only global communication of a sweep.
+    const bool is_check = (n_iter % check_every == 0) or (n_iter == max_iter);
+    RealD functional = 0.0;
+    RealD divergence = 0.0;
+    if (is_check) {
+      gf_functional_and_divergence(functional, divergence, gfe, D, dirs);
+      info.functional_list.push_back(functional);
+      info.divergence_list.push_back(divergence);
+      info.n_iter = n_iter;
+      if (verbose) {
+        displayln_info(
+            ssprintf("gf_fix_gauge: sweep %d: functional = %.15e;"
+                     " divergence = %.3e",
+                     n_iter, functional, divergence));
+      }
+      if (divergence <= eps) {
+        info.converged = true;
+        break;
+      }
     }
     qacc_for(index, geo.local_volume(), {
       const Geometry& geo = gfe.geo();
@@ -311,25 +322,38 @@ GaugeFixingInfo gf_fix_gauge(GaugeTransform& gt, const GaugeField& gf,
   }
   // Final info is computed on the working field, reusing `D`: no extra
   // expanded copy is allocated (gf_gauge_gradient() would allocate its own).
-  gf_set_random_local_gradient(D, gfe, gfe, dirs);
-  gf_functional_and_divergence(info.functional, info.divergence, gfe, D, dirs);
+  // When the loop stopped at a check point no gauge update followed it, so the
+  // last recorded values are already those of the returned field and are reused
+  // (bit-identical: the very same pass on the very same field).  Otherwise the
+  // last sweep did update the field after the last check -- either a skipped
+  // check or the always-checked last sweep -- and the values are recomputed.
+  if (info.converged) {
+    info.functional = info.functional_list.back();
+    info.divergence = info.divergence_list.back();
+  } else {
+    gf_set_random_local_gradient(D, gfe, gfe, dirs);
+    gf_functional_and_divergence(info.functional, info.divergence, gfe, D,
+                                 dirs);
+  }
   return info;
 }
 
 GaugeFixingInfo gf_fix_landau_gauge(GaugeTransform& gt, const GaugeField& gf,
                                     const Int max_iter, const RealD eps,
-                                    const RealD alpha, const bool verbose)
+                                    const RealD alpha, const bool verbose,
+                                    const Int check_every)
 {
   const std::vector<Int> dirs = {0, 1, 2, 3};
-  return gf_fix_gauge(gt, gf, dirs, max_iter, eps, alpha, verbose);
+  return gf_fix_gauge(gt, gf, dirs, max_iter, eps, alpha, verbose, check_every);
 }
 
 GaugeFixingInfo gf_fix_coulomb_gauge(GaugeTransform& gt, const GaugeField& gf,
                                      const Int max_iter, const RealD eps,
-                                     const RealD alpha, const bool verbose)
+                                     const RealD alpha, const bool verbose,
+                                     const Int check_every)
 {
   const std::vector<Int> dirs = {1, 2, 3};
-  return gf_fix_gauge(gt, gf, dirs, max_iter, eps, alpha, verbose);
+  return gf_fix_gauge(gt, gf, dirs, max_iter, eps, alpha, verbose, check_every);
 }
 
 }  // namespace qlat

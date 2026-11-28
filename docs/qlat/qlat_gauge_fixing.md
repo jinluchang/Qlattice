@@ -10,9 +10,10 @@ Source: `qlat/qlat/gauge_fixing.pyx` (C++ core in
 1. [Overview](#overview)
 2. [Algorithm](#algorithm)
 3. [Convergence](#convergence)
-4. [Python API](#python-api)
-5. [MPI and Performance](#mpi-and-performance)
-6. [Example and Cross-Check](#example-and-cross-check)
+4. [Check cadence](#check-cadence)
+5. [Python API](#python-api)
+6. [MPI and Performance](#mpi-and-performance)
+7. [Example and Cross-Check](#example-and-cross-check)
 
 ---
 
@@ -83,8 +84,39 @@ $$
 
 which vanishes exactly when the gauge condition `D(x) = 0` holds.  The
 iteration stops when `theta <= eps` (default `1e-10`) or after `max_iter`
-sweeps (default `10000`).  The returned dictionary contains the full
-per-sweep functional and divergence history.
+sweeps (default `10000`).  The returned `functional_list` and
+`divergence_list` hold one entry per **checked** sweep (see
+[Check cadence](#check-cadence)), which with the compatibility setting
+`check_every=1` is the full per-sweep history.
+
+## Check cadence
+
+The local update of a sweep, [Eq. (4)](#algorithm) and [Eq. (5)](#algorithm),
+needs only the local gradient `D(x)`: it performs no global reduction.  The
+**check** of a sweep is what is globally reduced — the functional of
+[Eq. (1)](#algorithm), the divergence of [Eq. (6)](#convergence), the
+`functional_list`/`divergence_list` entries and the convergence test — and it
+is throttled by the keyword argument `check_every`:
+
+- a sweep is checked when `n_iter % check_every == 0`;
+- the last allowed sweep (`n_iter == max_iter`) is always checked, so that
+  every run performs a final convergence test and reports the final values;
+- the gauge updates are **never** skipped.
+
+`check_every=1` therefore reproduces the historical behaviour exactly, bit for
+bit, while a larger value reduces the number of global reductions of a fixing
+by up to a factor of `check_every`.  The **gauge-fixed field does not depend
+on `check_every`** as long as the same number of sweeps is performed, because
+no update is skipped; only the reduction count and the detection delay change.
+The delay is at most `check_every - 1` sweeps: a run can only stop at a check
+point, so it may overshoot the sweep at which the per-sweep code would have
+stopped.  With a converged `eps` this costs a few extra sweeps and no accuracy,
+since the functional is stationary at the solution.
+
+The default is `check_every=10`.  The fixed-length runs of the CGFHMC driver
+use `check_every` equal to their sweep cap instead (see
+[`qlat_cgfhmc.md`](qlat_cgfhmc.md)), so that a 25-sweep fixing performs a single
+global reduction.
 
 ## Python API
 
@@ -92,13 +124,17 @@ All three fixing functions leave their input `qlat.GaugeField` **untouched**
 and return a tuple `(gt, info)`: `gt` is a `qlat.GaugeTransform` and the
 gauge-fixed field is the new field `gt * gf`.  The getters are read-only:
 
-- `q.fix_gauge(gf, dirs, max_iter=10000, eps=1e-10, alpha=0.1, verbose=False)`
+- `q.fix_gauge(gf, dirs, max_iter=10000, eps=1e-10, alpha=0.1, verbose=False, check_every=10)`
   — fix with an explicit list of link directions; returns `(gt, info)`.
-- `q.fix_landau_gauge(gf, max_iter=10000, eps=1e-10, alpha=0.1, verbose=False)`
+- `q.fix_landau_gauge(gf, max_iter=10000, eps=1e-10, alpha=0.1, verbose=False, check_every=10)`
   — Landau gauge fixing (all four directions); returns `(gt, info)`.
-- `q.fix_coulomb_gauge(gf, max_iter=10000, eps=1e-10, alpha=0.1, verbose=False)`
+- `q.fix_coulomb_gauge(gf, max_iter=10000, eps=1e-10, alpha=0.1, verbose=False, check_every=10)`
   — Coulomb gauge fixing (spatial directions, per time slice); returns
   `(gt, info)`.
+
+`check_every` must be at least `1`; a smaller value raises `ValueError`.  It is
+the cadence of the checked sweeps described in
+[Check cadence](#check-cadence).
 - `q.get_gauge_functional(gf, dirs)` — normalized gauge functional.
 - `q.get_gauge_divergence(gf, dirs)` — RMS divergence `theta`.
 - `q.get_unitarity_error(gf)` — maximal `|U U^dagger - 1|` matrix element.  It
@@ -113,8 +149,12 @@ place into a destination field: `gf_dest @= gt * gf`.
 
 The `info` dictionary has the keys `gauge`, `converged`, `n_iter`, `max_iter`,
 `eps`, `alpha`, `functional`, `divergence`, `functional_list` and
-`divergence_list`; `functional` and `divergence` describe the field
-`gt * gf`.
+`divergence_list`; `functional` and `divergence` always describe the returned
+field `gt * gf` (they are recomputed after the last gauge update when the run
+exhausts `max_iter`, and reused from the last check point when it converged).
+`functional_list` and `divergence_list` have one entry per check point, so with
+`check_every=10` and `n_iter=30` they have three entries — the values of the
+sweeps `10`, `20` and `30`.
 
 ### The returned transform is not unique
 
@@ -147,9 +187,21 @@ Two sweeps' worth of passes are fused, which matters on a GPU where every
   link's update reads only `g(x)`, `U_mu(x)` and the read-only expanded
   `g(x+mu)`, so fusing them changes neither the update order nor the result.
 
-A sweep therefore issues 6 `qacc_for` passes and 1 reduction instead of 10
-passes and 2 reductions; the values are unchanged bit for bit, including the
-per-sweep `functional_list` and `divergence_list` histories.
+A sweep therefore issues at most 6 `qacc_for` passes and 1 reduction instead
+of 10 passes and 2 reductions, and [Eq. (1)](#algorithm) and
+[Eq. (6)](#convergence) are computed from exactly the same per-site sums in
+exactly the same order, so the values are unchanged bit for bit — including the
+per-sweep `functional_list` and `divergence_list` histories at
+`check_every=1`.
+
+The single global reduction above is the *check* of a sweep, so it is issued
+only on checked sweeps: with `check_every=N` a fixing run of `n_iter` sweeps
+performs `1 + (n_iter - 1) // N` reductions instead of `n_iter`, i.e. `100` vs
+`10` over 100 sweeps for the default `N = 10`.  On a multi-node run the
+`MPI_Allreduce` is the latency-bound part of a sweep, and on a GPU it is also
+the host/device synchronisation, so the saving is largest exactly where a sweep
+is cheapest.  The per-sweep site passes (`D(x)` and the fused update of
+[Eq. (5)](#algorithm)) are unchanged.
 
 Peak memory is the working copy plus `gt` plus `D`'s halo: at `64^3 * 128`
 that is **+5.012 GiB** over the previous implementation (about `+0.28x` a

@@ -55,7 +55,7 @@ After each complete MD step the gauge field is Landau-gauge-fixed and the
 **same** transform is applied to the gauge field and to the gauge momentum:
 
 ```python
-(gt, info) = q.fix_landau_gauge(gf, max_iter, eps, alpha)
+(gt, info) = q.fix_landau_gauge(gf, max_iter, eps, alpha, check_every)
 gf @= gt * gf        # field
 gm @= gt * gm        # momentum (same transform, adjoint action)
 ```
@@ -220,6 +220,7 @@ run_hmc_cgfhmc_pure_gauge(
     gauge_fix_max_iter=25,
     gauge_fix_eps=1.0e-10,
     gauge_fix_alpha=0.1,
+    gauge_fix_check_every=25,
     info_out=None,
 ) -> (flag, delta_h)
 ```
@@ -235,6 +236,15 @@ defaults; the CGFHMC-specific parameters follow.
   `fix_landau_gauge`'s own default of 10000: the field is re-fixed every MD
   step and starts already near Landau gauge, so only the first step after a
   cold start needs many sweeps.
+- `gauge_fix_check_every=25` matches that sweep cap, so the per-step fixing
+  performs **one** global reduction (on its 25th sweep) instead of 25.  The
+  gauge-fixing API's own default is `10`; the driver overrides it because its
+  runs are fixed-length and never converge inside 25 sweeps, which makes the
+  final check free.  The per-sweep gauge updates, and therefore the fixed field,
+  are bit-identical to a `check_every=1` run, since only the check is throttled
+  (see `docs/qlat/qlat_gauge_fixing.md`, "Check cadence").  With
+  `check_every >= max_iter` an early exit is impossible: the only check is the
+  last sweep.
 - `info_out`, when a dict is passed, is filled in place with `dK_sum`,
   `n_refresh_applied`, `n_step`, `n_fix`, `fix_n_iter_total`,
   `fix_n_iter_max`, `fix_n_converged`, `fix_divergence_max`, `delta_h_raw` and
@@ -338,8 +348,9 @@ Two related points from the example's measured behaviour:
   field never reaches equilibrium (the plaquette stays at its unit-start
   value).  With a random start and Metropolis thermalization the chain
   equilibrates and the acceptance is meaningful.
-- The per-step fixing is called with `gauge_fix_max_iter=25`, which is far
-  below the `fix_landau_gauge` default of 10000.  On a cold field it will
+- The per-step fixing is called with `gauge_fix_max_iter=25` and
+  `gauge_fix_check_every=25` (one reduction per step), both far below the
+  `fix_landau_gauge` defaults of 10000 and 10.  On a cold field it will
   report `converged=False` (a fully converged Landau fix needs ~150 sweeps on
   `4^4`); this is expected and matches the validated experimental runs, which
   also used `fix_iter=25` and recorded no converged step.  The divergence still
