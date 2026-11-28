@@ -175,12 +175,12 @@ easy to monitor the convergence.
   else (a `GaugeMomentum`, a raw array, ...), so both packages share one
   accepted-type contract.  The array-level `mat.get_unitarity_error(U)` stays
   the generic matrix routine and takes any array.
-- `fix_landau_gauge(gf, max_iter=10000, eps=1e-10, alpha=0.1, verbose=False)`
+- `fix_landau_gauge(gf, max_iter=10000, eps=1e-10, alpha=0.1, verbose=False, check_every=10)`
   — Landau gauge fixing.
-- `fix_coulomb_gauge(gf, max_iter=10000, eps=1e-10, alpha=0.1, verbose=False)`
+- `fix_coulomb_gauge(gf, max_iter=10000, eps=1e-10, alpha=0.1, verbose=False, check_every=10)`
   — Coulomb gauge fixing.
-- `fix_gauge(gf, dirs, max_iter=10000, eps=1e-10, alpha=0.1, verbose=False)` —
-  gauge fixing with an explicit direction list.
+- `fix_gauge(gf, dirs, max_iter=10000, eps=1e-10, alpha=0.1, verbose=False, check_every=10)`
+  — gauge fixing with an explicit direction list.
 
 Every positional signature above matches `qlat`'s exactly, with one
 deliberate exception: the facade gives `dirs` a default for
@@ -200,7 +200,17 @@ described in [`qlat_ref` overview](qlat_ref_overview.md).
 `gt` is the accumulated gauge transformation: the gauge-fixed field is
 `apply_gauge_transform(U, gt)`.  `info` contains the gauge name, the direction
 set, the final functional and divergence, the convergence flag, the number of
-sweeps and the per-sweep history.
+sweeps and the history of the checked sweeps.
+
+`check_every` mirrors `qlat`'s cadence argument: the functional and the
+divergence of a sweep, the history entries and the convergence test are only
+produced on sweeps with `n_iter % check_every == 0` and on the last allowed
+sweep, while the gauge updates themselves are never skipped.  The default is
+`10`, and `check_every=1` is the historical per-sweep behaviour, reproducing
+the `functional_list`/`divergence_list` of the old code entry for entry.  A
+larger value only reduces the number of reductions and delays the detection of
+convergence by at most `check_every - 1` sweeps; the fixed field is unchanged.
+A value below `1` raises `ValueError`.
 
 `gt` is **not unique**.  It depends on the fixing path (`alpha`, `max_iter`,
 rounding), and every transformation that leaves the gauge condition invariant
@@ -242,9 +252,12 @@ import qlat_ref as qr
 
 total_site = (2, 2, 2, 2)
 U = qr.get_random_gauge_field(total_site, seed=0)
-gt, info = qr.fix_landau_gauge(U)
+gt, info = qr.fix_landau_gauge(U)          # check_every=10 by default
 U_fixed = qr.apply_gauge_transform(U, gt)
 assert info["converged"]
+# One history entry per checked sweep (sweeps 10, 20, ... plus the last one);
+# check_every=1 gives the historical per-sweep list instead.
+assert len(info["functional_list"]) == (info["n_iter"] + 9) // 10
 assert qr.get_gauge_divergence(U_fixed) <= info["eps"]
 assert qr.check_unitarity(U_fixed, eps=1e-10)
 assert qr.check_unitarity(gt, eps=1e-10)  # gt is a site field; no np.stack needed

@@ -66,6 +66,19 @@ def get_max_difference(a, b):
 
 ### -------------------------------------------------------------------
 
+def get_n_check(n_iter, check_every):
+    """
+    Return the number of checked sweeps among the first ``n_iter`` sweeps.\n
+    A sweep is checked when its index is a multiple of ``check_every`` or when
+    it is the last allowed sweep; ``n_iter`` is always the last CHECKED sweep
+    of a fixing run (a converged run breaks at a check point, an exhausted run
+    checks its last sweep), so this is also the length of the returned
+    ``functional_list`` and ``divergence_list``.
+    """
+    return n_iter // check_every + (1 if n_iter % check_every else 0)
+
+### -------------------------------------------------------------------
+
 class GaugeTestCase(unittest.TestCase):
     """Base class with the post-conditions shared by every successful fixing."""
 
@@ -78,11 +91,19 @@ class GaugeTestCase(unittest.TestCase):
         """
         kwargs.setdefault("max_iter", 10000)
         kwargs.setdefault("eps", EPS)
+        check_every = kwargs.get("check_every", 10)
         gt, info = fix(U, **kwargs)
         self.assertTrue(info["converged"], "the fixing did not converge")
         self.assertLessEqual(info["divergence"], EPS)
         self.assertGreaterEqual(info["n_iter"], 1)
-        self.assertEqual(len(info["functional_list"]), info["n_iter"])
+        # The history holds one entry per CHECK point, not per sweep: a sweep
+        # is checked when ``n_iter % check_every == 0`` or on the last allowed
+        # sweep.  A converged run always stops AT a check point (the loop
+        # breaks before the sweep's gauge update), so the number of entries is
+        # the number of multiples of ``check_every`` up to ``n_iter``.
+        n_check = get_n_check(info["n_iter"], check_every)
+        self.assertEqual(len(info["functional_list"]), n_check)
+        self.assertEqual(len(info["divergence_list"]), n_check)
         U_fixed = g.apply_gauge_transform(U, gt)
         self.assertLessEqual(g.get_unitarity_error(U_fixed), 1e-10)
         self.assertTrue(g.check_unitarity(gt, eps=1e-10))

@@ -1134,6 +1134,7 @@ class TestCgfhmcDriver(unittest.TestCase):
                 "gauge_fix_max_iter",
                 "gauge_fix_eps",
                 "gauge_fix_alpha",
+                "gauge_fix_check_every",
                 "info_out",
             ],
         )

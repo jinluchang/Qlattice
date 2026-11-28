@@ -141,31 +141,53 @@ def get_gauge_divergence(gf, dirs=_dirs_default):
     """
     return _observables.get_gauge_divergence(gf, dirs)
 
-def fix_gauge(gf, dirs, max_iter=10000, eps=1.0e-10, alpha=0.1, verbose=False):
+def fix_gauge(
+    gf, dirs, max_iter=10000, eps=1.0e-10, alpha=0.1, verbose=False, check_every=10
+):
     """
     Fix the gauge with an explicit ``dirs`` list (see
     :func:`qlat_ref.gauge_fixing.fix_gauge`).
     """
     return _gauge_fixing.fix_gauge(
-        gf, dirs, max_iter=max_iter, eps=eps, alpha=alpha, verbose=verbose
+        gf,
+        dirs,
+        max_iter=max_iter,
+        eps=eps,
+        alpha=alpha,
+        verbose=verbose,
+        check_every=check_every,
     )
 
-def fix_landau_gauge(gf, max_iter=10000, eps=1.0e-10, alpha=0.1, verbose=False):
+def fix_landau_gauge(
+    gf, max_iter=10000, eps=1.0e-10, alpha=0.1, verbose=False, check_every=10
+):
     """
     Return ``(gt, info)`` with ``gt * gf`` in Landau gauge (see
     :func:`qlat_ref.gauge_fixing.fix_landau_gauge`).
     """
     return _gauge_fixing.fix_landau_gauge(
-        gf, max_iter=max_iter, eps=eps, alpha=alpha, verbose=verbose
+        gf,
+        max_iter=max_iter,
+        eps=eps,
+        alpha=alpha,
+        verbose=verbose,
+        check_every=check_every,
     )
 
-def fix_coulomb_gauge(gf, max_iter=10000, eps=1.0e-10, alpha=0.1, verbose=False):
+def fix_coulomb_gauge(
+    gf, max_iter=10000, eps=1.0e-10, alpha=0.1, verbose=False, check_every=10
+):
     """
     Return ``(gt, info)`` with ``gt * gf`` in Coulomb gauge (see
     :func:`qlat_ref.gauge_fixing.fix_coulomb_gauge`).
     """
     return _gauge_fixing.fix_coulomb_gauge(
-        gf, max_iter=max_iter, eps=eps, alpha=alpha, verbose=verbose
+        gf,
+        max_iter=max_iter,
+        eps=eps,
+        alpha=alpha,
+        verbose=verbose,
+        check_every=check_every,
     )
 
 ### -------------------------------------------------------------------

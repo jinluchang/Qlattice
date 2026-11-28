@@ -185,6 +185,7 @@ run_hmc_cgfhmc_pure_gauge(gf, ga, traj, rs, *, c_field,
                           is_reverse_test=False, n_step=6, md_time=1.0,
                           is_always_accept=False, gauge_fix_max_iter=25,
                           gauge_fix_eps=1.0e-10, gauge_fix_alpha=0.1,
+                          gauge_fix_check_every=25,
                           info_out=None)            # -> (flag, delta_h)
 ```
 
@@ -199,6 +200,18 @@ assume.
 `fix_landau_gauge`'s own default.  The field is re-fixed every MD step and
 starts already near Landau gauge, so only the first step of a cold chain is
 expensive.
+
+`gauge_fix_check_every` defaults to `25`, i.e. to `gauge_fix_max_iter`, while
+the gauge-fixing API's own default is `10`.  The reason is the fixed sweep cap:
+the per-step fixing is a projection, it is not supposed to converge, and the
+convergence test therefore never fires within 25 sweeps.  Checking only the last
+of the 25 sweeps turns the 25 global reductions of a step into **one**, and the
+fixed field is bit-identical because no gauge update is skipped.  A side effect
+is that an early exit is impossible while `check_every >= gauge_fix_max_iter`:
+the unique check is already the last sweep, so `converged` is true only if that
+sweep reaches `eps`.  Set a smaller `gauge_fix_check_every` if the per-step
+fixing should be able to stop early (it never does in practice for a
+near-fixed field followed by a drift).
 
 `info_out`, when given, is filled in place with `dK_sum`,
 `n_refresh_applied`, `n_step`, `n_fix`, `fix_n_iter_total`, `fix_n_iter_max`,

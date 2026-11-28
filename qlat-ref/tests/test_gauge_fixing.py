@@ -15,6 +15,7 @@ from tests.helpers import GaugeTestCase
 from tests.helpers import SEED
 from tests.helpers import TOTAL_SITE
 from tests.helpers import get_max_difference
+from tests.helpers import get_n_check
 from tests.helpers import get_random_field
 
 class TestLandauGaugeFixing(GaugeTestCase):
@@ -42,8 +43,10 @@ class TestLandauGaugeFixing(GaugeTestCase):
         self.assertGreaterEqual(np.min(increments), -1e-12)
 
     def test_info_history_is_consistent(self):
+        # ``check_every=1`` keeps the historical per-sweep history: one entry
+        # per sweep, and the reported values are the last recorded ones.
         U = get_random_field()
-        _, _, info = self.check_fix(g.fix_landau_gauge, U, alpha=ALPHA)
+        _, _, info = self.check_fix(g.fix_landau_gauge, U, alpha=ALPHA, check_every=1)
         self.assertEqual(len(info["functional_list"]), info["n_iter"])
         self.assertEqual(len(info["divergence_list"]), info["n_iter"])
         self.assertEqual(info["functional"], info["functional_list"][-1])
@@ -52,6 +55,113 @@ class TestLandauGaugeFixing(GaugeTestCase):
         self.assertEqual(info["max_iter"], 10000)
         self.assertEqual(info["eps"], EPS)
         self.assertEqual(info["alpha"], ALPHA)
+
+    def test_default_check_every_is_ten(self):
+        # The documented default cadence is one global reduction per 10 sweeps.
+        # A run that exhausts max_iter checks sweeps 10, 20, ..., max_iter.
+        U = get_random_field()
+        n_iter = 30
+        _, info = g.fix_landau_gauge(U, max_iter=n_iter, eps=1e-30, alpha=ALPHA)
+        self.assertEqual(info["n_iter"], n_iter)
+        self.assertEqual(len(info["functional_list"]), 3)
+        self.assertEqual(len(info["divergence_list"]), 3)
+        _, info_1 = g.fix_landau_gauge(
+            U, max_iter=n_iter, eps=1e-30, alpha=ALPHA, check_every=1
+        )
+        self.assertEqual(len(info_1["functional_list"]), n_iter)
+        # Check point k of the default run is sweep 10*(k+1) of the per-sweep
+        # run: same sweep, same values, bit for bit.
+        for k, value in enumerate(info["functional_list"]):
+            self.assertEqual(value, info_1["functional_list"][10 * (k + 1) - 1])
+        for k, value in enumerate(info["divergence_list"]):
+            self.assertEqual(value, info_1["divergence_list"][10 * (k + 1) - 1])
+
+    def test_check_every_does_not_change_the_fixed_field(self):
+        # The gauge updates never depend on the cadence, so a run of the SAME
+        # number of sweeps must produce the same fixed field and the same
+        # accumulated transform for every ``check_every``.  ``eps`` is below
+        # anything reachable so that every run performs exactly max_iter sweeps.
+        U = get_random_field()
+        n_iter = 30
+        kwargs = dict(
+            dirs=(0, 1, 2, 3),
+            gauge_name="landau",
+            max_iter=n_iter,
+            eps=1e-30,
+            alpha=ALPHA,
+            verbose=False,
+        )
+        gt_1, fixed_1, info_1 = g._fix_gauge(U, check_every=1, **kwargs)
+        self.assertFalse(info_1["converged"])
+        for check_every in (2, 5, 10, 25, 1000):
+            gt, fixed, info = g._fix_gauge(U, check_every=check_every, **kwargs)
+            self.assertEqual(info["n_iter"], n_iter)
+            self.assertTrue(np.array_equal(gt, gt_1))
+            self.assertTrue(np.array_equal(fixed, fixed_1))
+            self.assertEqual(info["functional"], info_1["functional"])
+            self.assertEqual(info["divergence"], info_1["divergence"])
+
+    def test_convergence_can_lag_up_to_check_every_minus_one_sweeps(self):
+        # A cadence run can only STOP at a check point, so it may run past the
+        # sweep where the per-sweep run converged.  The cost is bounded by
+        # check_every - 1 extra sweeps; the fixed field it returns is the one of
+        # its own (later) stopping sweep.
+        U = get_random_field()
+        kwargs = dict(max_iter=10000, eps=EPS, alpha=ALPHA)
+        _, fixed_1, info_1 = self.check_fix(g.fix_landau_gauge, U, **kwargs)
+        for check_every in (10, 25):
+            _, _, info = self.check_fix(
+                g.fix_landau_gauge, U, check_every=check_every, **kwargs
+            )
+            self.assertTrue(info["converged"])
+            self.assertLessEqual(info["divergence"], EPS)
+            self.assertLessEqual(info["n_iter"], info_1["n_iter"] + check_every - 1)
+            self.assertGreaterEqual(info["n_iter"], info_1["n_iter"])
+            self.assertEqual(info["n_iter"] % check_every, 0)
+            # One entry per check point: n_iter / check_every of them.
+            self.assertEqual(
+                len(info["functional_list"]), info["n_iter"] // check_every
+            )
+            # The functional is converged, so the delay costs no accuracy.
+            self.assertLess(abs(info["functional"] - info_1["functional"]), 1e-10)
+
+    def test_max_iter_selection_is_always_checked(self):
+        # The last allowed sweep is always checked, so an exhausted run still
+        # reports the final field's values and performs a final convergence
+        # test, whatever the cadence.
+        U = get_random_field()
+        for max_iter in (1, 3, 7, 25):
+            for check_every in (1, 2, 7, 25, 100):
+                _, U_fixed, info = g._fix_gauge(
+                    U,
+                    dirs=(0, 1, 2, 3),
+                    gauge_name="landau",
+                    max_iter=max_iter,
+                    eps=1e-30,
+                    alpha=ALPHA,
+                    verbose=False,
+                    check_every=check_every,
+                )
+                self.assertFalse(info["converged"])
+                self.assertEqual(info["n_iter"], max_iter)
+                self.assertEqual(
+                    len(info["functional_list"]),
+                    get_n_check(max_iter, check_every),
+                )
+                # Reported values are those of the returned field, recomputed
+                # after the last gauge update of the last sweep.
+                self.assertEqual(info["functional"], g.get_gauge_functional(U_fixed))
+                self.assertAlmostEqual(
+                    info["divergence"],
+                    g.get_gauge_divergence(U_fixed, (0, 1, 2, 3)),
+                    places=14,
+                )
+
+    def test_invalid_check_every_is_rejected(self):
+        U = get_random_field()
+        for check_every in (0, -1):
+            with self.assertRaises(ValueError):
+                g.fix_landau_gauge(U, check_every=check_every)
 
 class TestCoulombGaugeFixing(GaugeTestCase):
     def test_functional_increases_per_time_slice(self):

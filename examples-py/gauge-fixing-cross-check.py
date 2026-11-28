@@ -121,6 +121,11 @@ MAX_ITER = 10000
 EPS = 1.0e-10
 ALPHA = 0.1
 
+# ``check_every=1``: the cross-check compares the convergence paths, so it runs
+# the historical per-sweep checking on both sides.  A larger cadence would make
+# the two implementations stop at different sweeps (the check points differ).
+CHECK_EVERY = 1
+
 TOLERANCE_FUNCTIONAL = 1.0e-8
 TOLERANCE_FIELD = 1.0e-6
 
@@ -156,14 +161,32 @@ def check_gauge(qr_fix, qg_fix, geo, fname, qg_dirs=None):
     U = qr.get_random_gauge_field(TOTAL_SITE, seed=SEED, scale=SCALE)
     gf = gf_from_numpy(geo, U)
     gf_arr_before = np.asarray(gf).copy()
-    gt_ref, ref_info = qr_fix(U, max_iter=MAX_ITER, eps=EPS, alpha=ALPHA)
+    # ``check_every=1`` on both sides: the per-sweep history and the exact
+    # stopping sweep are shared by both implementations only at that cadence,
+    # and a converged run then stops at the same sweep on both sides.  The
+    # cadence is checked separately (examples-py/gauge-fixing.py), and it does
+    # not change the fixed field.
+    gt_ref, ref_info = qr_fix(
+        U, max_iter=MAX_ITER, eps=EPS, alpha=ALPHA, check_every=CHECK_EVERY
+    )
     if qg_dirs is None:
-        gt_qlat, gf_info = qg_fix(gf, max_iter=MAX_ITER, eps=EPS, alpha=ALPHA)
+        gt_qlat, gf_info = qg_fix(
+            gf,
+            max_iter=MAX_ITER,
+            eps=EPS,
+            alpha=ALPHA,
+            check_every=CHECK_EVERY,
+        )
     else:
         # Compare against qlat's own algorithm on EXPLICIT directions, so that
         # a qlat direction-set bug cannot silently become the reference.
         gt_qlat, gf_info = qg_fix(
-            gf, dirs=list(qg_dirs), max_iter=MAX_ITER, eps=EPS, alpha=ALPHA
+            gf,
+            dirs=list(qg_dirs),
+            max_iter=MAX_ITER,
+            eps=EPS,
+            alpha=ALPHA,
+            check_every=CHECK_EVERY,
         )
     gauge = ref_info["gauge"]
     functional_difference = abs(gf_info["functional"] - ref_info["functional"])
@@ -228,7 +251,7 @@ def check_coulomb_direction_bug(geo, fname):
     U = qr.get_random_gauge_field(TOTAL_SITE, seed=SEED, scale=SCALE)
     gf = gf_from_numpy(geo, U)
     gt_qlat, info_qlat = q.fix_coulomb_gauge(
-        gf, max_iter=MAX_ITER, eps=EPS, alpha=ALPHA
+        gf, max_iter=MAX_ITER, eps=EPS, alpha=ALPHA, check_every=CHECK_EVERY
     )
     fixed_qlat = gt_qlat * gf
     theta_spatial = q.get_gauge_divergence(fixed_qlat, list(SPATIAL_DIRS))

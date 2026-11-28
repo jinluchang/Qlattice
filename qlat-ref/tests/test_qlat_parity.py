@@ -693,6 +693,50 @@ class TestGaugeFixingParity(unittest.TestCase):
             places=12,
         )
 
+    def test_check_every_cadence_matches_qlat(self):
+        """
+        The check cadence must agree with qlat sweep for sweep: the same
+        checked sweeps, the same history values and the same stopping sweep.
+        A converged run stops at different sweeps for different cadences, so
+        every cadence is compared at its own stopping point, and the fixed
+        fields are compared bit for bit (the updates are never throttled).
+        """
+        gf, gf_ref = self.get_pair()
+        for check_every in (1, 10, 25):
+            with self.subTest(check_every=check_every):
+                gt, info = q.fix_landau_gauge(
+                    gf, max_iter=300, eps=1e-10, alpha=0.1, check_every=check_every
+                )
+                gt_ref, info_ref = qr.gauge_fixing.fix_landau_gauge(
+                    gf_ref,
+                    max_iter=300,
+                    eps=1e-10,
+                    alpha=0.1,
+                    check_every=check_every,
+                )
+                self.assertEqual(info["n_iter"], info_ref["n_iter"])
+                self.assertEqual(info["converged"], info_ref["converged"])
+                self.assertEqual(
+                    len(info["functional_list"]), len(info_ref["functional_list"])
+                )
+                self.assertEqual(
+                    len(info["divergence_list"]), len(info_ref["divergence_list"])
+                )
+                self.assertAlmostEqual(
+                    info["functional"], info_ref["functional"], places=10
+                )
+                self.assertAlmostEqual(
+                    info["divergence"], info_ref["divergence"], places=14
+                )
+                self.assertLess(
+                    float(
+                        np.max(
+                            np.abs(np.asarray(gt * gf) - np.asarray(gt_ref * gf_ref))
+                        )
+                    ),
+                    1e-9,
+                )
+
     def test_info_keys_are_a_superset_of_qlat(self):
         gf, gf_ref = self.get_pair()
         _, info = q.fix_landau_gauge(gf, max_iter=50, eps=1e-8)

@@ -624,6 +624,7 @@ def run_hmc_cgfhmc_pure_gauge(
     gauge_fix_max_iter=25,
     gauge_fix_eps=1.0e-10,
     gauge_fix_alpha=0.1,
+    gauge_fix_check_every=25,
     info_out=None,
 ):
     """
@@ -681,6 +682,13 @@ def run_hmc_cgfhmc_pure_gauge(
         Gauge-fixing convergence threshold on the RMS divergence.
     gauge_fix_alpha : float
         Gauge-fixing step size.
+    gauge_fix_check_every : int
+        Cadence of the checked gauge-fixing sweeps, passed to
+        :func:`qlat_ref.gauge_fixing.fix_landau_gauge` (whose own default is
+        ``10``).  It defaults to **25**, i.e. to ``gauge_fix_max_iter``, so a
+        run of at most 25 sweeps performs only its final check: one global
+        reduction per MD step instead of one per sweep, with a bit-identical
+        fixed field because the gauge updates are never skipped.
     info_out : dict, optional
         Filled in place with the diagnostics of the trajectory when given:
         ``dK_sum``, ``n_refresh_applied``, ``n_step``, ``n_fix``,
@@ -749,6 +757,7 @@ def run_hmc_cgfhmc_pure_gauge(
             max_iter=gauge_fix_max_iter,
             eps=gauge_fix_eps,
             alpha=gauge_fix_alpha,
+            check_every=gauge_fix_check_every,
         )
         gf0 @= gt * gf0
         gm @= gt * gm

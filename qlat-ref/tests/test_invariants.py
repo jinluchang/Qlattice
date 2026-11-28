@@ -51,7 +51,11 @@ class TestTrivialConfigurations(GaugeTestCase):
         functional_before = g.get_gauge_functional(U)
         divergence_before = g.get_gauge_divergence(U)
         self.assertLess(divergence_before, 1e-14)
-        _, U_fixed, info = self.check_fix(g.fix_landau_gauge, U, max_iter=10)
+        # ``check_every=1``: the trivially converged state must be detected on
+        # the FIRST sweep, not at the first check point of the default cadence.
+        _, U_fixed, info = self.check_fix(
+            g.fix_landau_gauge, U, max_iter=10, check_every=1
+        )
         self.assertEqual(info["n_iter"], 1)
         self.assertLess(abs(g.get_gauge_functional(U_fixed) - functional_before), 1e-14)
 

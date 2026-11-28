@@ -57,7 +57,7 @@ from .observables import get_link_array
 
 ### -------------------------------------------------------------------
 
-def _fix_gauge(U, *, dirs, gauge_name, max_iter, eps, alpha, verbose):
+def _fix_gauge(U, *, dirs, gauge_name, max_iter, eps, alpha, verbose, check_every=10):
     """
     Shared iteration core of Landau and Coulomb gauge fixing (internal).\n
     The local gauge transformation of one sweep is\n
@@ -67,6 +67,14 @@ def _fix_gauge(U, *, dirs, gauge_name, max_iter, eps, alpha, verbose):
         ``U_mu(x) <- g(x) U_mu(x) g(x + mu)^dagger``.\n
     The iteration stops when the RMS divergence is at most ``eps`` or after
     ``max_iter`` sweeps.\n
+    ``check_every`` is the cadence of the checked sweeps: the functional and
+    the divergence (the only global reductions of a sweep), the history
+    entries and the convergence test are produced only on sweeps with
+    ``n_iter % check_every == 0`` and on the last allowed sweep.  The gauge
+    updates are never skipped, so the fixed field does not depend on
+    ``check_every``; ``check_every = 1`` checks every sweep, which is the
+    historical behaviour, and a larger value only costs a convergence
+    detection delay of up to ``check_every - 1`` sweeps.\n
     Return ``(gt, U_fixed, info)``: ``gt`` is the accumulated gauge
     transformation of all sweeps (new steps multiplied on the left, so that
     ``apply_gauge_transform(U, gt)`` is exactly ``U_fixed``), ``U_fixed`` is
@@ -81,36 +89,50 @@ def _fix_gauge(U, *, dirs, gauge_name, max_iter, eps, alpha, verbose):
     U = np.array(U_in, dtype=np.complex128, copy=True)
     if alpha <= 0.0:
         raise ValueError(f"qlat_ref: alpha must be positive: {alpha}")
+    if check_every < 1:
+        raise ValueError(f"qlat_ref: check_every must be at least 1: {check_every}")
     dirs = get_dirs(dirs)
     # Accumulated gauge transformation: gt(x) is the site field such that
     # apply_gauge_transform(U_input, gt) is the gauge-fixed field.
     gt = np.broadcast_to(np.eye(NC, dtype=np.complex128), U.shape[1:]).copy()
-    # Evaluate the state before the first sweep and refresh it after each one.
+    # The local gradient of the current state; refreshed after every sweep.
     D = get_local_gauge_gradient(U, dirs=dirs)
-    functional = get_gauge_functional(U, dirs)
-    divergence = get_divergence_from_gradient(D)
     functional_list = []
     divergence_list = []
     converged = False
     n_iter = 0
     for n_iter in range(1, max_iter + 1):
-        functional_list.append(functional)
-        divergence_list.append(divergence)
-        if verbose:
-            print(
-                f"qlat_ref: {gauge_name} sweep {n_iter}:"
-                f" functional = {functional:.15e}"
-                f" divergence = {divergence:.3e}"
-            )
-        if divergence <= eps:
-            converged = True
-            break
+        # Only a checked sweep pays for the (globally reduced) functional and
+        # divergence, records history and tests convergence; it always happens
+        # on the last allowed sweep so that a final test and final values exist.
+        if n_iter % check_every == 0 or n_iter == max_iter:
+            functional = get_gauge_functional(U, dirs)
+            divergence = get_divergence_from_gradient(D)
+            functional_list.append(functional)
+            divergence_list.append(divergence)
+            if verbose:
+                print(
+                    f"qlat_ref: {gauge_name} sweep {n_iter}:"
+                    f" functional = {functional:.15e}"
+                    f" divergence = {divergence:.3e}"
+                )
+            if divergence <= eps:
+                converged = True
+                break
         g_step = get_su3_exp(alpha * D)
         U = apply_gauge_transform(U, g_step)
         # Sequential application: the new step acts first, so it multiplies
         # the accumulated transformation on the left.
         gt = g_step @ gt
         D = get_local_gauge_gradient(U, dirs=dirs)
+    if converged:
+        # The loop broke at a check point, before any further gauge update, so
+        # the last recorded values are those of the returned field.
+        functional = functional_list[-1]
+        divergence = divergence_list[-1]
+    else:
+        # Every sweep updated the field after the last check, so the reported
+        # values are recomputed on the returned field.
         functional = get_gauge_functional(U, dirs)
         divergence = get_divergence_from_gradient(D)
     info = {
@@ -153,7 +175,9 @@ def _make_field(cls, geo, arr, multiplicity):
 
 ### -------------------------------------------------------------------
 
-def fix_gauge(gf, dirs, max_iter=10000, eps=1.0e-10, alpha=0.1, verbose=False):
+def fix_gauge(
+    gf, dirs, max_iter=10000, eps=1.0e-10, alpha=0.1, verbose=False, check_every=10
+):
     """
     Plain local steepest-descent gauge fixing with the link directions
     ``dirs``.\n
@@ -166,7 +190,11 @@ def fix_gauge(gf, dirs, max_iter=10000, eps=1.0e-10, alpha=0.1, verbose=False):
     ``gt`` is not unique: it depends on the convergence path and is defined
     only up to the residual stabiliser of the fixed field.\n
     Mirrors ``qlat.gauge_fixing.fix_gauge(gf, dirs, max_iter, eps, alpha,
-    verbose)``; ``info["gauge"]`` is ``"custom"`` as in qlat.
+    verbose, check_every)``; ``info["gauge"]`` is ``"custom"`` as in qlat.\n    ``check_every`` is the cadence of the checked sweeps (the sweeps that
+    perform the global reductions, record the history and test convergence);
+    DEFAULT 10.  The gauge updates are never skipped, so the fixed field does
+    not depend on it.  ``check_every=1`` checks every sweep (the historical
+    behaviour).\n
     """
     gt, _, info = _fix_gauge(
         gf,
@@ -176,10 +204,13 @@ def fix_gauge(gf, dirs, max_iter=10000, eps=1.0e-10, alpha=0.1, verbose=False):
         eps=eps,
         alpha=alpha,
         verbose=verbose,
+        check_every=check_every,
     )
     return gt, info
 
-def fix_landau_gauge(gf, max_iter=10000, eps=1.0e-10, alpha=0.1, verbose=False):
+def fix_landau_gauge(
+    gf, max_iter=10000, eps=1.0e-10, alpha=0.1, verbose=False, check_every=10
+):
     """
     Return ``(gt, info)`` where ``gt * gf`` is in Landau gauge.\n
     Landau gauge maximizes the functional\n
@@ -194,7 +225,11 @@ def fix_landau_gauge(gf, max_iter=10000, eps=1.0e-10, alpha=0.1, verbose=False):
     it without changing the fixed field.  Compare fixed *fields*, not the
     transformations.\n
     Mirrors ``qlat.gauge_fixing.fix_landau_gauge(gf, max_iter, eps, alpha,
-    verbose)``.
+    verbose, check_every)``.\n    ``check_every`` is the cadence of the checked sweeps (the sweeps that
+    perform the global reductions, record the history and test convergence);
+    DEFAULT 10.  The gauge updates are never skipped, so the fixed field does
+    not depend on it.  ``check_every=1`` checks every sweep (the historical
+    behaviour).\n
     """
     gt, _, info = _fix_gauge(
         gf,
@@ -204,10 +239,13 @@ def fix_landau_gauge(gf, max_iter=10000, eps=1.0e-10, alpha=0.1, verbose=False):
         eps=eps,
         alpha=alpha,
         verbose=verbose,
+        check_every=check_every,
     )
     return gt, info
 
-def fix_coulomb_gauge(gf, max_iter=10000, eps=1.0e-10, alpha=0.1, verbose=False):
+def fix_coulomb_gauge(
+    gf, max_iter=10000, eps=1.0e-10, alpha=0.1, verbose=False, check_every=10
+):
     """
     Return ``(gt, info)`` where ``gt * gf`` is in Coulomb gauge.\n
     Coulomb gauge maximizes the functional\n
@@ -222,7 +260,8 @@ def fix_coulomb_gauge(gf, max_iter=10000, eps=1.0e-10, alpha=0.1, verbose=False)
     ``gt`` is not unique for the same reasons as in :func:`fix_landau_gauge`;
     compare fixed *fields*, not the transformations.\n
     The name, signature and ``(gt, info)`` return mirror
-    ``qlat.gauge_fixing.fix_coulomb_gauge``, but the spatial directions are the
+    ``qlat.gauge_fixing.fix_coulomb_gauge(gf, max_iter, eps, alpha, verbose,
+    check_every)``, but the spatial directions are the
     **correct** ``(0, 1, 2)`` rather than qlat's ``(1, 2, 3)``; this is the one
     intentional deviation of this function and it fixes qlat-issue-8.  See the
     module docstring.
@@ -235,5 +274,6 @@ def fix_coulomb_gauge(gf, max_iter=10000, eps=1.0e-10, alpha=0.1, verbose=False)
         eps=eps,
         alpha=alpha,
         verbose=verbose,
+        check_every=check_every,
     )
     return gt, info

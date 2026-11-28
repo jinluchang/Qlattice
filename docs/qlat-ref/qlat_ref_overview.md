@@ -121,9 +121,9 @@ install and import with `numpy` alone.
 
 | Name | Signature (identical to `qlat`) |
 |---|---|
-| `fix_gauge` | `(gf, dirs, max_iter=10000, eps=1e-10, alpha=0.1, verbose=False)` |
-| `fix_landau_gauge` | `(gf, max_iter=10000, eps=1e-10, alpha=0.1, verbose=False)` |
-| `fix_coulomb_gauge` | `(gf, max_iter=10000, eps=1e-10, alpha=0.1, verbose=False)` |
+| `fix_gauge` | `(gf, dirs, max_iter=10000, eps=1e-10, alpha=0.1, verbose=False, check_every=10)` |
+| `fix_landau_gauge` | `(gf, max_iter=10000, eps=1e-10, alpha=0.1, verbose=False, check_every=10)` |
+| `fix_coulomb_gauge` | `(gf, max_iter=10000, eps=1e-10, alpha=0.1, verbose=False, check_every=10)` |
 | `get_gauge_functional` | `(gf, dirs)` |
 | `get_gauge_divergence` | `(gf, dirs)` |
 | `get_unitarity_error` | `(gf)` (array bridge; strict form: `observables.get_unitarity_error_typed(gf)`) |
