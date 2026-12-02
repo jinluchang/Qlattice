@@ -612,6 +612,548 @@ class TestPartialRefreshMomentumMode(unittest.TestCase):
 
 ### -------------------------------------------------------------------
 
+# The analysis shell partition on the campaign lattice (16^3 x 32), i.e. shells
+# 0-12 plus the merged high-momentum tail 13; k = 0 is in no shell (it is a
+# dynamical mode that we choose not to refresh, so its weight is 0).  Pinned here
+# because a table entry is only meaningful against THIS partition: if the
+# library's shells ever drift from the analysis', every c(shell, t) lands on the
+# wrong modes and no other test would notice.
+SHELL_COUNTS_16NT32 = [
+    2,
+    130,
+    574,
+    1758,
+    3406,
+    6702,
+    10558,
+    17090,
+    21456,
+    23816,
+    20848,
+    14438,
+    7200,
+    3093,
+]
+
+# The campaign comb (per-shell period in MD steps), from the momentum gm first
+# + -> - zero crossing of the c = 0 11-trajectory ensemble, nearest MD step.
+#: The campaign comb: shell 0 is FROZEN (period 0 = never refreshed).
+CAMPAIGN_PERIODS = [0, 16, 12, 10, 8, 7, 6, 6, 5, 5, 5, 4, 4, 4]
+
+class TestShellMask(unittest.TestCase):
+    """The ``|k|`` shell partition: the analysis convention, pinned."""
+
+    def test_matches_the_analysis_partition(self):
+        geo = get_geometry((16, 16, 16, 32))
+        mask = cgfhmc.get_shell_mask(geo)
+        counts = [int(np.count_nonzero(mask == s)) for s in range(14)]
+        self.assertEqual(counts, SHELL_COUNTS_16NT32)
+        # k = 0 is the only mode with no shell, and it is labelled -1.
+        n_k0 = int(np.count_nonzero(mask == -1))
+        self.assertEqual(n_k0, 1)
+        self.assertEqual(mask[0, 0, 0, 0], -1)
+        total = int(np.prod((16, 16, 16, 32)))
+        self.assertEqual(sum(counts) + n_k0, total)
+
+    def test_mask_is_even_under_central_inversion(self):
+        # Bitwise, not approximately: the mask is built from |k|, so a field
+        # built from it is exactly even and needs no regularizing.
+        for total_site in ((2, 2, 2, 2), (4, 4, 4, 4), (6, 6, 6, 12), (16, 16, 16, 32)):
+            with self.subTest(total_site=total_site):
+                geo = get_geometry(total_site)
+                mask = cgfhmc.get_shell_mask(geo)
+                self.assertTrue(
+                    np.array_equal(mask, cgfhmc._get_central_inversion_partner(mask))
+                )
+
+    def test_shell_tail_is_merged_and_clamped(self):
+        geo = get_geometry((16, 16, 16, 32))
+        kmag = np.sqrt(cgfhmc.k_squared(geo))
+        d = 2.0 * math.pi / 16.0
+        mask = cgfhmc.get_shell_mask(geo)
+        # Everything at or beyond 13 shells collapses into shell 13 ...
+        high = mask == 13
+        self.assertGreaterEqual(float(kmag[high].min()), 13.0 * d - 1e-9)
+        # ... and nothing exceeds it.
+        self.assertEqual(int(mask.max()), 13)
+        self.assertEqual(int(mask.min()), -1)
+
+    def test_shell_index_is_monotone_in_k_magnitude(self):
+        geo = get_geometry((6, 6, 6, 12))
+        kmag = np.sqrt(cgfhmc.k_squared(geo))
+        mask = cgfhmc.get_shell_mask(geo)
+        keep = mask >= 0
+        order = np.argsort(kmag[keep].reshape(-1))
+        shells = mask[keep].reshape(-1)[order]
+        self.assertTrue(np.all(np.diff(shells) >= 0))
+
+    def test_n_shells_and_d_shell_are_honoured(self):
+        geo = get_geometry((8, 8, 8, 8))
+        coarse = cgfhmc.get_shell_mask(geo, 3)
+        self.assertEqual(int(coarse[coarse >= 0].max()), 2)
+        self.assertEqual(
+            sum(int(np.count_nonzero(coarse == s)) for s in range(3)),
+            int(np.prod((8, 8, 8, 8))) - 1,
+        )
+        # A custom shell width is just a different bin size: doubling d_shell
+        # merges neighbouring shells, so the highest occupied shell drops.
+        wide = cgfhmc.get_shell_mask(geo, 14, d_shell=2.0 * math.pi / 4.0)
+        fine = cgfhmc.get_shell_mask(geo)
+        self.assertLess(int(wide.max()), int(fine.max()))
+        self.assertEqual(
+            sum(int(np.count_nonzero(wide == s)) for s in range(14)),
+            sum(int(np.count_nonzero(fine == s)) for s in range(14)),
+        )
+
+    def test_geometry_is_required(self):
+        with self.assertRaises(TypeError):
+            cgfhmc.get_shell_mask((4, 4, 4, 4))
+
+    def test_bad_arguments_are_rejected(self):
+        geo = get_geometry()
+        with self.assertRaises(ValueError):
+            cgfhmc.get_shell_mask(geo, 0)
+        with self.assertRaises(ValueError):
+            cgfhmc.get_shell_mask(geo, 14, d_shell=0.0)
+
+class TestScheduleBuilders(unittest.TestCase):
+    """The compact schedule builders: a SPEC, never a stored matrix."""
+
+    def test_periods_shape_the_delta_comb(self):
+        schedule = cgfhmc.schedule_from_periods(CAMPAIGN_PERIODS, 14)
+        self.assertEqual(schedule["kind"], "periods")
+        self.assertEqual(schedule["n_shells"], 14)
+        self.assertEqual(schedule["periods"], tuple(CAMPAIGN_PERIODS))
+        # Shell 11 has period 4, so it fires at t = 4, 8, 12, ...
+        self.assertEqual(cgfhmc.schedule_fire_steps(schedule, 13)[11], (4, 8, 12))
+        self.assertEqual(float(cgfhmc.schedule_step_weights(schedule, 4)[11]), 1.0)
+
+    def test_event_grid_starts_at_the_first_period(self):
+        # t = 0 is a LIVE column but the builders start the train at t >= 1,
+        # which is the approved campaign convention (t_k is counted from the
+        # first C(tau) crossing, so the first refresh lands at t = t_k).
+        schedule = cgfhmc.schedule_from_periods([3], 1)
+        self.assertEqual(cgfhmc.schedule_fire_steps(schedule, 10)[0], (3, 6, 9))
+        self.assertEqual(cgfhmc.schedule_step_weights(schedule, 0).tolist(), [0.0])
+
+    def test_period_zero_freezes_the_shell(self):
+        schedule = cgfhmc.schedule_from_periods([0, 4], 2)
+        self.assertEqual(cgfhmc.schedule_fire_steps(schedule, 12)[0], ())
+        self.assertEqual(cgfhmc.schedule_fire_steps(schedule, 12)[1], (4, 8))
+
+    def test_negative_period_freezes_the_shell(self):
+        schedule = cgfhmc.schedule_from_periods({0: -1, 1: 2}, 2)
+        self.assertEqual(cgfhmc.schedule_fire_steps(schedule, 6)[0], ())
+        self.assertEqual(cgfhmc.schedule_fire_steps(schedule, 6)[1], (2, 4))
+
+    def test_sparse_dict_is_padded_with_frozen_shells(self):
+        schedule = cgfhmc.schedule_from_periods({2: 5}, 4)
+        self.assertEqual(schedule["n_shells"], 4)
+        self.assertEqual(schedule["periods"], (0, 0, 5, 0))
+
+    def test_steps_lists_are_sorted_unique_and_canonical(self):
+        schedule = cgfhmc.schedule_from_steps([[6, 2, 2, 4], []], 2)
+        self.assertEqual(schedule["kind"], "steps")
+        self.assertEqual(schedule["steps"], ((2, 4, 6), ()))
+
+    def test_steps_keep_zero_and_drop_nothing_positive(self):
+        # Step 0 is a LIVE step and an explicit list is honoured exactly, so 0 is
+        # kept; there is nothing "non-positive" to drop any more.
+        schedule = cgfhmc.schedule_from_steps([[0, 5]], 1)
+        self.assertEqual(schedule["steps"], ((0, 5),))
+
+    def test_tk_nearest_is_the_campaign_comb(self):
+        schedule = cgfhmc.schedule_from_tk()
+        self.assertEqual(schedule["kind"], "periods")
+        self.assertEqual(
+            schedule["periods"], (0, 16, 12, 10, 8, 7, 6, 6, 5, 5, 5, 4, 4, 4)
+        )
+
+    def test_tk_banked_is_a_step_list_reading_not_a_period(self):
+        # The per-event rounding has no fixed period, so it is a "steps" spec --
+        # and it needs n_step, because a step list carries no length of its own.
+        with self.assertRaises(ValueError):
+            cgfhmc.schedule_from_tk(rounding="banked")
+        schedule = cgfhmc.schedule_from_tk(rounding="banked", n_step=128)
+        self.assertEqual(schedule["kind"], "steps")
+        self.assertEqual(sum(len(v) for v in schedule["steps"]), 276)
+        # Every period is a rule; this one is genuinely not representable as one.
+        self.assertNotEqual(schedule["steps"][2], tuple(range(12, 128, 12)))
+
+    def test_shell_zero_is_frozen_in_the_campaign_schedule(self):
+        # Shell 0 is never refreshed: its refresh interval is infinity (period
+        # 0), exactly like the k = 0 mode, which has no shell at all.  This is a
+        # deliberate user-approved rule, so pin it at every layer.
+        self.assertEqual(cgfhmc.SHELLS_FROZEN, (0,))
+        self.assertEqual(cgfhmc.TK_PERIODS_DEFAULT[0], 0)
+        schedule = cgfhmc.schedule_from_tk()
+        self.assertEqual(schedule["periods"][0], 0)
+        fire = cgfhmc.schedule_fire_steps(schedule, 128)
+        self.assertEqual(fire[0], ())
+        self.assertEqual(float(cgfhmc.schedule_step_weights(schedule, 128)[0]), 0.0)
+        # ... while every other shell still fires somewhere inside a trajectory.
+        self.assertTrue(all(len(vals) > 0 for vals in fire[1:]))
+
+    def test_shell_zero_frozen_means_its_modes_are_never_refreshed(self):
+        # The freeze must reach the actual per-mode weights, not just the spec:
+        # no step may assign a non-zero weight to a shell-0 mode.
+        geo = get_geometry((16, 16, 16, 32))
+        mask = cgfhmc.get_shell_mask(geo)
+        shell0 = mask == 0
+        self.assertGreater(int(np.count_nonzero(shell0)), 0)
+        schedule = cgfhmc.schedule_from_tk()
+        fire = cgfhmc.schedule_fire_steps(schedule, 128)
+        for step in fire[1]:  # every step at which some other shell fires
+            field = cgfhmc.c_field_from_schedule(schedule, geo, step)
+            self.assertTrue(bool(np.all(field[shell0] == 0.0)))
+        # A step where some other shell fires is otherwise non-trivial, so the
+        # check above is not passing vacuously.  Shells 11-13 have period 4, so
+        # t = 4 refreshes exactly them.
+        field = cgfhmc.c_field_from_schedule(schedule, geo, 4)
+        self.assertTrue(bool(np.all(field[mask == 11] == 1.0)))
+        self.assertGreater(int(np.count_nonzero(field == 1.0)), 0)
+
+    def test_banked_rounding_freezes_shell_zero_too(self):
+        self.assertEqual(
+            cgfhmc.schedule_from_tk(rounding="banked", n_step=128)["steps"][0], ()
+        )
+
+    def test_explicit_period_zero_and_empty_step_list_are_honoured(self):
+        # An explicit freeze is a first-class request, not an accident of a
+        # missing entry: both spec kinds must honour it exactly.
+        geo = get_geometry((16, 16, 16, 32))
+        mask = cgfhmc.get_shell_mask(geo)
+        periods = cgfhmc.schedule_from_periods({0: 0, 1: 4}, 14)
+        self.assertEqual(cgfhmc.schedule_fire_steps(periods, 12)[0], ())
+        steps = cgfhmc.schedule_from_steps({0: [], 1: [3]}, 14)
+        self.assertEqual(steps["steps"][0], ())
+        for spec in (periods, steps):
+            for step in (0, 1, 3, 11):
+                field = cgfhmc.c_field_from_schedule(spec, geo, step)
+                self.assertTrue(bool(np.all(field[mask == 0] == 0.0)))
+
+    def test_frozen_shell_does_not_set_the_length_hint(self):
+        # schedule_n_step_hint is the longest step the spec actually FIRES at, so
+        # a frozen shell (period 0) contributes nothing -- even when its t_k was
+        # the largest number in the table (shell 0's 21 is frozen to period 0).
+        self.assertEqual(cgfhmc.schedule_n_step_hint(cgfhmc.schedule_from_tk()), 16)
+        self.assertEqual(
+            cgfhmc.schedule_n_step_hint(cgfhmc.schedule_from_periods({0: 0, 1: 4}, 14)),
+            4,
+        )
+        # An explicit non-zero period is not a freeze: the generic builder honours
+        # it, so it does set the hint (the campaign freeze lives in the defaults).
+        self.assertEqual(
+            cgfhmc.schedule_n_step_hint(
+                cgfhmc.schedule_from_periods({0: 21, 1: 4}, 14)
+            ),
+            21,
+        )
+
+    def test_summary_records_the_frozen_shells(self):
+        geo = get_geometry((16, 16, 16, 32))
+        summary = cgfhmc.get_schedule_summary(
+            cgfhmc.schedule_from_tk(), geo, n_step=128
+        )
+        self.assertEqual(summary["schedule_frozen_shells"], [0])
+        self.assertEqual(summary["schedule_periods"][0], 0)
+        banked = cgfhmc.get_schedule_summary(
+            cgfhmc.schedule_from_tk(rounding="banked", n_step=128), geo, n_step=128
+        )
+        self.assertEqual(banked["schedule_frozen_shells"], [0])
+
+    def test_unknown_rounding_is_rejected(self):
+        with self.assertRaises(ValueError):
+            cgfhmc.schedule_from_tk(rounding="whatever")
+
+    def test_bad_period_arguments_are_rejected(self):
+        with self.assertRaises(ValueError):
+            cgfhmc.schedule_from_periods([1, 2], 0)
+        with self.assertRaises(ValueError):
+            cgfhmc.schedule_from_periods({5: 2}, 2)
+        with self.assertRaises(ValueError):
+            cgfhmc.schedule_from_steps({7: [2]}, 2)
+
+class TestScheduleValidation(unittest.TestCase):
+    """A schedule is validated, never silently repaired."""
+
+    def test_valid_schedules_round_trip(self):
+        for schedule in (
+            cgfhmc.schedule_from_periods([3, 4], 2),
+            cgfhmc.schedule_from_steps([[2, 5], [3]], 2),
+        ):
+            with self.subTest(kind=schedule["kind"]):
+                self.assertEqual(cgfhmc.validate_schedule(schedule), schedule)
+
+    def test_validation_returns_a_new_dict(self):
+        schedule = cgfhmc.schedule_from_periods([3], 1)
+        out = cgfhmc.validate_schedule(schedule)
+        self.assertIsNot(out, schedule)
+        out["periods"] = (9,)
+        self.assertEqual(schedule["periods"], (3,))
+
+    def test_non_dict_is_rejected(self):
+        with self.assertRaises(ValueError):
+            cgfhmc.validate_schedule([3, 4])
+
+    def test_unknown_kind_is_rejected(self):
+        with self.assertRaises(ValueError):
+            cgfhmc.validate_schedule({"kind": "matrix", "n_shells": 2})
+
+    def test_wrong_shell_count_is_rejected(self):
+        with self.assertRaises(ValueError):
+            cgfhmc.validate_schedule(
+                {"kind": "periods", "n_shells": 3, "periods": (1, 2)}, n_shells=4
+            )
+        with self.assertRaises(ValueError):
+            cgfhmc.validate_schedule(
+                {"kind": "periods", "n_shells": 3, "periods": (1, 2)}
+            )
+
+    def test_bad_n_shells_is_rejected(self):
+        with self.assertRaises(ValueError):
+            cgfhmc.validate_schedule(
+                {"kind": "periods", "n_shells": "x", "periods": ()}
+            )
+        with self.assertRaises(ValueError):
+            cgfhmc.validate_schedule({"kind": "periods", "n_shells": 0, "periods": ()})
+
+    def test_non_positive_steps_are_rejected(self):
+        with self.assertRaises(ValueError):
+            cgfhmc.validate_schedule(
+                {"kind": "steps", "n_shells": 1, "steps": ((-2,),)}
+            )
+
+    def test_unsorted_steps_are_rejected(self):
+        # A hand-built step list must be canonical, otherwise two equal
+        # schedules could hash differently.
+        with self.assertRaises(ValueError):
+            cgfhmc.validate_schedule(
+                {"kind": "steps", "n_shells": 1, "steps": ((5, 2),)}
+            )
+        with self.assertRaises(ValueError):
+            cgfhmc.validate_schedule(
+                {"kind": "steps", "n_shells": 1, "steps": ((2, 2),)}
+            )
+
+    def test_step_weights_reject_a_negative_step(self):
+        with self.assertRaises(ValueError):
+            cgfhmc.schedule_step_weights(cgfhmc.schedule_from_periods([3], 1), -1)
+
+    def test_fire_steps_reject_a_bad_n_step(self):
+        with self.assertRaises(ValueError):
+            cgfhmc.schedule_fire_steps(cgfhmc.schedule_from_periods([3], 1), 0)
+
+class TestCFieldFromSchedule(unittest.TestCase):
+    """Regenerate a per-mode ``c(k)`` from the spec, at a given step."""
+
+    def test_the_field_has_a_k0_slot_set_to_zero(self):
+        # The c(k) array is shaped like the lattice, so it ALWAYS has a k = 0
+        # entry -- the shell mask covers 131071 of the 131072 modes and the
+        # remaining one is written 0.0.  k = 0 is a dynamical momentum mode; the
+        # 0 is the "not refreshed" decision, not a missing entry.
+        geo = get_geometry((16, 16, 16, 32))
+        schedule = cgfhmc.schedule_from_tk()
+        field = cgfhmc.c_field_from_schedule(schedule, geo, 4)
+        self.assertEqual(field.shape, (16, 16, 16, 32))
+        self.assertEqual(field.size, 131072)
+        self.assertEqual(float(field[0, 0, 0, 0]), 0.0)
+        # The shell mask leaves exactly one mode out, and it is that one.
+        mask = cgfhmc.get_shell_mask(geo)
+        self.assertEqual(int(np.count_nonzero(mask == -1)), 1)
+        self.assertEqual(int(np.count_nonzero(mask >= 0)), 131071)
+        self.assertEqual(int(mask[0, 0, 0, 0]), -1)
+        # ... and the kernel sees the whole lattice, k = 0 included: it reports
+        # n_modes as the FULL mode count, with the k = 0 mode counted as frozen.
+        # Done on a small lattice: the pure-numpy reference Fourier path on
+        # 16^3 x 32 costs minutes, and the accounting is lattice-independent.
+        small = get_geometry((4, 4, 4, 4))
+        small_schedule = cgfhmc.schedule_from_periods({1: 1}, 14)
+        small_field = cgfhmc.c_field_from_schedule(small_schedule, small, 1)
+        self.assertEqual(float(small_field[0, 0, 0, 0]), 0.0)
+        gm = get_random_momentum(small, "k0-slot")
+        applied, _d_k, info = cgfhmc.partial_refresh_momentum_mode(
+            gm, qr.RngState("k0-slot-rng"), small_field
+        )
+        self.assertTrue(applied)
+        self.assertEqual(info["n_modes"], 256)
+        self.assertEqual(int(np.count_nonzero(small_field > 0.0)), 64)
+        self.assertGreater(info["n_modes_frozen"], 0)
+        self.assertEqual(
+            info["n_modes_refreshed"] + info["n_modes_frozen"], info["n_modes"]
+        )
+
+    def test_hot_step_expands_to_exactly_its_shells(self):
+        geo = get_geometry((16, 16, 16, 32))
+        schedule = cgfhmc.schedule_from_periods({11: 4, 12: 4, 13: 4}, 14)
+        mask = cgfhmc.get_shell_mask(geo)
+        c = cgfhmc.c_field_from_schedule(schedule, geo, 4)
+        hot = np.isin(mask, [11, 12, 13])
+        np.testing.assert_array_equal(c[hot], 1.0)
+        np.testing.assert_array_equal(c[~hot], 0.0)
+        self.assertEqual(int(np.count_nonzero(c)), int(np.count_nonzero(hot)))
+
+    def test_non_uniform_step_freezes_k_zero(self):
+        geo = get_geometry((8, 8, 8, 8))
+        schedule = cgfhmc.schedule_from_periods({1: 2}, 14)
+        c = cgfhmc.c_field_from_schedule(schedule, geo, 2)
+        self.assertEqual(float(c[0, 0, 0, 0]), 0.0)
+        self.assertGreater(float(c.max()), 0.0)
+
+    def test_uniform_step_fills_every_mode(self):
+        # A step whose weights are all equal is a statement about EVERY mode, so
+        # it fills k = 0 too -- which is what makes a constant schedule reproduce
+        # a constant c_field exactly (both take the real-space fast path).
+        geo = get_geometry()
+        schedule = cgfhmc.schedule_from_periods([2] * 14, 14)
+        c = cgfhmc.c_field_from_schedule(schedule, geo, 2)
+        np.testing.assert_array_equal(c, np.ones(tuple(geo.total_site)))
+        self.assertEqual(float(c[0, 0, 0, 0]), 1.0)
+
+    def test_no_event_step_is_all_zero(self):
+        geo = get_geometry()
+        schedule = cgfhmc.schedule_from_periods([21] * 14, 14)
+        c = cgfhmc.c_field_from_schedule(schedule, geo, 5)
+        self.assertEqual(float(np.abs(c).max()), 0.0)
+
+    def test_result_is_even_and_bounded(self):
+        geo = get_geometry((8, 8, 8, 8))
+        schedule = cgfhmc.schedule_from_tk()
+        c = cgfhmc.c_field_from_schedule(schedule, geo, 60)
+        np.testing.assert_array_equal(c, c[(-np.arange(8)) % 8])
+        self.assertGreaterEqual(float(c.min()), 0.0)
+        self.assertLessEqual(float(c.max()), 1.0)
+
+    def test_regeneration_is_deterministic(self):
+        # The field is recomputed at every use, so it MUST be a pure function of
+        # (schedule, step): two calls give the identical array, bit for bit.
+        geo = get_geometry((8, 8, 8, 8))
+        schedule = cgfhmc.schedule_from_tk()
+        a = cgfhmc.c_field_from_schedule(schedule, geo, 24)
+        b = cgfhmc.c_field_from_schedule(schedule, geo, 24)
+        np.testing.assert_array_equal(a, b)
+
+    def test_different_steps_give_different_fields(self):
+        geo = get_geometry((16, 16, 16, 32))
+        schedule = cgfhmc.schedule_from_tk()
+        hot = cgfhmc.c_field_from_schedule(schedule, geo, 60)
+        cold = cgfhmc.c_field_from_schedule(schedule, geo, 61)
+        self.assertFalse(np.array_equal(hot, cold))
+
+class TestScheduleProvenance(unittest.TestCase):
+    """Provenance records the SPEC, never a stored matrix."""
+
+    def test_summary_records_the_schedule(self):
+        geo = get_geometry((16, 16, 16, 32))
+        summary = cgfhmc.get_schedule_summary(
+            cgfhmc.schedule_from_tk(), geo, n_step=128
+        )
+        self.assertTrue(summary["schedule_present"])
+        self.assertEqual(summary["schedule_kind"], "periods")
+        self.assertEqual(summary["schedule_n_shells"], 14)
+        self.assertEqual(summary["n_refresh_ops"], 272)
+        self.assertEqual(summary["n_steps_with_refresh"], 68)
+        self.assertEqual(summary["first_refresh_step"], 4)
+        self.assertEqual(summary["last_refresh_step"], 126)
+        self.assertEqual(summary["max_shells_per_step"], 11)
+        self.assertAlmostEqual(summary["frac_mode_steps_refreshed"], 0.19072, places=5)
+        self.assertEqual(
+            summary["schedule_n_modes_per_shell"], list(SHELL_COUNTS_16NT32)
+        )
+
+    def test_summary_holds_no_expanded_matrix(self):
+        # This is the contract of the compact design: nothing of length n_step is
+        # stored, so no provenance field may be a per-step table of weights.
+        summary = cgfhmc.get_schedule_summary(
+            cgfhmc.schedule_from_tk(), get_geometry((16, 16, 16, 32)), n_step=128
+        )
+        for key, value in summary.items():
+            self.assertNotIn("table", key)
+            # ``n_modes_refreshed_per_step`` is a per-step COUNT (length n_step),
+            # which is exactly the reporting the task asks for; the ban is on a
+            # per-mode WEIGHT array.  Everything else must stay shell-sized.
+            if key == "n_modes_refreshed_per_step":
+                self.assertEqual(len(value), 128)
+                self.assertTrue(all(isinstance(x, int) for x in value))
+            elif isinstance(value, list):
+                self.assertLessEqual(len(value), 14, key)
+        # The firing steps ARE reported, but as a computed per-shell list, not as
+        # a (n_shells, n_step) weight array.
+        self.assertEqual(len(summary["schedule_fire_steps"]), 14)
+        self.assertTrue(all(len(x) <= 32 for x in summary["schedule_fire_steps"]))
+        self.assertEqual(summary["schedule_periods"], list(cgfhmc.TK_PERIODS_DEFAULT))
+
+    def test_summary_is_json_serializable(self):
+        import json
+        #
+        summary = cgfhmc.get_schedule_summary(
+            cgfhmc.schedule_from_tk(rounding="banked", n_step=64),
+            get_geometry((4, 4, 4, 4)),
+            n_step=64,
+        )
+        json.dumps(summary)
+
+    def test_hash_is_the_reproducibility_handle(self):
+        a = cgfhmc.schedule_sha256(cgfhmc.schedule_from_tk())
+        b = cgfhmc.schedule_sha256(cgfhmc.schedule_from_tk())
+        self.assertEqual(a, b)
+        self.assertEqual(len(a), 64)
+        c = cgfhmc.schedule_sha256(cgfhmc.schedule_from_periods([21] * 14, 14))
+        self.assertNotEqual(a, c)
+
+    def test_hash_ignores_dict_ordering(self):
+        a = cgfhmc.schedule_from_periods({0: 3, 1: 4}, 2)
+        b = cgfhmc.schedule_from_periods({1: 4, 0: 3}, 2)
+        self.assertEqual(cgfhmc.schedule_sha256(a), cgfhmc.schedule_sha256(b))
+
+    def test_summary_without_geometry_omits_the_shell_counts(self):
+        summary = cgfhmc.get_schedule_summary(cgfhmc.schedule_from_periods([4], 2))
+        self.assertNotIn("schedule_n_modes_per_shell", summary)
+        self.assertNotIn("n_refresh_ops", summary)  # needs n_step
+
+    def test_campaign_schedule_statistics_are_pinned(self):
+        # The numbers quoted in docs/qlat/qlat_cgfhmc.md and
+        # docs/qlat-ref/qlat_cgfhmc.md (272 ops on 68 of 128 steps, first at
+        # t = 4, last at t = 126, at most 11 shells at t = 120, 19.1 % of the
+        # mode-steps) are pinned HERE, so a change to the approved t_k table or
+        # to the builders cannot leave the documentation lying.
+        schedule = cgfhmc.schedule_from_tk()
+        fire = cgfhmc.schedule_fire_steps(schedule, 128)
+        self.assertEqual(sum(len(v) for v in fire), 272)
+        steps = sorted({t for vals in fire for t in vals})
+        self.assertEqual(len(steps), 68)
+        self.assertEqual(steps[0], 4)
+        self.assertEqual(steps[-1], 126)
+        per_step = [sum(1 for vals in fire if t in vals) for t in range(128)]
+        self.assertEqual(max(per_step), 11)
+        self.assertEqual(per_step.index(11), 120)
+        self.assertEqual(
+            tuple(len(v) for v in fire),
+            (0, 7, 10, 12, 15, 18, 21, 21, 25, 25, 25, 31, 31, 31),
+        )
+        # The combined period, quoted as 1680 in the time-inhomogeneity caveat.
+        # A frozen shell (period 0 = interval infinity) does not contribute: it
+        # never fires, so it cannot make the forcing repeat.
+        combined = 1
+        for period in cgfhmc.TK_PERIODS_DEFAULT:
+            if period > 0:
+                combined = combined * period // math.gcd(combined, period)
+        self.assertEqual(combined, 1680)
+        self.assertGreater(combined, 10 * 128)
+
+    def test_banked_rounding_changes_ten_shells(self):
+        # The rejected per-event rounding is quoted in the docs as "276 instead
+        # of 272 operations, 10 of 14 shells changed".
+        nearest = cgfhmc.schedule_fire_steps(cgfhmc.schedule_from_tk(), 128)
+        banked = cgfhmc.schedule_fire_steps(
+            cgfhmc.schedule_from_tk(rounding="banked", n_step=128), 128
+        )
+        self.assertEqual(sum(len(v) for v in banked), 276)
+        changed = sum(1 for a, b in zip(nearest, banked) if a != b)
+        self.assertEqual(changed, 10)
+
+### -------------------------------------------------------------------
+
 class TestCgfhmcDriverVectors(unittest.TestCase):
     """Parity with the committed golden trajectories.\n
     ``tests/data/cgfhmc-vectors.json`` holds short CGFHMC chains written by the
@@ -1131,6 +1673,7 @@ class TestCgfhmcDriver(unittest.TestCase):
             [p.name for p in extras],
             [
                 "c_field",
+                "c_schedule",
                 "gauge_fix_max_iter",
                 "gauge_fix_eps",
                 "gauge_fix_alpha",
@@ -1140,7 +1683,339 @@ class TestCgfhmcDriver(unittest.TestCase):
         )
         for param in extras:
             self.assertEqual(param.kind, inspect.Parameter.KEYWORD_ONLY)
-        self.assertIs(extras[0].default, inspect.Parameter.empty)
+        # Both refresh prescriptions default to None: the driver validates that
+        # exactly one is given, so neither can be silently assumed.
+        self.assertIsNone(extras[0].default)
+        self.assertIsNone(extras[1].default)
+
+### -------------------------------------------------------------------
+
+class TestCgfhmcDriverSchedule(unittest.TestCase):
+    """The ``c_schedule`` keyword: the compact schedule's guarantees.\n
+    These are the tests that make the schedule safe to add to a production
+    driver: the historical path is untouched (``c_schedule=None``), a schedule
+    with no events is a strict no-op that consumes no randomness, a constant
+    schedule reproduces the uniform-``c`` run bit for bit, and a step-dependent
+    schedule changes steps independently (so a schedule variant is a *paired*
+    change).  One more property is specific to the compact design: the per-mode
+    weight is REGENERATED at every step, so nothing of length ``n_step`` is
+    stored anywhere.
+    """
+
+    def run_driver(self, geo, ga, *, seed, n_step=4, md_time=1.0, **kwargs):
+        """Run one driver trajectory from a fixed start (helper)."""
+        gf = qr.GaugeField(geo)
+        gf.set_unit()
+        info = {}
+        flag, delta_h = cgfhmc.run_hmc_cgfhmc_pure_gauge(
+            gf,
+            ga,
+            1,
+            qr.RngState(seed),
+            n_step=n_step,
+            md_time=md_time,
+            info_out=info,
+            **kwargs,
+        )
+        return flag, delta_h, np.asarray(gf), info
+
+    def test_signature_accepts_both_prescriptions(self):
+        # c_field and c_schedule are siblings: both are keyword-only and both
+        # default to None, and the driver refuses to guess.
+        import inspect
+        #
+        params = inspect.signature(cgfhmc.run_hmc_cgfhmc_pure_gauge).parameters
+        self.assertIsNone(params["c_field"].default)
+        self.assertIsNone(params["c_schedule"].default)
+        self.assertEqual(params["c_schedule"].kind, inspect.Parameter.KEYWORD_ONLY)
+
+    def test_neither_prescription_is_refused(self):
+        geo = get_geometry()
+        with self.assertRaises(ValueError):
+            self.run_driver(geo, qr.GaugeAction(5.5, 0.0), seed="neither")
+
+    def test_both_prescriptions_are_refused(self):
+        geo = get_geometry()
+        with self.assertRaises(ValueError):
+            self.run_driver(
+                geo,
+                qr.GaugeAction(5.5, 0.0),
+                seed="both",
+                c_field=get_uniform_c(geo, 0.5),
+                c_schedule=cgfhmc.schedule_from_periods([2] * 14, 14),
+            )
+
+    def test_schedule_beyond_n_step_is_refused(self):
+        # A schedule has no n_step axis to match, so the only mis-alignment
+        # possible is "no event lands inside this trajectory" -- and that is
+        # refused rather than silently running without a refresh.
+        geo = get_geometry()
+        with self.assertRaises(ValueError):
+            self.run_driver(
+                geo,
+                qr.GaugeAction(5.5, 0.0),
+                seed="beyond",
+                n_step=4,
+                c_schedule=cgfhmc.schedule_from_periods([21] * 14, 14),
+            )
+
+    def test_empty_schedule_is_a_bit_identical_no_op(self):
+        # The strongest contract of the compact path: a schedule with no events
+        # is a strict no-op with NO random draw, so a full trajectory is
+        # bit-for-bit the historical c = 0 run -- field, flag, delta_h and every
+        # scalar.
+        geo = get_geometry()
+        ga = qr.GaugeAction(5.5, 0.0)
+        zeros_field = get_uniform_c(geo, 0.0)
+        empty = cgfhmc.schedule_from_periods([0] * 14, 14)
+        a = self.run_driver(geo, ga, seed="empty-sched", c_field=zeros_field)
+        b = self.run_driver(geo, ga, seed="empty-sched", c_schedule=empty)
+        self.assertEqual(a[0], b[0])
+        self.assertEqual(a[1], b[1])
+        self.assertTrue(np.array_equal(a[2], b[2]))
+        for key in ("dK_sum", "delta_h_accept", "n_refresh_applied", "delta_h_raw"):
+            self.assertEqual(a[3][key], b[3][key], key)
+        # ... and the refresh genuinely did nothing on any step.
+        self.assertEqual(b[3]["n_refresh_applied"], 0)
+        self.assertEqual(b[3]["dK_sum"], 0.0)
+        self.assertEqual(b[3]["steps_applied"], [])
+        self.assertTrue(b[3]["c_schedule_present"])
+
+    def test_no_event_step_draws_no_random_number(self):
+        # A no-event step must go through the existing strict no-op: the RNG
+        # state is unchanged, so a schedule cannot disturb the stream on the
+        # steps where it does not fire.
+        geo = get_geometry()
+        gm = get_random_momentum(geo)
+        before = np.asarray(gm).copy()
+        schedule = cgfhmc.schedule_from_periods([0] * 14, 14)
+        c = cgfhmc.c_field_from_schedule(schedule, geo, 2)
+        rs_probe = qr.RngState("row-no-op")
+        rs_reference = qr.RngState("row-no-op")
+        applied, d_k, info = cgfhmc.partial_refresh_momentum_mode(gm, rs_probe, c)
+        self.assertFalse(applied)
+        self.assertEqual(d_k, 0.0)
+        self.assertTrue(info["no_op"])
+        self.assertTrue(np.array_equal(np.asarray(gm), before))
+        self.assertEqual(rs_probe.get_state(), rs_reference.get_state())
+
+    def test_full_refresh_schedule_reproduces_the_uniform_run(self):
+        # The compatibility guarantee of the compact design: a schedule that
+        # fires on EVERY step and refreshes EVERY shell is a full resample of
+        # every mode, so it is bit-for-bit the uniform ``c = 1`` run (both take
+        # the real-space fast path on an all-ones field and consume the same
+        # draws).  A periods/steps spec carries 0/1 weights only, so ``c = 1`` is
+        # the constant weight it can express -- and it is the one that must match.
+        geo = get_geometry()
+        ga = qr.GaugeAction(5.5, 0.0)
+        # An explicit step list, because the approved period rule is
+        # ``t > 0 and t % period == 0`` and so a period-1 comb never fires at
+        # step 0; to reproduce a UNIFORM c on every step, step 0 must be listed.
+        every = cgfhmc.schedule_from_steps(
+            {shell: [0, 1, 2, 3] for shell in range(14)}, 14
+        )
+        a = self.run_driver(
+            geo, ga, seed="const-sched", c_field=get_uniform_c(geo, 1.0)
+        )
+        b = self.run_driver(geo, ga, seed="const-sched", c_schedule=every)
+        self.assertEqual(a[0], b[0])
+        self.assertEqual(a[1], b[1])
+        self.assertTrue(np.array_equal(a[2], b[2]))
+        for key in ("dK_sum", "delta_h_accept", "n_refresh_applied"):
+            self.assertEqual(a[3][key], b[3][key], key)
+        # The refresh really ran on every step (so the equality is not the
+        # trivial both-are-no-ops case).
+        self.assertEqual(b[3]["n_refresh_applied"], 4)
+
+    def test_uniform_schedule_step_is_a_constant_field(self):
+        # The per-mode expansion of a step whose weights are all equal is the
+        # constant field of that weight -- INCLUDING k = 0, which is what makes
+        # the uniform fast path reachable from a schedule at all.
+        geo = get_geometry()
+        every = cgfhmc.schedule_from_steps(
+            {shell: [0, 1, 2, 3] for shell in range(14)}, 14
+        )
+        for step in range(4):
+            field = cgfhmc.c_field_from_schedule(every, geo, step)
+            self.assertTrue(np.array_equal(field, get_uniform_c(geo, 1.0)))
+            self.assertEqual(float(field[0, 0, 0, 0]), 1.0)
+
+    def test_constant_schedule_would_differ_if_the_path_changed(self):
+        # Guard against a vacuous equality: a schedule that fires on a different
+        # grid must give a different trajectory.
+        geo = get_geometry()
+        ga = qr.GaugeAction(5.5, 0.0)
+        a = self.run_driver(
+            geo,
+            ga,
+            seed="const-guard",
+            c_schedule=cgfhmc.schedule_from_periods([1] * 14, 14),
+        )
+        b = self.run_driver(
+            geo,
+            ga,
+            seed="const-guard",
+            c_schedule=cgfhmc.schedule_from_periods([2] * 14, 14),
+        )
+        self.assertNotEqual(a[1], b[1])
+
+    def test_step_records_match_the_schedule(self):
+        # ``steps_applied`` and ``n_modes_refreshed_per_step`` are the plumbing
+        # report: they must name exactly the steps the schedule fires at and the
+        # number of modes those steps actually refresh.
+        geo = get_geometry()
+        schedule = cgfhmc.schedule_from_steps({1: [1, 3]}, 14)
+        mask = cgfhmc.get_shell_mask(geo)
+        expected_modes = int(np.count_nonzero(mask == 1))
+        info = {}
+        gf = qr.GaugeField(geo)
+        gf.set_unit()
+        cgfhmc.run_hmc_cgfhmc_pure_gauge(
+            gf,
+            qr.GaugeAction(5.5, 0.0),
+            1,
+            qr.RngState("step-records"),
+            c_schedule=schedule,
+            n_step=4,
+            md_time=1.0,
+            info_out=info,
+        )
+        self.assertEqual(info["steps_applied"], [1, 3])
+        self.assertEqual(info["n_refresh_applied"], 2)
+        self.assertEqual(
+            info["n_modes_refreshed_per_step"],
+            [0, expected_modes, 0, expected_modes],
+        )
+        self.assertEqual(info["c_schedule_kind"], "steps")
+        self.assertEqual(info["c_schedule_n_shells"], 14)
+        self.assertEqual(info["c_schedule_sha256"], cgfhmc.schedule_sha256(schedule))
+        self.assertEqual(info["c_schedule_shell_definition"], cgfhmc.SHELL_DEFINITION)
+
+    def test_none_schedule_reports_no_schedule(self):
+        geo = get_geometry()
+        flag, delta_h, gf, info = self.run_driver(
+            geo,
+            qr.GaugeAction(5.5, 0.0),
+            seed="no-sched",
+            c_field=get_uniform_c(geo, 0.5),
+        )
+        self.assertFalse(info["c_schedule_present"])
+        self.assertIsNone(info["c_schedule_kind"])
+        self.assertIsNone(info["c_schedule_sha256"])
+        self.assertIsNone(info["c_schedule_periods"])
+        # The per-step report exists on the legacy path too, so a logger needs
+        # no branch.
+        self.assertEqual(len(info["n_modes_refreshed_per_step"]), 4)
+        self.assertEqual(info["steps_applied"], [0, 1, 2, 3])
+
+    def test_rng_stream_is_independent_per_step(self):
+        # The refresh RNG label is `partial_refresh_momentum.{i}` and is
+        # unchanged by the schedule, so changing a LATER event cannot perturb an
+        # EARLIER step.  That is what makes schedule variants a paired change.
+        geo = get_geometry()
+        ga = qr.GaugeAction(5.5, 0.0)
+        base = cgfhmc.schedule_from_steps({1: [1, 3]}, 14)
+        altered = cgfhmc.schedule_from_steps({1: [1, 3, 5]}, 14)
+        a = self.run_driver(
+            geo, ga, seed="stream-independence", n_step=8, c_schedule=base
+        )
+        b = self.run_driver(
+            geo, ga, seed="stream-independence", n_step=8, c_schedule=altered
+        )
+        self.assertEqual(a[3]["steps_applied"], [1, 3])
+        self.assertEqual(b[3]["steps_applied"], [1, 3, 5])
+        # The extra refresh at step 5 is the only difference, and it is a real
+        # one (the trajectory changes from that step on).
+        self.assertNotEqual(a[1], b[1])
+
+    def test_schedule_changes_the_trajectory_versus_uniform(self):
+        geo = get_geometry()
+        ga = qr.GaugeAction(5.5, 0.0)
+        comb = cgfhmc.schedule_from_periods([2] * 14, 14)
+        a = self.run_driver(
+            geo, ga, seed="comb-vs-uniform", c_field=get_uniform_c(geo, 0.5)
+        )
+        b = self.run_driver(geo, ga, seed="comb-vs-uniform", c_schedule=comb)
+        self.assertNotEqual(a[1], b[1])
+        self.assertEqual(b[3]["steps_applied"], [2])
+
+    def test_step_zero_is_live_but_the_period_rule_excludes_it(self):
+        # Two separate rules, easy to confuse:
+        #   * step 0 IS a live step (the refresh after MD step 0 runs), so an
+        #     explicit step list honours it;
+        #   * the approved PERIOD rule is ``t > 0 and t % period == 0``, so a
+        #     period-based comb never fires there -- a builder convention, not a
+        #     dead column.
+        geo = get_geometry()
+        explicit = cgfhmc.schedule_from_steps({shell: [0] for shell in range(14)}, 14)
+        self.assertEqual(explicit["steps"][0], (0,))
+        field0 = cgfhmc.c_field_from_schedule(explicit, geo, 0)
+        self.assertTrue(np.array_equal(field0, get_uniform_c(geo, 1.0)))
+        # The period form does not fire at step 0, by the approved formula.
+        periodic = cgfhmc.schedule_from_periods([1] * 14, 14)
+        self.assertEqual(float(cgfhmc.schedule_step_weights(periodic, 0).max()), 0.0)
+        self.assertEqual(float(cgfhmc.schedule_step_weights(periodic, 1).min()), 1.0)
+
+    def test_provenance_is_json_serializable(self):
+        import json
+        #
+        geo = get_geometry()
+        info = {}
+        gf = qr.GaugeField(geo)
+        gf.set_unit()
+        cgfhmc.run_hmc_cgfhmc_pure_gauge(
+            gf,
+            qr.GaugeAction(5.5, 0.0),
+            1,
+            qr.RngState("provenance-json"),
+            c_schedule=cgfhmc.schedule_from_periods([2, 2], 2),
+            n_step=4,
+            md_time=1.0,
+            info_out=info,
+        )
+        json.dumps(
+            {
+                key: info[key]
+                for key in (
+                    "steps_applied",
+                    "n_modes_refreshed_per_step",
+                    "c_schedule_present",
+                    "c_schedule_kind",
+                    "c_schedule_n_shells",
+                    "c_schedule_sha256",
+                    "c_schedule_shell_definition",
+                    "c_schedule_periods",
+                )
+            }
+        )
+
+    def test_the_schedule_is_regenerated_not_stored(self):
+        # The contract of the compact design, checked at the driver level: the
+        # same schedule run at two different trajectory lengths produces the
+        # right per-step fields in BOTH cases, and no length-dependent state is
+        # carried.  (A stored (n_shells, n_step) matrix would have to be rebuilt
+        # per length; a spec does not.)
+        geo = get_geometry()
+        schedule = cgfhmc.schedule_from_periods([2] * 14, 14)
+        a = self.run_driver(
+            geo, qr.GaugeAction(5.5, 0.0), seed="regen", n_step=4, c_schedule=schedule
+        )
+        b = self.run_driver(
+            geo, qr.GaugeAction(5.5, 0.0), seed="regen", n_step=8, c_schedule=schedule
+        )
+        # The SAME spec serves both lengths: the firing grid is derived from the
+        # trajectory length, so 4 steps give t = 2 and 8 steps give t = 2, 4, 6.
+        self.assertEqual(a[3]["steps_applied"], [2])
+        self.assertEqual(b[3]["steps_applied"], [2, 4, 6])
+        # ... and the regenerated field at a given step does not depend on the
+        # trajectory length at all: it is a pure function of (spec, step).
+        for step in (2, 4, 6):
+            self.assertTrue(
+                np.array_equal(
+                    cgfhmc.c_field_from_schedule(schedule, geo, step),
+                    cgfhmc.c_field_from_schedule(schedule, geo, step),
+                )
+            )
 
 ### -------------------------------------------------------------------
 

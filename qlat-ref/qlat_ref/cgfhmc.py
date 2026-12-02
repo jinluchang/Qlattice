@@ -40,6 +40,74 @@ and the momentum leaves the anti-Hermitian traceless subspace.  The range
 ``0 <= c <= 1`` keeps ``sqrt(1 - c^2)`` real for the same reason.  Both
 conditions are enforced by :func:`regularize_c_field`, and every generator and
 consumer re-checks them rather than silently repairing an input.\n
+Compact ``c(shell, t)`` schedule (the delta-comb)
+--------------------------------------------------\n
+The refresh weight may also be given as a **schedule** ``c_schedule``: a small
+specification of how the weight depends on the MD step, *not* a stored matrix of
+``(n_shells, n_step)`` weights.  At each step the per-shell weights are
+regenerated from that spec (:func:`schedule_step_weights`), expanded through the
+analysis shell mask (:func:`get_shell_mask`,
+:func:`c_field_from_schedule`) into a per-mode ``c(k)`` field, and handed to the
+unchanged :func:`partial_refresh_momentum_mode`.  The schedule is the only new
+state, and it is tiny: a period per shell, or a short list of firing steps per
+shell.  The kernel, the RNG labels and the Metropolis accounting are untouched,
+so ``c_schedule=None`` (the default) is the historical ``c_field`` path
+exactly.\n
+There are two spec kinds (:func:`validate_schedule`):\n
+* ``{"kind": "periods", ...}`` -- a fixed period per shell, from
+  :func:`schedule_from_periods`.  Shell ``s`` refreshes on every ``t > 0`` with
+  ``t % period[s] == 0``; ``period <= 0`` freezes the shell.  This is the
+  campaign's **delta comb**: shell ``s`` is fully refreshed (``c = 1``) at
+  integer multiples of its own momentum autocorrelation ``t_k`` and frozen
+  (``c = 0``) elsewhere, from :func:`schedule_from_tk`.  **Shell ``0`` is
+  frozen** (:data:`SHELLS_FROZEN`): its refresh interval is infinity, so it is
+  never refreshed, the same *choice* made for the ``k = 0`` mode.  Its 2 modes
+  are perfectly **dynamical** fluctuations -- real momentum modes that evolve
+  under HMC like every other mode -- and the freeze says only that we do not
+  refresh them: ``c = 0`` is the strict no-op, so they keep their momentum bit
+  for bit.  The reason is statistical, not dynamical: with only 2 modes the
+  quoted SEM moves the shell's zero crossing over ``{20, 21, 22}``, so a period
+  for it is not resolved by the data, and the freeze removes the guess instead
+  of hiding it in a rounding choice.
+* ``{"kind": "steps", ...}`` -- explicit firing steps per shell, from
+  :func:`schedule_from_steps`.  Needed when the schedule has no fixed period,
+  notably the per-event ("banked") rounding of ``t_k``.  Still compact (276
+  integers on ``n_step = 128``) and still no ``n_step``-length matrix.  An
+  explicit empty list (or an explicit period ``0``) freezes a shell and is
+  honoured exactly: no firing step, no RNG draw, bit-identical momentum.\n
+Two consequences must be stated explicitly:\n
+* Each individual refresh is **exactly** Gaussian-preserving, mode by mode, for
+  **any** deterministic ``c(k)`` -- including the 0/1 comb -- because
+  ``keep^2 + c^2 = 1`` with both terms carrying the same per-mode variance.
+  There is no ``c``-dependent Jacobian, and the driver's ``applied``-gated
+  ``dK_sum`` already accounts for a step whose weight jumps ``0 <-> 1``.  A step
+  whose weights are all zero is the existing strict no-op: **no RNG draw**,
+  bit-identical momentum.  A step whose weights are all equal fills every mode,
+  including ``k = 0``, so a constant schedule reproduces a constant ``c_field``
+  exactly; a non-uniform step leaves ``k = 0`` frozen, since the analysis
+  partition has no shell for it.\n
+* The **composite** algorithm is still exact HMC **only for a uniform** ``c``.
+  A comb is the most mode-dependent member of the family, so it inherits the
+  adopted ``delta_h - dK_refresh_sum`` convention in full: it is supported
+  empirically, not proven.  **Do not call the comb exact HMC.**  Correctness
+  does not depend on ``t_k`` at all -- a wrong period changes only the
+  decorrelation rate -- and a configuration-dependent or stochastic ``c`` is
+  structurally excluded, since a schedule is a constant specification.\n
+With a schedule the within-trajectory process is **time-inhomogeneous**: the
+per-step kernel alternates between "no refresh" and "rewrite these shells with
+fresh noise", and the forcing is periodic **per shell** with shell-dependent
+periods.  The combined period is ``lcm(t_k) = 1680`` steps, more than ten times
+a 128-step trajectory, so the schedule never repeats inside one trajectory.
+The momentum **marginal** stays stationary (each refresh preserves it), but a
+two-point function is a function of ``(t, tau)``, not of ``tau`` alone.  A naive
+``C(tau)`` from such a chain is a legitimate **comparative** statistic -- same
+estimator, same starts, same seeds -- but it is **not** an equilibrium
+autocorrelation and must never be quoted as ``tau_int``.  Report it
+phase-resolved (modulo each shell's ``t_k``).  A step that mixes frozen and
+refreshed modes also still pays one full Fourier round trip, so the comb costs
+more wall time than the uniform refresh it replaces (68 of 128 steps mix a
+non-uniform step; measured ``0.42 s`` against ``0.17 s`` per such step on
+``16^3 x 32``, i.e. a few percent of a trajectory).\n
 .. note:: Single process.  ``numpy.fft`` is a global transform, so this
    implementation requires the whole lattice on one node; qlat's ``mk_fft``
    is distributed and runs under MPI.  The names, signatures and defaults are
@@ -54,6 +122,7 @@ Documentation: ``docs/qlat-ref/qlat_cgfhmc.md``\n
 .. note:: Update the documentation when updating this source file.
 """
 
+import hashlib
 import math
 import os
 
@@ -402,6 +471,573 @@ def c_field_from_file(path):
     return regularize_c_field(c)
 
 ### -------------------------------------------------------------------
+### Compact c(shell, t) refresh schedule
+### -------------------------------------------------------------------
+
+#: Number of ``|k|`` shells of the analysis partition: shells ``0``-``12`` plus
+#: the merged high-momentum tail ``13``.  The campaign's ``t_k`` table has one
+#: entry per shell, so every schedule helper defaults to this value.
+N_SHELLS_DEFAULT = 14
+
+#: Literal description of the shell partition, recorded in provenance so an old
+#: run stays interpretable if the convention is ever revisited.
+SHELL_DEFINITION = (
+    "floor(abs(k)/D); D=2*pi/Lx; clamp=n_shells-1; k=0 in no shell (weight 0,"
+    " never refreshed; still dynamical)"
+)
+
+def get_shell_mask(geo, n_shells=N_SHELLS_DEFAULT, d_shell=None):
+    """Return the ``|k|`` shell index of every Fourier mode.\n
+    The label of a mode is
+    ``min(floor(|k| / D + 1e-9), n_shells - 1)`` with ``D = 2*pi/Lx``
+    (``d_shell`` overrides ``D``), computed on the folded momentum grid of
+    :func:`k_vectors`, and the zero-momentum mode is labelled ``-1``: it belongs
+    to no ``|k|`` bin, so the shell decomposition covers the 131071 non-zero
+    modes and leaves that single mode out.  ``k = 0`` is nonetheless a perfectly
+    **dynamical** momentum mode -- it is just not part of the ``|k|`` shell
+    decomposition, so a *per-shell* refresh period has no meaning for it.  It is
+    therefore excluded from the schedule by choice (weight ``0``, the strict
+    no-op), not because it is frozen physics.\n
+    Parameters
+    ----------
+    geo : Geometry
+        The lattice whose momentum grid is labelled.
+    n_shells : int, optional
+        Number of shells, where ``n_shells - 1`` is the merged tail that absorbs
+        every mode above ``(n_shells - 1) * D``.  Defaults to the campaign's 14.
+    d_shell : float, optional
+        Shell width in lattice momentum units.  Defaults to ``2*pi/Lx``, i.e.
+        one unit of the smallest momentum on the lattice, which is the campaign's
+        definition.\n
+    Returns
+    -------
+    numpy.ndarray
+        ``int64`` array shaped like the lattice with entries in
+        ``[-1, n_shells - 1]``.  Exactly one entry is ``-1`` (the zero mode), and
+        the array is even under ``k -> -k``.
+    """
+    shape = tuple(int(x) for x in _require_geometry(geo).total_site)
+    k_vec = k_vectors(geo)
+    k_sq = np.sum(k_vec**2, axis=0)
+    k_abs = np.sqrt(k_sq)
+    d = 2.0 * math.pi / float(shape[0]) if d_shell is None else float(d_shell)
+    if not math.isfinite(d) or d <= 0.0:
+        raise ValueError(f"qlat_ref: d_shell must be a positive number, got {d!r}")
+    n_shells = int(n_shells)
+    if n_shells < 1:
+        raise ValueError(f"qlat_ref: n_shells must be >= 1, got {n_shells}")
+    shell = np.floor(k_abs / d + 1e-9).astype(np.int64)
+    shell = np.minimum(shell, n_shells - 1)
+    shell[k_sq == 0.0] = -1
+    return shell
+
+def _get_shell_mask_cached(geo, n_shells):
+    """Return ``(shell_mask, counts)`` on ``geo``, caching by geometry.\n
+    ``counts[s]`` is the number of modes in shell ``s`` (the ``-1`` zero mode is
+    not counted), so ``counts.sum() == V - 1``.  The cache is keyed on the
+    geometry's node decomposition and the shell count, and holds the mask itself:
+    the expensive part is :func:`k_vectors`, which is why an uncached shell mask
+    must not be recomputed inside the MD loop.
+    """
+    key = (tuple(int(x) for x in geo.total_site), int(n_shells))
+    cache = _get_shell_mask_cached.cache
+    if key not in cache:
+        mask = get_shell_mask(geo, n_shells)
+        counts = np.bincount(mask[mask >= 0].reshape(-1), minlength=int(n_shells))
+        cache[key] = (mask, counts.astype(np.int64))
+    return cache[key]
+
+_get_shell_mask_cached.cache = {}
+
+def schedule_from_periods(periods, n_shells=None):
+    """Build the compact delta-comb schedule from one period per shell.\n
+    The schedule is *specification*, not data: shell ``s`` refreshes on every MD
+    step ``t`` with ``t > 0`` and ``t % periods[s] == 0``, and nothing of length
+    ``n_step`` is ever materialized -- :func:`c_field_from_schedule` recomputes
+    the weight of step ``t`` from these periods whenever it is needed.\n
+    ``periods`` is a sequence or a (possibly sparse) dict; ``period <= 0``
+    freezes that shell, i.e. its refresh interval is infinite and it is never
+    refreshed.  That is how the campaign freezes shell ``0``
+    (:data:`SHELLS_FROZEN`), and an explicit ``0`` for a shell is honoured
+    exactly: no firing steps, no RNG draw, bit-identical momentum.\n
+    Parameters
+    ----------
+    periods : sequence of int or dict
+        Refresh period in MD steps per shell; ``0`` or negative freezes a shell.
+        A dict may omit shells (they are frozen).
+    n_shells : int, optional
+        Number of shells.  Defaults to ``len(periods)``, or to
+        :data:`N_SHELLS_DEFAULT` when that is 14 as well; a dict is padded to
+        this width.\n
+    Returns
+    -------
+    dict
+        ``{"kind": "periods", "n_shells": int, "periods": tuple[int, ...]}``.\n
+    Examples
+    --------
+    >>> schedule_from_periods([0, 16, 12, 10, 8, 7, 6, 6, 5, 5, 5, 4, 4, 4])
+    {'kind': 'periods', 'n_shells': 14, 'periods': (0, 16, ...)}
+    """
+    if isinstance(periods, dict):
+        per = {int(k): int(v) for k, v in periods.items()}
+        width = int(n_shells) if n_shells is not None else N_SHELLS_DEFAULT
+    else:
+        seq = [int(v) for v in periods]
+        per = {i: v for i, v in enumerate(seq)}
+        width = int(n_shells) if n_shells is not None else max(len(seq), 1)
+    if width < 1:
+        raise ValueError(f"qlat_ref: n_shells must be >= 1, got {n_shells!r}")
+    bad = sorted(s for s in per if s < 0 or s >= width)
+    if bad:
+        raise ValueError(
+            f"periods name shells {bad}, outside the schedule's [0, {width})"
+        )
+    return {
+        "kind": "periods",
+        "n_shells": width,
+        "periods": tuple(per.get(s, 0) for s in range(width)),
+    }
+
+def schedule_from_steps(steps, n_shells=None):
+    """Build the compact schedule from explicit per-shell refresh step lists.\n
+    Use this when the schedule is **not** a fixed-period comb: a shell refreshes
+    exactly on the MD steps listed for it.  This is how the "banked" per-event
+    rounding of ``t_k`` is represented, and how any hand-picked sequence is --
+    still compact (one short list per shell, ~276 entries for the campaign
+    alternative) and still no ``n_step``-length matrix.\n
+    Parameters
+    ----------
+    steps : sequence of sequences of int or dict
+        ``steps[s]`` lists the MD steps at which shell ``s`` refreshes.  An
+        explicit list is honoured **exactly**, step ``0`` included (step ``0`` is
+        a live step: the refresh after MD step 0 runs), and duplicates are
+        removed so the spec is canonical and its hash is stable.  Negative steps
+        are rejected by :func:`validate_schedule`.
+    n_shells : int, optional
+        Number of shells; defaults to ``len(steps)``.\n
+    Returns
+    -------
+    dict
+        ``{"kind": "steps", "n_shells": int, "steps": tuple[tuple[int, ...], ...]}``
+        with each inner tuple sorted ascending.
+    """
+    if isinstance(steps, dict):
+        src = {int(k): v for k, v in steps.items()}
+        width = int(n_shells) if n_shells is not None else N_SHELLS_DEFAULT
+    else:
+        seq = list(steps)
+        src = {i: v for i, v in enumerate(seq)}
+        width = int(n_shells) if n_shells is not None else max(len(seq), 1)
+    if width < 1:
+        raise ValueError(f"qlat_ref: n_shells must be >= 1, got {n_shells!r}")
+    bad = sorted(s for s in src if s < 0 or s >= width)
+    if bad:
+        raise ValueError(
+            f"steps name shells {bad}, outside the schedule's [0, {width})"
+        )
+    out = []
+    for s in range(width):
+        vals = sorted({int(t) for t in src.get(s, ()) if int(t) >= 0})
+        out.append(tuple(vals))
+    return {"kind": "steps", "n_shells": width, "steps": tuple(out)}
+
+def schedule_from_tk(*, n_shells=None, rounding="nearest", n_step=None):
+    """Build the campaign schedule from the measured ``t_k`` vector.\n
+    ``rounding="nearest"`` is the approved schedule: each shell's first
+    ``C(tau)`` zero crossing is rounded **once** to a fixed integer period
+    (:data:`TK_MD_DEFAULT` -> :data:`TK_PERIODS_DEFAULT`).  It is a
+    :func:`schedule_from_periods` spec.  Every shell in :data:`SHELLS_FROZEN`
+    (currently just shell ``0``) is an exception: it gets period ``0`` and is
+    **never** refreshed, exactly like the ``k = 0`` mode, which has no shell at
+    all.\n
+    ``rounding="banked"`` is the rejected alternative that rounds **per event**,
+    ``t_n = floor(n * t_k / dt + 0.5)``.  It has no fixed period, so it is
+    represented as :func:`schedule_from_steps` -- still compact (276 operations
+    on ``n_step = 128``, ~2 per shell per period), never a matrix.  It changes 10
+    of the 14 shells, so it is a genuinely different schedule, which is why it is
+    a comparison arm and not the default.  The frozen shells of
+    :data:`SHELLS_FROZEN` get an empty step list here too, so both roundings
+    agree that shell ``0`` is never refreshed.\n
+    ``n_step`` is **required** for the banked rounding: a step list carries no
+    length of its own and the per-event train is unbounded, so it has to be
+    truncated at the trajectory length.  The fixed-period comb needs no such
+    truncation (a period is a rule, not a list), so ``n_step`` is ignored there.
+    """
+    n_shells = N_SHELLS_DEFAULT if n_shells is None else int(n_shells)
+    if rounding == "nearest":
+        schedule = schedule_from_periods(TK_PERIODS_DEFAULT, n_shells)
+        # The frozen-shell rule is a hard invariant of the campaign schedule, so
+        # assert it here rather than trusting the constant to stay in step.
+        bad = [s for s in SHELLS_FROZEN if s < n_shells and schedule["periods"][s] > 0]
+        if bad:
+            raise ValueError(
+                f"frozen shells {bad} must have period 0 in the campaign"
+                " schedule, got"
+                f" {[schedule['periods'][s] for s in bad]}"
+            )
+        return schedule
+    if rounding != "banked":
+        raise ValueError(
+            f"qlat_ref: rounding must be 'nearest' or 'banked', got {rounding!r}"
+        )
+    if n_step is None:
+        raise ValueError(
+            "schedule_from_tk(rounding='banked') needs n_step: the per-event "
+            "rounding has no fixed period, so its step lists must be truncated "
+            "at the trajectory length"
+        )
+    return _schedule_from_tk_banked(n_shells=n_shells, n_step=n_step)
+
+def _schedule_from_tk_banked(*, n_shells=None, n_step=None):
+    """The per-event ("banked") rounding as a compact step-list schedule.\n
+    Kept as a private helper so :func:`schedule_from_tk` has one public shape;
+    the truncation length is ``n_step`` when given (a step list never has a
+    length of its own, so this is what makes the spec match a trajectory).
+    """
+    n_shells = N_SHELLS_DEFAULT if n_shells is None else int(n_shells)
+    if n_shells != len(TK_MD_DEFAULT):
+        raise ValueError(
+            "banked rounding needs the full t_k vector; n_shells must be "
+            f"{len(TK_MD_DEFAULT)}, got {n_shells}"
+        )
+    limit = int(n_step)
+    if limit < 1:
+        raise ValueError(f"qlat_ref: n_step must be >= 1, got {n_step!r}")
+    per_shell = []
+    for s, tk in enumerate(TK_MD_DEFAULT):
+        if s in SHELLS_FROZEN:
+            # Frozen shells get an empty step list -- honoured exactly, and the
+            # reason the spec stays uniform in shape across both roundings.
+            per_shell.append(())
+            continue
+        steps = []
+        n = 1
+        while True:
+            t = int(math.floor(n * tk / TK_DT + 0.5))
+            if t >= limit:
+                break
+            steps.append(t)
+            n += 1
+        per_shell.append(tuple(steps))
+    schedule = schedule_from_steps(per_shell, n_shells)
+    bad = [s for s in SHELLS_FROZEN if s < n_shells and schedule["steps"][s]]
+    if bad:
+        raise ValueError(
+            f"frozen shells {bad} must have no firing steps in the banked"
+            " schedule, got"
+            f" {[schedule['steps'][s] for s in bad]}"
+        )
+    return schedule
+
+def validate_schedule(schedule, n_shells=None):
+    """Validate a compact schedule spec and return a canonical copy.\n
+    Accepts the dicts produced by :func:`schedule_from_periods` /
+    :func:`schedule_from_steps` / :func:`schedule_from_tk`; raises ``ValueError``
+    on an unknown ``kind``, a malformed field or a wrong shell count.  A schedule
+    is validated, never silently repaired -- a repaired schedule is a different
+    algorithm.  Note what is *not* checked: there is no ``n_step`` axis to
+    validate, because the schedule has no step axis; the trajectory length
+    enters only through the step index that :func:`c_field_from_schedule` is
+    given.
+    """
+    if not isinstance(schedule, dict):
+        raise ValueError(
+            f"qlat_ref: schedule must be a dict (from schedule_from_periods/steps/tk), got"
+            f" {type(schedule).__name__}"
+        )
+    kind = schedule.get("kind")
+    if kind not in ("periods", "steps"):
+        raise ValueError(
+            f"qlat_ref: schedule['kind'] must be 'periods' or 'steps', got {kind!r}"
+        )
+    width = schedule.get("n_shells", N_SHELLS_DEFAULT)
+    try:
+        width = int(width)
+    except (TypeError, ValueError):
+        raise ValueError(
+            f"qlat_ref: schedule['n_shells'] must be an int, got {width!r}"
+        )
+    if width < 1:
+        raise ValueError(f"qlat_ref: schedule['n_shells'] must be >= 1, got {width}")
+    if n_shells is not None and width != int(n_shells):
+        raise ValueError(f"schedule has {width} shells but n_shells={int(n_shells)}")
+    if kind == "periods":
+        per = tuple(int(v) for v in schedule.get("periods", ()))
+        if len(per) != width:
+            raise ValueError(
+                f"schedule['periods'] has {len(per)} entries but n_shells={width}"
+            )
+        return {"kind": "periods", "n_shells": width, "periods": per}
+    raw = schedule.get("steps", ())
+    lists = tuple(tuple(int(t) for t in (vals or ())) for vals in raw)
+    if len(lists) != width:
+        raise ValueError(
+            f"schedule['steps'] has {len(lists)} entries but n_shells={width}"
+        )
+    for s, vals in enumerate(lists):
+        if any(t < 0 for t in vals):
+            raise ValueError(f"schedule['steps'][{s}] has a negative MD step")
+        if list(vals) != sorted(set(vals)):
+            raise ValueError(f"schedule['steps'][{s}] must be sorted and unique")
+    return {"kind": "steps", "n_shells": width, "steps": lists}
+
+def schedule_sha256(schedule):
+    """Return a stable sha256 of a compact schedule spec.\n
+    The digest is over the canonical **specification** (not an expanded table),
+    so it is small, order-independent and build-independent: two runs with the
+    same schedule agree, and a run with a different schedule cannot collide by
+    accident.  It is the reproducibility handle recorded in provenance.
+    """
+    spec = validate_schedule(schedule)
+    if spec["kind"] == "periods":
+        payload = f"periods:{spec['n_shells']}:" + ",".join(
+            str(v) for v in spec["periods"]
+        )
+    else:
+        payload = f"steps:{spec['n_shells']}:" + ";".join(
+            ",".join(str(t) for t in vals) for vals in spec["steps"]
+        )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+def schedule_n_step_hint(schedule):
+    """Return the longest MD step the schedule fires at (a lower bound on length).\n
+    A compact schedule has no step axis, so this is the one piece of ``n_step``
+    information it carries implicitly: a trajectory shorter than ``hint + 1``
+    would silently drop the last events.  The driver compares it with ``n_step``
+    and refuses to run a schedule whose events fall outside the trajectory.
+    """
+    spec = validate_schedule(schedule)
+    if spec["kind"] == "periods":
+        best = 0
+        for period in spec["periods"]:
+            if period > 0:
+                best = max(best, period)
+        return best
+    return max((vals[-1] for vals in spec["steps"] if vals), default=0)
+
+def schedule_fire_steps(schedule, n_step):
+    """Return, per shell, the MD steps at which it refreshes inside ``n_step``.\n
+    This is where the compact spec becomes explicit, and it is on purpose a
+    *computed* list rather than stored state: nothing of length ``n_step`` is
+    cached, and the answer is a pure function of the spec and the trajectory
+    length.  Steps are ``1 <= t < n_step`` (column ``0`` is a live column the
+    campaign schedules never use).
+    """
+    spec = validate_schedule(schedule)
+    n_step = int(n_step)
+    if n_step < 1:
+        raise ValueError(f"qlat_ref: n_step must be >= 1, got {n_step}")
+    out = []
+    if spec["kind"] == "periods":
+        for period in spec["periods"]:
+            if period <= 0:
+                out.append(())
+                continue
+            vals = list(range(period, n_step, period))
+            out.append(tuple(vals))
+    else:
+        for vals in spec["steps"]:
+            out.append(tuple(t for t in vals if t < n_step))
+    return tuple(out)
+
+def schedule_step_weights(schedule, step, n_shells=None):
+    """Return the per-shell weight of one MD step, recomputed from the spec.\n
+    ``weights[s]`` is ``1.0`` when shell ``s`` refreshes at this step and ``0.0``
+    otherwise.  This is the function the MD loop calls once per step, and it
+    touches only the compact spec (a period modulo, or a membership test in a
+    short list): no table of ``n_step`` columns exists anywhere.
+    """
+    spec = validate_schedule(schedule, n_shells=n_shells)
+    step = int(step)
+    if step < 0:
+        raise ValueError(f"qlat_ref: step must be >= 0, got {step}")
+    if spec["kind"] == "periods":
+        if step == 0:
+            return np.zeros(spec["n_shells"], dtype=np.float64)
+        return np.array(
+            [
+                1.0 if (period > 0 and step % period == 0) else 0.0
+                for period in spec["periods"]
+            ],
+            dtype=np.float64,
+        )
+    return np.array(
+        [1.0 if step in vals else 0.0 for vals in spec["steps"]], dtype=np.float64
+    )
+
+def c_field_from_schedule(schedule, geo, step, n_shells=None):
+    """Regenerate the per-mode ``c(k)`` field of step ``step`` from the spec.\n
+    This is the one place a schedule becomes a refresh weight, and it is called
+    **inside** the MD loop: the per-shell weights are recomputed from the compact
+    spec (:func:`schedule_step_weights`) and expanded through the campaign's
+    ``|k|`` shell partition (:func:`get_shell_mask`) every time, so no
+    ``n_step``-length row is stored or cached.\n
+    The returned array is shaped like the lattice, so it always **has** a
+    ``k = 0`` entry: the shell mask covers the 131071 non-zero modes and the
+    remaining entry is written ``0.0`` for every non-uniform step, because the
+    ``|k|`` partition has no shell for it.  ``k = 0`` is a dynamical momentum
+    mode all the same; ``c = 0`` only means we choose not to refresh it.  A
+    **uniform** step instead fills the whole lattice, including ``k = 0``, so a
+    constant schedule reproduces a constant ``c_field`` exactly (both then take
+    the kernel's real-space fast path).\n
+    Parameters
+    ----------
+    schedule : dict
+        A compact schedule from :func:`schedule_from_periods` /
+        :func:`schedule_from_steps` / :func:`schedule_from_tk`, or the bare
+        sequence of periods taken from it.
+    geo : Geometry
+        The lattice the field is built on (it defines the shell mask).
+    step : int
+        MD step index, ``>= 0``.  Step ``t`` is applied after MD step ``t``
+        completes, i.e. at MD time ``(t + 1) * dt``; every step index is live.
+    n_shells : int, optional
+        Cross-check for the schedule's own shell count.\n
+    Returns
+    -------
+    numpy.ndarray
+        ``float64``, C-contiguous, shaped like the lattice, in ``[0, 1]`` and
+        exactly even under ``k -> -k``.  A step with no event at all comes back
+        as an all-zero field, which the refresh kernel short-circuits to its
+        strict no-op (no RNG draw, bit-identical momentum).
+    """
+    spec = validate_schedule(schedule, n_shells=n_shells)
+    geo = _require_geometry(geo)
+    weights = schedule_step_weights(spec, step)
+    shape = tuple(int(x) for x in geo.total_site)
+    if float(weights.min()) == float(weights.max()):
+        c = np.full(shape, float(weights[0]), dtype=np.float64)
+    else:
+        shell, _counts = _get_shell_mask_cached(geo, spec["n_shells"])
+        c = np.zeros(shape, dtype=np.float64)
+        keep = shell >= 0
+        c[keep] = weights[shell[keep]]
+    return np.ascontiguousarray(regularize_c_field(c), dtype=np.float64)
+
+def get_schedule_summary(schedule, geo=None, *, n_step=None, tk_source=None):
+    """Return the provenance / cost-model dict of a compact schedule.\n
+    Every field is JSON-serializable and every one is derived from the **spec**
+    (plus, optionally, a lattice and a trajectory length) rather than from a
+    stored matrix: the record says what schedule was run, not a copy of it.\n
+    Always: ``schedule_present``, ``schedule_kind``, ``schedule_n_shells``,
+    ``schedule_sha256``, ``schedule_shell_definition``, ``schedule_periods`` (or
+    ``schedule_steps``), ``schedule_frozen_shells`` (the shells with an infinite
+    refresh interval, i.e. never refreshed -- shell ``0`` by default) and
+    ``schedule_max_step_hint``.  Given ``n_step``: the
+    firing steps, ``n_refresh_ops``, ``n_steps_with_refresh``,
+    ``first_refresh_step``, ``last_refresh_step``, ``max_shells_per_step`` and
+    ``n_modes_refreshed_per_step``.  Given ``geo`` too: the per-shell mode counts
+    and ``frac_mode_steps_refreshed``.
+    """
+    spec = validate_schedule(schedule)
+    out = {
+        "schedule_present": True,
+        "schedule_kind": spec["kind"],
+        "schedule_n_shells": spec["n_shells"],
+        "schedule_sha256": schedule_sha256(spec),
+        "schedule_shell_definition": SHELL_DEFINITION,
+        "schedule_max_step_hint": schedule_n_step_hint(spec),
+    }
+    if spec["kind"] == "periods":
+        out["schedule_periods"] = [int(v) for v in spec["periods"]]
+        # Record WHICH shells are frozen, so a reader does not have to infer it
+        # from a zero: "interval infinity" is a decision, not a missing value.
+        out["schedule_frozen_shells"] = [
+            s for s, period in enumerate(spec["periods"]) if period <= 0
+        ]
+    else:
+        out["schedule_steps"] = [[int(t) for t in vals] for vals in spec["steps"]]
+        out["schedule_frozen_shells"] = [
+            s for s, vals in enumerate(spec["steps"]) if not vals
+        ]
+    if tk_source is not None:
+        out["t_k_source"] = tk_source
+    if n_step is not None:
+        fire = schedule_fire_steps(spec, n_step)
+        n_step = int(n_step)
+        per_step = np.zeros(n_step, dtype=np.int64)
+        for vals in fire:
+            for t in vals:
+                per_step[t] += 1
+        active = np.nonzero(per_step > 0)[0]
+        out.update(
+            {
+                "schedule_n_step": n_step,
+                "schedule_fire_steps": [[int(t) for t in vals] for vals in fire],
+                "n_refresh_ops": int(per_step.sum()),
+                "n_steps_with_refresh": int(active.size),
+                "first_refresh_step": int(active[0]) if active.size else None,
+                "last_refresh_step": int(active[-1]) if active.size else None,
+                "max_shells_per_step": int(per_step.max()) if active.size else 0,
+                "n_modes_refreshed_per_step": [int(x) for x in per_step],
+            }
+        )
+        if geo is not None:
+            _shell, counts = _get_shell_mask_cached(
+                _require_geometry(geo), spec["n_shells"]
+            )
+            n_modes = int(np.prod(tuple(int(x) for x in geo.total_site)))
+            out["schedule_n_modes_per_shell"] = [int(x) for x in counts]
+            out["n_modes_total"] = n_modes
+            refreshed = 0.0
+            for s, vals in enumerate(fire):
+                refreshed += float(counts[s]) * len(vals)
+            out["frac_mode_steps_refreshed"] = refreshed / float(n_modes * n_step)
+    return out
+
+#: ``t_k`` in **MD time** for shells ``0``-``13``: the first ``+ -> -`` crossing
+#: of the ensemble-mean momentum ``C(tau)`` in the 11-trajectory ``c = 0``
+#: ensemble (``16^3 x 32``, ``beta = 6.0``), interpolated on the ``dt = 0.125``
+#: lag grid.  Rounded to a fixed integer period by :func:`schedule_from_tk`.
+TK_MD_DEFAULT = (
+    2.6154947263846453,
+    1.9923235988353154,
+    1.5551514711240086,
+    1.2165610453861064,
+    0.9983741600472654,
+    0.860714468160103,
+    0.7673245270375963,
+    0.7038728567608165,
+    0.6503391664207557,
+    0.6016243027726621,
+    0.5666795487852021,
+    0.5336863103554061,
+    0.5001577507279175,
+    0.4771747006979005,
+)
+
+#: Shell ``0`` is **frozen**: its refresh interval is infinity, so it is never
+#: refreshed (period ``0``, no firing steps).  The shell's 2 modes are perfectly
+#: **dynamical** fluctuations -- real momentum modes that evolve under HMC like
+#: every other mode -- and freezing the shell says only that we CHOOSE not to
+#: refresh them (``c = 0`` is the strict no-op, so they keep their momentum bit
+#: for bit).  The reason is statistical, not dynamical: with only 2 modes the
+#: quoted SEM moves its zero crossing over ``{20, 21, 22}``, so a period for it
+#: is not resolved by the data.  This is a deliberate, user-approved rule, not a
+#: rounding accident -- the same *choice* made for the ``k = 0`` mode.
+SHELLS_FROZEN = (0,)
+
+#: The approved integer periods: :data:`TK_MD_DEFAULT` rounded once per shell to
+#: the nearest number of MD steps, except that every shell in
+#: :data:`SHELLS_FROZEN` gets period ``0`` (never refreshed).  This is the
+#: campaign comb.
+TK_PERIODS_DEFAULT = tuple(
+    0 if s in SHELLS_FROZEN else int(math.floor(v / 0.125 + 0.5))
+    for s, v in enumerate(TK_MD_DEFAULT)
+)
+
+#: MD step of the campaign trajectory (``md_time = 16``, ``n_step = 128``).
+TK_DT = 0.125
+
+#: Where :data:`TK_MD_DEFAULT` comes from; recorded verbatim in provenance.
+TK_SOURCE = (
+    "tmp/hmc-test/results/c0-ensemble-11traj/report.md Table 3 +"
+    " ensemble_curves.json; momentum gm; first +->- zero crossing;"
+    " linear interpolant on the dt=0.125 grid; nearest MD step;"
+    " derivation: tmp/hmc-test/recon-cfg/CK-TIME-RECON.md section 2"
+)
+
+### -------------------------------------------------------------------
 
 def _get_components(gm):
     """
@@ -616,7 +1252,8 @@ def run_hmc_cgfhmc_pure_gauge(
     traj,
     rs,
     *,
-    c_field,
+    c_field=None,
+    c_schedule=None,
     is_reverse_test=False,
     n_step=6,
     md_time=1.0,
@@ -655,12 +1292,29 @@ def run_hmc_cgfhmc_pure_gauge(
     rs : RngState
         Driver-level seed on top of which the trajectory and consumer splits
         are taken.
-    c_field : array_like
+    c_field : array_like, optional
         The mode-dependent fresh-noise weight, real 4-D shaped like
         ``total_site`` in ``(Lx, Ly, Lz, Lt)`` order, with ``0 <= c <= 1`` and
-        ``c(-k) = c(k)``.  Build it with :func:`generate_c_field` (or
-        :func:`regularize_c_field` around a tabulated array).  Required: there
-        is no prescription it could sensibly default to.
+        ``c(-k) = c(k)``, applied unchanged on **every** MD step.  Build it with
+        :func:`generate_c_field` (or :func:`regularize_c_field` around a
+        tabulated array).  Exactly one of ``c_field`` / ``c_schedule`` must be
+        given; the historical call style ``c_field=...`` is unchanged, and
+        ``c_schedule=None`` is that path exactly.
+    c_schedule : dict, optional
+        A **compact** step-dependent schedule, the sibling of ``c_field``.  It
+        is a specification, not a stored table: at each step the per-shell
+        weights are regenerated from it by :func:`schedule_step_weights` and
+        expanded through the analysis shell mask by
+        :func:`c_field_from_schedule`; the refresh kernel, the RNG labels and the
+        Metropolis accounting are unchanged.  A step with all-zero weights is
+        the strict no-op (no RNG draw, bit-identical momentum); a step with
+        all-equal weights takes the real-space fast path.  Build it with
+        :func:`schedule_from_periods`, :func:`schedule_from_steps` or
+        :func:`schedule_from_tk`.  There is no ``n_step`` axis to match, so a
+        schedule cannot be silently mis-aligned with the trajectory; only one
+        whose events all fall beyond ``n_step`` is refused.  See the module
+        docstring for the exactness caveat that applies to any mode-dependent
+        schedule.
     is_reverse_test : bool
         **Not supported.**  The gauge-fixing projection discards the phase-space
         information a reverse test relies on, so a CGFHMC trajectory is not
@@ -720,6 +1374,33 @@ def run_hmc_cgfhmc_pure_gauge(
             "time-reversible; is_reverse_test is not supported"
         )
     #
+    if c_schedule is None and c_field is None:
+        raise ValueError(
+            "qlat_ref: run_hmc_cgfhmc_pure_gauge needs a refresh prescription:"
+            " pass c_field=<(Lx,Ly,Lz,Lt) float array> for a step-independent"
+            " c(k), or c_schedule=<compact schedule from schedule_from_periods"
+            " / schedule_from_steps / schedule_from_tk> for a step-dependent"
+            " c(shell, t) (and an all-zero c_field for no refresh at all)"
+        )
+    #
+    if c_schedule is not None and c_field is not None:
+        raise ValueError(
+            "qlat_ref: c_field and c_schedule are mutually exclusive: the"
+            " schedule already supplies the per-step weight (step i regenerates"
+            " its own per-mode field), so passing both would silently ignore"
+            " one of them"
+        )
+    #
+    if c_schedule is not None:
+        c_schedule = validate_schedule(c_schedule)
+        _n_step_hint = schedule_n_step_hint(c_schedule)
+        if _n_step_hint >= int(n_step):
+            raise ValueError(
+                f"qlat_ref: the refresh schedule's events reach MD step"
+                f" {_n_step_hint}, beyond n_step={int(n_step)}: no refresh would"
+                " be applied inside this trajectory"
+            )
+    #
     rs = rs.split(f"{traj}")
     geo = gf.geo
     gf0 = GaugeField(geo)
@@ -727,9 +1408,10 @@ def run_hmc_cgfhmc_pure_gauge(
     gm = GaugeMomentum(geo)
     gm.set_rand(rs.split("set_rand_gauge_momentum"), 1.0)
     refresh_rs = rs.split("partial_refresh_momentum_base")
-    # Resolve the c(k) field once: the same array is reused for every step, and
-    # its validation (range, evenness) happens in the refresh on the first use.
-    c = np.asarray(c_field)
+    # With a schedule, c_field_from_schedule() is evaluated per step; otherwise
+    # the SAME c(k) array is reused for every step, exactly as before, and its
+    # validation (range, evenness) happens in the refresh on the first use.
+    c = np.asarray(c_field) if c_schedule is None else None
     energy = gm_hamilton_node(gm) + gf_hamilton_node(gf0, ga)
     dt = md_time / n_step
     lam = 0.5 * (1.0 - 1.0 / math.sqrt(3.0))
@@ -738,6 +1420,8 @@ def run_hmc_cgfhmc_pure_gauge(
     dk_sum = 0.0
     n_refresh_applied = 0
     fix_records = []
+    steps_applied = []
+    n_modes_refreshed_per_step = []
     # Each step is the symmetric ``lam, (1-2*lam), lam`` drift sandwich, so the
     # step boundaries fall exactly on multiples of ``dt`` and the fixing below
     # sits at the same phase point (``drift so far = (i+1)*dt``) on every step.
@@ -762,12 +1446,25 @@ def run_hmc_cgfhmc_pure_gauge(
         gf0 @= gt * gf0
         gm @= gt * gm
         fix_records.append(fix_info)
+        if c_schedule is None:
+            c_i = c
+        else:
+            # REGENERATE the per-mode weight from the compact spec at this step
+            # (after the fixing: the schedule does not depend on the
+            # configuration, so the order is irrelevant to the result).
+            c_i = c_field_from_schedule(c_schedule, geo, i)
+        #
         applied, dk_step, _refresh_info = partial_refresh_momentum_mode(
-            gm, refresh_rs.split(f"partial_refresh_momentum.{i}"), c
+            gm, refresh_rs.split(f"partial_refresh_momentum.{i}"), c_i
         )
         if applied:
             n_refresh_applied += 1
             dk_sum += dk_step
+            steps_applied.append(i)
+        #
+        n_modes_refreshed_per_step.append(
+            int(_refresh_info["n_modes_refreshed"]) if applied else 0
+        )
     #
     gf0.unitarize()
     delta_h = gm_hamilton_node(gm) + gf_hamilton_node(gf0, ga) - energy
@@ -790,6 +1487,27 @@ def run_hmc_cgfhmc_pure_gauge(
                 **_get_fix_stats(fix_records),
                 "delta_h_raw": float(delta_h),
                 "delta_h_accept": float(delta_h_accept),
+                "steps_applied": [int(x) for x in steps_applied],
+                "n_modes_refreshed_per_step": [
+                    int(x) for x in n_modes_refreshed_per_step
+                ],
+                # ---- the compact schedule: SPEC, not a matrix ----
+                "c_schedule_present": c_schedule is not None,
+                "c_schedule_kind": (None if c_schedule is None else c_schedule["kind"]),
+                "c_schedule_n_shells": (
+                    None if c_schedule is None else int(c_schedule["n_shells"])
+                ),
+                "c_schedule_sha256": (
+                    None if c_schedule is None else schedule_sha256(c_schedule)
+                ),
+                "c_schedule_shell_definition": (
+                    None if c_schedule is None else SHELL_DEFINITION
+                ),
+                "c_schedule_periods": (
+                    None
+                    if c_schedule is None or c_schedule["kind"] != "periods"
+                    else [int(v) for v in c_schedule["periods"]]
+                ),
             }
         )
     #

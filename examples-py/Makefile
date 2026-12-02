@@ -121,6 +121,7 @@ tests = \
 		hmc-pure-gauge-fa-sym.log \
 		hmc-pure-gauge-fgf.log \
 		cgfhmc.log \
+		cgfhmc-shell-table.log \
 		hmc-pions.log \
 		gf-utils.log \
 		gf-utils-2.log \

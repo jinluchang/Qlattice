@@ -171,6 +171,193 @@ counts them.
 Every consumer re-checks the invariants and raises rather than silently
 repairing its input, so a hand-built field cannot be misapplied.
 
+## The compact `c(shell, t)` schedule
+
+`c_field` is one field for the whole trajectory.  Its sibling **`c_schedule`** is
+a *specification* of how the weight depends on the MD step -- **not** a stored
+`(n_shells, n_step)` matrix.  At each step the per-shell weights are regenerated
+from that spec, expanded through the shell mask into a per-mode `c(k)` field, and
+handed to the **unchanged** refresh.
+
+```python
+schedule = qr.schedule_from_tk()            # the campaign comb (14 integers)
+cgfhmc.run_hmc_cgfhmc_pure_gauge(
+    gf, ga, traj, rs, c_schedule=schedule, n_step=128, md_time=16.0,
+)
+```
+
+Nothing of length `n_step` is ever built, cached or written: the schedule stays
+14 integers (or a few hundred for a non-periodic one), the per-mode field is
+recomputed once per MD step, and the provenance records the *spec*.  The
+description of a run therefore stays small, one spec serves any trajectory
+length, and a stored matrix cannot drift from the code that would have generated
+it.
+
+`c_field` and `c_schedule` are mutually exclusive and one of them is required:
+the driver raises `ValueError` rather than guessing.  `c_schedule=None` (the
+default) is the historical path **exactly**.
+
+A schedule is a dict with a `kind` (see `validate_schedule`):
+
+- **`kind == "periods"`** -- a fixed period per shell (`schedule_from_periods`).
+  Shell `s` refreshes on every `t > 0` with `t % period[s] == 0`; `period <= 0`
+  freezes the shell (infinite refresh interval, never refreshed).  This is the
+  campaign comb, and it freezes shell 0.
+- **`kind == "steps"`** -- explicit firing steps per shell
+  (`schedule_from_steps`), honoured exactly (step `0` included).  Needed when the
+  schedule has no fixed period, notably the per-event ("banked") rounding of
+  `t_k`.  Still ~276 integers, still no matrix.
+
+### The shell partition
+
+A shell is a bin of `|k|` on the folded momentum grid,
+
+$$
+s(k) = \min\left(\left\lfloor |k| / D + 10^{-9} \right\rfloor,\ n_{\text{shells}} - 1\right),
+\qquad D = 2\pi / L_x ,
+\tag{8}
+$$
+
+which is the **analysis** partition of the campaign
+(`tmp/hmc-test/analysis/autocorr_core.py`), not a library invention.  On
+`16^3 x 32` the per-shell mode counts are
+`[2, 130, 574, 1758, 3406, 6702, 10558, 17090, 21456, 23816, 20848, 14438,
+7200, 3093]`, summing to `V - 1 = 131071`; shell 13 is the merged tail.
+
+The **zero-momentum mode belongs to no shell**, so the decomposition covers the
+131071 non-zero modes and leaves that one mode out.  `get_shell_mask` labels it
+`-1`, and `c_field_from_schedule` sets its weight to `0` for every **non-uniform**
+step.  To be precise about what that means: `k = 0` is a perfectly **dynamical**
+momentum mode, carrying a full `(mu, 3, 3)` block in the Fourier momentum array,
+and it evolves under HMC exactly like every other mode.  What we choose is only
+**not to refresh it**: `c(k = 0, t) = 0` is the strict no-op (no RNG draw, the
+mode keeps its momentum bit for bit).  It is excluded from the *schedule* by
+choice -- a per-shell period has no meaning for a mode in no shell -- not because
+it is non-dynamical or physically frozen.
+
+A **uniform** step is the one exception that fills every mode including `k = 0`;
+that is what makes a constant schedule reproduce a constant `c_field` exactly
+(both then take the real-space fast path), which is the compatibility guarantee
+that pins the mechanism.
+
+The `c(k)` array always has a `k = 0` slot: it is shaped like the lattice
+(`131072` entries on `16^3 x 32`), the shell mask covers `131071` of them, and the
+remaining entry is written `0.0` by the expansion.  The refresh kernel iterates
+over **all** modes (uniformly over its local sites), so it sees `k = 0` too --
+with weight `0`, which is what makes it a no-op for that mode.
+
+Because the partition is built from `|k|` it is closed under `k -> -k`, so the
+expanded field is **bitwise** even and needs no regularizing.
+
+### The delta comb
+
+The campaign schedule fully refreshes shell `s` at integer multiples of its own
+decorrelation time `t_k` and freezes it elsewhere,
+
+$$
+c(s, t) = \sum_{n \geq 1} \delta\!\left(t - n\, t_k(s)\right),
+\qquad t = 0, 1, \ldots, n_{\text{step}} - 1 ,
+\tag{9}
+$$
+
+in MD-step units.
+
+Step `t` is applied **after MD step `t` completes**, i.e. at MD time
+`(t+1) dt`.  Step `0` is a live step, but the period rule above starts each
+shell's event train at the first period multiple (`t >= 1`), the approved
+convention -- the campaign schedule counts `t_k` from the first `C(tau)`
+crossing, so its first refresh lands at `t = t_k`, not at `t = 0`.  Any step a
+schedule does fire at is honoured, and `schedule_from_steps` can target step `0`
+explicitly if that is ever wanted.
+
+`t_k` is the first `+ -> -` zero crossing of the ensemble-mean momentum `C(tau)`
+of the 11-trajectory `c = 0` ensemble (`16^3 x 32`, `beta = 6.0`), interpolated
+on the `dt = 0.125` grid and rounded to integer MD steps.  **Shell 0 is frozen**:
+its refresh interval is infinity, written as period `0`, so it is never
+refreshed.
+
+| shell | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `t_k` (steps) | 21 | 16 | 12 | 10 | 8 | 7 | 6 | 6 | 5 | 5 | 5 | 4 | 4 | 4 |
+| period used | **0** | 16 | 12 | 10 | 8 | 7 | 6 | 6 | 5 | 5 | 5 | 4 | 4 | 4 |
+
+The freeze is a deliberate rule and is applied at every layer:
+`SHELLS_FROZEN = (0,)`, `TK_PERIODS_DEFAULT[0] == 0`,
+`schedule_from_tk()['periods'][0] == 0`, an empty firing list for shell 0, and no
+shell-0 mode ever receives a non-zero weight.  Its 2 modes are perfectly
+**dynamical** fluctuations -- real momentum modes that evolve under HMC like every
+other mode -- and the freeze is only a *choice not to refresh them*: `c = 0` is
+the strict no-op, so they keep their momentum bit for bit.  This is the same
+choice made for `k = 0`, which belongs to no shell at all.  The reason is
+statistical, not dynamical: with only 2 modes on the campaign lattice the quoted
+SEM moves the shell's zero crossing over `{20, 21, 22}`, so a period for it is not
+resolved by the data; freezing removes the guess rather than hiding it in a
+rounding choice, and freezing 2 modes out of 131071 cannot matter for cost or
+rate.
+
+On `n_step = 128` that gives **272 `(shell, step)` refreshes over 68 of the 128
+steps**, the first at `t = 4`, the last at `t = 126`, at most 11 shells together
+(at `t = 120`), touching 19.1 % of the mode-steps.  Shell **4** is the one
+remaining near-tangency (`C(7.875) = +0.0973`, `C(8.0) = -0.0013`); it rounds to
+the same integer either way.  `schedule_from_tk(rounding="banked", n_step=128)`
+builds the rejected per-event rounding (276 operations, 10 of 14 shells
+different) for one comparison arm; it freezes shell 0 as well, so both roundings
+agree on the shell the data cannot resolve.  With no fixed period it is a
+**step-list** spec, and it needs `n_step` to truncate the lists.
+
+### Step dependence, its cost, and its meaning
+
+- **A step with no events draws no random number**: its weights are all zero, so
+  it reaches the existing strict no-op, the momentum stays bit-identical and the
+  stream is untouched.  A schedule that never fires reproduces the `c = 0` run
+  exactly.
+- **A uniform row is free**: it takes the real-space fast path, so a constant
+  table reproduces the uniform-`c` run exactly.  This is the strongest single
+  compatibility test and it is an equality test.
+- **A sparse row is not free**: the transform covers the whole lattice however
+  few modes are mixed, so a non-uniform row costs a full Fourier round trip.
+  Measured on `16^3 x 32` with the busiest comb row (`t = 120`, 11 shells):
+  `0.42 s` against `0.17 s` for the uniform fast path (2 ranks, `2.5x`),
+  `0.55 s` vs `0.31 s` on 1 rank and `0.22 s` vs `0.09 s` on 4 ranks.  The comb
+  fires on 68 of 128 steps, so the extra work is ~`17 s` per trajectory at
+  2 ranks -- a few percent, and a *decreasing* fraction as the trajectory
+  lengthens (the refresh is not the dominant cost; the Landau fixing and the
+  force are).  An **acceptance penalty** is expected: the recorded
+  single-trajectory `md_time = 16` runs span `accept_prob` from `1.000` at
+  `c = 0` down to `0.086` at `c = 0.9`, with non-monotone scatter in between --
+  single draws, not rates.  Monitor it; it is a property of the adopted
+  `delta_h - dK_refresh_sum` convention, not a bug.
+
+The RNG labels are unchanged (`partial_refresh_momentum.{i}` per step), so a
+schedule variant is a **paired** change and refreshing a later step cannot
+perturb an earlier one.
+
+### Exactness: what a table does and does not preserve
+
+Every individual refresh is **exactly** Gaussian-preserving, mode by mode, for
+**any** deterministic `c(k)` -- 0/1 included -- because both terms carry the same
+per-mode variance (Equation 5).  There is no `c`-dependent Jacobian, and the
+`applied`-gated `dK_sum` already accounts for a step whose weight jumps
+`0 <-> 1`.
+
+The **composite** algorithm is exact HMC **only for a uniform `c`**.  A comb is
+the most mode-dependent member of the family and inherits the adopted
+`delta_h - dK_refresh_sum` convention in full: it is supported empirically, not
+proven.  **Do not call the comb an exact HMC algorithm.**  `t_k` is a *tuning*
+input, never a correctness input -- a wrong period changes only the decorrelation
+rate -- which is why the schedule is robust to the uncertainty in its extraction.
+
+With a schedule the within-trajectory process is **time-inhomogeneous**: the
+per-step kernel alternates between "no refresh" and "rewrite these shells with
+fresh noise", and the forcing is periodic *per shell*.  The combined period is
+`lcm(t_k) = 1680` steps, more than ten times a 128-step trajectory, so the
+schedule never repeats inside one trajectory.  The momentum **marginal** stays
+stationary, but a two-point function depends on `(t, tau)`, not on `tau` alone.
+A naive `C(tau)` is therefore a legitimate **comparative** statistic -- same
+estimator, same starts, same seeds -- but it is **not** an equilibrium
+autocorrelation and must never be quoted as `tau_int`.  Report it
+phase-resolved, binned modulo each shell's `t_k`.
+
 ## API
 
 ```python
@@ -180,8 +367,19 @@ resolve_k_cut(geo, units)          # momentum threshold in units of 2*pi/Lx
 regularize_c_field(c, *, in_place=False, allow_nan="raise")
 generate_c_field(geo, func)        # call func(k_vectors(geo)) once and regularize
 c_field_from_file(path)            # load a .npy field and regularize it
+get_shell_mask(geo, n_shells=14, d_shell=None)      # |k| shell index per mode
+schedule_from_periods(periods, n_shells=None)       # fixed period per shell (0 = frozen)
+schedule_from_steps(steps, n_shells=None)           # explicit firing steps
+schedule_from_tk(*, n_shells=None, rounding="nearest", n_step=None)  # shell 0 frozen
+validate_schedule(schedule, n_shells=None)          # never repairs
+schedule_sha256(schedule)          # reproducibility handle (over the SPEC)
+schedule_fire_steps(schedule, n_step)               # computed per-shell steps
+schedule_step_weights(schedule, step, n_shells=None)  # per-shell 0/1 weights
+schedule_n_step_hint(schedule)     # longest firing step (a length lower bound)
+c_field_from_schedule(schedule, geo, step, n_shells=None)  # REGENERATED field
+get_schedule_summary(schedule, geo=None, *, n_step=None, tk_source=None)
 partial_refresh_momentum_mode(gm, rng, c_field)     # -> (applied, dK, info)
-run_hmc_cgfhmc_pure_gauge(gf, ga, traj, rs, *, c_field,
+run_hmc_cgfhmc_pure_gauge(gf, ga, traj, rs, *, c_field=None, c_schedule=None,
                           is_reverse_test=False, n_step=6, md_time=1.0,
                           is_always_accept=False, gauge_fix_max_iter=25,
                           gauge_fix_eps=1.0e-10, gauge_fix_alpha=0.1,
@@ -193,8 +391,11 @@ The driver's first four parameters and the next four keyword-only ones are
 `run_hmc_pure_gauge`'s, in the same order and with the same defaults, so the two
 are interchangeable; the CGFHMC-specific parameters come after them.
 
-`c_field` has **no default**: there is no prescription it could sensibly
-assume.
+`c_field` and `c_schedule` both default to `None`, and exactly one must be given:
+the driver raises `ValueError` rather than assuming a prescription.  A schedule has
+no `n_step` axis, so it cannot be mis-aligned with the trajectory; the one refusal
+is a schedule whose events all fall beyond `n_step`, which would run without ever
+refreshing.
 
 `gauge_fix_max_iter=25` is deliberately much smaller than
 `fix_landau_gauge`'s own default.  The field is re-fixed every MD step and
@@ -215,8 +416,11 @@ near-fixed field followed by a drift).
 
 `info_out`, when given, is filled in place with `dK_sum`,
 `n_refresh_applied`, `n_step`, `n_fix`, `fix_n_iter_total`, `fix_n_iter_max`,
-`fix_n_converged`, `fix_divergence_max`, `delta_h_raw` and `delta_h_accept`.
-The return arity stays two.
+`fix_n_converged`, `fix_divergence_max`, `delta_h_raw` and `delta_h_accept`, plus
+the refresh provenance `steps_applied` and `n_modes_refreshed_per_step`, and --
+when a schedule is used -- `c_schedule_present`, `c_schedule_kind`,
+`c_schedule_n_shells`, `c_schedule_sha256`, `c_schedule_shell_definition` and
+`c_schedule_periods` (`None` on the legacy path).  The return arity stays two.
 
 ### Example
 

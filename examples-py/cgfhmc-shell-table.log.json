@@ -1,0 +1,158 @@
+[
+ [
+  "cgfhmc-shell: shell counts match the analysis = True"
+ ],
+ [
+  "cgfhmc-shell: k=0 excluded and partition complete = True"
+ ],
+ [
+  "cgfhmc-shell: mask is even under k -> -k = True"
+ ],
+ [
+  "cgfhmc-shell: k=0 labelled -1 (excluded, weight 0) = True"
+ ],
+ [
+  "cgfhmc-shell: t_k rounds to the campaign periods = True"
+ ],
+ [
+  "cgfhmc-shell: comb has 272 ops on 68 of 128 steps = True"
+ ],
+ [
+  "cgfhmc-shell: schedule is a compact spec = True"
+ ],
+ [
+  "cgfhmc-shell: comb starts its event train at t >= 1 = True"
+ ],
+ [
+  "cgfhmc-shell: banked rounding is a distinct step-list variant = True"
+ ],
+ [
+  "cgfhmc-shell: shell 0 is frozen (never refreshed) = True"
+ ],
+ [
+  "cgfhmc-shell: period<=0 freezes a shell = True"
+ ],
+ [
+  "cgfhmc-shell: hot shell expands to exactly its modes = True"
+ ],
+ [
+  "cgfhmc-shell: non-uniform step freezes k=0 = True"
+ ],
+ [
+  "cgfhmc-shell: regenerated step stays in [0,1] = True"
+ ],
+ [
+  "cgfhmc-shell: quiet step regenerates to all-zero = True"
+ ],
+ [
+  "cgfhmc-shell: uniform step fills every mode = True"
+ ],
+ [
+  "cgfhmc-shell: regeneration is deterministic = True"
+ ],
+ [
+  "cgfhmc-shell: rejects non-dict = True"
+ ],
+ [
+  "cgfhmc-shell: rejects unknown kind = True"
+ ],
+ [
+  "cgfhmc-shell: rejects wrong period count = True"
+ ],
+ [
+  "cgfhmc-shell: rejects wrong n_shells = True"
+ ],
+ [
+  "cgfhmc-shell: rejects negative step = True"
+ ],
+ [
+  "cgfhmc-shell: rejects unsorted steps = True"
+ ],
+ [
+  "cgfhmc-shell: rejects c_field and c_schedule together = True"
+ ],
+ [
+  "cgfhmc-shell: rejects no prescription = True"
+ ],
+ [
+  "cgfhmc-shell: rejects a schedule beyond n_step = True"
+ ],
+ [
+  "cgfhmc-shell: provenance records the schedule hash = True"
+ ],
+ [
+  "cgfhmc-shell: provenance records the spec kind = True"
+ ],
+ [
+  "cgfhmc-shell: provenance records the periods = True"
+ ],
+ [
+  "cgfhmc-shell: provenance records the shell counts = True"
+ ],
+ [
+  "cgfhmc-shell: provenance records the frozen shells = True"
+ ],
+ [
+  "cgfhmc-shell: provenance records the comb statistics = True"
+ ],
+ [
+  "cgfhmc-shell: provenance records the t_k source = True"
+ ],
+ [
+  "cgfhmc-shell: provenance records the refreshed fraction = True"
+ ],
+ [
+  "cgfhmc-shell: provenance stores no expanded matrix = True"
+ ],
+ [
+  "cgfhmc-shell: firing steps are derived from the spec = True"
+ ],
+ [
+  "cgfhmc-shell: schedule sha256 = 4badae8f9db4024380c1bdff3933834b0b412321cbde93952023b6756904531a"
+ ],
+ [
+  "cgfhmc-shell: empty schedule field is bit-identical to c=0 = True"
+ ],
+ [
+  "cgfhmc-shell: empty schedule scalars are identical to c=0 = True"
+ ],
+ [
+  "cgfhmc-shell: empty schedule applies no refresh = True"
+ ],
+ [
+  "cgfhmc-shell: full-refresh schedule field matches uniform c = True"
+ ],
+ [
+  "cgfhmc-shell: full-refresh schedule scalars match uniform c = True"
+ ],
+ [
+  "cgfhmc-shell: full-refresh schedule refreshes every step = True"
+ ],
+ [
+  "cgfhmc-shell: full-refresh schedule injects kinetic change = True"
+ ],
+ [
+  "cgfhmc-shell: full-refresh step regenerates to all ones = True"
+ ],
+ [
+  "cgfhmc-shell comb: mean |delta_h|",
+  56.3671502619026,
+  1e-08
+ ],
+ [
+  "cgfhmc-shell comb: mean |delta_h_accept|",
+  0.35299426686496344,
+  1e-08
+ ],
+ [
+  "cgfhmc-shell comb: plaq mean",
+  0.5908291331991912,
+  1e-10
+ ],
+ [
+  "cgfhmc-shell comb: chain is healthy = True"
+ ],
+ [
+  "cgfhmc-shell comb: accepted = 6/6"
+ ]
+]

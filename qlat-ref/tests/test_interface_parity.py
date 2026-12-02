@@ -49,8 +49,10 @@ _REQUIRED_QLAT_NAMES = (
     "RngState",
     "fix_coulomb_gauge",
     "fix_gauge",
+    "schedule_from_periods",
     "fix_landau_gauge",
     "get_gauge_divergence",
+    "get_shell_mask",
     "get_gauge_functional",
     "get_unitarity_error",
     "gf_evolve",
@@ -81,11 +83,21 @@ except Exception as exc:  # noqa: BLE001 - any import failure means "no qlat her
 # same string everywhere, and the mapping exists so a future rename is one line.
 SHARED_FUNCTIONS = {
     "c_field_from_file": "c_field_from_file",
+    "c_field_from_schedule": "c_field_from_schedule",
+    "schedule_from_periods": "schedule_from_periods",
+    "schedule_from_steps": "schedule_from_steps",
+    "schedule_from_tk": "schedule_from_tk",
+    "schedule_sha256": "schedule_sha256",
+    "schedule_fire_steps": "schedule_fire_steps",
+    "schedule_step_weights": "schedule_step_weights",
+    "schedule_n_step_hint": "schedule_n_step_hint",
     "fix_coulomb_gauge": "fix_coulomb_gauge",
     "fix_gauge": "fix_gauge",
     "fix_landau_gauge": "fix_landau_gauge",
     "get_gauge_divergence": "get_gauge_divergence",
+    "get_schedule_summary": "get_schedule_summary",
     "get_gauge_functional": "get_gauge_functional",
+    "get_shell_mask": "get_shell_mask",
     "get_unitarity_error": "get_unitarity_error",
     "gf_evolve": "gf_evolve",
     "gf_evolve_dual": "gf_evolve_dual",
@@ -106,6 +118,7 @@ SHARED_FUNCTIONS = {
     "set_gm_force": "set_gm_force",
     "set_gm_force_dual": "set_gm_force_dual",
     "set_rand_gauge_momentum": "set_rand_gauge_momentum",
+    "validate_schedule": "validate_schedule",
 }
 
 # Public names with no ``qlat`` counterpart, with the reason they are exported.

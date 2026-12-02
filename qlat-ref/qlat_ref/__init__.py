@@ -80,13 +80,24 @@ from .hmc_utils import run_hmc_evolve_pure_gauge
 from .hmc_utils import run_hmc_pure_gauge
 
 from .cgfhmc import c_field_from_file
+from .cgfhmc import schedule_from_periods
+from .cgfhmc import schedule_from_steps
+from .cgfhmc import schedule_from_tk
+from .cgfhmc import schedule_sha256
+from .cgfhmc import schedule_fire_steps
+from .cgfhmc import schedule_step_weights
+from .cgfhmc import schedule_n_step_hint
+from .cgfhmc import c_field_from_schedule
 from .cgfhmc import generate_c_field
+from .cgfhmc import get_schedule_summary
+from .cgfhmc import get_shell_mask
 from .cgfhmc import k_squared
 from .cgfhmc import k_vectors
 from .cgfhmc import partial_refresh_momentum_mode
 from .cgfhmc import regularize_c_field
 from .cgfhmc import resolve_k_cut
 from .cgfhmc import run_hmc_cgfhmc_pure_gauge
+from .cgfhmc import validate_schedule
 
 from .observables import get_coulomb_divergence_list
 from .observables import get_coulomb_functional_list
@@ -124,7 +135,6 @@ from . import observables
 from . import rng
 
 __all__ = [
-    "NC",
     "ColorMatrix",
     "Coordinate",
     "FieldColorMatrix",
@@ -133,12 +143,14 @@ __all__ = [
     "GaugeMomentum",
     "GaugeTransform",
     "Geometry",
+    "NC",
     "RngState",
     "_fix_gauge",
     "apply_gauge_transform",
     "apply_gauge_transform_to_momentum",
     "base",
     "c_field_from_file",
+    "c_field_from_schedule",
     "cgfhmc",
     "check_unitarity",
     "field",
@@ -164,6 +176,8 @@ __all__ = [
     "get_random_gauge_field",
     "get_random_gauge_transform",
     "get_random_su3_field",
+    "get_schedule_summary",
+    "get_shell_mask",
     "get_site_array",
     "get_staple_sum",
     "get_su3_exp",
@@ -193,7 +207,15 @@ __all__ = [
     "run_hmc_cgfhmc_pure_gauge",
     "run_hmc_evolve_pure_gauge",
     "run_hmc_pure_gauge",
+    "schedule_fire_steps",
+    "schedule_from_periods",
+    "schedule_from_steps",
+    "schedule_from_tk",
+    "schedule_n_step_hint",
+    "schedule_sha256",
+    "schedule_step_weights",
     "set_gm_force",
     "set_gm_force_dual",
     "set_rand_gauge_momentum",
+    "validate_schedule",
 ]

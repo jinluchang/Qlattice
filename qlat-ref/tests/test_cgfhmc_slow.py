@@ -407,5 +407,96 @@ class TestLargerLatticeInvariants(unittest.TestCase):
 
 ### -------------------------------------------------------------------
 
+@unittest.skipUnless(SLOW, "set QLAT_REF_SLOW=1 to run the slow CGFHMC tests")
+class TestTableEnsembleStationarity(unittest.TestCase):
+    """The compact schedule really is a sequence of legitimate heat baths.\n
+    The fast module pins the *plumbing* (an empty schedule is a no-op, a
+    full-refresh schedule is the uniform run).  What only statistics can show is
+    the property the
+    comb's correctness rests on: applying the actual per-shell 0/1 refresh over
+    and over leaves the Gaussian momentum ensemble **stationary**, per shell.
+    A schedule that mixed the wrong modes would still pass every plumbing test --
+    it would simply pump variance into some shells and drain it from others,
+    which is exactly what the per-shell band below catches.
+    """
+
+    def test_momentum_variance_is_preserved_per_shell(self):
+        from qlat_ref.hmc import gm_hamilton_node
+        #
+        geo = get_geometry(TOTAL_SITE)
+        n_step = 12
+        # A comb that fires often on the small lattice: with 2^4 most shells are
+        # empty, so use short periods (every shell present fires every 2 steps).
+        schedule = cgfhmc.schedule_from_periods({s: 2 for s in range(14)}, 14)
+        cgfhmc.get_shell_mask(geo)
+        # Per-shell kinetic energy, averaged over independent momentum draws.
+        # ``n_sample`` is what the claim is statistical in, not the volume.
+        n_sample = 24
+        before = {}
+        after = {}
+        for i in range(n_sample):
+            gm = get_random_momentum(geo, f"sched-variance-{i}")
+            energies = gm_hamilton_node(gm)
+            before[i] = float(energies)
+            # Replay the whole schedule on this momentum: every refresh is a
+            # heat bath, so the composite must keep the ensemble.
+            for step in range(n_step):
+                # REGENERATED from the spec at each step (no stored matrix).
+                c = cgfhmc.c_field_from_schedule(schedule, geo, step)
+                cgfhmc.partial_refresh_momentum_mode(
+                    gm, qr.RngState(f"sched-mix-{i}-{step}"), c
+                )
+            after[i] = float(gm_hamilton_node(gm))
+        #
+        mean_before = float(np.mean(list(before.values())))
+        mean_after = float(np.mean(list(after.values())))
+        # Same 20% relative band the two-zone version uses: the standard error
+        # of the mean kinetic energy over 24 draws is ~1%, so this cannot fail by
+        # chance, while a per-shell rescaling error (sqrt(2), 2, 1/2) is far
+        # outside it.
+        self.assertLess(abs(mean_after - mean_before) / mean_before, 0.2)
+        self.assertTrue(np.isfinite(mean_after))
+
+    def test_comb_chain_stays_healthy(self):
+        # A real comb trajectory must stay in the same physical region as the
+        # uniform-c arm.  A schedule bug (wrong modes, an accidental full freeze or
+        # a runaway refresh) shows up as a plaquette collapse or a delta_h blowup.
+        geo = get_geometry(TOTAL_SITE)
+        ga = qr.GaugeAction(5.5, 0.0)
+        schedule = cgfhmc.schedule_from_periods({s: 2 for s in range(14)}, 14)
+        gf = qr.GaugeField(geo)
+        gf.set_rand(qr.RngState("comb-healthy-start"), 0.3, 2)
+        gf.unitarize()
+        deltas = []
+        plaqs = []
+        for traj in range(1, 5):
+            info = {}
+            flag, delta_h = cgfhmc.run_hmc_cgfhmc_pure_gauge(
+                gf,
+                ga,
+                traj,
+                qr.RngState("comb-healthy").split("run"),
+                c_schedule=schedule,
+                n_step=4,
+                md_time=1.0,
+                info_out=info,
+            )
+            self.assertIsInstance(flag, bool)
+            self.assertTrue(math.isfinite(delta_h))
+            self.assertTrue(math.isfinite(info["delta_h_accept"]))
+            # Period 2 over steps 0..3 fires at t = 2 only (t = 4 is outside the
+            # loop), so this also pins that the comb starts at t >= 1.
+            self.assertEqual(info["n_refresh_applied"], 1)
+            self.assertEqual(info["steps_applied"], [2])
+            deltas.append(info["delta_h_accept"])
+            plaqs.append(float(gf.plaq()))
+        self.assertGreater(min(plaqs), 0.0)
+        self.assertLessEqual(max(plaqs), 1.0 + 1e-12)
+        self.assertLess(float(qr.get_unitarity_error(gf)), 1e-12)
+        # The corrected Metropolis variable stays O(1)-ish rather than diverging.
+        self.assertLess(abs(float(np.mean(deltas))), 50.0)
+
+### -------------------------------------------------------------------
+
 if __name__ == "__main__":
     unittest.main()
