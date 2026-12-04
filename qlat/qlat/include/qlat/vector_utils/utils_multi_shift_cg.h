@@ -327,12 +327,11 @@ struct MSCGProfile {
     bool record;
 #endif
 
-    Scope(Phase phase, bool device) : phase(phase)
+    Scope(Phase phase, [[maybe_unused]] bool device) : phase(phase)
 #ifdef QLAT_USE_ACC
       , record(device)
 #endif
     {
-      (void)device;
       if (!profile) return;
 #ifdef QLAT_USE_ACC
       if (record) {
@@ -560,10 +559,9 @@ template<class T> struct staggered_mcg_layout;
 
 // Staggered source/solution and Krylov indices coincide for the same type.
 template<class T, class U, class Layout>
-constexpr bool mscg_linear_field_layout =
-    (std::is_same<T, ComplexD>::value || std::is_same<T, ComplexF>::value) &&
-    std::is_same<T, U>::value &&
-    std::is_same<std::remove_cv_t<Layout>, staggered_mcg_layout<T>>::value;
+inline constexpr bool mscg_linear_field_layout =
+    (std::is_same_v<T, ComplexD> || std::is_same_v<T, ComplexF>) &&
+    std::is_same_v<T, U> && std::is_same_v<std::remove_cv_t<Layout>, staggered_mcg_layout<T>>;
 
 template <int Order> qacc Long mscg_native_index(Long site, Int color, Long sites) {
   static_assert(Order >= 2 && Order % 2 == 0, "Native complex packing must be positive and even");

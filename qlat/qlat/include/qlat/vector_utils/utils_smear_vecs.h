@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <tuple>
+#include <type_traits>
 #include <vector>
 
 #include <qlat-utils/cache.h>
@@ -54,20 +55,12 @@ struct SmearGauge {
   std::array<vector_gpu<ComplexD>, 9> double_links;
 
   template <class T>
-  std::array<vector_gpu<T>, 9>& links();
+  std::array<vector_gpu<T>, 9>& links()
+  {
+    if constexpr (std::is_same_v<T, ComplexF>) return float_links;
+    else return double_links;
+  }
 };
-
-template <>
-inline std::array<vector_gpu<ComplexF>, 9>& SmearGauge::links<ComplexF>()
-{
-  return float_links;
-}
-
-template <>
-inline std::array<vector_gpu<ComplexD>, 9>& SmearGauge::links<ComplexD>()
-{
-  return double_links;
-}
 
 inline Cache<SmearGaugeKey, SmearGauge>& get_smear_gauge_cache()
 {
