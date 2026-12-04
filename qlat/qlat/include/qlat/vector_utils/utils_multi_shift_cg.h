@@ -327,11 +327,12 @@ struct MSCGProfile {
     bool record;
 #endif
 
-    Scope(Phase phase, [[maybe_unused]] bool device) : phase(phase)
+    Scope(Phase phase, bool device) : phase(phase)
 #ifdef QLAT_USE_ACC
       , record(device)
 #endif
     {
+      (void)device;
       if (!profile) return;
 #ifdef QLAT_USE_ACC
       if (record) {
@@ -559,9 +560,10 @@ template<class T> struct staggered_mcg_layout;
 
 // Staggered source/solution and Krylov indices coincide for the same type.
 template<class T, class U, class Layout>
-inline constexpr bool mscg_linear_field_layout =
-    (std::is_same_v<T, ComplexD> || std::is_same_v<T, ComplexF>) &&
-    std::is_same_v<T, U> && std::is_same_v<std::remove_cv_t<Layout>, staggered_mcg_layout<T>>;
+constexpr bool mscg_linear_field_layout =
+    (std::is_same<T, ComplexD>::value || std::is_same<T, ComplexF>::value) &&
+    std::is_same<T, U>::value &&
+    std::is_same<std::remove_cv_t<Layout>, staggered_mcg_layout<T>>::value;
 
 template <int Order> qacc Long mscg_native_index(Long site, Int color, Long sites) {
   static_assert(Order >= 2 && Order % 2 == 0, "Native complex packing must be positive and even");
@@ -1348,21 +1350,36 @@ template <class M, class Tv> struct multi_shift_cg {
         contiguous=contiguous&&work[j*parent_rhs+h]==work[j*parent_rhs]+h*parent_length;
       if(contiguous)w.search_rows[j]=reinterpret_cast<T*>(work[j*parent_rhs]);
     }
-    auto upload=[&]{qacc_Errchk(qacc_Memcpy(w.search_ptrs.data(),w.search_rows.data(),w.search_rows.size()*sizeof(MSCGRow<T>),qacc_MemcpyHostToDevice));};
-    upload();
     struct Restore {
-      mscg_workspace<T,Acc>& w;const std::vector<MSCGRow<T>>& original;
-      ~Restore(){w.search_rows=original;qacc_Errchk(qacc_Memcpy(w.search_ptrs.data(),w.search_rows.data(),w.search_rows.size()*sizeof(MSCGRow<T>),qacc_MemcpyHostToDevice));
-        if(w.search_segment_ptrs.size())qacc_Errchk(qacc_Memset(w.search_segment_ptrs.data(),0,w.search_segment_ptrs.size()*sizeof(void*)));}
+      mscg_workspace<T,Acc>& w;
+      const std::vector<MSCGRow<T>>& original;
+      void upload() const {
+#ifdef QLAT_USE_ACC
+        qacc_Errchk(qacc_Memcpy(w.search_ptrs.data(), w.search_rows.data(),
+                              w.search_rows.size()*sizeof(MSCGRow<T>), qacc_MemcpyHostToDevice));
+#else
+        std::copy(w.search_rows.begin(), w.search_rows.end(), w.search_ptrs.data());
+#endif
+      }
+      ~Restore() {
+        w.search_rows = original;
+        upload();
+#ifdef QLAT_USE_ACC
+        if (w.search_segment_ptrs.size())
+          qacc_Errchk(qacc_Memset(w.search_segment_ptrs.data(), 0, w.search_segment_ptrs.size()*sizeof(void*)));
+#else
+        if (w.search_segment_ptrs.size())
+          std::fill_n(w.search_segment_ptrs.data(), w.search_segment_ptrs.size(), nullptr);
+#endif
+      }
     } restore{w,original};
+    restore.upload();
     MSCGSolutionRows<T,Acc> rows(w,outputs);
     MSCGOptions opt=options;opt.temporal_batch=resolve_mscg_temporal_batch(options.temporal_batch,shifts.size());
-    if constexpr(std::is_same<Acc,ComplexF>::value&&std::is_same<Public,ComplexD>::value) {
-      // Match call_raw_mixed: observe/refine the exported double solution
-      // against the original double source, only when explicitly requested.
-      solve<true,true>(w,shifts,tolerance,maxiter,rhs,opt);
-
-    } else solve<true>(w,shifts,tolerance,maxiter,rhs,opt);
+    // Observe and refine the exported double solution for packed float output.
+    constexpr bool packed_float = std::is_same<Acc, ComplexF>::value &&
+                                  std::is_same<Public, ComplexD>::value;
+    solve<true, packed_float>(w,shifts,tolerance,maxiter,rhs,opt);
     rows.release();finish(w,opt);
   }
 

@@ -310,6 +310,25 @@ template <class Acc> struct MSCGTypedReduction {
       resize_one(site_values, count * rhs, 1, "reduction.site_values");
   }
 
+#ifdef QLAT_USE_ACC
+  void sum_device(double* values) {
+    mcg_sum_device(values, mrh, reduction_comm);
+  }
+
+  void sum_device(RealDD* values) {
+    const MPI_Comm comm = reduction_comm == MPI_COMM_NULL ? get_comm() : reduction_comm;
+    int size, rank;
+    mcg_mpi_check(MPI_Comm_size(comm, &size), comm);
+    mcg_mpi_check(MPI_Comm_rank(comm, &rank), comm);
+    if (size > 1) {
+      resize_one(mpi_packed, Long(2)*mrh, 1, "reduction.mpi_packed");
+      if (rank == 0)
+        resize_one(mpi_gathered, Long(2)*mrh*size, 1, "reduction.mpi_gathered");
+      mcg_sum_device(values, mrh, comm, mpi_packed.data(), mpi_gathered.data());
+    }
+  }
+#endif
+
   const double* finish(const MSCGActiveRHS& active={},Int channels=1) {
     TIMERB("mcg reduction");
     const Int storage_rhs=mrh/channels,n=active.size(storage_rhs);
@@ -329,20 +348,7 @@ template <class Acc> struct MSCGTypedReduction {
     }
     {
       TIMERC("mcg reduction MPI");
-      if constexpr (std::is_same<Acc, double>::value) {
-        mcg_sum_device(result.data(), mrh, reduction_comm);
-      } else {
-        const MPI_Comm comm = reduction_comm == MPI_COMM_NULL ? get_comm() : reduction_comm;
-        int size, rank;
-        mcg_mpi_check(MPI_Comm_size(comm, &size), comm);
-        mcg_mpi_check(MPI_Comm_rank(comm, &rank), comm);
-        if (size > 1) {
-          resize_one(mpi_packed, Long(2)*mrh, 1, "reduction.mpi_packed");
-          if (rank == 0)
-            resize_one(mpi_gathered, Long(2)*mrh*size, 1, "reduction.mpi_gathered");
-          mcg_sum_device(result.data(), mrh, comm, mpi_packed.data(), mpi_gathered.data());
-        }
-      }
+      sum_device(result.data());
     }
     {
       TIMERC("mcg reduction readback");

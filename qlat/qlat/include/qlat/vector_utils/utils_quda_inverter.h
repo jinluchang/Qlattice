@@ -65,7 +65,8 @@ struct quda_inverter {
   // Native solves may replace sloppy links without updating gauge_param.
   struct ResidentGaugeMutation {
     ResidentGaugeMutation() {
-      if (auto* owner = legacy_split_owner(); owner && owner->split_mcg_gauge)
+      auto* owner = legacy_split_owner();
+      if (owner && owner->split_mcg_gauge)
         owner->reset_quda_split();
       invalidate_resident_gauge();
     }
@@ -936,7 +937,8 @@ inline void quda_inverter::setup_link_p(qlat::ComplexD* quda_gf,
 {
   TIMER("setup_link");
   /////load gauge to quda GPU default position
-  if (auto* owner = legacy_split_owner(); owner && owner->split_mcg_gauge) {
+  auto* owner = legacy_split_owner();
+  if (owner && owner->split_mcg_gauge) {
     if (owner != this) owner->reset_quda_split();
     else rotate_from_quda_split();
   }
