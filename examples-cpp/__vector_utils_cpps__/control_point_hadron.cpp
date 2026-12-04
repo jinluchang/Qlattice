@@ -130,7 +130,6 @@ int main(int argc, char* argv[])
                 0);  // anti-periodic signs not enabled for average yet
         sec_src.antiP = false;
       }
-      /////set_left_expanded_gauge_field(gfD, gf);
     }
     /////========load links
     int nmass_group = in.nmass;
@@ -141,11 +140,7 @@ int main(int argc, char* argv[])
     std::vector<Long> mass_jobA = job_create(in.nmass, nmass_group);
     //
     // new smearings
-    std::vector<qlat::GaugeFieldT<Ftype>> gfL;
     std::vector<qlat::vector_gpu<qlat::ComplexT<Ftype>>> propS;
-    if (smear_2link == 1) {
-      qlat::prepare_gauge_buffer(gfL, gf);
-    }
     //
     ////qprop tmpa;tmpa.init(geo);
     ////qmessage("vol %ld %ld \n", geo.local_volume(),
@@ -185,13 +180,13 @@ int main(int argc, char* argv[])
       ei.load_eivals(enamev, rho_tem, eigenerror, nini);
       //
       if (src_step == sink_step) {
-        ei.load_eigen_Mvec_smear(ename, gf, gfL, propS, nini, checknorm,
+        ei.load_eigen_Mvec_smear(ename, gf, smear_2link == 1, propS, nini, checknorm,
                                  src_width, src_step, 0.0, 0, mom_smear,
                                  mom_smear);
       }
       //
       if (src_step != sink_step) {
-        ei.load_eigen_Mvec_smear(ename, gf, gfL, propS, nini, checknorm,
+        ei.load_eigen_Mvec_smear(ename, gf, smear_2link == 1, propS, nini, checknorm,
                                  src_width, src_step, sink_width, sink_step,
                                  mom_smear, mom_smear);
       }
@@ -466,7 +461,7 @@ int main(int argc, char* argv[])
                                               sink_step, mom_smear);
             } else {
               smear_propagator_gwu_convension_2shift(
-                  FpropV[im], gfL, sink_width, sink_step, propS, -1, mom_smear);
+                  FpropV[im], gf, sink_width, sink_step, propS, -1, mom_smear);
             }
             // copy_noise_to_prop(FpropV[im], prop4d, 1);
             //

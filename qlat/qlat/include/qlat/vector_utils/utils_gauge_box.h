@@ -6,6 +6,8 @@
 #define UTILS_GAUGE_BOX_H
 #pragma once
 
+#include <cinttypes>
+
 #include "general_funs.h"
 #include "utils_field_expand.h"
 #include "utils_gauge_field.h"
@@ -191,7 +193,7 @@ struct API FieldBoxT {
   {
     const Long V = geo().local_volume();
     const Long V_ex = geo().local_volume_expanded();
-    qmessage("FieldM %2d, nc %2d, V %10ld, Vex %10ld, ", Multiplicity, nc(), V,
+    qmessage("FieldM %2d, nc %2d, V %10" PRId64 ", Vex %10" PRId64 ", ", Multiplicity, nc(), V,
              V_ex);
     display_mem_type(v.p);
   }

@@ -8,7 +8,7 @@ void resize_EigenM(std::vector<qlat::vector<qlat::ComplexD>>& a, size_t n0,
   /////a.resize(0);
   a.resize(n0);
   for (size_t iv = 0; iv < n0; iv++) {
-    qlat::displayln_info(fname + qlat::ssprintf(": %ld", iv));
+    qlat::displayln_info(fname + qlat::ssprintf(": %zu", iv));
     a[iv].resize(n1);
     set_zero(a[iv]);
   }

@@ -1,6 +1,8 @@
 #include <qlat/field-fft.h>
 #include <sys/sysinfo.h>
 
+#include <cinttypes>
+
 #include "general_funs.h"
 #include "utils_FFT_GPU.h"
 #include "utils_check_fun.h"
@@ -234,8 +236,8 @@ int main(int argc, char* argv[])
           if (qlat::qnorm(dat0[di] - dat1[di]) > 1e-5 or
               qlat::qnorm(dat0[di] - dat2[di]) > 1e-5)
             qmessage(
-                "diff di %5ld, expect %.3e %.3e, new %.3e %.3e, qlat %.3e %.3e "
-                "\n",
+                "diff di %5" PRId64 ", expect %.3e %.3e, new %.3e %.3e, "
+                "qlat %.3e %.3e \n",
                 di, dat0[di].real(), dat0[di].imag(), dat1[di].real(),
                 dat1[di].imag(), dat2[di].real(), dat2[di].imag());
         }

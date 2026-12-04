@@ -7,6 +7,7 @@
 
 #pragma once
 #include <qlat/qcd.h>
+#include <cinttypes>
 #include <type_traits>
 
 #include "utils_COPY_data.h"
@@ -402,7 +403,8 @@ struct vector_cs {
     double total = nvec * bfac * memvec;
     // #if PRINT_TIMER>5
     qmessage(
-        "nvec %5ld, nsum %ld, bfac %ld, b_size %ld, bfac_group %ld, %.8e GB, "
+        "nvec %5" PRId64 ", nsum %lu, bfac %" PRId64 ", b_size %" PRId64
+        ", bfac_group %" PRId64 ", %.8e GB, "
         "GPU %+1d \n",
         nvec, nsum, bfac, b_size, bfac_group, nvec * bfac * memvec, int(GPU));
     // #endif

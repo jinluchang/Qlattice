@@ -345,10 +345,10 @@ inline void fft_desc_basic::print_info()
     abort_r("fft_desc not set! \n");
   }
   qmessage(
-      "=Need=====Size of dim,   x %10d  y %10d  z %10d  t %10d nvol %ld \n", nx,
+      "=Need=====Size of dim,   x %10d  y %10d  z %10d  t %10d nvol %lu \n", nx,
       ny, nz, nt, vol * nt);
   qmessage(
-      "=Need=====Size of dim,  Nx %10d Ny %10d Nz %10d Nt %10d Nvol %ld \n", Nx,
+      "=Need=====Size of dim,  Nx %10d Ny %10d Nz %10d Nt %10d Nvol %lu \n", Nx,
       Ny, Nz, Nt, Nvol);
   qmessage(
       "=Order====Size of dim,  M0 %10d M1 %10d M2 %10d, d0 %2d d1 %2d d2 %2d. "

@@ -308,17 +308,17 @@ inline crc32_t quick_checksum(Ty* buf, size_t Nsize, const Long Nsum = 11,
                               const Long hits = 13)
 {
   TIMERA("quick_checksum");
+  if (Nsize == 0 || hits == 0) return 0;
+  Qassert(hits < 0 || Nsum >= 0);
+  const size_t Nuse = Nsum;
   crc32_t sum = 0;
-  if (hits < 0) {
-    sum = crc32_par((void*)buf, Nsize * sizeof(Ty));
-  }
-  if (hits > 0) {
-    Long Nuse = Nsum;
-    if (Long(Nsize / hits) < Nuse) {
-      Nuse = Nsize / hits;
-    }
-    for (Long hi = 0; hi < hits; hi++) {
-      sum += crc32_par((void*)&buf[hi * Nuse], Nuse * sizeof(Ty));
+  if (hits <= 0 || Nsize < Nuse * hits) {
+    sum = crc32_par(buf, Nsize * sizeof(Ty));
+  } else {
+    if (Nuse == 0) return sum;
+    const size_t step = Nsize / hits;
+    for (Long hi = 0; hi < hits; ++hi) {
+      sum += crc32_par(buf + hi * step, Nuse * sizeof(Ty));
     }
   }
   return sum;

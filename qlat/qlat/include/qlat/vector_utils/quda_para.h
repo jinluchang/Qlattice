@@ -3,11 +3,16 @@
 
 #pragma once
 
+#include <comm_key.h>
+#include <comm_quda.h>
 #include <invert_quda.h>
 #include <quda.h>
 
 #include <complex>
+#include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <sstream>
 #include <type_traits>
 
 #include "utils_float_type.h"
@@ -47,6 +52,13 @@ using Complex = ComplexD;
 
 namespace quda
 {
+
+// This Qlat-QUDA integration requires QUDA_MPI=ON, including single-rank runs
+// and runs with splitting disabled. QUDA exports this accessor, but its
+// declaration in mpi_comm_handle.h requires MPI_COMMS or QMP_COMMS. QUDA's
+// CMake target propagates those definitions; our direct Makefile build does
+// not inherit them, so declare the accessor here.
+MPI_Comm get_mpi_handle();
 
 // quda::Complex& operator+=(const thrust::complex<double>& rhs){
 //   double a = real + rhs.real();
@@ -172,6 +184,129 @@ void massRescale(ColorSpinorField& b, QudaInvertParam& param,
 
 namespace qlat
 {  //
+
+// Local syntax check only; callers retain topology and collective validation.
+// Unset means unit split. A set value must contain four positive integers.
+inline bool read_quda_split_grid(quda::CommKey& grid)
+{
+  grid = {1, 1, 1, 1};
+  const char* value = std::getenv("qlat_splited_mrh_grid");
+  if (value == nullptr) return true;
+  std::istringstream input(value);
+  for (int d = 0; d < 4; ++d) {
+    if (!(input >> grid[d]) || grid[d] <= 0) return false;
+  }
+  std::string extra;
+  return !(input >> extra);
+}
+
+// Check parent topology and the requested qlat_splited_mrh_grid collectively
+// after QUDA initialization. Unset/1 enables the check;
+// qlat_quda_check_geometry=0 skips it after checking settings agree on all ranks.
+inline void check_quda_startup_geometry()
+{
+  const MPI_Comm comm = get_comm();
+  int rank, size;
+  MPI_Comm_rank(comm, &rank);
+  MPI_Comm_size(comm, &size);
+  const char* value = std::getenv("qlat_quda_check_geometry");
+  const bool enabled = value == nullptr || std::strcmp(value, "1") == 0;
+  const bool valid = enabled || std::strcmp(value, "0") == 0;
+  // First enabled, disabled, and invalid ranks; one reduction even when off.
+  int settings[3] = {enabled ? rank : size, enabled ? size : rank,
+                     valid ? size : rank};
+  MPI_Allreduce(MPI_IN_PLACE, settings, 3, MPI_INT, MPI_MIN, comm);
+  if (settings[2] != size || (settings[0] != size && settings[1] != size)) {
+    if (rank == 0) {
+      std::fprintf(stderr,
+                   "QUDA geometry check FAILED: qlat_quda_check_geometry must "
+                   "be unset/1 or 0 consistently on all ranks "
+                   "(first enabled=%d, disabled=%d, invalid=%d; %d=none).\n",
+                   settings[0], settings[1], settings[2], size);
+      std::fflush(stderr);
+    }
+    MPI_Abort(comm, 1);
+    return;
+  }
+  if (settings[0] == size) {
+    return;
+  }
+  quda::CommKey split;
+  const char* split_value = std::getenv("qlat_splited_mrh_grid");
+  bool split_valid = read_quda_split_grid(split);
+  const GeometryNode& geon = get_geometry_node();
+  const int quda_rank = quda::comm_rank();
+  const size_t quda_size = quda::comm_size();
+  int dims[4], coords[4], relation = MPI_UNEQUAL;
+  const MPI_Comm quda_comm = quda::get_mpi_handle();
+  if (quda_comm != MPI_COMM_NULL) {
+    MPI_Comm_compare(comm, quda_comm, &relation);
+  }
+  bool matches = geon.initialized && rank == get_id_node() &&
+                 size == get_num_node() && geon.id_node == rank &&
+                 geon.num_node == size && quda_rank == rank &&
+                 quda_size == size_t(size) &&
+                 (relation == MPI_IDENT || relation == MPI_CONGRUENT);
+  for (int d = 0; d < 4; ++d) {
+    dims[d] = quda::comm_dim(d);
+    coords[d] = quda::comm_coord(d);
+    matches = matches && dims[d] == geon.size_node[d] &&
+              coords[d] == geon.coor_node[d];
+    split_valid = split_valid && split[d] > 0 && split[d] <= dims[d] &&
+                  dims[d] % split[d] == 0;
+  }
+  // One MIN reduction finds the first failure and each factor's min/max.
+  // Sanitize invalid factors before negation (in particular INT_MIN).
+  int checks[9] = {matches && split_valid ? size : rank};
+  for (int d = 0; d < 4; ++d) {
+    checks[1 + d] = split[d] > 0 ? split[d] : 1;
+    checks[5 + d] = -checks[1 + d];
+  }
+  MPI_Allreduce(MPI_IN_PLACE, checks, 9, MPI_INT, MPI_MIN, comm);
+  int first_bad = checks[0];
+  for (int d = 0; d < 4; ++d) {
+    if (checks[1 + d] != -checks[5 + d] && first_bad == size) first_bad = 0;
+  }
+  if (first_bad != size) {
+    char detail[768] = {};
+    if (rank == first_bad) {
+      std::snprintf(detail, sizeof(detail),
+                    "Qlat initialized=%d node=%d/%d grid=(%d,%d,%d,%d) "
+                    "coords=(%d,%d,%d,%d) MPI=%d/%d; "
+                    "QUDA node=%d/%zu grid=(%d,%d,%d,%d) coords=(%d,%d,%d,%d); "
+                    "MPI comparison=%d (IDENT=%d, CONGRUENT=%d); "
+                    "qlat_splited_mrh_grid='%.96s' parsed=(%d,%d,%d,%d) valid=%d; "
+                    "split min=(%d,%d,%d,%d) max=(%d,%d,%d,%d). "
+                    "Require four positive factors dividing the parent grid, "
+                    "identical on all ranks",
+                    int(geon.initialized), geon.id_node, geon.num_node,
+                    geon.size_node[0], geon.size_node[1], geon.size_node[2],
+                    geon.size_node[3], geon.coor_node[0], geon.coor_node[1],
+                    geon.coor_node[2], geon.coor_node[3], rank, size, quda_rank,
+                    quda_size, dims[0], dims[1], dims[2], dims[3], coords[0],
+                    coords[1], coords[2], coords[3], relation, MPI_IDENT,
+                    MPI_CONGRUENT, split_value ? split_value : "<unset>",
+                    split[0], split[1], split[2], split[3], int(split_valid),
+                    checks[1], checks[2], checks[3], checks[4], -checks[5],
+                    -checks[6], -checks[7], -checks[8]);
+    }
+    MPI_Bcast(detail, sizeof(detail), MPI_CHAR, first_bad, comm);
+    if (rank == 0) {
+      std::fprintf(stderr, "QUDA geometry check FAILED at Qlat rank %d: %s\n",
+                   first_bad, detail);
+      std::fflush(stderr);
+    }
+    MPI_Abort(comm, 1);
+    return;
+  }
+  if (rank == 0) {
+    std::printf("QUDA geometry check PASS: grid=(%d,%d,%d,%d), ranks=%d "
+                "split=(%d,%d,%d,%d) expected_child=(%d,%d,%d,%d)\n",
+                dims[0], dims[1], dims[2], dims[3], size,
+                split[0], split[1], split[2], split[3], dims[0]/split[0],
+                dims[1]/split[1], dims[2]/split[2], dims[3]/split[3]);
+  }
+}
 
 void begin_Qlat_with_quda(bool t = false)
 {
@@ -330,6 +465,7 @@ inline void begin_quda_with_gpu()
   // qmessage("Rank X %d \n", quda_rankx);
   //
   qlat::quda_begin_internal(mpi_layout, quda_rankx);
+  check_quda_startup_geometry();
 }
 
 inline void begin_Qlat_quda(int* argc, char** argv[], inputpara& in,

@@ -6,6 +6,7 @@
 #define UTILS_EIGEN_OV_H
 
 #pragma once
+#include <cinttypes>
 #include "utils_Matrix_prod.h"
 #include "utils_Smear_vecs_2link.h"
 #include "utils_check_fun.h"
@@ -131,7 +132,7 @@ struct eigen_ov {
   template <typename Tg>
   void load_eigen_Mvec_smear(
       const std::string& ename, const GaugeFieldT<Tg>& gf,
-      std::vector<qlat::GaugeFieldT<Ftype>>& gfL,
+      bool smear_two_link,
       std::vector<qlat::vector_gpu<qlat::ComplexT<Ftype>>>& propS, Int nini = 0,
       Int checknorm = 0, const double src_width = 0.0, const Int src_step = 0,
       const double sink_width = 0.0, const Int sink_step = 0,
@@ -166,10 +167,11 @@ struct eigen_ov {
     double memV = noden * 12.0 * sizeof(Complexq) * pow(0.5, 30);
     double mem_prop = nV_prop * 12 * memV;
     qmessage(
-        "Lattice sites on node %10ld bfac %10ld bsize %10ld, tsize %5d !\n",
+        "Lattice sites on node %10lu bfac %10" PRId64 " bsize %10" PRId64 ", tsize %5d !\n",
         noden, bfac, b_size, Nt);
     qmessage("num_zero %5d \n", num_zero);
-    qmessage("bfac %10ld, n_vec %10d, b_size %10ld, matrix %10ld x %10ld \n",
+    qmessage("bfac %10" PRId64 ", n_vec %10d, b_size %10" PRId64
+             ", matrix %10" PRId64 " x %10" PRId64 " \n",
              bfac, n_vec, b_size, 2 * bfac * n_vec, b_size);
     qmessage(
         "===prop %.3e GB, v %d  %.3e GB, buf %d  %.3e GB, bfac_group %d, E "
@@ -238,17 +240,17 @@ void eigen_ov::setup_bfac(Long bsize0)
   //
   if (bfac % 6 != 0) {
     qmessage(
-        "Cannot understand sites on bfac %5ld, bsize %10ld, Total %10ld !\n",
+        "Cannot understand sites on bfac %5" PRId64 ", bsize %10" PRId64 ", Total %10lu !\n",
         bfac, b_size, noden * 6);
     abort_r("");
   }
   if ((noden * 6) % bfac != 0) {
-    qmessage("Cannot understand sites on node*6/Nt %10ld bfac %10ld!\n",
+    qmessage("Cannot understand sites on node*6/Nt %10lu bfac %10" PRId64 "!\n",
              noden * 6 / Nt, bfac);
     abort_r("");
   }
   if (bfac % (Nt * 6) != 0) {
-    qmessage("Cannot understand sites on node %10ld bfac %10ld, tsize %5d!\n",
+    qmessage("Cannot understand sites on node %10lu bfac %10" PRId64 ", tsize %5d!\n",
              noden, bfac, Nt);
     abort_r("");
   }
@@ -886,7 +888,7 @@ inline std::string get_eigen_name_string(const std::string& ename)
 template <typename Tg>
 void eigen_ov::load_eigen_Mvec_smear(
     const std::string& ename, const GaugeFieldT<Tg>& gf,
-    std::vector<qlat::GaugeFieldT<Ftype>>& gfL,
+    bool smear_two_link,
     std::vector<qlat::vector_gpu<qlat::ComplexT<Ftype>>>& propS, Int nini,
     Int checknorm, const double src_width, const Int src_step,
     const double sink_width, const Int sink_step, const CoordinateD& src_mom,
@@ -999,16 +1001,16 @@ void eigen_ov::load_eigen_Mvec_smear(
         mv_idx.dojob(bufP, bufP, 1, each_sm, geo.local_volume() * 12, flag, 1,
                      true);
         //
-        if (gfL.size() == 0) {
+        if (!smear_two_link) {
           smear_propagator_gwu_convension_inner<Complexq, 4, each_sm, Tg>(
               bufP, gf, widthL[sm], stepL[sm], momL[sm],
               smear_in_time_dirL[sm]);
         } else {
           Qassert(smear_in_time_dirL[sm] ==
                   0);  // not transferred to 2link smearings and may not work
-          smear_propagator_gwu_convension_2shift_modi<Complexq, Ftype, 4,
+          smear_propagator_gwu_convension_2shift_modi<Complexq, Tg, 4,
                                                       each_sm>(
-              bufP, geo, gfL, widthL[sm], stepL[sm], propS, -1, 0, momL[sm]);
+              bufP, geo, gf, widthL[sm], stepL[sm], propS, -1, 0, momL[sm]);
         }
         flag = 1;
         mv_idx.dojob(bufP, bufP, 1, each_sm, geo.local_volume() * 12, flag, 1,

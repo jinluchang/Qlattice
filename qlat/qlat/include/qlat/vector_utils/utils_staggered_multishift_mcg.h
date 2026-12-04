@@ -2,207 +2,19 @@
 #define UTILS_STAGGERED_MULTISHIFT_MCG_H
 #pragma once
 
-/*
- * Staggered multi-shift CG: controls, diagnostics and benchmark reference
- * ===================================================================
- * Public offsets are 4*m*m; output index = shift*number_of_rhs + rhs.
- * Precision follows qinv: D/D = double I/O and Krylov, D/F = double I/O
- * with float Krylov, F/F = float I/O and Krylov. Recurrence scalars remain
- * double for the custom backend. No control below silently changes qinv.
- *
- * Environment control                 Default  Meaning / affected backends
- * ----------------------------------  -------  ---------------------------
- * qlat_quda_mcg_type                   0        Backend: 0 custom MCG,
- *   1 QUDA multishift, 2 independent QUDA CG, 3 Richardson, 4 heavy-ball,
- *   5 standalone typed CG, 6 standalone typed multishift CG. Types 5/6
- *   require double public vectors and one participating GPU (DD/D/F).
- * qlat_multi_refine                    0        Custom: 0 no correction;
- *   1/2 apply QUDA CG corrections, including required residual checks.
- *   QUDA backend 1 retains its existing meanings. Types 2-6 bypass it.
- * qlat_mcg_compute_true_res            0        Custom check-only pass, 0/1.
- *   No redundant pre-correction pass when custom refinement is enabled.
- * qlat_multi_refine_iter               1000     QUDA correction limit >= 0;
- *   zero skips correction and creates no correction context.
- * qlat_mcg_validate_layout             0        0/1 automatic GPU layout
- *   probes for types 0 and 2-4. Cheap contract checks are always active.
- *   Explicit validate_staggered_mcg_ordering*() still requests the probe.
- * qlat_mcg_signature                   0        Any nonzero value enables
- *   gauge/source/output fingerprints for types 0 and 2-6. Expensive: host
- *   buffers, device-to-host copies, CPU calculations, MPI sums and logging.
- * qlat_quda_verbos                     0        -1 suppresses MCG logging;
- *   >= 0 and -2 print summaries; >= 2 also records stopping diagnostics;
- *   >= 3 retains exhaustive legacy records. Output/host work has a cost.
- * qlat_mcg_reduction_precision         0        0 double, 1 RealDD products
- *   and accumulation for type 0; the recurrence receives double scalars.
- * qlat_mcg_color_sum                   0        0/1 scalar color-first sums
- *   for type 0; adds per-site scratch traffic and a synchronized pass.
- * qlat_mcg_shift_stop                  1        0 requested target,
- *   1 precision epsilon retirement of higher shifts (types 0/6): FLT_EPSILON
- *   for float Krylov vectors, DBL_EPSILON for double. Not true accuracy.
- *   Fixed-step mode disables target retirement.
- * qlat_mcg_mixed_accumulation          0        Mixed D/F mode 0/1 only:
- *   0 backend default (custom single, QUDA double); 1 force single solution
- *   accumulation; 2 force double. Dslash/Krylov/reductions remain unchanged.
- * qlat_mcg_beta                        0        0 norm ratio, 1 historical
- *   QUDA residual-difference beta (types 0/6); changes recurrence arithmetic.
- * qlat_mcg_single_rhs                  0        0 batched, 1 independent
- *   RHS (types 0/3/4/6). Types 2/5 are always independent. Types 0/6 poll
- *   every original batch-width iterations, even after some RHS finish.
- * qlat_mcg_maxiter                     0        0 preserves caller limit;
- *   positive caps types 0 and 2-6. Type 1 uses caller niter directly.
- * qlat_mcg_max_temporal_batch          0        Type 0 only: positive caps
- *   automatic AND explicit temporal windows in double-history steps; double
- *   the cap when both histories are single. Unset/0 leaves windows unchanged.
- * qlat_mcg_print_mem                   0        0/1 print_mem_info at custom
- *   entry, matrix/workspace setup, optional refinement, and solve exit.
- * qlat_mcg_wait_quda                   0        0 original async behavior;
- *   1 checked QUDA completion at custom handoffs and completion of correction
- *   wrapper copies. Independent of QUDA_ENABLE_P2P and QUDA_ENABLE_GDR.
- * qlat_quda_mcg_type_rho               0.1      Finite nonnegative damping
- *   for types 3/4 only; no automatic spectral stabilization.
- * qlat_mcg_type5_precision             D        DD/D/F (case insensitive)
- *   selects complete standalone arithmetic for types 5/6, not qinv sloppy.
- * qlat_mcg_type5_err                   unset    Finite positive override
- *   for all type-5/6 targets. Squaring tiny values can underflow to zero;
- *   e.g. 1e-200 does not establish an attainable 1e-200 true residual.
- * qlat_quda_stag_mrh                   9        Native QUDA source-group
- *   limit, distinct from custom MCG batching and temporal replay.
- *
- * Lifetimes: backend, verbosity and native source-group limit are read at
- * inverter construction. Refinement mode is read per public call and its
- * limit per correction. Other controls are cached once per process on
- * first relevant use; type-5 controls are first read on type-5/6 use.
- * Restart the process to change cached settings. Existing parsing remains
- * unchanged; the new validate-layout switch strictly accepts 0 or 1.
- * Explicit MSCGOptions beta/retirement policies override the environment.
- *
- * C++ tuning/observation controls (MSCGOptions in utils_multi_shift_cg.h):
- *   fuse_residual_norm=true; vector_block=128 (64/128/256);
- *   shift_batch=6 (1/2/4/6); temporal_batch=0 means max(1, shifts-1);
- *     positive values explicitly override the automatic window;
- *   qacc_threads_single=128, qacc_threads_double=64 (1..1024, scoped);
- *   generic_vector_layout=false (reference accessor); profile=false;
- *   stopping_diagnostics=false (also enabled by qinv verbosity >= 2);
- *   accumulation=inherit/single/double_precision; public D/F mode 0 defaults
- *     to single solution updates and borrows caller output storage;
- *   fixed_iterations=false; compute_true_res unset inherits the custom
- *   process flag (default false); explicit true/false overrides it.
- *   refine_tolerance=0; refine_maxiter=-1 (caller limit); stats=nullptr.
- *   Direct _mcg refinement uses refine_tolerance, independently of the public
- *   dispatcher's qlat_multi_refine. Refinement always performs needed checks.
- * No MCG profiling events or detailed phase timing maps are populated when
- * profile=false. Stopping observers add host work only. Disabled signatures
- * and probes add no diagnostic GPU/MPI work. Ordinary solver reductions,
- * transfers, completion synchronization and summary accounting still run.
- *
- * Default temporal window is exactly max(1, supplied shifts-1), excluding
- * the seed. Single-shift calls use 1 and allocate no temporal history.
- * Positive C++ overrides are accepted without rounding; an explicitly set
- * qlat_mcg_max_temporal_batch caps them along with automatic windows, with
- * twice the cap for F/F and D/F single accumulation. D/D and D/F double
- * accumulation use the exported cap. Explicit step requests are not doubled. 4/8/16
- * retain specialized replay kernels, other windows use runtime replay.
- * Host-only automatic execution uses 1. Negative windows are rejected.
- * History memory grows with window*RHS*vector length and retains the largest
- * capacity until cache cleanup. No silent memory-based fallback is applied.
- * Completed shift/RHS lanes leave replay after their last pending update;
- * empty groups are not launched. History is saved only for RHS with effective
- * updates and stops entirely after the final nonseed flush, including for
- * window 1. Recurrence arithmetic and retirement decisions are unchanged.
- * Ordinary mode-2 corrections retain QUDA CG, source/solution buffers and
- * reduction storage per inverter/geometry/public precision. Sources are
- * refreshed and normalized once per call/RHS, then reused across masses.
- * Cached Dirac objects rebind current resident precise links on each call;
- * no precision/gauge reload or inverter-field rebuild is needed. Capacity
- * grows to the largest RHS count and is released by inverter/cache cleanup.
- * Split-grid, deflation, resident/chronological features, nonnative/padded
- * fields and nonstandard normalization use the legacy correction interface,
- * which retains its setup costs. QUDA still uses internal temporary/pool
- * operations: zero MCG-owned buffer growth is not zero total memory activity.
- * Keep fusion, block 128, shift batch 6, qacc threads 128/64, double
- * reductions and batched RHS. Use an explicit smaller window when needed.
- * Select with two synchronized, unprofiled sweeps at equal accuracy/work:
- * require >= 5% gain in both sweeps, prefer the smallest window within 2%
- * of the fastest, then validate convergence and available memory separately.
- * Audit on RTX 5060 Ti, 16^3*32, 7 shifts, fixed 64, RHS 1/4 selected:
- * D/D window 8, D/F window 4, F/F window 8/16 (19-40% faster than window 1).
- * F/F 24^3*48, RHS 8, 17 shifts selected 16 (921.4 -> 302.4 ms).
- * These equal-work harness tests include a duplicate shift; they do not
- * establish convergence gains or replace workload-specific validation.
- * Corrected RTX 5060 Ti / 24^3*48 / 17-mass F/F fixed-64 tests measured
- * batch 1 -> 16: 155.5 -> 69.4 ms (RHS 1), 987.8 -> 328.0 ms (RHS 8).
- * Earlier FP32 temporal tables used double history and are superseded.
- * Isolated D/D or D/F replay gains are not full-solver convergence gains.
- * See /Shared/mcg_mrh/{kernel_fusion_trial,full_cg_retest,
- * full_cg_fp32_temporal_nosync2_trial}/REPORT.md. Compare synchronized full
- * calls separately from instrumented phases and use the same accuracy work.
- * Unique-mass convergence/refinement baseline for the former automatic default:
- * multishift_benchmark/nonseed_default_20261028/REPORT.md. Mode 2 meets
- * D/D 1e-10, D/F 1e-8 and F/F 1e-5 on the tested workloads. Refinement is now
- * off by default; independently validate uncorrected solves when true accuracy
- * is required.
- * Completed-shift/correction-reuse audit (same GPU, large F/F/RHS 8/17 shifts):
- * mode 0: 3756.2 -> 2929.8 ms; mode 2: 4119.4 -> 3274.8 ms, with the same
- * corrected true residual 9.45e-6 (target 1e-5). Refined QUDA: 8001.3 ms.
- * Replay launches drop 52 -> 30, with no history copies/replays after the
- * final required nonseed flush. Warmed correction traces have no CUDA buffer
- * allocation/free calls; QUDA internal pool/host temporary activity remains.
- * Small D/D cases are largely unchanged; refined one-RHS D/F still favors
- * QUDA. See multishift_benchmark/retired_reuse_20261028/REPORT.md for timings,
- * exact accuracy checks, cache lifetime, sanitizer and disabled-test evidence.
- * Precision-default audit (2026-10-29):
- *   custom D/F converts the source once, accumulates in float in the first
- *   half (bytes) of each caller double output, then stages/widens one mass
- *   at a time through the dead residual buffer. Output rows may be separate
- *   allocations. No additional mass-sized solution buffers are allocated.
- *   QUDA D/F retains double solution accumulation by default. The optional
- *   single override uses QUDA's partial accumulator/reliable-update semantics.
- *   congrad.c uses DBL_EPSILON literally; this adapter follows its squared
- *   norm test/poll cadence with epsilon selected by Krylov precision instead.
- *   The seed keeps the requested target and ends the whole solve; nonseed
- *   shifts retire at epsilon or finish with the seed, whichever occurs first.
- *   RTX 5060 Ti, F/F 24^3*48, RHS 8, 17 unique masses: approximately 3.12 s
- *   custom / 7.74 s QUDA uncorrected (both miss the true 1e-5 target);
- *   corrected 3.43 s / 8.01 s, both meet target (2.34x). D/F at true 1e-8
- *   still favors QUDA after corrections. Full data and reproduction:
- *   multishift_benchmark/precision_defaults_20261029/REPORT.md.
- *
- * Benchmark input keys below belong to control_staggered_multishift_cg.cpp,
- * not the production environment/API. Defaults refer to the current driver.
- *   precision=64 selects double/float Krylov for double I/O; fp32_vectors=0
- *     selects the normal driver, =1 selects all-single fixed-work solves.
- *   mrh=1; masses="0.01 0.02 0.03 0.04"; niter=64; cg_err=1e-30;
- *     fixed_iterations=1; repeats=5; warmup=2. Normal driver additionally
- *     uses refine_err=0, refine_iter=10000 and zero_source=0 (1 mixed,
- *     2 all zero). Use fixed_iterations=0 for convergence measurements.
- *   reduction_check=1, layout_check=1: normal-driver checks outside timing;
- *     gauge_check=0: cached/fresh gauge test; generic_layout=0 selects the
- *     C++ generic_vector_layout option. Tuning keys vector_block=128,
- *     shift_batch=6, fuse_residual_norm=1 and qacc_threads_single/double
- *     =128/64 map to the C++ options. profile=1 adds a SEPARATE profiling
- *     pass; headline repetitions always have C++ profile=false.
- *   temporal_batch=1 in the existing F/F driver overrides the automatic
- *     production default; that driver still accepts only 1/4/8/16. The
- *     normal D/D and D/F driver ignores this key: use MSCGOptions in a
- *     caller/harness to test automatic or arbitrary positive windows.
- *     fp32_memory_light=0 optionally
- *     separates F/F custom/QUDA workspace residency when set to 1.
- *   reduction_only=0, backend_check=0, simple_check=0, type6_check=0:
- *     nonzero selects a dedicated suite instead of the solver benchmark.
- *   seed_simple_trial=0: standalone seed comparison; seed_repeats=21,
- *     seed_warmup=7, seed_batch=16. Retired seed_update_trial,
- *     seed_schedule_trial and seed_streaming_trial are rejected when set.
- *   shift_temporal_trial=0: standalone replay/matrix experiment;
- *     temporal_checks=1, temporal_only_checks=0, temporal_warmup=5,
- *     temporal_repeats=21, temporal_profile=0. Here temporal_batch=0 means
- *     all variants; 4/8/16 selects a replay/matrix pair. This is a separate
- *     flat-vector experiment, not a production CG tuning selector.
+/* Custom staggered multishift CG.
+ * Public offsets are 4*m*m; output rows are shift-major then RHS-major.
+ * Precision, temporal batching, shift retirement, and refinement retain their
+ * existing options. Split transport uses cached bounded host MPI buffers.
+ * Production calls print one completion summary by default; -1 is silent.
+ * Startup reference tests and allocation bookkeeping are compiled only into
+ * the retained Btest control with QLAT_MCG_TESTING.
  */
 
 #include "utils_quda_inverter.h"
 #include "utils_vector_cs.h"
 #include "utils_multi_shift_cg.h"
-#include "utils_mcg_signature.h"
+
 #include "utils_staggered_simple.h"
 #include "utils_multi_shift_cg_typed.h"
 #include <cctype>
@@ -212,20 +24,79 @@
 #include <map>
 #include <memory>
 #include <color_spinor_field_order.h>
+#include <malloc_quda.h>
 #include <sstream>
 #include <stdexcept>
+#include "utils_staggered_mcg_transport.h"
+#include "utils_staggered_mcg_gauge.h"
 
 namespace qlat {
 
+/*
+  export qlat_quda_mcg_type=0
+  export qlat_splited_mrh_grid="2 2 1 1"
+  export qlat_mcg_split_mass_threshold=0.05
+  export qlat_multi_refine=0
+  export qlat_mcg_compute_true_res=0
+  export qlat_quda_verbos=0
+
+  #
+  export qlat_quda_mcg_type=0
+  export qlat_splited_mrh_grid="2 2 1 1"
+
+  # Split when the smallest mass is strictly below this threshold.
+  # Set before constructing qinv. Unset/0 disables splitting.
+  export qlat_mcg_split_mass_threshold=0.05
+
+  # Batched RHS, automatic temporal window, caller-specified iteration limit.
+  export qlat_mcg_single_rhs=0
+  export qlat_mcg_max_temporal_batch=0
+  export qlat_mcg_validate_config=1
+  export qlat_mcg_maxiter=0
+
+  # Default arithmetic and application-owned storage.
+  export qlat_mcg_allocator=0
+  export qlat_mcg_shift_stop=1
+  export qlat_mcg_beta=0
+  export qlat_mcg_mixed_accumulation=0
+  export qlat_mcg_reduction_precision=0
+  export qlat_mcg_color_sum=0
+  export qlat_mcg_wait_quda=0
+
+  # Residual checks/refinement: 0=off, 1=check, 2=check and refine.
+  export qlat_multi_refine=0
+  export qlat_multi_refine_iter=1000
+  export qlat_mcg_compute_true_res=0
+
+  # Geometry check; verbosity 0 prints the one-line MCG completion summary.
+  export qlat_quda_check_geometry=1
+  export qlat_quda_verbos=0
+
+  # Memory output: 0=off, 1=end, 2=start/end, 3=parent-stage diagnostics too.
+  export qlat_mcg_print_mem=0
+*/
+
 // Process settings and policy resolution
-inline bool staggered_mcg_print_mem_enabled() {
-  static const bool enabled = [] {
-    const Long value = qlat::get_env_long_default("qlat_mcg_print_mem", 0);
-    if (value < 0 || value > 1)
-      throw std::invalid_argument("qlat_mcg_print_mem must be 0 or 1");
-    return value != 0;
+// Custom site storage is application-owned.  Keep explicit errors for retired
+// opt-ins so old scripts cannot silently select different allocation semantics.
+inline MCGAllocatorHooks staggered_mcg_allocator() {
+  static const bool validated = [] {
+    const char* value = std::getenv("qlat_mcg_allocator");
+    if (value && std::strcmp(value, "0"))
+      throw std::invalid_argument("qlat_mcg_allocator supports direct application storage only (unset or 0); QUDA pool allocation is retired");
+    return true;
   }();
-  return enabled;
+  (void)validated;
+  MCGAllocatorHooks hooks;
+  hooks.reserved_device_bytes = quda::device_allocated;
+  return hooks;
+}
+
+inline Int staggered_mcg_print_mem_level() {
+  static const Long level = qlat::get_env_long_default("qlat_mcg_print_mem", 0);
+  if (level < 0 || level > 3)
+    throw std::invalid_argument("qlat_mcg_print_mem must be 0, 1, 2, or 3");
+  return Int(level);
 }
 
 // Optional check-only work. Refinement always retains its required checks.
@@ -240,7 +111,7 @@ inline bool staggered_mcg_compute_true_res_enabled() {
 }
 
 // Automatic GPU probes are diagnostic work, independent of the inexpensive
-// layout contract checks required by every solve. Explicit validate_* calls
+// layout contract checks cached by configuration. Explicit validate_* calls
 // below still request a once-per-public-type probe, regardless of this flag.
 inline bool staggered_mcg_layout_probe_enabled() {
   static const bool enabled = [] {
@@ -332,7 +203,7 @@ inline Int resolve_staggered_mcg_temporal_batch(Int requested, size_t shifts, Qu
 // never read these environment variables. Resolve before solving AND logging.
 inline MSCGOptions resolve_staggered_mcg_options(MSCGOptions options) {
   const auto& config = get_staggered_mcg_algorithm_config();
-  options.print_mem = staggered_mcg_print_mem_enabled();
+
   const bool compute_true_res = staggered_mcg_compute_true_res_enabled();
   if (!options.compute_true_res.has_value())
     options.compute_true_res = compute_true_res;
@@ -422,10 +293,11 @@ inline void check_staggered_mcg_param(const quda::ColorSpinorParam& p, QudaPreci
 
 // Expensive double-input native-layout self-test, including mixed D/F.
 inline void probe_staggered_mcg_ordering(quda_inverter& qinv, Int mrh) {
+  MCGAllocatorScope allocator(qinv.mcg_type == 0 ? staggered_mcg_allocator() : mcg_allocator_hooks());
   const Long sites = qinv.geo().local_volume() / 2, L = sites * 3, N = L * mrh;
   const auto start = std::chrono::steady_clock::now();
-  MCGDebugBuffer<ComplexD> nativeD(N);
-  MCGDebugBuffer<ComplexF> nativeF(N), converted(N);
+  MCGBuffer<ComplexD> nativeD(N);
+  MCGBuffer<ComplexF> nativeF(N), converted(N);
   std::vector<ComplexD> host(L), back(L), rawD(N);
   std::vector<ComplexF> rawF(N), rawConverted(N);
   staggered_mcg_layout<ComplexF> layout;
@@ -531,9 +403,10 @@ inline void probe_staggered_mcg_ordering(quda_inverter& qinv, Int mrh) {
 // All-single input also probes its native public layout and both initialization
 // paths, without constructing a double-I/O field or changing qinv precision.
 inline void probe_staggered_mcg_ordering_single(quda_inverter& qinv, Int mrh) {
+  MCGAllocatorScope allocator(qinv.mcg_type == 0 ? staggered_mcg_allocator() : mcg_allocator_hooks());
   const Long sites = qinv.geo().local_volume() / 2, L = sites * 3, N = L * mrh;
   const auto start = std::chrono::steady_clock::now();
-  MCGDebugBuffer<ComplexF> native(N), converted(N);
+  MCGBuffer<ComplexF> native(N), converted(N);
   std::vector<ComplexF> host(L), back(L), raw(N);
   staggered_mcg_layout<ComplexF> layout;
   auto value = [&](Int h, Long site, Int color) {
@@ -613,7 +486,7 @@ template <class U> inline bool staggered_mcg_ordering_self_test_once(quda_invert
   return probed;
 }
 
-// Required per-call contract checks; these do not allocate or launch GPU work.
+// Local contract validators, invoked once per metadata configuration by the solve cache.
 inline void check_staggered_mcg_ordering(quda_inverter& qinv, Int mrh = 1) {
   const Long sites = qinv.geo().local_volume() / 2;
   if (mrh <= 0 || qinv.inv_param.dirac_order != QUDA_INTERNAL_DIRAC_ORDER ||
@@ -649,14 +522,43 @@ inline bool validate_staggered_mcg_ordering_single(quda_inverter& qinv, Int mrh 
   return staggered_mcg_ordering_self_test_once<ComplexF>(qinv, mrh);
 }
 
+using StaggeredMCGSignature=std::vector<unsigned long long>;
+inline StaggeredMCGSignature staggered_mcg_ordering_signature(const quda_inverter& q,int public_bytes) {
+  StaggeredMCGSignature key{static_cast<unsigned long long>(public_bytes),
+    static_cast<unsigned long long>(q.geo().local_volume()),
+    static_cast<unsigned long long>(q.inv_param.dirac_order),
+    static_cast<unsigned long long>(q.inv_param.cpu_prec),
+    static_cast<unsigned long long>(q.inv_param.cuda_prec),
+    static_cast<unsigned long long>(q.inv_param.cuda_prec_sloppy)};
+  auto add=[&](const quda::ColorSpinorParam& p) {
+    for(auto v:{int(p.fieldOrder),int(p.Precision()),int(p.location),p.nSpin,p.nColor,p.nVec,p.nVec_actual,
+        int(p.siteSubset),int(p.siteOrder),p.pad,int(p.is_composite),int(p.is_component),p.nDim})key.push_back(v);
+    for(int d=0;d<4;++d)key.push_back(p.x[d]);
+  };
+  if(public_bytes==sizeof(ComplexD))add(q.cs_gpuD);
+  add(q.cs_gpuF);return key;
+}
+inline std::map<const void*,std::map<StaggeredMCGSignature,bool>>& staggered_mcg_ordering_cache() {
+  static std::map<const void*,std::map<StaggeredMCGSignature,bool>> cache;return cache;
+}
+#ifdef QLAT_MCG_TESTING
+inline size_t staggered_mcg_ordering_runs=0;
+#endif
 template <class U> inline bool check_staggered_mcg_ordering_for_solve(quda_inverter& qinv, Int mrh) {
-  if (std::is_same<U, ComplexD>::value)
-    check_staggered_mcg_ordering(qinv, mrh);
-  else
-    check_staggered_mcg_ordering_single(qinv, mrh);
-  if (!staggered_mcg_layout_probe_enabled())
-    return false;
-  return staggered_mcg_ordering_self_test_once<U>(qinv, mrh);
+  mcg_transport::require_local(mrh>0,"invalid ordering RHS count");
+  auto key=staggered_mcg_ordering_signature(qinv,sizeof(U));auto& cache=staggered_mcg_ordering_cache()[&qinv];
+  if(cache.find(key)==cache.end()) {
+    if(std::is_same<U,ComplexD>::value)check_staggered_mcg_ordering(qinv,mrh);
+    else check_staggered_mcg_ordering_single(qinv,mrh);
+    cache.emplace(std::move(key),true);
+#ifdef QLAT_MCG_TESTING
+    ++staggered_mcg_ordering_runs;
+#endif
+  }
+#ifdef QLAT_MCG_TESTING
+  if(staggered_mcg_layout_probe_enabled())return staggered_mcg_ordering_self_test_once<U>(qinv,mrh);
+#endif
+  return false;
 }
 
 // Local matrix follows utils_stagger_eigen.h's MRH Dslash/DslashXpay sequence.
@@ -666,8 +568,15 @@ template <class U> inline bool check_staggered_mcg_ordering_for_solve(quda_inver
 template <class T> class staggered_mcg_matrix {
   std::unique_ptr<staggered_mcg_matrix<ComplexD>> precise_matrix;
   std::vector<std::vector<quda::ColorSpinorField>> fields;
+  std::vector<Int> selected_rhs;
+  std::array<quda::vector_ref<quda::ColorSpinorField>,3> selected_fields;
+  void clear_selected_rhs() {
+    for(auto& refs:selected_fields)refs.clear();
+    selected_rhs.clear();
+  }
   Int mrh = 0;
   Long length = 0;
+  Geometry field_geometry;
   bool precise;
   // A ComplexF Krylov matrix can be used either by the all-single public
   // path (F/F) or by the mixed double-I/O path (D/F).  Keep that distinction
@@ -678,35 +587,45 @@ template <class T> class staggered_mcg_matrix {
 public:
   static constexpr bool staggered_reductions = true;
   quda_inverter* qinvP;
-  std::vector<MCGDebugBuffer<T>> buf;
+  std::vector<MCGBuffer<T>> buf;
   Long allocations = 0;
+  T* split_seed = nullptr;
+  T* seed_data() { return split_seed ? split_seed : buf[0].data(); }
 
   staggered_mcg_matrix(quda_inverter* q, Int rhs, bool precise_ = false, bool native_double_ = false)
       : precise(precise_), native_double(native_double_), qinvP(q) {
-    if (sizeof(T) == sizeof(ComplexD)) {
+    if (rhs == 0) return; // Reserve raw split scratch before creating child views.
+    if (mcg_split_context()) {
+      // Public layout was checked on the parent before entering the split.
+    } else if (sizeof(T) == sizeof(ComplexD)) {
       check_staggered_mcg_ordering_for_solve<ComplexD>(*qinvP, rhs);
     } else if (native_double) {
       check_staggered_mcg_ordering_for_solve<ComplexD>(*qinvP, rhs);
     } else {
       check_staggered_mcg_ordering_for_solve<ComplexF>(*qinvP, rhs);
     }
-    set_mrh(rhs);
     refresh();
+    set_mrh(rhs);
   }
 
   ~staggered_mcg_matrix() {
     // Reference fields must be released before their backing buffers.
+    clear_selected_rhs();
     fields.clear();
   }
 
   void refresh(bool prepare = true) {
-    MCGDebugPhase phase("adapter_refresh");
+
     const auto& param = qinvP->inv_param;
     const QudaPrecision expected =
         sizeof(T) == sizeof(ComplexD) ? QUDA_DOUBLE_PRECISION : QUDA_SINGLE_PRECISION;
     Qassert((precise ? param.cuda_prec : param.cuda_prec_sloppy) == expected);
-    if (prepare) {
-      MCGDebugPhase gauge_phase("resident_gauge_prepare");
+    if (mcg_split_context()) {
+      // qinv owns child operators and reference views, as in the eigen adapter.
+      // MCG retains only the application-owned raw workspace.
+      Qassert(qinvP->split_setup && qinvP->split_comm_buff);
+    } else if (prepare) {
+
       qinvP->prepare_staggered_dslash();
     }
     if (precise_matrix)
@@ -727,35 +646,65 @@ public:
     return length * mrh;
   }
 
+  const Geometry& workspace_geometry() const {
+    return mcg_split_context() ? mcg_split_context()->geometry : qinvP->geo();
+  }
+
+  void release_split_fields() {
+    if (precise_matrix) precise_matrix->release_split_fields();
+    if (mcg_split_context() && qinvP->split_comm_buff) qinvP->clear_split_field_views();
+    clear_selected_rhs();
+    fields.clear();
+    mrh = 0;
+    field_geometry.init();
+  }
+
+  quda::Dirac& dslash() {
+    if (mcg_split_context()) return qinvP->split_staggered_dslash(precise);
+    return qinvP->staggered_dslash(precise);
+  }
+
+  void reserve_storage(Int rhs) {
+    const Long n = workspace_geometry().local_volume()*3/2*rhs;
+    buf.resize(3);
+    for (Int j = 0; j < 3; ++j) {
+      if (buf[j].size() < size_t(n)) {
+        buf[j].resize(n);
+        ++allocations;
+      }
+      MCG_TEST_NAME(buf[j],"matrix."+std::to_string(j));
+    }
+  }
+
   void set_mrh(Int rhs) {
-    MCGDebugPhase phase("matrix_buffers");
+
     Qassert(rhs > 0);
-    const Long l = qinvP->geo().local_volume() * 3 / 2;
-    if (mrh == rhs && length == l)
+    const auto &geometry = workspace_geometry();
+    const Long l = geometry.local_volume() * 3 / 2;
+    // Geometry padding is not part of the field layout/cache identity.
+    if (mrh == rhs && length == l && compare_geo(field_geometry, geometry))
       return;
     mrh = rhs;
     length = l;
+    field_geometry = geometry;
+    clear_selected_rhs();
     fields.clear();
-    buf.resize(3);
+    reserve_storage(rhs);
+    if (mcg_split_context()) {
+      if (precise_matrix) precise_matrix->set_mrh(rhs);
+      return; // qinv constructs child views on first use.
+    }
     fields.resize(3);
     quda::ColorSpinorParam param = sizeof(T) == sizeof(ComplexD) ? qinvP->cs_gpuD : qinvP->cs_gpuF;
     param.create = QUDA_REFERENCE_FIELD_CREATE;
     for (Int j = 0; j < 3; ++j) {
-      buf[j].resize(length * mrh);
-      ++allocations;
-      buf[j].debug_name("matrix."+std::to_string(j));
-      mcg_debug_device_pointer(buf[j].data(),"matrix buffer");
+
       fields[j].resize(mrh);
       for (Int h = 0; h < mrh; ++h) {
         param.v = buf[j].data() + h * length;
         fields[j][h] = quda::ColorSpinorField(param);
-        mcg_debug_require(fields[j][h].data()==param.v &&
-          size_t(h+1)*size_t(length)<=buf[j].size(),"QUDA field RHS offset/range");
-        if (mcg_debug_active()) {
-          auto& d=mcg_debug_state();d.open();
-          std::fprintf(d.events,"MCG_FIELD solve=%ld buffer=%d rhs=%d address=%p offset=%zu bytes=%zu stride=%zu\n",
-            d.solve,j,h,param.v,size_t(h)*size_t(length)*sizeof(T),fields[j][h].Bytes(),fields[j][h].Stride());
-        }
+
+
         if (fields[j][h].Bytes() != size_t(length) * sizeof(T) || fields[j][h].Stride() != size_t(length / 3))
           throw std::runtime_error(
               "MCG ordering validation: native field bytes/stride exceed tightly packed RHS buffers");
@@ -769,52 +718,106 @@ public:
     set_mrh(rhs);
     pointers.resize(3);
     for (Int j = 0; j < 3; ++j)
-      pointers[j] = buf[j].data();
+      pointers[j] = j==0?seed_data():buf[j].data();
   }
 
   void multi(T* out, T* in) {
-    Qassert(out == buf[1].data() && in == buf[0].data());
-    auto& dirac = qinvP->staggered_dslash(precise);
-    if (mcg_debug_active()) ++mcg_debug_state().operators;
+    Qassert(out == buf[1].data() && in == seed_data());
+    auto& dirac = dslash();
+    auto& active_fields = mcg_split_context()
+      ? qinvP->split_staggered_fields(std::array<T*,3>{seed_data(),buf[1].data(),buf[2].data()},mrh) : fields;
+
     {
-      MCGDebugPhase phase("quda_dslash_odd");
-      dirac.Dslash(fields[2], fields[0], QUDA_ODD_PARITY);
+
+      dirac.Dslash(active_fields[2], active_fields[0], QUDA_ODD_PARITY);
     }
     {
-      MCGDebugPhase phase("quda_dslash_even");
-      dirac.DslashXpay(fields[1], fields[2], QUDA_EVEN_PARITY, fields[0], 0.0);
+
+      dirac.DslashXpay(active_fields[1], active_fields[2], QUDA_EVEN_PARITY, active_fields[0], 0.0);
     }
     // Optional explicit completion before returning to custom kernels/copies.
     {
-      MCGDebugPhase phase("quda_completion_handoff");
+
       staggered_mcg_wait_for_quda();
     }
   }
 
   void multi_seed(T* out, T* in, double sigma0) {
-    Qassert(out == buf[1].data() && in == buf[0].data());
+    Qassert(out == buf[1].data() && in == seed_data());
     Qassert(std::isfinite(sigma0) && sigma0 >= 0);
     // Match QUDA's staggered multi-shift driver, including the sqrt/multiply
     // rounding of 4*mass*mass, without changing the inverter-owned mass.
     const double mass = std::sqrt(sigma0 / 4.0);
-    auto& dirac = qinvP->staggered_dslash(precise);
-    if (mcg_debug_active()) ++mcg_debug_state().operators;
+    auto& dirac = dslash();
+    auto& active_fields = mcg_split_context()
+      ? qinvP->split_staggered_fields(std::array<T*,3>{seed_data(),buf[1].data(),buf[2].data()},mrh) : fields;
+
     {
-      MCGDebugPhase phase("quda_dslash_odd");
-      dirac.Dslash(fields[2], fields[0], QUDA_ODD_PARITY);
+
+      dirac.Dslash(active_fields[2], active_fields[0], QUDA_ODD_PARITY);
     }
     {
-      MCGDebugPhase phase("quda_dslash_even");
-      dirac.DslashXpay(fields[1], fields[2], QUDA_EVEN_PARITY, fields[0], 4 * mass * mass);
+
+      dirac.DslashXpay(active_fields[1], active_fields[2], QUDA_EVEN_PARITY, active_fields[0], 4 * mass * mass);
     }
     {
-      MCGDebugPhase phase("quda_completion_handoff");
+
       staggered_mcg_wait_for_quda();
     }
   }
 
+  // Select existing reference fields without changing mrh, geometry or buffers.
+  void multi_seed(T* out,T* in,double sigma0,const std::vector<Int>& rhs) {
+    Qassert(!rhs.empty());
+#ifdef QLAT_MCG_ACTIVE_RHS_TEST_HOOK
+    QLAT_MCG_ACTIVE_RHS_TEST_HOOK(rhs,mrh);
+#endif
+    if(rhs.size()==size_t(mrh)){multi_seed(out,in,sigma0);return;}
+    Qassert(out==buf[1].data()&&in==seed_data());
+    auto& all=mcg_split_context()
+      ? qinvP->split_staggered_fields(std::array<T*,3>{seed_data(),buf[1].data(),buf[2].data()},mrh):fields;
+    if(selected_rhs!=rhs) {
+      clear_selected_rhs();selected_rhs=rhs;
+      for(size_t j=0;j<selected_fields.size();++j) {
+        selected_fields[j].reserve(mrh);
+        for(Int h:rhs){Qassert(h>=0&&h<mrh);selected_fields[j].push_back(all[j][h]);}
+      }
+    }
+    const double mass=std::sqrt(sigma0/4.0);
+    auto& dirac=dslash();
+    dirac.Dslash(selected_fields[2],selected_fields[0],QUDA_ODD_PARITY);
+    dirac.DslashXpay(selected_fields[1],selected_fields[2],QUDA_EVEN_PARITY,selected_fields[0],4*mass*mass);
+    staggered_mcg_wait_for_quda();
+  }
+
+  void multi(T* out,T* in,const std::vector<Int>& rhs) {
+    multi_seed(out,in,0.0,rhs);
+  }
+
+  void multi_precise(ComplexD* out,ComplexD* in,const std::vector<Int>& rhs) {
+    if(rhs.empty())return;
+    if(rhs.size()==size_t(mrh)){
+#ifdef QLAT_MCG_ACTIVE_RHS_TEST_HOOK
+      QLAT_MCG_ACTIVE_RHS_TEST_HOOK(rhs,mrh);
+#endif
+      multi_precise(out,in);return;
+    }
+    if(!precise_matrix)precise_matrix=std::make_unique<staggered_mcg_matrix<ComplexD>>(qinvP,mrh,true);
+    auto& m=*precise_matrix;const Long length=get_vsize()/mrh;
+    ComplexD* p=m.buf[0].data();ComplexD* ap=m.buf[1].data();
+    for(Int h:rhs) {
+      const Long base=Long(h)*length;
+      qGPU_for(i,length,1,{mscg_trace_rhs_work(MSCGRHSWork::precise_input,h);p[base+i]=in[base+i];});
+    }
+    m.multi(ap,p,rhs);
+    for(Int h:rhs) {
+      const Long base=Long(h)*length;
+      qGPU_for(i,length,1,{mscg_trace_rhs_work(MSCGRHSWork::precise_output,h);out[base+i]=ap[base+i];});
+    }
+  }
+
   void multi_precise(ComplexD* out, ComplexD* in) {
-    MCGDebugPhase phase("precise_operator_conversion");
+
     if (!precise_matrix)
       precise_matrix = std::make_unique<staggered_mcg_matrix<ComplexD>>(qinvP, mrh, true);
     auto& m = *precise_matrix;
@@ -829,6 +832,11 @@ public:
   Long allocation_count() const {
     return allocations + (precise_matrix ? precise_matrix->allocation_count() : 0);
   }
+
+  bool field_views_released() const {
+    return fields.empty() &&
+      (!precise_matrix || precise_matrix->field_views_released());
+  }
 };
 
 template <class T>
@@ -838,31 +846,46 @@ staggered_mcg_matrix_cache() {
   return c;
 }
 
+template <class T, class U = ComplexD> inline void clear_staggered_mcg_workspace(quda_inverter *qinv) {
+  get_owned_mscg_cache<T, U>().erase(qinv);
+}
+
 inline void clear_staggered_mcg_correction_cache(quda_inverter* qinv = nullptr);
+inline void clear_staggered_mcg_communicators(quda_inverter* qinv = nullptr);
 
 // Clear before inverter destruction/replacement. Gauge updates need no clearing:
 // each adapter entry prepares the inverter's operators against current links.
 inline void clear_staggered_multishift_mcg_cache() {
-  MCGDebugMaintenance activity("cache_cleanup");
-  MCGDebugPhase phase("cache_cleanup");
+
+
+  clear_staggered_mcg_communicators();
+  mcg_transport::cleanup();
+  staggered_mcg_ordering_cache().clear();
   clear_staggered_mcg_correction_cache();
   staggered_mcg_matrix_cache<ComplexD>().clear();
   staggered_mcg_matrix_cache<ComplexF>().clear();
   get_mscg_cache<ComplexD>().clear();
   get_mscg_cache<ComplexF>().clear();
   get_mscg_cache<ComplexF, ComplexF>().clear();
+  get_owned_mscg_cache<ComplexD>().clear();
+  get_owned_mscg_cache<ComplexF>().clear();
+  get_owned_mscg_cache<ComplexF, ComplexF>().clear();
 }
 
-// Release only the cached QUDA matrix wrappers owned by one inverter.  The
+// Release the matrix wrappers and workspace capacity owned by one inverter.  The
 // wrappers contain reference ColorSpinorFields; leaving them
 // in the process-wide cache until endQuda makes QUDA report their host-side
-// object allocations as leaks. The workspace cache contains
-// only qlat buffers and is intentionally retained for reuse by other
-// inverters.
+// object allocations as leaks. Workspace backing buffers are released too.
 inline void clear_staggered_multishift_mcg_cache(quda_inverter* qinv) {
-  MCGDebugMaintenance activity("cache_cleanup");
-  MCGDebugPhase phase("cache_cleanup");
+
+
+  clear_staggered_mcg_communicators(qinv);
+  mcg_transport::cleanup(qinv);
+  staggered_mcg_ordering_cache().erase(qinv);
   clear_staggered_mcg_correction_cache(qinv);
+  clear_staggered_mcg_workspace<ComplexD>(qinv);
+  clear_staggered_mcg_workspace<ComplexF>(qinv);
+  clear_staggered_mcg_workspace<ComplexF, ComplexF>(qinv);
   auto erase = [qinv](auto& cache) {
     for (auto it = cache.begin(); it != cache.end();) {
       if (it->first.first == qinv)
@@ -900,60 +923,60 @@ template <class T, class U>
 inline void staggered_multishift_mcg_dispatch(quda_inverter& qinv, const std::vector<U*>& res,
                                               const std::vector<U*>& src, const std::vector<double>& masses2,
                                               double err, Int niter, const MSCGOptions& options) {
+  MCGAllocatorScope allocator(staggered_mcg_allocator());
   install_staggered_multishift_mcg_cache_cleanup(qinv);
-  const auto check_start =
-      options.profile ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
-  const bool probed = check_staggered_mcg_ordering_for_solve<U>(qinv, src.size());
-  const double check_time =
-      options.profile ? std::chrono::duration<double>(std::chrono::steady_clock::now() - check_start).count()
-                      : 0;
-  const auto start =
-      options.profile ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
+  const size_t logical_rhs=src.size()/options.storage_segments;
+  if (!mcg_split_context())check_staggered_mcg_ordering_for_solve<U>(qinv, src.size());
   auto& cache = staggered_mcg_matrix_cache<T>();
-  const auto key = std::make_pair(&qinv, Int(src.size()));
+  constexpr bool native_double = std::is_same<U, ComplexD>::value;
+  const auto key = std::make_pair(&qinv, Int(native_double));
   auto it = cache.find(key);
   Long before = it == cache.end() ? 0 : it->second->allocation_count();
   const bool create = it == cache.end();
   {
-    MCGDebugPhase phase(create ? "adapter_create" : "adapter_reuse");
+
     if (create) {
       // U selects the public vector precision.  D/F therefore has T=ComplexF
       // but still uses double native I/O; pass that fact to the matrix adapter
       // so its layout validation checks the correct QUDA fields.
       constexpr bool native_double = std::is_same<U, ComplexD>::value;
       it =
-          cache.emplace(key, std::make_shared<staggered_mcg_matrix<T>>(&qinv, src.size(), false, native_double))
+          cache.emplace(key, std::make_shared<staggered_mcg_matrix<T>>(&qinv, logical_rhs, false, native_double))
               .first;
     } else {
-      it->second->set_mrh(src.size());
       it->second->refresh();
+      it->second->set_mrh(logical_rhs);
     }
   }
-  const double matrix_time =
-      options.profile ? std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() : 0;
-  if (options.print_mem)
+  if (!mcg_split_context() && staggered_mcg_print_mem_level() == 3)
     print_mem_info("MCG matrix ready");
+
+  // Cached matrices retain only raw workspace between calculations.  Destroy
+  // views (including precise-refinement views) before any later gauge reload.
+  struct FieldPhase {
+    staggered_mcg_matrix<T>& matrix;
+    ~FieldPhase() { matrix.release_split_fields(); }
+  } field_phase{*it->second};
   multi_shift_cg<staggered_mcg_matrix<T>, vector_cs<U>> solver(*it->second);
-  staggered_mcg_call_raw(solver, res, src, masses2, err, niter, options,
-      std::integral_constant<bool, std::is_same<U, ComplexD>::value &&
-                                   std::is_same<T, ComplexF>::value>{});
+  MSCGOptions owned_options = options;
+  owned_options.workspace_owner = &qinv;
+  staggered_mcg_call_raw(solver, res, src, masses2, err, niter, owned_options, std::integral_constant < bool,
+                         std::is_same<U, ComplexD>::value &&std::is_same<T, ComplexF>::value > {});
+  if (!mcg_split_context() && staggered_mcg_print_mem_level() == 3)
+    print_mem_info("MCG local solve complete");
   if (options.stats) {
-    if (options.profile) {
-      options.stats->host_seconds[probed ? "ordering_validation" : "ordering_param_check"] = check_time;
-      options.stats->host_seconds[create ? "matrix_create" : "matrix_refresh"] = matrix_time;
-    }
     options.stats->matrix_allocations = it->second->allocation_count() - before;
     // Two parity Dslashes: 570 (staggered) or 1146 (Asqtad) per full-volume
     // site/RHS, excluding reconstruction and communication arithmetic.
     const double site_flops = qinv.inv_param.dslash_type == QUDA_ASQTAD_DSLASH ? 1146.0 : 570.0;
     options.stats->modeled_operator_flops =
-        site_flops * qinv.geo().local_volume() * src.size() * options.stats->matrix_calls;
+        site_flops * it->second->workspace_geometry().local_volume() * logical_rhs * options.stats->matrix_calls;
   }
 }
 
 // Combine independent single-RHS solves without changing the public shift-major
 // indexing. Internal iterations remain the maximum; headline work is summed.
-inline void merge_staggered_mcg_rhs_stats(MSCGStats& total, const MSCGStats& one, size_t rhs, size_t h) {
+inline void merge_staggered_mcg_rhs_stats(MSCGStats& total, const MSCGStats& one, size_t rhs, size_t h, size_t segments = 1) {
   total.iterations = std::max(total.iterations, one.iterations);
   total.refine_iterations += one.refine_iterations;
   total.matrix_calls += one.matrix_calls;
@@ -969,14 +992,13 @@ inline void merge_staggered_mcg_rhs_stats(MSCGStats& total, const MSCGStats& one
   total.borrowed_solutions = one.borrowed_solutions;
   total.accumulation_bytes = one.accumulation_bytes;
   total.retirement_epsilon = one.retirement_epsilon;
-  for (const auto& entry : one.host_seconds)
-    total.host_seconds[entry.first] += entry.second;
-  for (const auto& entry : one.device_seconds)
-    total.device_seconds[entry.first] += entry.second;
-  auto scatter = [rhs, h](auto& out, const auto& in) {
+  total.reporting_partitions=one.reporting_partitions;
+  total.reporting_partition=one.reporting_partition;
+  total.reporting_representative=one.reporting_representative;
+  auto scatter = [rhs, h, segments](auto& out, const auto& in) {
     out.resize(in.size() * rhs);
     for (size_t j = 0; j < in.size(); ++j)
-      out[j * rhs + h] = in[j];
+      out[(j / segments) * rhs * segments + h * segments + j % segments] = in[j];
   };
   scatter(total.shift_iterations, one.shift_iterations);
   scatter(total.iterative_residual, one.iterative_residual);
@@ -993,31 +1015,6 @@ inline void merge_staggered_mcg_rhs_stats(MSCGStats& total, const MSCGStats& one
   scatter(d.shift_reason, s.shift_reason);
   scatter(d.shift_retired, s.shift_retired);
   scatter(d.effective_updates, s.effective_updates);
-}
-
-// Preserve only inputs overlapped by outputs, for work spanning multiple raw
-// solves (split RHS or external correction). Ordinary disjoint calls allocate nothing.
-template <class Ty>
-inline void preserve_staggered_mcg_aliased_sources(const std::vector<Ty*>& res, std::vector<Ty*>& src,
-                                                  Long length,
-                                                  std::vector<MCGDebugBuffer<Ty>>& saved) {
-  const uintptr_t bytes = size_t(length) * sizeof(Ty);
-  saved.resize(src.size());
-  for (size_t h = 0; h < src.size(); ++h) {
-    const uintptr_t a = reinterpret_cast<uintptr_t>(src[h]);
-    bool overlap = false;
-    for (const auto* row : res) {
-      const uintptr_t b = reinterpret_cast<uintptr_t>(row);
-      overlap = overlap || (a <= b ? b - a < bytes : a - b < bytes);
-    }
-    if (overlap) {
-      saved[h].resize(length);
-      const Ty* input = src[h];
-      Ty* copy = saved[h].data();
-      qGPU_for(i, length, 1, { copy[i] = input[i]; });
-      src[h] = copy;
-    }
-  }
 }
 
 // Implementation shared by both public entries; neither nests a public logger.
@@ -1048,35 +1045,32 @@ inline void staggered_mcg_dispatch_public(quda_inverter& qinv,
 }
 
 template <class Ty>
-void staggered_multishift_even_mcg_impl(quda_inverter& qinv, std::vector<Ty*> res, std::vector<Ty*> src,
+void staggered_multishift_even_mcg_local(quda_inverter& qinv, std::vector<Ty*> res, std::vector<Ty*> src,
                                         const std::vector<double>& masses2, double err, Int niter,
                                         const MSCGOptions& options = {}) {
+  MCGAllocatorScope allocator(staggered_mcg_allocator());
   static_assert(std::is_same<Ty, ComplexD>::value || std::is_same<Ty, ComplexF>::value,
                 "MCG public input/output must be ComplexD or ComplexF");
-  MCGDebugSolve debug(src.size(),masses2.size(),sizeof(Ty),int(qinv.inv_param.cuda_prec_sloppy)*2,
-    0);
-  mcg_debug_public_buffers(res,src,masses2.size(),qinv.geo().local_volume()*3/2);
-  if (mcg_debug_active())
-    mcg_debug_state().window=resolve_mscg_temporal_batch(options.temporal_batch,masses2.size());
+
   Qassert(!src.empty() && !masses2.empty() && res.size() == src.size() * masses2.size());
   Qassert(qinv.inv_param.use_sloppy_partial_accumulator == 0 && qinv.inv_param.dagger == QUDA_DAG_NO);
-  if (get_staggered_mcg_algorithm_config().single_rhs && src.size() > 1) {
-    std::vector<MCGDebugBuffer<Ty>> saved_sources;
-    preserve_staggered_mcg_aliased_sources(res, src, qinv.geo().local_volume()*3/2, saved_sources);
+  if (get_staggered_mcg_algorithm_config().single_rhs && src.size()/options.storage_segments > 1) {
+    if (!mcg_split_context())
+      mcg_transport::require_local(mcg_transport::distinct_starts(src,res),
+        "single-RHS buffers have null, duplicate destination or shared input/output starting addresses");
     if (options.stats)
       *options.stats = {};
-    std::vector<Ty*> single_res(masses2.size());
-    for (size_t h = 0; h < src.size(); ++h) {
-      MCGDebugSubcall debug_subcall(1,h);
-      for (size_t j = 0; j < masses2.size(); ++j)
-        single_res[j] = res[j * src.size() + h];
-      MSCGStats one;
-      MSCGOptions single = options;
-      single.stats = options.stats ? &one : nullptr;
-      staggered_multishift_even_mcg_impl(qinv, single_res, std::vector<Ty*>{src[h]}, masses2, err, niter,
-                                         single);
+    std::vector<Ty*> single_res(masses2.size()*options.storage_segments);
+    for(size_t h=0;h<src.size()/options.storage_segments;++h){
+
+      std::vector<Ty*> single_src;
+      for(Int seg=0;seg<options.storage_segments;++seg)single_src.push_back(src[h*options.storage_segments+seg]);
+      for(size_t j=0;j<masses2.size();++j)for(Int seg=0;seg<options.storage_segments;++seg)
+        single_res[j*options.storage_segments+seg]=res[j*src.size()+h*options.storage_segments+seg];
+      MSCGStats one;MSCGOptions single=options;single.stats=options.stats?&one:nullptr;
+      staggered_multishift_even_mcg_local(qinv,single_res,single_src,masses2,err,niter,single);
       if (options.stats)
-        merge_staggered_mcg_rhs_stats(*options.stats, one, src.size(), h);
+        merge_staggered_mcg_rhs_stats(*options.stats, one, src.size()/options.storage_segments, h);
     }
     return;
   }
@@ -1084,7 +1078,9 @@ void staggered_multishift_even_mcg_impl(quda_inverter& qinv, std::vector<Ty*> re
       std::is_same<Ty, ComplexD>{});
 }
 
-// Host diagnostics and public-vector fingerprints
+#include "utils_staggered_mcg_split.h"
+
+// Completion summary
 inline const char* staggered_mcg_precision_name(QudaPrecision p) {
   return p == QUDA_DOUBLE_PRECISION ? "double" : p == QUDA_SINGLE_PRECISION ? "single" : "other";
 }
@@ -1095,66 +1091,21 @@ inline Long next_staggered_mcg_diagnostic_id() {
   return ++id;
 }
 
-inline void emit_staggered_mcg_signature_gauge(quda_inverter& qinv, Long call) {
-  const auto& links = qinv.qinv_twist_link == QTRUE ? qinv.quda_gf_default_twist : qinv.quda_gf_default;
-  const auto& geo = qinv.geo();
-  const Coordinate dims = geo.total_site();
-  const MCGSignature sig = mcg_signature_gauge(geo, links.data(), links.size());
-  qmessage("  MCG_GAUGE_SIG call=%ld source=%s elements=%ld dims=%dx%dx%dx%d l2=%.17e coord_l2=%.17e "
-           "probe0=%.17e probe1=%.17e probe2=%.17e\n",
-           long(call), qinv.qinv_twist_link == QTRUE ? "qinv.quda_gf_default_twist" : "qinv.quda_gf_default",
-           long(links.size()), dims[0], dims[1], dims[2], dims[3], sig.l2, sig.coord_l2, sig.probe0,
-           sig.probe1, sig.probe2);
-}
-
-template <class Ty>
-inline void emit_staggered_mcg_signature_sources(quda_inverter& qinv, const std::vector<Ty*>& src,
-                                                 Long call) {
-  staggered_mcg_layout<Ty> layout;
-  const Long sites = qinv.geo().local_volume() / 2;
-  for (Int h = 0; h < Int(src.size()); ++h)
-    mcg_signature_print_vector(call, "src", h, -1,
-                               mcg_signature_public_vector(qinv.geo(), layout, src[h], sites));
-}
-
-template <class Ty>
-inline void emit_staggered_mcg_signature_outputs(quda_inverter& qinv, const std::vector<Ty*>& res,
-                                                 const std::vector<double>& offsets, Long call,
-                                                 const char* stage) {
-  staggered_mcg_layout<Ty> layout;
-  const Long sites = qinv.geo().local_volume() / 2;
-  const Int rhs = res.size() / offsets.size();
-  for (size_t j = 0; j < offsets.size(); ++j)
-    for (Int h = 0; h < rhs; ++h)
-      mcg_signature_print_vector(call, stage, h, Long(j),
-                                 mcg_signature_public_vector(qinv.geo(), layout, res[j * rhs + h], sites));
-}
-
 template <class Ty>
 void log_staggered_multishift_mcg(quda_inverter& qinv, const std::vector<double>& offsets, Int rhs,
                                   double target, const MSCGOptions& options, const MSCGStats& stats,
                                   double total_seconds, bool corrected = false, Int correction_iter = 0,
                                   double correction_seconds = 0, double correction_gflops = 0,
-                                  Long signature_call = -1, Int requested_batch = -1) {
-  MCGDebugPhase phase("solve_logging_and_collectives");
-  if (qinv.quda_verbos < 0 && qinv.quda_verbos != -2)
-    return;
-  double seconds = stats.solve_seconds;
-  glb_max(seconds);
-  glb_max(total_seconds);
-  double cost = (stats.modeled_operator_flops + stats.modeled_vector_flops) / 1e9;
-  sum_all_size(&cost, 1, 0);
-  const char* io = std::is_same<Ty, ComplexD>::value ? "double" : "single";
-  const char* accumulation = stats.accumulation_bytes == 4 ? "single" : "double";
-  bool finite = true, met = true, zero = stats.iterations == 0;
+                                  Long completion_call = -1, Int requested_batch = -1) {
+
+  // Completion summaries are essential output at every verbosity level.
+  const double seconds = stats.solve_seconds;
+  total_seconds=seconds;
+  const double cost = stats.global_modeled_flops / 1e9;
+  bool finite = true;
   for (size_t i = 0; i < stats.iterative_residual.size(); ++i) {
     const double r = stats.iterative_residual[i];
-    // The seed controls global termination; higher shifts either retire at
-    // their own threshold or stop with the seed. Neither is an iteration cap.
     finite = finite && std::isfinite(r);
-    if (i < size_t(rhs))
-      met = met && r <= target;
-    zero = zero && r == 0;
   }
   const bool checked = options.compute_true_res.value_or(false) || options.refine_tolerance > 0;
   if (checked) {
@@ -1162,12 +1113,6 @@ void log_staggered_multishift_mcg(quda_inverter& qinv, const std::vector<double>
     for (double r : stats.true_residual)
       finite = finite && std::isfinite(r);
   }
-  const char* status = !finite                    ? "nonfinite-residual"
-                       : zero                     ? "zero-source"
-                       : options.fixed_iterations ? "fixed-iterations"
-                       : stats.iterations == 0    ? "no-iterations"
-                       : met                      ? "iterative-seed-target-reached"
-                                                  : "iteration-limit";
   // Aggregate endpoint estimates over RHS without hiding NaN/Inf values.
   auto worst = [&](size_t j) {
     double value = 0;
@@ -1179,203 +1124,25 @@ void log_staggered_multishift_mcg(quda_inverter& qinv, const std::vector<double>
     }
     return value;
   };
-  qmessage("  Donec : %ld iter + %d cor : m%d / %.6f secs; ", long(stats.seed_updates),
-           stats.refine_iterations + correction_iter, rhs, total_seconds);
+  qmessage("  Donec : %ld iter + %d cor : m%d%c / %.6f secs; ", long(stats.seed_updates),
+           stats.refine_iterations + correction_iter, rhs, stats.reporting_partitions > 1 ? 'S' : 'U', total_seconds);
   if (seconds > 0 && std::isfinite(seconds))
     qmessage("%.3f GFLOPs/GPU", cost / (seconds * get_num_node()));
   else
     qmessage("n/a GFLOPs/GPU");
   qmessage(", Cost %.6f GFLOP; massl %.6g; res lh(%ld)%s %.1e / %.1e", cost, std::sqrt(offsets.front() / 4.0),
            long(offsets.size()), corrected ? " pre-cor" : "", worst(0), worst(offsets.size() - 1));
+  if (checked) {
+    double maximum = 0;
+    for (double r : stats.true_residual)
+      maximum = std::isfinite(r) ? std::max(maximum, r) : std::numeric_limits<double>::infinity();
+    qmessage("; custom true max %.3e target_met=%d", maximum, int(maximum <= target));
+  }
   if (!finite)
     qmessage("; nonfinite-residual");
   qmessage("\n");
-  if (corrected)
-    qmessage("  MCG rate/cost: modeled, MCG wall %.6f secs; headline wall includes QUDA-CG corrections\n",
-             seconds);
-  if (qinv.quda_verbos < 2)
-    return;
-  const Long call = signature_call >= 0 ? signature_call : next_staggered_mcg_diagnostic_id();
-  const auto& d = stats.stopping;
-  Qassert(d.seed_checks.size() == size_t(rhs) && d.shift_checks.size() == offsets.size() * rhs);
-  const bool single_rhs = get_staggered_mcg_algorithm_config().single_rhs;
-  const Int rhs_batch = single_rhs ? 1 : rhs;
-  qmessage("  MCG_CONFIG call=%ld rhs=%d shifts=%ld target=%.17e limit=%d mode=%s batch=%d "
-           "requested_batch=%d max_temporal_batch=%d effective_max_temporal_batch=%d wait_quda=%d single_rhs=%d "
-           "rhs_batch=%d check_interval=%d shift_stop=%s beta=%s seed_operator=quda-folded io=%s krylov=%s "
-           "update=%s accum=%s borrowed=%d scalar=double true=%s%s offsets=[",
-           long(call), rhs, long(offsets.size()), target, d.maxiter,
-           options.fixed_iterations ? "fixed" : "target", options.temporal_batch,
-           requested_batch < 0 ? options.temporal_batch : requested_batch,
-           get_staggered_mcg_algorithm_config().max_temporal_batch,
-           staggered_mcg_effective_temporal_cap<Ty>(qinv.inv_param.cuda_prec_sloppy, options),
-           int(staggered_mcg_wait_for_quda_enabled()), int(single_rhs), rhs_batch,
-           rhs_batch,
-           options.fixed_iterations ? "disabled"
-           : options.shift_stop == MSCGShiftStopPolicy::precision_epsilon ? "precision-epsilon"
-           : options.shift_stop == MSCGShiftStopPolicy::cpu_epsilon ? "double-epsilon"
-                                                                    : "requested",
-           options.beta == MSCGBetaPolicy::quda ? "quda" : "norm-ratio", io,
-           staggered_mcg_precision_name(qinv.inv_param.cuda_prec_sloppy), accumulation,
-           accumulation, int(stats.borrowed_solutions),
-           checked ? "checked" : "not-evaluated",
-           corrected ? " residuals=pre-QUDA-CG" : "");
-  for (size_t j = 0; j < offsets.size(); ++j)
-    qmessage("%s%.17e", j ? "," : "", offsets[j]);
-  qmessage("]\n");
-  const auto& reduction_config = get_mscg_reduction_config();
-  if (reduction_config.precision || reduction_config.color_sum)
-    qmessage("  MCG_REDUCTION call=%ld accum=%s color_sum=%d recurrence=double; cost=conventional FLOPs\n",
-             long(call), reduction_config.precision ? "RealDD" : "double", int(reduction_config.color_sum));
-  if (call == 1)
-    qmessage("  MCG_CODES T=target E=epsilon Z=zero-source X=exact-zero I=initial-target F=fixed-limit "
-             "L=iteration-limit; headline=sum seed iterations across RHS; polls=iteration:residual2/threshold2, pass<1; "
-             "shift/RHS indices zero-based\n");
-  for (Int h = 0; h < rhs; ++h) {
-    qmessage("  MCG_MASS call=%ld rhs=%d entries=[", long(call), h);
-    for (size_t j = 0; j < offsets.size(); ++j) {
-      const size_t v = j * rhs + h;
-      if (j)
-        qmessage(",");
-      qmessage("%ld:%.12e:%d:%c:%.12e:", long(j), std::sqrt(offsets[j] / 4.0), stats.shift_iterations[v],
-               char(d.shift_reason[v]), stats.iterative_residual[v]);
-      if (!checked)
-        qmessage("n/a:n/a");
-      else {
-        const double true_res = stats.true_residual[v];
-        if (std::isfinite(true_res))
-          qmessage("%.12e:%d", true_res, int(true_res <= target));
-        else
-          qmessage("n/a:0");
-      }
-    }
-    qmessage("]%s\n", corrected ? " residuals=pre-QUDA-CG" : "");
-  }
-  auto print_checks = [](const MSCGStoppingChecks& checks) {
-    if (checks.previous_iteration < 0)
-      qmessage("n/a");
-    else
-      qmessage("%d:%.17e", checks.previous_iteration, checks.previous_ratio);
-    qmessage("->");
-    if (checks.iteration < 0)
-      qmessage("n/a");
-    else
-      qmessage("%d:%.17e", checks.iteration, checks.ratio);
-  };
-  for (Int h = 0; h < rhs; ++h) {
-    qmessage("  MCG_SEED call=%ld rhs=%d iter=%d stop=%s b2=%.17e threshold2=%.17e res=%.12e polls=",
-             long(call), h, stats.shift_iterations[h], mscg_stop_reason_name(d.seed_reason[h]),
-             d.source_norm2[h], d.seed_threshold2[h], stats.iterative_residual[h]);
-    print_checks(d.seed_checks[h]);
-    if (checked)
-      qmessage(" true%s=%.12e", stats.refine_iterations ? "(after-internal-CG)" : "", stats.true_residual[h]);
-    else
-      qmessage(" true=not-evaluated");
-    qmessage("\n  MCG_ITERS call=%ld rhs=%d counts=[", long(call), h);
-    for (size_t j = 0; j < offsets.size(); ++j) {
-      const size_t v = j * rhs + h;
-      qmessage("%s%d%c", j ? "," : "", stats.shift_iterations[v], char(d.shift_reason[v]));
-    }
-    qmessage("]");
-    bool differing_updates = false, retired = false;
-    for (size_t j = 1; j < offsets.size(); ++j) {
-      const size_t v = j * rhs + h;
-      if (d.effective_updates[v] != stats.shift_iterations[v]) {
-        qmessage("%s%ld:%d(zero-coeff=%d)", differing_updates ? "," : " effective=[", long(j),
-                 d.effective_updates[v], stats.shift_iterations[v] - d.effective_updates[v]);
-        differing_updates = true;
-      }
-      retired = retired || d.shift_retired[v];
-    }
-    if (differing_updates)
-      qmessage("]");
-    qmessage("\n");
-    if (retired) {
-      qmessage("  MCG_TARGET call=%ld rhs=%d checks=[", long(call), h);
-      bool first = true;
-      for (size_t j = 1; j < offsets.size(); ++j) {
-        const size_t v = j * rhs + h;
-        if (!d.shift_retired[v])
-          continue;
-        qmessage("%s%ld(threshold2=%.17e)@", first ? "" : ",", long(j), d.shift_threshold2[v]);
-        print_checks(d.shift_checks[v]);
-        first = false;
-      }
-      qmessage("]\n");
-    }
-    if (checked) {
-      double worst_true = 0;
-      size_t worst_shift = 0;
-      bool nonfinite = false, target_met = true;
-      qmessage("  MCG_TRUE call=%ld rhs=%d res=[", long(call), h);
-      for (size_t j = 0; j < offsets.size(); ++j) {
-        const double r = stats.true_residual[j * rhs + h];
-        qmessage("%s%.17e", j ? "," : "", r);
-        target_met = target_met && std::isfinite(r) && r <= target;
-        if (!std::isfinite(r)) {
-          if (!nonfinite) {
-            worst_true = r;
-            worst_shift = j;
-            nonfinite = true;
-          }
-        } else if (!nonfinite && r > worst_true) {
-          worst_true = r;
-          worst_shift = j;
-        }
-      }
-      qmessage("] worst_shift=%ld worst=%.17e target_met=%d%s\n", long(worst_shift), worst_true,
-               int(target_met), corrected ? " residuals=pre-QUDA-CG" : "");
-    }
-  }
-  if (qinv.quda_verbos >= 3) {
-    qmessage("Custom multishift: shifts=%ld, RHS=%d, min mass=%.12e, max mass=%.12e, target=%.6e, mode=%s, "
-             "temporal batch=%d\n",
-             long(offsets.size()), rhs, std::sqrt(offsets.front() / 4.0), std::sqrt(offsets.back() / 4.0),
-             target, options.fixed_iterations ? "fixed-iterations" : "residual-target",
-             options.temporal_batch);
-    if (reduction_config.precision || reduction_config.color_sum)
-      qmessage("  precision: source/solution=%s, MCG operator/Krylov=%s, solution updates=%s, reductions=%s, "
-               "recurrence=double, true-residual operator=%s\n",
-               io, staggered_mcg_precision_name(qinv.inv_param.cuda_prec_sloppy), accumulation,
-               reduction_config.precision ? "RealDD" : "double", checked ? io : "not evaluated");
-    else
-      qmessage("  precision: source/solution=%s, MCG operator/Krylov=%s, solution updates=%s, "
-               "reductions/recurrence=double, true-residual operator=%s\n",
-               io, staggered_mcg_precision_name(qinv.inv_param.cuda_prec_sloppy), accumulation,
-               checked ? io : "not evaluated");
-    for (Int h = 0; h < rhs; ++h)
-      for (Int end = 0; end < (offsets.size() == 1 ? 1 : 2); ++end) {
-        const size_t j = end ? offsets.size() - 1 : 0, v = j * rhs + h;
-        qmessage("  MCG%s rhs=%d, %s mass=%.12e, shift=%ld, %d iterations, relative residual: iterated=%.12e",
-                 corrected ? " before correction" : "", h,
-                 offsets.size() == 1 ? "lowest/highest"
-                 : end               ? "highest"
-                                     : "lowest",
-                 std::sqrt(offsets[j] / 4.0), long(j), stats.shift_iterations[v],
-                 stats.iterative_residual[v]);
-        if (checked)
-          qmessage(", true%s=%.12e", stats.refine_iterations ? " (after internal CG)" : "",
-                   stats.true_residual[v]);
-        else
-          qmessage(", true=not evaluated");
-        qmessage("\n");
-      }
-    // Retain the exhaustive legacy records at level 3+.
-    for (size_t j = 0; j < offsets.size(); ++j)
-      for (Int h = 0; h < rhs; ++h) {
-        const size_t v = j * rhs + h;
-        qmessage("  MCG_SHIFT_ITER,%ld,%d,%d,%.12e\n", long(j), h, stats.shift_iterations[v],
-                 stats.iterative_residual[v]);
-      }
-  }
-  qmessage("  MCG status=%s; %d internal-CG iter, %d QUDA-CG correction iter; MCG wall %.6f secs; modeled "
-           "Cost %.6f GFLOP\n",
-           status, stats.refine_iterations, correction_iter, seconds, cost);
-  if (corrected)
-    qmessage("  QUDA-CG correction: precision=%s, %d aggregate shift/RHS iterations, native %.6f secs, "
-             "native cost %.6f GFLOP; total wall includes correction setup and precision reloads\n",
-             io, correction_iter, correction_seconds, correction_gflops);
 }
+
 
 // Same six inputs as get_staggered_multishift_even. Optional controls do not
 // override precision: qinv selects D/D, D/F, or F/F.
@@ -1383,38 +1150,29 @@ template <class Ty>
 void get_staggered_multishift_even_mcg(quda_inverter& qinv, std::vector<Ty*> res, std::vector<Ty*> src,
                                        const std::vector<double>& offsets, double err, Int niter,
                                        const MSCGOptions& options = {}) {
-  if (staggered_mcg_print_mem_enabled())
-    print_mem_info("MCG begin");
-  MCGDebugSolve debug(src.size(),offsets.size(),sizeof(Ty),int(qinv.inv_param.cuda_prec_sloppy)*2,
-    0);
-  mcg_debug_public_buffers(res,src,offsets.size(),qinv.geo().local_volume()*3/2);
+  MCGAllocatorScope allocator(staggered_mcg_allocator());
+  const Int print_mem = staggered_mcg_print_mem_level();
+
   MSCGStats local_stats;
   MSCGOptions opt = resolve_staggered_mcg_options(options);
-  opt.temporal_batch = resolve_staggered_mcg_temporal_batch<Ty>(
-      opt.temporal_batch, offsets.size(), qinv.inv_param.cuda_prec_sloppy, opt);
-  if (mcg_debug_active()) mcg_debug_state().window=opt.temporal_batch;
+
   if (!opt.stats)
     opt.stats = &local_stats;
-  opt.stopping_diagnostics = opt.stopping_diagnostics || qinv.quda_verbos >= 2;
-  Long signature_call = -1;
-  if (mcg_signature_enabled()) {
-    mcg_signature_config_once();
-    signature_call = next_staggered_mcg_diagnostic_id();
-    MCGDebugPhase phase("signature_inputs");
-    emit_staggered_mcg_signature_gauge(qinv, signature_call);
-    emit_staggered_mcg_signature_sources(qinv, src, signature_call);
-  }
+  opt.stopping_diagnostics = false;
+  Long completion_call = -1;
+
+  if (print_mem >= 2) print_mem_info("MCG start");
   qacc_barrier(dummy);
   const auto start = std::chrono::steady_clock::now();
   staggered_multishift_even_mcg_impl(qinv, res, src, offsets, err, niter, opt);
   qacc_barrier(dummy);
   opt.stats->solve_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-  if (signature_call >= 0)
-    emit_staggered_mcg_signature_outputs(qinv, res, offsets, signature_call, "mcg");
+  finalize_staggered_mcg_stats(*opt.stats,src.size());
+
   log_staggered_multishift_mcg<Ty>(qinv, offsets, src.size(), err, opt, *opt.stats, opt.stats->solve_seconds,
-                                   false, 0, 0, 0, signature_call, options.temporal_batch);
-  if (opt.print_mem)
-    print_mem_info("MCG end");
+                                   false, 0, 0, 0, completion_call, options.temporal_batch);
+  quda::saveTuneCache();
+  if (print_mem >= 1) print_mem_info("MCG end");
 }
 
 // Compatibility corrections can change QUDA's resident sloppy gauges. Reload on entry
@@ -1560,7 +1318,7 @@ void staggered_multishift_cg_correction_legacy(quda_inverter& qinv, const std::v
 // precision change or resident-link replacement is necessary.
 template <class Ty> class StaggeredMCGCorrection {
   struct Source {
-    MCGDebugBuffer<Ty> data;
+    MCGBuffer<Ty> data;
     quda::ColorSpinorField field;
   };
   Geometry geo;
@@ -1568,7 +1326,7 @@ template <class Ty> class StaggeredMCGCorrection {
   QudaDslashType dslash_type;
   QudaDagType dagger;
   std::vector<std::unique_ptr<Source>> sources;
-  MCGDebugBuffer<Ty> solution;
+  MCGBuffer<Ty> solution;
   quda::ColorSpinorField x;
   // Destruction order matters: CG holds references to parameters and matrix,
   // and DiracM holds a reference to Dirac.
@@ -1613,8 +1371,18 @@ public:
     return true;
   }
 
+  void release_field_views() {
+    for (auto& source : sources)
+      if (source) source->field = quda::ColorSpinorField();
+    x = quda::ColorSpinorField();
+  }
+
   void apply(quda_inverter& q, const std::vector<Ty*>& res, const std::vector<Ty*>& src,
              const std::vector<double>& offsets, double err, Int limit) {
+    struct FieldPhase {
+      StaggeredMCGCorrection& correction;
+      ~FieldPhase() { correction.release_field_views(); }
+    } field_phase{*this};
     const Long L = q.geo().local_volume() * 3 / 2;
     const Long before = allocations, reduction_before = reduction.allocations;
     active.clear();
@@ -1685,10 +1453,10 @@ public:
     };
     if (solution.size() != L) {
       solution.resize(L);
-      solution.debug_name("correction.solution");
+      MCG_TEST_NAME(solution,"correction.solution");
       ++allocations;
-      x = reference(solution.data());
     }
+    x = reference(solution.data());
     if (sources.size() < src.size())
       sources.resize(src.size());
     // Normalize the source once per RHS, with the same QUDA BLAS operation as
@@ -1698,10 +1466,10 @@ public:
       if (!sources[h]) {
         sources[h] = std::make_unique<Source>();
         sources[h]->data.resize(L);
-        sources[h]->data.debug_name("correction.source."+std::to_string(h));
-        sources[h]->field = reference(sources[h]->data.data());
+        MCG_TEST_NAME(sources[h]->data,"correction.source."+std::to_string(h));
         ++allocations;
       }
+      sources[h]->field = reference(sources[h]->data.data());
       auto& b = sources[h]->field;
       cpy_GPU(sources[h]->data.data(), src[h], L, 1, 1,
               staggered_mcg_wait_for_quda_enabled() ? QTRUE : QFALSE);
@@ -1733,7 +1501,7 @@ public:
             quda::blas::ax(scale[h], x);
           quda::cvector_ref<quda::ColorSpinorField> out(x);
           quda::cvector_ref<const quda::ColorSpinorField> in(sources[h]->field);
-          { MCGDebugPhase phase("quda_correction_cg");(*cg)(out, in); }
+          { (*cg)(out, in); }
           staggered_mcg_wait_for_quda();
           parameters->updateInvertParam(p);
           if (p.solver_normalization == QUDA_SOURCE_NORMALIZATION) {
@@ -1810,7 +1578,7 @@ template <class Ty>
 void staggered_multishift_cg_correction(quda_inverter& qinv, const std::vector<Ty*>& res,
                                         const std::vector<Ty*>& src, const std::vector<double>& offsets,
                                         double err) {
-  MCGDebugPhase phase("correction");
+
   const Long requested = qlat::get_env_long_default("qlat_multi_refine_iter", 1000);
   if (requested < 0 || requested > std::numeric_limits<Int>::max())
     throw std::invalid_argument("qlat_multi_refine_iter must be nonnegative and fit Int");
@@ -2480,7 +2248,7 @@ run_staggered_mcg_type_fixed(quda_inverter& qinv, const std::vector<Ty*>& res, c
 template <class Ty>
 inline void log_staggered_mcg_type(quda_inverter& qinv, const StaggeredMCGTypeStats& stats,
                                    const std::vector<double>& offsets, Int rhs, double target, Long call) {
-  if (stats.type < 2 || stats.type > 6 || (qinv.quda_verbos < 0 && qinv.quda_verbos != -2))
+  if (stats.type < 2 || stats.type > 6)
     return;
   const char* method = stats.type == 2   ? "independent-cg"
                        : stats.type == 3 ? "richardson"
@@ -2593,13 +2361,8 @@ void get_staggered_multishift_even(quda_inverter& qinv, std::vector<Ty*> res, st
       check_staggered_simple_single_gpu_once();
     validate_staggered_mcg_type_input(qinv, res, src, offsets, err, niter);
     const Int experiment_niter = get_staggered_mcg_experiment_iterations(niter);
-    Long signature_call = -1;
-    if (mcg_signature_enabled()) {
-      mcg_signature_config_once();
-      signature_call = next_staggered_mcg_diagnostic_id();
-      emit_staggered_mcg_signature_gauge(qinv, signature_call);
-      emit_staggered_mcg_signature_sources(qinv, src, signature_call);
-    }
+    Long completion_call = -1;
+
     StaggeredMCGTypeStats stats =
         qinv.mcg_type == 6   ? run_staggered_mcg_type6(qinv, res, src, offsets, err, experiment_niter)
         : qinv.mcg_type == 5 ? run_staggered_mcg_type5(qinv, res, src, offsets, err, experiment_niter)
@@ -2617,23 +2380,15 @@ void get_staggered_multishift_even(quda_inverter& qinv, std::vector<Ty*> res, st
       } else
         measure_staggered_mcg_type_residuals(qinv, res, src, offsets, stats);
     }
-    if (signature_call >= 0)
-      emit_staggered_mcg_signature_outputs(qinv, res, offsets, signature_call,
-                                           qinv.mcg_type == 2   ? "type2"
-                                           : qinv.mcg_type == 3 ? "type3"
-                                           : qinv.mcg_type == 4 ? "type4"
-                                           : qinv.mcg_type == 5 ? "type5"
-                                                                : "type6");
-    const Long call = signature_call >= 0 ? signature_call : next_staggered_mcg_diagnostic_id();
+
+    const Long call = completion_call >= 0 ? completion_call : next_staggered_mcg_diagnostic_id();
     log_staggered_mcg_type<Ty>(qinv, stats, offsets, src.size(), err, call);
     return;
   }
-  if (staggered_mcg_print_mem_enabled())
-    print_mem_info("MCG begin");
-  MCGDebugSolve debug(src.size(),offsets.size(),sizeof(Ty),int(qinv.inv_param.cuda_prec_sloppy)*2,
-    0);
-  mcg_debug_public_buffers(res,src,offsets.size(),qinv.geo().local_volume()*3/2);
+  MCGAllocatorScope allocator(staggered_mcg_allocator());
+
   // Apply an optional environment cap while preserving early stopping.
+  const Int print_mem = staggered_mcg_print_mem_level();
   const Int experiment_maxiter = get_staggered_mcg_maxiter();
   if (experiment_maxiter > 0)
     niter = std::min(niter, experiment_maxiter);
@@ -2641,59 +2396,36 @@ void get_staggered_multishift_even(quda_inverter& qinv, std::vector<Ty*> res, st
   if (refine < 0 || refine > 2)
     throw std::invalid_argument("qlat_multi_refine must be 0, 1 or 2");
   MSCGOptions options = resolve_staggered_mcg_options({});
-  options.temporal_batch = resolve_staggered_mcg_temporal_batch<Ty>(
-      options.temporal_batch, offsets.size(), qinv.inv_param.cuda_prec_sloppy, options);
-  if (mcg_debug_active()) mcg_debug_state().window=options.temporal_batch;
+
   MSCGStats stats;
   options.stats = &stats;
-  options.stopping_diagnostics = qinv.quda_verbos >= 2;
-  // Corrections perform their own required residual checks. Avoid a redundant
-  // custom pre-correction observation even when check-only work is enabled.
-  if (refine != 0)
-    options.compute_true_res = false;
-  options.refine_tolerance = 0;
-  std::vector<MCGDebugBuffer<Ty>> saved_sources;
-  if (refine != 0)
-    preserve_staggered_mcg_aliased_sources(res, src, qinv.geo().local_volume()*3/2, saved_sources);
-  Long signature_call = -1;
-  if (mcg_signature_enabled()) {
-    mcg_signature_config_once();
-    signature_call = next_staggered_mcg_diagnostic_id();
-    MCGDebugPhase phase("signature_inputs");
-    emit_staggered_mcg_signature_gauge(qinv, signature_call);
-    emit_staggered_mcg_signature_sources(qinv, src, signature_call);
+  options.stopping_diagnostics = false;
+  // Type 0 owns all optional checks/corrections. Never enter QUDA CG here.
+  options.compute_true_res = refine != 0 || options.compute_true_res.value_or(false);
+  options.refine_tolerance = refine == 2 ? err : 0;
+  if (refine == 2) {
+    const Long limit = qlat::get_env_long_default("qlat_multi_refine_iter", 1000);
+    if (limit < 0 || limit > std::numeric_limits<Int>::max())
+      throw std::invalid_argument("qlat_multi_refine_iter must be nonnegative and fit Int");
+    options.refine_maxiter = Int(limit);
   }
+  Long completion_call = -1;
+
+  if (print_mem >= 2) print_mem_info("MCG start");
   qacc_barrier(dummy);
   const auto start = std::chrono::steady_clock::now();
   staggered_multishift_even_mcg_impl(qinv, res, src, offsets, err, niter, options);
   qacc_barrier(dummy);
   stats.solve_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-  if (signature_call >= 0)
-    emit_staggered_mcg_signature_outputs(qinv, res, offsets, signature_call, "mcg");
-  const auto correction_start = std::chrono::steady_clock::now();
-  qinv.inv_param.secs = 0;
-  qinv.inv_param.gflops = 0;
-  qinv.inv_param.iter = 0;
-  if (refine != 0)
-    staggered_multishift_cg_correction(qinv, res, src, offsets, err);
-  const Int correction_iter = qinv.inv_param.iter;
-  const double correction_seconds = qinv.inv_param.secs, correction_gflops = qinv.inv_param.gflops;
-  qacc_barrier(dummy);
-  const double correction_wall =
-      std::chrono::duration<double>(std::chrono::steady_clock::now() - correction_start).count();
-  qinv.inv_param.iter += stats.iterations;
-  if (signature_call >= 0) {
-    if (refine != 0)
-      emit_staggered_mcg_signature_outputs(qinv, res, offsets, signature_call, "final");
-  }
-  // Include all correction setup, checks and solve overhead in custom wall time.
-  // gflops counts only the QUDA corrections, not the custom MCG work.
-  qinv.inv_param.secs = stats.solve_seconds + correction_wall;
-  log_staggered_multishift_mcg<Ty>(qinv, offsets, src.size(), err, options, stats, qinv.inv_param.secs,
-                                   refine != 0, correction_iter, correction_seconds, correction_gflops,
-                                   signature_call, 0);
-  if (options.print_mem)
-    print_mem_info("MCG end");
+  finalize_staggered_mcg_stats(stats,src.size());
+
+  qinv.inv_param.iter = stats.iterations + stats.refine_iterations;
+  qinv.inv_param.secs = stats.solve_seconds;
+  qinv.inv_param.gflops = 0; // Native QUDA solver accounting; type 0 invokes no QUDA solver.
+  log_staggered_multishift_mcg<Ty>(qinv, offsets, src.size(), err, options, stats, stats.solve_seconds, false,
+                                   0, 0, 0, completion_call, 0);
+  quda::saveTuneCache();
+  if (print_mem >= 1) print_mem_info("MCG end");
 }
 } // namespace qlat
 #endif

@@ -6,6 +6,16 @@
 #define UTILS_SMEAR_VECS_H
 #pragma once
 
+#include <algorithm>
+#include <array>
+#include <cerrno>
+#include <cstdint>
+#include <cstdlib>
+#include <tuple>
+#include <type_traits>
+#include <vector>
+
+#include <qlat-utils/cache.h>
 #include <qlat/qcd-prop.h>
 #include <qlat/qcd-smear.h>
 #include <qlat/qcd-utils.h>
@@ -16,17 +26,190 @@
 #include "utils_eo_copies.h"
 #include "utils_field_expand.h"
 #include "utils_field_operations.h"
+#include "utils_geo_cache.h"
 #include "utils_shift_vecs.h"
 
 namespace qlat
 {
 
+struct SmearGaugeKey {
+  std::vector<uint64_t> addresses;  // Parent gauge allocation on each MPI rank.
+  Geometry geometry;
+  Int layout;
+  DATA_TYPE gauge_type, packed_type;
+
+  bool operator<(const SmearGaugeKey& other) const
+  {
+    if (!compare_geo(geometry, other.geometry))
+      return Compare_geo_less(geometry, other.geometry, false);
+    return std::tie(addresses, gauge_type, packed_type, layout) <
+           std::tie(other.addresses, other.gauge_type, other.packed_type, other.layout);
+  }
+};
+
+struct SmearGauge {
+  Geometry input_geometry;  // Includes the padding of the memory sampled below.
+  crc32_t sample = 0;
+  // Slot 0 holds one-link data. Slots 1..8 hold the two-link spatial parities.
+  std::array<vector_gpu<ComplexF>, 9> float_links;
+  std::array<vector_gpu<ComplexD>, 9> double_links;
+
+  template <class T>
+  std::array<vector_gpu<T>, 9>& links()
+  {
+    if constexpr (std::is_same_v<T, ComplexF>) return float_links;
+    else return double_links;
+  }
+};
+
+inline Cache<SmearGaugeKey, SmearGauge>& get_smear_gauge_cache()
+{
+  static Cache<SmearGaugeKey, SmearGauge> cache("smear_gauge", 0);
+  return cache;
+}
+
+inline void clear_smear_gauge_cache() { get_smear_gauge_cache().clear(); }
+inline Long get_smear_gauge_cache_size() { return get_smear_gauge_cache().size(); }
+
+// Call on each rank that changes the gauge data, after its writes are complete.
+// The next smear coordinates the cache miss and rebuilds the requested links.
+template <class Td>
+inline void invalidate_smear_gauge(const GaugeFieldT<Td>& gauge)
+{
+  Qassert(gauge.initialized);
+  const uint64_t address = reinterpret_cast<uintptr_t>(get_data(gauge).data());
+  const Int rank = get_id_node();
+  auto& entries = get_smear_gauge_cache().m;
+  for (auto it = entries.begin(); it != entries.end();) {
+    if (it->first.addresses[rank] == address)
+      it = entries.erase(it);
+    else
+      ++it;
+  }
+}
+
+inline Long smear_gauge_cache_capacity()
+{
+  static const Long capacity = []() -> Long {
+    const char* setting = std::getenv("q_smear_gauge_cache_size");
+    if (setting == nullptr) return 6;
+    char* end = nullptr;
+    errno = 0;
+    const long value = std::strtol(setting, &end, 10);
+    return (errno == 0 && end != setting && *end == '\0' && value > 0) ? value : 6;
+  }();
+  return capacity;
+}
+
+template <class Td>
+inline crc32_t smear_gauge_sample(const GaugeFieldT<Td>& gf)
+{
+#ifdef QLAT_USE_ACC
+  Qassert(get_eff_mem_type(gf.get_mem_type()) != MemType::Acc);
+#endif
+  return quick_checksum(reinterpret_cast<const Td*>(get_data(gf).data()),
+                        GetFieldSize(gf) / sizeof(Td));
+}
+
+template <class T, class Td>
+inline SmearGaugeKey get_smear_gauge_key(const GaugeFieldT<Td>& gf, Int layout)
+{
+  Qassert(gf.initialized && gf.mem_order == MemOrder::TZYXM);
+  const uint64_t address = reinterpret_cast<uintptr_t>(get_data(gf).data());
+  SmearGaugeKey key{{address}, geo_resize(gf.get_geo(), 0), layout,
+                       get_data_type<Td>(), get_data_type<T>()};
+  if (get_num_node() > 1) {
+    key.addresses.resize(get_num_node());
+    Qassert(MPI_Allgather(&address, 1, MPI_UINT64_T, key.addresses.data(), 1,
+                          MPI_UINT64_T, get_comm()) == MPI_SUCCESS);
+  }
+  return key;
+}
+
+template <class T, class Td>
+inline SmearGauge& get_smear_gauge(const GaugeFieldT<Td>& gf, Int layout,
+                                         Int force_update, unsigned requested_slots)
+{
+  Qassert(force_update >= -1 && force_update <= 1);
+  const auto key = get_smear_gauge_key<T>(gf, layout);
+  auto& cache = get_smear_gauge_cache();
+  if (cache.size() >= smear_gauge_cache_capacity() && !cache.has(key)) {
+    // Evict exactly one LRU entry, including at capacity one.
+    cache.m.erase(std::min_element(cache.m.begin(), cache.m.end(), [](const auto& a, const auto& b) {
+      return a.second.first < b.second.first;
+    }));
+  }
+  SmearGauge& entry = cache[key];
+  auto& links = entry.links<T>();
+  const Geometry geo = gf.get_geo();
+  // A slot missing on any rank requires every rank to join its halo exchange.
+  constexpr unsigned check_sample = 1u << 9;
+  unsigned missing = force_update >= 0 ? check_sample : 0;
+  for (unsigned i = 0; i < links.size(); ++i)
+    if (links[i].size() == 0) missing |= 1u << i;
+  if (entry.input_geometry.initialized && !compare_geo(geo, entry.input_geometry))
+    missing |= check_sample;
+  if (get_num_node() > 1)
+    Qassert(MPI_Allreduce(MPI_IN_PLACE, &missing, 1, MPI_UNSIGNED, MPI_BOR, get_comm()) == MPI_SUCCESS);
+
+  if (missing & (requested_slots | check_sample)) {
+    const crc32_t sample = smear_gauge_sample(gf);
+    const Int rank = get_id_node();
+    const auto same_local_gauge = [&](const SmearGaugeKey& other) {
+      return key.addresses[rank] == other.addresses[rank] && key.gauge_type == other.gauge_type &&
+             compare_geo(key.geometry, other.geometry);
+    };
+    // On a layout/precision miss, a sibling can still hold this parent's last sample.
+    const auto changed = [&](const SmearGauge& old) {
+      return old.input_geometry.initialized &&
+             (sample != old.sample || !compare_geo(geo, old.input_geometry));
+    };
+    bool local_reload = force_update == 1 || changed(entry);
+    if (!entry.input_geometry.initialized) {
+      for (const auto& item : cache.m)
+        if (same_local_gauge(item.first) && changed(item.second.second)) local_reload = true;
+    }
+    int reload = local_reload;
+    if (get_num_node() > 1)
+      Qassert(MPI_Allreduce(MPI_IN_PLACE, &reload, 1, MPI_INT, MPI_MAX, get_comm()) == MPI_SUCCESS);
+    if (reload) {
+      for (auto it = cache.m.begin(); it != cache.m.end();) {
+        if (&it->second.second != &entry && same_local_gauge(it->first) &&
+            (local_reload || it->first.addresses == key.addresses))
+          it = cache.m.erase(it);
+        else
+          ++it;
+      }
+      missing |= (1u << links.size()) - 1;
+    }
+    entry.sample = sample;
+    entry.input_geometry = geo;
+  }
+  for (unsigned i = 0; i < links.size(); ++i)
+    if ((missing & (1u << i)) && links[i].size() != 0) links[i].clear();
+  return entry;
+}
+
+template <class T, class Td>
+void pack_smear_links(T* res, const GaugeFieldT<Td>& gauge,
+                      const qlat::vector<Long>& index_map);
+
+inline const Geometry& smear_two_link_geometry(const Geometry& geo);
+
+template <class Td>
+void make_smear_two_link_field(GaugeFieldT<Td>& coarse, GaugeField& halo,
+                                  const GaugeFieldT<Td>& parent, const Geometry& coarse_geo,
+                                  Int parity);
+
 ///////////psrc order, bfac, c, d0, t,z,y,x
 #ifdef QLAT_USE_ACC
 template <class T, Int bfac, Int d0, Int dirL>
-__global__ void gauss_smear_global4(T* pres, const T* psrc, const T* gf,
-                                    const T bw, const T norm, const Long Nvol,
-                                    const Long* map_bufD, const Long* map_final)
+__global__ void gauss_smear_global4(
+    T* pres, const T* psrc, const T* gf,
+    const typename IsBasicDataType<T>::ElementaryType center_weight,
+    const typename IsBasicDataType<T>::ElementaryType hop_weight,
+    const Long Nvol, const Long* map_bufD, const Long* map_final,
+    const array<T, 8> phases)
 {
   const Int offB = dirL == 3 ? 1 : 3;  // for bank conflicts ?
   //__shared__ T ls[(dirL*2)*3*3 + offB];
@@ -58,7 +241,8 @@ __global__ void gauss_smear_global4(T* pres, const T* psrc, const T* gf,
         const Int dirM = dir - dirL;
         // ls[c1*(2*dirL)*3 + dir*3 + c0 ] = gf_t[(dirM + dir_max)*9 + c1*3 +
         // c0];
-        ls[c1][dir * 3 + c0] = gf_t[(dirM + dir_max) * 9 + c1 * 3 + c0];
+        const Int slot = dirM + dir_max;
+        ls[c1][dir * 3 + c0] = phases[slot] * gf_t[slot * 9 + c1 * 3 + c0];
         off += ns;
       }
     }
@@ -112,8 +296,7 @@ __global__ void gauss_smear_global4(T* pres, const T* psrc, const T* gf,
         tmp += b[dir] * a[dir];
       }
       //
-      // wm[(bi*3 + c0)*d0 + di] = norm*(wo[(bi*3 + c0)*d0 + di ] + bw*tmp);
-      wm[off] = norm * (wo[off] + bw * tmp);
+      wm[off] = center_weight * wo[off] + hop_weight * tmp;
       off += ns;
     }
   }
@@ -773,8 +956,6 @@ struct smear_fun {
   qlat::vector<Long> map_index_typeAL;
   qlat::vector<Long> map_bufD_typeA;
 
-  Int use_gauge_mapping;  ////hack for box smearings, gaussian is 1
-
   std::vector<qlat::vector<Long>> copy_extra_index;
   std::vector<Long> pos_typeA;
 
@@ -785,36 +966,14 @@ struct smear_fun {
 
   qlat::vector_gpu<Ty> send_buffer;
   qlat::vector_gpu<Ty> recv_buffer;
-  // qlat::vector_gpu<Ty > gauge_buf;
-  // std::string prop_name;
   std::string prop_buf0_name;
   std::string prop_buf1_name;
-  std::string gauge_buf_name_base;
-  std::string gauge_buf_name;
-  Int gauge_dup;
   // qlat::vector_gpu<Ty > prop;
   // qlat::vector_gpu<Ty > prop_buf;
   std::vector<qlat::vector_gpu<Ty>> vL;
 
-  bool gauge_setup_flag;
-  void* gauge_check;
-  crc32_t gauge_checksum;
-  /////buffers
-
   bool mem_setup_flag;
-  qlat::vector<qlat::ComplexD> mom_factors;
-
-  // template <class Td>
-  // void setup(const GaugeFieldT<Td >& gf, const CoordinateD& mom, const bool
-  // smear_in_time_dir){
-  //   qlat::vector<qlat::ComplexD > momF(8);
-  //   for (Int i = 0; i < 8; ++i) {
-  //     const Int dir = i - 4;
-  //     const double phase = dir >= 0 ? mom[dir] : -mom[-dir - 1];
-  //     momF[i] = std::polar(1.0, -phase);
-  //   }
-  //   gauge_setup(gf, momF);
-  // }
+  array<Ty, 8> mom_factors;
 
   smear_fun(const Geometry& geo_, const bool smear_in_time_dir_)
   {
@@ -825,12 +984,6 @@ struct smear_fun {
     //
     prop_buf0_name = std::string("Smear_prop_buf0");
     prop_buf1_name = std::string("Smear_prop_buf1");
-    gauge_buf_name_base = std::string("Gauge_buf_name");
-    gauge_dup = -1;
-    //
-    gauge_check = NULL;
-    gauge_checksum = 0;
-    gauge_setup_flag = false;
     //
     mem_setup_flag = false;
     dirL = 3;
@@ -846,7 +999,6 @@ struct smear_fun {
     ////Box smearing buffer size
     vL.resize(8);
     vec_rot = NULL;
-    use_gauge_mapping = -1;
     /////CONTINUS = 1;
   }
 
@@ -861,16 +1013,6 @@ struct smear_fun {
     if (Nvol_ext == 0) {
       Qassert(false);
     }
-    const Int GPU = 1;
-    qlat::vector_gpu<Ty>& gauge_buf =
-        get_vector_gpu_plan<Ty>(0, gauge_buf_name, GPU);
-    if (gauge_buf.size() == 0) {
-      Qassert(false);
-    }
-    if (gauge_check == NULL) {
-      Qassert(false);
-    }
-    ////if(gauge_checksum == 0){Qassert(false);}
     ////if(map_bufV.size() == 0){Qassert(false);}
     ////if(map_bufD.size() == 0){Qassert(false);}
     if (vL.size() != 8) {
@@ -1038,27 +1180,10 @@ struct smear_fun {
     mem_setup_flag = true;
   }
 
-  /////define the redistributed smearing kernels
-  inline void init_distribute()
+  void redistribute_gauge(vector_gpu<Ty>& gauge_buf)
   {
-    TIMERA("Gauge init_distribute");
-    Qassert(dirL == 3);
-    Qassert(gauge_setup_flag);
-    if (redistribution_copy == 1) {
-      return;
-    }
-    //
-    ///////Redistribute the data
-    ////if(int(NVmpi) < bfac){return ;}
-    //
-    check_setup();
-    // groupP = (bfac+NVmpi-1)/NVmpi;
-    // qmessage("====Vec setup, NVmpi %d, groupP %d \n", NVmpi, groupP);
-    const Int GPU = 1;
-    qlat::vector_gpu<Ty>& gauge_buf =
-        get_vector_gpu_plan<Ty>(0, gauge_buf_name, GPU);
-    //
-    vec_rot = new Vec_redistribute(fd);
+    TIMERA("Gauge redistribution");
+    Qassert(vec_rot != NULL);
     /////update gf to each MPI core
     qlat::vector_gpu<Ty> gfT;
     gfT.resize(NVmpi * gauge_buf.size());
@@ -1073,7 +1198,15 @@ struct smear_fun {
     //
     vec_rot->reorder(gfT.data(), gfT_buf.data(), 1, (dir_max * 2) * 9, 0);
     gauge_buf.copy_from(gfT);
-    //
+  }
+
+  // Each plan needs its own maps, even when it reuses redistributed links.
+  void init_distribute()
+  {
+    TIMERA("Gauge init_distribute");
+    Qassert(dirL == 3);
+    if (redistribution_copy) return;
+    if (vec_rot == NULL) vec_rot = new Vec_redistribute(fd);
     Nvol = Nv[3] * nv[2] * nv[1] * nv[0];
     Nvol_ext = Nv[3] * nv[2] * nv[1] * nv[0];
     //
@@ -1277,115 +1410,53 @@ struct smear_fun {
     // GPU);
   }
 
-  inline void gauge_buf_name_append(Int buf)
-  {
-    if (gauge_dup == buf or buf == -1) {
-      return;
-    }
-    // char tmp[100];
-    std::string tmp = ssprintf("_%d", buf);
-    gauge_buf_name_base += std::string(tmp);
-    gauge_dup = buf;
-    // qlat::vector_gpu<Ty >& gauge_buf = get_vector_gpu_plan<Ty >(0,
-    // gauge_buf_name, GPU);
-  }
-
-  // void gauge_setup(qlat::vector_gpu<T >& gfE, const GaugeFieldT<Tg >& gf,
-  //            const qlat::vector<qlat::ComplexD >& momF =
-  //            qlat::vector<qlat::ComplexD >(), bool force_update = false);
   template <class Td>
-  void gauge_setup(const GaugeFieldT<Td>& gf, const CoordinateD& mom_,
-                   const Int force_update = 0, const Int use_gauge_mapping_ = 1)
+  vector_gpu<Ty>& gauge_setup(
+      SmearGauge& entry, const GaugeFieldT<Td>& gf, const CoordinateD& mom,
+      const Int layout, const Int parity, GaugeField& two_link_halo)
   {
-    Qassert(mem_setup_flag == true);
-    qlat::vector<qlat::ComplexD> momF(8);
-    for (Int i = 0; i < 8; ++i) {
-      const Int dir = i - 4;
-      const double phase = dir >= 0 ? mom_[dir] : -mom_[-dir - 1];
-      momF[i] = std::polar(1.0, -phase);
+    Qassert(mem_setup_flag && parity >= -1 && parity < 8);
+    for (Int mu = 0; mu < 4; ++mu) {
+      const auto forward = std::polar(1.0, -mom[mu]);
+      mom_factors[4 + mu] = Ty(forward.real(), forward.imag());
+      mom_factors[3 - mu] = qconj(mom_factors[4 + mu]);
     }
-    //
-    const Int GPU = 1;
-    qlat::vector_gpu<Ty>& gauge_buf =
-        get_vector_gpu_plan<Ty>(0, gauge_buf_name, GPU);
-    //
-    bool update = false;
-    if (gauge_setup_flag == false) {
-      update = true;
-    }
-    if (force_update == 1) {
-      update = true;
-    }
-    if (gauge_buf.size() == 0) {
-      update = true;
-    }
-    if (gauge_check != (void*)qlat::get_data(gf).data()) {
-      update = true;
-    }
-    if (mom_factors.size() != 8) {
-      update = true;
-    } else {
-      for (Int i = 0; i < momF.size(); i++) {
-        if (momF[i] != mom_factors[i]) {
-          update = true;
-        }
-      }
-    }
-    if (use_gauge_mapping != use_gauge_mapping_) {
-      update = true;
-    }
-    //
-    ////for_update == -1; do not check gauge sum
-    //
-    // const Long gf_data_size = get_expanded_data_size(gf) / sizeof(Td);
-    const Long gf_data_size = GetFieldSize(gf) / sizeof(Td);
-    if (force_update == 0) {
-      crc32_t tmp_gauge_checksum =
-          quick_checksum((Td*)qlat::get_data(gf).data(), gf_data_size);
-      if (gauge_checksum != tmp_gauge_checksum) {
-        update = true;
-      }
-    }
-    //
-    if (update) {
-      TIMERA("gauge setup");
-      crc32_t tmp_gauge_checksum =
-          quick_checksum((Td*)qlat::get_data(gf).data(), gf_data_size);
-      ////qmessage("==Gauge checksum %X", &tmp_gauge_checksum);
-      //
-      /// clear previous cache
-      {
-        qlat::vector_gpu<Ty>& gauge_buf =
-            get_vector_gpu_plan<Ty>(0, gauge_buf_name, GPU);
-        gauge_buf.resize(0);
-      }
-      //
-      ////rename gauge_buf_name
-      // std::sscanf(gauge_buf_name.c_str(), "%s_%X",
-      // gauge_buf_name_base.c_str(), &tmp_gauge_checksum);
-      std::string tem = ssprintf("%X", tmp_gauge_checksum);
-      gauge_buf_name =
-          gauge_buf_name_base + std::string("_") + std::string(tem);
-      qlat::vector_gpu<Ty>& gauge_buf =
-          get_vector_gpu_plan<Ty>(0, gauge_buf_name, GPU);
-      //
-      Qassert(geo.total_site() == gf.geo().total_site());
-      gauge_buf.resizeL(2 * 4 * gf.geo().local_volume() * 9);
-      mom_factors = momF;
-      if (use_gauge_mapping_ == 1) {
-        extend_links_to_vecs(gauge_buf.data(), gf, momF, map_index_typeAL);
-      } else {
-        extend_links_to_vecs(gauge_buf.data(), gf, momF);
-      }
-      //
-      use_gauge_mapping = use_gauge_mapping_;
-      gauge_setup_flag = true;
-      gauge_check = (void*)qlat::get_data(gf).data();
-      gauge_checksum = tmp_gauge_checksum;
-      /// Need to redistribute when copied
+
+    if (layout == 1) {
+      init_distribute();
+    } else if (redistribution_copy) {
+      mem_setup_flag = false;
+      init_mem(geo, smear_in_time_dir);
+      copy_fft_desc(fd_new, fd);
       redistribution_copy = 0;
     }
-    ////qmessage("==Gauge buf name %s \n", gauge_buf_name.c_str());
+
+    auto& packed = entry.links<Ty>()[parity + 1];
+    if (packed.size() == 0) {
+      TIMERA("gauge setup");
+      GaugeFieldT<Td> field;
+      const GaugeFieldT<Td>* input = &gf;
+      if (parity >= 0) {
+        make_smear_two_link_field(field, two_link_halo, gf, geo, parity);
+        input = &field;
+      }
+#ifdef QLAT_USE_ACC
+      else if (get_eff_mem_type(gf.get_mem_type()) == MemType::Cpu) {
+        field.set_mem_type(MemType::Uvm);
+        field.init(gf);
+        input = &field;
+      }
+#endif
+      Qassert(geo.total_site() == input->geo().total_site());
+      packed.resize(8 * geo.local_volume() * 9);
+      if (layout == 3 || layout == 4) {
+        pack_smear_links(packed.data(), *input, map_index_typeAL);
+      } else {
+        pack_smear_links(packed.data(), *input, qlat::vector<Long>(0));
+      }
+      if (layout == 1) redistribute_gauge(packed);
+    }
+    return packed;
   }
 
   inline void clear_mem()
@@ -1404,10 +1475,6 @@ struct smear_fun {
   inline void clear_buf_mem()
   {
     const Int GPU = 1;
-    ////clear gauges and need to reload
-    qlat::vector_gpu<Ty>& gauge_buf =
-        get_vector_gpu_plan<Ty>(0, gauge_buf_name, GPU);
-    gauge_buf.resize(0);
     //
     qlat::vector_gpu<Ty>& prop_buf0 =
         get_vector_gpu_plan<Ty>(0, prop_buf0_name, GPU);
@@ -1610,7 +1677,11 @@ inline Cache<SmearPlanKey, smear_fun_copy>& get_smear_plan_cache()
   return cache;
 }
 
-inline void clear_smear_plan_cache() { get_smear_plan_cache().clear(); }
+inline void clear_smear_plan_cache()
+{
+  get_smear_plan_cache().clear();
+  clear_smear_gauge_cache();
+}
 
 inline const smear_fun_copy& get_smear_plan(const SmearPlanKey& skey)
 {
@@ -1640,6 +1711,60 @@ inline SmearPlanKey get_smear_plan_key(const Geometry& geo,
 /////smear plan buffer related
 
 ////TODO need to change other parts for c0, c1
+template <class T, class Td>
+void pack_smear_links(
+    T* resE, const GaugeFieldT<Td>& gf,
+    const qlat::vector<Long>& index_map)
+{
+  TIMERB("pack_smear_links");
+  const Geometry& geo = gf.geo();
+  GaugeFieldT<Td> gf1;
+  Coordinate expan_left(1, 1, 1, 1);
+  Coordinate expan_zero(0, 0, 0, 0);
+  const Geometry& geo_ex = geo_resize(gf.geo(), expan_left, expan_zero);
+  gf1.init(geo_ex);
+  copy_fields(gf1, gf);
+  {
+    TIMER("pack_smear_links expand");
+    refresh_expanded_GPU(gf1);
+  }
+  //
+  // set_left_expanded_gauge_field(gf1, gf);
+  //
+  const Int dir_limit = 4;
+  const Long* index_mapT = (Long*)index_map.data();
+  qlat::vector<Long> index_mapR;
+  const Long Nvol = geo.local_volume();
+  if (index_map.size() == 0) {
+    index_mapR.resize(Nvol);
+    qacc_for(i, Nvol, { index_mapR[i] = i; });
+    // for(Long i=0;i<Nvol;i++){index_mapR[i] = i;}
+    index_mapT = index_mapR.data();
+  }
+  qacc_for(count, geo.local_volume(), {
+    Long index = index_mapT[count];
+    const Coordinate xl = geo.coordinate_from_index(index);
+    for (Int dir = -dir_limit; dir < dir_limit; ++dir) {
+      const ColorMatrixT<Td> link =
+          dir >= 0 ? gf1.get_elem(xl, dir)
+                   : (ColorMatrixT<Td>)matrix_adjoint(
+                         gf1.get_elem(coordinate_shifts(xl, dir), -dir - 1));
+      ////convention used in gauss_smear_kernel CPU and gauss_smear_global4
+      ////also in multiply_gauge of utils_shift_vecs.h
+      for (Int ci = 0; ci < 9; ci++) {
+        resE[(count * dir_limit * 2 + (dir + dir_limit)) * 9 + ci] = link.p[ci];
+      }
+    }
+  })
+}
+
+template <class T, class Td>
+void pack_smear_links(qlat::vector_gpu<T>& gfE, const GaugeFieldT<Td>& gf)
+{
+  gfE.resize(2 * 4 * gf.geo().local_volume() * 9);
+  pack_smear_links(gfE.data(), gf, qlat::vector<Long>(0));
+}
+
 template <class T, class Td>
 void extend_links_to_vecs(
     T* resE, const GaugeFieldT<Td>& gf,
@@ -1779,7 +1904,8 @@ template <class T, Int bfac, Int civ>
 void smear_propagator_box_kernel(qlat::vector_gpu<T>& prop,
                                  qlat::vector_gpu<T>& vp,
                                  qlat::vector_gpu<T>& vm, const Int Bsize,
-                                 const Int dir, shift_vec& svec)
+                                 const Int dir, shift_vec& svec,
+                                 const T phase_p, const T phase_m)
 {
   // return ;
   TIMERC("Shift Kernel");
@@ -1790,18 +1916,31 @@ void smear_propagator_box_kernel(qlat::vector_gpu<T>& prop,
   //
   vp.copy_from(prop);
   vm.copy_from(prop);
+  // A periodic shift on a length-one axis takes no hop.
+  const bool apply_phase = (svec.periodic != 1 || svec.nv[dir] != 1) &&
+                           (phase_p != T(1) || phase_m != T(1));
+  T* plus = vp.data();
+  T* minus = vm.data();
+  T* sum = prop.data();
   for (Int bi = 0; bi < Bsize; bi++) {
     iDir[dir] = 1;
     svec.shift_vecP(vp.p, vp.p, iDir, bfac * 3 * civ);
     iDir[dir] = -1;
     svec.shift_vecP(vm.p, vm.p, iDir, bfac * 3 * civ);
-    prop += vp;
-    prop += vm;
+    qGPU_for(i, prop.size(), prop.GPU, {
+      if (apply_phase) {
+        plus[i] *= phase_p;
+        minus[i] *= phase_m;
+      }
+      sum[i] += plus[i];
+      sum[i] += minus[i];
+    });
   }
 }
 
 template <class T, Int bfac, Int civ>
-void smear_propagator_box(T* src, const Int Bsize, smear_fun<T>& smf)
+void smear_propagator_box(T* src, const Int Bsize, smear_fun<T>& smf,
+                             const array<T, 8>& phases, vector_gpu<T>& gauge)
 {
   if (Bsize <= 0) {
     return;
@@ -1815,17 +1954,13 @@ void smear_propagator_box(T* src, const Int Bsize, smear_fun<T>& smf)
   const Int dir_limit = 3;
   /////std::vector<Int > nv,Nv,mv;geo_to_nv(geo, nv, Nv, mv);
   //
-  const Int GPU = 1;
-  qlat::vector_gpu<T>& gauge_buf =
-      get_vector_gpu_plan<T>(0, smf.gauge_buf_name, GPU);
-  //
   // qlat::vector_gpu<T > gfE;
-  // extend_links_to_vecs(gfE, gf);
+  // pack_smear_links(gfE, gf);
   ////fft_desc_basic fd(geo);
   shift_vec svec(smf.fd_new, true);
   {
     TIMERC("Box smear setup Gauge");
-    svec.set_gauge(gauge_buf.data(), bfac, civ);
+    svec.set_gauge(gauge.data(), bfac, civ);
   }
   // rotate_prop(prop,0);
   //
@@ -1857,21 +1992,25 @@ void smear_propagator_box(T* src, const Int Bsize, smear_fun<T>& smf)
   //
   cpy_data_thread(vprop.p, src, Ndata);
   //
+  auto smear_axis = [&](qlat::vector_gpu<T>& field, Int dir) {
+    // shift_vecP(+1) uses the backward link and shift_vecP(-1) the forward link.
+    smear_propagator_box_kernel<T, bfac, civ>(
+        field, vp, vm, Bsize, dir, svec, phases[3 - dir], phases[4 + dir]);
+  };
   for (Int dir = 0; dir < dir_limit; ++dir) {
     v1.copy_from(vprop);
-    smear_propagator_box_kernel<T, bfac, civ>(v1, vp, vm, Bsize, dir, svec);
+    smear_axis(v1, dir);
     Int d1 = (dir + 1) % 3;
     int d2 = (dir + 2) % 3;
     v2.copy_from(v1);
-    smear_propagator_box_kernel<T, bfac, civ>(v1, vp, vm, Bsize, d1, svec);
-    smear_propagator_box_kernel<T, bfac, civ>(v2, vp, vm, Bsize, d2, svec);
+    smear_axis(v1, d1);
+    smear_axis(v2, d2);
     (*vL[d1]) += v2;
     (*vL[d2]) += v1;
   }
   vprop.set_zero();
   for (Int dir = 0; dir < dir_limit; ++dir) {
-    smear_propagator_box_kernel<T, bfac, civ>(*vL[dir], vp, vm, Bsize, dir,
-                                              svec);
+    smear_axis(*vL[dir], dir);
     vprop += (*vL[dir]);
   }
   //
@@ -1888,22 +2027,16 @@ void smear_propagator_box(T* src, const Int Bsize, smear_fun<T>& smf)
 }
 
 template <class T, Int bfac, Int civ>
-void gauss_smear_kernel(T* src, const double width, const Int step,
-                        const T norm, smear_fun<T>& smf)
+void gauss_smear_kernel(
+    T* src, const Int step,
+    const typename IsBasicDataType<T>::ElementaryType center_weight,
+    const typename IsBasicDataType<T>::ElementaryType hop_weight,
+    smear_fun<T>& smf, const array<T, 8>& phases, vector_gpu<T>& gauge)
 {
-  double bw_fac = width * width / (4.0 * step - 6.0 * width * width);
-  ////match convention to qlat
-  if (smf.dirL == 4) {
-    bw_fac = bw_fac * 3.0 / 4.0;
-  }
-  const T bw = bw_fac;
-  //
   const Long Nvol = smf.Nvol;
   const Int nsites = bfac * 3 * civ;
   //
   const Int GPU = 1;
-  qlat::vector_gpu<T>& gauge_buf =
-      get_vector_gpu_plan<T>(0, smf.gauge_buf_name, GPU);
   qlat::vector_gpu<T>& prop_buf0 =
       get_vector_gpu_plan<T>(0, smf.prop_buf0_name, GPU);
   qlat::vector_gpu<T>& prop_buf1 =
@@ -1911,7 +2044,7 @@ void gauss_smear_kernel(T* src, const double width, const Int step,
   //
   smf.check_setup();
   //
-  const T* gf = (T*)gauge_buf.data();
+  const T* gf = gauge.data();
   const Long Nvol_sum =
       smf.map_index_typeAL.size();  ////only Nvol have data, just save Nvol_sum
   prop_buf0.resizeL(Nvol_sum * bfac * 3 * civ);
@@ -1983,11 +2116,13 @@ void gauss_smear_kernel(T* src, const double width, const Int step,
 #ifdef QLAT_USE_ACC
       if (smf.dirL == 3) {
         gauss_smear_global4<T, bfac, civ, 3><<<dimGrid, dimBlock>>>(
-            prop_res, prop_src, gf, bw, norm, Nvol, Pdir1, map_final);
+            prop_res, prop_src, gf, center_weight, hop_weight, Nvol, Pdir1,
+            map_final, phases);
       }
       if (smf.dirL == 4) {
         gauss_smear_global4<T, bfac, civ, 4><<<dimGrid, dimBlock>>>(
-            prop_res, prop_src, gf, bw, norm, Nvol, Pdir1, map_final);
+            prop_res, prop_src, gf, center_weight, hop_weight, Nvol, Pdir1,
+            map_final, phases);
       }
       qacc_barrier(dummy);
 #else
@@ -2012,18 +2147,11 @@ void gauss_smear_kernel(T* src, const double width, const Int step,
               Pdir1[count * dir_limit * 2 + (dir + dir_limit)];
           const T* wm1p = &prop_src[size_t(index_dir) * nsites];
           const T* lp = &gf[(count * dir_max * 2 + dir + dir_max) * 9];
-          // const T* l0 = &gf[(count*dir_max*2 + dir + dir_max)*9];
-          // for(Int c0=0;c0<3;c0++)
-          // for(Int c1=0;c1<3;c1++)
-          //{
-          //   lbuf[c0*3+c1] = l0[c0*3+c1];
-          // }
-          //
+          Eigen::Matrix<T, 3, 3, Eigen::ColMajor> lE;
+          for (Int c = 0; c < 9; ++c) {
+            lE.data()[c] = phases[dir + dir_max] * lp[c];
+          }
           for (Int bi = 0; bi < bfac; bi++) {
-            Eigen::Matrix<T, 3, 3, Eigen::ColMajor>& lE =
-                *((Eigen::Matrix<T, 3, 3, Eigen::ColMajor>*)lp);
-            // Eigen::Matrix<T, 3, 3, Eigen::RowMajor>&     lE =
-            // *((Eigen::Matrix<T, 3, 3, Eigen::RowMajor>*) lp);
             Eigen::Matrix<T, civ, 3, Eigen::ColMajor>& wmE = *(
                 (Eigen::Matrix<T, civ, 3, Eigen::ColMajor>*)&buf[bi * 3 * civ]);
             //
@@ -2052,7 +2180,7 @@ void gauss_smear_kernel(T* src, const double width, const Int step,
         // T* wp = &prop_res[map_final[index]*nsites];
         //
         for (Int ic = 0; ic < nsites; ic++) {
-          wp[ic] = norm * (wo[ic] + bw * buf[ic]);
+          wp[ic] = center_weight * wo[ic] + hop_weight * buf[ic];
         }
       });
 //
@@ -2075,6 +2203,9 @@ void gauss_smear_kernel(T* src, const double width, const Int step,
                         &smf.map_index_typeA0[0], Nvol, nsites, GPU);
     // cpy_data_from_index(src, prop_src, &smf.map_bufV[1][0],
     // &smf.map_bufV[0][0], Nvol, nsites, GPU);
+  } else if (src != prop_src) {
+    // Return odd-step results in the buffer used for inverse redistribution.
+    cpy_data_thread(src, prop_src, Nvol * nsites, GPU);
   }
   //
   smf.clear_mem();
@@ -2082,39 +2213,37 @@ void gauss_smear_kernel(T* src, const double width, const Int step,
 
 template <class T, Int bfac, Int civ>
 void smear_kernel_sort(T* src, const double width_in, const Int step,
-                       smear_fun<T>& smf)
+                          smear_fun<T>& smf, vector_gpu<T>& gauge)
 {
-  ////width < 0, then additional normalization
-  if (step >= 0) {
-    double sm_factor = 1.0;
-    double width = width_in;
-    if (step > 0 and width < 0) {
-      width = -1.0 * width;
-      sm_factor = std::pow(std::pow(1.0 * width, 3), 1.0 / step);
-    }
-    const double norm = (1 - 3.0 * width * width / (2 * step)) * sm_factor;
-    gauss_smear_kernel<T, bfac, civ>(src, width, step, norm, smf);
+  if (step > 0) {
+    const double alpha = 3.0 * width_in * width_in / (2.0 * step);
+    const double scale = width_in < 0 ? std::pow(-width_in, 3.0 / step) : 1.0;
+    const double center_weight = scale * (1.0 - alpha);
+    const double hop_weight = scale * alpha / (2 * smf.dirL);
+    gauss_smear_kernel<T, bfac, civ>(src, step, center_weight, hop_weight,
+                                        smf, smf.mom_factors, gauge);
   }
   //
   if (step == -1) {
     if (smf.smear_in_time_dir == true) {
       abort_r("Box smearing not supported for t smearings \n");
     }
-    smear_propagator_box<T, bfac, civ>(src, int(width_in + 0.001), smf);
+    smear_propagator_box<T, bfac, civ>(src, int(width_in + 0.001), smf,
+                                          smf.mom_factors, gauge);
   }
 }
 
 template <class T>
 void smear_kernel(T* src, const double width, const Int step, smear_fun<T>& smf,
-                  Int bfac, Int civ)
+                     Int bfac, Int civ, vector_gpu<T>& gauge)
 {
   bool cfind = false;
   {
     TIMERC("==smear_kernel");
-#define smear_macros(ba, da)                             \
-  if (bfac == ba and civ == da and cfind == false) {     \
-    cfind = true;                                        \
-    smear_kernel_sort<T, ba, da>(src, width, step, smf); \
+#define smear_macros(ba, da)                                    \
+  if (bfac == ba and civ == da and cfind == false) {               \
+    cfind = true;                                                  \
+    smear_kernel_sort<T, ba, da>(src, width, step, smf, gauge); \
   }
     //
     /////max size of a prop
@@ -2230,24 +2359,20 @@ void smear_propagator_gwu_convension_inner(
     Ty* prop, const GaugeFieldT<Td>& gf, const double width, const Int step,
     const CoordinateD& mom = CoordinateD(),
     const bool smear_in_time_dir = false, const Int mode = 1,
-    const Int dup = -1, const Int force_update = 0)
+    const Int dup = -1, const Int force_update = 0,
+    std::vector<vector_gpu<Ty>>* parts = nullptr, const Int even = -1)
 {
   TIMER_FLOPS("smear_propagator_gwu_convension_inner");
   Long Tfloat = 0;
   /// double mem       = 0.0;
   Qassert(gf.initialized);
-  const Geometry& geo = gf.geo();
+  const Geometry geo = parts ? smear_two_link_geometry(gf.get_geo()) : gf.get_geo();
   Qassert(geo.eo == 0);
 #ifdef QLAT_USE_ACC
   if (c0 * d0 > 48) {
     abort_r("d0 should be smaller than 48 for gpu mem. \n");
   }
 #endif
-  //
-  Int use_gauge_mapping = 1;
-  if (step < 0) {
-    use_gauge_mapping = 0;
-  }  ////hack for box smearings
   //
   {
     const Long Lat = geo.local_volume();
@@ -2264,23 +2389,17 @@ void smear_propagator_gwu_convension_inner(
       Tfloat = 4 * 6 * int(width) * vGb * Fcount;
     }
   }
-  timer.flops += Tfloat;
+  timer.flops += Tfloat * (parts && even < 0 ? 8 : 1);
   //
   if (0 == step) {
     return;
   }
   /////smear_fun<T > smf(gf.geo(), smear_in_time_dir);
   //
-  Ty* src = prop;
-  // Ty* src = (Ty*) qlat::get_data(prop).data();
-  /////rotate_prop(prop, 0);
-  //
   SmearPlanKey skey =
       get_smear_plan_key<Ty, c0, d0>(geo, smear_in_time_dir, dup);
   const smear_fun_copy& smf_copy = get_smear_plan(skey);
   smear_fun<Ty>& smf = *((smear_fun<Ty>*)(smf_copy.smfP));
-  ////hack to reuse links
-  smf.gauge_buf_name_append(skey.dup);
   //
   ////fft_desc_basic fd(geo);
   ////Vec_redistribute vec_large(fd);
@@ -2323,62 +2442,50 @@ void smear_propagator_gwu_convension_inner(
   qlat::vector_gpu<Ty>& prop_buf1 =
       get_vector_gpu_plan<Ty>(0, smf.prop_buf1_name, GPU);
   //
-  if (reorder) {
-    use_gauge_mapping = 0;
-  }  ////hack for reordering
-  smf.gauge_setup(gf, mom, force_update, use_gauge_mapping);
-  //
-  if (reorder) {
-    /////qmessage("====Vec setup, NVmpi %d, groupP %d \n", smf.NVmpi, groupP);
-    smf.init_distribute();
-    // smf.prop.resize(    Nvol_pre * Nprop );
-    // smf.prop_buf.resize(Nvol_pre * Nprop );
-    size_t psize = Nvol_pre * Nprop;
-    prop_buf0.resizeL(psize);
-    prop_buf1.resizeL(psize);
-    Qassert(!smear_in_time_dir);
-    //
-    Ty* res = prop_buf0.data();
-    prop_buf0.set_zero();
-    //
-    ////need to check this rotation
-    cpy_GPU2D(res, src, Long(d0), Long(Nvol_pre * c0 * 3),
-              Long(smf.NVmpi * groupP), Long(d0), QMGPU, QMGPU);
-    // void copy_buffers_vecs(Ty *res, Ty *src,Long N0, Long N1, Long Ncopy,
-    // size_t Vol, Int GPU = 1) copy_buffers_vecs(res, src, smf.NVmpi*groupP,
-    // d0, d0, Nvol_pre*c0*3, 1);
-    smf.mv_idx.dojob(res, res, 1, smf.NVmpi, Nvol_pre * c0 * 3, 1, groupP,
-                     true);
-    {
-      TIMERC("Vec prop");
-      smf.vec_rot->reorder(res, prop_buf1.data(), 1, c0 * 3 * groupP, 0);
+  // 0: local lexicographic, 1: redistributed, 3/4: mapped Gaussian.
+  const Int layout = reorder ? 1 : (step < 0 ? 0 : smf.dirL);
+  const Int first = parts ? std::max(even, 0) : -1;
+  const Int last = parts && even < 0 ? 7 : first;
+  const unsigned requested_slots = first == last ? 1u << (first + 1) : 0x1feu;  // Slots 1..8.
+  auto& entry = get_smear_gauge<Ty>(gf, layout, force_update, requested_slots);
+  GaugeField two_link_halo;
+  for (Int parity = first; parity <= last; ++parity) {
+    Ty* input = prop;
+    if (parts) {
+      auto& part = (*parts)[even < 0 ? parity : 0];
+      Qassert(Long(part.size()) >= Nvol_pre * c0 * 3 * d0);
+      input = part.data();
     }
-    src = prop_buf0.data();
-  }
-  //
-  ////qmessage("===Case %d %d \n", c0, grouP);
-  if (reorder) smear_kernel(src, width, step, smf, c0, groupP);
-  if (!reorder) smear_kernel(src, width, step, smf, c0, d0);
-  //
-  if (reorder) {
-    Ty* res = prop_buf0.data();
-    {
-      TIMERC("Vec prop");
-      smf.vec_rot->reorder(res, prop_buf1.data(), 1, c0 * 3 * groupP, 100);
+    auto& gauge_links = smf.gauge_setup(entry, gf, mom, layout, parity, two_link_halo);
+    Ty* src = input;
+    if (reorder) {
+      const size_t psize = Nvol_pre * Nprop;
+      prop_buf0.resizeL(psize);
+      prop_buf1.resizeL(psize);
+      Qassert(!smear_in_time_dir);
+      Ty* res = prop_buf0.data();
+      prop_buf0.set_zero();
+      cpy_GPU2D(res, input, Long(d0), Long(Nvol_pre * c0 * 3),
+                Long(smf.NVmpi * groupP), Long(d0), QMGPU, QMGPU);
+      smf.mv_idx.dojob(res, res, 1, smf.NVmpi, Nvol_pre * c0 * 3, 1, groupP, true);
+      {
+        TIMERC("Vec prop");
+        smf.vec_rot->reorder(res, prop_buf1.data(), 1, c0 * 3 * groupP, 0);
+      }
+      src = res;
     }
-    smf.mv_idx.dojob(res, res, 1, smf.NVmpi, Nvol_pre * c0 * 3, 0, groupP,
-                     true);
-    cpy_GPU2D(prop, prop_buf0.data(), Long(d0), Long(Nvol_pre * c0 * 3),
-              Long(d0), Long(smf.NVmpi * groupP), QMGPU, QMGPU);
-    ////cpy_data_thread(prop, smf.prop.data(), smf.prop.size(), 1);
-    // copy_buffers_vecs(prop, prop_buf0.data(), d0, smf.NVmpi*groupP, d0,
-    // Nvol_pre*c0*3, 1);
+    smear_kernel(src, width, step, smf, c0, reorder ? groupP : d0, gauge_links);
+    if (reorder) {
+      Ty* res = prop_buf0.data();
+      {
+        TIMERC("Vec prop");
+        smf.vec_rot->reorder(res, prop_buf1.data(), 1, c0 * 3 * groupP, 100);
+      }
+      smf.mv_idx.dojob(res, res, 1, smf.NVmpi, Nvol_pre * c0 * 3, 0, groupP, true);
+      cpy_GPU2D(input, res, Long(d0), Long(Nvol_pre * c0 * 3),
+                Long(d0), Long(smf.NVmpi * groupP), QMGPU, QMGPU);
+    }
   }
-  /////rotate_prop(prop, 1);
-  //
-  // #if PRINT_TIMER>3
-  // qmessage("====Vec setup, c0 %d, d0 %d, NVmpi %d, groupP %d , reorder %d
-  // \n", c0 , d0, smf.NVmpi, groupP, int(reorder)); #endif
 }
 
 // Calculate the radiuse of a source
@@ -2444,6 +2551,48 @@ double source_radius(Propagator4dT<Td>& prop, const Int tsrc = 0)
   return radius;
 }
 
+// Change the per-site channel order between [48][3] and the kernel's [3][48].
+template <bool to_smear, class Ty>
+void reorder_smear_outer_colors(Ty* data, const Long volume)
+{
+  qacc_for(site, volume, {
+    Ty* values = data + site * 144;
+    Ty original[144];
+    for (Int i = 0; i < 144; ++i) original[i] = values[i];
+    for (Int d = 0; d < 48; ++d)
+      for (Int c = 0; c < 3; ++c) {
+        if (to_smear) values[c * 48 + d] = original[d * 3 + c];
+        else values[d * 3 + c] = original[c * 48 + d];
+      }
+  });
+}
+
+template <class Ty, class Smear>
+void smear_outer_propagator(FieldG<Ty>& prop, Smear smear)
+{
+  Qassert(prop.initialized && prop.multiplicity == 144 && prop.mem_order == QLAT_OUTTER);
+  const Geometry geo = prop.get_geo();
+  const Long volume = geo.local_volume();
+  Ty* outer = get_data(prop).data();
+  Ty* inner = outer;
+  bool use_acc = true;
+#ifdef QLAT_USE_ACC
+  // Host propagators are transposed into managed memory for the accelerator stencil.
+  qlat::vector<Ty> host_work(MemType::Uvm);
+  if (check_mem_type(outer) == MemType::Cpu) {
+    host_work.resize(144 * volume);
+    inner = host_work.data();
+    use_acc = false;
+  }
+#endif
+  move_index mv;
+  mv.move_civ_in(outer, inner, 1, 144, volume, 1, use_acc);
+  reorder_smear_outer_colors<true>(inner, volume);
+  smear(inner, geo);
+  reorder_smear_outer_colors<false>(inner, volume);
+  mv.move_civ_out(inner, outer, 1, volume, 144, 1, use_acc);
+}
+
 template <class Ty, class Td>
 void smear_propagator_gwu_convension(FieldG<Ty>& prop,
                                      const GaugeFieldT<Td>& gf,
@@ -2453,44 +2602,11 @@ void smear_propagator_gwu_convension(FieldG<Ty>& prop,
                                      const Int mode = 1, const Int dup = -1,
                                      const Int force_update = 0)
 {
-  if (0 == step) {
-    return;
-  }
-  Qassert(prop.initialized and prop.multiplicity == 12 * 12 and
-          prop.mem_order == QLAT_OUTTER);
-  const Long Nvol = prop.geo().local_volume();
-  Ty* src = (Ty*)qlat::get_data(prop).data();
-  move_index mv_civ;
-  int flag = 0;
-  flag = 0;
-  mv_civ.dojob(src, src, 1, 12 * 12, Nvol, flag, 1, true);
-  //
-  qacc_for(isp, Nvol, {
-    Ty buf[12 * 12];
-    for (Int i = 0; i < 12 * 12; i++) {
-      buf[i] = src[isp * 12 * 12 + i];
-    }
-    for (Int d0 = 0; d0 < 12 * 4; d0++)
-      for (Int c0 = 0; c0 < 3; c0++) {
-        src[isp * 12 * 12 + c0 * 12 * 4 + d0] = buf[d0 * 3 + c0];
-      }
+  if (step == 0) return;
+  smear_outer_propagator(prop, [&](Ty* src, const Geometry&) {
+    smear_propagator_gwu_convension_inner<Ty, 1, 48, Td>(
+        src, gf, width, step, mom, smear_in_time_dir, mode, dup, force_update);
   });
-  //
-  smear_propagator_gwu_convension_inner<Ty, 1, 12 * 4, Td>(
-      src, gf, width, step, mom, smear_in_time_dir, mode, dup, force_update);
-  //
-  qacc_for(isp, Nvol, {
-    Ty buf[12 * 12];
-    for (Int i = 0; i < 12 * 12; i++) {
-      buf[i] = src[isp * 12 * 12 + i];
-    }
-    for (Int d0 = 0; d0 < 12 * 4; d0++)
-      for (Int c0 = 0; c0 < 3; c0++) {
-        src[isp * 12 * 12 + d0 * 3 + c0] = buf[c0 * 12 * 4 + d0];
-      }
-  });
-  flag = 1;
-  mv_civ.dojob(src, src, 1, 12 * 12, Nvol, flag, 1, true);
 }
 
 template <class Ty, class Td>
@@ -2505,10 +2621,9 @@ void smear_propagator_gwu_convension(qpropT& prop, const GaugeFieldT<Td>& gf,
     return;
   }
   Qassert(prop.initialized);
-  Ty* src = (Ty*)qlat::get_data(prop).data();
+  const Geometry geo = prop.get_geo();
   FieldG<Ty> tmp_prop;
-  const Long Nd = 12 * 12 * prop.geo().local_volume();
-  tmp_prop.set_pointer(src, Nd, prop.geo(), QMGPU, QLAT_OUTTER);
+  tmp_prop.set_pointer(get_data(prop).data(), 144 * geo.local_volume(), geo, QMGPU, QLAT_OUTTER);
   smear_propagator_gwu_convension(tmp_prop, gf, width, step, mom,
                                   smear_in_time_dir, mode, dup, force_update);
 }
@@ -2610,6 +2725,245 @@ void prop_smear_qlat_convension(Propagator4dT<T>& prop,
   }  ////gauss smearings
   smear_propagator_gwu_convension(prop, gf, width, step, mom, smear_in_time_dir,
                                   mode, dup, force_update);
+}
+
+template <class Ty, const Int dir>
+void prop_full_copy_to_prop_8(std::vector<qlat::vector_gpu<Ty>>& propL,
+                              Ty* prop, const Int Ndata, const Geometry& geo,
+                              const Geometry& geoh, const Int even,
+                              const Int idx = 0, Int NdataP = -1)
+{
+  TIMERA("prop_full_copy_to_prop_8");
+  if (propL.size() != 8 and dir == 1) {
+    propL.resize(8);
+  }
+  if (dir == 0) {
+    Qassert(propL.size() == 8);
+  }
+  if (NdataP == -1) {
+    NdataP = Ndata;
+  }
+  Qassert(NdataP <= Ndata);
+  Qassert(idx * NdataP < Ndata);
+  Qassert((idx + 1) * NdataP <= Ndata);
+  //
+  for (Int z = 0; z < 2; z++)
+    for (Int y = 0; y < 2; y++)
+      for (Int x = 0; x < 2; x++) {
+        const long i = (z * 2 + y) * 2 + x;
+        long writei = i;
+        if (even != -1 and even != i) {
+          continue;
+        }
+        if (even != -1) {
+          writei = 0;
+        }
+        //
+        const size_t Nfull = geoh.local_volume() * Ndata;
+        if (dir == 1) {
+          if (propL[writei].size() < Nfull) {
+            propL[writei].resizeL(Nfull);
+          }
+        }
+        if (dir == 0) {
+          Qassert(propL[writei].size() >= Nfull);
+        }
+        //
+        Ty* proph = (Ty*)propL[writei].data();
+        qacc_for(index, geoh.local_volume(), {
+          const Coordinate xlh = geoh.coordinate_from_index(index);
+          long sh = geoh.index_from_coordinate(xlh);
+          //
+          const Coordinate xl1 = Coordinate(xlh[0] * 2 + x, xlh[1] * 2 + y,
+                                            xlh[2] * 2 + z, xlh[3]);
+          long sp = geo.index_from_coordinate(xl1);
+          if (dir == 1)
+            for (Int di = 0; di < NdataP; di++) {
+              proph[sh * Ndata + idx * NdataP + di] = prop[sp * NdataP + di];
+            }
+          if (dir == 0)
+            for (Int di = 0; di < NdataP; di++) {
+              prop[sp * NdataP + di] = proph[sh * Ndata + idx * NdataP + di];
+            }
+        });
+      }
+}
+
+inline const Geometry& smear_two_link_geometry(const Geometry& geo)
+{
+  Qassert(geo.eo == 0);
+  Coordinate size = geo.total_site();
+  for (Int mu = 0; mu < 3; ++mu) {
+    Qassert(geo.node_site[mu] % 2 == 0);
+    size[mu] /= 2;
+  }
+  return get_geo_cache(size);
+}
+
+template <class Td>
+void make_smear_two_link_field(GaugeFieldT<Td>& coarse, GaugeField& halo,
+                                   const GaugeFieldT<Td>& parent, const Geometry& coarse_geo,
+                                   Int parity)
+{
+  TIMER("make_smear_two_link_field");
+  Qassert(parity >= 0 && parity < 8);
+  if (!halo.initialized) {
+    // All missing parities in this call use the same positive-direction halo.
+    const Geometry fine_geo = parent.get_geo();
+    halo.init(geo_resize(fine_geo, Coordinate(), Coordinate(1, 1, 1, 0)));
+#ifdef QLAT_USE_ACC
+    if (get_eff_mem_type(parent.get_mem_type()) == MemType::Cpu) {
+      GaugeFieldT<Td> accessible;
+      accessible.set_mem_type(MemType::Uvm);
+      accessible.init(parent);
+      copy_fields(halo, accessible);
+    } else
+#endif
+    {
+      copy_fields(halo, parent);
+    }
+    refresh_expanded(halo);
+  }
+  coarse.init(coarse_geo);
+  qacc_for(site, coarse_geo.local_volume(), {
+    const Coordinate x = coarse.geo().coordinate_from_index(site);
+    const Coordinate start(2 * x[0] + (parity & 1), 2 * x[1] + ((parity >> 1) & 1),
+                           2 * x[2] + (parity >> 2), x[3]);
+    for (Int mu = 0; mu < 3; ++mu) {
+      const auto& first = halo.get_elem(start, mu);
+      const auto& next = halo.get_elem(coordinate_shifts(start, mu), mu);
+      auto& product = coarse.get_elem(x, mu);
+      for (Int row = 0; row < 3; ++row)
+        for (Int col = 0; col < 3; ++col) {
+          auto& value = product.p[row * 3 + col];
+          value = 0.0;
+          for (Int k = 0; k < 3; ++k)
+            value += first.p[row * 3 + k] * next.p[k * 3 + col];
+        }
+    }
+    set_zero(coarse.get_elem(x, 3));
+  });
+}
+
+template <class Ty, class Td, Int c0, Int d0>
+void smear_propagator_gwu_convension_2shift_modi(
+    std::vector<vector_gpu<Ty>>& parts, const Geometry& geo,
+    const GaugeFieldT<Td>& gauge, const double width, const Int step,
+    const Int even = -1, const Int force_update = -1, const Int wuppertal_conv = 1,
+    const CoordinateD& mom = CoordinateD(), const Int dup_off = 0)
+{
+  if (width == 0 || step == 0) return;
+  Qassert(parts.size() == 8 && even >= -1 && even < 8);
+  Qassert(gauge.initialized && geo.total_site() == gauge.get_geo().total_site());
+  const double sigma = wuppertal_conv == 1 ? std::sqrt(2 * step * width / 3.0) : width;
+  smear_propagator_gwu_convension_inner<Ty, c0, d0, Td>(
+      nullptr, gauge, sigma, step, mom, false, 1, dup_off, force_update, &parts, even);
+}
+
+template <class Ty, class Td, Int c0, Int d0>
+void smear_propagator_gwu_convension_2shift_modi(
+    Ty* prop, const Geometry& geo, const GaugeFieldT<Td>& gauge,
+    const double width, const Int step, std::vector<vector_gpu<Ty>>& parts,
+    const Int even = -1, const Int wuppertal_conv = 1,
+    const CoordinateD& mom = CoordinateD(), const Int dup_off = 0,
+    const Int force_update = 0)
+{
+  if (width == 0 || step == 0) return;
+  Qassert(even >= -1 && even < 8);
+  Qassert(gauge.initialized && geo.total_site() == gauge.get_geo().total_site());
+  const Geometry& coarse = smear_two_link_geometry(geo);
+  prop_full_copy_to_prop_8<Ty, 1>(parts, prop, c0 * 3 * d0, geo, coarse, even);
+  smear_propagator_gwu_convension_2shift_modi<Ty, Td, c0, d0>(
+      parts, geo, gauge, width, step, even, force_update, wuppertal_conv, mom, dup_off);
+  prop_full_copy_to_prop_8<Ty, 0>(parts, prop, c0 * 3 * d0, geo, coarse, even);
+}
+
+template <class Ty, class Td>
+void smear_propagator_gwu_convension_2shift_modi(
+    FieldM<Ty, 3>& prop, const GaugeFieldT<Td>& gauge,
+    const double width, const Int step, std::vector<vector_gpu<Ty>>& parts,
+    const Int even = -1, const Int wuppertal_conv = 1,
+    const CoordinateD& mom = CoordinateD(), const Int dup_off = 0,
+    const Int force_update = 0)
+{
+  Qassert(prop.initialized);
+  smear_propagator_gwu_convension_2shift_modi<Ty, Td, 1, 1>(
+      get_data(prop).data(), prop.geo(), gauge, width, step, parts,
+      even, wuppertal_conv, mom, dup_off, force_update);
+}
+
+template <class Ty, class Td>
+void smear_propagator_gwu_convension_2shift_modi(
+    std::vector<FieldM<Ty, 3>>& props, const GaugeFieldT<Td>& gauge,
+    const double width, const Int step, std::vector<vector_gpu<Ty>>& parts,
+    const Int even = -1, const Int wuppertal_conv = 1,
+    const CoordinateD& mom = CoordinateD(), const Int dup_off = 0,
+    const Int force_update = 0)
+{
+  Int update = force_update;
+  for (auto& prop : props) {
+    smear_propagator_gwu_convension_2shift_modi(
+        prop, gauge, width, step, parts, even, wuppertal_conv, mom, dup_off, update);
+    update = -1;
+  }
+}
+
+template <class Tf, class Td>
+void smear_propagator_wuppertal_convension_2shift(
+    Propagator4dT<Tf>& prop, const GaugeFieldT<Td>& gauge,
+    const double width, const Int step, std::vector<vector_gpu<ComplexT<Tf>>>& parts,
+    const Int even = -1, const Int wuppertal_conv = 1,
+    const CoordinateD& mom = CoordinateD(), const Int dup_off = 0,
+    const Int force_update = 0)
+{
+  if (width == 0 || step == 0) return;
+  Qassert(prop.initialized);
+  rotate_prop(prop, 0);
+  auto* src = reinterpret_cast<ComplexT<Tf>*>(get_data(prop).data());
+  smear_propagator_gwu_convension_2shift_modi<ComplexT<Tf>, Td, 1, 48>(
+      src, prop.geo(), gauge, width, step, parts, even, wuppertal_conv, mom, dup_off, force_update);
+  rotate_prop(prop, 1);
+}
+
+template <class Tf, class Td>
+void smear_propagator_gwu_convension_2shift(
+    Propagator4dT<Tf>& prop, const GaugeFieldT<Td>& gauge,
+    const double width, const Int step, std::vector<vector_gpu<ComplexT<Tf>>>& parts,
+    const Int even = -1, const CoordinateD& mom = CoordinateD(), const Int dup_off = 0,
+    const Int force_update = 0)
+{
+  smear_propagator_wuppertal_convension_2shift(
+      prop, gauge, width, step, parts, even, 0, mom, dup_off, force_update);
+}
+
+template <class Ty, class Td>
+void smear_propagator_gwu_convension_2shift(
+    FieldG<Ty>& prop, const GaugeFieldT<Td>& gauge,
+    const double width, const Int step, std::vector<vector_gpu<Ty>>& parts,
+    const Int even = -1, const CoordinateD& mom = CoordinateD(), const Int dup_off = 0,
+    const Int force_update = 0)
+{
+  if (width == 0 || step == 0) return;
+  smear_outer_propagator(prop, [&](Ty* src, const Geometry& geo) {
+    smear_propagator_gwu_convension_2shift_modi<Ty, Td, 1, 48>(
+        src, geo, gauge, width, step, parts, even, 0, mom, dup_off, force_update);
+  });
+}
+
+template <class Ty, class Td>
+void smear_propagator_gwu_convension_2shift(
+    qpropT& prop, const GaugeFieldT<Td>& gauge,
+    const double width, const Int step, std::vector<vector_gpu<Ty>>& parts,
+    const Int even = -1, const CoordinateD& mom = CoordinateD(), const Int dup_off = 0,
+    const Int force_update = 0)
+{
+  if (width == 0 || step == 0) return;
+  Qassert(prop.initialized);
+  const Geometry geo = prop.get_geo();
+  FieldG<Ty> outer;
+  outer.set_pointer(get_data(prop).data(), 144 * geo.local_volume(), geo, QMGPU, QLAT_OUTTER);
+  smear_propagator_gwu_convension_2shift(
+      outer, gauge, width, step, parts, even, mom, dup_off, force_update);
 }
 
 }  // namespace qlat

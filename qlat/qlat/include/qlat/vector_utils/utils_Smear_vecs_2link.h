@@ -263,68 +263,6 @@ void prepare_gauge_buffer(std::vector<GaugeFieldT<Ta>>& gfL,
       }
 }
 
-template <class Ty, const Int dir>
-void prop_full_copy_to_prop_8(std::vector<qlat::vector_gpu<Ty>>& propL,
-                              Ty* prop, const Int Ndata, const Geometry& geo,
-                              const Geometry& geoh, const Int even,
-                              const Int idx = 0, Int NdataP = -1)
-{
-  TIMERA("prop_full_copy_to_prop_8");
-  if (propL.size() != 8 and dir == 1) {
-    propL.resize(8);
-  }
-  if (dir == 0) {
-    Qassert(propL.size() == 8);
-  }
-  if (NdataP == -1) {
-    NdataP = Ndata;
-  }
-  Qassert(NdataP <= Ndata);
-  Qassert(idx * NdataP < Ndata);
-  Qassert((idx + 1) * NdataP <= Ndata);
-  //
-  for (Int z = 0; z < 2; z++)
-    for (Int y = 0; y < 2; y++)
-      for (Int x = 0; x < 2; x++) {
-        const long i = (z * 2 + y) * 2 + x;
-        long writei = i;
-        if (even != -1 and even != i) {
-          continue;
-        }
-        if (even != -1) {
-          writei = 0;
-        }
-        //
-        const size_t Nfull = geoh.local_volume() * Ndata;
-        if (dir == 1) {
-          if (propL[writei].size() < Nfull) {
-            propL[writei].resizeL(Nfull);
-          }
-        }
-        if (dir == 0) {
-          Qassert(propL[writei].size() >= Nfull);
-        }
-        //
-        Ty* proph = (Ty*)propL[writei].data();
-        qacc_for(index, geoh.local_volume(), {
-          const Coordinate xlh = geoh.coordinate_from_index(index);
-          long sh = geoh.index_from_coordinate(xlh);
-          //
-          const Coordinate xl1 = Coordinate(xlh[0] * 2 + x, xlh[1] * 2 + y,
-                                            xlh[2] * 2 + z, xlh[3]);
-          long sp = geo.index_from_coordinate(xl1);
-          if (dir == 1)
-            for (Int di = 0; di < NdataP; di++) {
-              proph[sh * Ndata + idx * NdataP + di] = prop[sp * NdataP + di];
-            }
-          if (dir == 0)
-            for (Int di = 0; di < NdataP; di++) {
-              prop[sp * NdataP + di] = proph[sh * Ndata + idx * NdataP + di];
-            }
-        });
-      }
-}
-
 // wuppertal convension smearing of color fields
 // dup_off try to create new smf buffers for different moms
 template <class Ty, class Td>

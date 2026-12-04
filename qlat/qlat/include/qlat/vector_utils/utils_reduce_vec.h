@@ -166,7 +166,7 @@ void reduce_cpu(const Ty* src, Ty& res, const Long n)
   } else {
     ////qmessage("====Reduce omp \n");
     omp_set_num_threads(omp_get_max_threads());
-    qlat::vector<Ty> buf;
+    qlat::vector<Ty> buf(MemType::Cpu);
     buf.resize(Nv);
     for (Int iv = 0; iv < Nv; iv++) {
       buf[iv] = 0.0;
@@ -174,7 +174,8 @@ void reduce_cpu(const Ty* src, Ty& res, const Long n)
     size_t bsize = (n + Nv - 1) / Nv;
 #pragma omp parallel for
     for (Int ompi = 0; ompi < Nv; ompi++) {
-      Int temi = omp_get_thread_num();
+      const Int temi = ompi;
+      if (temi * bsize >= size_t(n)) continue;
       Ty& pres = buf[temi];
       const Ty* psrc = &src[temi * bsize];
       size_t bsize_end = bsize;
@@ -223,7 +224,7 @@ inline void reduce_gpu2d_6(const Ty* src, Ty* res, Long n, Int nv = 1,
   Ty* psrc;
   Ty* pres;
   Ty* tem;
-  qlat::vector<Ty> buf0, buf1;
+  qlat::vector<Ty> buf0(MemType::Acc), buf1(MemType::Acc);
   buf0.resize(nv * Ny0);
   buf1.resize(nv * Ny1);
   pres = &buf0[0];
