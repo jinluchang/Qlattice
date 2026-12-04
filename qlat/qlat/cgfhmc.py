@@ -56,24 +56,31 @@ There are two spec kinds (:func:`validate_schedule`):\n
   :func:`schedule_from_periods`.  Shell ``s`` refreshes on every ``t > 0`` with
   ``t % period[s] == 0``; ``period <= 0`` freezes the shell.  This is the
   campaign's **delta comb**: shell ``s`` is fully refreshed (``c = 1``) at
-  integer multiples of its own momentum autocorrelation ``t_k`` and frozen
-  (``c = 0``) elsewhere, from :func:`schedule_from_tk`.  **Shell ``0`` is
-  frozen** (:data:`SHELLS_FROZEN`): its refresh interval is infinity, so it is
-  never refreshed, the same *choice* made for the ``k = 0`` mode.  Its 2 modes
-  are perfectly **dynamical** fluctuations -- real momentum modes that evolve
-  under HMC like every other mode -- and the freeze says only that we do not
-  refresh them: ``c = 0`` is the strict no-op, so they keep their momentum bit
-  for bit.  The reason is statistical, not dynamical: with only 2 modes the
-  quoted SEM moves the shell's zero crossing over ``{20, 21, 22}``, so a period
-  for it is not resolved by the data, and the freeze removes the guess instead
-  of hiding it in a rounding choice.
+  integer multiples of its own ``t_k`` and frozen (``c = 0``) elsewhere, from
+  :func:`schedule_from_tk`.  ``t_k`` is now the first ``+ -> -`` zero crossing
+  of the ensemble-mean **force** shell autocorrelation of the ``c = 0``
+  ensemble, interpolated on the ``dt = 0.125`` lag grid; the earlier default
+  rounded the corresponding **momentum** crossing instead and is superseded.
+  **Shells ``0`` and ``1`` are frozen** (:data:`SHELLS_FROZEN`): their refresh
+  intervals are infinity, so they are never refreshed, the same *choice* made
+  for the ``k = 0`` mode.  Their modes are perfectly **dynamical**
+  fluctuations -- real momentum modes that evolve under HMC like every other
+  mode -- and the freeze says only that we do not refresh them: ``c = 0`` is
+  the strict no-op, so they keep their momentum bit for bit.  The reason is
+  statistical, not dynamical: shell ``0`` has only 2 modes, and neither shell
+  ``0`` nor shell ``1`` has a resolved crossing inside the 64-step (8 MD)
+  measurement window, so a period for them is not measured by the data, and
+  the freeze removes the guess instead of hiding it in a rounding choice.
+  (Shell ``1``'s crossing is bounded below by 65 steps; a completeness variant
+  with period 65 is recorded next to the source artifact and is not the
+  default.)
 * ``{"kind": "steps", ...}`` -- explicit firing steps per shell, from
   :func:`schedule_from_steps`.  Needed when the schedule has no fixed period,
   notably the per-event ("banked") rounding of ``t_k``: ``t_n = floor(n * t_k /
-  dt + 0.5)``.  Still compact (276 integers on ``n_step = 128``) and still no
-  ``n_step``-length matrix.  An explicit empty list (or an explicit period
-  ``0``) freezes a shell and is honoured exactly: no firing step, no RNG draw,
-  bit-identical momentum.\n
+  dt + 0.5)``.  Still compact (386 integers on ``n_step = 128`` for the current
+  ``t_k``) and still no ``n_step``-length matrix.  An explicit empty list (or
+  an explicit period ``0``) freezes a shell and is honoured exactly: no firing
+  step, no RNG draw, bit-identical momentum.\n
 Two consequences must be stated explicitly:\n
 * Each individual refresh is **exactly** Gaussian-preserving, mode by mode,
   for **any** deterministic ``c(k)`` -- including the 0/1 comb -- because
@@ -108,8 +115,8 @@ Time-inhomogeneity caveat
 With a schedule the within-trajectory process is **time-inhomogeneous**: the
 per-step kernel alternates between "no refresh" and "rewrite these shells with
 fresh noise", and the forcing is periodic **per shell** with shell-dependent
-periods.  The combined period is ``lcm(t_k) = 1680`` steps, more than ten times
-a 128-step trajectory, so the schedule never repeats inside one trajectory.
+periods.  The combined period is ``lcm(t_k) = 180`` steps, more than a
+128-step trajectory, so the schedule never repeats inside one trajectory.
 The momentum **marginal** stays stationary (each refresh preserves it), but a
 two-point function is a function of ``(t, tau)``, not of ``tau`` alone.  A
 naive ``C(tau)`` from such a chain is a legitimate **comparative** statistic --
@@ -148,16 +155,17 @@ Cost of a sparse schedule step
 ==============================\n
 A step that mixes frozen and refreshed modes is **not** free: the kernel still
 pays one full FFT round trip, because it transforms the whole lattice however
-few modes it mixes.  Measured on ``16^3 x 32`` with the busiest comb step
-(``t = 120``, 11 shells): ``0.42 s`` against ``0.17 s`` for the uniform fast
-path with two ranks (``2.5x``); ``0.55 s`` vs ``0.31 s`` on one rank and
-``0.22 s`` vs ``0.09 s`` on four.  The campaign comb refreshes on 68 of 128
-steps, so the extra work is ``~17 s`` per trajectory at two ranks -- a few
-percent, and a *decreasing* fraction as the trajectory lengthens (the refresh is
-not the dominant cost).  Steps with all-zero weights (the strict no-op) and
-all-equal weights (the real-space fast path) stay at their old cost.
-Regenerating the weights from the compact spec costs a modulo or a short list
-membership per shell per step, i.e. nothing measurable against one MD step.\n
+few modes it mixes.  Measured on ``16^3 x 32`` with the busiest comb steps
+(``t = 60`` and ``t = 120``, 11 shells): ``0.42 s`` against ``0.17 s`` for the
+uniform fast path with two ranks (``2.5x``); ``0.55 s`` vs ``0.31 s`` on one
+rank and ``0.22 s`` vs ``0.09 s`` on four.  The campaign comb refreshes on 76
+of 128 steps, so the extra work is ``~19 s`` per trajectory at two ranks -- a
+few percent, and a *decreasing* fraction as the trajectory lengthens (the
+refresh is not the dominant cost).  Steps with all-zero weights (the strict
+no-op) and all-equal weights (the real-space fast path) stay at their old
+cost.  Regenerating the weights from the compact spec costs a modulo or a short
+list membership per shell per step, i.e. nothing measurable against one MD
+step.\n
 Documentation: ``docs/qlat/qlat_cgfhmc.md``\n
 .. note:: Update the documentation when updating this source file.
 """
@@ -495,8 +503,8 @@ def schedule_from_periods(periods, n_shells=None):
         ``{"kind": "periods", "n_shells": int, "periods": tuple[int, ...]}``.\n
     Examples
     --------
-    >>> schedule_from_periods([0, 16, 12, 10, 8, 7, 6, 6, 5, 5, 5, 4, 4, 4])
-    {'kind': 'periods', 'n_shells': 14, 'periods': (0, 16, ...)}
+    >>> schedule_from_periods([0, 0, 9, 6, 5, 5, 4, 4, 4, 3, 3, 3, 3, 3])
+    {'kind': 'periods', 'n_shells': 14, 'periods': (0, 0, 9, ...)}
     """
     if isinstance(periods, dict):
         per = {int(k): int(v) for k, v in periods.items()}
@@ -523,7 +531,7 @@ def schedule_from_steps(steps, n_shells=None):
     Use this when the schedule is **not** a fixed-period comb: a shell refreshes
     exactly on the MD steps listed for it.  This is how the "banked" per-event
     rounding of ``t_k`` is represented, and how any hand-picked sequence is --
-    still compact (one short list per shell, ~276 entries for the campaign
+    still compact (one short list per shell, ~386 entries for the campaign
     alternative) and still no ``n_step``-length matrix.\n
     Parameters
     ----------
@@ -563,21 +571,26 @@ def schedule_from_steps(steps, n_shells=None):
 
 def schedule_from_tk(*, n_shells=None, rounding="nearest", n_step=None):
     """Build the campaign schedule from the measured ``t_k`` vector.\n
-    ``rounding="nearest"`` is the approved schedule: each shell's first
-    ``C(tau)`` zero crossing is rounded **once** to a fixed integer period
-    (:data:`TK_MD_DEFAULT` -> :data:`TK_PERIODS_DEFAULT`).  It is a
-    :func:`schedule_from_periods` spec.  Every shell in :data:`SHELLS_FROZEN`
-    (currently just shell ``0``) is an exception: it gets period ``0`` and is
-    **never** refreshed, exactly like the ``k = 0`` mode, which has no shell at
-    all.\n
+    ``t_k`` is the first ``+ -> -`` zero crossing of the ensemble-mean
+    **force** shell autocorrelation ``C(tau)`` of the ``c = 0`` ensemble.  The
+    earlier default used the corresponding **momentum** crossing and is
+    superseded; the force curves cross earlier, so the current periods are much
+    shorter (and 1.43x the refresh operations of the old comb).\n
+    ``rounding="nearest"`` is the approved schedule: each shell's crossing is
+    rounded **once** to a fixed integer period (:data:`TK_MD_DEFAULT` ->
+    :data:`TK_PERIODS_DEFAULT`).  It is a :func:`schedule_from_periods` spec.
+    Every shell in :data:`SHELLS_FROZEN` (shells ``0`` and ``1``: neither has a
+    resolved crossing inside the measurement window) is an exception: it gets
+    period ``0`` and is **never** refreshed, exactly like the ``k = 0`` mode,
+    which has no shell at all.\n
     ``rounding="banked"`` is the rejected alternative that rounds **per event**,
     ``t_n = floor(n * t_k / dt + 0.5)``.  It has no fixed period, so it is
-    represented as :func:`schedule_from_steps` -- still compact (276 operations
-    on ``n_step = 128``, ~2 per shell per period), never a matrix.  It changes 10
-    of the 14 shells, so it is a genuinely different schedule, which is why it is
-    a comparison arm and not the default.  The frozen shells of
-    :data:`SHELLS_FROZEN` get an empty step list here too, so both roundings
-    agree that shell ``0`` is never refreshed.\n
+    represented as :func:`schedule_from_steps` -- still compact (386 integers
+    on ``n_step = 128``), never a matrix.  It changes every non-frozen shell, so
+    it is a genuinely different schedule, which is why it is a comparison arm
+    and not the default.  The frozen shells of :data:`SHELLS_FROZEN` get an
+    empty step list here too, so both roundings agree that shells ``0`` and
+    ``1`` are never refreshed.\n
     ``n_step`` is **required** for the banked rounding: a step list carries no
     length of its own and the per-event train is unbounded, so it has to be
     truncated at the trajectory length.  The fixed-period comb needs no such
@@ -900,41 +913,50 @@ def get_schedule_summary(schedule, geo=None, *, n_step=None, tk_source=None):
     return out
 
 #: ``t_k`` in **MD time** for shells ``0``-``13``: the first ``+ -> -`` crossing
-#: of the ensemble-mean momentum ``C(tau)`` in the 11-trajectory ``c = 0``
-#: ensemble (``16^3 x 32``, ``beta = 6.0``), interpolated on the ``dt = 0.125``
-#: lag grid.  Rounded to a fixed integer period by :func:`schedule_from_tk`.
+#: of the ensemble-mean **force** shell autocorrelation ``C(tau)`` in the
+#: 11-trajectory ``c = 0`` ensemble (``16^3 x 32``, ``beta = 6.0``), measured
+#: with the ``t = 0`` global-ratio estimator, interpolated on the ``dt = 0.125``
+#: lag grid and rounded to a fixed integer period by :func:`schedule_from_tk`.
+#: Shells ``0`` and ``1`` have no resolved crossing inside the 64-step (8 MD)
+#: measurement window and are stored as ``math.inf``; they are frozen by
+#: :data:`SHELLS_FROZEN`, so the infinite entry is never rounded or used.
 TK_MD_DEFAULT = (
-    2.6154947263846453,
-    1.9923235988353154,
-    1.5551514711240086,
-    1.2165610453861064,
-    0.9983741600472654,
-    0.860714468160103,
-    0.7673245270375963,
-    0.7038728567608165,
-    0.6503391664207557,
-    0.6016243027726621,
-    0.5666795487852021,
-    0.5336863103554061,
-    0.5001577507279175,
-    0.4771747006979005,
+    math.inf,
+    math.inf,
+    1.0669070533559113,
+    0.7163907022785191,
+    0.6318480245841991,
+    0.5762154071567409,
+    0.5292262265444082,
+    0.49045600024275904,
+    0.4621449254779272,
+    0.4343021920530961,
+    0.41095599879381145,
+    0.3889912317326074,
+    0.3698529323047929,
+    0.35260691655847615,
 )
 
-#: Shell ``0`` is **frozen**: its refresh interval is infinity, so it is never
-#: refreshed (period ``0``, no firing steps).  The shell's 2 modes are perfectly
-#: **dynamical** fluctuations -- real momentum modes that evolve under HMC like
-#: every other mode -- and freezing the shell says only that we CHOOSE not to
-#: refresh them (``c = 0`` is the strict no-op, so they keep their momentum bit
-#: for bit).  The reason is statistical, not dynamical: with only 2 modes the
-#: quoted SEM moves its zero crossing over ``{20, 21, 22}``, so a period for it
-#: is not resolved by the data.  This is a deliberate, user-approved rule, not a
-#: rounding accident -- the same *choice* made for the ``k = 0`` mode.
-SHELLS_FROZEN = (0,)
+#: Shells ``0`` and ``1`` are **frozen**: their refresh intervals are infinity,
+#: so they are never refreshed (period ``0``, no firing steps).  Their modes are
+#: perfectly **dynamical** fluctuations -- real momentum modes that evolve under
+#: HMC like every other mode -- and freezing the shells says only that we CHOOSE
+#: not to refresh them (``c = 0`` is the strict no-op, so they keep their
+#: momentum bit for bit).  The reason is statistical, not dynamical: shell ``0``
+#: has only 2 modes, and neither shell resolves a ``+ -> -`` crossing inside the
+#: 64-step (8 MD) window (shell ``0`` stays positive with minimum ``+0.604568``
+#: at ``tau = 63`` steps; shell ``1`` is ``+0.203183`` at ``tau = 64``), so a
+#: period for them is not measured by the data.  This is a deliberate,
+#: user-approved rule, not a rounding accident -- the same *choice* made for the
+#: ``k = 0`` mode.  A completeness variant with shell ``1`` at the first possible
+#: firing (period 65) is recorded next to the source artifact and is not the
+#: default.
+SHELLS_FROZEN = (0, 1)
 
-#: The approved integer periods: :data:`TK_MD_DEFAULT` rounded once per shell to
-#: the nearest number of MD steps, except that every shell in
-#: :data:`SHELLS_FROZEN` gets period ``0`` (never refreshed).  This is the
-#: campaign comb.
+#: The approved integer periods, ``(0, 0, 9, 6, 5, 5, 4, 4, 4, 3, 3, 3, 3,
+#: 3)``: :data:`TK_MD_DEFAULT` rounded once per shell to the nearest number of
+#: MD steps, except that every shell in :data:`SHELLS_FROZEN` gets period ``0``
+#: (never refreshed).  This is the campaign comb.
 TK_PERIODS_DEFAULT = tuple(
     0 if s in SHELLS_FROZEN else int(math.floor(v / 0.125 + 0.5))
     for s, v in enumerate(TK_MD_DEFAULT)
@@ -945,10 +967,11 @@ TK_DT = 0.125
 
 #: Where :data:`TK_MD_DEFAULT` comes from; recorded verbatim in provenance.
 TK_SOURCE = (
-    "tmp/hmc-test/results/c0-ensemble-11traj/report.md Table 3 +"
-    " ensemble_curves.json; momentum gm; first +->- zero crossing;"
+    "tmp/hmc-test/results/t8-t3/refresh-intervals-from-force-zero/"
+    "periods.json + table.md + notes.md; c=0 ensemble, 11 trajectories;"
+    " force; first +->- zero crossing; t=0 global-ratio estimator;"
     " linear interpolant on the dt=0.125 grid; nearest MD step;"
-    " derivation: tmp/hmc-test/recon-cfg/CK-TIME-RECON.md section 2"
+    " data: results/t8-t3/ensemble/curves_avg_t0.json /arms/c=0/curves/force"
 )
 ###
 ### partial momentum refresh

@@ -15,7 +15,7 @@
   "cgfhmc-shell: t_k rounds to the campaign periods = True"
  ],
  [
-  "cgfhmc-shell: comb has 272 ops on 68 of 128 steps = True"
+  "cgfhmc-shell: comb has 388 ops on 76 of 128 steps = True"
  ],
  [
   "cgfhmc-shell: schedule is a compact spec = True"
@@ -27,7 +27,7 @@
   "cgfhmc-shell: banked rounding is a distinct step-list variant = True"
  ],
  [
-  "cgfhmc-shell: shell 0 is frozen (never refreshed) = True"
+  "cgfhmc-shell: shells 0 and 1 are frozen (never refreshed) = True"
  ],
  [
   "cgfhmc-shell: period<=0 freezes a shell = True"
@@ -108,7 +108,7 @@
   "cgfhmc-shell: firing steps are derived from the spec = True"
  ],
  [
-  "cgfhmc-shell: schedule sha256 = 4badae8f9db4024380c1bdff3933834b0b412321cbde93952023b6756904531a"
+  "cgfhmc-shell: schedule sha256 = 0cd08acf466c812b0e94acaffcbf4842490583b8cd22f7ef1d453c1143c584c6"
  ],
  [
   "cgfhmc-shell: empty schedule field is bit-identical to c=0 = True"

@@ -635,10 +635,11 @@ SHELL_COUNTS_16NT32 = [
     3093,
 ]
 
-# The campaign comb (per-shell period in MD steps), from the momentum gm first
-# + -> - zero crossing of the c = 0 11-trajectory ensemble, nearest MD step.
-#: The campaign comb: shell 0 is FROZEN (period 0 = never refreshed).
-CAMPAIGN_PERIODS = [0, 16, 12, 10, 8, 7, 6, 6, 5, 5, 5, 4, 4, 4]
+# The campaign comb (per-shell period in MD steps), from the c = 0 force shell
+# first + -> - zero crossing of the 11-trajectory ensemble (t = 0 global-ratio
+# estimator), nearest MD step.  Shells 0 and 1 are FROZEN (period 0 = never
+# refreshed): neither has a resolved crossing in the 64-step (8 MD) window.
+CAMPAIGN_PERIODS = [0, 0, 9, 6, 5, 5, 4, 4, 4, 3, 3, 3, 3, 3]
 
 class TestShellMask(unittest.TestCase):
     """The ``|k|`` shell partition: the analysis convention, pinned."""
@@ -724,9 +725,9 @@ class TestScheduleBuilders(unittest.TestCase):
         self.assertEqual(schedule["kind"], "periods")
         self.assertEqual(schedule["n_shells"], 14)
         self.assertEqual(schedule["periods"], tuple(CAMPAIGN_PERIODS))
-        # Shell 11 has period 4, so it fires at t = 4, 8, 12, ...
-        self.assertEqual(cgfhmc.schedule_fire_steps(schedule, 13)[11], (4, 8, 12))
-        self.assertEqual(float(cgfhmc.schedule_step_weights(schedule, 4)[11]), 1.0)
+        # Shell 11 has period 3, so it fires at t = 3, 6, 9, ...
+        self.assertEqual(cgfhmc.schedule_fire_steps(schedule, 13)[11], (3, 6, 9, 12))
+        self.assertEqual(float(cgfhmc.schedule_step_weights(schedule, 3)[11]), 1.0)
 
     def test_event_grid_starts_at_the_first_period(self):
         # t = 0 is a LIVE column but the builders start the train at t >= 1,
@@ -766,7 +767,12 @@ class TestScheduleBuilders(unittest.TestCase):
         schedule = cgfhmc.schedule_from_tk()
         self.assertEqual(schedule["kind"], "periods")
         self.assertEqual(
-            schedule["periods"], (0, 16, 12, 10, 8, 7, 6, 6, 5, 5, 5, 4, 4, 4)
+            schedule["periods"], (0, 0, 9, 6, 5, 5, 4, 4, 4, 3, 3, 3, 3, 3)
+        )
+        # The approved schedule pins its reproducibility handle too.
+        self.assertEqual(
+            cgfhmc.schedule_sha256(schedule),
+            "0cd08acf466c812b0e94acaffcbf4842490583b8cd22f7ef1d453c1143c584c6",
         )
 
     def test_tk_banked_is_a_step_list_reading_not_a_period(self):
@@ -776,47 +782,52 @@ class TestScheduleBuilders(unittest.TestCase):
             cgfhmc.schedule_from_tk(rounding="banked")
         schedule = cgfhmc.schedule_from_tk(rounding="banked", n_step=128)
         self.assertEqual(schedule["kind"], "steps")
-        self.assertEqual(sum(len(v) for v in schedule["steps"]), 276)
+        self.assertEqual(sum(len(v) for v in schedule["steps"]), 386)
         # Every period is a rule; this one is genuinely not representable as one.
-        self.assertNotEqual(schedule["steps"][2], tuple(range(12, 128, 12)))
+        self.assertNotEqual(schedule["steps"][2], tuple(range(9, 128, 9)))
 
-    def test_shell_zero_is_frozen_in_the_campaign_schedule(self):
-        # Shell 0 is never refreshed: its refresh interval is infinity (period
-        # 0), exactly like the k = 0 mode, which has no shell at all.  This is a
-        # deliberate user-approved rule, so pin it at every layer.
-        self.assertEqual(cgfhmc.SHELLS_FROZEN, (0,))
+    def test_frozen_shells_are_frozen_in_the_campaign_schedule(self):
+        # Shells 0 and 1 are never refreshed: their refresh intervals are
+        # infinity (period 0), exactly like the k = 0 mode, which has no shell
+        # at all.  This is a deliberate user-approved rule, so pin it at every
+        # layer.  Neither shell resolved a crossing inside the 64-step window.
+        self.assertEqual(cgfhmc.SHELLS_FROZEN, (0, 1))
         self.assertEqual(cgfhmc.TK_PERIODS_DEFAULT[0], 0)
+        self.assertEqual(cgfhmc.TK_PERIODS_DEFAULT[1], 0)
         schedule = cgfhmc.schedule_from_tk()
         self.assertEqual(schedule["periods"][0], 0)
+        self.assertEqual(schedule["periods"][1], 0)
         fire = cgfhmc.schedule_fire_steps(schedule, 128)
         self.assertEqual(fire[0], ())
+        self.assertEqual(fire[1], ())
         self.assertEqual(float(cgfhmc.schedule_step_weights(schedule, 128)[0]), 0.0)
+        self.assertEqual(float(cgfhmc.schedule_step_weights(schedule, 128)[1]), 0.0)
         # ... while every other shell still fires somewhere inside a trajectory.
-        self.assertTrue(all(len(vals) > 0 for vals in fire[1:]))
+        self.assertTrue(all(len(vals) > 0 for vals in fire[2:]))
 
-    def test_shell_zero_frozen_means_its_modes_are_never_refreshed(self):
+    def test_frozen_shells_mean_their_modes_are_never_refreshed(self):
         # The freeze must reach the actual per-mode weights, not just the spec:
-        # no step may assign a non-zero weight to a shell-0 mode.
+        # no step may assign a non-zero weight to a shell-0 or shell-1 mode.
         geo = get_geometry((16, 16, 16, 32))
         mask = cgfhmc.get_shell_mask(geo)
-        shell0 = mask == 0
-        self.assertGreater(int(np.count_nonzero(shell0)), 0)
+        frozen = np.isin(mask, cgfhmc.SHELLS_FROZEN)
+        self.assertGreater(int(np.count_nonzero(frozen)), 0)
         schedule = cgfhmc.schedule_from_tk()
         fire = cgfhmc.schedule_fire_steps(schedule, 128)
-        for step in fire[1]:  # every step at which some other shell fires
+        for step in fire[2]:  # every step at which some other shell fires
             field = cgfhmc.c_field_from_schedule(schedule, geo, step)
-            self.assertTrue(bool(np.all(field[shell0] == 0.0)))
+            self.assertTrue(bool(np.all(field[frozen] == 0.0)))
         # A step where some other shell fires is otherwise non-trivial, so the
-        # check above is not passing vacuously.  Shells 11-13 have period 4, so
-        # t = 4 refreshes exactly them.
-        field = cgfhmc.c_field_from_schedule(schedule, geo, 4)
-        self.assertTrue(bool(np.all(field[mask == 11] == 1.0)))
+        # check above is not passing vacuously.  Shells 9-13 have period 3, so
+        # t = 3 refreshes exactly them.
+        field = cgfhmc.c_field_from_schedule(schedule, geo, 3)
+        self.assertTrue(bool(np.all(field[mask == 13] == 1.0)))
         self.assertGreater(int(np.count_nonzero(field == 1.0)), 0)
 
-    def test_banked_rounding_freezes_shell_zero_too(self):
-        self.assertEqual(
-            cgfhmc.schedule_from_tk(rounding="banked", n_step=128)["steps"][0], ()
-        )
+    def test_banked_rounding_freezes_the_frozen_shells_too(self):
+        steps = cgfhmc.schedule_from_tk(rounding="banked", n_step=128)["steps"]
+        self.assertEqual(steps[0], ())
+        self.assertEqual(steps[1], ())
 
     def test_explicit_period_zero_and_empty_step_list_are_honoured(self):
         # An explicit freeze is a first-class request, not an accident of a
@@ -834,9 +845,10 @@ class TestScheduleBuilders(unittest.TestCase):
 
     def test_frozen_shell_does_not_set_the_length_hint(self):
         # schedule_n_step_hint is the longest step the spec actually FIRES at, so
-        # a frozen shell (period 0) contributes nothing -- even when its t_k was
-        # the largest number in the table (shell 0's 21 is frozen to period 0).
-        self.assertEqual(cgfhmc.schedule_n_step_hint(cgfhmc.schedule_from_tk()), 16)
+        # a frozen shell (period 0) contributes nothing -- the campaign's frozen
+        # shells 0 and 1 have an infinite interval and are skipped, so the hint
+        # is shell 2's 9, the largest finite period.
+        self.assertEqual(cgfhmc.schedule_n_step_hint(cgfhmc.schedule_from_tk()), 9)
         self.assertEqual(
             cgfhmc.schedule_n_step_hint(cgfhmc.schedule_from_periods({0: 0, 1: 4}, 14)),
             4,
@@ -855,12 +867,13 @@ class TestScheduleBuilders(unittest.TestCase):
         summary = cgfhmc.get_schedule_summary(
             cgfhmc.schedule_from_tk(), geo, n_step=128
         )
-        self.assertEqual(summary["schedule_frozen_shells"], [0])
+        self.assertEqual(summary["schedule_frozen_shells"], [0, 1])
         self.assertEqual(summary["schedule_periods"][0], 0)
+        self.assertEqual(summary["schedule_periods"][1], 0)
         banked = cgfhmc.get_schedule_summary(
             cgfhmc.schedule_from_tk(rounding="banked", n_step=128), geo, n_step=128
         )
-        self.assertEqual(banked["schedule_frozen_shells"], [0])
+        self.assertEqual(banked["schedule_frozen_shells"], [0, 1])
 
     def test_unknown_rounding_is_rejected(self):
         with self.assertRaises(ValueError):
@@ -1051,12 +1064,12 @@ class TestScheduleProvenance(unittest.TestCase):
         self.assertTrue(summary["schedule_present"])
         self.assertEqual(summary["schedule_kind"], "periods")
         self.assertEqual(summary["schedule_n_shells"], 14)
-        self.assertEqual(summary["n_refresh_ops"], 272)
-        self.assertEqual(summary["n_steps_with_refresh"], 68)
-        self.assertEqual(summary["first_refresh_step"], 4)
+        self.assertEqual(summary["n_refresh_ops"], 388)
+        self.assertEqual(summary["n_steps_with_refresh"], 76)
+        self.assertEqual(summary["first_refresh_step"], 3)
         self.assertEqual(summary["last_refresh_step"], 126)
         self.assertEqual(summary["max_shells_per_step"], 11)
-        self.assertAlmostEqual(summary["frac_mode_steps_refreshed"], 0.19072, places=5)
+        self.assertAlmostEqual(summary["frac_mode_steps_refreshed"], 0.282196, places=5)
         self.assertEqual(
             summary["schedule_n_modes_per_shell"], list(SHELL_COUNTS_16NT32)
         )
@@ -1080,7 +1093,7 @@ class TestScheduleProvenance(unittest.TestCase):
         # The firing steps ARE reported, but as a computed per-shell list, not as
         # a (n_shells, n_step) weight array.
         self.assertEqual(len(summary["schedule_fire_steps"]), 14)
-        self.assertTrue(all(len(x) <= 32 for x in summary["schedule_fire_steps"]))
+        self.assertTrue(all(len(x) <= 42 for x in summary["schedule_fire_steps"]))
         self.assertEqual(summary["schedule_periods"], list(cgfhmc.TK_PERIODS_DEFAULT))
 
     def test_summary_is_json_serializable(self):
@@ -1113,44 +1126,45 @@ class TestScheduleProvenance(unittest.TestCase):
 
     def test_campaign_schedule_statistics_are_pinned(self):
         # The numbers quoted in docs/qlat/qlat_cgfhmc.md and
-        # docs/qlat-ref/qlat_cgfhmc.md (272 ops on 68 of 128 steps, first at
-        # t = 4, last at t = 126, at most 11 shells at t = 120, 19.1 % of the
-        # mode-steps) are pinned HERE, so a change to the approved t_k table or
-        # to the builders cannot leave the documentation lying.
+        # docs/qlat-ref/qlat_cgfhmc.md (388 ops on 76 of 128 steps, first at
+        # t = 3, last at t = 126, at most 11 shells at t = 60 and t = 120,
+        # 28.2 % of the mode-steps) are pinned HERE, so a change to the approved
+        # t_k table or to the builders cannot leave the documentation lying.
         schedule = cgfhmc.schedule_from_tk()
         fire = cgfhmc.schedule_fire_steps(schedule, 128)
-        self.assertEqual(sum(len(v) for v in fire), 272)
+        self.assertEqual(sum(len(v) for v in fire), 388)
         steps = sorted({t for vals in fire for t in vals})
-        self.assertEqual(len(steps), 68)
-        self.assertEqual(steps[0], 4)
+        self.assertEqual(len(steps), 76)
+        self.assertEqual(steps[0], 3)
         self.assertEqual(steps[-1], 126)
         per_step = [sum(1 for vals in fire if t in vals) for t in range(128)]
         self.assertEqual(max(per_step), 11)
-        self.assertEqual(per_step.index(11), 120)
+        self.assertEqual(per_step[60], 11)
+        self.assertEqual(per_step[120], 11)
         self.assertEqual(
             tuple(len(v) for v in fire),
-            (0, 7, 10, 12, 15, 18, 21, 21, 25, 25, 25, 31, 31, 31),
+            (0, 0, 14, 21, 25, 25, 31, 31, 31, 42, 42, 42, 42, 42),
         )
-        # The combined period, quoted as 1680 in the time-inhomogeneity caveat.
+        # The combined period, quoted as 180 in the time-inhomogeneity caveat.
         # A frozen shell (period 0 = interval infinity) does not contribute: it
         # never fires, so it cannot make the forcing repeat.
         combined = 1
         for period in cgfhmc.TK_PERIODS_DEFAULT:
             if period > 0:
                 combined = combined * period // math.gcd(combined, period)
-        self.assertEqual(combined, 1680)
-        self.assertGreater(combined, 10 * 128)
+        self.assertEqual(combined, 180)
+        self.assertGreater(combined, 128)
 
-    def test_banked_rounding_changes_ten_shells(self):
-        # The rejected per-event rounding is quoted in the docs as "276 instead
-        # of 272 operations, 10 of 14 shells changed".
+    def test_banked_rounding_changes_every_non_frozen_shell(self):
+        # The rejected per-event rounding is quoted in the docs as "386 instead
+        # of 388 operations, every non-frozen shell changed".
         nearest = cgfhmc.schedule_fire_steps(cgfhmc.schedule_from_tk(), 128)
         banked = cgfhmc.schedule_fire_steps(
             cgfhmc.schedule_from_tk(rounding="banked", n_step=128), 128
         )
-        self.assertEqual(sum(len(v) for v in banked), 276)
-        changed = sum(1 for a, b in zip(nearest, banked) if a != b)
-        self.assertEqual(changed, 10)
+        self.assertEqual(sum(len(v) for v in banked), 386)
+        changed = [s for s, (a, b) in enumerate(zip(nearest, banked)) if a != b]
+        self.assertEqual(changed, list(range(2, 14)))
 
 ### -------------------------------------------------------------------
 

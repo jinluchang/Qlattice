@@ -81,26 +81,27 @@ SHELL_COUNTS_16NT32 = [
     3093,
 ]
 
-# The campaign comb: per-shell refresh period in MD steps (momentum gm, first
-# + -> - zero crossing of C(tau), c = 0 11-trajectory ensemble, nearest step).
-# Shell 0 is FROZEN (period 0 = refresh interval infinity, never refreshed): it
-# has only 2 modes and the data does not resolve its crossing, so it is excluded
-# exactly like the k = 0 mode, which has no shell at all.
+# The campaign comb: per-shell refresh period in MD steps (force shell, first
+# + -> - zero crossing of C(tau), c = 0 11-trajectory ensemble, t = 0 global-ratio
+# estimator, nearest step).  Shells 0 and 1 are FROZEN (period 0 = refresh
+# interval infinity, never refreshed): neither resolves a crossing inside the
+# 64-step (8 MD) window, so they are excluded exactly like the k = 0 mode, which
+# has no shell at all.
 CAMPAIGN_PERIODS = {
     0: 0,
-    1: 16,
-    2: 12,
-    3: 10,
-    4: 8,
-    5: 7,
-    6: 6,
-    7: 6,
-    8: 5,
-    9: 5,
-    10: 5,
-    11: 4,
-    12: 4,
-    13: 4,
+    1: 0,
+    2: 9,
+    3: 6,
+    4: 5,
+    5: 5,
+    6: 4,
+    7: 4,
+    8: 4,
+    9: 3,
+    10: 3,
+    11: 3,
+    12: 3,
+    13: 3,
 }
 
 def check_shell_mask(fname):
@@ -142,9 +143,10 @@ def check_shell_mask(fname):
 
 def check_comb_builders(fname):
     # The campaign SCHEDULE on the campaign lattice.  These are the numbers the
-    # recon report documents: 272 (shell, step) refreshes over 68 of 128 steps,
-    # the first at t = 4, the last at t = 126, at most 11 shells on one step.
-    # Shell 0 contributes none of them: it is frozen.
+    # source artifact documents: 388 (shell, step) refreshes over 76 of 128
+    # steps, the first at t = 3, the last at t = 126, at most 11 shells on one
+    # step (at t = 60 and t = 120).  Shells 0 and 1 contribute none of them:
+    # they are frozen.
     n_step = 128
     schedule = q.schedule_from_tk()
     ok_periods = bool(
@@ -155,12 +157,13 @@ def check_comb_builders(fname):
     steps = sorted({t for vals in fire for t in vals})
     per_step = [sum(1 for vals in fire if t in vals) for t in range(n_step)]
     ok_steps = bool(
-        ops == 272
-        and len(steps) == 68
-        and steps[0] == 4
+        ops == 388
+        and len(steps) == 76
+        and steps[0] == 3
         and steps[-1] == 126
         and max(per_step) == 11
-        and per_step.index(11) == 120
+        and per_step[60] == 11
+        and per_step[120] == 11
     )
     # The schedule is a SPEC: 14 integers, and no step axis at all.
     ok_compact = bool(
@@ -181,11 +184,16 @@ def check_comb_builders(fname):
     changed = sum(
         1 for a, b in zip(fire, q.schedule_fire_steps(banked, n_step)) if a != b
     )
-    ok_banked = bool(banked["kind"] == "steps" and banked_ops == 276 and changed == 10)
-    # Shell 0 is FROZEN in the campaign schedule: refresh interval infinity, no
-    # firing step, and its modes never receive a non-zero weight.  That is the
-    # same treatment as the k = 0 mode.
-    ok_shell0 = bool(fire[0] == () and schedule["periods"][0] == 0)
+    ok_banked = bool(banked["kind"] == "steps" and banked_ops == 386 and changed == 12)
+    # Shells 0 and 1 are FROZEN in the campaign schedule: refresh interval
+    # infinity, no firing step, and their modes never receive a non-zero weight.
+    # That is the same treatment as the k = 0 mode.
+    ok_shells01 = bool(
+        fire[0] == ()
+        and fire[1] == ()
+        and schedule["periods"][0] == 0
+        and schedule["periods"][1] == 0
+    )
     # An explicit period 0 / empty step list is a first-class freeze and must be
     # honoured exactly, for both spec kinds.
     frozen = q.schedule_from_periods({0: 0, 1: 2}, 14)
@@ -200,7 +208,7 @@ def check_comb_builders(fname):
         f"cgfhmc-shell: t_k rounds to the campaign periods = {ok_periods}"
     )
     q.json_results_append(
-        f"cgfhmc-shell: comb has 272 ops on 68 of 128 steps = {ok_steps}"
+        f"cgfhmc-shell: comb has 388 ops on 76 of 128 steps = {ok_steps}"
     )
     q.json_results_append(f"cgfhmc-shell: schedule is a compact spec = {ok_compact}")
     q.json_results_append(
@@ -210,13 +218,13 @@ def check_comb_builders(fname):
         f"cgfhmc-shell: banked rounding is a distinct step-list variant = {ok_banked}"
     )
     q.json_results_append(
-        f"cgfhmc-shell: shell 0 is frozen (never refreshed) = {ok_shell0}"
+        f"cgfhmc-shell: shells 0 and 1 are frozen (never refreshed) = {ok_shells01}"
     )
     q.json_results_append(f"cgfhmc-shell: period<=0 freezes a shell = {ok_freeze}")
     q.displayln_info(
         f"{fname}: comb: periods={ok_periods} stats={ok_steps}"
         f" compact={ok_compact} t0={ok_no_t0} banked={ok_banked}"
-        f" shell0={ok_shell0} freeze={ok_freeze}"
+        f" shells01={ok_shells01} freeze={ok_freeze}"
     )
     return schedule
 
@@ -503,22 +511,24 @@ def check_provenance(fname):
     )
     ok_modes = bool(summary["schedule_n_modes_per_shell"] == SHELL_COUNTS_16NT32)
     ok_frozen = bool(
-        summary["schedule_frozen_shells"] == [0] and summary["schedule_periods"][0] == 0
+        summary["schedule_frozen_shells"] == [0, 1]
+        and summary["schedule_periods"][0] == 0
+        and summary["schedule_periods"][1] == 0
     )
     ok_stats = bool(
-        summary["n_refresh_ops"] == 272
-        and summary["n_steps_with_refresh"] == 68
-        and summary["first_refresh_step"] == 4
+        summary["n_refresh_ops"] == 388
+        and summary["n_steps_with_refresh"] == 76
+        and summary["first_refresh_step"] == 3
         and summary["last_refresh_step"] == 126
         and summary["max_shells_per_step"] == 11
     )
     ok_source = bool(
         summary["t_k_source"] == q.TK_SOURCE
-        and "CK-TIME-RECON" in summary["t_k_source"]
+        and "refresh-intervals-from-force-zero" in summary["t_k_source"]
     )
-    # The refreshed fraction is the cost model of the comb: 19 % of mode-steps.
+    # The refreshed fraction is the cost model of the comb: 28.2 % of mode-steps.
     ok_frac = bool(
-        abs(summary["frac_mode_steps_refreshed"] - 3199741.0 / (131072.0 * 128.0))
+        abs(summary["frac_mode_steps_refreshed"] - 4734468.0 / (131072.0 * 128.0))
         < 1.0e-12
     )
     # No stored matrix anywhere: no field is named "*table*", and the only
@@ -533,11 +543,11 @@ def check_provenance(fname):
     )
     # The firing list is derived, not stored: it depends on n_step only because
     # it is computed for that length, and the spec itself is length-free.
-    # The largest period is now shell 1's 16, not shell 0's 21: the frozen shell
-    # contributes no firing step, so it cannot set the length hint either.
+    # The largest finite period is shell 2's 9: the frozen shells 0 and 1
+    # contribute no firing step, so they cannot set the length hint either.
     ok_derived = bool(
         len(summary["schedule_fire_steps"]) == 14
-        and summary["schedule_max_step_hint"] == 16
+        and summary["schedule_max_step_hint"] == 9
         and len(schedule["periods"]) == 14
     )
     q.json_results_append(
@@ -585,11 +595,12 @@ def run_comb_chain(fname, geo, ga, rs, n_step):
     # A real comb trajectory: thermalize with a real Metropolis chain (an
     # always-accept warm-up would drive the action uphill), then measure with
     # the comb table.  The schedule here is the campaign t_k vector cut to the
-    # trajectory length; on 4^4 most shells never fire, which is fine -- the
-    # point is that the scheduled path runs a healthy chain.
-    # A comb that actually fires inside N_STEP: the campaign t_k periods (21, 16,
-    # ...) all reach past a 4-step trajectory, and the driver rightly refuses a
-    # schedule whose events all fall beyond n_step rather than running
+    # trajectory length; on 4^4 only the shortest periods (3) fire inside a
+    # 4-step trajectory, which is fine -- the point is that the scheduled path
+    # runs a healthy chain.
+    # A comb that actually fires inside N_STEP: the campaign t_k periods (9, 6,
+    # 5, ...) mostly reach past a 4-step trajectory, and the driver rightly
+    # refuses a schedule whose events all fall beyond n_step rather than running
     # unrefreshed.  On 4^4 the physics is coarse anyway, so use the template the
     # slow test uses -- every shell on a short period -- which exercises the same
     # code path (mode-dependent, non-uniform steps) at a cadence that fits.

@@ -202,11 +202,11 @@ A schedule is a dict with a `kind` (see `validate_schedule`):
 - **`kind == "periods"`** -- a fixed period per shell (`schedule_from_periods`).
   Shell `s` refreshes on every `t > 0` with `t % period[s] == 0`; `period <= 0`
   freezes the shell (infinite refresh interval, never refreshed).  This is the
-  campaign comb, and it freezes shell 0.
+  campaign comb, and it freezes shells 0 and 1.
 - **`kind == "steps"`** -- explicit firing steps per shell
   (`schedule_from_steps`), honoured exactly (step `0` included).  Needed when the
   schedule has no fixed period, notably the per-event ("banked") rounding of
-  `t_k`.  Still ~276 integers, still no matrix.
+  `t_k`.  Still 386 integers, still no matrix.
 
 ### The shell partition
 
@@ -252,7 +252,7 @@ expanded field is **bitwise** even and needs no regularizing.
 ### The delta comb
 
 The campaign schedule fully refreshes shell `s` at integer multiples of its own
-decorrelation time `t_k` and freezes it elsewhere,
+first `+ -> -` zero-crossing time `t_k` and freezes it elsewhere,
 
 $$
 c(s, t) = \sum_{n \geq 1} \delta\!\left(t - n\, t_k(s)\right),
@@ -270,40 +270,52 @@ crossing, so its first refresh lands at `t = t_k`, not at `t = 0`.  Any step a
 schedule does fire at is honoured, and `schedule_from_steps` can target step `0`
 explicitly if that is ever wanted.
 
-`t_k` is the first `+ -> -` zero crossing of the ensemble-mean momentum `C(tau)`
-of the 11-trajectory `c = 0` ensemble (`16^3 x 32`, `beta = 6.0`), interpolated
-on the `dt = 0.125` grid and rounded to integer MD steps.  **Shell 0 is frozen**:
-its refresh interval is infinity, written as period `0`, so it is never
+`t_k` is the first `+ -> -` zero crossing of the ensemble-mean **force** shell
+autocorrelation `C(tau)` of the 11-trajectory `c = 0` ensemble (`16^3 x 32`,
+`beta = 6.0`), measured with the `t = 0` global-ratio estimator, interpolated on
+the `dt = 0.125` grid and rounded to integer MD steps.  The source artifact is
+`tmp/hmc-test/results/t8-t3/refresh-intervals-from-force-zero/`; the earlier
+default comb rounded the corresponding **momentum** crossing instead and is
+superseded -- the force curves cross earlier, so the current schedule has 1.43x
+the refresh operations and 1.48x the mode-weighted work of the old one.
+**Shells 0 and 1 are frozen**: neither has a resolved crossing inside the
+64-step (8 MD) measurement window (shell 0 keeps `mean_C > 0` with minimum
+`+0.604568` at `tau = 63`; shell 1 is `+0.203183` at `tau = 64`), so their
+refresh interval is infinity, written as period `0`, and they are never
 refreshed.
 
 | shell | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| `t_k` (steps) | 21 | 16 | 12 | 10 | 8 | 7 | 6 | 6 | 5 | 5 | 5 | 4 | 4 | 4 |
-| period used | **0** | 16 | 12 | 10 | 8 | 7 | 6 | 6 | 5 | 5 | 5 | 4 | 4 | 4 |
+| `t_k` (steps) | -- | -- | 9 | 6 | 5 | 5 | 4 | 4 | 4 | 3 | 3 | 3 | 3 | 3 |
+| period used | **0** | **0** | 9 | 6 | 5 | 5 | 4 | 4 | 4 | 3 | 3 | 3 | 3 | 3 |
+
+Shell 0's `t_k` is stored as infinity and shell 1's crossing is only bounded
+below by 65 steps; `TK_MD_DEFAULT` records both as `math.inf`.  A completeness
+variant with shell 1 at period 65 (the first possible firing beyond the window)
+is recorded with the artifact and is **not** the default.
 
 The freeze is a deliberate rule and is applied at every layer:
-`SHELLS_FROZEN = (0,)`, `TK_PERIODS_DEFAULT[0] == 0`,
-`schedule_from_tk()['periods'][0] == 0`, an empty firing list for shell 0, and no
-shell-0 mode ever receives a non-zero weight.  Its 2 modes are perfectly
-**dynamical** fluctuations -- real momentum modes that evolve under HMC like every
-other mode -- and the freeze is only a *choice not to refresh them*: `c = 0` is
-the strict no-op, so they keep their momentum bit for bit.  This is the same
-choice made for `k = 0`, which belongs to no shell at all.  The reason is
-statistical, not dynamical: with only 2 modes on the campaign lattice the quoted
-SEM moves the shell's zero crossing over `{20, 21, 22}`, so a period for it is not
-resolved by the data; freezing removes the guess rather than hiding it in a
-rounding choice, and freezing 2 modes out of 131071 cannot matter for cost or
-rate.
+`SHELLS_FROZEN = (0, 1)`, `TK_PERIODS_DEFAULT[:2] == (0, 0)`,
+`schedule_from_tk()['periods'][:2] == (0, 0)`, an empty firing list for both
+shells, and no shell-0 or shell-1 mode ever receives a non-zero weight.  Their
+modes are perfectly **dynamical** fluctuations -- real momentum modes that evolve
+under HMC like every other mode -- and the freeze is only a *choice not to
+refresh them*: `c = 0` is the strict no-op, so they keep their momentum bit for
+bit.  This is the same choice made for `k = 0`, which belongs to no shell at all:
+neither shell's crossing is resolved by the data, so freezing removes the guess
+rather than hiding it in a rounding choice.
 
-On `n_step = 128` that gives **272 `(shell, step)` refreshes over 68 of the 128
-steps**, the first at `t = 4`, the last at `t = 126`, at most 11 shells together
-(at `t = 120`), touching 19.1 % of the mode-steps.  Shell **4** is the one
-remaining near-tangency (`C(7.875) = +0.0973`, `C(8.0) = -0.0013`); it rounds to
-the same integer either way.  `schedule_from_tk(rounding="banked", n_step=128)`
-builds the rejected per-event rounding (276 operations, 10 of 14 shells
-different) for one comparison arm; it freezes shell 0 as well, so both roundings
-agree on the shell the data cannot resolve.  With no fixed period it is a
-**step-list** spec, and it needs `n_step` to truncate the lists.
+On `n_step = 128` that gives **388 `(shell, step)` refreshes over 76 of the 128
+steps**, the first at `t = 3`, the last at `t = 126`, at most 11 shells together
+(at `t = 60` and `t = 120`), touching 28.2 % of the mode-steps.  Shell 9 is the
+closest to a rounding boundary (`t_k = 3.474` steps, just below the 3.5 cut, so
+it rounds down to 3), followed by shell 2 (`8.535` steps, just above the
+8.5 cut, rounding up to 9).
+`schedule_from_tk(rounding="banked", n_step=128)` builds the rejected per-event
+rounding (386 operations, every non-frozen shell different) for one comparison
+arm; it freezes shells 0 and 1 as well, so both roundings agree on the shells the
+data cannot resolve.  With no fixed period it is a **step-list** spec, and it
+needs `n_step` to truncate the lists.
 
 ### Step dependence, its cost, and its meaning
 
@@ -316,11 +328,11 @@ agree on the shell the data cannot resolve.  With no fixed period it is a
   compatibility test and it is an equality test.
 - **A sparse row is not free**: the transform covers the whole lattice however
   few modes are mixed, so a non-uniform row costs a full Fourier round trip.
-  Measured on `16^3 x 32` with the busiest comb row (`t = 120`, 11 shells):
-  `0.42 s` against `0.17 s` for the uniform fast path (2 ranks, `2.5x`),
-  `0.55 s` vs `0.31 s` on 1 rank and `0.22 s` vs `0.09 s` on 4 ranks.  The comb
-  fires on 68 of 128 steps, so the extra work is ~`17 s` per trajectory at
-  2 ranks -- a few percent, and a *decreasing* fraction as the trajectory
+  Measured on `16^3 x 32` with the busiest comb rows (`t = 60` and `t = 120`,
+  11 shells): `0.42 s` against `0.17 s` for the uniform fast path (2 ranks,
+  `2.5x`), `0.55 s` vs `0.31 s` on 1 rank and `0.22 s` vs `0.09 s` on 4 ranks.
+  The comb fires on 76 of 128 steps, so the extra work is ~`19 s` per trajectory
+  at 2 ranks -- a few percent, and a *decreasing* fraction as the trajectory
   lengthens (the refresh is not the dominant cost; the Landau fixing and the
   force are).  An **acceptance penalty** is expected: the recorded
   single-trajectory `md_time = 16` runs span `accept_prob` from `1.000` at
@@ -350,8 +362,8 @@ rate -- which is why the schedule is robust to the uncertainty in its extraction
 With a schedule the within-trajectory process is **time-inhomogeneous**: the
 per-step kernel alternates between "no refresh" and "rewrite these shells with
 fresh noise", and the forcing is periodic *per shell*.  The combined period is
-`lcm(t_k) = 1680` steps, more than ten times a 128-step trajectory, so the
-schedule never repeats inside one trajectory.  The momentum **marginal** stays
+`lcm(t_k) = 180` steps, more than a 128-step trajectory, so the schedule never
+repeats inside one trajectory.  The momentum **marginal** stays
 stationary, but a two-point function depends on `(t, tau)`, not on `tau` alone.
 A naive `C(tau)` is therefore a legitimate **comparative** statistic -- same
 estimator, same starts, same seeds -- but it is **not** an equilibrium
@@ -370,7 +382,7 @@ c_field_from_file(path)            # load a .npy field and regularize it
 get_shell_mask(geo, n_shells=14, d_shell=None)      # |k| shell index per mode
 schedule_from_periods(periods, n_shells=None)       # fixed period per shell (0 = frozen)
 schedule_from_steps(steps, n_shells=None)           # explicit firing steps
-schedule_from_tk(*, n_shells=None, rounding="nearest", n_step=None)  # shell 0 frozen
+schedule_from_tk(*, n_shells=None, rounding="nearest", n_step=None)  # shells 0,1 frozen
 validate_schedule(schedule, n_shells=None)          # never repairs
 schedule_sha256(schedule)          # reproducibility handle (over the SPEC)
 schedule_fire_steps(schedule, n_step)               # computed per-shell steps
