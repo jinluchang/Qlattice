@@ -44,6 +44,22 @@ import traceback
 # Global constant: path to the nix build result symlink
 RESULT_LINK = Path.home() / "qlat-build" / "nix" / "core" / "result-3"
 
+# Global constant: directory inside the build result holding the PyPI artifacts
+PYPI_DIR = "qlat-pypi"
+
+# Global constant: the PyPI sdists this release publishes, in upload order.
+# The names are the distribution names normalized the way meson-python names
+# the sdist files (``name-<version>.tar.gz``).  qlat-ref is the fifth package:
+# it is listed explicitly so a build that silently stops producing it fails the
+# release instead of uploading four packages and reporting success.
+EXPECTED_PACKAGES = (
+    "qlat_utils",
+    "qlat_ref",
+    "qlat",
+    "qlat_grid",
+    "qlat_cps",
+)
+
 # Global constant: command that builds the core packages into RESULT_LINK
 BUILD_CORE_CMD = [
     "./nixpkgs/build-many-qlat-pkgs.py",
@@ -54,6 +70,47 @@ BUILD_CORE_CMD = [
     "--cores",
     "16",
 ]
+
+def get_sdist_version() -> str:
+    """Return the VERSION file content without the leading "v".\n
+    The sdist file names use the package version, i.e. ``qlat_ref-1.21.tar.gz``
+    for the tag ``v1.21``.
+    """
+    version = Path("VERSION").read_text().strip()
+    return version[1:] if version.startswith("v") else version
+
+def get_expected_sdists(result_link=RESULT_LINK):
+    """Return the expected sdist paths, in upload order.\n
+    The list is explicit (EXPECTED_PACKAGES), not a glob: a missing package must
+    be a hard error, and qlat-ref must be published together with the others.
+    """
+    version = get_sdist_version()
+    pypi_dir = result_link / "share" / PYPI_DIR
+    return [pypi_dir / f"{name}-{version}.tar.gz" for name in EXPECTED_PACKAGES]
+
+def check_expected_sdists(result_link=RESULT_LINK) -> None:
+    """Exit with a clear message unless every expected sdist exists.\n
+    Also reports sdists present in the directory but not in EXPECTED_PACKAGES,
+    since an unexpected name means the packaging changed under the release.
+    """
+    expected = get_expected_sdists(result_link)
+    missing = [path for path in expected if not path.exists()]
+    if missing:
+        print("ERROR: Expected PyPI sdists are missing:")
+        for path in missing:
+            print(f"    {path}")
+        print(
+            f"ERROR: expected {len(expected)} sdists for version "
+            f"{get_sdist_version()}: {', '.join(EXPECTED_PACKAGES)}"
+        )
+        sys.exit(1)
+    unexpected = sorted(
+        path for path in expected[0].parent.glob("qlat*.tar.gz") if path not in expected
+    )
+    if unexpected:
+        print("WARNING: Unexpected PyPI sdists found (not uploaded):")
+        for path in unexpected:
+            print(f"    {path}")
 
 def print_step(n: int, description: str) -> None:
     """Print step number and description for user feedback."""
@@ -153,11 +210,13 @@ def build_pull_loop() -> None:
             sys.exit(1)
         #
         # Step C: verify artifacts exist
-        tar_pattern = str(result_link / "share" / "qlat-pypi" / "qlat*.tar.gz")
+        tar_pattern = str(result_link / "share" / PYPI_DIR / "qlat*.tar.gz")
         tarballs = glob.glob(tar_pattern)
         if not tarballs:
             print(f"ERROR: Build artifacts not found matching {tar_pattern}")
             sys.exit(1)
+        # Explicit list + ordering: qlat-ref must be in the release too.
+        check_expected_sdists(result_link)
         #
         # Step D: record HEAD and pull
         head_before = subprocess.run(
@@ -326,16 +385,21 @@ def create_github_release() -> None:
 
 def upload_pypi() -> None:
     """Step 6: Upload built packages to PyPI.\n
-    Uploads all tarballs matching qlat*.tar.gz from the build output directory.
-    Uses twine with --skip-existing to safely handle re-runs without failing
-    on already-uploaded versions.
+    Uploads the five expected sdists (qlat-utils, qlat-ref, qlat, qlat-grid,
+    qlat-cps) in that fixed order, after validating their metadata with
+    ``twine check``.  Uses twine with --skip-existing to safely handle re-runs
+    without failing on already-uploaded versions.
     """
     print_step(6, "Upload tarballs to PyPI (twine)")
-    tar_pattern = str(RESULT_LINK / "share" / "qlat-pypi" / "qlat*.tar.gz")
-    tarballs = glob.glob(tar_pattern)
-    if not tarballs:
-        print(f"ERROR: No tarballs found for PyPI upload matching {tar_pattern}")
-        sys.exit(1)
+    # Fail early and explicitly if a package is missing; never upload a partial
+    # release that silently leaves qlat-ref out.
+    check_expected_sdists()
+    tarballs = [str(path) for path in get_expected_sdists()]
+    print("PyPI sdists in upload order:")
+    for path in tarballs:
+        print(f"    {path}")
+    # Check the metadata and README rendering before touching PyPI.
+    subprocess.run(["twine", "check"] + tarballs, check=True)
     cmd = ["twine", "upload", "--skip-existing"] + tarballs
     subprocess.run(cmd, check=True)
     print("PyPI upload completed.")

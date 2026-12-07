@@ -117,6 +117,8 @@ os.environ['PIP_CACHE_DIR'] = DRIVE_CACHE_PATH
 #
 !time pip install qlat-utils -Ccompile-args="-j2"
 !time pip install qlat -Ccompile-args="-j2"
+# "qlat-ref" is pure Python (numpy only) and needs no compilation.
+!time pip install qlat-ref
 ```
 
 The following sample code can test the installation.
@@ -247,6 +249,13 @@ The pure-NumPy reference package `qlat-ref` is installed by its own script (it i
 ./scripts/qlat-ref-test.sh   # run its unittest suite
 ```
 
+It is published on PyPI as the `qlat-ref` distribution, so it can also be
+installed with pip (it is pure Python and only needs `numpy`):
+
+```bash
+pip install qlat-ref
+```
+
 It is also possible to build `CPS`, `Grid`, and `GPT`. For examples:
 
 ```bash
@@ -326,7 +335,7 @@ The `./scripts/` flow installs the following Python packages into `DEST_DIRECTOR
 | `qlat` | `./scripts/qlat.sh` | C++/Cython main library |
 | `qlat-grid` | `./scripts/qlat-grid.sh` | requires Grid |
 | `qlat-cps` | `./scripts/qlat-cps.sh` | requires CPS |
-| `qlat-ref` | `./scripts/qlat-ref.sh` | pure Python (`numpy` only); tests via `./scripts/qlat-ref-test.sh` |
+| `qlat-ref` | `./scripts/qlat-ref.sh` | pure Python (`numpy` only), also on PyPI as `qlat-ref`; tests via `./scripts/qlat-ref-test.sh` |
 
 The example suites are run separately (`./scripts/qlat-examples-py.sh`,
 `-gpt`, `-cps`, `qlat-examples-cpp.sh`, `qlat-examples-cpp-grid.sh`, as listed

@@ -123,7 +123,10 @@ source result-py-local/bin/setenv-qlat.sh
 # ./scripts flow
 ./scripts/qlat-ref.sh
 
-# or directly with pip
+# or directly with pip; the released package is on PyPI as "qlat-ref"
+pip install qlat-ref
+
+# ... or install this checkout instead of the released package
 pip install ./qlat-ref
 ```
 

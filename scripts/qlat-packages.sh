@@ -35,9 +35,10 @@ source qcore/set-prefix.sh $name
     time-run pip3 install $opts qlat-utils
     time-run python3 -m build -ns -o "$build" "$wd"/qlat
     time-run pip3 install $opts qlat
-    # qlat-ref is pure Python (numpy only) and is not published on PyPI, so it
-    # is built from this checkout.  Keeping it here as well as in
-    # scripts/qlat-ref.sh keeps the wheel flow in sync with `./build.sh`.
+    # qlat-ref is pure Python (numpy only) and is one of the PyPI distributions
+    # published by ../release.py.  This flow still builds it from the checkout
+    # (as scripts/qlat-ref.sh does) so the wheel flow stays in sync with
+    # `./build.sh` and tests the working tree.
     time-run python3 -m build -ns -o "$build" "$wd"/qlat-ref
     time-run pip3 install $opts qlat-ref
     if [ -n "$(find-library.sh libcps.a)" ] ; then

@@ -8,6 +8,7 @@ set -e
 
     ./scripts/qlat-utils.sh
     ./scripts/qlat.sh
+    ./scripts/qlat-ref.sh
     ./scripts/qlat-grid.sh
     ./scripts/qlat-cps.sh
 

@@ -4,7 +4,9 @@ qlat-ref
 Pure-NumPy reference implementations used to cross-check the C++/Cython code
 in `qlat`.  It is a regular packaged Python package (pure Python, only `numpy`
 is required, built with `meson-python` like the other packages) and is
-imported as `qlat_ref`.
+imported as `qlat_ref`.  It is published on PyPI as the `qlat-ref`
+distribution, so `pip install qlat-ref` installs it (there is nothing to
+compile).
 
 It is installed like the other packages: with nix it is the `qlat_ref`
 attribute of `nixpkgs/q-pkgs.nix` and part of the `qlat-jhub-env` /

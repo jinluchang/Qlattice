@@ -18,6 +18,7 @@ Contributions and pull requests are very welcome.
 | `qlat` | `qlat` | Lattice QCD: geometry, gauge and fermion fields, HMC, propagators, contractions (`qlat/auto_contractor`), topology, Wilson flow, lattice I/O, job scripts |
 | `qlat-grid` | `qlat_grid` | Interface to the [Grid](https://github.com/paboyle/Grid) framework |
 | `qlat-cps` | `qlat_cps` | Interface to [CPS](https://github.com/RBC-UKQCD/cps) |
+| `qlat-ref` | `qlat_ref` | Pure-NumPy reference implementations used to cross-check `qlat`: the lattice types, gauge fixing, the observables, the RNG and a pure-gauge HMC (`numpy` only) |
 | (part of `qlat`) | `qlat_gpt` | Interface to [GPT](https://github.com/lehner/gpt) / Grid |
 
 `qlat` re-exports everything from `qlat_utils`, so `import qlat as q` is
@@ -89,18 +90,20 @@ those.
 
 ## Installation without Nix
 
-`qlat-utils` and `qlat` are standard Python packages built with
+`qlat-utils`, `qlat` and `qlat-ref` are standard Python packages built with
 [meson-python](https://github.com/mesonbuild/meson-python) and are published
 to PyPI (see [`release.py`](release.py)):
 
 ```bash
 pip install qlat-utils -Ccompile-args="-j2"
+pip install qlat-ref                                # pure Python, numpy only
 pip install qlat -Ccompile-args="-j2"
 ```
 
 `qlat-utils` only needs a C++ compiler, Python, NumPy and Cython; `qlat`
-additionally needs MPI (`mpi4py`). The `qlat-grid`, `qlat-cps` and `qlat_gpt`
-interfaces need Grid, CPS and GPT respectively.
+additionally needs MPI (`mpi4py`); `qlat-ref` is pure Python and needs NumPy
+only. The `qlat-grid`, `qlat-cps` and `qlat_gpt` interfaces need Grid, CPS and
+GPT respectively.
 
 The repository also keeps the original, non-Nix install scripts
 (`./build.sh`, `./scripts/*.sh`, `./qcore/` compiler wrappers). See

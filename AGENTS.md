@@ -43,9 +43,9 @@ Primary languages: **C++17**, **Cython**, **Python**, **Bash**.
 Build system: **Nix** which calls **Meson** to build the packages (via
 `meson-python` for pip packaging). No CMake or npm. The same packages build
 without Nix through `meson-python` (`pip install qlat-utils`,
-`pip install qlat`), and the older `./build.sh` / `./scripts/*.sh` flow with
-the `qcore/` compiler wrappers still works — `docs/contents/install.md`
-documents both.
+`pip install qlat-ref`, `pip install qlat`), and the older `./build.sh` /
+`./scripts/*.sh` flow with the `qcore/` compiler wrappers still works —
+`docs/contents/install.md` documents both.
 
 ## Build and Testing
 
