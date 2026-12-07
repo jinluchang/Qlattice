@@ -296,8 +296,8 @@ in let
     #
     # Version of the packages built from the working tree (../VERSION).
     qlat-version-tree = lib.removePrefix "v" (builtins.replaceStrings [ "\n" ] [ "" ] (builtins.readFile ../VERSION));
-    # -pypi variants take the qlat/qlat_utils/qlat_grid/qlat_cps sources from
-    # the PyPI release, so their derivation version is that release.
+    # -pypi variants take all five package sources (qlat-ref included) from the
+    # PyPI release, so their derivation version is that release.
     qlat-version = if opts.use-pypi != null then version-pypi else qlat-version-tree;
     #
     version-pypi-git = let
@@ -315,6 +315,7 @@ in let
     pypi-qlat = builtins.fetchTarball "https://files.pythonhosted.org/packages/source/q/qlat/qlat-${version-pypi}.tar.gz";
     pypi-qlat-grid = builtins.fetchTarball "https://files.pythonhosted.org/packages/source/q/qlat_grid/qlat_grid-${version-pypi}.tar.gz";
     pypi-qlat-cps = builtins.fetchTarball "https://files.pythonhosted.org/packages/source/q/qlat_cps/qlat_cps-${version-pypi}.tar.gz";
+    pypi-qlat-ref = builtins.fetchTarball "https://files.pythonhosted.org/packages/source/q/qlat_ref/qlat_ref-${version-pypi}.tar.gz";
     #
     qlat-src = if opts.use-pypi != null
     then {
@@ -322,13 +323,12 @@ in let
       qlat = pypi-qlat;
       qlat-grid = pypi-qlat-grid;
       qlat-cps = pypi-qlat-cps;
-      # qlat-ref is NOT on PyPI and was added after the v1.20 tag, so there is
-      # no pypi tarball and no `qlat-ref/` in the tag that `git-src` fetches.
-      # The -pypi variant therefore builds qlat-ref from the working tree: it
-      # is pure NumPy with no compiled glue and no ABI coupling to the other
-      # packages, so mixing it into the PyPI env is safe. This keeps the eval
-      # of --group core/--group small (which include -pypi) working.
-      qlat-ref = ../qlat-ref;
+      # qlat-ref is published on PyPI alongside the other four packages. Its
+      # first published release is 1.21 (the package was added after the v1.20
+      # tag), so the 1.20 release fetched here is the 1.21 package content with
+      # only the version changed: it exists precisely to keep the -pypi
+      # variant uniformly sourced from PyPI at version-pypi.
+      qlat-ref = pypi-qlat-ref;
       examples-cpp = "${git-src}/examples-cpp";
       examples-cpp-grid = "${git-src}/examples-cpp-grid";
       examples-py = "${git-src}/examples-py";
@@ -386,12 +386,12 @@ in let
     qlat_ref = py-call-pkg ./qlat_ref.nix {
       stdenv = qlat-stdenv;
       qlat-src = qlat-src;
-      # qlat-ref is not on PyPI and is always built from the working tree, so
-      # its version is the tree version even in the -pypi variants.  Using
-      # version-pypi here made the derivation version (1.20) disagree with the
-      # wheel METADATA (the tree's meson.build version, 1.21), which is a hard
-      # error for nixpkgs >= 26.11 (new python-metadata-check-hook.sh).
-      version = qlat-version-tree;
+      # The -pypi source is the PyPI sdist, whose METADATA version is
+      # version-pypi; the working-tree source keeps the tree version.  The
+      # derivation version must equal the wheel METADATA version or nixpkgs
+      # >= 26.11's python-metadata-check-hook.sh fails the build, so use the
+      # same version the sources were selected with.
+      version = qlat-version;
     };
     gpt-lehner = py-call-pkg ./gpt-lehner.nix {
       stdenv = qlat-stdenv;
