@@ -31,16 +31,16 @@ Environment variables:
       polls the PyPI JSON API with exponential backoff (5 s, doubling, capped
       at 120 s), re-running the idempotent `twine upload --skip-existing` for
       still-missing sdists at most 3 times (the first retry no sooner than
-      60 s after the upload), and fails instead of continuing to the VERSION
-      bump / post-upload rebuild when the timeout expires.\n
+      60 s after the upload), and fails before the VERSION bump / post-upload
+      rebuild when the timeout expires.\n
 Design goals:
     - Prevent releasing from wrong directory or with uncommitted changes
     - Handle race conditions where remote commits arrive during 15-40 min build
     - Mark release commit with git tag for traceability
     - Retry unreliable gitee pushes up to 3 times with 30s delays
     - Safe re-runs via twine --skip-existing
-    - Wait for PyPI to actually serve the uploaded sdists (with backoff and
-      idempotent upload retries) instead of assuming immediate availability
+    - Wait for PyPI to serve the uploaded sdists (with backoff and idempotent
+      upload retries)
 """
 
 from pathlib import Path
@@ -65,7 +65,7 @@ PYPI_DIR = "qlat-pypi"
 # The names are the distribution names normalized the way meson-python names
 # the sdist files (``name-<version>.tar.gz``).  qlat-ref is the fifth package:
 # it is listed explicitly so a build that silently stops producing it fails the
-# release instead of uploading four packages and reporting success.
+# release instead of uploading an incomplete package set and reporting success.
 EXPECTED_PACKAGES = (
     "qlat_utils",
     "qlat_ref",
@@ -808,8 +808,8 @@ def upload_pypi() -> None:
     ``twine check``.  Uses twine with --skip-existing to safely handle re-runs
     without failing on already-uploaded versions.  Then waits (with backoff and
     idempotent upload retries, bounded by RELEASE_PYPI_WAIT_TIMEOUT) until PyPI
-    actually serves every sdist, because the post-upload rebuild fetches them
-    from PyPI and the JSON API / CDN can lag behind the upload.
+    serves every sdist, because the post-upload rebuild fetches them from PyPI
+    and the JSON API / CDN can lag behind the upload.
     """
     print_step(6, "Upload tarballs to PyPI and wait until PyPI serves them")
     # Fail early and explicitly if a package is missing; never upload a partial
@@ -973,8 +973,6 @@ def main() -> None:
     upload_pypi()
     bump_version()
     commit_bump()
-    # upload_pypi() already waited for PyPI to serve the sdists, so the old
-    # fixed 60 s sleep before the post-upload (PyPI-fetching) rebuild is gone.
     verify_new_build()
     push_bump()
     print("SUCCESS")
