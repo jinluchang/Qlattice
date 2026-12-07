@@ -5,7 +5,7 @@ A single-file Python script that automates the entire Qlattice release procedure
 Uses only Python standard library (no external dependencies).\n
     The release process consists of 10 sequential steps:
     1. Environment checks (VERSION file exists, git root, clean worktree)
-    2. Build-pull loop (build tarballs, verify artifacts, pull changes from github, rebuild if needed)
+    2. Build-pull loop (build tarballs, verify artifacts, pull github master and rebuild if needed)
     3. Tag the current commit with the version from VERSION file
     4. Push commit and tags to github (canonical) and gitee (mirror)
     5. Create GitHub Release from the tag
@@ -56,8 +56,19 @@ import traceback
 import urllib.error
 import urllib.request
 
-# Global constant: path to the nix build result symlink
-RESULT_LINK = Path.home() / "qlat-build" / "nix" / "core" / "result-3"
+# Global constant: repository root, i.e. the directory holding this script
+PROJECT_ROOT = Path(__file__).resolve().parent
+
+# Global constant: the "core" group out links, relative to the build base.
+# build-many-qlat-pkgs.py writes <base>/nix/<group>/result* under
+# '$HOME/qlat-build' or, when '$HOME' is not writable, under
+# '<repo>/tmp/qlat-build'.
+CORE_RESULT_REL_DIR = Path("qlat-build") / "nix" / "core"
+
+# Global constant: store path suffix of the default qlat env, the build output
+# that carries the PyPI sdists in share/qlat-pypi.  The "-pypi" variant env has
+# a different suffix and is not the release artifact.
+CORE_ENV_STORE_SUFFIX = "-qlat-env"
 
 # Global constant: directory inside the build result holding the PyPI artifacts
 PYPI_DIR = "qlat-pypi"
@@ -129,7 +140,7 @@ PERMANENT_UPLOAD_ERROR_MARKERS = (
     "metadata is invalid",
 )
 
-# Global constant: command that builds the core packages into RESULT_LINK
+# Global constant: command that builds the core packages into the core out links
 BUILD_CORE_CMD = [
     "./nixpkgs/build-many-qlat-pkgs.py",
     "--group",
@@ -140,6 +151,90 @@ BUILD_CORE_CMD = [
     "16",
 ]
 
+def get_core_result_dirs():
+    """Return the directories that may hold the core group result links.\n
+    build-many-qlat-pkgs.py writes the out links to
+    '$HOME/qlat-build/nix/<group>/result*' and falls back to
+    '<repo>/tmp/qlat-build/nix/<group>/result*' when '$HOME' is not writable.
+    """
+    return [
+        Path.home() / CORE_RESULT_REL_DIR,
+        PROJECT_ROOT / "tmp" / CORE_RESULT_REL_DIR,
+    ]
+
+def inspect_core_result_link(link):
+    """Return (target, reason) describing a candidate core result link.\n
+    `reason` is None when the link is usable, i.e. it resolves to a qlat env
+    store path with a 'share/qlat-pypi' directory; otherwise it is a short
+    explanation used by the error message.
+    """
+    if not link.is_symlink():
+        return None, "not a symlink"
+    #
+    try:
+        target = link.resolve()
+    except (OSError, RuntimeError) as e:
+        return None, f"cannot resolve the symlink: {e}"
+    #
+    if not target.exists():
+        return target, f"store path does not exist: {target}"
+    if not target.name.endswith(CORE_ENV_STORE_SUFFIX):
+        return target, f"store path is not a '{CORE_ENV_STORE_SUFFIX}' env"
+    if not (target / "share" / PYPI_DIR).is_dir():
+        return target, f"store path has no 'share/{PYPI_DIR}' directory"
+    return target, None
+
+def find_core_result_link(base_dirs=None):
+    """Return the newest usable core env result link, or None.\n
+    Every 'result*' link whose store path is the qlat env with
+    'share/qlat-pypi' is a candidate; the newest one wins so a stale extra link
+    left behind by an older build is not selected.
+    """
+    if base_dirs is None:
+        base_dirs = get_core_result_dirs()
+    #
+    usable = []
+    for base_dir in base_dirs:
+        for link in sorted(base_dir.glob("result*")):
+            _, reason = inspect_core_result_link(link)
+            if reason is None:
+                usable.append(link)
+    #
+    if not usable:
+        return None
+    return max(usable, key=lambda link: link.lstat().st_mtime)
+
+def resolve_core_result_link(base_dirs=None):
+    """Return the core env result link, exiting with an actionable error.\n
+    Every candidate link is listed with the reason it was rejected, so a build
+    layout change or a missing build is easy to diagnose.
+    """
+    if base_dirs is None:
+        base_dirs = get_core_result_dirs()
+    result_link = find_core_result_link(base_dirs)
+    if result_link is not None:
+        return result_link
+    #
+    print("ERROR: cannot find the core build result link.")
+    print(
+        "ERROR: expected a 'result*' symlink whose store path is a "
+        f"'{CORE_ENV_STORE_SUFFIX}' env with 'share/{PYPI_DIR}', scanned:"
+    )
+    for base_dir in base_dirs:
+        print(f"    {base_dir}")
+        links = sorted(base_dir.glob("result*"))
+        if not links:
+            print("        (no result* links)")
+        for link in links:
+            target, reason = inspect_core_result_link(link)
+            shown_target = "?" if target is None else target
+            print(f"        {link} -> {shown_target} [{reason or 'usable'}]")
+    print(
+        "ERROR: run ./nixpkgs/build-many-qlat-pkgs.py --group core first, or "
+        "check that the build wrote its out links to one of the directories above."
+    )
+    sys.exit(1)
+
 def get_sdist_version() -> str:
     """Return the VERSION file content without the leading "v".\n
     The sdist file names use the package version, i.e. ``qlat_ref-1.21.tar.gz``
@@ -148,20 +243,24 @@ def get_sdist_version() -> str:
     version = Path("VERSION").read_text().strip()
     return version[1:] if version.startswith("v") else version
 
-def get_expected_sdists(result_link=RESULT_LINK):
+def get_expected_sdists(result_link=None):
     """Return the expected sdist paths, in upload order.\n
     The list is explicit (EXPECTED_PACKAGES), not a glob: a missing package must
     be a hard error, and qlat-ref must be published together with the others.
     """
     version = get_sdist_version()
+    if result_link is None:
+        result_link = resolve_core_result_link()
     pypi_dir = result_link / "share" / PYPI_DIR
     return [pypi_dir / f"{name}-{version}.tar.gz" for name in EXPECTED_PACKAGES]
 
-def check_expected_sdists(result_link=RESULT_LINK) -> None:
+def check_expected_sdists(result_link=None) -> None:
     """Exit with a clear message unless every expected sdist exists.\n
     Also reports sdists present in the directory but not in EXPECTED_PACKAGES,
     since an unexpected name means the packaging changed under the release.
     """
+    if result_link is None:
+        result_link = resolve_core_result_link()
     expected = get_expected_sdists(result_link)
     missing = [path for path in expected if not path.exists()]
     if missing:
@@ -243,19 +342,24 @@ def check_environment() -> None:
 
 def build_pull_loop() -> None:
     """Step 2: Build tarballs with pull-to-rebuild loop.\n
-    Runs the build script, verifies artifacts exist, then pulls from the
-    canonical github remote.
+    Runs the build script, resolves and verifies the env result link it
+    wrote, then pulls the canonical 'master' branch from the github remote with
+    --rebase.
     If new commits arrived during the build, rebuilds to include them.
     Repeats until no new commits are pulled (converges to stable state).\n
     This handles the race condition where someone pushes to the repo during
     the 15-40 minute build — ensures the release always contains the latest code.\n
-    Exits on build failure, missing artifacts, or merge conflicts.
+    Exits on build failure, missing artifacts, or a pull failure; an interrupted
+    rebase is aborted so the worktree is left usable.
     """
-    result_link = RESULT_LINK
     print_step(2, "Build loop: build tarballs, verify, pull and re-build on updates")
     while True:
-        # Record symlink ltime before build (lstat to get symlink's own mtime, not target's)
-        mtime_before = result_link.lstat().st_mtime if result_link.exists() else 0
+        # Record the result link and its ltime before build (lstat to get the
+        # symlink's own mtime, not the target's)
+        result_link_before = find_core_result_link()
+        mtime_before = (
+            result_link_before.lstat().st_mtime if result_link_before is not None else 0
+        )
         #
         # Step A: build
         try:
@@ -264,10 +368,8 @@ def build_pull_loop() -> None:
             print("ERROR: Build script failed.")
             sys.exit(1)
         #
-        # Step B: verify build script actually recreated the artifact
-        if not result_link.exists():
-            print(f"ERROR: {result_link} does not exist after build.")
-            sys.exit(1)
+        # Step B: locate the env result link the build wrote and verify it
+        result_link = resolve_core_result_link()
         target = result_link.resolve()
         if not target.exists():
             print(f"ERROR: {result_link} symlink target {target} does not exist.")
@@ -293,20 +395,33 @@ def build_pull_loop() -> None:
             ["git", "rev-parse", "HEAD"], stdout=subprocess.PIPE, text=True
         ).stdout.strip()
         pull = subprocess.run(
-            ["git", "pull", "github"],
+            ["git", "pull", "--rebase", "github", "master"],
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
         )
+        pull_output = (pull.stdout or "").strip()
         if pull.returncode != 0:
-            out = pull.stdout or ""
-            if "CONFLICT" in out or "conflict" in out:
-                subprocess.run(["git", "merge", "--abort"], check=False)
-                print("ERROR: Merge conflict during git pull. Aborting release.")
-                sys.exit(1)
+            print("ERROR: git pull --rebase github master failed.")
+            # Print git's own output so the cause (auth, diverged branch,
+            # conflict, ...) is visible instead of being swallowed.
+            if pull_output:
+                print(pull_output)
+            # Never leave an interrupted rebase behind: abort it so the next
+            # run starts from the original branch state.
+            abort = subprocess.run(
+                ["git", "rebase", "--abort"],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+            )
+            if abort.returncode == 0:
+                print("Aborted the interrupted rebase.")
+            if "conflict" in pull_output.lower():
+                print("ERROR: Rebase conflict during git pull. Aborting release.")
             else:
-                print("ERROR: git pull failed.")
-                sys.exit(1)
+                print("ERROR: git pull failed. Aborting release.")
+            sys.exit(1)
         #
         head_after = subprocess.run(
             ["git", "rev-parse", "HEAD"], stdout=subprocess.PIPE, text=True
@@ -533,8 +648,10 @@ def get_pypi_project_name(dist_name: str) -> str:
     """
     return dist_name.replace("_", "-")
 
-def get_sdist_path(dist_name: str, version: str, result_link=RESULT_LINK) -> Path:
+def get_sdist_path(dist_name: str, version: str, result_link=None) -> Path:
     """Return the path of one expected sdist in the build result."""
+    if result_link is None:
+        result_link = resolve_core_result_link()
     return result_link / "share" / PYPI_DIR / f"{dist_name}-{version}.tar.gz"
 
 def fetch_pypi_json(project: str, timeout: float = PYPI_HTTP_TIMEOUT):
@@ -722,12 +839,14 @@ def run_twine_upload(
 def retry_pypi_upload(
     missing_dist_names,
     version: str = "",
-    result_link=RESULT_LINK,
+    result_link=None,
     log=print,
 ) -> None:
     """Re-run the idempotent upload for the sdists still missing from PyPI."""
     if not version:
         version = get_sdist_version()
+    if result_link is None:
+        result_link = resolve_core_result_link()
     tarballs = [
         get_sdist_path(name, version, result_link) for name in missing_dist_names
     ]
@@ -935,13 +1054,13 @@ def verify_new_build() -> None:
     Re-runs the build script with the bumped version.
     Catches version-related build breakage after committing.
     """
-    result_link = RESULT_LINK
     print_step(9, "Verify new build by rebuilding packages")
-    mtime_before = result_link.lstat().st_mtime if result_link.exists() else 0
+    result_link_before = find_core_result_link()
+    mtime_before = (
+        result_link_before.lstat().st_mtime if result_link_before is not None else 0
+    )
     subprocess.run(BUILD_CORE_CMD, check=True)
-    if not result_link.exists():
-        print(f"ERROR: {result_link} does not exist after build.")
-        sys.exit(1)
+    result_link = resolve_core_result_link()
     target = result_link.resolve()
     if not target.exists():
         print(f"ERROR: {result_link} symlink target {target} does not exist.")
