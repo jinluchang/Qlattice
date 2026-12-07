@@ -5,15 +5,15 @@ A single-file Python script that automates the entire Qlattice release procedure
 Uses only Python standard library (no external dependencies).\n
     The release process consists of 10 sequential steps:
     1. Environment checks (VERSION file exists, git root, clean worktree)
-    2. Build-pull loop (build tarballs, verify artifacts, pull remote changes, rebuild if needed)
+    2. Build-pull loop (build tarballs, verify artifacts, pull changes from github, rebuild if needed)
     3. Tag the current commit with the version from VERSION file
-    4. Push commit and tags to both origin (GitHub) and gitee (mirror)
+    4. Push commit and tags to github (canonical) and gitee (mirror)
     5. Create GitHub Release from the tag
     6. Upload built packages to PyPI and wait until PyPI serves all five versions
     7. Bump version in VERSION file, update-sources.sh, and nix config
     8. Commit the version bump changes
     9. Verify new build compiles successfully
-    10. Push the version bump to both remotes\n
+    10. Push the version bump to github and gitee\n
 All steps use hard-fail error handling: any failure causes the script to exit
 with a non-zero status. The script is fully automated with no interactive prompts.\n
 Usage:
@@ -22,7 +22,8 @@ Requirements:
     - Script must be run from the project root (same directory as VERSION file)
     - Git working tree must be clean (no uncommitted changes)
     - ./VERSION file must exist and contain version string (e.g., "v0.90")
-    - Remote "origin" (GitHub) and "gitee" (mirror) must be configured
+    - Remote "github" (canonical, push access required) and "gitee" (mirror)
+      must be configured; the local "origin" (a fork) is never pushed to
     - Build dependencies: nix, twine, git
     - PyPI credentials configured via ~/.pypirc or environment variables\n
 Environment variables:
@@ -190,7 +191,7 @@ def check_environment() -> None:
         - VERSION file exists at project root
         - Script is running from git repository root
         - Working tree is clean (no uncommitted changes)
-        - Required remotes (origin, gitee) are configured\n
+        - Required remotes (github, gitee) are configured\n
     Exits with error message if any check fails.
     """
     print_step(
@@ -233,7 +234,7 @@ def check_environment() -> None:
     remotes = subprocess.run(
         ["git", "remote"], stdout=subprocess.PIPE, text=True
     ).stdout.split()
-    for required in ["origin", "gitee"]:
+    for required in ["github", "gitee"]:
         if required not in remotes:
             print(f"ERROR: Required remote '{required}' not configured.")
             sys.exit(1)
@@ -242,7 +243,8 @@ def check_environment() -> None:
 
 def build_pull_loop() -> None:
     """Step 2: Build tarballs with pull-to-rebuild loop.\n
-    Runs the build script, verifies artifacts exist, then pulls from remote.
+    Runs the build script, verifies artifacts exist, then pulls from the
+    canonical github remote.
     If new commits arrived during the build, rebuilds to include them.
     Repeats until no new commits are pulled (converges to stable state).\n
     This handles the race condition where someone pushes to the repo during
@@ -291,7 +293,7 @@ def build_pull_loop() -> None:
             ["git", "rev-parse", "HEAD"], stdout=subprocess.PIPE, text=True
         ).stdout.strip()
         pull = subprocess.run(
-            ["git", "pull", "origin"],
+            ["git", "pull", "github"],
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
@@ -339,14 +341,15 @@ def tag_version() -> None:
 
 def push_contents_and_tags() -> None:
     """Step 4: Push commit and tags to both remotes.\n
-    Pushes branch contents and git tags to origin (GitHub) and gitee (mirror).
-    Includes retry logic for gitee which can be unreliable:
+    Pushes branch contents and git tags to github (canonical) and gitee
+    (mirror); the local origin remote (a fork) is never pushed to.  Includes
+    retry logic for gitee which can be unreliable:
         - Up to 3 attempts per push operation
         - 30 second sleep between attempts
     """
-    print_step(4, "Push contents and tags to remotes (origin, gitee)")
-    subprocess.run(["git", "push", "origin"], check=True)
-    subprocess.run(["git", "push", "origin", "--tags"], check=True)
+    print_step(4, "Push contents and tags to remotes (github, gitee)")
+    subprocess.run(["git", "push", "github"], check=True)
+    subprocess.run(["git", "push", "github", "--tags"], check=True)
     #
     # Push to gitee with retries
     for remote in ["gitee"]:
@@ -384,21 +387,53 @@ def push_contents_and_tags() -> None:
             print(f"ERROR: git push {remote} --tags failed after retries.")
             sys.exit(1)
     #
-    print("Pushes to origins completed.")
+    print("Pushes to github and gitee completed.")
+
+def get_github_repo() -> str:
+    """Return the GitHub repository ("owner/repo") of the ``github`` remote.\n
+    The release pushes only to the canonical ``github`` remote, so the GitHub
+    Release must be created on that same repository.  Reading the remote URL
+    instead of hard-coding the repository keeps the two in sync and makes it
+    impossible for the local ``origin`` (possibly a fork) to receive the
+    release.  Raises ValueError when the remote is missing or its URL is not a
+    GitHub URL.
+    """
+    try:
+        url = subprocess.run(
+            ["git", "remote", "get-url", "github"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            check=True,
+        ).stdout.strip()
+    except subprocess.CalledProcessError as e:
+        raise ValueError(f"cannot resolve the github remote URL: {e}") from e
+    #
+    match = re.match(
+        r"^(?:git@github\.com:|https?://github\.com/)([^/]+)/([^/]+?)(?:\.git)?$",
+        url,
+    )
+    if match is None:
+        raise ValueError(f"github remote URL is not a GitHub URL: {url!r}")
+    return f"{match.group(1)}/{match.group(2)}"
 
 def create_github_release() -> None:
     """Step 5: Create a GitHub Release from the new tag using `gh` CLI.\n
-    Non-fatal: any Exception causes release creation to be skipped,
-    script continues to remaining steps. Retries 3 times with 30s delays.
+    The release is created explicitly on the repository the canonical
+    ``github`` remote points to (``--repo owner/repo``), so the local
+    ``origin`` fork can never receive it.  Non-fatal: any Exception causes
+    release creation to be skipped, script continues to remaining steps.
+    Retries 3 times with 30s delays.
     """
     print_step(5, "Create GitHub Release using gh CLI (non-fatal, 3 retries)")
     version = Path("VERSION").read_text().strip()
     #
     try:
+        repo = get_github_repo()
         for attempt in range(3):
             try:
                 subprocess.run(
-                    ["gh", "release", "create", version, "--notes", ""],
+                    ["gh", "release", "create", version, "--repo", repo, "--notes", ""],
                     check=True,
                     capture_output=True,
                     text=True,
@@ -438,6 +473,11 @@ def create_github_release() -> None:
         return
     except subprocess.TimeoutExpired as e:
         print(f"WARNING: GitHub Release creation timed out: {e}")
+        print("Continuing with remaining steps...")
+        return
+    except ValueError as e:
+        print(f"WARNING: cannot determine the canonical GitHub repository: {e}")
+        print("Skipping GitHub Release creation.")
         print("Continuing with remaining steps...")
         return
     except Exception as e:
@@ -927,11 +967,12 @@ def commit_bump() -> None:
 
 def push_bump() -> None:
     """Step 10: Push the version bump to both remotes.\n
-    Pushes the version bump commit to origin (GitHub) and gitee (mirror).
-    Includes retry logic for gitee (up to 3 attempts, 30s sleep).
+    Pushes the version bump commit to github (canonical) and gitee (mirror);
+    the local origin remote (a fork) is never pushed to.  Includes retry logic
+    for gitee (up to 3 attempts, 30s sleep).
     """
-    print_step(10, "Push the bump to remotes (origin and gitee)")
-    subprocess.run(["git", "push", "origin"], check=True)
+    print_step(10, "Push the bump to remotes (github and gitee)")
+    subprocess.run(["git", "push", "github"], check=True)
     # Push gitee with retries
     for attempt in range(3):
         res = subprocess.run(
