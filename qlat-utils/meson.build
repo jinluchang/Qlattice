@@ -53,6 +53,11 @@ endif
 
 deps = [ py3.dependency().as_system(), numpy, eigen, omp, zlib, math, quadmath, ]
 
+# Only the package subdirectories are installed.  The ``tests`` directory is
+# part of the source tree (and of the sdist) but is deliberately NOT installed,
+# so an installed qlat-utils carries no test code -- the same rule
+# qlat-ref/meson.build documents for ``qlat_ref/tests``.  Do not add a
+# ``subdir('tests')`` or an ``install_sources`` entry for it.
 subdir('qlat_utils_config')
 subdir('qlat_utils')
 subdir('bin')
