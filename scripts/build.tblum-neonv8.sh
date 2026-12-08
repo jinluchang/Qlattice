@@ -13,6 +13,7 @@ set -e
     ./scripts/eigen.sh
     ./scripts/qlat-utils.sh
     ./scripts/qlat.sh
+    ./scripts/qlat-ref.sh
 
     ./scripts/c-lime.sh
     ./scripts/hdf5.sh

@@ -67,6 +67,37 @@ in let
     then grid-lehner
     else pkgs.eigen;
     #
+    # nixos-26.11 ships CUDA 13.5, whose CCCL package installs its headers
+    # un-nested at include/<hdr> and then adds `include/cccl -> include` (a
+    # self-referential symlink) for downstream CMake.  That alias cannot live in
+    # a buildEnv: buildEnv walks the tree recursively
+    # (include/cccl/cccl/cccl/...) and either reports conflicting subpaths or
+    # fails with ELOOP.  Build a copy of the merged toolkit whose include/cccl
+    # is a finite one-level alias instead.  CUDA 12.9 (nixos-26.05) has a real
+    # include/cccl directory and does not need this wrapper.
+    cuda-merged-13-fixed =
+      if !(opts.use-cuda-software && lib.versionAtLeast cudaPackages.cudaMajorMinorVersion "13.0")
+      then null
+      else pkgs.runCommand "cuda-merged-cccl-alias-fixed" { } ''
+        mkdir -p "$out"
+        for x in ${cudaPackages.cudatoolkit}/* ${cudaPackages.cudatoolkit}/.[!.]*; do
+          [ -e "$x" ] || [ -L "$x" ] || continue
+          b=$(basename "$x")
+          if [ "$b" = include ]; then
+            mkdir -p "$out/include/cccl"
+            for y in "$x"/* "$x"/.[!.]*; do
+              [ -e "$y" ] || [ -L "$y" ] || continue
+              c=$(basename "$y")
+              [ "$c" = cccl ] && continue
+              ln -s "$y" "$out/include/$c"
+              ln -s "../$c" "$out/include/cccl/$c"
+            done
+          else
+            ln -s "$x" "$out/$b"
+          fi
+        done
+      '';
+    #
     qlat-cc = {
       cc = qlat-stdenv.cc;
       # cc-c = qlat-stdenv.cc.libc;
@@ -84,16 +115,21 @@ in let
     // {
       inherit (cudaPackages)
       cuda_nvcc
-      cuda_cccl
       cuda_profiler_api
       libcufft
       libcublas
       libnpp
       cudnn
       nccl
-      cudatoolkit
-      fabricmanager
       ;
+      cudatoolkit = if cuda-merged-13-fixed != null then cuda-merged-13-fixed else cudaPackages.cudatoolkit;
+    }
+    # For CUDA 13.x cuda_cccl is only an alias for cccl (deprecated attr); the
+    # headers it provides are already part of cudatoolkit above, so listing it
+    # again would duplicate include/cccl.  Keep it for CUDA 12.x, where it is a
+    # separate package and cudatoolkit does not merge its headers.
+    // lib.optionalAttrs (!(lib.versionAtLeast cudaPackages.cudaMajorMinorVersion "13.0")) {
+      inherit (cudaPackages) cuda_cccl;
     }) else {}
     );
     #
@@ -192,19 +228,26 @@ in let
         # fixed it by allocating the same transparent overlay with
         # Image.new("RGBA", (width, height), (0, 0, 0, 0)); backport that
         # allocation here so the full test suite keeps running.
+        #
+        # Only manim < 0.22 needs the backport: nixos-26.11 ships manim 0.22.1,
+        # whose source already has Image.new(), so the unconditional
+        # --replace-fail rewriting above would abort the build there.  Keep the
+        # --replace-fail semantics for the releases that still need the fix, so
+        # an upstream change cannot silently leave the bug in place.
         # Revisit (drop this override) once nixos-26.05 carries manim >= 0.22.
-        manim = prev.manim.overridePythonAttrs (py-prev: {
-          postPatch = (py-prev.postPatch or "") + ''
-            substituteInPlace manim/camera/camera.py \
-              --replace-fail 'full_image = Image.fromarray(' 'full_image = Image.new(' \
-              --replace-fail \
-                'np.zeros((self.pixel_height, self.pixel_width)),' \
-                $'"RGBA",\n            (self.pixel_width, self.pixel_height),' \
-              --replace-fail \
-                '            mode="RGBA",' \
-                '            (0, 0, 0, 0),'
-          '';
-        });
+        manim = prev.manim.overridePythonAttrs (py-prev:
+          lib.optionalAttrs (lib.versionOlder py-prev.version "0.22") {
+            postPatch = (py-prev.postPatch or "") + ''
+              substituteInPlace manim/camera/camera.py \
+                --replace-fail 'full_image = Image.fromarray(' 'full_image = Image.new(' \
+                --replace-fail \
+                  'np.zeros((self.pixel_height, self.pixel_width)),' \
+                  $'"RGBA",\n            (self.pixel_width, self.pixel_height),' \
+                --replace-fail \
+                  '            mode="RGBA",' \
+                  '            (0, 0, 0, 0),'
+            '';
+          });
         gvar = pkgs.python3.pkgs.callPackage ./gvar.nix {};
         # vegas 6.4.1's _random_batch generator is rejected by Cython 3.3
         # ("C struct/union member cannot be a memory view": a memoryview slice
@@ -251,9 +294,11 @@ in let
       cpuinfo-sys = opts.cpuinfo-sys;
     };
     #
-    qlat-version = if opts.use-pypi != null
-    then version-pypi
-    else lib.removePrefix "v" (builtins.replaceStrings [ "\n" ] [ "" ] (builtins.readFile ../VERSION));
+    # Version of the packages built from the working tree (../VERSION).
+    qlat-version-tree = lib.removePrefix "v" (builtins.replaceStrings [ "\n" ] [ "" ] (builtins.readFile ../VERSION));
+    # -pypi variants take all five package sources (qlat-ref included) from the
+    # PyPI release, so their derivation version is that release.
+    qlat-version = if opts.use-pypi != null then version-pypi else qlat-version-tree;
     #
     version-pypi-git = let
       parts = builtins.split "\\." version-pypi;
@@ -270,6 +315,7 @@ in let
     pypi-qlat = builtins.fetchTarball "https://files.pythonhosted.org/packages/source/q/qlat/qlat-${version-pypi}.tar.gz";
     pypi-qlat-grid = builtins.fetchTarball "https://files.pythonhosted.org/packages/source/q/qlat_grid/qlat_grid-${version-pypi}.tar.gz";
     pypi-qlat-cps = builtins.fetchTarball "https://files.pythonhosted.org/packages/source/q/qlat_cps/qlat_cps-${version-pypi}.tar.gz";
+    pypi-qlat-ref = builtins.fetchTarball "https://files.pythonhosted.org/packages/source/q/qlat_ref/qlat_ref-${version-pypi}.tar.gz";
     #
     qlat-src = if opts.use-pypi != null
     then {
@@ -277,6 +323,12 @@ in let
       qlat = pypi-qlat;
       qlat-grid = pypi-qlat-grid;
       qlat-cps = pypi-qlat-cps;
+      # qlat-ref is published on PyPI alongside the other four packages. Its
+      # first published release is 1.21 (the package was added after the v1.20
+      # tag), so the 1.20 release fetched here is the 1.21 package content with
+      # only the version changed: it exists precisely to keep the -pypi
+      # variant uniformly sourced from PyPI at version-pypi.
+      qlat-ref = pypi-qlat-ref;
       examples-cpp = "${git-src}/examples-cpp";
       examples-cpp-grid = "${git-src}/examples-cpp-grid";
       examples-py = "${git-src}/examples-py";
@@ -290,6 +342,7 @@ in let
       qlat = ../qlat;
       qlat-grid = ../qlat-grid;
       qlat-cps = ../qlat-cps;
+      qlat-ref = ../qlat-ref;
       examples-cpp = ../examples-cpp;
       examples-cpp-grid = ../examples-cpp-grid;
       examples-py = ../examples-py;
@@ -328,6 +381,16 @@ in let
       qlat-src = qlat-src;
       cudaSupport = opts.use-cuda;
       nvcc-arch = opts.nvcc-arch;
+      version = qlat-version;
+    };
+    qlat_ref = py-call-pkg ./qlat_ref.nix {
+      stdenv = qlat-stdenv;
+      qlat-src = qlat-src;
+      # The -pypi source is the PyPI sdist, whose METADATA version is
+      # version-pypi; the working-tree source keeps the tree version.  The
+      # derivation version must equal the wheel METADATA version or nixpkgs
+      # >= 26.11's python-metadata-check-hook.sh fails the build, so use the
+      # same version the sources were selected with.
       version = qlat-version;
     };
     gpt-lehner = py-call-pkg ./gpt-lehner.nix {
@@ -407,22 +470,22 @@ in let
       inherit mpi cuba-quad qlat-eigen cps qmp qio grid-lehner;
     };
     qlat-py-pkgs = if ! opts.use-grid-gpt && ! opts.use-cps then {
-      inherit qlat_utils qlat;
+      inherit qlat_utils qlat qlat_ref;
     } else if opts.use-grid-gpt && ! opts.use-cps then {
-      inherit qlat_utils qlat qlat_grid gpt-lehner;
+      inherit qlat_utils qlat qlat_grid gpt-lehner qlat_ref;
     } else if ! opts.use-grid-gpt && opts.use-cps then {
-      inherit qlat_utils qlat qlat_cps;
+      inherit qlat_utils qlat qlat_cps qlat_ref;
     } else {
-      inherit qlat_utils qlat qlat_grid qlat_cps gpt-lehner qlat_docs qlat_pypipkgs;
+      inherit qlat_utils qlat qlat_grid qlat_cps gpt-lehner qlat_docs qlat_pypipkgs qlat_ref;
     };
     qlat-tests-pkgs = if ! opts.use-grid-gpt && ! opts.use-cps then {
-      inherit qlat-examples-cpp qlat-examples-py;
+      inherit qlat-examples-cpp qlat-examples-py qlat_ref;
     } else if opts.use-grid-gpt && ! opts.use-cps then {
-      inherit qlat-examples-cpp qlat-examples-cpp-grid qlat-examples-py qlat-examples-py-gpt;
+      inherit qlat-examples-cpp qlat-examples-cpp-grid qlat-examples-py qlat-examples-py-gpt qlat_ref;
     } else if ! opts.use-grid-gpt && opts.use-cps then {
-      inherit qlat-examples-cpp qlat-examples-py qlat-examples-py-cps;
+      inherit qlat-examples-cpp qlat-examples-py qlat-examples-py-cps qlat_ref;
     } else {
-      inherit qlat-examples-cpp qlat-examples-cpp-grid qlat-examples-py qlat-examples-py-gpt qlat-examples-py-cps;
+      inherit qlat-examples-cpp qlat-examples-cpp-grid qlat-examples-py qlat-examples-py-gpt qlat-examples-py-cps qlat_ref;
     };
     #
     qlat-py = python3.withPackages (ps: builtins.attrValues qlat-py-pkgs);
@@ -768,7 +831,7 @@ in let
     inherit python3 mpi openmp ucx-mt ucx-mt-dev;
     inherit c-lime qmp qio cps cuba-quad grid-lehner gpt-lehner;
     inherit qlat-src qlat-version;
-    inherit qlat_utils qlat qlat_grid qlat_cps;
+    inherit qlat_utils qlat qlat_grid qlat_cps qlat_ref;
     inherit qlat-examples-cpp qlat-examples-cpp-grid qlat-examples-py qlat-examples-py-gpt qlat-examples-py-cps;
     inherit qlat_docs qlat_pypipkgs;
     inherit qlat-py qlat-tests qlat-env qlat-sh qlat-fhs;
@@ -777,6 +840,19 @@ in let
     inherit qlat-lib-set;
     qlat-options = opts;
     qlat-use-pypi = opts.use-pypi;
+    # nixpkgs 26.11 ships llama-cpp 1.0.0, whose ctest suite has a
+    # "test-llama-context" case that does not finish inside the ctest timeout
+    # when the library is built with CUDA support in the GPU-less nix build
+    # sandbox (the cudasupport variant turns config.cudaSupport on for the whole
+    # package set).  llama-cpp is not used by qlat/Grid/GPT or MPI; it reaches
+    # this environment only through ffmpeg-full -> whisper-cpp (the JupyterHub
+    # ML stack), so skip that single case and keep the rest of the suite
+    # running.  The non-cudaSupport builds run the entire upstream suite.
+    llama-cpp = if opts.use-cudasupport
+    then pkgs.llama-cpp.overrideAttrs (drv-final: drv-prev: {
+      disabledTests = (drv-prev.disabledTests or []) ++ [ "test-llama-context" ];
+    })
+    else pkgs.llama-cpp;
   };
 
   mk-q-pkgs = options: let

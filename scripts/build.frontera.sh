@@ -49,6 +49,7 @@ set -e
 
     ./scripts/qlat-utils.sh
     ./scripts/qlat.sh
+    ./scripts/qlat-ref.sh
 
     # export CC=clang
     # export CXX=clang++

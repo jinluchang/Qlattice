@@ -18,6 +18,16 @@ Python/C++ packages:
 - `qlat-grid` — Grid framework interface.
 - `qlat-cps` — CPS framework interface.
 
+A fifth package, `qlat-ref`, holds the pure-NumPy reference implementations
+(`qlat_ref`) used to cross-check `qlat`: the lattice types and the array
+bridge, Landau/Coulomb gauge fixing, the gauge functionals and divergences, the
+gauge action, `RngState`, and a pure-gauge HMC (Hamiltonian, force, Omelyan
+force-gradient integrator, trajectory driver).  It shares `qlat`'s names,
+signatures and defaults where the functionality overlaps, and documents every
+remaining deviation.  It is packaged the same way but has no C/Cython code, and
+its tests are a stdlib `unittest` suite instead of the log-comparison examples
+(see "Test qlat-ref" below).
+
 `qlat` also installs the top-level `qlat_gpt` module (GPT interface), and it
 re-exports everything from `qlat_utils`, so `import qlat as q` is the usual
 entry point. The version is in `./VERSION`.
@@ -33,9 +43,9 @@ Primary languages: **C++17**, **Cython**, **Python**, **Bash**.
 Build system: **Nix** which calls **Meson** to build the packages (via
 `meson-python` for pip packaging). No CMake or npm. The same packages build
 without Nix through `meson-python` (`pip install qlat-utils`,
-`pip install qlat`), and the older `./build.sh` / `./scripts/*.sh` flow with
-the `qcore/` compiler wrappers still works — `docs/contents/install.md`
-documents both.
+`pip install qlat-ref`, `pip install qlat`), and the older `./build.sh` /
+`./scripts/*.sh` flow with the `qcore/` compiler wrappers still works —
+`docs/contents/install.md` documents both.
 
 ## Build and Testing
 
@@ -131,6 +141,91 @@ never edit reference logs to make a failing test pass.
 The script sets up the nix and nom caches (falling back to `<repo>/tmp/` when the user directories are not writable) and writes the test package to `$HOME/qlat-build/nix/tests/result` (`<repo>/tmp/qlat-build/nix/tests/result` when `$HOME` is not writable). `--group` may be repeated and combined with `-j`/`--cores`, and `./nixpkgs/build-many-qlat-pkgs.py --list-groups` shows every package set (`tests`, `core`, `all`, `cuda*`, `small`, ...).
 
 **DO NOT** use shell loops like `for test in ... ; do ./nixpkgs/run-one-example-py.py $test ; done` — this is incorrect and bypasses the proper test orchestration.
+
+### Test qlat-ref (pure-Python reference package)
+
+`qlat-ref/` is a **packaged** pure-Python package (`pname = qlat_ref`, only
+`numpy` required, built with `meson-python` like the other packages).  Its
+tests are a **standard-library `unittest` suite** in `qlat-ref/tests/`, not
+log-comparison tests, so they are not run by `run-one-example-*.py`.  They are
+driven by **pytest + pytest-xdist** (a *test* extra, never a runtime
+dependency) for parallel execution; `unittest discover` remains supported.
+
+Installation:
+
+- **nix**: it is `pkgs-std-ucxless.qlat_ref` (also `pkgs-pypi.qlat_ref`, ...),
+  it is part of the `qlat-tests` and `qlat-jhub-env` package sets, and it is
+  therefore installed in the `./result-py-local` environment that
+  `install-py-local-kernel-with-nix.py` creates.  The derivation runs the
+  suite in its install check via `pytestCheckHook` + pytest-xdist — the same
+  runner a developer uses, so a pytest-only collection failure cannot hide
+  behind a green unittest run — and a non-zero pytest exit fails the nix
+  build.  The derivation sets `dontUsePytestXdist = true`, because xdist's nix
+  setup hook would otherwise append `--numprocesses=$NIX_BUILD_CORES` (64 on a
+  many-core builder) *after* the pyproject defaults; disabling it lets
+  `[tool.pytest.ini_options]` govern so the nix check is the same command.
+- **`./scripts/` flow**: `./scripts/qlat-ref.sh` installs it into the
+  configured prefix (it is called by `build.default*.sh` and `qlat-all.sh`);
+  `./scripts/qlat-ref-test.sh` runs the suite.
+
+Run the tests directly (no nix build needed; this is the canonical command):
+
+```bash
+cd qlat-ref
+python3 -m pytest
+```
+
+The runner configuration lives in `[tool.pytest.ini_options]` of
+`qlat-ref/pyproject.toml` (`testpaths = ["tests"]`, `addopts = "-n auto
+--maxprocesses=8 --dist loadfile"`), so the plain command needs no flags.
+pytest/pytest-xdist are installed by `pip install -e '.[test]'`; a plain
+`pip install .` still pulls in `numpy` only.
+
+- `python3 -m pytest -n 0` runs sequentially in one interpreter (use this to
+  debug ordering or to reproduce a nix-check failure).
+- `python3 -m pytest -n 8` overrides the worker count.
+- `--dist loadfile` sends each test **file** to one worker.  This is a
+  correctness requirement: `tests/test_qlat_parity.py` owns process-global
+  state (`q.begin_with_mpi()` once per module), so never switch to `--dist
+  load`/`loadscope` without re-checking the `setUpModule` hooks.
+
+`unittest discover` still works with no extra install, and is the equivalent
+command:
+
+```bash
+cd qlat-ref
+python3 -m unittest discover -s tests -t . -v
+```
+
+From the repository root (the trailing `-t qlat-ref` makes `tests/`
+importable):
+
+```bash
+python3 -m unittest discover -s qlat-ref/tests -t qlat-ref -v
+```
+
+The historical `python3 -m qlat_ref.tests` entry point still works: it is a
+thin shim that discovers and runs the same suite.
+
+The default suite is **359 tests** (295 run + 64 skipped without a live `qlat`)
+and needs only `numpy`: **15.2 s** with the parallel default, 37.0 s with
+`-n 0`, 37.0 s with `unittest discover`.  The 11 long multi-trajectory tests in
+`tests/test_hmc_slow.py` and `tests/test_cgfhmc_slow.py` are skipped unless
+`QLAT_REF_SLOW=1` is set (`62.6 s` parallel / `116.9 s` serial), and the parity
+tests against a live `qlat` (`tests/test_qlat_parity.py`,
+`tests/test_interface_parity.py`) skip themselves when `qlat` is not
+importable -- or when the installed `qlat` predates the module being compared.
+`python -O` is also supported.  Run the slow modules explicitly with:
+
+```bash
+cd qlat-ref
+QLAT_REF_SLOW=1 python3 -m pytest tests/test_hmc_slow.py tests/test_cgfhmc_slow.py -v
+```
+
+
+The docs are `docs/qlat-ref/*.md` (overview, types, gauge, observables, rng,
+hmc, cgfhmc), registered in `docs/qlat-ref.rst`; every module docstring names
+its page.
 
 ### Run a new program with the nix-built environment
 
@@ -390,6 +485,7 @@ that contains math in headless chromium and reports the failing expressions.
 | `qlat/auto_contractor/` | Automatic contraction code generation |
 | `qlat/qlat_gpt.py` | GPT interface, installed as a top-level module |
 | `qlat-grid/`, `qlat-cps/` | Grid and CPS interface packages |
+| `qlat-ref/` | Pure-NumPy reference implementations (`qlat_ref`): types, gauge fixing, observables, RNG and pure-gauge HMC; a packaged dependency tested with stdlib `unittest` in `qlat-ref/tests/`, documented in `docs/qlat-ref/` |
 | `examples-py/` | Python test/example scripts — canonical reference; keep up to date |
 | `examples-py-gpt/` | Python examples using the GPT/Grid interface — canonical reference; keep up to date |
 | `examples-py-cps/` | Python examples using the CPS interface — canonical reference; keep up to date |

@@ -5,15 +5,15 @@ A single-file Python script that automates the entire Qlattice release procedure
 Uses only Python standard library (no external dependencies).\n
     The release process consists of 10 sequential steps:
     1. Environment checks (VERSION file exists, git root, clean worktree)
-    2. Build-pull loop (build tarballs, verify artifacts, pull remote changes, rebuild if needed)
+    2. Build-pull loop (build tarballs, verify artifacts, pull github master and rebuild if needed)
     3. Tag the current commit with the version from VERSION file
-    4. Push commit and tags to both origin (GitHub) and gitee (mirror)
+    4. Push commit and tags to github (canonical) and gitee (mirror)
     5. Create GitHub Release from the tag
-    6. Upload built packages to PyPI
+    6. Upload built packages to PyPI and wait until PyPI serves all five versions
     7. Bump version in VERSION file, update-sources.sh, and nix config
     8. Commit the version bump changes
     9. Verify new build compiles successfully
-    10. Push the version bump to both remotes\n
+    10. Push the version bump to github and gitee\n
 All steps use hard-fail error handling: any failure causes the script to exit
 with a non-zero status. The script is fully automated with no interactive prompts.\n
 Usage:
@@ -22,29 +22,125 @@ Requirements:
     - Script must be run from the project root (same directory as VERSION file)
     - Git working tree must be clean (no uncommitted changes)
     - ./VERSION file must exist and contain version string (e.g., "v0.90")
-    - Remote "origin" (GitHub) and "gitee" (mirror) must be configured
+    - Remote "github" (canonical, push access required) and "gitee" (mirror)
+      must be configured; the local "origin" (a fork) is never pushed to
     - Build dependencies: nix, twine, git
     - PyPI credentials configured via ~/.pypirc or environment variables\n
+Environment variables:
+    - RELEASE_PYPI_WAIT_TIMEOUT: total seconds to wait after the upload for PyPI
+      to serve the uploaded sdists (default 1800 = 30 minutes).  The script
+      polls the PyPI JSON API with exponential backoff (5 s, doubling, capped
+      at 120 s), re-running the idempotent `twine upload --skip-existing` for
+      still-missing sdists at most 3 times (the first retry no sooner than
+      60 s after the upload), and fails before the VERSION bump / post-upload
+      rebuild when the timeout expires.\n
 Design goals:
     - Prevent releasing from wrong directory or with uncommitted changes
     - Handle race conditions where remote commits arrive during 15-40 min build
     - Mark release commit with git tag for traceability
     - Retry unreliable gitee pushes up to 3 times with 30s delays
     - Safe re-runs via twine --skip-existing
+    - Wait for PyPI to serve the uploaded sdists (with backoff and idempotent
+      upload retries)
 """
 
 from pathlib import Path
+import json
+import os
 import subprocess
 import glob
 import sys
 import re
 import time
 import traceback
+import urllib.error
+import urllib.request
 
-# Global constant: path to the nix build result symlink
-RESULT_LINK = Path.home() / "qlat-build" / "nix" / "core" / "result-3"
+# Global constant: repository root, i.e. the directory holding this script
+PROJECT_ROOT = Path(__file__).resolve().parent
 
-# Global constant: command that builds the core packages into RESULT_LINK
+# Global constant: the "core" group out links, relative to the build base.
+# build-many-qlat-pkgs.py writes <base>/nix/<group>/result* under
+# '$HOME/qlat-build' or, when '$HOME' is not writable, under
+# '<repo>/tmp/qlat-build'.
+CORE_RESULT_REL_DIR = Path("qlat-build") / "nix" / "core"
+
+# Global constant: store path suffix of the default qlat env, the build output
+# that carries the PyPI sdists in share/qlat-pypi.  The "-pypi" variant env has
+# a different suffix and is not the release artifact.
+CORE_ENV_STORE_SUFFIX = "-qlat-env"
+
+# Global constant: directory inside the build result holding the PyPI artifacts
+PYPI_DIR = "qlat-pypi"
+
+# Global constant: the PyPI sdists this release publishes, in upload order.
+# The names are the distribution names normalized the way meson-python names
+# the sdist files (``name-<version>.tar.gz``).  qlat-ref is the fifth package:
+# it is listed explicitly so a build that silently stops producing it fails the
+# release instead of uploading an incomplete package set and reporting success.
+EXPECTED_PACKAGES = (
+    "qlat_utils",
+    "qlat_ref",
+    "qlat",
+    "qlat_grid",
+    "qlat_cps",
+)
+
+# Global constant: PyPI JSON API for one project (404 until a brand-new project exists)
+PYPI_JSON_URL = "https://pypi.org/pypi/{project}/json"
+
+# Global constant: User-Agent sent with the PyPI availability requests
+PYPI_USER_AGENT = "qlat-release.py"
+
+# Global constant: environment variable overriding the total PyPI wait timeout
+PYPI_WAIT_TIMEOUT_ENV = "RELEASE_PYPI_WAIT_TIMEOUT"
+
+# Global constant: default total wait for PyPI availability (30 minutes)
+DEFAULT_PYPI_WAIT_TIMEOUT = 1800.0
+
+# Global constant: PyPI availability polling backoff (seconds)
+PYPI_WAIT_INITIAL_DELAY = 5.0
+PYPI_WAIT_BACKOFF_FACTOR = 2.0
+PYPI_WAIT_MAX_DELAY = 120.0
+
+# Global constant: re-run the idempotent upload after this many failed polls,
+# at most this many times while waiting (in addition to the initial upload),
+# and never sooner than the minimum elapsed time (PyPI needs a moment first)
+PYPI_UPLOAD_RETRY_AFTER_POLLS = 3
+PYPI_UPLOAD_RETRY_MAX = 3
+PYPI_UPLOAD_RETRY_MIN_ELAPSED = 60.0
+
+# Global constant: transient `twine upload` failures are retried with backoff
+PYPI_UPLOAD_ATTEMPTS = 3
+PYPI_UPLOAD_RETRY_DELAY = 30.0
+PYPI_UPLOAD_RETRY_MAX_DELAY = 120.0
+
+# Global constant: per-request timeout for the PyPI HTTP requests (seconds)
+PYPI_HTTP_TIMEOUT = 30.0
+
+# Global constant: substrings that mark a `twine upload` failure as permanent
+# (bad credentials, bad metadata); everything else is retried as transient
+PERMANENT_UPLOAD_ERROR_MARKERS = (
+    "http 400",
+    "http 401",
+    "http 403",
+    "400 bad request",
+    "401 unauthorized",
+    "403 forbidden",
+    "unauthorized",
+    "forbidden",
+    "invalid or non-existent authentication",
+    "invalid authentication",
+    "authentication failed",
+    "invalidapikey",
+    "twineexception",
+    "invalidurlerror",
+    "invalid distribution",
+    "metadata is missing",
+    "metadata is invalid",
+)
+
+# Global constant: command that builds the core packages into the core out links
 BUILD_CORE_CMD = [
     "./nixpkgs/build-many-qlat-pkgs.py",
     "--group",
@@ -54,6 +150,135 @@ BUILD_CORE_CMD = [
     "--cores",
     "16",
 ]
+
+def get_core_result_dirs():
+    """Return the directories that may hold the core group result links.\n
+    build-many-qlat-pkgs.py writes the out links to
+    '$HOME/qlat-build/nix/<group>/result*' and falls back to
+    '<repo>/tmp/qlat-build/nix/<group>/result*' when '$HOME' is not writable.
+    """
+    return [
+        Path.home() / CORE_RESULT_REL_DIR,
+        PROJECT_ROOT / "tmp" / CORE_RESULT_REL_DIR,
+    ]
+
+def inspect_core_result_link(link):
+    """Return (target, reason) describing a candidate core result link.\n
+    `reason` is None when the link is usable, i.e. it resolves to a qlat env
+    store path with a 'share/qlat-pypi' directory; otherwise it is a short
+    explanation used by the error message.
+    """
+    if not link.is_symlink():
+        return None, "not a symlink"
+    #
+    try:
+        target = link.resolve()
+    except (OSError, RuntimeError) as e:
+        return None, f"cannot resolve the symlink: {e}"
+    #
+    if not target.exists():
+        return target, f"store path does not exist: {target}"
+    if not target.name.endswith(CORE_ENV_STORE_SUFFIX):
+        return target, f"store path is not a '{CORE_ENV_STORE_SUFFIX}' env"
+    if not (target / "share" / PYPI_DIR).is_dir():
+        return target, f"store path has no 'share/{PYPI_DIR}' directory"
+    return target, None
+
+def find_core_result_link(base_dirs=None):
+    """Return the newest usable core env result link, or None.\n
+    Every 'result*' link whose store path is the qlat env with
+    'share/qlat-pypi' is a candidate; the newest one wins so a stale extra link
+    left behind by an older build is not selected.
+    """
+    if base_dirs is None:
+        base_dirs = get_core_result_dirs()
+    #
+    usable = []
+    for base_dir in base_dirs:
+        for link in sorted(base_dir.glob("result*")):
+            _, reason = inspect_core_result_link(link)
+            if reason is None:
+                usable.append(link)
+    #
+    if not usable:
+        return None
+    return max(usable, key=lambda link: link.lstat().st_mtime)
+
+def resolve_core_result_link(base_dirs=None):
+    """Return the core env result link, exiting with an actionable error.\n
+    Every candidate link is listed with the reason it was rejected, so a build
+    layout change or a missing build is easy to diagnose.
+    """
+    if base_dirs is None:
+        base_dirs = get_core_result_dirs()
+    result_link = find_core_result_link(base_dirs)
+    if result_link is not None:
+        return result_link
+    #
+    print("ERROR: cannot find the core build result link.")
+    print(
+        "ERROR: expected a 'result*' symlink whose store path is a "
+        f"'{CORE_ENV_STORE_SUFFIX}' env with 'share/{PYPI_DIR}', scanned:"
+    )
+    for base_dir in base_dirs:
+        print(f"    {base_dir}")
+        links = sorted(base_dir.glob("result*"))
+        if not links:
+            print("        (no result* links)")
+        for link in links:
+            target, reason = inspect_core_result_link(link)
+            shown_target = "?" if target is None else target
+            print(f"        {link} -> {shown_target} [{reason or 'usable'}]")
+    print(
+        "ERROR: run ./nixpkgs/build-many-qlat-pkgs.py --group core first, or "
+        "check that the build wrote its out links to one of the directories above."
+    )
+    sys.exit(1)
+
+def get_sdist_version() -> str:
+    """Return the VERSION file content without the leading "v".\n
+    The sdist file names use the package version, i.e. ``qlat_ref-1.21.tar.gz``
+    for the tag ``v1.21``.
+    """
+    version = Path("VERSION").read_text().strip()
+    return version[1:] if version.startswith("v") else version
+
+def get_expected_sdists(result_link=None):
+    """Return the expected sdist paths, in upload order.\n
+    The list is explicit (EXPECTED_PACKAGES), not a glob: a missing package must
+    be a hard error, and qlat-ref must be published together with the others.
+    """
+    version = get_sdist_version()
+    if result_link is None:
+        result_link = resolve_core_result_link()
+    pypi_dir = result_link / "share" / PYPI_DIR
+    return [pypi_dir / f"{name}-{version}.tar.gz" for name in EXPECTED_PACKAGES]
+
+def check_expected_sdists(result_link=None) -> None:
+    """Exit with a clear message unless every expected sdist exists.\n
+    Also reports sdists present in the directory but not in EXPECTED_PACKAGES,
+    since an unexpected name means the packaging changed under the release.
+    """
+    if result_link is None:
+        result_link = resolve_core_result_link()
+    expected = get_expected_sdists(result_link)
+    missing = [path for path in expected if not path.exists()]
+    if missing:
+        print("ERROR: Expected PyPI sdists are missing:")
+        for path in missing:
+            print(f"    {path}")
+        print(
+            f"ERROR: expected {len(expected)} sdists for version "
+            f"{get_sdist_version()}: {', '.join(EXPECTED_PACKAGES)}"
+        )
+        sys.exit(1)
+    unexpected = sorted(
+        path for path in expected[0].parent.glob("qlat*.tar.gz") if path not in expected
+    )
+    if unexpected:
+        print("WARNING: Unexpected PyPI sdists found (not uploaded):")
+        for path in unexpected:
+            print(f"    {path}")
 
 def print_step(n: int, description: str) -> None:
     """Print step number and description for user feedback."""
@@ -65,7 +290,7 @@ def check_environment() -> None:
         - VERSION file exists at project root
         - Script is running from git repository root
         - Working tree is clean (no uncommitted changes)
-        - Required remotes (origin, gitee) are configured\n
+        - Required remotes (github, gitee) are configured\n
     Exits with error message if any check fails.
     """
     print_step(
@@ -108,7 +333,7 @@ def check_environment() -> None:
     remotes = subprocess.run(
         ["git", "remote"], stdout=subprocess.PIPE, text=True
     ).stdout.split()
-    for required in ["origin", "gitee"]:
+    for required in ["github", "gitee"]:
         if required not in remotes:
             print(f"ERROR: Required remote '{required}' not configured.")
             sys.exit(1)
@@ -117,18 +342,24 @@ def check_environment() -> None:
 
 def build_pull_loop() -> None:
     """Step 2: Build tarballs with pull-to-rebuild loop.\n
-    Runs the build script, verifies artifacts exist, then pulls from remote.
+    Runs the build script, resolves and verifies the env result link it
+    wrote, then pulls the canonical 'master' branch from the github remote with
+    --rebase.
     If new commits arrived during the build, rebuilds to include them.
     Repeats until no new commits are pulled (converges to stable state).\n
     This handles the race condition where someone pushes to the repo during
     the 15-40 minute build — ensures the release always contains the latest code.\n
-    Exits on build failure, missing artifacts, or merge conflicts.
+    Exits on build failure, missing artifacts, or a pull failure; an interrupted
+    rebase is aborted so the worktree is left usable.
     """
-    result_link = RESULT_LINK
     print_step(2, "Build loop: build tarballs, verify, pull and re-build on updates")
     while True:
-        # Record symlink ltime before build (lstat to get symlink's own mtime, not target's)
-        mtime_before = result_link.lstat().st_mtime if result_link.exists() else 0
+        # Record the result link and its ltime before build (lstat to get the
+        # symlink's own mtime, not the target's)
+        result_link_before = find_core_result_link()
+        mtime_before = (
+            result_link_before.lstat().st_mtime if result_link_before is not None else 0
+        )
         #
         # Step A: build
         try:
@@ -137,10 +368,8 @@ def build_pull_loop() -> None:
             print("ERROR: Build script failed.")
             sys.exit(1)
         #
-        # Step B: verify build script actually recreated the artifact
-        if not result_link.exists():
-            print(f"ERROR: {result_link} does not exist after build.")
-            sys.exit(1)
+        # Step B: locate the env result link the build wrote and verify it
+        result_link = resolve_core_result_link()
         target = result_link.resolve()
         if not target.exists():
             print(f"ERROR: {result_link} symlink target {target} does not exist.")
@@ -153,31 +382,46 @@ def build_pull_loop() -> None:
             sys.exit(1)
         #
         # Step C: verify artifacts exist
-        tar_pattern = str(result_link / "share" / "qlat-pypi" / "qlat*.tar.gz")
+        tar_pattern = str(result_link / "share" / PYPI_DIR / "qlat*.tar.gz")
         tarballs = glob.glob(tar_pattern)
         if not tarballs:
             print(f"ERROR: Build artifacts not found matching {tar_pattern}")
             sys.exit(1)
+        # Explicit list + ordering: qlat-ref must be in the release too.
+        check_expected_sdists(result_link)
         #
         # Step D: record HEAD and pull
         head_before = subprocess.run(
             ["git", "rev-parse", "HEAD"], stdout=subprocess.PIPE, text=True
         ).stdout.strip()
         pull = subprocess.run(
-            ["git", "pull", "origin"],
+            ["git", "pull", "--rebase", "github", "master"],
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
         )
+        pull_output = (pull.stdout or "").strip()
         if pull.returncode != 0:
-            out = pull.stdout or ""
-            if "CONFLICT" in out or "conflict" in out:
-                subprocess.run(["git", "merge", "--abort"], check=False)
-                print("ERROR: Merge conflict during git pull. Aborting release.")
-                sys.exit(1)
+            print("ERROR: git pull --rebase github master failed.")
+            # Print git's own output so the cause (auth, diverged branch,
+            # conflict, ...) is visible instead of being swallowed.
+            if pull_output:
+                print(pull_output)
+            # Never leave an interrupted rebase behind: abort it so the next
+            # run starts from the original branch state.
+            abort = subprocess.run(
+                ["git", "rebase", "--abort"],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+            )
+            if abort.returncode == 0:
+                print("Aborted the interrupted rebase.")
+            if "conflict" in pull_output.lower():
+                print("ERROR: Rebase conflict during git pull. Aborting release.")
             else:
-                print("ERROR: git pull failed.")
-                sys.exit(1)
+                print("ERROR: git pull failed. Aborting release.")
+            sys.exit(1)
         #
         head_after = subprocess.run(
             ["git", "rev-parse", "HEAD"], stdout=subprocess.PIPE, text=True
@@ -212,14 +456,15 @@ def tag_version() -> None:
 
 def push_contents_and_tags() -> None:
     """Step 4: Push commit and tags to both remotes.\n
-    Pushes branch contents and git tags to origin (GitHub) and gitee (mirror).
-    Includes retry logic for gitee which can be unreliable:
+    Pushes branch contents and git tags to github (canonical) and gitee
+    (mirror); the local origin remote (a fork) is never pushed to.  Includes
+    retry logic for gitee which can be unreliable:
         - Up to 3 attempts per push operation
         - 30 second sleep between attempts
     """
-    print_step(4, "Push contents and tags to remotes (origin, gitee)")
-    subprocess.run(["git", "push", "origin"], check=True)
-    subprocess.run(["git", "push", "origin", "--tags"], check=True)
+    print_step(4, "Push contents and tags to remotes (github, gitee)")
+    subprocess.run(["git", "push", "github"], check=True)
+    subprocess.run(["git", "push", "github", "--tags"], check=True)
     #
     # Push to gitee with retries
     for remote in ["gitee"]:
@@ -257,21 +502,53 @@ def push_contents_and_tags() -> None:
             print(f"ERROR: git push {remote} --tags failed after retries.")
             sys.exit(1)
     #
-    print("Pushes to origins completed.")
+    print("Pushes to github and gitee completed.")
+
+def get_github_repo() -> str:
+    """Return the GitHub repository ("owner/repo") of the ``github`` remote.\n
+    The release pushes only to the canonical ``github`` remote, so the GitHub
+    Release must be created on that same repository.  Reading the remote URL
+    instead of hard-coding the repository keeps the two in sync and makes it
+    impossible for the local ``origin`` (possibly a fork) to receive the
+    release.  Raises ValueError when the remote is missing or its URL is not a
+    GitHub URL.
+    """
+    try:
+        url = subprocess.run(
+            ["git", "remote", "get-url", "github"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            check=True,
+        ).stdout.strip()
+    except subprocess.CalledProcessError as e:
+        raise ValueError(f"cannot resolve the github remote URL: {e}") from e
+    #
+    match = re.match(
+        r"^(?:git@github\.com:|https?://github\.com/)([^/]+)/([^/]+?)(?:\.git)?$",
+        url,
+    )
+    if match is None:
+        raise ValueError(f"github remote URL is not a GitHub URL: {url!r}")
+    return f"{match.group(1)}/{match.group(2)}"
 
 def create_github_release() -> None:
     """Step 5: Create a GitHub Release from the new tag using `gh` CLI.\n
-    Non-fatal: any Exception causes release creation to be skipped,
-    script continues to remaining steps. Retries 3 times with 30s delays.
+    The release is created explicitly on the repository the canonical
+    ``github`` remote points to (``--repo owner/repo``), so the local
+    ``origin`` fork can never receive it.  Non-fatal: any Exception causes
+    release creation to be skipped, script continues to remaining steps.
+    Retries 3 times with 30s delays.
     """
     print_step(5, "Create GitHub Release using gh CLI (non-fatal, 3 retries)")
     version = Path("VERSION").read_text().strip()
     #
     try:
+        repo = get_github_repo()
         for attempt in range(3):
             try:
                 subprocess.run(
-                    ["gh", "release", "create", version, "--notes", ""],
+                    ["gh", "release", "create", version, "--repo", repo, "--notes", ""],
                     check=True,
                     capture_output=True,
                     text=True,
@@ -313,6 +590,11 @@ def create_github_release() -> None:
         print(f"WARNING: GitHub Release creation timed out: {e}")
         print("Continuing with remaining steps...")
         return
+    except ValueError as e:
+        print(f"WARNING: cannot determine the canonical GitHub repository: {e}")
+        print("Skipping GitHub Release creation.")
+        print("Continuing with remaining steps...")
+        return
     except Exception as e:
         # Catch all other unexpected exceptions with full traceback
         tb_str = traceback.format_exc()
@@ -324,21 +606,401 @@ def create_github_release() -> None:
         print("Continuing with remaining steps...")
         return
 
-def upload_pypi() -> None:
-    """Step 6: Upload built packages to PyPI.\n
-    Uploads all tarballs matching qlat*.tar.gz from the build output directory.
-    Uses twine with --skip-existing to safely handle re-runs without failing
-    on already-uploaded versions.
+class PyPIError(RuntimeError):
+    """Base error for PyPI upload and availability failures."""
+
+class PyPIUploadError(PyPIError):
+    """`twine upload` failed permanently, or ran out of transient retries."""
+
+class PyPIWaitTimeout(PyPIError):
+    """PyPI did not serve the expected sdists within the wait timeout."""
+
+def get_pypi_wait_timeout() -> float:
+    """Return the total PyPI wait timeout in seconds.\n
+    Reads RELEASE_PYPI_WAIT_TIMEOUT (default 1800 s = 30 min).  A non-numeric or
+    negative value is a configuration error and falls back to the default.
     """
-    print_step(6, "Upload tarballs to PyPI (twine)")
-    tar_pattern = str(RESULT_LINK / "share" / "qlat-pypi" / "qlat*.tar.gz")
-    tarballs = glob.glob(tar_pattern)
-    if not tarballs:
-        print(f"ERROR: No tarballs found for PyPI upload matching {tar_pattern}")
+    raw = os.environ.get(PYPI_WAIT_TIMEOUT_ENV, "").strip()
+    if not raw:
+        return DEFAULT_PYPI_WAIT_TIMEOUT
+    #
+    try:
+        timeout = float(raw)
+    except ValueError:
+        print(
+            f"WARNING: invalid {PYPI_WAIT_TIMEOUT_ENV}={raw!r}; "
+            f"using {DEFAULT_PYPI_WAIT_TIMEOUT:.0f}s."
+        )
+        return DEFAULT_PYPI_WAIT_TIMEOUT
+    #
+    if timeout < 0:
+        print(
+            f"WARNING: negative {PYPI_WAIT_TIMEOUT_ENV}={raw!r}; "
+            f"using {DEFAULT_PYPI_WAIT_TIMEOUT:.0f}s."
+        )
+        return DEFAULT_PYPI_WAIT_TIMEOUT
+    return timeout
+
+def get_pypi_project_name(dist_name: str) -> str:
+    """Return the PyPI project name for an sdist name.\n
+    The sdist names use PEP 503 normalized names (``qlat_utils``); the JSON API
+    accepts either spelling, but the dashed form matches the project URL.
+    """
+    return dist_name.replace("_", "-")
+
+def get_sdist_path(dist_name: str, version: str, result_link=None) -> Path:
+    """Return the path of one expected sdist in the build result."""
+    if result_link is None:
+        result_link = resolve_core_result_link()
+    return result_link / "share" / PYPI_DIR / f"{dist_name}-{version}.tar.gz"
+
+def fetch_pypi_json(project: str, timeout: float = PYPI_HTTP_TIMEOUT):
+    """Return (http_status, payload) from the PyPI JSON API for `project`.\n
+    A 404 is returned as (404, None) instead of raised, because a brand-new
+    project (qlat-ref before its first upload) legitimately 404s.  Other HTTP
+    and network errors propagate; the availability check treats any exception
+    as "not ready yet" and keeps polling.
+    """
+    url = PYPI_JSON_URL.format(project=project)
+    request = urllib.request.Request(
+        url, headers={"Accept": "application/json", "User-Agent": PYPI_USER_AGENT}
+    )
+    #
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return response.status, json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return 404, None
+        raise
+
+def check_hosted_file(url: str, timeout: float = PYPI_HTTP_TIMEOUT):
+    """Return (is_available, detail) for a files.pythonhosted.org file URL.\n
+    The JSON API can list a file slightly before the download CDN serves it, so
+    a HEAD request is the final propagation check for the uploaded sdist.
+    """
+    request = urllib.request.Request(
+        url, method="HEAD", headers={"User-Agent": PYPI_USER_AGENT}
+    )
+    #
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return True, f"HTTP {response.status}"
+    except urllib.error.HTTPError as e:
+        return False, f"HTTP {e.code}"
+    except Exception as e:
+        return False, f"request failed: {e}"
+
+def check_pypi_package(
+    project: str,
+    version: str,
+    sdist_filename: str,
+    fetch_json=fetch_pypi_json,
+    check_url=check_hosted_file,
+):
+    """Return (is_ready, detail) for one project version on PyPI.\n
+    Ready means the JSON API lists `version` in ``releases`` with at least one
+    file whose name is exactly `sdist_filename` (and, when `check_url` is
+    given, that the files.pythonhosted.org URL answers).  Everything else -- a
+    404 for a brand-new project, lagging metadata, a missing sdist, a network
+    error, a yanked file -- is reported as "not ready yet" so the caller keeps
+    polling instead of proceeding.
+    """
+    try:
+        status, payload = fetch_json(project)
+    except Exception as e:
+        return False, f"PyPI JSON request failed: {e}"
+    #
+    if status == 404:
+        return False, "HTTP 404 (project or release not visible yet)"
+    if status != 200:
+        return False, f"HTTP {status}"
+    if not isinstance(payload, dict):
+        return False, "unexpected PyPI JSON payload"
+    #
+    files = None
+    releases = payload.get("releases")
+    if isinstance(releases, dict):
+        files = releases.get(version)
+    #
+    # The legacy JSON API also exposes the latest version under "urls"; accept
+    # that as a fallback in case "releases" is ever dropped from the endpoint.
+    if not files and (payload.get("info") or {}).get("version") == version:
+        files = payload.get("urls")
+    #
+    if not files:
+        return False, f"version {version} not listed yet"
+    #
+    matches = [entry for entry in files if entry.get("filename") == sdist_filename]
+    if not matches:
+        names = ", ".join(sorted(str(entry.get("filename")) for entry in files))
+        return (
+            False,
+            f"version {version} listed without {sdist_filename} (files: {names})",
+        )
+    #
+    if all(entry.get("yanked", False) for entry in matches):
+        return False, f"{sdist_filename} is yanked"
+    #
+    url = matches[0].get("url")
+    if check_url is not None and url:
+        available, detail = check_url(url)
+        if not available:
+            return False, f"{sdist_filename} listed but not downloadable ({detail})"
+    return True, f"{sdist_filename} visible"
+
+def get_missing_pypi_packages(
+    version: str,
+    packages=EXPECTED_PACKAGES,
+    check_package=check_pypi_package,
+    log=print,
+):
+    """Return [(dist_name, detail)] for the packages not yet visible on PyPI."""
+    missing = []
+    for dist_name in packages:
+        project = get_pypi_project_name(dist_name)
+        sdist_filename = f"{dist_name}-{version}.tar.gz"
+        ready, detail = check_package(project, version, sdist_filename)
+        if ready:
+            log(f"INFO: PyPI serves {project} {version}: {detail}")
+        else:
+            log(f"INFO: PyPI does not serve {project} {version}: {detail}")
+            missing.append((dist_name, detail))
+    return missing
+
+def is_permanent_upload_error(output: str) -> bool:
+    """Return True for twine failures that retrying cannot fix.\n
+    Authentication and metadata errors are permanent; anything else is treated
+    as transient (network, 5xx, CDN lag) and retried a bounded number of times,
+    so an unknown failure still ends in a clear error after the retries.
+    """
+    text = (output or "").lower()
+    return any(marker in text for marker in PERMANENT_UPLOAD_ERROR_MARKERS)
+
+def _run_twine_upload_command(tarballs):
+    """Run one ``twine upload --skip-existing`` and return its result."""
+    cmd = ["twine", "upload", "--skip-existing"] + list(tarballs)
+    print(f"Running: {' '.join(cmd)}")
+    #
+    try:
+        return subprocess.run(
+            cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
+        )
+    except OSError as e:
+        raise PyPIUploadError(f"cannot run twine: {e}") from e
+
+def run_twine_upload(
+    tarballs,
+    attempts: int = PYPI_UPLOAD_ATTEMPTS,
+    initial_delay: float = PYPI_UPLOAD_RETRY_DELAY,
+    max_delay: float = PYPI_UPLOAD_RETRY_MAX_DELAY,
+    run_twine=_run_twine_upload_command,
+    sleep=time.sleep,
+    log=print,
+) -> None:
+    """Upload `tarballs` with ``twine upload --skip-existing``.\n
+    Transient failures (network, 5xx, timeouts) are retried up to `attempts`
+    times with exponential backoff; permanent failures (bad credentials, bad
+    metadata) abort immediately with PyPIUploadError.  ``--skip-existing``
+    makes every attempt idempotent, so retrying an already-uploaded release is
+    safe.
+    """
+    tarballs = [str(path) for path in tarballs]
+    delay = initial_delay
+    output = ""
+    for attempt in range(1, attempts + 1):
+        log(
+            f"INFO: twine upload attempt {attempt}/{attempts}: {len(tarballs)} sdist(s)."
+        )
+        result = run_twine(tarballs)
+        output = ((result.stdout or "") + (result.stderr or "")).strip()
+        if result.returncode == 0:
+            log("INFO: twine upload succeeded.")
+            return
+        #
+        if is_permanent_upload_error(output):
+            raise PyPIUploadError(
+                f"twine upload failed with a permanent error (attempt {attempt}/{attempts}); "
+                f"check the PyPI credentials/metadata before re-running release.py:\n{output}"
+            )
+        #
+        if attempt == attempts:
+            break
+        log(
+            f"WARNING: twine upload attempt {attempt}/{attempts} failed transiently; "
+            f"retrying in {delay:.0f}s:\n{output}"
+        )
+        sleep(delay)
+        delay = min(delay * 2.0, max_delay)
+    raise PyPIUploadError(
+        f"twine upload failed after {attempts} attempt(s) (last output):\n{output}"
+    )
+
+def retry_pypi_upload(
+    missing_dist_names,
+    version: str = "",
+    result_link=None,
+    log=print,
+) -> None:
+    """Re-run the idempotent upload for the sdists still missing from PyPI."""
+    if not version:
+        version = get_sdist_version()
+    if result_link is None:
+        result_link = resolve_core_result_link()
+    tarballs = [
+        get_sdist_path(name, version, result_link) for name in missing_dist_names
+    ]
+    absent = [str(path) for path in tarballs if not path.exists()]
+    if absent:
+        raise PyPIUploadError(
+            f"cannot retry the upload; sdist file(s) missing: {absent}"
+        )
+    log(f"INFO: retrying upload for: {', '.join(missing_dist_names)}")
+    run_twine_upload(tarballs, log=log)
+
+def wait_for_pypi_availability(
+    version: str = "",
+    packages=EXPECTED_PACKAGES,
+    timeout=None,
+    get_missing=None,
+    retry_upload=None,
+    sleep=time.sleep,
+    monotonic=time.monotonic,
+    log=print,
+    initial_delay: float = PYPI_WAIT_INITIAL_DELAY,
+    backoff_factor: float = PYPI_WAIT_BACKOFF_FACTOR,
+    max_delay: float = PYPI_WAIT_MAX_DELAY,
+    upload_retry_after: int = PYPI_UPLOAD_RETRY_AFTER_POLLS,
+    upload_retry_max: int = PYPI_UPLOAD_RETRY_MAX,
+    upload_retry_min_elapsed: float = PYPI_UPLOAD_RETRY_MIN_ELAPSED,
+) -> float:
+    """Block until PyPI serves every expected sdist, with backoff and upload retries.\n
+    Polls `get_missing` (default: the PyPI JSON API plus a HEAD on the
+    files.pythonhosted.org sdist URL) immediately and then with exponential
+    backoff (initial_delay, doubling, capped at max_delay).  Once
+    `upload_retry_min_elapsed` seconds have passed, a still-missing package is
+    re-uploaded with the idempotent ``twine upload --skip-existing`` after every
+    `upload_retry_after` failed polls (at most `upload_retry_max` times).
+    Returns the elapsed seconds once every package is visible; raises
+    PyPIWaitTimeout once `timeout` seconds have elapsed, so the caller never
+    proceeds on a lagging PyPI.  Every knob is injectable to keep this testable
+    without network access or credentials.
+    """
+    if not version:
+        version = get_sdist_version()
+    if timeout is None:
+        timeout = get_pypi_wait_timeout()
+    if get_missing is None:
+        #
+        def get_missing():
+            return get_missing_pypi_packages(version, packages, log=log)
+    #
+    if retry_upload is None:
+        #
+        def retry_upload(names):
+            return retry_pypi_upload(names, version=version, log=log)
+    #
+    start = monotonic()
+    delay = initial_delay
+    poll_failures = 0
+    polls_since_upload_retry = 0
+    upload_retries = 0
+    log(
+        f"INFO: waiting up to {timeout:.0f}s for {len(packages)} package version(s) on PyPI "
+        f"(backoff {initial_delay:.0f}s -> {max_delay:.0f}s, {upload_retry_max} upload retries; "
+        f"{PYPI_WAIT_TIMEOUT_ENV} overrides the timeout)."
+    )
+    while True:
+        missing = get_missing()
+        elapsed = monotonic() - start
+        if not missing:
+            log(
+                f"INFO: all {len(packages)} package version(s) are visible on PyPI "
+                f"after {elapsed:.1f}s."
+            )
+            return elapsed
+        #
+        poll_failures += 1
+        polls_since_upload_retry += 1
+        missing_names = [name for name, _ in missing]
+        log(
+            f"INFO: PyPI poll {poll_failures}: {len(missing)}/{len(packages)} package(s) "
+            f"not visible after {elapsed:.1f}s: {', '.join(missing_names)}"
+        )
+        if elapsed >= timeout:
+            details = "; ".join(f"{name}: {detail}" for name, detail in missing)
+            raise PyPIWaitTimeout(
+                f"timed out after {elapsed:.1f}s (limit {timeout:.0f}s) waiting for PyPI to serve: "
+                f"{details}.  The release stopped before the VERSION bump and the post-upload "
+                f"rebuild.  Check https://pypi.org/project/<project>/ manually, upload the missing "
+                f"sdist(s) again with `twine upload --skip-existing`, or set "
+                f"{PYPI_WAIT_TIMEOUT_ENV}=<seconds> and re-run release.py."
+            )
+        #
+        if (
+            polls_since_upload_retry >= upload_retry_after
+            and upload_retries < upload_retry_max
+            and elapsed >= upload_retry_min_elapsed
+        ):
+            upload_retries += 1
+            polls_since_upload_retry = 0
+            log(
+                f"INFO: still missing after {poll_failures} poll(s); retrying the upload "
+                f"(retry {upload_retries}/{upload_retry_max}) for: {', '.join(missing_names)}"
+            )
+            retry_upload(missing_names)
+            # Re-check right away: the retry may have been the missing piece.
+            continue
+        #
+        sleep_for = min(delay, max(timeout - elapsed, 0.0))
+        log(
+            f"INFO: next PyPI poll in {sleep_for:.1f}s "
+            f"(elapsed {elapsed:.1f}s, timeout {timeout:.0f}s, backoff {delay:.0f}s)."
+        )
+        sleep(sleep_for)
+        delay = min(delay * backoff_factor, max_delay)
+
+def upload_pypi() -> None:
+    """Step 6: Upload built packages to PyPI and wait until PyPI serves them.\n
+    Uploads the five expected sdists (qlat-utils, qlat-ref, qlat, qlat-grid,
+    qlat-cps) in that fixed order, after validating their metadata with
+    ``twine check``.  Uses twine with --skip-existing to safely handle re-runs
+    without failing on already-uploaded versions.  Then waits (with backoff and
+    idempotent upload retries, bounded by RELEASE_PYPI_WAIT_TIMEOUT) until PyPI
+    serves every sdist, because the post-upload rebuild fetches them from PyPI
+    and the JSON API / CDN can lag behind the upload.
+    """
+    print_step(6, "Upload tarballs to PyPI and wait until PyPI serves them")
+    # Fail early and explicitly if a package is missing; never upload a partial
+    # release that silently leaves qlat-ref out.
+    check_expected_sdists()
+    version = get_sdist_version()
+    tarballs = [str(path) for path in get_expected_sdists()]
+    print("PyPI sdists in upload order:")
+    for path in tarballs:
+        print(f"    {path}")
+    # Check the metadata and README rendering before touching PyPI.
+    subprocess.run(["twine", "check"] + tarballs, check=True)
+    #
+    try:
+        run_twine_upload(tarballs)
+    except PyPIError as e:
+        print(f"ERROR: {e}")
+        print(
+            "ERROR: The initial PyPI upload failed; the release stops before the VERSION bump."
+        )
         sys.exit(1)
-    cmd = ["twine", "upload", "--skip-existing"] + tarballs
-    subprocess.run(cmd, check=True)
-    print("PyPI upload completed.")
+    #
+    try:
+        wait_for_pypi_availability(version)
+    except PyPIError as e:
+        print(f"ERROR: {e}")
+        print(
+            "ERROR: The release stops before the VERSION bump and the post-upload "
+            "rebuild; no version bump commit was made by these steps."
+        )
+        sys.exit(1)
+    print("PyPI upload completed; all five package versions are visible on PyPI.")
 
 def bump_version() -> None:
     """Step 7: Bump version for next development cycle.\n
@@ -392,13 +1054,13 @@ def verify_new_build() -> None:
     Re-runs the build script with the bumped version.
     Catches version-related build breakage after committing.
     """
-    result_link = RESULT_LINK
     print_step(9, "Verify new build by rebuilding packages")
-    mtime_before = result_link.lstat().st_mtime if result_link.exists() else 0
+    result_link_before = find_core_result_link()
+    mtime_before = (
+        result_link_before.lstat().st_mtime if result_link_before is not None else 0
+    )
     subprocess.run(BUILD_CORE_CMD, check=True)
-    if not result_link.exists():
-        print(f"ERROR: {result_link} does not exist after build.")
-        sys.exit(1)
+    result_link = resolve_core_result_link()
     target = result_link.resolve()
     if not target.exists():
         print(f"ERROR: {result_link} symlink target {target} does not exist.")
@@ -424,11 +1086,12 @@ def commit_bump() -> None:
 
 def push_bump() -> None:
     """Step 10: Push the version bump to both remotes.\n
-    Pushes the version bump commit to origin (GitHub) and gitee (mirror).
-    Includes retry logic for gitee (up to 3 attempts, 30s sleep).
+    Pushes the version bump commit to github (canonical) and gitee (mirror);
+    the local origin remote (a fork) is never pushed to.  Includes retry logic
+    for gitee (up to 3 attempts, 30s sleep).
     """
-    print_step(10, "Push the bump to remotes (origin and gitee)")
-    subprocess.run(["git", "push", "origin"], check=True)
+    print_step(10, "Push the bump to remotes (github and gitee)")
+    subprocess.run(["git", "push", "github"], check=True)
     # Push gitee with retries
     for attempt in range(3):
         res = subprocess.run(
@@ -470,7 +1133,6 @@ def main() -> None:
     upload_pypi()
     bump_version()
     commit_bump()
-    time.sleep(60)
     verify_new_build()
     push_bump()
     print("SUCCESS")

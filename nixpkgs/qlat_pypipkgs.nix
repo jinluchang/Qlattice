@@ -29,6 +29,7 @@ let
 
   srcs = [
     (builtins.path { name = "qlat-utils"; path = qlat-src.qlat-utils; })
+    (builtins.path { name = "qlat-ref"; path = qlat-src.qlat-ref; })
     (builtins.path { name = "qlat"; path = qlat-src.qlat; })
     (builtins.path { name = "qlat-cps"; path = qlat-src.qlat-cps; })
     (builtins.path { name = "qlat-grid"; path = qlat-src.qlat-grid; })
@@ -106,6 +107,13 @@ in (buildPythonPackage.override { stdenv = stdenv; }) rec {
     echo
     pwd
     #
+    # meson-python builds each sdist from the temporary git repository created
+    # below, and `git add .` records everything currently in the source tree.
+    # Drop the Python caches a development checkout accumulates first, so
+    # __pycache__/*.pyc and .pytest_cache cannot leak into any of the sdists.
+    find . -type d \( -name __pycache__ -o -name .pytest_cache \) -prune -exec rm -rf {} +
+    find . -type f -name '*.pyc' -delete
+    #
     git init
     git config user.email "ljin.luchang@gmail.com"
     git config user.name "Luchang Jin"
@@ -113,6 +121,7 @@ in (buildPythonPackage.override { stdenv = stdenv; }) rec {
     git commit -m "everything"
     mkdir qlat-pypi
     python3 -m build -ns -o qlat-pypi ./qlat-utils
+    python3 -m build -ns -o qlat-pypi ./qlat-ref
     python3 -m build -ns -o qlat-pypi ./qlat
     python3 -m build -ns -o qlat-pypi ./qlat-cps
     python3 -m build -ns -o qlat-pypi ./qlat-grid

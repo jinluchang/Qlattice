@@ -42,6 +42,18 @@ jobs:
       run: df -h
     - name: Build qlat with jhub-env
       run: nix-build nixpkgs/q-pkgs.nix -A pkgs-ucxless.qlat-jhub-env -j 1 --cores 3
+    - name: Check PyPI sdists
+      # The release uploads the five qlat* sdists plus qlat-ref; verify that the
+      # build actually produced all of them and that their metadata is valid
+      # (twine check renders the README and validates the metadata).
+      run: |
+        ls -l result/share/qlat-pypi/
+        for pkg in qlat_utils qlat_ref qlat qlat_grid qlat_cps ; do
+            compgen -G "result/share/qlat-pypi/${pkg}-*.tar.gz" >/dev/null || { echo "ERROR: missing sdist for ${pkg}"; exit 1; }
+        done
+        python3 -m venv "$RUNNER_TEMP/twine-venv"
+        "$RUNNER_TEMP/twine-venv/bin/pip" install --quiet twine
+        "$RUNNER_TEMP/twine-venv/bin/twine" check result/share/qlat-pypi/*.tar.gz
     - name: Check disk space
       run: df -h
     - uses: actions/upload-artifact@v6
@@ -429,6 +441,18 @@ jobs:
         export num_proc=2
         export prefix=~/qlat-build/default
         ./scripts/qlat-examples-cpp-grid.sh
+    - name: Testing qlat-ref
+      # qlat-ref is installed from this checkout by scripts/qlat-packages.sh.
+      # Smoke-test the installed package and run its unittest suite through the
+      # same pytest+pytest-xdist runner the nix install check uses.
+      timeout-minutes: 20
+      run: |
+        export prefix=~/qlat-build/default
+        source ~/qlat-build/default/setenv.sh
+        python3 -c 'import qlat_ref as qr; geo = qr.Geometry(qr.Coordinate((2, 2, 2, 2))); print(geo.total_site)'
+        pip3 install --quiet pytest pytest-xdist
+        cd qlat-ref
+        python3 -m pytest
     - name: Testing pylib qlat gpt
       timeout-minutes: 150
       run: |

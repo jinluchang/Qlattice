@@ -27,6 +27,7 @@ set -e
 
     ./scripts/qlat-utils.sh
     ./scripts/qlat.sh
+    ./scripts/qlat-ref.sh
 
     ./scripts/automake.sh
     ./scripts/autoconf.sh

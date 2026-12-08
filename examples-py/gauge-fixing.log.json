@@ -9,7 +9,7 @@
  ],
  [
   "main: landau plaq after",
-  0.21420214469162185,
+  0.21420214469162177,
   1e-10
  ],
  [
@@ -19,7 +19,7 @@
  ],
  [
   "main: landau functional",
-  0.7712003847505754,
+  0.7712003847505752,
   1e-10
  ],
  [
@@ -29,7 +29,7 @@
  ],
  [
   "main: coulomb plaq after",
-  0.251298207557418,
+  0.2512982075574179,
   1e-10
  ],
  [
@@ -39,7 +39,7 @@
  ],
  [
   "main: coulomb functional",
-  0.8101092397471701,
+  0.8101092397471703,
   1e-10
  ],
  [
@@ -50,5 +50,44 @@
  ],
  [
   "main: total_volume = 256"
+ ],
+ [
+  "main: unitarity GaugeField(unit)",
+  0.0,
+  0.0
+ ],
+ [
+  "main: unitarity GaugeTransform",
+  0.020100000000000007,
+  1e-10
+ ],
+ [
+  "main: unitarity GaugeField(same matrices)",
+  0.020100000000000007,
+  1e-10
+ ],
+ [
+  "main: unitarity random transform <= 1e-10 = True"
+ ],
+ [
+  "main: unitarity fixed field <= 1e-10 = True"
+ ],
+ [
+  "main: unitarity fixed transform <= 1e-10 = True"
+ ],
+ [
+  "main: unitarity rejected types = 3"
+ ],
+ [
+  "main: cadence fixed field identical = True"
+ ],
+ [
+  "main: cadence n_checks for check_every=10 = 3"
+ ],
+ [
+  "main: cadence n_checks for check_every=25 = 1"
+ ],
+ [
+  "main: cadence per-sweep history length = 146"
  ]
 ]

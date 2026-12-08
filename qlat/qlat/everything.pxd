@@ -209,7 +209,7 @@ cdef extern from "qlat/field.h" namespace "qlat":
 
     RealD qnorm[M](const Field[M]& f) except +
     void qnorm_field[M](Field[RealD]& f, const Field[M]& f1) except +
-    void set_u_rand[M](Field[M]& sp, const RngState& rs, const RealD upper, const RealD lower) except +
+    void set_u_rand[M](Field[M]& sp, const RngState& rs, const RealD lower, const RealD upper) except +
     void set_g_rand[M](Field[M]& sp, const RngState& rs, const RealD center, const RealD sigma) except +
     void set_xg_field(Field[Int]& f, const Geometry& geo) except +
     void field_shift[M](Field[M]& f, const Field[M]& f1, const Coordinate& shift) except +
@@ -336,7 +336,7 @@ cdef extern from "qlat/selected-points.h" namespace "qlat":
     #
     RealD qnorm[M](const SelectedPoints[M]& sp) except +
     void qnorm_field[M](SelectedPoints[RealD]& sp, const SelectedPoints[M]& sp1) except +
-    void set_u_rand[M](SelectedPoints[M]& sp, const PointsSelection& psel, const RngState& rs, const RealD upper, const RealD lower) except +
+    void set_u_rand[M](SelectedPoints[M]& sp, const PointsSelection& psel, const RngState& rs, const RealD lower, const RealD upper) except +
     void set_g_rand[M](SelectedPoints[M]& sp, const PointsSelection& psel, const RngState& rs, const RealD center, const RealD sigma) except +
     void lat_data_from_selected_points[M](LatData& ld, const SelectedPoints[M]& sp) except +
     void selected_points_from_lat_data[M](SelectedPoints[M]& sp, const LatData& ld) except +
@@ -372,7 +372,7 @@ cdef extern from "qlat/selected-field-io.h" namespace "qlat":
     void qnorm_field[M](SelectedField[RealD]& f, const SelectedField[M]& f1) except +
     void convert_field_float_from_double[M, N](SelectedField[N]& ff, const SelectedField[M]& f) except +
     void convert_field_double_from_float[M, N](SelectedField[N]& ff, const SelectedField[M]& f) except +
-    void set_u_rand[M](SelectedField[M]& sp, const FieldSelection& fsel, const RngState& rs, const RealD upper, const RealD lower) except +
+    void set_u_rand[M](SelectedField[M]& sp, const FieldSelection& fsel, const RngState& rs, const RealD lower, const RealD upper) except +
     void set_g_rand[M](SelectedField[M]& sp, const FieldSelection& fsel, const RngState& rs, const RealD center, const RealD sigma) except +
     void set_selected_field[t](SelectedField[t]& sf, const Field[t]& f,
                                const FieldSelection& fsel) except +
@@ -583,6 +583,7 @@ cdef extern from "qlat/hmc.h" namespace "qlat":
     void field_color_matrix_exp(Field[ColorMatrix]& fc, const Field[ColorMatrix]& fc1, const ComplexD coef) except +
     void field_color_matrix_mul(Field[ColorMatrix]& fc, const Field[ColorMatrix]& fc1, const Field[ColorMatrix]& fc2) except +
     void set_gm_force(GaugeMomentum& gm_force, const GaugeField& gf, const GaugeAction& ga) except +
+    void gm_apply_gauge_transformation(GaugeMomentum& gm, const GaugeMomentum& gm0, const GaugeTransform& gt, const bool is_dagger) except +
     void set_gm_force_dual(GaugeMomentum& gm_force_dual, const GaugeField& gf, const GaugeMomentum& gm_force) except +
     RealD project_gauge_transform(GaugeMomentum& gm, GaugeMomentum& gm_dual, const Field[RealD]& mf, const Field[RealD]& mf_dual) except +
     void set_gauge_transform_momentum(GaugeMomentum& gm, GaugeMomentum& gm_dual, const Field[ColorMatrix]& gtm) except +
