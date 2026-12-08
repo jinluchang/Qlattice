@@ -13,6 +13,51 @@ keyword = [ 'Lattice', 'QCD', 'SelectedField', 'SelectedPoints', ]
 authors = [ { name = 'Luchang Jin', email = 'ljin.luchang@gmail.com' }, ]
 dependencies = [ 'qlat-utils', 'sympy', 'mpi4py', ]
 
+[project.optional-dependencies]
+# The test runner.  This is a *test* / check-time extra, never a runtime
+# requirement: the runtime dependency set stays the three entries above, so
+# ``pip install .`` installs qlat-utils/sympy/mpi4py alone and
+# ``pip install '.[test]'`` adds the parallel pytest runner.  The suite itself
+# is still a plain standard-library ``unittest`` suite, so
+# ``python3 -m unittest discover`` works without this extra.
+# ``qlat-ref`` is the pure-NumPy reference implementation the parity tests
+# import (``import qlat_ref as qr``); it is never a runtime dependency of
+# ``qlat`` and must not become one.
+test = [
+  'pytest>=8',
+  'pytest-xdist>=3',
+  'qlat-ref',
+]
+
+[tool.pytest.ini_options]
+# ``cd qlat && python3 -m pytest`` runs the whole suite on several cores.
+testpaths = [ 'tests' ]
+# -n auto            one worker per CPU ...
+# --maxprocesses=4   ... but never more than 4.
+# --dist loadfile    every test *file* goes to exactly one worker.
+#
+# ``--dist loadfile`` is a correctness rule here, not a tuning choice.  The
+# suite drives process-global MPI and geometry state: the MPI-owning module
+# (``tests/test_ref_parity.py``) calls ``q.begin_with_mpi([[1, 1, 1, 1]])`` once
+# per module in ``setUpModule`` (guarded by ``q.is_initialized()``, and
+# deliberately with no ``q.end_with_mpi()`` in ``tearDownModule`` -- a
+# begin -> end -> begin cycle aborts), and the qlat geometry it initialises is a
+# process-wide singleton.  Every test of a file must therefore run in the same
+# interpreter.  Never switch this to ``--dist load`` / ``loadscope`` without
+# re-checking that hook, and note that a multi-node run must use ``-n 0`` (one
+# interpreter per rank under ``mpiexec``); xdist parallelises *files within one
+# MPI rank*, it never parallelises the ranks themselves.
+addopts = '-n auto --maxprocesses=4 --dist loadfile'
+# xdist is therefore not optional for the default invocation.  Declaring it
+# here turns "pytest: error: unrecognized arguments: -n --dist" into the
+# actionable "ERROR: Missing required plugins: pytest-xdist"; install it with
+# `pip install '.[test]'`.  The value is the *distribution* name: pytest
+# resolves this list against installed distributions, not against the
+# ``pytest11`` entry-point name (``xdist`` would never match).
+required_plugins = [ 'pytest-xdist' ]
+# Keep the run independent of any user-level pytest configuration.
+norecursedirs = [ '.*', 'build', 'dist', '__pycache__' ]
+
 [tool.meson-python.args]
 setup = [ '-Doptimization=2', '-Ddebug=false', '-Dbuildtype=custom', '-Db_ndebug=false', ]
 compile = [ '-j4', ]

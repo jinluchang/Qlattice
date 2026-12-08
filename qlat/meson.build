@@ -52,3 +52,11 @@ subdir('qlat')
 subdir('auto_contractor')
 subdir('qlat_scripts')
 subdir('bin')
+
+# The ``tests/`` directory is part of the source tree (and of the sdist) but is
+# deliberately NOT installed: there is no subdir('tests') and no install entry
+# for it, so an installed qlat carries no test code -- exactly like
+# ``qlat-ref/tests/``.  The suite runs against the installed package (nix does
+# it as its install check, see nixpkgs/qlat.nix); the root is the source tree's
+# top level, not the package directory, so nothing here needs to change when a
+# test module is added.
