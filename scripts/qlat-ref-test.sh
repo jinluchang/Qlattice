@@ -18,9 +18,10 @@ source qcore/set-prefix.sh $name
     # `python3 -m pytest` is the canonical runner: `[tool.pytest.ini_options]`
     # in qlat-ref/pyproject.toml supplies `testpaths` plus the pytest-xdist
     # defaults (`-n auto --maxprocesses=8 --dist loadfile`), so no flags are
-    # needed here.  `--dist loadfile` keeps one test file per worker, which
-    # `tests/test_qlat_parity.py` requires because it owns process-global
-    # state (`q.begin_with_mpi()` once per module).
+    # needed here.  The suite is qlat-free (384 tests in 14 modules, numpy
+    # only); `--dist loadfile` is the file-per-worker setting the other
+    # packages use, kept for file-level isolation and stable reporting, not
+    # because of any process-global state.
     #
     # `python3 -m unittest discover -s tests -t . -v` (run from the qlat-ref
     # directory) remains the equivalent sequential fallback and needs no

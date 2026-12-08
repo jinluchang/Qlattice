@@ -65,7 +65,7 @@ in buildPythonPackage.override { stdenv = stdenv; } {
   # pytest-xdist ships its own nix setup hook that appends
   # `--numprocesses=$NIX_BUILD_CORES` during preInstallCheck.  In the sandbox
   # that is the *host* core count (64 on the machine that built this), which for
-  # a 13-file suite means ~51 idle interpreters, and it lands after the
+  # a 14-file suite means ~50 idle interpreters, and it lands after the
   # pyproject defaults so it would silently override the worker cap.
   # dontUsePytestXdist disables that hook, letting the pyproject settings govern
   # so the nix check is the same command a developer runs.
