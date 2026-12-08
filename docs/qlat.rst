@@ -1,6 +1,16 @@
 qlat
 ====
 
+The main lattice-QCD library: geometry, gauge and fermion fields, HMC,
+propagators and contractions (``qlat/auto_contractor/``), topology, Wilson
+flow, lattice I/O and the job scripts.  It is a packaged C++17 / Cython /
+Python package built on ``qlat_utils`` and imported as ``qlat`` (usually
+``import qlat as q``); its runtime dependencies are ``qlat-utils``, ``sympy``
+and ``mpi4py``.  With nix it is the ``qlat`` attribute of
+``nixpkgs/q-pkgs.nix`` — part of the ``qlat-jhub-env`` and ``qlat-tests``
+package sets, so it is present in the ``./result-py-local`` environment — and
+in the ``./scripts`` flow it is installed by ``./scripts/qlat.sh``.
+
 .. toctree::
    :maxdepth: 1
 
@@ -124,3 +134,73 @@ Utilities
 
    gf_plaq_field
    gf_plaq_flow_force
+
+Self-Checks
+-----------
+
+The tests are a standard-library ``unittest`` suite in ``qlat/tests/`` — **4
+test modules, 90 tests at one rank**: numerical parity against the pure-NumPy
+``qlat_ref`` (``test_ref_parity.py``), interface parity
+(``test_ref_interface_parity.py``), MPI helpers and geometry
+(``test_mpi.py``), and the import guard itself (``test_path_guard.py``).
+These are the cross-checks that used to live in ``qlat-ref/tests/``; ``qlat``
+owns them because it is the package that depends on ``qlat_ref``, now as a
+check-time dependency.  The suite is part of the source tree and of the sdist
+but not installed with the package, so it runs against the **installed**
+``qlat``.  It is driven by pytest + pytest-xdist, a *test* extra
+(``pip install -e '.[test]'``, which also installs ``qlat-ref``) and never a
+runtime dependency::
+
+    cd qlat
+    python3 -m pytest             # -n auto --maxprocesses=4 --dist loadfile
+    python3 -m pytest -n 0        # sequential, in one interpreter
+    python3 -m pytest tests/test_mpi.py -v
+
+The default run is single rank, in process: ``q.begin_with_mpi([[1, 1, 1, 1]])``
+matches mpi4py's singleton ``MPI.COMM_WORLD`` of size 1, so no ``mpiexec`` is
+needed.  ``--dist loadfile`` keeps every test file on a single worker, which is
+a correctness requirement: the MPI-owning module initializes the process-global
+qlat geometry in ``setUpModule``, so all of a file's tests must share one
+interpreter.
+
+``tests/_path_guard.py`` and ``tests/conftest.py`` strip the unbuilt source
+root from ``sys.path`` and bind the **installed** ``qlat`` (a checkout has no
+generated ``qlat/c.py``).  Because that guard is load-bearing, it has its own
+unit-test module, ``tests/test_path_guard.py``: canonical resolution of every
+path spelling the runners produce, the unbuilt-source-root predicate, a
+per-module re-sweep that does not accumulate entries, and a symlink-aware
+purge.
+
+For a multi-node run xdist must not fork workers per rank, so switch it off
+with ``-n 0`` (one interpreter per rank under ``mpiexec``)::
+
+    cd qlat
+    mpiexec -n 2 --oversubscribe --bind-to none python3 -m pytest -n 0 tests/test_mpi.py
+
+The suite is rank-aware (``q.Geometry`` picks a ``1x1x1xN`` decomposition at
+``N`` ranks and the suite derives ``total_site`` from it), so the whole suite
+also passes at 2/3/4 ranks.  Without xdist installed, the equivalent override
+is ``-o addopts= -o required_plugins= -p no:cacheprovider``.
+
+Without the test extra the identical suite runs on the standard library::
+
+    cd qlat
+    python3 -m unittest discover -s tests -t . -v
+
+or, from the repository root::
+
+    python3 -m unittest discover -s qlat/tests -t qlat -v
+
+Measured on this checkout at one rank: ``unittest discover`` **90 run, OK
+(skipped=10) in ~2.6 s**; pytest **80 passed + 10 skipped**.  ``mpiexec -n 2``
+gives **87 passed + 3 skipped** for the whole suite (identical at 3 and 4
+ranks), and ``python3 -O`` passes too.  The single-rank and multi-node skips
+are complementary, so no test is permanently skipped.  The parity modules skip
+with a clear reason when ``qlat_ref`` is not importable.
+
+The nix derivation runs the same suite as an install check with
+``pytestCheckHook`` + pytest + pytest-xdist (plus ``mpiCheckPhaseHook``), so a
+failing test fails the nix build; the ``-pypi`` variants skip the check because
+the released sdists carry no ``tests/``.  In the ``./scripts`` flow,
+``./scripts/qlat-tests.sh`` runs the suite in the configured prefix (do not
+confuse it with ``./scripts/qlat-test.sh``, which runs a single example).

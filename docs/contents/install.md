@@ -312,16 +312,47 @@ There are example programs provided in the examples directory. Once the library 
 ./scripts/qlat-examples-cpp-grid.sh # require Grid and qlat-grid
 ```
 
-The `qlat-ref` reference package ships a standard-library `unittest` suite instead of log-comparison examples. Run it from the checkout (no install needed):
+`qlat-utils`, `qlat` and the `qlat-ref` reference package ship standard-library
+`unittest` suites instead of log-comparison examples (the suites live in the
+source tree and are not installed, so they run against the installed
+packages). Run them from the checkout (no install needed; pytest and
+pytest-xdist are a test extra, `pip install -e '.[test]'`):
+
+```bash
+cd qlat-utils
+python3 -m pytest            # -n auto --maxprocesses=4 --dist loadfile
+```
+
+```bash
+cd qlat
+python3 -m pytest            # -n auto --maxprocesses=4 --dist loadfile
+```
 
 ```bash
 cd qlat-ref
-python3 -m unittest discover -s tests -t . -v
+python3 -m pytest            # -n auto --maxprocesses=8 --dist loadfile
 ```
 
-or through the install script, which runs the suite in the configured prefix:
+`python3 -m pytest -n 0` runs either suite sequentially in one interpreter, and
+`python3 -m unittest discover -s tests -t . -v` (run from each package
+directory) is the same suite without any extra dependency. For a multi-node
+`qlat` run, xdist must not fork workers per rank, so `-n 0` is required:
 
 ```bash
+cd qlat
+mpiexec -n 2 --oversubscribe --bind-to none python3 -m pytest -n 0 tests/test_mpi.py
+```
+
+The `qlat_ref` parity tests that used to live in `qlat-ref/tests/` are now
+`qlat/tests/test_ref_parity.py` and `qlat/tests/test_ref_interface_parity.py`,
+so `qlat_ref` itself needs nothing but `numpy`.
+
+The same suites can be run through the install scripts, which run them in the
+configured prefix:
+
+```bash
+./scripts/qlat-utils-tests.sh
+./scripts/qlat-tests.sh
 ./scripts/qlat-ref-test.sh
 ```
 
@@ -331,8 +362,8 @@ The `./scripts/` flow installs the following Python packages into `DEST_DIRECTOR
 
 | Package | Install script | Notes |
 |---|---|---|
-| `qlat-utils` | `./scripts/qlat-utils.sh` | C++/Cython core; `./scripts/qcore.sh` provides the compiler wrappers |
-| `qlat` | `./scripts/qlat.sh` | C++/Cython main library |
+| `qlat-utils` | `./scripts/qlat-utils.sh` | C++/Cython core; `./scripts/qcore.sh` provides the compiler wrappers; tests via `./scripts/qlat-utils-tests.sh` |
+| `qlat` | `./scripts/qlat.sh` | C++/Cython main library; tests via `./scripts/qlat-tests.sh` |
 | `qlat-grid` | `./scripts/qlat-grid.sh` | requires Grid |
 | `qlat-cps` | `./scripts/qlat-cps.sh` | requires CPS |
 | `qlat-ref` | `./scripts/qlat-ref.sh` | pure Python (`numpy` only), also on PyPI as `qlat-ref`; tests via `./scripts/qlat-ref-test.sh` |
@@ -348,3 +379,11 @@ the rest in `./result-py-local`. Its nix derivation runs the test suite as an
 install check (`pytestCheckHook` with pytest-xdist; pytest is a test-time input
 only, the runtime dependency stays `numpy`), so a failing test fails the nix
 build.
+
+The `qlat_utils` and `qlat` derivations do the same: each runs its own
+in-package `unittest` suite as an install check (`pytestCheckHook` with pytest
+and pytest-xdist, plus `mpiCheckPhaseHook` for `qlat`; `qlat_ref` is a
+check-time input of both, and pytest is never a runtime dependency), so a
+failing test fails the nix build. The check is enabled only for working-tree
+sources: the `-pypi` variants build from released sdists that carry no
+`tests/`, where pytest would exit 5 ("no tests ran").

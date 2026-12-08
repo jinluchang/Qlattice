@@ -444,7 +444,9 @@ jobs:
     - name: Testing qlat-ref
       # qlat-ref is installed from this checkout by scripts/qlat-packages.sh.
       # Smoke-test the installed package and run its unittest suite through the
-      # same pytest+pytest-xdist runner the nix install check uses.
+      # same pytest+pytest-xdist runner the nix install check uses.  The suite
+      # is qlat-free (384 tests in 14 modules); the cross-checks against a live
+      # qlat now live in qlat/tests/ and run in the next two steps.
       timeout-minutes: 20
       run: |
         export prefix=~/qlat-build/default
@@ -453,6 +455,44 @@ jobs:
         pip3 install --quiet pytest pytest-xdist
         cd qlat-ref
         python3 -m pytest
+    - name: Testing qlat-utils
+      # qlat-utils is installed from this checkout by scripts/qlat-packages.sh.
+      # Smoke-test the installed package and run its unittest suite through the
+      # same pytest+pytest-xdist runner the nix install check uses.
+      timeout-minutes: 20
+      run: |
+        export prefix=~/qlat-build/default
+        source ~/qlat-build/default/setenv.sh
+        python3 -c 'import qlat_utils as qu; print(qu.Coordinate((2, 2, 2, 2)).volume())'
+        pip3 install --quiet pytest pytest-xdist
+        cd qlat-utils
+        python3 -m pytest
+    - name: Testing qlat unittest suite
+      # qlat is installed from this checkout by scripts/qlat-packages.sh.
+      # Smoke-test the installed package and run its in-package unittest suite
+      # (the ref-parity modules plus the MPI helpers) through the same
+      # pytest+pytest-xdist runner the nix install check uses.  qlat-ref is
+      # installed too, so the parity modules run instead of skipping.
+      # The default run is single rank, in process.
+      timeout-minutes: 20
+      run: |
+        export prefix=~/qlat-build/default
+        source ~/qlat-build/default/setenv.sh
+        python3 -c 'import qlat as q; print(q.get_num_node())'
+        pip3 install --quiet pytest pytest-xdist
+        cd qlat
+        python3 -m pytest
+    - name: Testing qlat multi-node
+      # xdist parallelises files *within one MPI rank*, never the ranks
+      # themselves, so a multi-node run spawns one pytest per rank and each rank
+      # must be told not to fork workers: hence `-n 0`.  The rest of the suite
+      # is single-rank.
+      timeout-minutes: 20
+      run: |
+        export prefix=~/qlat-build/default
+        source ~/qlat-build/default/setenv.sh
+        cd qlat
+        mpiexec -n 2 --oversubscribe --bind-to none python3 -m pytest -n 0 tests/test_mpi.py
     - name: Testing pylib qlat gpt
       timeout-minutes: 150
       run: |

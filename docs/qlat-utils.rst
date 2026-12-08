@@ -1,6 +1,17 @@
 qlat_utils
 ==========
 
+Core utilities of Qlattice: the parallel-safe random number generator
+(``RngState``), timers, coordinates, the QAR chunked file format, the cache
+system, ``LatData``, matrices, and the data-analysis helpers (jackknife, fits,
+gnuplot wrapper).  It is a packaged C++17 / Cython / Python package, imported
+as ``qlat_utils`` (and re-exported by ``qlat``).  With nix it is the
+``qlat_utils`` attribute of ``nixpkgs/q-pkgs.nix`` — part of the
+``qlat-jhub-env`` and ``qlat-tests`` package sets, so it is present in the
+``./result-py-local`` environment — and in the ``./scripts`` flow it is
+installed by ``./scripts/qlat-utils.sh``; its runtime dependencies are
+``numpy``, ``psutil`` and ``cython``.
+
 .. toctree::
    :maxdepth: 1
 
@@ -270,3 +281,63 @@ Plotting
 Example code to make a plot: ``examples-py/__plot__.py``
 
 .. literalinclude:: ../examples-py/__plot__.py
+
+Self-Checks
+-----------
+
+The tests are a standard-library ``unittest`` suite in ``qlat-utils/tests/`` —
+**12 test modules, 588 tests** (2 skipped unless ``QLAT_UTILS_SLOW=1``, plus
+one more skip when the optional ``xarray`` is absent, plus 2
+``@unittest.expectedFailure`` markers documenting known defects) — part of the
+source tree and of the sdist but not installed with the package, so the suite
+always runs against the **installed** ``qlat_utils``.  They are driven by
+pytest + pytest-xdist, which is a *test* extra (``pip install -e '.[test]'``)
+and never a runtime dependency::
+
+    cd qlat-utils
+    python3 -m pytest            # -n auto --maxprocesses=4 --dist loadfile
+    python3 -m pytest -n 0       # sequential, in one interpreter
+
+``xarray`` is optional and never a dependency (neither runtime nor part of the
+``[test]`` extra): only ``LatData.to_xarray()`` needs it, it is imported
+lazily there, and that one test skips when the package is absent.
+
+``--dist loadfile`` keeps every test file on a single worker, which is a
+correctness rule here: the ``tests/_path_guard.py`` import guard runs once per
+interpreter and ``tests/test_cache.py`` drives the process-wide cache tree, so
+all of a file's tests must share one interpreter.
+
+A source checkout has no compiled ``qlat_utils/lib/libqlat-utils.so``, so the
+unbuilt source tree is not importable.  ``tests/_path_guard.py`` and
+``tests/conftest.py`` strip the unbuilt source root from ``sys.path`` and bind
+the *installed* package; ``tests/test_import.py`` asserts it, so a regression
+fails the suite instead of silently testing the wrong tree.
+
+Without the test extra the identical suite runs on the standard library::
+
+    cd qlat-utils
+    python3 -m unittest discover -s tests -t . -v
+
+or, from the repository root::
+
+    python3 -m unittest discover -s qlat-utils/tests -t qlat-utils -v
+
+Measured on this checkout: pytest **584 passed + 2 xfailed + 2 skipped**
+(~1.3 s reported, ~2.5 s wall with interpreter startup);
+``unittest discover`` **588 run, OK (skipped=2, expected failures=2)**
+(~0.9 s reported, ~1.2 s wall).  With ``xarray`` absent they become
+**583 passed + 2 xfailed + 3 skipped** and **OK (skipped=3, expected
+failures=2)**: one extra skip, nothing fails.  ``python3 -O`` also passes,
+reporting ``OK (skipped=9, expected failures=1)``: the input-validation tests
+skip because ``qlat_utils`` validates those arguments with a bare ``assert``,
+which ``-O`` strips.  A long test is opt-in with ``QLAT_UTILS_SLOW=1``.
+
+``qlat-ref`` is a *test-time* dependency only: the reference-parity checks
+compare against its pure-NumPy implementations.  The tests never import
+``qlat``, which would be a build cycle.
+
+The nix derivation runs the same suite as an install check with
+``pytestCheckHook`` + pytest + pytest-xdist, so a failing test fails the nix
+build; the ``-pypi`` variants skip the check because the released sdists carry
+no ``tests/``.  In the ``./scripts`` flow, ``./scripts/qlat-utils-tests.sh``
+runs the suite in the configured prefix.

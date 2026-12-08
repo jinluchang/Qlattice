@@ -11,10 +11,14 @@ Python/C++ packages:
 
 - `qlat-utils` — core utilities (C++17, Cython, Python): parallel-safe RNG
   (`RngState`), timers, coordinates, the QAR chunked file format, caches,
-  `LatData`, data analysis (jackknife, fits, gnuplot wrapper).
+  `LatData`, data analysis (jackknife, fits, gnuplot wrapper); carries its own
+  in-package stdlib `unittest` suite in `qlat-utils/tests/` (see "Test
+  qlat-utils" below).
 - `qlat` — main lattice library (depends on qlat-utils): geometry, gauge and
   fermion fields, HMC, propagators, contractions (`qlat/auto_contractor/`),
-  topology, Wilson flow, lattice I/O, job scripts.
+  topology, Wilson flow, lattice I/O, job scripts; also has an in-package
+  stdlib `unittest` suite in `qlat/tests/`, which owns the cross-checks against
+  `qlat_ref` (see "Test qlat" below).
 - `qlat-grid` — Grid framework interface.
 - `qlat-cps` — CPS framework interface.
 
@@ -26,7 +30,9 @@ force-gradient integrator, trajectory driver).  It shares `qlat`'s names,
 signatures and defaults where the functionality overlaps, and documents every
 remaining deviation.  It is packaged the same way but has no C/Cython code, and
 its tests are a stdlib `unittest` suite instead of the log-comparison examples
-(see "Test qlat-ref" below).
+(see "Test qlat-ref" below).  It is qlat-free: the tests that compare against a
+live `qlat` now live in `qlat/tests/`, and `qlat-ref` is a *check-time*
+dependency of `qlat`, never the other way round.
 
 `qlat` also installs the top-level `qlat_gpt` module (GPT interface), and it
 re-exports everything from `qlat_utils`, so `import qlat as q` is the usual
@@ -140,6 +146,10 @@ never edit reference logs to make a failing test pass.
 
 The script sets up the nix and nom caches (falling back to `<repo>/tmp/` when the user directories are not writable) and writes the test package to `$HOME/qlat-build/nix/tests/result` (`<repo>/tmp/qlat-build/nix/tests/result` when `$HOME` is not writable). `--group` may be repeated and combined with `-j`/`--cores`, and `./nixpkgs/build-many-qlat-pkgs.py --list-groups` shows every package set (`tests`, `core`, `all`, `cuda*`, `small`, ...).
 
+The `qlat_utils`, `qlat` and `qlat_ref` derivations now run their own stdlib
+`unittest` suites as nix **install checks**, so `--group tests` exercises those
+pytest suites as well as the log-comparison examples.
+
 **DO NOT** use shell loops like `for test in ... ; do ./nixpkgs/run-one-example-py.py $test ; done` — this is incorrect and bypasses the proper test orchestration.
 
 ### Test qlat-ref (pure-Python reference package)
@@ -185,9 +195,11 @@ pytest/pytest-xdist are installed by `pip install -e '.[test]'`; a plain
   debug ordering or to reproduce a nix-check failure).
 - `python3 -m pytest -n 8` overrides the worker count.
 - `--dist loadfile` sends each test **file** to one worker.  This is a
-  correctness requirement: `tests/test_qlat_parity.py` owns process-global
-  state (`q.begin_with_mpi()` once per module), so never switch to `--dist
-  load`/`loadscope` without re-checking the `setUpModule` hooks.
+  file-isolation setting, not an MPI requirement: this package has no MPI and
+  no process-global state, so `--dist loadfile` is kept only because it is the
+  same file-per-worker setting the other packages use (it keeps the reported
+  failures grouped by module).  Never switch to `--dist load`/`loadscope`
+  without re-checking that the tests of one file stay in one interpreter.
 
 `unittest discover` still works with no extra install, and is the equivalent
 command:
@@ -207,15 +219,22 @@ python3 -m unittest discover -s qlat-ref/tests -t qlat-ref -v
 The historical `python3 -m qlat_ref.tests` entry point still works: it is a
 thin shim that discovers and runs the same suite.
 
-The default suite is **359 tests** (295 run + 64 skipped without a live `qlat`)
-and needs only `numpy`: **15.2 s** with the parallel default, 37.0 s with
-`-n 0`, 37.0 s with `unittest discover`.  The 11 long multi-trajectory tests in
-`tests/test_hmc_slow.py` and `tests/test_cgfhmc_slow.py` are skipped unless
-`QLAT_REF_SLOW=1` is set (`62.6 s` parallel / `116.9 s` serial), and the parity
-tests against a live `qlat` (`tests/test_qlat_parity.py`,
-`tests/test_interface_parity.py`) skip themselves when `qlat` is not
-importable -- or when the installed `qlat` predates the module being compared.
-`python -O` is also supported.  Run the slow modules explicitly with:
+The default suite is **384 qlat-free tests in 14 test modules** (366 run + 18
+skipped unless `QLAT_REF_SLOW=1`) and needs only `numpy`: measured **~38 s
+sequential** (`unittest discover`, or the equivalent `python3 -m pytest -n 0`);
+no parallel timing is claimed here because pytest-xdist was not installed on
+the host where these numbers were taken.  `python -O` is also supported.
+
+The live-`qlat` parity tests **moved out of this package**: they are now
+`qlat/tests/test_ref_parity.py` (numerical parity) and
+`qlat/tests/test_ref_interface_parity.py` (names, signatures and type members),
+because `qlat` is the package that depends on `qlat_ref` — as a check-time
+dependency.  `qlat-ref` therefore no longer imports `qlat` at all, and its own
+suite needs nothing but `numpy`.
+
+The 18 long multi-trajectory tests are split 5 in `tests/test_hmc_slow.py` and
+13 in `tests/test_cgfhmc_slow.py`, and are skipped unless `QLAT_REF_SLOW=1` is
+set (`~127 s` sequential with it on).  Run the slow modules explicitly with:
 
 ```bash
 cd qlat-ref
@@ -226,6 +245,223 @@ QLAT_REF_SLOW=1 python3 -m pytest tests/test_hmc_slow.py tests/test_cgfhmc_slow.
 The docs are `docs/qlat-ref/*.md` (overview, types, gauge, observables, rng,
 hmc, cgfhmc), registered in `docs/qlat-ref.rst`; every module docstring names
 its page.
+
+### Test qlat-utils
+
+`qlat-utils/` is the C++17/Cython core package (`pname = qlat_utils`).  Its
+tests are a **standard-library `unittest` suite** in `qlat-utils/tests/` — 12
+test modules, **588 tests** (2 skipped unless `QLAT_UTILS_SLOW=1`, plus one
+more skip when the optional `xarray` is absent, plus 2
+`@unittest.expectedFailure` markers documenting known defects) — not
+log-comparison tests, so they are not run by `run-one-example-*.py`.  Like
+`qlat-ref/tests/`, the suite is part of the source tree and of the sdist but
+meson does **not** install it, so an installed `qlat_utils` carries no test
+code and the suite always runs against the **installed** package.  It is
+driven by pytest + pytest-xdist (a *test* extra, never a runtime dependency);
+`unittest discover` remains supported.
+
+`xarray` is **optional and never a dependency** — not a runtime one and not
+part of the `[test]` extra either.  It is needed only by
+`LatData.to_xarray()`, which imports it lazily; that single test skips with a
+one-line reason when it is absent, so the suite passes without it (a nix
+install check has no `xarray` by design).
+
+**The unbuilt source tree is not importable.**  `qlat-utils/qlat_utils/` in a
+checkout has no compiled `qlat_utils/lib/libqlat-utils.so`, so importing it
+fails in `qlat_utils/c.py`.  Every runner puts that package root on
+`sys.path`, so the suite ships `tests/_path_guard.py` + `tests/conftest.py`,
+which strip the unbuilt source root from `sys.path` and bind `sys.modules`
+to the installed package; `tests/test_import.py` asserts this, so a regression
+fails the suite instead of silently testing the wrong tree.  Never remove
+those two files, and keep `--dist loadfile` (see below).
+
+Run the tests directly (no nix build needed; this is the canonical command):
+
+```bash
+cd qlat-utils
+python3 -m pytest
+```
+
+The runner configuration lives in `[tool.pytest.ini_options]` of
+`qlat-utils/pyproject.toml` (`testpaths = ["tests"]`, `addopts = "-n auto
+--maxprocesses=4 --dist loadfile"`, `required_plugins = ["pytest-xdist"]`), so
+the plain command needs no flags.  pytest/pytest-xdist are installed by
+`pip install -e '.[test]'` (which also pulls in `qlat-ref`); a plain
+`pip install .` still installs `numpy`, `psutil` and `cython` only.
+
+- `python3 -m pytest -n 0` runs sequentially in one interpreter (use this to
+  debug ordering or to reproduce a nix-check failure).
+- `python3 -m pytest -n 8` overrides the worker count.
+- `--dist loadfile` sends each test **file** to one worker.  This is a
+  correctness rule: the suite runs single-process (no `begin_with_mpi`), but it
+  runs the `tests/_path_guard.py` import guard once per interpreter and
+  `tests/test_cache.py` drives the **process-wide** cache tree (`qu.cache`,
+  `mk_cache`/`rm_cache`/`clear_all_caches`, with an `addCleanup` teardown), so
+  a file's tests must share one interpreter.  Never switch to `--dist
+  load`/`loadscope` without re-checking that guard and those cache tests.
+- Without pytest-xdist the default invocation fails with `Missing required
+  plugins: pytest-xdist`; `-o addopts= -o required_plugins=` plus
+  `-p no:cacheprovider` runs it anyway.
+
+`unittest discover` still works with no extra install, and is the equivalent
+command:
+
+```bash
+cd qlat-utils
+python3 -m unittest discover -s tests -t . -v
+```
+
+From the repository root (the trailing `-t qlat-utils` makes `tests/`
+importable):
+
+```bash
+python3 -m unittest discover -s qlat-utils/tests -t qlat-utils -v
+```
+
+`python3 -m pytest qlat-utils/tests` works from the repository root too.
+
+Measured on this checkout: pytest **584 passed + 2 xfailed + 2 skipped**
+(~1.3 s reported, ~2.5 s wall with interpreter startup), `unittest discover`
+**588 run, OK (skipped=2, expected failures=2)** (~0.9 s reported, ~1.2 s
+wall).  With `xarray` absent those become **583 passed + 2 xfailed + 3
+skipped** and **OK (skipped=3, expected failures=2)** — same suite, one extra
+skip, nothing fails.  `python3 -O` also passes, reporting `OK (skipped=9,
+expected failures=1)` (10 skips without `xarray`): the input-validation tests
+skip because `qlat_utils` validates those arguments with a bare `assert`,
+which `-O` strips (the remaining skips are the `QLAT_UTILS_SLOW` ones).  A
+long `LatData` chunk test is gated behind `QLAT_UTILS_SLOW=1`.
+
+`qlat-ref` is a **test-time** dependency only: the reference-parity checks
+compare against its pure-NumPy implementations.  It is not a runtime
+dependency and must never become one — and the tests never import `qlat`
+(that would be a build cycle).
+
+**nix**: the `qlat_utils` derivation runs this same suite as an install check
+via `pytestCheckHook` + pytest + pytest-xdist, so a failing test fails the nix
+build.  `qlat_ref` is a check-time input (resolved through `callPackage`, and
+acyclic because `qlat_ref` needs only `numpy`).  The derivation sets
+`dontUsePytestXdist = true` (otherwise xdist's nix hook appends
+`--numprocesses=$NIX_BUILD_CORES` after the pyproject defaults, overriding the
+`--maxprocesses=4` cap) and `pytestFlags = ["-p" "no:cacheprovider" "-v"]`, and
+`pythonImportsCheck = ["qlat_utils"]`.  The check is enabled only for
+working-tree sources — `doCheck = builtins.isPath qlat-src.qlat-utils;` —
+because the `-pypi` variants build from released sdists that carry no
+`tests/`; there pytest would exit 5 ("no tests ran") and fail the build.
+(Spell the switch `doCheck`, not `doInstallCheck`: that nixpkgs discards the
+latter and derives the install-check flag from `doCheck` alone.)  In the
+`./scripts` flow, `./scripts/qlat-utils-tests.sh` runs the suite in the
+configured prefix.
+
+### Test qlat
+
+`qlat/` is the main C++/Cython library package (`pname = qlat`).  Its tests are
+a **standard-library `unittest` suite** in `qlat/tests/` — **4 test modules,
+90 tests at one rank**: 34 numerical parity tests in `test_ref_parity.py`, 16
+interface parity tests in `test_ref_interface_parity.py` (both against
+`qlat_ref`), 25 MPI tests in `test_mpi.py`, and 15 tests of the import guard
+itself in `test_path_guard.py`.  They are part of the source tree and of the
+sdist but meson does not install them, so the suite runs against the
+**installed** package.  They are driven by pytest + pytest-xdist (a *test*
+extra, never a runtime dependency); `unittest discover` remains supported.
+The parity modules are the ones that moved here out of `qlat-ref/tests/` (see
+"Test qlat-ref" above).
+
+The same source-tree-shadowing hazard as `qlat-utils` applies — a checkout has
+no generated `qlat/c.py` — so `tests/_path_guard.py` + `tests/conftest.py`
+strip the unbuilt source root from `sys.path` and bind the installed package.
+Because that guard is load-bearing for running against the installed package,
+it has its own unit-test module (`tests/test_path_guard.py`): canonical
+resolution of every path spelling the runners produce (`''`, `.`, relative,
+absolute, trailing slash, symlinked), the unbuilt-source-root predicate, a
+per-module re-sweep that does not accumulate entries, and a symlink-aware
+purge.
+
+Run the tests directly (no nix build needed; this is the canonical command):
+
+```bash
+cd qlat
+python3 -m pytest
+```
+
+The runner configuration lives in `[tool.pytest.ini_options]` of
+`qlat/pyproject.toml` (`testpaths = ["tests"]`, `addopts = "-n auto
+--maxprocesses=4 --dist loadfile"`, `required_plugins = ["pytest-xdist"]`), so
+the plain command needs no flags.  pytest/pytest-xdist are installed by
+`pip install -e '.[test]'` (which also pulls in `qlat-ref`); a plain
+`pip install .` still installs `qlat-utils`, `sympy` and `mpi4py` only.
+
+- `python3 -m pytest -n 0` runs sequentially in one interpreter.
+- `python3 -m pytest tests/test_mpi.py -v` runs just the MPI module.
+- `--dist loadfile` is a **correctness requirement**, not a tuning choice: the
+  MPI-owning module (`tests/test_ref_parity.py`) calls
+  `q.begin_with_mpi([[1, 1, 1, 1]])` once per module in `setUpModule`
+  (guarded by `q.is_initialized()`, and deliberately with no `q.end_with_mpi()`
+  in `tearDownModule` — a begin → end → begin cycle aborts), and the qlat
+  geometry it initializes is a process-wide singleton.  Never switch to
+  `--dist load`/`loadscope` without re-checking that hook.
+- The default run is **single rank, in process**: `begin_with_mpi([[1, 1, 1,
+  1]])` matches mpi4py's singleton `MPI.COMM_WORLD` of size 1, so no `mpiexec`
+  is needed.
+
+`unittest discover` still works with no extra install, and is the equivalent
+command:
+
+```bash
+cd qlat
+python3 -m unittest discover -s tests -t . -v
+```
+
+From the repository root (the trailing `-t qlat` makes `tests/` importable):
+
+```bash
+python3 -m unittest discover -s qlat/tests -t qlat -v
+```
+
+`python3 -m pytest qlat/tests` works from the repository root too.
+
+**Multi-node.**  xdist parallelizes files *within one MPI rank*, it never
+parallelizes the ranks, so the default `-n auto` must be switched off: a
+multi-node run spawns one pytest per rank and each rank must be told not to
+fork workers.  `-n 0` is exactly that (xdist's own "no workers" value):
+
+```bash
+cd qlat
+mpiexec -n 2 --oversubscribe --bind-to none python3 -m pytest -n 0 tests/test_mpi.py
+```
+
+Without xdist installed, use the equivalent override instead:
+`python3 -m pytest tests/test_mpi.py -o addopts= -o required_plugins=
+-p no:cacheprovider`.  The whole suite also works at 2/3/4 ranks
+(`mpiexec -n <N> ... python3 -m pytest -n 0 tests`), because it is
+**rank-aware**: `q.Geometry` picks a `1x1x1xN` decomposition at `N` ranks and
+the suite derives `total_site` from the decomposition (a `q.Geometry` extent
+must be divisible by the node decomposition, which a fixed `total_site` would
+violate).  `tests/test_mpi.py` skips its multi-node class when
+`q.get_num_node() == 1`.
+
+Measured on this checkout at one rank: `unittest discover` **90 run, OK
+(skipped=10) in ~2.6 s**, pytest **80 passed + 10 skipped** in ~2.8 s.
+`mpiexec -n 2 ... -n 0 tests/test_mpi.py` gives **22 passed + 3 skipped** for
+that module, and the whole suite at `-n 2` gives **87 passed + 3 skipped**
+(identical at `-n 3` and `-n 4`); `python3 -O` passes too (`OK (skipped=10)`).
+The single-rank and multi-node skips are complementary (the 10 at one rank are
+the multi-node class, the 3 at N ranks are the single-rank-only tests), so no
+test is permanently skipped.
+
+`qlat-ref` is a **test-time** dependency of the two parity modules: they skip
+with a clear reason when `qlat_ref` is not importable.  It is not a runtime
+dependency; `qlat`'s runtime requirements stay `qlat-utils`, `sympy` and
+`mpi4py`.
+
+**nix**: the `qlat` derivation runs this same suite as an install check via
+`pytestCheckHook` + pytest + pytest-xdist, with the same
+`dontUsePytestXdist = true`, `pytestFlags = ["-p" "no:cacheprovider" "-v"]`,
+`pythonImportsCheck = ["qlat"]` and `doCheck = builtins.isPath qlat-src.qlat;`
+guard as `qlat_utils` (the `-pypi` sdists carry no `tests/`), plus
+`mpiCheckPhaseHook`; `qlat_ref` is a check-time input.  In the `./scripts`
+flow, `./scripts/qlat-tests.sh` runs the suite in the configured prefix and
+documents the multi-node command (do not confuse it with
+`./scripts/qlat-test.sh`, which runs a single example).
 
 ### Run a new program with the nix-built environment
 
@@ -484,8 +720,9 @@ that contains math in headless chromium and reports the failing expressions.
 | `qlat/qlat_scripts/` | Job and analysis scripts (e.g. `v1/`) |
 | `qlat/auto_contractor/` | Automatic contraction code generation |
 | `qlat/qlat_gpt.py` | GPT interface, installed as a top-level module |
+| `qlat-utils/tests/`, `qlat/tests/` | In-package stdlib `unittest` suites of `qlat_utils` and `qlat` (not installed with the packages); `qlat/tests/` also holds the `qlat_ref` parity tests |
 | `qlat-grid/`, `qlat-cps/` | Grid and CPS interface packages |
-| `qlat-ref/` | Pure-NumPy reference implementations (`qlat_ref`): types, gauge fixing, observables, RNG and pure-gauge HMC; a packaged dependency tested with stdlib `unittest` in `qlat-ref/tests/`, documented in `docs/qlat-ref/` |
+| `qlat-ref/` | Pure-NumPy reference implementations (`qlat_ref`): types, gauge fixing, observables, RNG and pure-gauge HMC; a packaged dependency tested with its own stdlib `unittest` suite in `qlat-ref/tests/` (now qlat-free), documented in `docs/qlat-ref/` |
 | `examples-py/` | Python test/example scripts — canonical reference; keep up to date |
 | `examples-py-gpt/` | Python examples using the GPT/Grid interface — canonical reference; keep up to date |
 | `examples-py-cps/` | Python examples using the CPS interface — canonical reference; keep up to date |

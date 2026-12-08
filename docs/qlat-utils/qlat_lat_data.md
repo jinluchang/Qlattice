@@ -125,6 +125,11 @@ val = ld[0, 1]
 | `from_list(val, is_complex=True)` | Load from a flat Python list |
 | `to_xarray()` | Convert to an `xarray.DataArray` with labeled coordinates |
 
+`to_xarray()` imports the optional `xarray` package lazily and therefore
+requires it at call time: `xarray` is **not** a runtime dependency of
+`qlat_utils` (`pip install qlat-utils` does not install it), so install it
+separately (`pip install xarray`) before converting.
+
 ---
 
 ## I/O Operations
