@@ -70,7 +70,7 @@ in buildPythonPackage.override { stdenv = stdenv; } {
   ]
   ++ lib.optional stdenv.cc.isClang openmp
   ++ lib.optionals cudaSupport [
-    cudaPackages.cuda_cccl
+    cudaPackages.cccl
     cudaPackages.cuda_cudart
     cudaPackages.cuda_profiler_api
     cudaPackages.libcublas

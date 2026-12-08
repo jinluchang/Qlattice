@@ -80,7 +80,7 @@ in stdenv.mkDerivation {
   ]
   ++ lib.optional stdenv.cc.isClang openmp
   ++ lib.optionals cudaSupport [
-    cudaPackages.cuda_cccl
+    cudaPackages.cccl
     cudaPackages.cuda_cudart
     cudaPackages.cuda_profiler_api
     cudaPackages.libcublas
