@@ -258,7 +258,8 @@ qacc RealDD RealDD::operator+=(RealDD b)
   //
   a.y = e = t4 + t3;
   //
-  a.x = t3 + (e - t4);
+  //a.x = t3 + (e - t4);
+  a.x = t3 + (t4 - e);
   //
   return *this;
   //
