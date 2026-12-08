@@ -10,6 +10,7 @@
 /// https://developer.download.nvidia.com/assets/cuda/files/reduction.pdf
 
 #include <qlat/qcd.h>
+#include <qlat-utils/cache.h>
 
 ////add support for addition
 #ifdef QLAT_USE_ACC
@@ -95,7 +96,7 @@ inline unsigned long nextPowerOf2(unsigned long n)
 }
 
 #ifdef QLAT_USE_ACC
-template <typename Ty, bool clear>
+template <typename Ty, bool clear, bool wait = true>
 inline void reduce_T_global6(const Ty* src, Ty* res, const Long n, const Int nv,
                              Long nt, Long blockS)
 {
@@ -143,7 +144,9 @@ inline void reduce_T_global6(const Ty* src, Ty* res, const Long n, const Int nv,
       reduce6<1, Ty, clear><<<dimGrid, dimBlock>>>(src, res, n, divide);
       break;
   }
-  qacc_barrier(dummy);
+  if constexpr (wait) {
+    qacc_barrier(dummy);
+  }
 }
 #endif
 
@@ -300,11 +303,18 @@ inline unsigned long reduce_T(const Ty* src, Ty* res, const unsigned long n,
   return Ny;
 }
 
-template <typename Ty>
+template <typename Ty, bool overwrite = false>
 void reduce_cpu(const Ty* src, Ty* res, Long n, Int nv)
 {
+  if (!overwrite && n == 0) return;
   for (Long i = 0; i < nv; i++) {
-    reduce_cpu(&src[i * n], res[i], n);
+    if constexpr (overwrite) {
+      Ty sum{};
+      if (n > 0) reduce_cpu(&src[i * n], sum, n);
+      res[i] = sum;
+    } else {
+      reduce_cpu(&src[i * n], res[i], n);
+    }
   }
 }
 
@@ -363,37 +373,118 @@ inline void reduce_gpu(const Ty* src, Ty* res, const Long n, const Int nv = 1,
 #endif
 }
 
+#ifdef QLAT_USE_ACC
+inline auto& get_reduce_vec_cache()
+{
+  // The Qlattice allocator must outlive the cached vector.
+  (void)get_mem_cache(MemType::Acc);
+  static Cache<int, std::pair<int, vector<unsigned char>>> cache("vector_reduce", 0);
+  return cache;
+}
+
 template <typename Ty>
+Ty* reduce_vec_scratch(Long elements, MemType memory, vector<Ty>& temporary)
+{
+  const Long bytes = elements * sizeof(Ty);
+  const Long rounded = get_chunked_mem_size(get_mem_chunk_size(memory), bytes);
+  if (rounded <= 512 * 1024) {
+    int device;
+    qacc_ErrCheck(qacc_GetDevice(&device));
+    auto& slot = get_reduce_vec_cache()[memory == MemType::Acc ? 0 : 1];
+    auto& buffer = slot.second;
+    if (buffer.size() == 0 || slot.first == device) {
+      if (buffer.size() < bytes) {
+        buffer.clear();
+        buffer.resize(bytes, memory);
+        slot.first = device;
+      }
+      return reinterpret_cast<Ty*>(buffer.data());
+    }
+  }
+  temporary.resize(elements, memory);
+  return temporary.data();
+}
+
+inline const auto& reduce_vec_launch_settings()
+{
+  static const auto settings = std::make_pair(
+      std::clamp<Long>(get_env_long_default("q_acc_num_threads", 32), 32, 1024),
+      std::clamp<Long>(get_env_long_default("q_reduce_vec_first_pass_threads", 8192), 32,
+                       0xffff'ffffL));
+  return settings;
+}
+#endif
+
+template <typename Ty, bool overwrite = false>
 void reduce_vecs(const Ty* src, Ty* res, const Long n, const Int nv,
                  Int GPU = 1)
 {
   TIMERA("reduce_vec");
   if (GPU == 0) {
-    reduce_cpu(src, res, n, nv);
+    reduce_cpu<Ty, overwrite>(src, res, n, nv);
   }
   if (GPU != 0) {
 #ifndef QLAT_USE_ACC
-    reduce_cpu(src, res, n, nv);
+    reduce_cpu<Ty, overwrite>(src, res, n, nv);
     return;
 #else
-    Int thread_pow2 = 1;
-    Int divide = 256;
-    Int fac = 4;
-    //
-    // if(nt_use == 1)nt_use = omp_get_num_threads();
-    // unsigned long nv = nt_use*Aoper;
-    // #ifdef QLAT_USE_ACC
-    // qacc_DeviceProp prop;
-    // qacc_ErrCheck(qacc_GetDeviceProperties(&prop, 0));
-    // unsigned int nthreads = omp_get_num_threads();
-    // unsigned long cores = prop.multiProcessorCount;
-    // unsigned long maxthreads = prop.maxThreadsPerMultiProcessor;
-    // unsigned long Fullthreads = maxthreads*cores;
-    // unsigned long maxblock = 8*(Fullthreads + nv-1)/nv;
-    // qmessage("====cores %8d, maxthreads %8d, maxblock %8d
-    // \n",cores,maxthreads,maxblock); if(blockS_use > maxblock)blockS_use =
-    // maxblock; #endif
-    reduce_gpu2d_6<Ty, false>(src, res, n, nv, thread_pow2, divide, fac);
+    if (nv == 0 || (!overwrite && n == 0)) return;
+    const bool finish_on_cpu = check_mem_type(res) == MemType::Cpu;
+    if (finish_on_cpu && n == 0) {
+      reduce_cpu<Ty, overwrite>(src, res, n, nv);
+      return;
+    }
+    if (!finish_on_cpu && n <= 8192) {
+      reduce_T_global6<Ty, overwrite, false>(src, res, n, nv, 256, 1);
+      qacc_ErrCheck(qacc_StreamSynchronize(nullptr));
+      return;
+    }
+
+    const auto [preferred, budget] = reduce_vec_launch_settings();
+    Long threads = 32;
+    while (2 * threads <= std::min(preferred, budget)) threads *= 2;
+    const auto ceil_div = [](Long length, Long divisor) { return 1 + (length - 1) / divisor; };
+    Long blocks = std::min(budget / threads, ceil_div(n, threads));
+    Long middle = 0;
+    if (ceil_div(n, 256) > budget) {
+      const Long wide = std::min<Long>(4096, ceil_div(n, 128 * threads));
+      if (wide > blocks) {
+        middle = std::min(blocks, ceil_div(wide, threads));
+        blocks = wide;
+      }
+    }
+    if (!finish_on_cpu && blocks == 1) {
+      reduce_T_global6<Ty, overwrite, false>(src, res, n, nv, 256, 1);
+      qacc_ErrCheck(qacc_StreamSynchronize(nullptr));
+      return;
+    }
+
+    vector<Ty> temporary_device(MemType::Acc), temporary_uvm(MemType::Uvm);
+    Ty* scratch = finish_on_cpu && middle == 0
+        ? reduce_vec_scratch(blocks * nv, MemType::Uvm, temporary_uvm)
+        : reduce_vec_scratch((blocks + (finish_on_cpu ? 0 : middle)) * nv,
+                             MemType::Acc, temporary_device);
+
+    reduce_T_global6<Ty, true, false>(src, scratch, n, nv, threads, blocks);
+    if (middle > 0) {
+      Ty* next = finish_on_cpu
+          ? reduce_vec_scratch(middle * nv, MemType::Uvm, temporary_uvm)
+          : scratch + blocks * nv;
+      reduce_T_global6<Ty, true, false>(scratch, next, blocks, nv, threads, middle);
+      scratch = next;
+      blocks = middle;
+    }
+    if (!finish_on_cpu)
+      reduce_T_global6<Ty, overwrite, false>(scratch, res, blocks, nv, 256, 1);
+    qacc_ErrCheck(qacc_StreamSynchronize(nullptr));
+    if (finish_on_cpu) {
+      for (Int row = 0; row < nv; ++row) {
+        Ty sum{};
+        for (Long i = 0; i < blocks; ++i) sum += scratch[row * blocks + i];
+        if constexpr (overwrite) res[row] = sum;
+        else res[row] += sum;
+      }
+    }
 #endif
   }
 }

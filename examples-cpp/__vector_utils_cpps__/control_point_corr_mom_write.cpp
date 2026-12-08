@@ -308,7 +308,7 @@ int main(int argc, char* argv[])
         }
         if (do_corr == 1) {
           // t maybe on different nodes
-          sum_all_size(&corr_zero.dat[0], corr_zero.dat.size(), 0);
+          sum_all_size(&corr_zero.dat[0], corr_zero.dat.size(), MemType::Cpu);
           corr_zero.print_info();
           corr_zero.write_dat(name_corr.c_str());
         }

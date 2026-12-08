@@ -1462,7 +1462,7 @@ void prop_L_device(eigen_ov& ei, Complexq* src, Complexq* props, Int Ns,
     {
       TIMERA("Global sum");
       sum_all_size((Ftype*)(ei.alpha.data()), (Ftype*)(ei.alpha_buf.data()),
-                   2 * (2 * ncur * Ns), 1);
+                   2 * (2 * ncur * Ns), MemType::Acc);
     }
     //
     ////print_sum(ei.alpha.data(), ei.alpha.size(), "=====alpha", 1);

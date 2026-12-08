@@ -156,10 +156,16 @@ qacc RealDD minus(const RealDD& a)
 
 qacc RealDD fabsT(RealDD& a)
 {
-  RealDD z;
-  z.Y() = std::fabs(a.Y());
-  z.X() = std::fabs(a.X());
-  return z;
+  const double high = a.Y();
+  const double low = a.X();
+
+  if (high == 0.0 && low == 0.0) {
+    return RealDD(0.0);
+  }
+  if (high < 0.0 || (high == 0.0 && low < 0.0)) {
+    return minus(a);
+  }
+  return a;
 }
 
 qacc bool operator<(RealDD a, RealDD b)

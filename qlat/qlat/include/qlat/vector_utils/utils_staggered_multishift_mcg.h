@@ -48,7 +48,8 @@ namespace qlat {
   # Set before constructing qinv. Unset/0 disables splitting.
   export qlat_mcg_split_mass_threshold=0.05
 
-  # Batched RHS, automatic temporal window, caller-specified iteration limit.
+  # Batched RHS, temporal window scaled by the number of shifts, caller-specified iteration limit.
+  export qlat_mcg_temporal_batch_factor=1
   export qlat_mcg_single_rhs=0
   export qlat_mcg_max_temporal_batch=0
   export qlat_mcg_validate_config=1
@@ -61,7 +62,10 @@ namespace qlat {
   export qlat_mcg_mixed_accumulation=0
   export qlat_mcg_reduction_precision=0
   export qlat_mcg_color_sum=0
-  export qlat_mcg_wait_quda=0
+  # The first reduction pass targets this many input entries per thread.
+  export qlat_mcg_reduction_items_per_thread=64
+  # Single-precision kernels launch with twice the configured width.
+  export q_acc_num_threads=32
 
   # Residual checks/refinement: 0=off, 1=check, 2=check and refine.
   export qlat_multi_refine=0
@@ -154,25 +158,6 @@ inline const StaggeredMCGAlgorithmConfig& get_staggered_mcg_algorithm_config() {
   return config;
 }
 
-// Custom handoff policy is independent of QUDA's P2P/GDR configuration.
-// Unset/zero retains the original asynchronous path.
-inline bool staggered_mcg_wait_for_quda_enabled() {
-  static const bool enabled = [] {
-    const Long value = qlat::get_env_long_default("qlat_mcg_wait_quda", 0);
-    if (value < 0 || value > 1)
-      throw std::invalid_argument("qlat_mcg_wait_quda must be 0 or 1");
-    return value != 0;
-  }();
-  return enabled;
-}
-
-inline void staggered_mcg_wait_for_quda() {
-#ifdef QLAT_USE_ACC
-  if (staggered_mcg_wait_for_quda_enabled())
-    qacc_Errchk(qacc_DeviceSynchronize());
-#endif
-}
-
 inline bool staggered_mcg_single_accumulation(const MSCGOptions& options) {
   return options.accumulation == MSCGAccumulationPolicy::single ||
          options.accumulation == MSCGAccumulationPolicy::inherit;
@@ -190,11 +175,35 @@ inline Int staggered_mcg_effective_temporal_cap(QudaPrecision krylov, const MSCG
   return cap;
 }
 
+inline double staggered_mcg_temporal_batch_factor() {
+  static const double factor = [] {
+    const char* text = std::getenv("qlat_mcg_temporal_batch_factor");
+    if (!text) return 1.0;
+    char* end = nullptr;
+    const double value = std::strtod(text, &end);
+    if (end == text) return std::numeric_limits<double>::quiet_NaN();
+    while (std::isspace(static_cast<unsigned char>(*end))) ++end;
+    return *end ? std::numeric_limits<double>::quiet_NaN() : value;
+  }();
+  return factor;
+}
+
 template <class Ty>
 inline Int resolve_staggered_mcg_temporal_batch(Int requested, size_t shifts, QudaPrecision krylov,
                                                 const MSCGOptions& options) {
   // Validate first, retaining host-only and single-shift behavior.
-  const Int window = resolve_mscg_temporal_batch(requested, shifts);
+  Int window = resolve_mscg_temporal_batch(requested, shifts);
+#ifdef QLAT_USE_ACC
+  if (requested == 0 && shifts > 1) {
+    const double factor = staggered_mcg_temporal_batch_factor();
+    if (!std::isfinite(factor) || factor <= 0)
+      throw std::invalid_argument("qlat_mcg_temporal_batch_factor must be finite and positive");
+    const double scaled = std::floor(double(shifts) * factor);
+    if (scaled > std::numeric_limits<Int>::max())
+      throw std::invalid_argument("qlat_mcg_temporal_batch_factor yields a batch exceeding Int");
+    window = std::max<Int>(1, Int(scaled));
+  }
+#endif
   const Int cap = staggered_mcg_effective_temporal_cap<Ty>(krylov, options);
   return cap > 0 ? std::min(window, cap) : window;
 }
@@ -372,7 +381,8 @@ inline void probe_staggered_mcg_ordering(quda_inverter& qinv, Int mrh) {
   for (bool generic : {false, true}) {
     layout.generic = generic;
 #ifdef QLAT_USE_ACC
-    mscg_initialize_vectors<<<dim3((sites + 127) / 128, mrh), 128>>>(
+    const Int threads = mscg_threads<ComplexF>();
+    mscg_initialize_vectors<<<dim3(1 + (L - 1) / threads, mrh), threads>>>(
         nativeD.data(), converted.data(), nativeF.data(), static_cast<ComplexF* const*>(nullptr), 1, sites,
         layout);
     Qassert(qacc_GetLastError() == qacc_Success);
@@ -451,7 +461,8 @@ inline void probe_staggered_mcg_ordering_single(quda_inverter& qinv, Int mrh) {
   for (bool generic : {false, true}) {
     layout.generic = generic;
 #ifdef QLAT_USE_ACC
-    mscg_initialize_vectors<<<dim3((sites + 127) / 128, mrh), 128>>>(
+    const Int threads = mscg_threads<ComplexF>();
+    mscg_initialize_vectors<<<dim3(1 + (L - 1) / threads, mrh), threads>>>(
         native.data(), converted.data(), native.data(), static_cast<ComplexF* const*>(nullptr), 1, sites,
         layout);
     Qassert(qacc_GetLastError() == qacc_Success);
@@ -566,6 +577,7 @@ template <class U> inline bool check_staggered_mcg_ordering_for_solve(quda_inver
 // only spinor views/workspace; refresh() prepares the inverter before a solve.
 // QUDA matrix adapter, reusable fields and cache lifetime
 template <class T> class staggered_mcg_matrix {
+  MCGBuffer<Int> precise_rhs_indices;
   std::unique_ptr<staggered_mcg_matrix<ComplexD>> precise_matrix;
   std::vector<std::vector<quda::ColorSpinorField>> fields;
   std::vector<Int> selected_rhs;
@@ -735,11 +747,7 @@ public:
 
       dirac.DslashXpay(active_fields[1], active_fields[2], QUDA_EVEN_PARITY, active_fields[0], 0.0);
     }
-    // Optional explicit completion before returning to custom kernels/copies.
-    {
-
-      staggered_mcg_wait_for_quda();
-    }
+    mcg_synchronize_if_enabled();
   }
 
   void multi_seed(T* out, T* in, double sigma0) {
@@ -760,10 +768,7 @@ public:
 
       dirac.DslashXpay(active_fields[1], active_fields[2], QUDA_EVEN_PARITY, active_fields[0], 4 * mass * mass);
     }
-    {
-
-      staggered_mcg_wait_for_quda();
-    }
+    mcg_synchronize_if_enabled();
   }
 
   // Select existing reference fields without changing mrh, geometry or buffers.
@@ -787,7 +792,7 @@ public:
     auto& dirac=dslash();
     dirac.Dslash(selected_fields[2],selected_fields[0],QUDA_ODD_PARITY);
     dirac.DslashXpay(selected_fields[1],selected_fields[2],QUDA_EVEN_PARITY,selected_fields[0],4*mass*mass);
-    staggered_mcg_wait_for_quda();
+    mcg_synchronize_if_enabled();
   }
 
   void multi(T* out,T* in,const std::vector<Int>& rhs) {
@@ -805,15 +810,27 @@ public:
     if(!precise_matrix)precise_matrix=std::make_unique<staggered_mcg_matrix<ComplexD>>(qinvP,mrh,true);
     auto& m=*precise_matrix;const Long length=get_vsize()/mrh;
     ComplexD* p=m.buf[0].data();ComplexD* ap=m.buf[1].data();
-    for(Int h:rhs) {
-      const Long base=Long(h)*length;
-      qGPU_for(i,length,1,{mscg_trace_rhs_work(MSCGRHSWork::precise_input,h);p[base+i]=in[base+i];});
+    if (precise_rhs_indices.size() < size_t(mrh)) {
+      precise_rhs_indices.resize(mrh);
+      ++allocations;
     }
+    const Long count = length * rhs.size();
+    cpy_GPU(precise_rhs_indices.data(), rhs.data(), rhs.size(), 1, 0);
+    const auto* ids = precise_rhs_indices.data();
+    ScopedQaccNumThreads threads(mscg_threads<ComplexD>());
+    qGPU_for(i, count, 1, {
+      const Int h = ids[i / length];
+      const Long index = Long(h) * length + i % length;
+      mscg_trace_rhs_work(MSCGRHSWork::precise_input, h);
+      p[index] = in[index];
+    });
     m.multi(ap,p,rhs);
-    for(Int h:rhs) {
-      const Long base=Long(h)*length;
-      qGPU_for(i,length,1,{mscg_trace_rhs_work(MSCGRHSWork::precise_output,h);out[base+i]=ap[base+i];});
-    }
+    qGPU_for(i, count, 1, {
+      const Int h = ids[i / length];
+      const Long index = Long(h) * length + i % length;
+      mscg_trace_rhs_work(MSCGRHSWork::precise_output, h);
+      out[index] = ap[index];
+    });
   }
 
   void multi_precise(ComplexD* out, ComplexD* in) {
@@ -824,6 +841,7 @@ public:
     const Long n = get_vsize();
     ComplexD* p = m.buf[0].data();
     ComplexD* ap = m.buf[1].data();
+    ScopedQaccNumThreads threads(mscg_threads<ComplexD>());
     qGPU_for(i, n, 1, { p[i] = in[i]; });
     m.multi(ap, p);
     qGPU_for(i, n, 1, { out[i] = ap[i]; });
@@ -1294,7 +1312,6 @@ void staggered_multishift_cg_correction_legacy(quda_inverter& qinv, const std::v
         {
           StaggeredCorrectionVerbosityGuard verbosity(qinv);
           qinv.callMultiSrcQuda(rp, sp);
-          staggered_mcg_wait_for_quda();
         }
         seconds += p.secs;
         gflops += p.gflops;
@@ -1472,13 +1489,12 @@ public:
       sources[h]->field = reference(sources[h]->data.data());
       auto& b = sources[h]->field;
       cpy_GPU(sources[h]->data.data(), src[h], L, 1, 1,
-              staggered_mcg_wait_for_quda_enabled() ? QTRUE : QFALSE);
+              QFALSE);
       scale[h] = 1;
       if (p.solver_normalization == QUDA_SOURCE_NORMALIZATION) {
         source_norm[h] = std::sqrt(double(quda::blas::norm2(b)));
         scale[h] = 1.0 / source_norm[h];
         quda::blas::ax(scale[h], b);
-        staggered_mcg_wait_for_quda();
       }
     }
     struct Verbosity {
@@ -1496,20 +1512,18 @@ public:
         {
           quda::pushProfile timer(profile, &p);
           cpy_GPU(solution.data(), res[j * src.size() + h], L, 1, 1,
-                  staggered_mcg_wait_for_quda_enabled() ? QTRUE : QFALSE);
+                  QFALSE);
           if (p.solver_normalization == QUDA_SOURCE_NORMALIZATION)
             quda::blas::ax(scale[h], x);
           quda::cvector_ref<quda::ColorSpinorField> out(x);
           quda::cvector_ref<const quda::ColorSpinorField> in(sources[h]->field);
           { (*cg)(out, in); }
-          staggered_mcg_wait_for_quda();
           parameters->updateInvertParam(p);
           if (p.solver_normalization == QUDA_SOURCE_NORMALIZATION) {
             quda::blas::ax(source_norm[h], x);
-            staggered_mcg_wait_for_quda();
           }
           cpy_GPU(res[j * src.size() + h], solution.data(), L, 1, 1,
-                  staggered_mcg_wait_for_quda_enabled() ? QTRUE : QFALSE);
+                  QFALSE);
         }
         seconds += p.secs;
         gflops += p.gflops;
@@ -2259,7 +2273,7 @@ inline void log_staggered_mcg_type(quda_inverter& qinv, const StaggeredMCGTypeSt
   glb_max(seconds);
   double cost = stats.gflops;
   if (stats.type == 3 || stats.type == 4)
-    sum_all_size(&cost, 1, 0);
+    sum_all_size(&cost, 1, MemType::Cpu);
   if (stats.type == 6)
     qmessage("  Donec : %ld batch iter + 0 cor / %.6f secs; Cost %.6f GFLOP; type=6 method=%s "
              "mass_rhs_iterations=%ld matrix_calls=%ld\n",

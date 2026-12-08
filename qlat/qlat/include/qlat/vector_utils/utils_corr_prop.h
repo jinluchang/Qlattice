@@ -669,7 +669,7 @@ void vec_corrE(Ty* srcE, qlat::vector<Ty>& res, qlat::fft_desc_basic& fd,
   });
   //
   //////sum_all_size((Ftype*) (RES.data()), 2*RES.size(), 1);
-  sum_all_size(RES.data(), RES.size(), 1);
+  sum_all_size(RES.data(), RES.size(), MemType::Acc);
   cpy_data_thread((Ty*)qlat::get_data(res).data(), RES.data(), RES.size(), 1,
                   QTRUE, 1.0);
 }

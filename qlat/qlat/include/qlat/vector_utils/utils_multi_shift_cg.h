@@ -4,8 +4,8 @@
 #pragma once
 
 // Tuning and diagnostics are configured by MSCGOptions below. Defaults keep
-// fused residual/norm updates, block 128, shift grouping 6, temporal window
-// max(1, (shifts - 1) / 2), scoped qacc threads 128/64, and stopping observers disabled.
+// fused residual/norm updates, shift grouping 6, temporal window
+// max(1, (shifts - 1) / 2), and stopping observers disabled.
 // True-residual evaluation is optional and defaults to off. Larger temporal
 // windows allocate history lazily and retain it for reuse. Set temporal_batch
 // positive to override the automatic window; finished lanes leave replay after
@@ -22,10 +22,10 @@
 #include <qlat-utils/qacc.h>
 #include "utils_geo_cache.h"
 #include "utils_mcg_reduction.h"
+#include "utils_reduce_vec.h"
 #include <memory>
 #include <limits>
 #include <type_traits>
-#include <chrono>
 #include <map>
 #include <array>
 
@@ -159,9 +159,8 @@ struct MSCGOptions {
   // Diagnostic/tuning controls; precision still comes exclusively from qinv.
   bool generic_vector_layout = false;
   bool fuse_residual_norm = true;
-  Int vector_block = 128, shift_batch = 6;
+  Int shift_batch = 6;
   Int temporal_batch = 0; // 0 selects max(1, (shifts - 1) / 2).
-  Int qacc_threads_single = 128, qacc_threads_double = 64;
   bool stopping_diagnostics = false;
   MSCGShiftStopPolicy shift_stop = MSCGShiftStopPolicy::inherit;
   MSCGBetaPolicy beta = MSCGBetaPolicy::inherit;
@@ -195,186 +194,85 @@ public:
   }
 };
 
-// Local, reusable two-stage reductions. Float components are promoted BEFORE
-// products; neither stage uses float sums or QUDA BLAS. One grid-y row per RHS.
 #ifdef QLAT_USE_ACC
-template <class T> __global__ void mscg_dot_partial(const T* a, const T* b, double* partial, Long length,const Int* ids=nullptr) {
+template <Int channels, class Term>
+inline void mscg_launch_thread_terms(double* partial, Long length, Long stride, Int threads,
+                                     Int rhs, const MSCGActiveRHS& active, Term term) {
+  const Int n = active.size(rhs);
+  const Long count = std::min(length, stride);
+  const Int* ids = active.indices(rhs);
+  ScopedQaccNumThreads width(threads);
+  // The reduction benchmark uses this producer for its per-thread comparison.
+  qacc_forNB(i, count * n, {
+    const Long start = i % count;
+    const Int row = i / count, h = ids ? ids[row] : row;
+    double sum = 0, second = 0;
+    for (Long j = start; j < length; j += stride)
+      term(Long(h) * length + j, h, sum, second);
+    partial[i] = sum;
+    const Long second_index = Long(n) * count + i;
+    if constexpr (channels == 2) partial[second_index] = second;
+  });
+  qacc_Errchk(qacc_GetLastError());
+}
+
+template <Int channels>
+inline void mscg_finish_thread_terms(const double* partial, double* result, Long count,
+                                     Int rhs, const MSCGActiveRHS& active) {
+  const Int n = active.size(rhs);
+  // Sparse results use a separate tail so scattering cannot overwrite input.
+  double* compact = n == rhs ? result : result + Long(channels) * rhs;
+  if (n) reduce_vecs<double, true>(partial, compact, count, channels * n);
+  if (n == rhs) return;
+  qacc_Errchk(qacc_MemsetAsync(result, 0, size_t(channels) * rhs * sizeof(double), nullptr));
+  const Int* ids = active.indices(rhs);
+  qacc_forNB(i, Long(channels) * n, {
+    result[mscg_selected_row(ids, i, n, rhs)] = compact[i];
+  });
+  qacc_Errchk(qacc_StreamSynchronize(nullptr));
+}
+
+// Fixed-width entry points used by the local reduction control.
+template <class T>
+__global__ void mscg_dot_partial(const T* a, const T* b, double* partial, Long length,
+                                  const Int* ids = nullptr) {
   __shared__ double sums[256];
-  const Int h=ids?ids[blockIdx.y]:blockIdx.y;
-  const Long base = Long(h) * length;
-  double sum = 0;
-  for (Long i = Long(blockIdx.x) * 256 + threadIdx.x; i < length; i += Long(gridDim.x) * 256) {
-    mscg_trace_rhs_work(MSCGRHSWork::dot,h);
-    const double ar = double(a[base + i].real()), ai = double(a[base + i].imag());
-    const double br = double(b[base + i].real()), bi = double(b[base + i].imag());
-    sum += ar * br + ai * bi;
-  }
-  sums[threadIdx.x] = sum;
-  __syncthreads();
-  for (int s = 128; s; s >>= 1) {
-    if (threadIdx.x < s)
-      sums[threadIdx.x] += sums[threadIdx.x + s];
-    __syncthreads();
-  }
-  if (threadIdx.x == 0)
-    partial[h * gridDim.x + blockIdx.x] = sums[0];
+  mscg_accumulate_blocks<1>(partial, sums, length, 0, ids, MSCGDotTerm<T>{a, b});
 }
 
 template <class T, class Real>
 __global__ void mscg_residual_norm_partial(T* residual, const T* ap, const double* alpha, double* partial,
-                                           Long length,const Int* ids=nullptr) {
+                                           Long length, const Int* ids = nullptr) {
   __shared__ double sums[256];
-  const Int rhs = ids?ids[blockIdx.y]:blockIdx.y;
-  const Long base = Long(rhs) * length;
-  const Real a = Real(alpha[rhs]);
-  double sum = 0;
-  for (Long i = Long(blockIdx.x) * 256 + threadIdx.x; i < length; i += Long(gridDim.x) * 256) {
-    const Long index = base + i;
-    mscg_trace_rhs_work(MSCGRHSWork::residual,rhs);
-    residual[index] -= a * ap[index];
-    const double re = double(residual[index].real()), im = double(residual[index].imag());
-    sum += re * re + im * im;
-  }
-  sums[threadIdx.x] = sum;
-  __syncthreads();
-  for (int s = 128; s; s >>= 1) {
-    if (threadIdx.x < s)
-      sums[threadIdx.x] += sums[threadIdx.x + s];
-    __syncthreads();
-  }
-  if (threadIdx.x == 0)
-    partial[rhs * gridDim.x + blockIdx.x] = sums[0];
+  mscg_accumulate_blocks<1>(partial, sums, length, 0, ids, MSCGResidualTerm<T, Real>{residual, ap, alpha});
 }
 
-static __global__ void mscg_dot_finish(const double* partial, double* result, Int blocks,const Int* ids=nullptr) {
+static __global__ void mscg_dot_finish(const double* partial, double* result, Int blocks,
+                                      const Int* ids = nullptr) {
   __shared__ double sums[256];
-  const Int h=ids?ids[blockIdx.x]:blockIdx.x;
-  double sum = 0;
-  for (Int i = threadIdx.x; i < blocks; i += 256) {
-    mscg_trace_rhs_work(MSCGRHSWork::reduction,h);
-    sum += partial[h * blocks + i];
-  }
-  sums[threadIdx.x] = sum;
-  __syncthreads();
-  for (int s = 128; s; s >>= 1) {
-    if (threadIdx.x < s)
-      sums[threadIdx.x] += sums[threadIdx.x + s];
-    __syncthreads();
-  }
-  if (threadIdx.x == 0)
-    result[h] = sums[0];
+  const Int h = ids ? ids[blockIdx.x] : blockIdx.x;
+  mscg_finish_row(partial, result, sums, blocks, h, h);
 }
 #endif
-// Temporary A9 profiler. Event storage is reused across calls.
-#ifdef QLAT_MCG_TESTING
-struct MSCGProfile {
-  enum Phase {
-    reduction, dot, residual, dot_partial, residual_partial, final_kernel,
-    local_completion, stream_wait, mpi, readback, dslash, shifted_replay, count
-  };
-  static constexpr const char* names[count] = {
-    "reduction", "dot", "residual_norm", "dot_partial", "residual_partial",
-    "final_kernel", "local_completion", "stream_wait", "mpi", "readback",
-    "dslash", "shifted_replay"
-  };
-  using Sample = std::array<double, 3>; // calls, host seconds, device seconds
-  std::array<Sample, count> samples{};
-#ifdef QLAT_USE_ACC
-  struct EventPair {
-    qacc_Event_t begin = nullptr, end = nullptr;
-    Phase phase;
-  };
-  std::vector<EventPair> events;
-  size_t used = 0;
-#endif
-
-  static inline thread_local MSCGProfile* active = nullptr;
-
-  ~MSCGProfile() {
-#ifdef QLAT_USE_ACC
-    for (auto& pair : events) {
-      qacc_Errchk(qacc_EventDestroy(pair.begin));
-      qacc_Errchk(qacc_EventDestroy(pair.end));
-    }
-#endif
-  }
-
-  void reset() {
-    samples = {};
-#ifdef QLAT_USE_ACC
-    used = 0;
-#endif
-  }
-
-  // The A9 wall timer already synchronizes the device before this is called.
-  void collect() {
-#ifdef QLAT_USE_ACC
-    for (size_t i = 0; i < used; ++i) {
-      const auto& pair = events[i];
-      float ms = 0;
-      qacc_Errchk(qacc_EventElapsedTime(&ms, pair.begin, pair.end));
-      samples[pair.phase][2] += ms * 1e-3;
-    }
-#endif
-  }
-
-  struct Scope {
-    MSCGProfile* profile = active;
-    Phase phase;
-    std::chrono::steady_clock::time_point started;
-#ifdef QLAT_USE_ACC
-    size_t index = 0;
-    bool record;
-#endif
-
-    Scope(Phase phase, [[maybe_unused]] bool device) : phase(phase)
-#ifdef QLAT_USE_ACC
-      , record(device)
-#endif
-    {
-      if (!profile) return;
-#ifdef QLAT_USE_ACC
-      if (record) {
-        index = profile->used++;
-        if (index == profile->events.size()) {
-          profile->events.push_back({});
-          auto& pair = profile->events.back();
-          qacc_Errchk(qacc_EventCreate(&pair.begin));
-          qacc_Errchk(qacc_EventCreate(&pair.end));
-        }
-        auto& pair = profile->events[index];
-        pair.phase = phase;
-        qacc_Errchk(qacc_EventRecord(pair.begin));
-      }
-#endif
-      started = std::chrono::steady_clock::now();
-    }
-
-    ~Scope() {
-      if (!profile) return;
-      auto& sample = profile->samples[phase];
-      ++sample[0];
-      sample[1] += std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
-#ifdef QLAT_USE_ACC
-      if (record) qacc_Errchk(qacc_EventRecord(profile->events[index].end));
-#endif
-    }
-  };
-};
-#define MSCG_PROFILE_SCOPE(phase, device) MSCGProfile::Scope profile_##phase(MSCGProfile::phase, device)
-#else
-#define MSCG_PROFILE_SCOPE(phase, device)
-#endif
-
 struct MSCGReduction {
-  MCGBuffer<double> partial, result, host, source_terms;
-  Int blocks = 0, mrh = 0;
+  MCGBuffer<double> partial, result, output;
+  Long blocks = 0;
+  Int mrh = 0;
   Long allocations = 0;
   MPI_Comm reduction_comm = MPI_COMM_NULL;
 
-  void resize(Long length, Int rhs) {
-    const Int nb = std::min<Long>(256, (length + 255) / 256);
-    if (nb == blocks && rhs == mrh)
+  void resize(Long length, Int rhs, Int threads, Int channels = 1) {
+    const Long nb = mscg_reduction_blocks(length, threads);
+    const Long scalars = Long(rhs) * channels;
+#ifdef QLAT_USE_ACC
+    const Long scratch = nb * scalars;
+    const Long output_size = scalars;
+#else
+    constexpr Long scratch = 0;
+    constexpr Long output_size = 0;
+#endif
+    if (nb == blocks && rhs == mrh && result.size() >= size_t(scalars) &&
+        partial.size() >= size_t(scratch) && output.size() >= size_t(output_size))
       return;
     blocks = nb;
     mrh = rhs;
@@ -384,152 +282,92 @@ struct MSCGReduction {
         ++allocations;
       }
     };
-    grow(partial, Long(nb) * rhs, 1);
-    grow(result, rhs, 1);
-    grow(host, rhs, 0);
+#ifdef QLAT_USE_ACC
+    grow(partial, scratch, 1);
     MCG_TEST_NAME(partial,"reduction.partial");
+    grow(result, scalars, 1);
+    grow(output, output_size, -1);
+    MCG_TEST_NAME(output,"reduction.output");
+#else
+    grow(result, scalars, 0);
+#endif
     MCG_TEST_NAME(result,"reduction.result");
-    MCG_TEST_NAME(host,"reduction.host");
   }
 
-  const double* finish(Int rhs,const MSCGActiveRHS& active={}) {
+  template <Int channels>
+  const double* finish(Int rhs, const MSCGActiveRHS& active, Int threads) {
     TIMERB("mcg reduction");
-    MSCG_PROFILE_SCOPE(reduction, false);
-    const Int n=active.size(rhs);const Int* ids=active.indices(rhs);
     mscg_trace_selection("reduction_finish",active,rhs);
 #ifdef QLAT_USE_ACC
     {
       TIMERC("mcg reduction local completion");
-      MSCG_PROFILE_SCOPE(local_completion, false);
-      if(n!=rhs)qacc_Errchk(qacc_MemsetAsync(result.data(),0,size_t(rhs)*sizeof(double),nullptr));
-      if(n) {
-        MSCG_PROFILE_SCOPE(final_kernel, true);
-        mscg_dot_finish<<<n, 256>>>(partial.data(), result.data(), blocks,ids);
-        Qassert(qacc_GetLastError() == qacc_Success);
+      {
+        mscg_finish_block_terms<channels>(partial.data(), result.data(), blocks, rhs, active, threads);
       }
       {
-        MSCG_PROFILE_SCOPE(stream_wait, false);
         qacc_Errchk(qacc_StreamSynchronize(nullptr));
       }
     }
 #endif
-    return complete_global(rhs);
+    return complete_global(rhs * channels);
   }
 
   const double* complete_global(Int rhs) {
-#ifdef QLAT_USE_ACC
+    const MPI_Comm* comm = reduction_comm == MPI_COMM_NULL ? nullptr : &reduction_comm;
     {
       TIMERC("mcg reduction MPI");
-      MSCG_PROFILE_SCOPE(mpi, false);
-      mcg_sum_device(result.data(), rhs, reduction_comm);
+      sum_all_size(result.data(), rhs, MemType::Acc, comm);
     }
-    {
-      TIMERC("mcg reduction readback");
-      MSCG_PROFILE_SCOPE(readback, false);
-      cpy_GPU(host.data(), result.data(), rhs, 0, 1);
+#ifdef QLAT_USE_ACC
+    TIMERC("mcg reduction readback");
+    copy_mem(output.data(), MemType::Uvm, result.data(), MemType::Acc, Long(rhs) * sizeof(double));
+    return output.data();
+#else
+    return result.data();
+#endif
+  }
+
+  template <class T, bool Residual = false, Int channels = 1, class Term>
+  const double* fused(Long length, Int rhs, const MSCGActiveRHS& active, Term term) {
+    const Int threads = mscg_threads<T>();
+    resize(length, rhs, threads, channels);
+    mscg_trace_selection(channels == 2 ? "paired" : Residual ? "residual" : "dot", active, rhs);
+#ifdef QLAT_USE_ACC
+    if (active.size(rhs)) {
+      // Emit one partial per block and active row for the final GPU sum.
+      mscg_launch_terms<channels>(partial.data(), length, rhs, blocks, threads, active, term);
     }
 #else
     {
-      TIMERC("mcg reduction MPI");
-      MSCG_PROFILE_SCOPE(mpi, false);
-      mcg_sum(host.data(), rhs, reduction_comm);
+      mscg_reduce_host<channels>(result.data(), length, rhs, active, term);
     }
 #endif
-    return host.data();
+    return finish<channels>(rhs, active, threads);
   }
 
   template <class T>
   const double* source_norm(const T* source, Long length, Int rhs) {
     TIMERB("mcg source norm");
-    resize(length, rhs);
-    const Long stride = length / mscg_source_norm_group(length);
-#ifdef QLAT_USE_ACC
-    constexpr Int gpu = 1;
-    double* local = result.data();
-#else
-    constexpr Int gpu = 0;
-    double* local = host.data();
-#endif
-    if (source_terms.size() < size_t(stride * rhs)) {
-      source_terms.resize(stride * rhs, gpu);
-      ++allocations;
-    }
-    MCG_TEST_NAME(source_terms,"reduction.source_terms");
-    {
-#ifdef QLAT_USE_ACC
-      ScopedQaccNumThreads threads(256);
-#endif
-      mscg_source_norm_groups(source, source_terms.data(), length, stride, rhs, gpu);
-    }
-    {
-      TIMERB("mcg reduction");
-      MSCG_PROFILE_SCOPE(reduction, false);
-      {
-        TIMERC("mcg reduction local completion");
-        MSCG_PROFILE_SCOPE(local_completion, false);
-        zero_Ty(local, rhs, gpu, QTRUE);
-        reduce_vecs(source_terms.data(), local, stride, rhs, gpu);
-      }
-      return complete_global(rhs);
-    }
+    return fused<T>(length, rhs, {}, MSCGNormTerm<T>{source});
   }
 
-  template <class T> const double* dot(const T* a, const T* b, Long length, Int rhs,const MSCGActiveRHS& active={}) {
-    resize(length, rhs);
-    const Int n=active.size(rhs);const Int* ids=active.indices(rhs);
-    MSCG_PROFILE_SCOPE(dot, false);
-    mscg_trace_selection("dot",active,rhs);
-#ifdef QLAT_USE_ACC
-    if(n) {
-      MSCG_PROFILE_SCOPE(dot_partial, true);
-      mscg_dot_partial<<<dim3(blocks, n), 256>>>(a, b, partial.data(), length,ids);
-    }
-    Qassert(qacc_GetLastError() == qacc_Success);
-#else
-    std::fill_n(host.data(),rhs,0.0);
-    for (Int row = 0; row < n; ++row) {
-      const Int h=ids?ids[row]:row;
-      double sum = 0;
-      for (Long i = 0; i < length; ++i) {
-        const T aa = a[h * length + i], bb = b[h * length + i];
-        sum += double(aa.real()) * double(bb.real()) + double(aa.imag()) * double(bb.imag());
-      }
-      host[h] = sum;
-    }
-#endif
-    return finish(rhs,active);
+  template <class T>
+  const double* dot(const T* a, const T* b, Long length, Int rhs, const MSCGActiveRHS& active = {}) {
+    return fused<T>(length, rhs, active, MSCGDotTerm<T>{a, b});
   }
 
   template <class T, class Real>
-  const double* residual_norm(T* residual, const T* ap, const double* alpha, Long length, Int rhs,const MSCGActiveRHS& active={}) {
-    resize(length, rhs);
-    const Int n=active.size(rhs);const Int* ids=active.indices(rhs);
-    MSCG_PROFILE_SCOPE(residual, false);
-    mscg_trace_selection("residual",active,rhs);
-#ifdef QLAT_USE_ACC
-    if(n) {
-      MSCG_PROFILE_SCOPE(residual_partial, true);
-      mscg_residual_norm_partial<T, Real>
-          <<<dim3(blocks, n), 256>>>(residual, ap, alpha, partial.data(), length,ids);
-    }
-    Qassert(qacc_GetLastError() == qacc_Success);
-#else
-    std::fill_n(host.data(),rhs,0.0);
-    for (Int row = 0; row < n; ++row) {
-      const Int h=ids?ids[row]:row;
-      const Real a = Real(alpha[h]);
-      double sum = 0;
-      for (Long i = 0; i < length; ++i) {
-        residual[h * length + i] -= a * ap[h * length + i];
-        const double re = double(residual[h * length + i].real()),
-                     im = double(residual[h * length + i].imag());
-        sum += re * re + im * im;
-      }
-      host[h] = sum;
-    }
-#endif
-    return finish(rhs,active);
+  const double* residual_norm(T* residual, const T* ap, const double* alpha, Long length, Int rhs,
+                               const MSCGActiveRHS& active = {}) {
+    return fused<T, true>(length, rhs, active, MSCGResidualTerm<T, Real>{residual, ap, alpha});
   }
+
+  template <class T, class Real>
+  const double* residual_cg_norm(T* residual, const T* ap, const double* alpha, Long length, Int rhs,
+                                  const MSCGActiveRHS& active = {}) {
+    return fused<T, true, 2>(length, rhs, active, MSCGPairedTerm<T, Real>{residual, ap, alpha});
+  }
+
 };
 
 // One group of shifted vectors with unapplied updates. Masks cover at most
@@ -668,16 +506,29 @@ template<class U> struct MSCGRow {
   qacc MSCGRow offset(Long i) const {MSCGRow r=*this;r.first+=i;return r;}
 };
 
+template <class U> qacc MSCGRow<U> mscg_bound_row(void* const* pointers, Long row,
+                                                   Int segments, size_t segment_bytes) {
+  MSCGRow<U> field(static_cast<U*>(pointers[row * segments]));
+  field.segments = pointers + row * segments;
+  field.segment_bytes = segment_bytes;
+  field.count = segments;
+  return field;
+}
+
+template <class V> inline void mscg_upload_rows(MCGBuffer<void*>& pointers, const std::vector<V*>& rows) {
+  if (pointers.size() < rows.size()) pointers.resize(rows.size());
+  std::vector<void*> values(rows.begin(), rows.end());
+#ifdef QLAT_USE_ACC
+  qacc_Errchk(qacc_Memcpy(pointers.data(), values.data(), values.size() * sizeof(void*), qacc_MemcpyHostToDevice));
+#else
+  std::copy(values.begin(), values.end(), pointers.data());
+#endif
+}
+
 template<class U,class V> inline std::vector<MSCGRow<U>> mscg_bind_rows(
     MCGBuffer<void*>& pointers,const std::vector<V*>& rows,Int segments,size_t bytes) {
   Qassert(segments>0&&rows.size()%segments==0);
-  if(pointers.size()<rows.size())pointers.resize(rows.size());
-  std::vector<void*> values(rows.begin(),rows.end());
-#ifdef QLAT_USE_ACC
-  Qassert(qacc_Memcpy(pointers.data(),values.data(),values.size()*sizeof(void*),qacc_MemcpyHostToDevice)==qacc_Success);
-#else
-  std::copy(values.begin(),values.end(),pointers.data());
-#endif
+  mscg_upload_rows(pointers, rows);
   std::vector<MSCGRow<U>> result(rows.size()/segments);
   for(size_t h=0;h<result.size();++h){
     result[h].first=reinterpret_cast<U*>(rows[h*segments]);result[h].count=segments;
@@ -690,6 +541,69 @@ template <bool Borrowed, class U>
 qacc MSCGRow<U> mscg_solution_row(const MSCGRow<U>* rows, Int shift, Int rhs, Int mrh, Long length) {
   return Borrowed?rows[Long(shift)*mrh+rhs]:rows[shift].offset(Long(rhs)*length);
 }
+template <class T, class Real> struct MSCGShiftedDotTerm {
+  const T* p;
+  T* ap;
+  Real sigma;
+  template <class Acc> qacc void operator()(Long i, Int h, Acc& sum, Acc&) const {
+    mscg_trace_rhs_work(MSCGRHSWork::shift, h);
+    ap[i] += sigma * p[i];
+    mscg_trace_rhs_work(MSCGRHSWork::dot, h);
+    sum = mscg_acc_add(sum, mscg_dot_term<Acc>(p[i], ap[i]));
+  }
+};
+
+template <class B, class T, class Real> struct MSCGTrueResidualTerm {
+  const B* b;
+  const T* ap;
+  T *p, *r;
+  Real sigma;
+  template <class Acc> qacc void operator()(Long i, Int h, Acc& sum, Acc&) const {
+    r[i] = b[i] - ap[i] - sigma * p[i];
+    p[i] = r[i];
+    mscg_trace_rhs_work(MSCGRHSWork::dot, h);
+    sum = mscg_acc_add(sum, mscg_norm_term<Acc>(r[i]));
+  }
+};
+
+template <class U, bool Borrowed> struct MSCGShiftRows {
+  const MSCGRow<U>* rows;
+  Int shift, rhs;
+  Long length;
+  qacc MSCGRow<U> operator()(Int h) const {
+    return mscg_solution_row<Borrowed>(rows, shift, h, rhs, length);
+  }
+};
+
+struct MSCGExportedRows {
+  void* const* outputs;
+  Long first;
+  Int segments;
+  size_t segment_bytes;
+  qacc MSCGRow<ComplexD> operator()(Int h) const {
+    return mscg_bound_row<ComplexD>(outputs, first + h, segments, segment_bytes);
+  }
+};
+
+template <class T, class Real, class Rows> struct MSCGCorrectionTerm {
+  Rows rows;
+  const T *p, *ap;
+  T* r;
+  const double* alpha;
+  Long length;
+  qacc void update(Long i, Int h) const {
+    const Real a = Real(alpha[h]);
+    mscg_trace_rhs_work(MSCGRHSWork::correction, h);
+    rows(h)[i % length] += a * p[i];
+    r[i] -= a * ap[i];
+  }
+  template <class Acc> qacc void operator()(Long i, Int h, Acc& sum, Acc&) const {
+    update(i, h);
+    mscg_trace_rhs_work(MSCGRHSWork::dot, h);
+    sum = mscg_acc_add(sum, mscg_norm_term<Acc>(r[i]));
+  }
+};
+
 #ifdef QLAT_USE_ACC
 static __global__ void mscg_stage_mixed_outputs(const MSCGRow<ComplexF>* rows, ComplexF* scratch, Long length) {
   const Long i = Long(blockIdx.x) * blockDim.x + threadIdx.x, h = blockIdx.y;
@@ -721,25 +635,22 @@ template <class T, class U, bool Linear = false, class Layout, class Search>
 __global__ void mscg_initialize_vectors(const U* b, T* r, T* p, Search searches, Int shifts, Long sites,
                                         Layout layout) {
   const Long element = Long(blockIdx.x) * blockDim.x + threadIdx.x;
-  if (element >= (Linear ? 3 * sites : sites))
+  if (element >= 3 * sites)
     return;
   const Long base = Long(blockIdx.y) * sites * 3;
-#pragma unroll
-  for (Int color = 0; color < (Linear ? 1 : 3); ++color) {
-    const Long it = base + (Linear ? element : layout.storage_index(element, color, sites));
-    const T value = T(b[base + (Linear ? element : layout.template public_index<U>(element, color, sites))]);
-    r[it] = value;
-    p[it] = value;
-    for (Int j = 1; j < shifts; ++j)
-      searches[j][it] = value;
-  }
+  const Long it = base + (Linear ? element : layout.storage_index(element / 3, Int(element % 3), sites));
+  const T value = T(b[base + (Linear ? element : layout.template public_index<U>(element / 3, Int(element % 3), sites))]);
+  r[it] = value;
+  p[it] = value;
+  for (Int j = 1; j < shifts; ++j)
+    searches[j][it] = value;
 }
 
 template <class T, class U, bool Borrowed = false, bool Linear = false, class Layout>
 __global__ void mscg_seed_vectors(U* x, T* p, const T* r, const double* c, Int mrh, Long sites,
                                   Layout layout, const MSCGRow<U>* rows = nullptr, const Int* rhs_indices = nullptr) {
   const Long element = Long(blockIdx.x) * blockDim.x + threadIdx.x;
-  if (element >= (Linear ? 3 * sites : sites))
+  if (element >= 3 * sites)
     return;
   const Int h = rhs_indices ? rhs_indices[blockIdx.y] : blockIdx.y;
   const Long base = Long(h) * sites * 3;
@@ -747,17 +658,14 @@ __global__ void mscg_seed_vectors(U* x, T* p, const T* r, const double* c, Int m
   const Scalar alpha = Scalar(c[h]);
   const Scalar beta = Scalar(c[mrh + h]);
   const MSCGRow<U> xrow=Borrowed?rows[h]:MSCGRow<U>(x+base);
-#pragma unroll
-  for (Int color = 0; color < (Linear ? 1 : 3); ++color) {
-    const Long it = base + (Linear ? element : layout.storage_index(element, color, sites));
-    const Long id = Linear ? element : layout.template public_index<U>(element, color, sites);
-    const U old = U(p[it]);
-    xrow[id] += U(alpha * old);
-    // The seed's residual coefficient is 1 while live and 0 on retirement.
-    // Apply the final solution update above, but leave p zero for future calls.
-    p[it] = c[2*mrh+h] == 0 ? T(0) :
-      mscg_search_update<T, U, Layout>(r[it], p[it], Scalar(1), beta);
-  }
+  const Long it = base + (Linear ? element : layout.storage_index(element / 3, Int(element % 3), sites));
+  const Long id = Linear ? element : layout.template public_index<U>(element / 3, Int(element % 3), sites);
+  const U old = U(p[it]);
+  xrow[id] += U(alpha * old);
+  // The seed's residual coefficient is 1 while live and 0 on retirement.
+  // Apply the final solution update above, but leave p zero for future calls.
+  p[it] = c[2*mrh+h] == 0 ? T(0) :
+    mscg_search_update<T, U, Layout>(r[it], p[it], Scalar(1), beta);
 }
 
 template <int Batch, class T, class U, bool Borrowed = false, bool Linear = false, class Layout>
@@ -765,29 +673,26 @@ __global__ void mscg_shift_vectors(const MSCGRow<U>* solutions, const MSCGRow<T>
                                    Int shifts, Int mrh, Long sites, Layout layout) {
   using Scalar = decltype(U{}.real());
   const Long element = Long(blockIdx.x) * blockDim.x + threadIdx.x;
-  if (element >= (Linear ? 3 * sites : sites))
+  if (element >= 3 * sites)
     return;
   const Int h = blockIdx.y, first = 1 + blockIdx.z * Batch;
   const Long base = Long(h) * sites * 3, S = Long(shifts) * mrh;
+  const Long it = base + (Linear ? element : layout.storage_index(element / 3, Int(element % 3), sites));
+  const Long id = Linear ? element : layout.template public_index<U>(element / 3, Int(element % 3), sites);
+  const U residual = U(r[it]);
 #pragma unroll
-  for (Int color = 0; color < (Linear ? 1 : 3); ++color) {
-    const Long it = base + (Linear ? element : layout.storage_index(element, color, sites));
-    const Long id = Linear ? element : layout.template public_index<U>(element, color, sites);
-    const U residual = U(r[it]);
-#pragma unroll
-    for (Int lane = 0; lane < Batch; ++lane) {
-      const Int j = first + lane;
-      if (j < shifts) {
-        const Long v = 2 * mrh + Long(j) * mrh + h;
-        const Scalar residual_coefficient = Scalar(c[v]);
-        if (residual_coefficient != Scalar(0)) {
-          const Scalar solution_coefficient = Scalar(c[v + S]);
-          const Scalar search_coefficient = Scalar(c[v + 2 * S]);
-          const U old = U(searches[j][it]);
-          mscg_solution_row<Borrowed>(solutions, j, h, mrh, 3 * sites)[id] += U(solution_coefficient * old);
-          searches[j][it] = mscg_search_update<T, U, Layout>(T(residual), searches[j][it],
-                                                           residual_coefficient, search_coefficient);
-        }
+  for (Int lane = 0; lane < Batch; ++lane) {
+    const Int j = first + lane;
+    if (j < shifts) {
+      const Long v = 2 * mrh + Long(j) * mrh + h;
+      const Scalar residual_coefficient = Scalar(c[v]);
+      if (residual_coefficient != Scalar(0)) {
+        const Scalar solution_coefficient = Scalar(c[v + S]);
+        const Scalar search_coefficient = Scalar(c[v + 2 * S]);
+        const U old = U(searches[j][it]);
+        mscg_solution_row<Borrowed>(solutions, j, h, mrh, 3 * sites)[id] += U(solution_coefficient * old);
+        searches[j][it] = mscg_search_update<T, U, Layout>(T(residual), searches[j][it],
+                                                         residual_coefficient, search_coefficient);
       }
     }
   }
@@ -835,8 +740,9 @@ __device__ inline void mscg_stage_shared_coefficients(Scalar* shared, const Scal
   __syncthreads();
 }
 // Window 0 consumes the runtime step count; 4/8/16 retain bounded specializations.
-template <int Window, int Batch, class T, class U, bool Borrowed = false, bool Linear = false, class Layout>
-__global__ void
+template <int Window, int Batch, class T, class U, bool Borrowed = false, bool Linear = false,
+          Int max_threads = 512, class Layout>
+__global__ void __launch_bounds__(max_threads)
 mscg_shift_vectors_temporal(const MSCGRow<U>* solutions, const MSCGRow<T>* searches, const T* residual_history,
                             const mscg_history_scalar_t<U>* coefficient_history, Int steps, Int shifts,
                             Int mrh, Long sites, Long coeff_stride, Layout layout, bool shared_coefficients = false) {
@@ -847,55 +753,53 @@ mscg_shift_vectors_temporal(const MSCGRow<U>* solutions, const MSCGRow<T>* searc
   if (shared_coefficients)
     mscg_stage_shared_coefficients<Batch>(shared, coefficient_history, steps, coeff_stride,
                                         first, h, mrh, shifts, (1 << Batch) - 1);
-  if (element >= (Linear ? 3 * sites : sites))
+  if (element >= 3 * sites)
     return;
   const Long L = 3 * sites, base = Long(h) * L, S = Long(shifts) * mrh;
   const Long coefficient_step = shared_coefficients ? Batch : S;
-  for (Int color = 0; color < (Linear ? 1 : 3); ++color) {
-    const Long it = base + (Linear ? element : layout.storage_index(element, color, sites));
-    const Long id = Linear ? element : layout.template public_index<U>(element, color, sites);
-    // Keep each shifted solution/search value live across the temporal window.
-    // This changes the dominant mass-vector traffic from one read/write pair
-    // per iteration to one load and one store per window.  The lane loop is
-    // compile-time unrolled so these small arrays become registers rather than
-    // dynamically indexed local memory.
-    U x_reg[Batch];
-    T p_reg[Batch];
+  const Long it = base + (Linear ? element : layout.storage_index(element / 3, Int(element % 3), sites));
+  const Long id = Linear ? element : layout.template public_index<U>(element / 3, Int(element % 3), sites);
+  // Keep each shifted solution/search value live across the temporal window.
+  // This changes the dominant mass-vector traffic from one read/write pair
+  // per iteration to one load and one store per window.  The lane loop is
+  // compile-time unrolled so these small arrays become registers rather than
+  // dynamically indexed local memory.
+  U x_reg[Batch];
+  T p_reg[Batch];
+#pragma unroll
+  for (Int lane = 0; lane < Batch; ++lane) {
+    const Int j = first + lane;
+    if (j < shifts) {
+      x_reg[lane] = mscg_solution_row<Borrowed>(solutions, j, h, mrh, L)[id];
+      p_reg[lane] = searches[j][it];
+    } else {
+      x_reg[lane] = U(0.0);
+      p_reg[lane] = T(0.0);
+    }
+  }
+  for (Int t = 0; t < steps && (Window == 0 || t < Window); ++t) {
+    const U residual = U(residual_history[Long(t) * L * mrh + it]);
+    const auto* c = shared_coefficients ? shared + Long(t) * 3 * Batch
+                                        : coefficient_history + Long(t) * coeff_stride;
 #pragma unroll
     for (Int lane = 0; lane < Batch; ++lane) {
       const Int j = first + lane;
       if (j < shifts) {
-        x_reg[lane] = mscg_solution_row<Borrowed>(solutions, j, h, mrh, L)[id];
-        p_reg[lane] = searches[j][it];
-      } else {
-        x_reg[lane] = U(0.0);
-        p_reg[lane] = T(0.0);
-      }
-    }
-    for (Int t = 0; t < steps && (Window == 0 || t < Window); ++t) {
-      const U residual = U(residual_history[Long(t) * L * mrh + it]);
-      const auto* c = shared_coefficients ? shared + Long(t) * 3 * Batch
-                                          : coefficient_history + Long(t) * coeff_stride;
-#pragma unroll
-      for (Int lane = 0; lane < Batch; ++lane) {
-        const Int j = first + lane;
-        if (j < shifts) {
-          const Long v = shared_coefficients ? lane : 2 * mrh + Long(j) * mrh + h;
-          if (c[v] != 0) {
-            const U old = U(p_reg[lane]);
-            x_reg[lane] += U(c[v + coefficient_step] * old);
-            p_reg[lane] = mscg_search_update<T, U, Layout>(T(residual), p_reg[lane], c[v], c[v + 2 * coefficient_step]);
-          }
+        const Long v = shared_coefficients ? lane : 2 * mrh + Long(j) * mrh + h;
+        if (c[v] != 0) {
+          const U old = U(p_reg[lane]);
+          x_reg[lane] += U(c[v + coefficient_step] * old);
+          p_reg[lane] = mscg_search_update<T, U, Layout>(T(residual), p_reg[lane], c[v], c[v + 2 * coefficient_step]);
         }
       }
     }
+  }
 #pragma unroll
-    for (Int lane = 0; lane < Batch; ++lane) {
-      const Int j = first + lane;
-      if (j < shifts) {
-        mscg_solution_row<Borrowed>(solutions, j, h, mrh, L)[id] = x_reg[lane];
-        searches[j][it] = p_reg[lane];
-      }
+  for (Int lane = 0; lane < Batch; ++lane) {
+    const Int j = first + lane;
+    if (j < shifts) {
+      mscg_solution_row<Borrowed>(solutions, j, h, mrh, L)[id] = x_reg[lane];
+      searches[j][it] = p_reg[lane];
     }
   }
 }
@@ -904,8 +808,9 @@ mscg_shift_vectors_temporal(const MSCGRow<U>* solutions, const MSCGRow<T>* searc
 // coefficients before reading history: unused RHS slots are deliberately not
 // copied. In particular, a retired lane never loads/stores its vectors again
 // once its last pending update has been applied.
-template <bool Temporal, int Batch, class T, class U, bool Borrowed = false, bool Linear = false, class Layout>
-__global__ void mscg_shift_vectors_pending(
+template <bool Temporal, int Batch, class T, class U, bool Borrowed = false, bool Linear = false,
+          Int max_threads = 256, class Layout>
+__global__ void __launch_bounds__(max_threads) mscg_shift_vectors_pending(
     const MSCGRow<U>* solutions, const MSCGRow<T>* searches, const T* residuals,
     const mscg_history_scalar_t<U>* history, const double* coefficients,
     const MSCGShiftWork* work, Int shifts, Int mrh, Long sites, Long stride, Layout layout,
@@ -918,65 +823,63 @@ __global__ void mscg_shift_vectors_pending(
   if (Temporal && shared_coefficients)
     mscg_stage_shared_coefficients<Batch>(shared, history, entry.steps, stride,
                                         entry.first, entry.rhs, mrh, shifts, entry.mask);
-  if (element >= (Linear ? 3 * sites : sites))
+  if (element >= 3 * sites)
     return;
   const Int h = entry.rhs, first = entry.first;
   const Long L = 3 * sites, base = Long(h) * L, S = Long(shifts) * mrh;
   const Long coefficient_step = shared_coefficients ? Batch : S;
-  for (Int color = 0; color < (Linear ? 1 : 3); ++color) {
-    const Long it = base + (Linear ? element : layout.storage_index(element, color, sites));
-    const Long id = Linear ? element : layout.template public_index<U>(element, color, sites);
-    U x_reg[Batch];
-    T p_reg[Batch];
+  const Long it = base + (Linear ? element : layout.storage_index(element / 3, Int(element % 3), sites));
+  const Long id = Linear ? element : layout.template public_index<U>(element / 3, Int(element % 3), sites);
+  U x_reg[Batch];
+  T p_reg[Batch];
+#pragma unroll
+  for (Int lane = 0; lane < Batch; ++lane) {
+    x_reg[lane] = U(0.0);
+    p_reg[lane] = T(0.0);
+    if (entry.mask & (1 << lane)) {
+      x_reg[lane] = mscg_solution_row<Borrowed>(solutions, first + lane, h, mrh, L)[id];
+      p_reg[lane] = searches[first + lane][it];
+    }
+  }
+  for (Int t = 0; t < entry.steps; ++t) {
+    Scalar a[Batch], b[Batch], beta[Batch];
+    bool needed = false;
 #pragma unroll
     for (Int lane = 0; lane < Batch; ++lane) {
-      x_reg[lane] = U(0.0);
-      p_reg[lane] = T(0.0);
+      a[lane] = 0;
       if (entry.mask & (1 << lane)) {
-        x_reg[lane] = mscg_solution_row<Borrowed>(solutions, first + lane, h, mrh, L)[id];
-        p_reg[lane] = searches[first + lane][it];
+        if (Temporal) {
+          const Long v = shared_coefficients ? lane : 2 * mrh + Long(first + lane) * mrh + h;
+          const auto* c = shared_coefficients ? shared + Long(t) * 3 * Batch : history + Long(t) * stride;
+          a[lane] = c[v];
+          b[lane] = c[v + coefficient_step];
+          beta[lane] = c[v + 2 * coefficient_step];
+        } else {
+          const Long v = 2 * mrh + Long(first + lane) * mrh + h;
+          a[lane] = Scalar(coefficients[v]);
+          b[lane] = Scalar(coefficients[v + S]);
+          beta[lane] = Scalar(coefficients[v + 2 * S]);
+        }
+        needed = needed || a[lane] != Scalar(0);
       }
     }
-    for (Int t = 0; t < entry.steps; ++t) {
-      Scalar a[Batch], b[Batch], beta[Batch];
-      bool needed = false;
-#pragma unroll
-      for (Int lane = 0; lane < Batch; ++lane) {
-        a[lane] = 0;
-        if (entry.mask & (1 << lane)) {
-          if (Temporal) {
-            const Long v = shared_coefficients ? lane : 2 * mrh + Long(first + lane) * mrh + h;
-            const auto* c = shared_coefficients ? shared + Long(t) * 3 * Batch : history + Long(t) * stride;
-            a[lane] = c[v];
-            b[lane] = c[v + coefficient_step];
-            beta[lane] = c[v + 2 * coefficient_step];
-          } else {
-            const Long v = 2 * mrh + Long(first + lane) * mrh + h;
-            a[lane] = Scalar(coefficients[v]);
-            b[lane] = Scalar(coefficients[v + S]);
-            beta[lane] = Scalar(coefficients[v + 2 * S]);
-          }
-          needed = needed || a[lane] != Scalar(0);
-        }
-      }
-      if (!needed)
-        continue;
-      const U residual = U(residuals[(Temporal ? Long(t) * L * mrh : 0) + it]);
-#pragma unroll
-      for (Int lane = 0; lane < Batch; ++lane) {
-        if (a[lane] != Scalar(0)) {
-          const U old = U(p_reg[lane]);
-          x_reg[lane] += U(b[lane] * old);
-          p_reg[lane] = mscg_search_update<T, U, Layout>(T(residual), p_reg[lane], a[lane], beta[lane]);
-        }
-      }
-    }
+    if (!needed)
+      continue;
+    const U residual = U(residuals[(Temporal ? Long(t) * L * mrh : 0) + it]);
 #pragma unroll
     for (Int lane = 0; lane < Batch; ++lane) {
-      if (entry.mask & (1 << lane)) {
-        mscg_solution_row<Borrowed>(solutions, first + lane, h, mrh, L)[id] = x_reg[lane];
-        searches[first + lane][it] = p_reg[lane];
+      if (a[lane] != Scalar(0)) {
+        const U old = U(p_reg[lane]);
+        x_reg[lane] += U(b[lane] * old);
+        p_reg[lane] = mscg_search_update<T, U, Layout>(T(residual), p_reg[lane], a[lane], beta[lane]);
       }
+    }
+  }
+#pragma unroll
+  for (Int lane = 0; lane < Batch; ++lane) {
+    if (entry.mask & (1 << lane)) {
+      mscg_solution_row<Borrowed>(solutions, first + lane, h, mrh, L)[id] = x_reg[lane];
+      searches[first + lane][it] = p_reg[lane];
     }
   }
 }
@@ -1107,7 +1010,11 @@ template <class T, class U = ComplexD> struct mscg_workspace {
     active_shifts = shifts;
     active_rhs = mrh;
     active_length = n;
-    resize_one(coefficients, 2 * mrh + 3 * shifts * mrh);
+    const Long current_coefficients = 2 * mrh + 3 * shifts * mrh;
+    if (coefficients.size() < size_t(current_coefficients)) {
+      coefficients.resize(current_coefficients, -1);
+      ++resize_changes;
+    }
     // Maximum grouping is one shift per entry. Retain these small scheduling
     // buffers when a caller changes the grouping or temporal window.
     const Long work_size = Long(shifts - 1) * mrh;
@@ -1128,7 +1035,7 @@ template <class T, class U = ComplexD> struct mscg_workspace {
         resize_one(coefficient_history, coefficient_size);
     }
     const Long before = reduction.allocations;
-    reduction.resize(n / mrh, mrh);
+    reduction.resize(n / mrh, mrh, mscg_threads<T>());
     resize_changes += reduction.allocations - before;
 
   }
@@ -1251,12 +1158,13 @@ get_mscg_workspace(const Geometry &geo, Int shifts, Int mrh, Long n, Int tempora
 
 template <class U>
 inline void copy_coefficient_history(double* out, const double* in, Long n) {
-  cpy_GPU(out, in, n, 1, 1, QFALSE);
+  cpy_GPU(out, in, n, 1, -1, QFALSE);
 }
 template <class U>
 inline void copy_coefficient_history(float* out, const double* in, Long n) {
 #ifdef QLAT_USE_ACC
-  mscg_convert_coeff_history<U><<<(n + 127) / 128, 128>>>(in, out, n);
+  const Int threads = mscg_threads<float>();
+  mscg_convert_coeff_history<U><<<1 + (n - 1) / threads, threads>>>(in, out, n);
   Qassert(qacc_GetLastError() == qacc_Success);
 #else
   for (Long i = 0; i < n; ++i) out[i] = float(in[i]);
@@ -1282,9 +1190,6 @@ template <class M, class Tv> struct multi_shift_cg {
 
   explicit multi_shift_cg(M& m) : mat(&m) {}
 
-  Int internal_qacc_threads(const MSCGOptions& options) const {
-    return sizeof(T) == sizeof(ComplexD) ? options.qacc_threads_double : options.qacc_threads_single;
-  }
 
   // Raw outputs are the solution storage, including independently allocated RHS rows.
   template <class U>
@@ -1303,15 +1208,17 @@ template <class M, class Tv> struct multi_shift_cg {
                                        true, opt.workspace_owner);
     auto& w = *ws;
     typename std::remove_reference<decltype(w)>::type::ReductionScope reduction_scope(w, opt.reduction_comm);
-    const auto input=mscg_bind_rows<U>(w.input_segment_ptrs,src,opt.storage_segments,opt.storage_segment_bytes);
     {
-        TIMERB("mcg input conversion");
-      ScopedQaccNumThreads threads(internal_qacc_threads(options));
-      for (Int h = 0; h < rhs; ++h) {
-        const auto s = input[h];
-        U* b = w.source.data() + h * L;
-        qGPU_for(i, L, 1, { b[i] = s[i]; });
-      }
+      TIMERB("mcg input conversion");
+      mscg_upload_rows(w.input_segment_ptrs, src);
+      auto* input = w.input_segment_ptrs.data();
+      U* b = w.source.data();
+      const Int segments = opt.storage_segments;
+      const size_t segment_bytes = opt.storage_segment_bytes;
+      ScopedQaccNumThreads threads(mscg_threads<U>());
+      qGPU_for(i, N, 1, {
+        b[i] = mscg_bound_row<U>(input, i / L, segments, segment_bytes)[i % L];
+      });
     }
     MSCGSolutionRows<T, U> rows(w, res,opt.storage_segments,opt.storage_segment_bytes);
     solve<true>(w, shifts, tolerance, maxiter, rhs, opt);
@@ -1408,9 +1315,12 @@ template <class M, class Tv> struct multi_shift_cg {
       1,true,options.workspace_owner);
     auto& w=*ws;typename mscg_workspace<T,ComplexF>::ReductionScope reduction(w,options.reduction_comm);
     if(w.public_source.size()<size_t(N)){w.public_source.resize(N);++w.resize_changes;}
-    for(Int h=0;h<rhs;++h) {
-      const ComplexD* input=sources[h];ComplexD* output=w.public_source.data()+Long(h)*L;
-      qGPU_for(i,L,1,{output[i]=input[i];});
+    mscg_upload_rows(w.input_segment_ptrs, sources);
+    auto* input = w.input_segment_ptrs.data();
+    auto* saved = w.public_source.data();
+    {
+      ScopedQaccNumThreads threads(mscg_threads<ComplexD>());
+      qGPU_for(i, N, 1, { saved[i] = static_cast<const ComplexD*>(input[i / L])[i % L]; });
     }
     true_residual.assign(shifts.size()*rhs,std::numeric_limits<double>::quiet_NaN());
     struct ClearBindings {
@@ -1451,65 +1361,57 @@ template <class M, class Tv> struct multi_shift_cg {
       ++w.resize_changes;
     }
     MCG_TEST_NAME(w.public_source,"workspace.public_source");
-    const auto source_rows=mscg_bind_rows<ComplexD>(w.input_segment_ptrs,src,opt.storage_segments,opt.storage_segment_bytes);
-    const auto output_rows=mscg_bind_rows<ComplexD>(w.output_segment_ptrs,res,opt.storage_segments,opt.storage_segment_bytes);
     {
-        TIMERB("mcg input conversion");
-      ScopedQaccNumThreads threads(opt.qacc_threads_single);
-      for (Int h = 0; h < rhs; ++h) {
-        const auto input = source_rows[h];
-        ComplexF* b = w.source.data() + Long(h) * L;
-        qGPU_for(i, L, 1, {
-          const Long site = i / 3;
-          const Int color = Int(i % 3);
-          b[layout.storage_index(site, color, sites)] =
-              ComplexF(input[layout.template public_index<ComplexD>(site, color, sites)]);
-        });
-        if (check) {
-          ComplexD* saved = w.public_source.data() + Long(h) * L;
-          qGPU_for(i, L, 1, {
-            const Long site = i / 3;
-            const Int color = Int(i % 3);
-            const Long id = layout.template public_index<ComplexD>(site, color, sites);
-            saved[id] = input[id];
-          });
-        }
-      }
+      TIMERB("mcg input conversion");
+      mscg_upload_rows(w.input_segment_ptrs, src);
+      auto* sources = w.input_segment_ptrs.data();
+      auto* b = w.source.data();
+      auto* saved = w.public_source.data();
+      const Int segments = opt.storage_segments;
+      const size_t segment_bytes = opt.storage_segment_bytes;
+      ScopedQaccNumThreads threads(mscg_threads<ComplexF>());
+      qGPU_for(i, N, 1, {
+        const Long h = i / L, component = i % L, site = component / 3;
+        const Int color = Int(component % 3);
+        const Long id = layout.template public_index<ComplexD>(site, color, sites);
+        const ComplexD value = mscg_bound_row<ComplexD>(sources, h, segments, segment_bytes)[id];
+        b[h * L + layout.storage_index(site, color, sites)] = ComplexF(value);
+        if (check) saved[h * L + id] = value;
+      });
     }
+#ifndef QLAT_USE_ACC
+    const auto output_rows = mscg_bind_rows<ComplexD>(
+        w.output_segment_ptrs, res, opt.storage_segments, opt.storage_segment_bytes);
+#endif
     MSCGSolutionRows<T, ComplexF> rows(w, res,opt.storage_segments,opt.storage_segment_bytes);
     solve<true, true>(w, shifts, tolerance, maxiter, rhs, opt);
     {
         TIMERB("mcg output conversion");
 #ifdef QLAT_USE_ACC
-      const dim3 grid((L + opt.qacc_threads_single - 1) / opt.qacc_threads_single, rhs);
+      const Int threads = mscg_threads<ComplexF>();
+      const dim3 grid(1 + (L - 1) / threads, rhs);
       for (size_t j = 0; j < shifts.size(); ++j) {
         const auto* packed = w.solution_ptrs.data() + j * rhs;
-        mscg_stage_mixed_outputs<<<grid, opt.qacc_threads_single>>>(packed, w.r.data(), L);
+        mscg_stage_mixed_outputs<<<grid, threads>>>(packed, w.r.data(), L);
         Qassert(qacc_GetLastError() == qacc_Success);
-        mscg_export_mixed_outputs<<<grid, opt.qacc_threads_single>>>(packed, w.r.data(), L, layout);
+        mscg_export_mixed_outputs<<<grid, threads>>>(packed, w.r.data(), L, layout);
         Qassert(qacc_GetLastError() == qacc_Success);
         result_copy_count += rhs;
       }
       qacc_barrier(dummy);
 #else
-      ScopedQaccNumThreads threads(opt.qacc_threads_single);
+      auto* scratch = w.r.data();
+      auto* packed = w.solution_ptrs.data();
+      const auto* output = output_rows.data();
       for (size_t j = 0; j < shifts.size(); ++j) {
-        for (Int h = 0; h < rhs; ++h) {
-          const auto packed = w.solution_rows[j * rhs + h];
-          ComplexF* scratch = w.r.data() + Long(h) * L;
-          qGPU_for(i, L, 1, { scratch[i] = packed[i]; });
-        }
-        for (Int h = 0; h < rhs; ++h) {
-          const ComplexF* scratch = w.r.data() + Long(h) * L;
-          const auto output = output_rows[j * rhs + h];
-          qGPU_for(i, L, 1, {
-            const Long site = i / 3;
-            const Int color = Int(i % 3);
-            output[layout.template public_index<ComplexD>(site, color, sites)] =
-                ComplexD(scratch[layout.storage_index(site, color, sites)]);
-          });
-          ++result_copy_count;
-        }
+        qGPU_for(i, N, 0, { scratch[i] = packed[j * rhs + i / L][i % L]; });
+        qGPU_for(i, N, 0, {
+          const Long h = i / L, element = i % L, site = element / 3;
+          const Int color = Int(element % 3);
+          output[j * rhs + h][layout.template public_index<ComplexD>(site, color, sites)] =
+              ComplexD(scratch[h * L + layout.storage_index(site, color, sites)]);
+        });
+        result_copy_count += rhs;
       }
 #endif
     }
@@ -1527,7 +1429,7 @@ template <class M, class Tv> struct multi_shift_cg {
                              const std::vector<double>& shifts, double tolerance, Int maxiter,
                              Int rhs, const MSCGOptions& opt) {
     const Long N = mat->get_vsize(), L = N / rhs;
-    const auto output_rows=mscg_bind_rows<ComplexD>(w.output_segment_ptrs,res,opt.storage_segments,opt.storage_segment_bytes);
+    mscg_upload_rows(w.output_segment_ptrs, res);
     w.prepare_refinement(N);
     auto* b = w.public_source.data();
     auto* r = w.refine_r.data();
@@ -1535,24 +1437,15 @@ template <class M, class Tv> struct multi_shift_cg {
     auto* ap = w.refine_ap.data();
     const auto layout = mat->vector_layout(opt.generic_vector_layout);
     const auto config = get_mscg_reduction_config();
-    auto dot = [&](const ComplexD* a, const ComplexD* c,const MSCGActiveRHS& active=MSCGActiveRHS{},
-                   bool source_norm = false) {
-      const double* values = config.precision ? w.dd_reduction.dot(a, c, L, rhs, config.color_sum, layout, true,active)
-                             : config.color_sum ? w.color_reduction.dot(a, c, L, rhs, true, layout, true,active)
-                             : source_norm ? w.source_norm(a, L, rhs)
-                                           : w.reduction.dot(a, c, L, rhs,active);
-      ++reduction_count;
-      modeled_vector_flops += 4.0 * L*active.size(rhs);
-      return std::vector<double>(values, values + rhs);
-    };
+    DotVectors<ComplexF, decltype(layout)> dot{*this, w, config, layout, L, rhs};
     auto precise = [&](const std::vector<Int>* selected=nullptr) {
       if(selected)mscg_apply_precise_rhs(mat,ap,p,*selected,[&](ComplexD* out,ComplexD* in){mat->multi_precise(out,in);},0);
       else mat->multi_precise(ap,p);
       ++multi_count;
     };
-    const auto b2 = dot(b, b, {}, true);
+    const auto b2 = dot(b, b, true, {}, true);
     const Int limit = opt.refine_maxiter >= 0 ? opt.refine_maxiter : maxiter;
-    ScopedQaccNumThreads threads(opt.qacc_threads_double);
+    ScopedQaccNumThreads threads(mscg_threads<ComplexD>());
     {
         TIMERB("mcg public checks refinement");
       for (size_t j = 0; j < shifts.size(); ++j) {
@@ -1560,15 +1453,16 @@ template <class M, class Tv> struct multi_shift_cg {
         Int used = 0, stagnant = 0;
         double previous = std::numeric_limits<double>::infinity();
         while (true) {
-          for (Int h = 0; h < rhs; ++h) {
-            const auto output = output_rows[j * rhs + h];
-            ComplexD* ph = p + Long(h) * L;
-            qGPU_for(i, L, 1, { ph[i] = output[i]; });
-          }
+          auto* outputs = w.output_segment_ptrs.data();
+          const Int segments = opt.storage_segments;
+          const size_t segment_bytes = opt.storage_segment_bytes;
+          qGPU_for(i, N, 1, {
+            p[i] = mscg_bound_row<ComplexD>(outputs, Long(j) * rhs + i / L, segments, segment_bytes)[i % L];
+          });
           precise();
-          qGPU_for(i, N, 1, { r[i] = b[i] - ap[i] - sigma * p[i]; p[i] = r[i]; });
           modeled_vector_flops += 6.0 * N;
-          auto rr = dot(r, r);
+          auto rr = dot.template fused<ComplexD>(MSCGTrueResidualTerm<ComplexD, ComplexD, double>{b, ap, p, r, sigma},
+                                                true, {});
           std::vector<char> done(rhs);
           bool all = true;
           const double target = opt.refine_tolerance > 0 ? std::min(tolerance, opt.refine_tolerance) : tolerance;
@@ -1578,11 +1472,8 @@ template <class M, class Tv> struct multi_shift_cg {
             ++residual_check_count;
             done[h] = b2[h] == 0 || residual <= target;
             all = all && done[h];
-            if (done[h]) {
-              ComplexD* ph = p + Long(h) * L;
-              qGPU_for(i, L, 1, { ph[i] = 0.0; });
-            }
           }
+          zero_finished_search(p, static_cast<ComplexD*>(nullptr), w.coefficients.data(), L, done);
           double worst = 0;
           for (Int h = 0; h < rhs; ++h)
             worst = std::max(worst, true_residual[j * rhs + h]);
@@ -1592,41 +1483,19 @@ template <class M, class Tv> struct multi_shift_cg {
             break;
           for (Int pass = 0; pass < 32 && used < limit; ++pass) {
             const auto selected=select_active_rhs(w,done);if(!selected.count)break;
-            const Int* ids=selected.indices(rhs);
             precise(&w.seed_rhs);
-            qGPU_for(i,L*selected.count,1,{const Long h=ids?ids[i/L]:i/L,index=h*L+i%L;
-              mscg_trace_rhs_work(MSCGRHSWork::shift,h);ap[index]+=sigma*p[index];});
-            modeled_vector_flops+=4.0*L*selected.count;
-            auto pap = dot(p, ap,selected);
-            bool breakdown = false;
-            for (Int h = 0; h < rhs; ++h)
-              if (!done[h]) {
-                if (!(pap[h] > 0 && std::isfinite(pap[h]))) {
-                  breakdown = true;
-                  break;
-                }
-                const double alpha = rr[h] / pap[h];
-                const auto xh = output_rows[j * rhs + h];
-                ComplexD *rh = r + Long(h) * L, *ph = p + Long(h) * L, *ah = ap + Long(h) * L;
-                qGPU_for(i,L,1,{mscg_trace_rhs_work(MSCGRHSWork::correction,h);xh[i]+=alpha*ph[i];rh[i]-=alpha*ah[i];});
-                modeled_vector_flops += 8.0 * L;
-              }
-            if (breakdown) {
+            modeled_vector_flops += 4.0 * L * selected.count;
+            const auto pap = dot.template fused<ComplexD>(MSCGShiftedDotTerm<ComplexD, double>{p, ap, sigma},
+                                                         true, selected);
+            const MSCGExportedRows output_rows{outputs, Long(j) * rhs, segments, segment_bytes};
+            const auto rn = refine_step<ComplexD, double>(dot, output_rows, p, ap, r, w.coefficients.data(),
+                                                        L, rhs, selected, rr, pap, true);
+            if (rn.empty()) {
               used = limit;
               break;
             }
-            auto rn = dot(r, r,selected);
-            bool finished = true;
-            for (Int h = 0; h < rhs; ++h)
-              if (!done[h]) {
-                const double beta = rn[h] / rr[h];
-                done[h] = rn[h] <= target * target * b2[h];
-                finished = finished && done[h];
-                const double keep = done[h] ? 0.0 : 1.0;
-                ComplexD *rh = r + Long(h) * L, *ph = p + Long(h) * L;
-                qGPU_for(i, L, 1, { ph[i] = keep * (rh[i] + beta * ph[i]); });
-                modeled_vector_flops += 6.0 * L;
-              }
+            const bool finished = refine_search<double>(p, r, w.coefficients.data(), L, rhs, target,
+                                                        selected, b2, rr, rn, done);
             rr = rn;
             ++used;
             ++refine_iterations;
@@ -1663,7 +1532,7 @@ template <class M, class Tv> struct multi_shift_cg {
       opt.refine_maxiter = refine_maxiter;
     Qassert(src.nsum == N / mrh && is >= 0 && is + mrh <= src.nvec);
     {
-      ScopedQaccNumThreads threads(opt.qacc_threads_double);
+      ScopedQaccNumThreads threads(mscg_threads<ComplexD>());
       src.copy_to_group(w.source.data(), is, mrh);
     }
     solve(w, shifts, tolerance, maxiter, mrh, opt, tolerances);
@@ -1672,7 +1541,7 @@ template <class M, class Tv> struct multi_shift_cg {
       if (!x[j].initialized)
         x[j].resize(ir + mrh, src);
       {
-        ScopedQaccNumThreads threads(opt.qacc_threads_double);
+        ScopedQaccNumThreads threads(mscg_threads<ComplexD>());
         x[j].copy_from_group(w.xs[j].data(), ir, mrh);
       }
       ++result_copy_count;
@@ -1735,26 +1604,99 @@ template <class M, class Tv> struct multi_shift_cg {
     Layout layout;
     Long length;
     Int rhs;
-    template <class A, class B>
-    std::vector<double> operator()(A* a, B* b, bool public_vectors = false,const MSCGActiveRHS& active={},
-                                   bool source_norm = false) {
-      const double* out = nullptr;
-      {
-        TIMERB("mcg dot");
-        if (config.precision == 1)
-          out = workspace.dd_reduction.dot(a, b, length, rhs, config.color_sum, layout, public_vectors,active);
-        else if (config.color_sum)
-          out = workspace.color_reduction.dot(a, b, length, rhs, true, layout, public_vectors,active);
-        else if (source_norm)
-          out = workspace.source_norm(a, length, rhs);
-        else
-          out = workspace.reduction.dot(a, b, length, rhs,active);
+    template <class V, class Term>
+    std::vector<double> fused(Term term, bool public_vectors, const MSCGActiveRHS& active) {
+      TIMERB("mcg dot");
+      const double* out;
+      if (config.precision == 1)
+        out = workspace.dd_reduction.template fused<V>(
+            length, rhs, config.color_sum, layout, public_vectors, active, "dot", term);
+      else if (config.color_sum)
+        out = workspace.color_reduction.template fused<V>(
+            length, rhs, true, layout, public_vectors, active, "dot", term);
+      else {
+        const Long before = workspace.reduction.allocations;
+        out = workspace.reduction.template fused<V>(length, rhs, active, term);
+        workspace.resize_changes += workspace.reduction.allocations - before;
       }
       solver.modeled_vector_flops += 4.0 * length * active.size(rhs);
       ++solver.reduction_count;
       return std::vector<double>(out, out + rhs);
     }
+
+    template <class A, class B>
+    std::vector<double> operator()(A* a, B* b, bool public_vectors = false, const MSCGActiveRHS& active = {},
+                                   bool source_norm = false) {
+      if (!source_norm) return fused<A>(MSCGDotTerm<A>{a, b}, public_vectors, active);
+      if (config.precision || config.color_sum)
+        return fused<A>(MSCGNormTerm<A>{a}, public_vectors, active);
+      TIMERB("mcg dot");
+      const double* out = workspace.source_norm(a, length, rhs);
+      solver.modeled_vector_flops += 4.0 * length * rhs;
+      ++solver.reduction_count;
+      return std::vector<double>(out, out + rhs);
+    }
   };
+
+  template <class V, class Real, class Dot, class Rows>
+  std::vector<double> refine_step(Dot& dot, Rows rows, const V* p, const V* ap, V* r, double* alpha,
+                                  Long length, Int rhs, const MSCGActiveRHS& active,
+                                  const std::vector<double>& rr, const std::vector<double>& pap, bool public_vectors) {
+    Int count = 0;
+    for (; count < active.size(rhs); ++count) {
+      const Int h = active.host[count];
+      if (!(pap[h] > 0 && std::isfinite(pap[h]))) break;
+      alpha[h] = Real(rr[h] / pap[h]);
+    }
+    const MSCGCorrectionTerm<V, Real, Rows> term{rows, p, ap, r, alpha, length};
+    modeled_vector_flops += 8.0 * length * count;
+    if (count == active.size(rhs)) return dot.template fused<V>(term, public_vectors, active);
+    // Keep the updates preceding a breakdown, as in the original RHS order.
+    const Int* ids = active.indices(rhs);
+    qGPU_for(i, length * count, 1, {
+      const Int h = ids ? ids[i / length] : i / length;
+      term.update(Long(h) * length + i % length, h);
+    });
+    return {};
+  }
+
+  template <class V>
+  void zero_finished_search(V* p, V* ap, double* mask, Long length, const std::vector<char>& done) {
+    if (std::none_of(done.begin(), done.end(), [](char value) { return value != 0; })) return;
+    std::copy(done.begin(), done.end(), mask);
+    ScopedQaccNumThreads threads(mscg_threads<V>());
+    qGPU_for(i, length * done.size(), 1, {
+      if (mask[i / length]) {
+        p[i] = V(0);
+        if (ap) ap[i] = V(0);
+      }
+    });
+  }
+
+  template <class Real, class V>
+  bool refine_search(V* p, const V* r, double* coeff, Long length, Int rhs, double target,
+                     const MSCGActiveRHS& active, const std::vector<double>& b2,
+                     const std::vector<double>& previous, const std::vector<double>& next,
+                     std::vector<char>& done) {
+    bool finished = true;
+    const Int n = active.size(rhs);
+    for (Int row = 0; row < n; ++row) {
+      const Int h = active.host[row];
+      coeff[h] = Real(next[h] / previous[h]);
+      done[h] = next[h] <= target * target * b2[h];
+      coeff[rhs + h] = done[h] ? 0 : 1;
+      finished = finished && done[h];
+    }
+    const Int* ids = active.indices(rhs);
+    ScopedQaccNumThreads threads(mscg_threads<V>());
+    qGPU_for(i, length * n, 1, {
+      const Int h = ids ? ids[i / length] : i / length;
+      const Long index = Long(h) * length + i % length;
+      p[index] = Real(coeff[rhs + h]) * (r[index] + Real(coeff[h]) * p[index]);
+    });
+    modeled_vector_flops += 6.0 * length * n;
+    return finished;
+  }
 
   template <bool Borrowed = false, bool PackedFloat = false, class U>
   void solve(mscg_workspace<T, U>& w, const std::vector<double>& shifts, double tolerance, Int maxiter,
@@ -1772,11 +1714,9 @@ template <class M, class Tv> struct multi_shift_cg {
     const Long N = mat->get_vsize(), L = N / mrh;
     const size_t J = shifts.size(), S = J * mrh;
 
-    Qassert(L % 3 == 0 && (opt.vector_block == 64 || opt.vector_block == 128 || opt.vector_block == 256));
+    Qassert(L % 3 == 0);
     Qassert(opt.shift_batch == 1 || opt.shift_batch == 2 || opt.shift_batch == 4 || opt.shift_batch == 6);
     Qassert(opt.temporal_batch > 0);
-    Qassert(opt.qacc_threads_single > 0 && opt.qacc_threads_single <= 1024 && opt.qacc_threads_double > 0 &&
-            opt.qacc_threads_double <= 1024);
     const Long sites = L / 3;
     Qassert(opt.shift_stop == MSCGShiftStopPolicy::inherit ||
             opt.shift_stop == MSCGShiftStopPolicy::requested ||
@@ -1793,34 +1733,23 @@ template <class M, class Tv> struct multi_shift_cg {
     const auto layout = mscg_vector_layout(mat, opt.generic_vector_layout, 0);
 #ifdef QLAT_USE_ACC
     constexpr bool linear_fields = mscg_linear_field_layout<T, U, decltype(layout)>;
-    const Long field_extent = linear_fields ? L : sites;
+    const Int vector_threads = mscg_threads<T>();
 #endif
     // Only staggered adapters opt into process-wide reduction controls.
     const MSCGReductionConfig reduction_config = mscg_reduction_config<M>(0);
-    if (reduction_config.precision || reduction_config.color_sum)
-      {
-        if (reduction_config.precision == 1) {
-          const Long before = w.dd_reduction.allocations;
-          w.dd_reduction.prepare(L, mrh, reduction_config.color_sum);
-          w.resize_changes += w.dd_reduction.allocations - before;
-        } else if (reduction_config.color_sum) {
-          const Long before = w.color_reduction.allocations;
-          w.color_reduction.prepare(L, mrh, true);
-          w.resize_changes += w.color_reduction.allocations - before;
-        }
-      }
-    if (quda_beta)
-      {
-        auto prepare = [&](auto& reduction) {
-          const Long before = reduction.allocations;
-          reduction.prepare(L, 2 * mrh, reduction_config.color_sum);
-          w.resize_changes += reduction.allocations - before;
-        };
-        if (reduction_config.precision == 1)
-          prepare(w.cg_dd_reduction);
-        else
-          prepare(w.cg_reduction);
-      }
+    const Long reduction_length = reduction_config.color_sum ? sites : L;
+    auto prepare_reduction = [&](auto& reduction, Int channels, Int threads) {
+      const Long before = reduction.allocations;
+      reduction.prepare(mscg_reduction_blocks(reduction_length, threads), channels * mrh);
+      w.resize_changes += reduction.allocations - before;
+    };
+    const Int dot_threads = std::min(mscg_threads<T>(), mscg_threads<U>());
+    if (reduction_config.precision == 1) prepare_reduction(w.dd_reduction, 1, dot_threads);
+    else if (reduction_config.color_sum) prepare_reduction(w.color_reduction, 1, dot_threads);
+    if (quda_beta) {
+      if (reduction_config.precision == 1) prepare_reduction(w.cg_dd_reduction, 2, mscg_threads<T>());
+      else if (reduction_config.color_sum) prepare_reduction(w.cg_reduction, 2, mscg_threads<T>());
+    }
     // Collective even on cache reuse: allocation counts can differ by rank.
 
     vector<T*> mp;
@@ -1831,7 +1760,9 @@ template <class M, class Tv> struct multi_shift_cg {
     T* ap = mp[1];
     DotVectors<U, decltype(layout)> dot{*this, w, reduction_config, layout, L, mrh};
     std::vector<double> b2 = dot(b, b, true, {}, true), rr = b2, aold(mrh, 1), bold(mrh, 0);
-    std::vector<double> z(S, 1), zo(S, 1), stop(J, tolerance), coeff(2 * mrh + 3 * S);
+    std::vector<double> z(S, 1), zo(S, 1), stop(J, tolerance);
+    double* coeff = w.coefficients.data();
+    std::fill_n(coeff, 2 * mrh + 3 * S, 0.0);
     if (!targets.empty())
       stop = targets;
     for (double target : stop)
@@ -1853,46 +1784,36 @@ template <class M, class Tv> struct multi_shift_cg {
         TIMERB("mcg workspace prepare");
 #ifdef QLAT_USE_ACC
       mscg_initialize_vectors<T, U, linear_fields>
-          <<<dim3((field_extent + opt.vector_block - 1) / opt.vector_block, mrh), opt.vector_block>>>(
+          <<<dim3((L + vector_threads - 1) / vector_threads, mrh), vector_threads>>>(
               b, r, p, w.search_ptrs.data(), J, sites, layout);
       Qassert(qacc_GetLastError() == qacc_Success);
       qacc_barrier(dummy);
       mscg_zero_solutions<Borrowed>
-          <<<dim3((L + opt.vector_block - 1) / opt.vector_block, mrh, J), opt.vector_block>>>(
+          <<<dim3((L + vector_threads - 1) / vector_threads, mrh, J), vector_threads>>>(
               w.solution_ptrs.data(), mrh, L);
       Qassert(qacc_GetLastError() == qacc_Success);
       qacc_barrier(dummy);
 #else
-      ScopedQaccNumThreads threads(internal_qacc_threads(opt));
-      qGPU_for(i,N/3,0,{
-        const Long site=i%sites,base=(i/sites)*L;
-        for(Int color=0;color<3;++color) {
-          const Long it=base+layout.storage_index(site,color,sites);
-          r[it]=p[it]=T(b[base+layout.template public_index<U>(site,color,sites)]);
-        }
+      qGPU_for(i, N, 0, {
+        const Long component = i % L, base = i - component, site = component / 3;
+        const Int color = Int(component % 3);
+        const Long it = base + layout.storage_index(site, color, sites);
+        r[it] = p[it] = T(b[base + layout.template public_index<U>(site, color, sites)]);
       });
-      for(size_t j=1;j<J;++j) { auto pj=w.search_rows[j];qGPU_for(i,N,0,{ pj[i]=r[i]; }); }
-      for (size_t j = 0; j < J; ++j) {
-        if (Borrowed) {
-          for (Int h = 0; h < mrh; ++h) {
-            const auto xx = w.solution_rows[j * mrh + h];
-            qGPU_for(i, L, 1, { xx[i] = U(0); });
-          }
-        } else {
-          U* xx = w.xs[j].data();
-          ScopedQaccNumThreads threads(internal_qacc_threads(opt));
-          qGPU_for(i, N, 1, { xx[i] = 0.0; });
-        }
+      for (size_t j = 1; j < J; ++j) {
+        auto pj = w.search_rows[j];
+        qGPU_for(i, N, 0, { pj[i] = r[i]; });
       }
+      const auto* rows = w.solution_ptrs.data();
+      qGPU_for(i, Long(J) * N, 0, {
+        mscg_solution_row<Borrowed>(rows, i / N, (i % N) / L, mrh, L)[i % L] = U(0);
+      });
+
 #endif
     }
     for (Int h = 0; h < mrh; ++h)
       done[h] = b2[h] == 0 || (!opt.fixed_iterations && b2[h] < stop[0] * stop[0] * b2[h]);
-    // Excluded initial RHS must have defined inputs to the unchanged reductions.
-    for(Int h=0;h<mrh;++h)if(done[h]) {
-      T* ph=p+Long(h)*L;T* ah=ap+Long(h)*L;
-      qGPU_for(i,L,1,{ph[i]=T(0);ah[i]=T(0);});
-    }
+    zero_finished_search(p, ap, w.coefficients.data(), L, done);
     bool seed_rhs_changed=true;
 
     stopping = {};
@@ -1923,11 +1844,10 @@ template <class M, class Tv> struct multi_shift_cg {
       for (Int h = 0; h < mrh; ++h)
         w.window_work[Long(g) * mrh + h] = {h, 1 + g * opt.shift_batch, 0, 0};
     bool dense_window = true;
-    double* c = w.coefficients.data();
+    double* c = coeff;
     // Launch one shifted-vector replay for the pending temporal history.
     auto launch_shift_window = [&](Int steps) {
       TIMERB("mcg shifted replay");
-      MSCG_PROFILE_SCOPE(shifted_replay, true);
 
 
 #ifdef QLAT_USE_ACC
@@ -1947,7 +1867,7 @@ template <class M, class Tv> struct multi_shift_cg {
                                   w.replay_work.size() * sizeof(MSCGShiftWork),
                                   qacc_MemcpyHostToDevice) == qacc_Success);
         }
-      const dim3 grid((field_extent + opt.vector_block - 1) / opt.vector_block,
+      const dim3 grid((L + vector_threads - 1) / vector_threads,
                       dense_window ? mrh : w.replay_work.size(), dense_window ? shift_groups : 1);
       auto launch = [&](auto batch_tag) {
         constexpr int Batch = decltype(batch_tag)::value;
@@ -1956,25 +1876,30 @@ template <class M, class Tv> struct multi_shift_cg {
         if (!dense_window) {
           auto sparse = [&](auto temporal_tag) {
             constexpr bool Temporal = decltype(temporal_tag)::value;
-            mscg_shift_vectors_pending<Temporal, Batch, T, U, Borrowed, linear_fields><<<grid, opt.vector_block, shared_bytes>>>(
-                w.solution_ptrs.data(), w.search_ptrs.data(),
-                Temporal ? w.residual_history.data() : r, w.coefficient_history.data(), c,
-                w.pending_work.data(), J, mrh, sites, 2 * mrh + 3 * S, layout, shared_bytes != 0);
+            mscg_launch_bound<256>(vector_threads, [&](auto bound) {
+              mscg_shift_vectors_pending<Temporal, Batch, T, U, Borrowed, linear_fields, decltype(bound)::value>
+                  <<<grid, vector_threads, shared_bytes>>>(w.solution_ptrs.data(), w.search_ptrs.data(),
+                      Temporal ? w.residual_history.data() : r, w.coefficient_history.data(), c,
+                      w.pending_work.data(), J, mrh, sites, 2 * mrh + 3 * S, layout, shared_bytes != 0);
+            });
           };
           if (opt.temporal_batch == 1)
             sparse(std::integral_constant<bool, false>{});
           else
             sparse(std::integral_constant<bool, true>{});
         } else if (opt.temporal_batch == 1)
-          mscg_shift_vectors<Batch, T, U, Borrowed, linear_fields><<<grid, opt.vector_block>>>(
+          mscg_shift_vectors<Batch, T, U, Borrowed, linear_fields><<<grid, vector_threads>>>(
               w.solution_ptrs.data(), w.search_ptrs.data(), r, c, J, mrh, sites, layout);
         else {
           const Long stride = 2 * mrh + 3 * S;
           auto replay = [&](auto window_tag) {
             constexpr int Window = decltype(window_tag)::value;
-            mscg_shift_vectors_temporal<Window, Batch, T, U, Borrowed, linear_fields><<<grid, opt.vector_block, shared_bytes>>>(
-                w.solution_ptrs.data(), w.search_ptrs.data(), w.residual_history.data(),
-                w.coefficient_history.data(), steps, J, mrh, sites, stride, layout, shared_bytes != 0);
+            mscg_launch_bound(vector_threads, [&](auto bound) {
+              mscg_shift_vectors_temporal<Window, Batch, T, U, Borrowed, linear_fields, decltype(bound)::value>
+                  <<<grid, vector_threads, shared_bytes>>>(w.solution_ptrs.data(), w.search_ptrs.data(),
+                      w.residual_history.data(), w.coefficient_history.data(), steps, J, mrh, sites, stride, layout,
+                      shared_bytes != 0);
+            });
           };
           if (opt.temporal_batch == 4)
             replay(std::integral_constant<int, 4>{});
@@ -2006,32 +1931,35 @@ template <class M, class Tv> struct multi_shift_cg {
       // Keep the kernel launch and its completion point visible separately
       // in the Qlattice timer while retaining the barrier required by the
       // host-side recurrence and the following seed update.
-      { TIMERC("mcg shift barrier"); qacc_barrier(dummy); }
+      {
+        TIMERC("mcg shift barrier");
+        qacc_barrier(dummy);
+      }
 #else
       Qassert(opt.temporal_batch == 1);
       if (J <= 1)
         return;
       using Scalar = decltype(U{}.real());
-      ScopedQaccNumThreads threads(internal_qacc_threads(opt));
+      ScopedQaccNumThreads threads(mscg_threads<T>());
       for (size_t j = 1; j < J; ++j) {
         auto pj = w.search_rows[j];
         const Long off = 2 * mrh + j * mrh;
-        qGPU_for(i, N / 3, 0, {
-          const Long site = i % sites, h = i / sites, base = h * L, v = off + h;
+        qGPU_for(i, N, 0, {
+          const Long component = i % L, site = component / 3, h = i / L, base = h * L, v = off + h;
+          const Int color = Int(component % 3);
           const auto xx = Borrowed ? w.solution_rows[j * mrh + h] : MSCGRow<U>(w.xs[j].data() + base);
           const Scalar residual_coefficient = Scalar(c[v]);
-          if (residual_coefficient != Scalar(0))
-            for (Int color = 0; color < 3; ++color) {
-              const Long it = base + layout.storage_index(site, color, sites),
-                         id = layout.template public_index<U>(site, color, sites);
-              const Scalar solution_coefficient = Scalar(c[v + S]);
-              const Scalar search_coefficient = Scalar(c[v + 2 * S]);
-              const U old = U(pj[it]);
-              const U residual = U(r[it]);
-              xx[id] += U(solution_coefficient * old);
-              pj[it] = mscg_search_update<T, U, decltype(layout)>(T(residual), pj[it],
-                                                               residual_coefficient, search_coefficient);
-            }
+          if (residual_coefficient != Scalar(0)) {
+            const Long it = base + layout.storage_index(site, color, sites),
+                       id = layout.template public_index<U>(site, color, sites);
+            const Scalar solution_coefficient = Scalar(c[v + S]);
+            const Scalar search_coefficient = Scalar(c[v + 2 * S]);
+            const U old = U(pj[it]);
+            const U residual = U(r[it]);
+            xx[id] += U(solution_coefficient * old);
+            pj[it] = mscg_search_update<T, U, decltype(layout)>(T(residual), pj[it],
+                                                             residual_coefficient, search_coefficient);
+          }
         });
       }
 #endif
@@ -2063,21 +1991,17 @@ template <class M, class Tv> struct multi_shift_cg {
       using FusedSeed = decltype(mscg_apply_seed(mat, ap, p, shifts[0], 0));
       {
         TIMERB("mcg dslash");
-        MSCG_PROFILE_SCOPE(dslash, true);
         mscg_apply_seed_rhs(mat, ap, p, shifts[0], w.seed_rhs, 0);
       }
       ++multi_count;
-      if (!FusedSeed::value) {
-        const Real sigma = Real(shifts[0]);
-        {
-          ScopedQaccNumThreads threads(internal_qacc_threads(opt));
-          qGPU_for(i,L*selected.count,1,{const Long h=selected_ids?selected_ids[i/L]:i/L,index=h*L+i%L;
-            mscg_trace_rhs_work(MSCGRHSWork::shift,h);ap[index]+=sigma*p[index];});
-        }
+      // Count Xpay once, whether it runs in the operator or in the dot.
+      modeled_vector_flops += 4.0 * L * selected.count;
+      std::vector<double> pap;
+      if constexpr (FusedSeed::value) {
+        pap = dot.template fused<T>(MSCGDotTerm<T>{p, ap}, false, selected);
+      } else {
+        pap = dot.template fused<T>(MSCGShiftedDotTerm<T, Real>{p, ap, Real(shifts[0])}, false, selected);
       }
-      // Count the Xpay once, including when it is fused into multi_seed.
-      modeled_vector_flops += 4.0 * L*selected.count;
-      auto pap = dot(p, ap,false,selected);
       Int effective_nonseed = 0;
       bool future_nonseed = false;
       std::fill(w.history_rhs.begin(), w.history_rhs.end(), 0);
@@ -2092,27 +2016,27 @@ template <class M, class Tv> struct multi_shift_cg {
           }
         }
       }
-      {
-        TIMERC("mcg coefficient upload");
-        // In the temporal path, the residual kernel and following reduction
-        // are ordered on the default stream.  The reduction's host readback
-        // completes before coeff is updated again, so an extra device-wide
-        // barrier after this upload is unnecessary.
-        cpy_GPU(c, coeff.data(), mrh, 1, 0, opt.temporal_batch == 1 ? QTRUE : QFALSE);
-      }
       std::vector<double> rn, beta_numerator;
       if (quda_beta) {
         // The modified beta needs both rounded residuals, so use the paired
         // update/reduction even when ordinary norm fusion was disabled.
         {
         TIMERB("mcg residual update cg norm");
-          const double* values = reduction_config.precision == 1
-                                     ? w.cg_dd_reduction.template residual_cg_norm<T, Real>(
-                                           r, ap, c, L, mrh, reduction_config.color_sum, layout,selected)
-                                     : w.cg_reduction.template residual_cg_norm<T, Real>(
-                                           r, ap, c, L, mrh, reduction_config.color_sum, layout,selected);
-          rn.assign(values, values + mrh);
-          beta_numerator.assign(values + mrh, values + 2 * mrh);
+          const double* values;
+          if (reduction_config.precision == 1)
+            values = w.cg_dd_reduction.template residual_cg_norm<T, Real>(
+                r, ap, c, L, mrh, reduction_config.color_sum, layout, selected);
+          else if (reduction_config.color_sum)
+            values = w.cg_reduction.template residual_cg_norm<T, Real>(r, ap, c, L, mrh, true, layout, selected);
+          else {
+            const Long before = w.reduction.allocations;
+            values = w.reduction.template residual_cg_norm<T, Real>(r, ap, c, L, mrh, selected);
+            w.resize_changes += w.reduction.allocations - before;
+          }
+          {
+            rn.assign(values, values + mrh);
+            beta_numerator.assign(values + mrh, values + 2 * mrh);
+          }
         }
         ++reduction_count;
         modeled_vector_flops += 14.0 * L*selected.count; // residual axpy, norm, difference and real dot
@@ -2127,19 +2051,21 @@ template <class M, class Tv> struct multi_shift_cg {
             values = w.color_reduction.template residual_norm<T, Real>(r, ap, c, L, mrh, true, layout,selected);
           else
             values = w.reduction.template residual_norm<T, Real>(r, ap, c, L, mrh,selected);
-          rn.assign(values, values + mrh);
+          {
+            rn.assign(values, values + mrh);
+          }
         }
         ++reduction_count;
         modeled_vector_flops += 8.0 * L*selected.count; // residual axpy + norm
       } else {
         {
         TIMERB("mcg residual update");
-          ScopedQaccNumThreads threads(internal_qacc_threads(opt));
+          ScopedQaccNumThreads threads(mscg_threads<T>());
           qGPU_for(i,L*selected.count,1,{const Long h=selected_ids?selected_ids[i/L]:i/L,index=h*L+i%L;
             mscg_trace_rhs_work(MSCGRHSWork::residual,h);r[index]-=Real(c[h])*ap[index];});
         }
         modeled_vector_flops += 4.0 * L*selected.count;
-        rn = dot(r, r,false,selected);
+        rn = dot.template fused<T>(MSCGNormTerm<T>{r}, false, selected);
       }
       {
         TIMERB("mcg host recurrence");
@@ -2224,10 +2150,6 @@ template <class M, class Tv> struct multi_shift_cg {
           }
         }
       }
-      {
-        TIMERC("mcg coefficient upload");
-        cpy_GPU(c, coeff.data(), coeff.size(), 1, 0, QTRUE);
-      }
       // Early exits skip only shifted work; the accepted seed update below
       // must still run for one shift, a retired window, or temporal_batch=1.
       [&] {
@@ -2264,8 +2186,6 @@ template <class M, class Tv> struct multi_shift_cg {
           }
           const Long offset = Long(pending_temporal) * coeff_size;
           copy_coefficient_history<U>(w.coefficient_history.data() + offset, c, coeff_size);
-          // Finish the batch here so its wait is charged to history copy.
-          qacc_barrier(dummy);
         }
         ++pending_temporal;
         if (pending_temporal == opt.temporal_batch || k + 1 == maxiter || !future_nonseed) {
@@ -2278,21 +2198,22 @@ template <class M, class Tv> struct multi_shift_cg {
         TIMERB("mcg seed update");
 #ifdef QLAT_USE_ACC
         mscg_seed_vectors<T, U, Borrowed, linear_fields>
-            <<<dim3((field_extent + opt.vector_block - 1) / opt.vector_block, w.seed_rhs.size()), opt.vector_block>>>(
+            <<<dim3((L + vector_threads - 1) / vector_threads, w.seed_rhs.size()), vector_threads>>>(
                 x0, p, r, c, mrh, sites, layout, w.solution_ptrs.data(),w.seed_rhs_indices.data());
         Qassert(qacc_GetLastError() == qacc_Success);
         qacc_barrier(dummy);
 #else
-        ScopedQaccNumThreads threads(internal_qacc_threads(opt));
+        ScopedQaccNumThreads threads(mscg_threads<T>());
         const Int* seed_ids=w.seed_rhs.data();
-        qGPU_for(i,sites*w.seed_rhs.size(),0,{
-          const Long site=i%sites,h=seed_ids[i/sites],base=h*L;
+        qGPU_for(i, L * w.seed_rhs.size(), 0, {
+          const Long component = i % L, site = component / 3, h = seed_ids[i / L], base = h * L;
+          const Int color = Int(component % 3);
           const auto xx = Borrowed ? w.solution_rows[h] : MSCGRow<U>(x0 + base);
-          for(Int color=0;color<3;++color) {
-            const Long it=base+layout.storage_index(site,color,sites),id=layout.template public_index<U>(site,color,sites);
-            const U old=U(p[it]);xx[id]+=U(c[h]*old);
-            p[it]=c[2*mrh+h]==0?T(0):mscg_search_update<T,U,decltype(layout)>(r[it],p[it],1.0,c[mrh+h]);
-          }
+          const Long it = base + layout.storage_index(site, color, sites);
+          const Long id = layout.template public_index<U>(site, color, sites);
+          const U old = U(p[it]);
+          xx[id] += U(c[h] * old);
+          p[it] = c[2 * mrh + h] == 0 ? T(0) : mscg_search_update<T, U, decltype(layout)>(r[it], p[it], 1.0, c[mrh + h]);
         });
 #endif
       }
@@ -2343,19 +2264,14 @@ template <class M, class Tv> struct multi_shift_cg {
       Int used = 0, stagnant = 0;
       double previous = std::numeric_limits<double>::infinity();
       while (true) {
-        for (Int h = 0; h < mrh; ++h) {
-          const auto xx = Borrowed ? w.solution_rows[j * mrh + h] : MSCGRow<U>(w.xs[j].data() + Long(h) * L);
-          T *ph = p + Long(h) * L;
-          qGPU_for(i, L, 1, { ph[i] = xx[i]; });
-        }
+        const auto* rows = w.solution_ptrs.data();
+        qGPU_for(i, N, 1, {
+          p[i] = mscg_solution_row<Borrowed>(rows, j, i / L, mrh, L)[i % L];
+        });
         mat->multi(ap, p);
         ++multi_count;
-        qGPU_for(i, N, 1, {
-          r[i] = b[i] - ap[i] - sigma * p[i];
-          p[i] = r[i];
-        });
         modeled_vector_flops += 6.0 * N;
-        auto residual = dot(r, r);
+        auto residual = dot.template fused<T>(MSCGTrueResidualTerm<U, T, float>{b, ap, p, r, sigma}, false, {});
         bool all = true;
         for (Int h = 0; h < mrh; ++h) {
           const double target = opt.refine_tolerance > 0 ? std::min(opt.refine_tolerance, stop[j]) : stop[j];
@@ -2363,11 +2279,8 @@ template <class M, class Tv> struct multi_shift_cg {
           ++residual_check_count;
           done[h] = b2[h] == 0 || true_residual[j * mrh + h] <= target;
           all = all && done[h];
-          if (done[h]) {
-            T *ph = p + Long(h) * L;
-            qGPU_for(i, L, 1, { ph[i] = 0.0f; });
-          }
         }
+        zero_finished_search(p, static_cast<T*>(nullptr), w.coefficients.data(), L, done);
         double worst = 0;
         for (Int h = 0; h < mrh; ++h)
           worst = std::max(worst, true_residual[j * mrh + h]);
@@ -2377,47 +2290,19 @@ template <class M, class Tv> struct multi_shift_cg {
           break;
         for (Int pass = 0; pass < 32 && used < limit; ++pass) {
           const auto selected=select_active_rhs(w,done);if(!selected.count)break;
-          const Int* ids=selected.indices(mrh);
-          mscg_apply_rhs(mat,ap,p,w.seed_rhs,0);
+          mscg_apply_rhs(mat, ap, p, w.seed_rhs, 0);
           ++multi_count;
-          qGPU_for(i,L*selected.count,1,{const Long h=ids?ids[i/L]:i/L,index=h*L+i%L;
-            mscg_trace_rhs_work(MSCGRHSWork::shift,h);ap[index]+=sigma*p[index];});
-          modeled_vector_flops += 4.0 * L*selected.count;
-          const auto pap = dot(p, ap,false,selected);
-          bool breakdown = false;
-          for (Int h = 0; h < mrh; ++h)
-            if (!done[h]) {
-              if (!(pap[h] > 0 && std::isfinite(pap[h]))) {
-                breakdown = true;
-                break;
-              }
-              const float alpha = float(residual[h] / pap[h]);
-              const auto xh = Borrowed ? w.solution_rows[j * mrh + h] : MSCGRow<U>(w.xs[j].data() + Long(h) * L);
-              T *rh = r + Long(h) * L, *ph = p + Long(h) * L, *ah = ap + Long(h) * L;
-              qGPU_for(i, L, 1, {
-                mscg_trace_rhs_work(MSCGRHSWork::correction,h);
-                xh[i] += alpha * ph[i];
-                rh[i] -= alpha * ah[i];
-              });
-              modeled_vector_flops += 8.0 * L;
-            }
-          if (breakdown) {
+          modeled_vector_flops += 4.0 * L * selected.count;
+          const auto pap = dot.template fused<T>(MSCGShiftedDotTerm<T, float>{p, ap, sigma}, false, selected);
+          const MSCGShiftRows<U, Borrowed> output_rows{rows, Int(j), mrh, L};
+          auto next = refine_step<T, float>(dot, output_rows, p, ap, r, w.coefficients.data(),
+                                           L, mrh, selected, residual, pap, false);
+          if (next.empty()) {
             used = limit;
             break;
           }
-          auto next = dot(r, r,false,selected);
-          bool finished = true;
-          for (Int h = 0; h < mrh; ++h)
-            if (!done[h]) {
-              const float beta = float(next[h] / residual[h]);
-              const double target = std::min(opt.refine_tolerance, stop[j]);
-              done[h] = next[h] <= target * target * b2[h];
-              finished = finished && done[h];
-              T *rh = r + Long(h) * L, *ph = p + Long(h) * L;
-              const float keep = done[h] ? 0.0f : 1.0f;
-              qGPU_for(i, L, 1, { ph[i] = keep * (rh[i] + beta * ph[i]); });
-              modeled_vector_flops += 6.0 * L;
-            }
+          const bool finished = refine_search<float>(p, r, w.coefficients.data(), L, mrh,
+              std::min(opt.refine_tolerance, stop[j]), selected, b2, residual, next, done);
           residual = next;
           ++used;
           ++refine_iterations;
@@ -2452,7 +2337,7 @@ template <class M, class Tv> struct multi_shift_cg {
       ++multi_count;
     };
     const Int limit = opt.refine_maxiter >= 0 ? opt.refine_maxiter : maxiter;
-    ScopedQaccNumThreads refinement_threads(opt.qacc_threads_double);
+    ScopedQaccNumThreads refinement_threads(mscg_threads<ComplexD>());
     {
         TIMERB("mcg checks refinement");
       for (size_t j = 0; j < J; ++j) {
@@ -2460,18 +2345,14 @@ template <class M, class Tv> struct multi_shift_cg {
         Int used = 0, stagnant = 0;
         double previous = std::numeric_limits<double>::infinity();
         while (true) {
-          for (Int h = 0; h < mrh; ++h) {
-            const auto xx = Borrowed ? w.solution_rows[j * mrh + h] : MSCGRow<U>(w.xs[j].data() + Long(h) * L);
-            ComplexD* ph = dp + Long(h) * L;
-            qGPU_for(i, L, 1, { ph[i] = xx[i]; });
-          }
-          precise(da, dp);
+          const auto* rows = w.solution_ptrs.data();
           qGPU_for(i, N, 1, {
-            dr[i] = b[i] - da[i] - sigma * dp[i];
-            dp[i] = dr[i];
+            dp[i] = mscg_solution_row<Borrowed>(rows, j, i / L, mrh, L)[i % L];
           });
+          precise(da, dp);
           modeled_vector_flops += 6.0 * N;
-          rr = dot(dr, dr, true);
+          rr = dot.template fused<ComplexD>(MSCGTrueResidualTerm<U, ComplexD, double>{b, da, dp, dr, sigma},
+                                           true, {});
           bool all = true;
           for (Int h = 0; h < mrh; ++h) {
             const double target =
@@ -2479,13 +2360,9 @@ template <class M, class Tv> struct multi_shift_cg {
             true_residual[j * mrh + h] = b2[h] == 0 ? std::sqrt(rr[h]) : std::sqrt(rr[h] / b2[h]);
             ++residual_check_count;
             done[h] = b2[h] == 0 || true_residual[j * mrh + h] <= target;
-            if (!done[h])
-              all = false;
-            else {
-              ComplexD* ph = dp + h * L;
-              qGPU_for(i, L, 1, { ph[i] = 0.0; });
-            }
+            all = all && done[h];
           }
+          zero_finished_search(dp, static_cast<ComplexD*>(nullptr), w.coefficients.data(), L, done);
           double worst = 0;
           for (Int h = 0; h < mrh; ++h)
             worst = std::max(worst, true_residual[j * mrh + h]);
@@ -2495,46 +2372,19 @@ template <class M, class Tv> struct multi_shift_cg {
             break;
           for (Int pass = 0; pass < 32 && used < limit; ++pass) {
             const auto selected=select_active_rhs(w,done);if(!selected.count)break;
-            const Int* ids=selected.indices(mrh);
-            precise(da, dp,&w.seed_rhs);
-            qGPU_for(i,L*selected.count,1,{const Long h=ids?ids[i/L]:i/L,index=h*L+i%L;
-              mscg_trace_rhs_work(MSCGRHSWork::shift,h);da[index]+=sigma*dp[index];});
-            modeled_vector_flops += 4.0 * L*selected.count;
-            auto pap = dot(dp, da, true,selected);
-            bool breakdown = false;
-            for (Int h = 0; h < mrh; ++h)
-              if (!done[h]) {
-                if (!(pap[h] > 0 && std::isfinite(pap[h]))) {
-                  breakdown = true;
-                  break;
-                }
-                const double a = rr[h] / pap[h];
-                const auto xh = Borrowed ? w.solution_rows[j * mrh + h] : MSCGRow<U>(w.xs[j].data() + Long(h) * L);
-                ComplexD *rh = dr + h * L, *ph = dp + h * L, *ah = da + h * L;
-                qGPU_for(i, L, 1, {
-                  mscg_trace_rhs_work(MSCGRHSWork::correction,h);
-                  xh[i] += a * ph[i];
-                  rh[i] -= a * ah[i];
-                });
-                modeled_vector_flops += 8.0 * L;
-              }
-            if (breakdown) {
+            precise(da, dp, &w.seed_rhs);
+            modeled_vector_flops += 4.0 * L * selected.count;
+            const auto pap = dot.template fused<ComplexD>(MSCGShiftedDotTerm<ComplexD, double>{dp, da, sigma},
+                                                         true, selected);
+            const MSCGShiftRows<U, Borrowed> output_rows{rows, Int(j), mrh, L};
+            const auto rn = refine_step<ComplexD, double>(dot, output_rows, dp, da, dr, w.coefficients.data(),
+                                                         L, mrh, selected, rr, pap, true);
+            if (rn.empty()) {
               used = limit;
               break;
             }
-            auto rn = dot(dr, dr, true,selected);
-            bool finished = true;
-            for (Int h = 0; h < mrh; ++h)
-              if (!done[h]) {
-                const double beta = rn[h] / rr[h], target = std::min(opt.refine_tolerance, stop[j]);
-                done[h] = rn[h] <= target * target * b2[h];
-                if (!done[h])
-                  finished = false;
-                const double keep = done[h] ? 0 : 1;
-                ComplexD *rh = dr + h * L, *ph = dp + h * L;
-                qGPU_for(i, L, 1, { ph[i] = keep * (rh[i] + beta * ph[i]); });
-                modeled_vector_flops += 6.0 * L;
-              }
+            const bool finished = refine_search<double>(dp, dr, w.coefficients.data(), L, mrh,
+                std::min(opt.refine_tolerance, stop[j]), selected, b2, rr, rn, done);
             rr = rn;
             ++used;
             ++refine_iterations;
@@ -2556,7 +2406,6 @@ template <class M, class Tv> struct multi_shift_cg {
     Qassert(false); // Float matrices must supply a precise operator.
   }
 };
-#undef MSCG_PROFILE_SCOPE
 
 } // namespace qlat
 #endif

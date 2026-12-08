@@ -144,10 +144,14 @@ inline void print_NONE(const char* filename)
 
 //// *************** FOR ERROR CHECKING *******************
 #ifdef QLAT_USE_ACC
-#define qacc_Errchk(ans)                 \
-  {                                      \
-    qacc_Err((ans), __FILE__, __LINE__); \
-  }
+#define qacc_Errchk(ans)                            \
+  do {                                              \
+    try {                                           \
+      qlat::qacc_Err((ans), __FILE__, __LINE__);    \
+    } catch (...) {                                 \
+      MPI_Abort(MPI_COMM_WORLD, 1);                 \
+    }                                               \
+  } while (false)
 #endif
 
 #define qGPU_for(iter, num, GPU, ...)      \

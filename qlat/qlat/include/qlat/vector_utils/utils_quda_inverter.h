@@ -52,6 +52,7 @@ struct quda_inverter {
     QudaGaugeParam gauge = {};
     QBOOL twisted = QFALSE;
     unsigned long long generation = 0, loads = 0;
+    std::uint64_t hash = 0;
   };
   static ResidentGaugeState& resident_gauge_state() {
     static ResidentGaugeState state;
@@ -76,13 +77,14 @@ struct quda_inverter {
     state.owner = this;
     state.gauge = gauge_param;
     state.twisted = qinv_twist_link;
+    state.hash = parent_gauge_hash;
     ++state.generation;
     ++state.loads;
   }
   bool resident_gauge_matches() const {
     const auto& state = resident_gauge_state();
     const auto& g = state.gauge;
-    return state.owner == this && state.twisted == qinv_twist_link &&
+    return state.owner == this && state.twisted == qinv_twist_link && state.hash == parent_gauge_hash &&
       g.cuda_prec == inv_param.cuda_prec && g.cuda_prec_sloppy == inv_param.cuda_prec_sloppy &&
       g.type == gauge_param.type && g.reconstruct == gauge_param.reconstruct &&
       g.reconstruct_sloppy == gauge_param.reconstruct_sloppy &&
@@ -99,11 +101,12 @@ struct quda_inverter {
     return owner;
   }
   unsigned long long split_gauge_generation = 0;
+  std::uint64_t parent_gauge_hash = 0, split_gauge_hash = 0;
   bool split_mcg_gauge = false;
   QudaGaugeParam split_gauge_layout = {};
   bool split_gauge_current() const {
     return legacy_split_owner() == this && split_setup &&
-      split_gauge_generation == resident_gauge_state().generation;
+      split_gauge_generation == resident_gauge_state().generation && split_gauge_hash == parent_gauge_hash;
   }
   bool split_gauge_layout_matches() const {
     if (!split_mcg_gauge || legacy_split_owner() != this || !split_setup
@@ -979,12 +982,9 @@ inline void quda_inverter::setup_link_p(qlat::ComplexD* quda_gf,
   if (apply_stag_phase == 1 or force_phase == 1) {
     applyGaugeFieldScaling_long((qlat::ComplexD*)quda_gf, V / 2, &gauge_param,
                                 QUDA_STAGGERED_DSLASH);
-    loadGaugeQuda((void*)quda_gf, &gauge_param);
-    // gauge_with_phase = true;
-  } else {
-    loadGaugeQuda((void*)quda_gf, &gauge_param);
-    // print_plaq();
   }
+  const auto hash = quick_checksum_hash(quda_gf, size_t(V) * 36, check_mem_type(quda_gf));
+  loadGaugeQuda((void*)quda_gf, &gauge_param);
   if (qinv_twist_link == QTRUE) {
     if (quda_gf != quda_gf_default_twist.data()) {
       if (quda_gf_default_twist.size() != V * 3 * 3 * 4) {
@@ -1003,6 +1003,7 @@ inline void quda_inverter::setup_link_p(qlat::ComplexD* quda_gf,
       cpy_mem(&quda_gf_default[0], quda_gf, V * 3 * 3 * 4);
     }
   }
+  parent_gauge_hash = hash;
   record_resident_gauge();
   if (split_mcg_gauge && !split_gauge_layout_matches()) reset_quda_split();
   // if (gauge_with_phase == false) {
@@ -1999,6 +2000,7 @@ inline void quda_inverter::setup_inv_param_prec(Int prec_type,
       alloc_csfield_gpu();
       // CG_reset = true;
       setup_mat_mass(mass_mat, true);
+      qacc_Errchk(qacc_DeviceSynchronize());
     }
   }
   prec_type_check = prec_type;
@@ -4103,6 +4105,7 @@ inline void quda_inverter::set_quda_split(const std::vector<Int>& grid,
   legacy_split_owner() = this;
   record_resident_gauge();
   split_gauge_generation = resident_gauge_state().generation;
+  split_gauge_hash = parent_gauge_hash;
 }
 
 // Split Dslash uses the same qinv operator lifecycle as the eigen adapter.

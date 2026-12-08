@@ -1412,7 +1412,7 @@ struct vector_cs {
       // no global sum if single node vectors
       if (!single_node_vecs) {
         TIMERA("vec_multi alpha Global sum");
-        sum_all_size(alpha, Lalpha, GPU);
+        sum_all_size(alpha, Lalpha);
       }
     }
     //

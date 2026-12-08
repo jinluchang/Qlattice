@@ -49,7 +49,7 @@ struct SmearGaugeKey {
 
 struct SmearGauge {
   Geometry input_geometry;  // Includes the padding of the memory sampled below.
-  crc32_t sample = 0;
+  std::uint64_t sample = 0;
   // Slot 0 holds one-link data. Slots 1..8 hold the two-link spatial parities.
   std::array<vector_gpu<ComplexF>, 9> float_links;
   std::array<vector_gpu<ComplexD>, 9> double_links;
@@ -102,13 +102,10 @@ inline Long smear_gauge_cache_capacity()
 }
 
 template <class Td>
-inline crc32_t smear_gauge_sample(const GaugeFieldT<Td>& gf)
+inline std::uint64_t smear_gauge_sample(const GaugeFieldT<Td>& gf)
 {
-#ifdef QLAT_USE_ACC
-  Qassert(get_eff_mem_type(gf.get_mem_type()) != MemType::Acc);
-#endif
-  return quick_checksum(reinterpret_cast<const Td*>(get_data(gf).data()),
-                        GetFieldSize(gf) / sizeof(Td));
+  return quick_checksum_hash(reinterpret_cast<const Td*>(get_data(gf).data()),
+                             GetFieldSize(gf) / sizeof(Td), gf.get_mem_type());
 }
 
 template <class T, class Td>
@@ -153,7 +150,7 @@ inline SmearGauge& get_smear_gauge(const GaugeFieldT<Td>& gf, Int layout,
     Qassert(MPI_Allreduce(MPI_IN_PLACE, &missing, 1, MPI_UNSIGNED, MPI_BOR, get_comm()) == MPI_SUCCESS);
 
   if (missing & (requested_slots | check_sample)) {
-    const crc32_t sample = smear_gauge_sample(gf);
+    const std::uint64_t sample = smear_gauge_sample(gf);
     const Int rank = get_id_node();
     const auto same_local_gauge = [&](const SmearGaugeKey& other) {
       return key.addresses[rank] == other.addresses[rank] && key.gauge_type == other.gauge_type &&

@@ -11,6 +11,8 @@
 #include <sys/resource.h>
 #include <time.h>
 
+#include <cstdint>
+#include <functional>
 #include <iterator>
 #include <type_traits>
 #include <typeinfo>
@@ -368,137 +370,92 @@ void gather_all_size(Ty* res, Ty* src, const Long size, const Int root = 0,
   MPI_Gather(src, tsize, curr, res, tsize, curr, root, comm);
 }
 
+// Sum size elements on the supplied intracommunicator (current when null) into sav.
+// Cpu and Acc choose the MPI memory type. Uvm selects Acc for a device
+// destination and Cpu otherwise. UVM data always passes through ordinary
+// host or device storage. __NO_GPU_DIRECT__ forces host MPI buffers.
+// Copy src into sav when sav can be reduced in place. Otherwise reduce in
+// cached storage and copy the result back. A one-rank sum only copies if needed.
 template <typename Ty>
-void sum_all_size(Ty* src, Ty* sav, Long size, Int GPU = 0,
-                  const MPI_Comm* commp = NULL)
+void sum_all_size(Ty* src, Ty* sav, Long size,
+                  MemType mpi_memory = MemType::Uvm, const MPI_Comm* commp = nullptr)
 {
   TIMERB("global sum sum_all_size");
-  if (size == 0) {
-    return;
-  }
-  if (qlat::get_num_node() == 1) {
-    if (src == sav) {
-      return;
-    }
-    if (src != sav) {
-      cpy_data_thread(sav, src, size, GPU);
-      return;
-    }
-  }
-  //
-  // omp_get_thread_num
-  Qassert(omp_get_num_threads() == 1);    // need to check whether it works...
-  const Int iomp = omp_get_thread_num();  ////each thread will have it's own buf
-  Ty* buf_res;
-  int GPU_set = GPU;
-#ifndef QLAT_USE_ACC
-  GPU_set = 0;
+  Qassert(mpi_memory == MemType::Uvm || mpi_memory == MemType::Cpu ||
+          mpi_memory == MemType::Acc);
+  if (size == 0) return;
+
+  const MPI_Comm comm = commp == nullptr ? get_comm() : *commp;
+  int ranks = get_num_node();
+  if (commp != nullptr) MPI_Comm_size(comm, &ranks);
+  if (ranks == 1 && src == sav) return;
+
+  const MemType src_memory = check_mem_type(src);
+  const MemType sav_memory = src == sav ? src_memory : check_mem_type(sav);
+  if (mpi_memory == MemType::Uvm)
+    mpi_memory = sav_memory == MemType::Acc ? MemType::Acc : MemType::Cpu;
+#if !defined(QLAT_USE_ACC) || defined(__NO_GPU_DIRECT__)
+  mpi_memory = MemType::Cpu;
 #endif
-  VectorGPUKey gkey(size_t(size) * sizeof(Ty) / sizeof(int8_t),
-                    ssprintf("sum_all_size_buf_%d", iomp),
-                    GPU_set);  ////read buffers for global sum
-  if (src == sav) {
-    const vector_gpu<int8_t>& tmp = get_vector_gpu_plan<int8_t>(gkey);
-    buf_res = (Ty*)tmp.data();
-  } else {
-    buf_res = sav;
-  }  ////small modify for pointers
-  //
-  MPI_Datatype curr = MPI_DOUBLE;
-  unsigned int M_size = sizeof(RealD);
-  M_size = get_mpi_type<Ty>(curr);
-  //
-  Qassert(sizeof(Ty) % M_size == 0);
-  const Int M_fac = sizeof(Ty) / M_size;
-  // qmessage("mpi size %5d, M_fac %5d, Ty %5d, int8_t %5d \n", int(size),
-  // M_fac, int(sizeof(Ty)), int(sizeof(int8_t)) );
-  //
-  // bool do_copy = false;
-  const bool do_copy =
-      true;  // always copy for global sum, AMD machine has some issue
-  // H100 need to avoid direct gpu collective communications
-  // collective communications directly between GPUs need NCCL for this if
-  // necessary... bool copy_sum_gpu  = GPU_set;
-  bool copy_sum_gpu = false;
-//
-#ifdef __NO_GPU_DIRECT__
 #ifdef QLAT_USE_ACC
-  if (GPU == 1) {
-    copy_sum_gpu = false;
+  if (src_memory != MemType::Cpu || sav_memory != MemType::Cpu) {
+    qacc_Errchk(qacc_DeviceSynchronize());
   }
 #endif
-#endif
-  //
-  // copy_sum_gpu = false;
-  //
-  VectorGPUKey gkey0(0, ssprintf("sum_all_size_buf0_%d", iomp), copy_sum_gpu);
-  VectorGPUKey gkey1(0, ssprintf("sum_all_size_buf1_%d", iomp), copy_sum_gpu);
-  qlat::vector_gpu<int8_t>& tem_sHIP = get_vector_gpu_plan<int8_t>(gkey0);
-  qlat::vector_gpu<int8_t>& tem_rHIP = get_vector_gpu_plan<int8_t>(gkey1);
-  //
-  Ty* tem_src = NULL;
-  Ty* tem_res = NULL;
-  // #ifdef QLAT_USE_ACC
-  // #ifdef __NVCC__
-  // std::vector<Ty > tem_sHIP,tem_rHIP;
-  // if(do_copy == true){tem_sHIP.resize(size);tem_rHIP.resize(size);}
-  // #else
-  // qlat::vector_gpu<Ty > tem_sHIP,tem_rHIP;
-  // do_copy = true; // AMD copies always copy to global sum
-  // if(do_copy == true){tem_sHIP.resizeL(size);tem_rHIP.resizeL(size);}
-  // #endif
-  // #else
-  // std::vector<Ty > tem_sHIP,tem_rHIP;
-  // if(do_copy == true){tem_sHIP.resize(size);tem_rHIP.resize(size);}
-  // #endif
-  //
-  if (do_copy == false) {
-    tem_src = src;
-    tem_res = buf_res;
-  }
-  if (do_copy == true) {
-    tem_sHIP.resizeL(size * sizeof(Ty) / sizeof(int8_t));
-    tem_rHIP.resizeL(size * sizeof(Ty) / sizeof(int8_t));
-    cpy_GPU((Ty*)tem_sHIP.data(), src, size, copy_sum_gpu, GPU_set);
-    // cpy_data_thread(tem_sHIP.data(), src, size, 3);
-    tem_src = (Ty*)tem_sHIP.data();
-    tem_res = (Ty*)tem_rHIP.data();
-  }
-  //
-  if (commp == NULL) {
-    MPI_Allreduce(tem_src, tem_res, size * M_fac, curr, MPI_SUM, get_comm());
-  } else {
-    MPI_Allreduce(tem_src, tem_res, size * M_fac, curr, MPI_SUM, *commp);
-  }
-  //
-  // MPI_Request request;
-  // if(commp == NULL){MPI_Iallreduce(tem_src,tem_res, size * M_fac, curr,
-  // MPI_SUM, get_comm(), &request);} else{MPI_Iallreduce(tem_src,tem_res, size
-  // * M_fac, curr, MPI_SUM, *commp, &request);} MPI_Wait(&request,
-  // MPI_STATUS_IGNORE);
-  //
-  if (do_copy == true) {
-    cpy_GPU(sav, (Ty*)tem_rHIP.data(), size, GPU_set, copy_sum_gpu);
-    // cpy_data_thread(buf_res, tem_rHIP.data(), size, 2);
-  }
-  // qmessage("===check iomp %d, GPU_set %d, do_copy %d, cpu %d \n", iomp,
-  // GPU_set, int(do_copy), int(copy_sum_gpu));
-  if (src == sav and do_copy == false) {
-    cpy_GPU(sav, buf_res, size, GPU, GPU_set);
-    // cpy_data_thread(sav, buf_res, size, GPU);
-  }
-  //
+
+  const Long bytes = size * Long(sizeof(Ty));
+
+  // copy_mem requires disjoint ranges. For distinct pointers, check whether
+  // the later buffer starts inside the earlier one.
+  bool overlaps = false;
   if (src != sav) {
-    safe_free_vector_gpu_plan<int8_t>(gkey);
-    safe_free_vector_gpu_plan<int8_t>(gkey0);
-    safe_free_vector_gpu_plan<int8_t>(gkey1);
+    const Ty* first = src;
+    const Ty* second = sav;
+    if (std::less<const Ty*>{}(sav, src)) {
+      first = sav;
+      second = src;
+    }
+    overlaps = std::less<const Ty*>{}(second, first + size);
+  }
+
+  // Scratch also provides a buffer in the selected MPI memory type when needed.
+  const bool stage = overlaps || (ranks > 1 && sav_memory != mpi_memory);
+  // One cached buffer per MPI memory type, shared by a single host caller.
+  if (ranks > 1 || stage) Qassert(omp_get_num_threads() == 1);
+  Ty* result = sav;
+  const MemType result_memory = stage ? mpi_memory : sav_memory;
+  VectorGPUKey scratch;
+  if (stage) {
+    scratch = VectorGPUKey(size_t(bytes), "sum_all_size_buf", mpi_memory == MemType::Acc);
+    result = reinterpret_cast<Ty*>(get_vector_gpu_plan<int8_t>(scratch).data());
+  }
+  if (result != src) {
+    copy_mem(result, result_memory, src, src_memory, bytes);
+  }
+
+  if (ranks > 1) {
+    MPI_Datatype datatype = MPI_DOUBLE;
+    const unsigned int element_size = get_mpi_type<Ty>(datatype);
+    Qassert(sizeof(Ty) % element_size == 0);
+    MPI_Allreduce(MPI_IN_PLACE, result, size * (sizeof(Ty) / element_size),
+                  datatype, MPI_SUM, comm);
+  }
+
+  if (stage) {
+    {
+      copy_mem(sav, sav_memory, result, result_memory, bytes);
+    }
+    if (src != sav) safe_free_vector_gpu_plan<int8_t>(scratch);
   }
 }
 
+// Replace src with its global sum. Uvm selects MPI placement from src, with
+// host staging for UVM data. A matching host or device buffer is summed directly.
 template <typename Ty>
-void sum_all_size(Ty* src, Long size, Int GPU = 0, const MPI_Comm* commp = NULL)
+void sum_all_size(Ty* src, Long size, MemType mpi_memory = MemType::Uvm,
+                  const MPI_Comm* commp = nullptr)
 {
-  sum_all_size(src, src, size, GPU, commp);
+  sum_all_size(src, src, size, mpi_memory, commp);
 }
 
 inline void abort_sum(RealD flag, std::string stmp = std::string(""))
@@ -914,51 +871,50 @@ inline Int get_mpi_id_node_close()
 template <class Ty>
 void sum_all_mpi(Ty* src, const Long size, const MPI_Comm* commp = NULL)
 {
-  const Int GPU = check_mem_type(src) == MemType::Acc ? 1 : 0;
-  sum_all_size(src, size, GPU, commp);
+  sum_all_size(src, size, MemType::Uvm, commp);
 }
 
 template <>
 inline void sum_all_mpi(RealDD* src, const Long size, const MPI_Comm* commp)
 {
   TIMER("sum_all_mpi DD");
-  const Int Nmpi = get_num_node();
-  // const Int rank  = get_id_node();
-  if (Nmpi == 1) {
-    return;
-  }
+  if (size == 0) return;
+  MPI_Comm comm = commp == NULL ? get_comm() : *commp;
+  int ranks, rank;
+  MPI_Comm_size(comm, &ranks);
+  if (ranks == 1) return;
+  MPI_Comm_rank(comm, &rank);
   vector<double> bufs;
   vector<double> bufr;
-  // const MemType gmem = GPU == 0 ? MemType::Cpu : MemType::Acc;
   const MemType gmem =
       check_mem_type(src) != MemType::Cpu ? MemType::Acc : MemType::Cpu;
   bufs.set_mem_type(gmem);
   bufr.set_mem_type(gmem);
   bufs.resize(size * 2);
-  bufr.resize(Nmpi * size * 2);
-  set_zero(bufs);
+  if (rank == 0) bufr.resize(ranks * size * 2);
   qmem_for(si, size, gmem, {
     bufs[si * 2 + 0] = src[si].X();
     bufs[si * 2 + 1] = src[si].Y();
   });
-  // for(Long si=0;si<size;si++){
-  //   bufs[si*2 + 0] = src[si].X();
-  //   bufs[si*2 + 1] = src[si].Y();
-  // }
-  gather_all_size(bufr.data(), bufs.data(), size * 2, 0, commp);
-  // sum_all_size(buf.data(), buf.size(), GPU, commp);
+  gather_all_size(bufr.data(), bufs.data(), size * 2, 0, &comm);
+  if (rank == 0) {
+    qmem_for(si, size, gmem, {
+      RealDD sum = 0.0;
+      for (int r = 0; r < ranks; ++r) {
+        RealDD term = 0.0;
+        term.X() = bufr[(r * size + si) * 2 + 0];
+        term.Y() = bufr[(r * size + si) * 2 + 1];
+        sum += term;
+      }
+      bufs[si * 2 + 0] = sum.X();
+      bufs[si * 2 + 1] = sum.Y();
+    });
+  }
+  bcast_all_size(bufs.data(), size * 2, 0, &comm);
   qmem_for(si, size, gmem, {
-    RealDD a = 0.0;
-    RealDD t = 0.0;
-    for (Int mi = 0; mi < Nmpi; mi++) {
-      t = 0.0;
-      t.X() = bufr[(mi * size + si) * 2 + 0];
-      t.Y() = bufr[(mi * size + si) * 2 + 1];
-      a += t;
-    }
-    src[si] = a;
+    src[si].X() = bufs[si * 2 + 0];
+    src[si].Y() = bufs[si * 2 + 1];
   });
-  bcast_all_size((double*)src, size * 2);
 }
 
 template <>

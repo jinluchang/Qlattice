@@ -1519,7 +1519,7 @@ Ty sum_local_to_global_vector(Ty src, MPI_Comm* commp = NULL)
   zero_Ty(size_global.data(), size_global.size(), 0);
   //
   size_global[rank] = src.size();
-  sum_all_size(size_global.data(), size_global.size(), 0, commp);
+  sum_all_size(size_global.data(), size_global.size(), MemType::Cpu, commp);
   //
   Long total = 0;
   Long current = 0;
@@ -1540,7 +1540,7 @@ Ty sum_local_to_global_vector(Ty src, MPI_Comm* commp = NULL)
     res[pos] = src[pos - current];
   }
   //
-  sum_all_size(res.data(), res.size(), 0, commp);
+  sum_all_size(res.data(), res.size(), MemType::Cpu, commp);
   //
   return res;
 }
@@ -1609,7 +1609,7 @@ inline void Reduce_mrh(Td* res, Ty* buf, const Long Ndata, const Int mrh,
   set_zero(tmp);
   reduce_vecs(buf, (Ty*)tmp.data(), Ndata, mrh, GPU);
   if (!single_node_vecs) {
-    sum_all_size((Ty*)tmp.data(), mrh, GPU);
+    sum_all_size((Ty*)tmp.data(), mrh);
   }
   const Int GPU_res = check_mem_type(res) == MemType::Acc ? 1 : 0;
   cpy_GPU(res, tmp.data(), mrh, GPU_res, GPU);
@@ -1626,7 +1626,7 @@ inline Ty Reduce(Ty* buf, const Long Ndata, const Int GPU = 1,
   reduce_vecs(buf, rsum.data(), Ndata, 1, GPU);
   Ty tmp = rsum[0];
   if (!single_node_vecs) {
-    sum_all_size(&tmp, 1, 0);
+    sum_all_size(&tmp, 1, MemType::Cpu);
   }
   return tmp;
 }

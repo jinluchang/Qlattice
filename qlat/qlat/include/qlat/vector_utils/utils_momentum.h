@@ -760,7 +760,7 @@ void fft_local_to_global(qlat::vector_gpu<Ty>& FG, qlat::vector_gpu<Ty>& FL,
       }
     });
   //
-  sum_all_size(FG.data(), FG.size(), FG.GPU);
+  sum_all_size(FG.data(), FG.size());
 }
 
 template <typename Ty, typename Ta>

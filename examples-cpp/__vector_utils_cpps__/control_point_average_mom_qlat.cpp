@@ -516,7 +516,7 @@ int main(int argc, char* argv[])
         }
       }
       //
-      sum_all_size(&corr_zero.dat[0], corr_zero.dat.size(), 0);
+      sum_all_size(&corr_zero.dat[0], corr_zero.dat.size(), MemType::Cpu);
       sprintf(namei, outputG.c_str(), icfg);
       corr_zero.print_info();
       corr_zero.write_dat(namei);

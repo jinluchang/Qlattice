@@ -283,7 +283,7 @@ void diff_propT(qlat::FieldM<Ty, civ>& p0, qlat::FieldM<Ty, civ>& p1,
       }
     }
   }
-  sum_all_size(&diffp, 1, 0);
+  sum_all_size(&diffp, 1, MemType::Cpu);
   MPI_Barrier(get_comm());
   fflush(stdout);
   qmessage("==prop diff %.5e \n",
