@@ -211,12 +211,29 @@ qacc RealD __Fma_rn(RealD x, RealD y, RealD z)
 
 qacc RealD __Dmul_rn(RealD x, RealD y)
 {
-#if !defined(__CUDA_ARCH__) && !defined(__HIP_ARCH__)
-  return x * y;
-  // return fmul(x, y);
-#else
+#if defined(__CUDA_ARCH__)
   return __dmul_rn(x, y);
+#else
+#if defined(__clang__)
+#pragma clang fp contract(off)
 #endif
+  return x * y;
+#endif
+//#if defined(__HIP_DEVICE_COMPILE__)
+//#pragma clang fp contract(off)
+//  return x * y;
+//#elif !defined(__CUDA_ARCH__) && !defined(__HIP_ARCH__)
+//  return x * y;
+//  // return fmul(x, y);
+//#else
+//  return __dmul_rn(x, y);
+//#endif
+//#if !defined(__CUDA_ARCH__) && !defined(__HIP_ARCH__)
+//  return x * y;
+//  // return fmul(x, y);
+//#else
+//  return __dmul_rn(x, y);
+//#endif
 }
 
 qacc RealDD RealDD::operator+=(RealDD b)
