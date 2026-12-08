@@ -29,10 +29,10 @@ in a temporary directory ('$TMPDIR', by default '/tmp') then go to
 '<repo>/tmp/tmp', and the IPython config directory of the kernel install goes to
 '<repo>/tmp/jupyter/ipython', because some runners discard '/tmp'.\n
 The nixpkgs used for the build can be selected with '--version' (a
-NixOS release or channel such as '26.05' or 'unstable', fetched from
+NixOS release or channel such as '26.11' or 'unstable', fetched from
 channels.nixos.org) or with '--nixpkgs' (a local checkout or a rev-pinned
 tarball URL).  The default is the '<nixpkgs>' of NIX_PATH, and '--version ""'
-selects that same default explicitly.  26.05 is the tested release for the
+selects that same default explicitly.  26.11 is the tested release for the
 kernel environment; 24.11 and 25.11 currently fail to evaluate 'qlat-jhub-env'
 (nixfmt-tree / xvfb are gone), so use '--nixpkgs' with a patched tree for those.
 """
@@ -76,8 +76,8 @@ examples:
   ./nixpkgs/install-py-local-kernel-with-nix.py --variant clang --variant pypi
   ./nixpkgs/install-py-local-kernel-with-nix.py --all-variants
   ./nixpkgs/install-py-local-kernel-with-nix.py --no-nom -j 4 --cores 15
-  ./nixpkgs/install-py-local-kernel-with-nix.py --version 26.05
-  ./nixpkgs/install-py-local-kernel-with-nix.py --variant clang --version nixos-26.05
+  ./nixpkgs/install-py-local-kernel-with-nix.py --version 26.11
+  ./nixpkgs/install-py-local-kernel-with-nix.py --variant clang --version nixos-26.11
   ./nixpkgs/install-py-local-kernel-with-nix.py --version ""
   ./nixpkgs/install-py-local-kernel-with-nix.py --nixpkgs /path/to/nixpkgs
 
@@ -114,14 +114,14 @@ explicit '--variant' is never filtered.
 
 nixpkgs:
   --version VERSION          build with the nixpkgs of the NixOS release or
-                             channel VERSION ('26.05', 'nixos-25.11',
+                             channel VERSION ('26.11', 'nixos-26.05',
                              'unstable', ...), fetched from
                              https://channels.nixos.org/nixos-<VERSION>/nixexprs.tar.xz
   --nixpkgs PATH-OR-URL      build with a local nixpkgs checkout or a
                              rev-pinned tarball such as
                              https://github.com/NixOS/nixpkgs/archive/<rev>.tar.gz
   Without either option the '<nixpkgs>' of NIX_PATH is used; '--version ""'
-  selects that same default explicitly.  26.05 is the tested release for the
+  selects that same default explicitly.  26.11 is the tested release for the
   kernel environment; 24.11 and 25.11 currently fail to evaluate 'qlat-jhub-env'
   (nixfmt-tree / xvfb are gone), so use '--nixpkgs' with a patched tree for
   those.
@@ -180,8 +180,8 @@ def parse_nixpkgs_version(value):
         version = version[len("nixos-") :]
     if not NIXPKGS_VERSION_RE.match(version):
         raise argparse.ArgumentTypeError(
-            f"expected a nixpkgs release or channel such as '26.05', "
-            f"'nixos-25.11' or 'unstable', got '{value}'"
+            f"expected a nixpkgs release or channel such as '26.11', "
+            f"'nixos-26.05' or 'unstable', got '{value}'"
         )
     return version
 
@@ -276,7 +276,7 @@ def parse_args(argv):
         "--version",
         type=parse_nixpkgs_version,
         metavar="VERSION",
-        help="nixpkgs NixOS release or channel to build with, e.g. '26.05' or "
+        help="nixpkgs NixOS release or channel to build with, e.g. '26.11' or "
         "'nixos-unstable'; fetches "
         "https://channels.nixos.org/nixos-<VERSION>/nixexprs.tar.xz "
         "(default: the '<nixpkgs>' of NIX_PATH; an empty value selects that "

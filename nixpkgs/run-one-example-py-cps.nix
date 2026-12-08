@@ -22,10 +22,10 @@
   #   "-std-cu", "-std-cuda", "-std-cudasupport"
   qlat-name ? null,
   # Path or fetchTarball result for nixpkgs. Auto-detected from `version` if null.
-  # E.g. (builtins.fetchTarball "https://channels.nixos.org/nixos-26.05/nixexprs.tar.xz")
+  # E.g. (builtins.fetchTarball "https://channels.nixos.org/nixos-26.11/nixexprs.tar.xz")
   nixpkgs ? null,
   # NixOS release version string. Used to fetch matching nixpkgs channel when `nixpkgs` is null.
-  # E.g. "26.05", "25.11". Defaults to "" (current system nixpkgs) if null.
+  # E.g. "26.11", "26.05". Defaults to "" (current system nixpkgs) if null.
   version ? null,
   # Number of NVIDIA GPUs as a string. Auto-detected from /dev/nvidia* if null.
   # E.g. "0", "1", "2"

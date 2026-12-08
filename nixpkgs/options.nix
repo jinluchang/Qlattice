@@ -1,9 +1,9 @@
 {
   # Path or fetchTarball result to nixpkgs. Auto-detected from `version` if null.
-  # E.g. (fetchTarball "https://channels.nixos.org/nixos-26.05/nixexprs.tar.xz")
+  # E.g. (fetchTarball "https://channels.nixos.org/nixos-26.11/nixexprs.tar.xz")
   nixpkgs ? null,
   # NixOS release version string. Used to fetch matching nixpkgs when `nixpkgs` is null.
-  # E.g. "26.05"
+  # E.g. "26.11"
   version ? null,
   # Number of NVIDIA GPUs as a string. Auto-detected from /dev/nvidia* if null.
   # E.g. "2"

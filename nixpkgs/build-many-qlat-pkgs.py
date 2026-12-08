@@ -39,7 +39,7 @@ NIX_STR_RE = re.compile(r'"((?:[^"\\]|\\.)*)"')
 # 'q-pkgs.qlat-name-list' (defined through options.nix).  Keep 'ALL_NAMES' in
 # sync when a variant is added there, otherwise the groups that build every name
 # would silently miss it.
-ALL_VERSIONS = ["", "26.05", "25.11"]
+ALL_VERSIONS = ["", "26.11"]
 ALL_NAMES = [
     "",
     "-std",
@@ -371,7 +371,7 @@ def parse_args(argv):
         "--version-list",
         type=parse_nix_list,
         metavar="LIST",
-        help="override the group's '--arg version-list', e.g. '[\"\" \"26.05\"]'",
+        help="override the group's '--arg version-list', e.g. '[\"\" \"26.11\"]'",
     )
     parser.add_argument(
         "--qlat-name-list",

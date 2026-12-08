@@ -1,5 +1,5 @@
 {
-  # List of nixpkgs versions to build for, e.g. ["" "26.05" "25.11"].
+  # List of nixpkgs versions to build for, e.g. ["" "26.11"].
   # "" means the default (unversioned) nixpkgs. null uses a built-in default.
   version-list ? null,
   # Optional filter: only build qlat variants whose names are in this list.
@@ -47,8 +47,7 @@ in
   then version-list-ini
   else [
     ""
-    "26.05"
-    "25.11"
+    "26.11"
   ];
 
   mk-version-entries = version: let
