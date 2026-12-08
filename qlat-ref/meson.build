@@ -25,8 +25,9 @@ message(py3.get_install_dir())
 # (`fs.glob` does not exist), so a module that is missing from this list is
 # silently absent from the wheel and only fails later, at import time, with a
 # ``ModuleNotFoundError`` that looks like a packaging bug in the caller.
-# ``qlat-ref/tests/test_interface_parity.py`` checks the list against the
-# package directory, so a new module cannot be forgotten silently.
+# ``qlat-ref/tests/test_interface_parity.py`` (its qlat-free ``TestPackaging``
+# class) checks the list against the package directory, so a new module cannot
+# be forgotten silently; it needs no qlat for that check.
 py3.install_sources(
   files(
     'qlat_ref/__init__.py',

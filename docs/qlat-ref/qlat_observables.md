@@ -208,7 +208,9 @@ python3 -m unittest discover -s tests -t . -v
 `tests/test_invariants.py` checks the functional and the divergence of a
 trivially fixed configuration (unit field), the per-slice lists against the
 three-dimensional Landau problem, and the gradient divergence against the link
-divergence.  `tests/test_interface_parity.py` asserts that
+divergence.  `qlat/tests/test_ref_interface_parity.py` asserts that
 `get_gauge_functional`/`get_gauge_divergence`/`get_unitarity_error` exist in
-qlat with the same signatures, and `tests/test_qlat_parity.py` compares their
-values against a live build and pins the Coulomb direction deviation.
+qlat with the same signatures, and `qlat/tests/test_ref_parity.py` compares
+their values against a live build and pins the Coulomb direction deviation.
+Both modules live in `qlat`'s suite and depend on `qlat_ref` at check time, so
+the qlat-ref self-checks above need no `qlat`.

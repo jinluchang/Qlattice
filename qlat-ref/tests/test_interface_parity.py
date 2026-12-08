@@ -1,79 +1,38 @@
 """
-Interface-parity tests: the public :mod:`qlat_ref` API against a live ``qlat``.\n
-These tests are the **cheap** half of the qlat comparison (the numerical half
-is :mod:`tests.test_qlat_parity`): they only look at names and signatures, so
-they run in milliseconds and never touch a lattice or MPI.  They are skipped as
-a whole when ``qlat`` is not importable, because the pure-NumPy package (and
-its nix derivation, which depends on ``numpy`` only) must not need it.\n
-The contract they enforce is the one documented in
-``docs/qlat-ref/qlat_ref_overview.md``:\n
-1. **Shared names are qlat's.**  Every ``qlat_ref`` function that has a ``qlat``
-   counterpart exposes the same *name*, the same parameter names, the same
-   parameter kinds and the same defaults (compared through
-   ``inspect.signature``).  ``inspect`` works on qlat's Cython *functions*;
-   it does not work on its classes, so the types are compared by an explicit
-   ``hasattr`` table of methods and attributes instead.
-2. **The subset rule.**  A name in ``qlat_ref.__all__`` is either a shared name
-   (checked by 1.) or a registered extra in :data:`EXTRAS` with a one-line
-   justification.  An unregistered new name fails these tests, and an extra
-   that turns out to exist in ``qlat`` after all is rejected too: if the
-   functionality is shared, the name must be shared.
-3. **Module-level subsets.**  The topic modules that mirror a ``qlat`` module
-   (``hmc``, ``hmc_utils``, ``gauge_fixing``, ``gauge_action``) may only define
-   functions whose names and signatures ``qlat``'s module also defines.  This is
-   what stops a plausible-looking ``gm_hamilton``/``gm_evolve`` invention from
-   creeping back in.
-4. **Deviations are declared.**  The intentional behavioural differences are
-   listed in :data:`DEVIATIONS` and pinned here (the Coulomb direction set and
-   the extra ``info`` key are checked from the ``qlat_ref`` side, where they are
-   observable without a live lattice).\n
-Run it with the qlat environment sourced::\n
-    source result-py-local/bin/setenv-qlat.sh
+Interface contract of :mod:`qlat_ref`'s public API.\n
+This module is the executable form of the surface documented in
+``docs/qlat-ref/qlat_ref_overview.md``.  It needs **nothing but numpy**, so it
+runs in the nix install check of the package as well as in a checkout:\n
+1. **The declared surface.**  ``qlat_ref.__all__`` must resolve, be sorted and
+   unique, and every public name must be either a shared name
+   (:data:`SHARED_FUNCTIONS`) or a registered extra (:data:`EXTRAS`) with a
+   one-line justification.  An unregistered new name fails, and so does an extra
+   whose justification has gone missing.\n
+2. **The topic modules.**  Every module of :data:`TOPIC_MODULES` must import; a
+   definition a mirrored module adds beyond the shared surface must be
+   registered in :data:`MODULE_EXTRAS` with a reason.\n
+3. **The declared deviations.**  Every entry of :data:`DEVIATIONS` must name a
+   real ``qlat_ref`` name and carry a rationale, and the deviations observable
+   from this side alone -- the Coulomb direction set, the extra ``info['dirs']``
+   key, the array-level ``get_unitarity_error`` -- are pinned by
+   :class:`TestDeclaredBehaviourWithoutQlat`.\n
+4. **The historical facade.**  ``qlat_ref.gauge`` keeps the gauge-only names of
+   the package's first release working, with the one-argument
+   ``get_gauge_functional(U)`` / ``get_gauge_divergence(U)`` defaults.\n
+The *comparison* against a live ``qlat`` -- the signature, module-subset and
+type-interface checks, and the numerical parity tests -- lives in ``qlat/tests/``
+instead, because the reference package must stay importable with nothing but
+``numpy`` and therefore cannot import ``qlat`` at all.\n
+Run it with::
     cd qlat-ref && python3 -m unittest tests.test_interface_parity -v
 """
 
-import importlib
 import inspect
 import os
 import re
 import unittest
 
 import qlat_ref as qr
-
-_REQUIRED_QLAT_NAMES = (
-    "GaugeAction",
-    "GaugeField",
-    "GaugeMomentum",
-    "GaugeTransform",
-    "Geometry",
-    "RngState",
-    "fix_coulomb_gauge",
-    "fix_gauge",
-    "schedule_from_periods",
-    "fix_landau_gauge",
-    "get_gauge_divergence",
-    "get_shell_mask",
-    "get_gauge_functional",
-    "get_unitarity_error",
-    "gf_evolve",
-    "gm_hamilton_node",
-    "run_hmc_pure_gauge",
-)
-
-try:
-    import qlat as q
-
-    _missing = [n for n in _REQUIRED_QLAT_NAMES if not hasattr(q, n)]
-    HAS_QLAT = not _missing
-    _NO_QLAT_REASON = (
-        f"the installed qlat lacks {_missing}"
-        if _missing
-        else "a live qlat build is required for the interface-parity tests"
-    )
-except Exception as exc:  # noqa: BLE001 - any import failure means "no qlat here"
-    q = None
-    HAS_QLAT = False
-    _NO_QLAT_REASON = f"qlat is not importable ({exc})"
 
 ### -------------------------------------------------------------------
 ### The declared contract
@@ -409,26 +368,6 @@ DEVIATIONS = {
 ### Helpers
 ### -------------------------------------------------------------------
 
-def get_signature(fn):
-    """Return the comparable view of a signature, or ``None`` if unavailable."""
-    try:
-        sig = inspect.signature(fn)
-    except (TypeError, ValueError):
-        return None
-    return [(p.name, p.kind.name, p.default) for p in sig.parameters.values()]
-
-def get_public_defined(module):
-    """Return the public functions and classes *defined in* ``module``."""
-    out = {}
-    for name, obj in inspect.getmembers(module):
-        if name.startswith("_"):
-            continue
-        if getattr(obj, "__module__", None) != module.__name__:
-            continue
-        if inspect.isfunction(obj) or inspect.isclass(obj):
-            out[name] = obj
-    return out
-
 def find_meson_build():
     """Return the path of ``qlat-ref/meson.build``, or ``None``."""
     candidates = []
@@ -668,227 +607,4 @@ class TestPackaging(unittest.TestCase):
         self.assertNotIn("tests.py", installed)
         self.assertTrue(
             os.path.isfile(os.path.join(os.path.dirname(qr.__file__), "tests.py"))
-        )
-
-### -------------------------------------------------------------------
-### Tests that need a live qlat
-### -------------------------------------------------------------------
-
-@unittest.skipUnless(HAS_QLAT, _NO_QLAT_REASON)
-class TestSharedFunctionSignatures(unittest.TestCase):
-    """Every shared function must have qlat's exact positional signature."""
-
-    def test_shared_functions_exist_in_qlat(self):
-        missing = [n for n in SHARED_FUNCTIONS if not hasattr(q, n)]
-        self.assertEqual(missing, [], f"the installed qlat lacks {missing}")
-
-    def test_shared_function_signatures_match(self):
-        mismatches = []
-        for ref_name, qlat_name in SHARED_FUNCTIONS.items():
-            with self.subTest(name=ref_name):
-                ref_sig = get_signature(getattr(qr, ref_name))
-                qlat_sig = get_signature(getattr(q, qlat_name))
-                self.assertIsNotNone(qlat_sig, f"qlat.{qlat_name} has no signature")
-                self.assertIsNotNone(ref_sig, f"qlat_ref.{ref_name} has no signature")
-                if ref_sig != qlat_sig:
-                    mismatches.append((ref_name, qlat_sig, ref_sig))
-        self.assertEqual(
-            mismatches,
-            [],
-            "signature mismatches (name, qlat, qlat_ref):" + repr(mismatches),
-        )
-
-    def test_shared_function_parameter_names_match(self):
-        # The parameter *names* are part of qlat's interface (keyword calls and
-        # error messages depend on them), so they are asserted separately from
-        # kinds/defaults: this is the check that would have caught the old
-        # `U` / `gf` divergence.
-        for ref_name, qlat_name in SHARED_FUNCTIONS.items():
-            with self.subTest(name=ref_name):
-                ref_sig = inspect.signature(getattr(qr, ref_name))
-                qlat_sig = inspect.signature(getattr(q, qlat_name))
-                self.assertEqual(list(ref_sig.parameters), list(qlat_sig.parameters))
-
-    def test_no_extra_shared_functions_are_hidden(self):
-        # A function that exists in qlat at the top level *and* in qlat_ref must
-        # be declared in SHARED_FUNCTIONS; being in EXTRAS is a contradiction
-        # (we would claim a name has no counterpart when it has one).
-        contradictions = []
-        for name in EXTRAS:
-            if hasattr(q, name):
-                contradictions.append(name)
-        self.assertEqual(
-            contradictions,
-            [],
-            "these names exist in qlat, so they belong in SHARED_FUNCTIONS,"
-            f" not EXTRAS: {contradictions}",
-        )
-
-@unittest.skipUnless(HAS_QLAT, _NO_QLAT_REASON)
-class TestModuleSubsets(unittest.TestCase):
-    """A mirrored topic module may only define what qlat's module defines."""
-
-    MIRRORED = ("hmc", "hmc_utils", "cgfhmc", "gauge_fixing", "gauge_action")
-
-    def test_mirrored_modules_exist(self):
-        missing = [name for name in self.MIRRORED if not hasattr(q, name)]
-        self.assertEqual(missing, [], f"the installed qlat lacks the modules {missing}")
-
-    def test_module_definitions_are_a_subset(self):
-        for module_name in self.MIRRORED:
-            with self.subTest(module=module_name):
-                ref_module = importlib.import_module(f"qlat_ref.{module_name}")
-                qlat_module = getattr(q, module_name)
-                ref_names = set(get_public_defined(ref_module))
-                qlat_names = {n for n in dir(qlat_module) if not n.startswith("_")}
-                extras = {
-                    name
-                    for name in ref_names - qlat_names
-                    if (module_name, name) not in MODULE_EXTRAS
-                }
-                self.assertEqual(
-                    extras,
-                    set(),
-                    f"qlat_ref.{module_name} defines names qlat.{module_name} does"
-                    f" not have (register them in MODULE_EXTRAS if intended):"
-                    f" {sorted(extras)}",
-                )
-
-    def test_module_function_signatures_match(self):
-        mismatches = []
-        for module_name in self.MIRRORED:
-            ref_module = importlib.import_module(f"qlat_ref.{module_name}")
-            qlat_module = getattr(q, module_name)
-            for name, ref_obj in sorted(get_public_defined(ref_module).items()):
-                if not inspect.isfunction(ref_obj) or not hasattr(qlat_module, name):
-                    continue
-                qlat_obj = getattr(qlat_module, name)
-                ref_sig = get_signature(ref_obj)
-                qlat_sig = get_signature(qlat_obj)
-                if ref_sig is not None and qlat_sig is not None and ref_sig != qlat_sig:
-                    mismatches.append((f"{module_name}.{name}", qlat_sig, ref_sig))
-        self.assertEqual(
-            mismatches,
-            [],
-            "module function signature mismatches (name, qlat, qlat_ref):"
-            + repr(mismatches),
-        )
-
-@unittest.skipUnless(HAS_QLAT, _NO_QLAT_REASON)
-class TestTypeInterfaces(unittest.TestCase):
-    """The shared types must expose the same methods and attributes."""
-
-    def test_shared_types_exist(self):
-        missing = [name for name in TYPE_INTERFACES if not hasattr(q, name)]
-        self.assertEqual(missing, [], f"the installed qlat lacks the types {missing}")
-
-    def test_type_members_exist_on_both_sides(self):
-        problems = []
-        for type_name, table in TYPE_INTERFACES.items():
-            ref_type = getattr(qr, type_name)
-            qlat_type = getattr(q, type_name)
-            for kind in ("methods", "attributes", "dunders"):
-                for member in table.get(kind, ()):
-                    if not hasattr(qlat_type, member):
-                        problems.append(f"qlat.{type_name}.{member} is missing")
-                    if not hasattr(ref_type, member):
-                        problems.append(f"qlat_ref.{type_name}.{member} is missing")
-        self.assertEqual(problems, [], "member mismatches: " + repr(problems))
-
-    def test_ref_only_type_members_are_declared(self):
-        undeclared = []
-        for type_name in TYPE_INTERFACES:
-            ref_type = getattr(qr, type_name)
-            qlat_type = getattr(q, type_name)
-            for name in dir(ref_type):
-                if name.startswith("_"):
-                    continue
-                if hasattr(qlat_type, name):
-                    continue
-                if (type_name, name) in TYPE_EXTRAS:
-                    continue
-                if self.is_inherited_declared_extra(name, qlat_type):
-                    continue
-                undeclared.append(f"{type_name}.{name}")
-        self.assertEqual(
-            undeclared,
-            [],
-            "qlat_ref members with no qlat counterpart must be registered in"
-            f" TYPE_EXTRAS: {undeclared}",
-        )
-
-    @staticmethod
-    def is_inherited_declared_extra(name, qlat_type):
-        """Whether ``name`` is declared for a qlat_ref base class instead."""
-        return (
-            name in ("show_geo",)
-            and isinstance(qlat_type, type)
-            and not hasattr(qlat_type, "show_geo")
-            and ("FieldColorMatrix", name) in TYPE_EXTRAS
-        )
-
-    def test_declared_type_extras_really_are_extras(self):
-        for type_name, member in TYPE_EXTRAS:
-            with self.subTest(member=f"{type_name}.{member}"):
-                self.assertTrue(hasattr(getattr(qr, type_name), member))
-                self.assertFalse(hasattr(getattr(q, type_name), member))
-
-    def test_method_signatures_match_where_inspectable(self):
-        mismatches = []
-        for type_name, table in TYPE_INTERFACES.items():
-            ref_type = getattr(qr, type_name)
-            qlat_type = getattr(q, type_name)
-            for member in table.get("methods", ()):
-                ref_sig = get_signature(getattr(ref_type, member))
-                qlat_sig = get_signature(getattr(qlat_type, member))
-                if ref_sig is None or qlat_sig is None:
-                    continue
-                if ref_sig != qlat_sig:
-                    mismatches.append((f"{type_name}.{member}", qlat_sig, ref_sig))
-        self.assertEqual(
-            mismatches,
-            [],
-            "method signature mismatches (name, qlat, qlat_ref):" + repr(mismatches),
-        )
-
-@unittest.skipUnless(HAS_QLAT, _NO_QLAT_REASON)
-class TestDeviationsAgainstLiveQlat(unittest.TestCase):
-    """The declared deviations are exactly the ones a live qlat exhibits."""
-
-    def test_every_deviation_is_a_shared_name(self):
-        not_shared = sorted(
-            set(DEVIATIONS) - set(SHARED_FUNCTIONS) - set(TYPE_INTERFACES)
-        )
-        self.assertEqual(
-            not_shared,
-            [],
-            f"a deviation must be about a name both packages have: {not_shared}",
-        )
-
-    def test_qlat_coulomb_uses_a_different_direction_set(self):
-        # qlat's `fix_coulomb_gauge` is `fix_gauge(dirs=[1, 2, 3])`, i.e. it is
-        # the same algorithm on a different direction set -- the documented
-        # deviation is a direction choice, not a different implementation.  The
-        # signatures already match (TestSharedFunctionSignatures), so the
-        # direction set is the only difference the cross-check has to bridge.
-        self.assertIn("fix_coulomb_gauge", DEVIATIONS)
-        self.assertIn(qr.base._SPATIAL_DIRS, ((0, 1, 2),))
-        self.assertNotEqual(tuple(qr.base._SPATIAL_DIRS), (1, 2, 3))
-
-    def test_gauge_action_accessors_are_methods_on_both_sides(self):
-        self.assertTrue(callable(q.GaugeAction(5.5, 0.1).beta))
-        self.assertTrue(callable(qr.GaugeAction(5.5, 0.1).beta))
-        self.assertEqual(
-            q.GaugeAction(5.5, 0.1).beta(), qr.GaugeAction(5.5, 0.1).beta()
-        )
-        self.assertEqual(q.GaugeAction(5.5, 0.1).c1(), qr.GaugeAction(5.5, 0.1).c1())
-
-    def test_rng_shared_surface_behaves_identically(self):
-        self.assertEqual(
-            [q.RngState("parity-seed").rand_gen() for _ in range(4)],
-            [qr.RngState("parity-seed").rand_gen() for _ in range(4)],
-        )
-        self.assertEqual(
-            q.RngState("parity-split").split("a").rand_gen(),
-            qr.RngState("parity-split").split("a").rand_gen(),
         )

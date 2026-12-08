@@ -137,10 +137,13 @@ running from inside it) still works as a no-install fallback.
 ## Tests
 
 The tests are a standard-library `unittest` suite in `tests/` (they are part of
-the source tree and of the sdist, but are not installed with the package).  Two
-runners are supported and run **the same 283 tests**; only the speed differs.
+the source tree and of the sdist, but are not installed with the package).  It
+is **384 tests in 14 test modules**, and it is **qlat-free**: it needs only
+`numpy`, and no test module imports `qlat` (the `tests/data/make-*.py`
+regenerators are developer-only scripts that are not part of the suite).  Two
+runners are supported and run the same suite; only the speed differs.
 
-**pytest (parallel, the fast runner).**  The runner settings live in
+**pytest (parallel runner, from the test extra).**  The runner settings live in
 `[tool.pytest.ini_options]` of `pyproject.toml`, so the plain command needs no
 flags:
 
@@ -161,15 +164,14 @@ A runtime install (`pip install .`) still pulls in `numpy` only.
 
 The defaults are `-n auto --maxprocesses=8 --dist loadfile`:
 
-- `--dist loadfile` sends every test **file** to exactly one worker.  This is a
-  correctness requirement, not a tuning choice: `tests/test_qlat_parity.py` owns
-  process-global state (`q.begin_with_mpi()` once per module), so all of a
-  file's tests must share one interpreter.  Do not switch to `--dist load` or
-  `loadscope` without re-checking the `setUpModule` hooks.
-- `--maxprocesses=8` caps the worker count.  The suite is 13 files, so beyond
-  ~13 workers only startup cost grows; measured `-n 4`, `-n 8`, `-n 13` and
-  `-n auto` all land at ~14.7 s on this machine, so the cap is free and keeps a
-  64-core host from spawning 64 interpreters.
+- `--dist loadfile` sends every test **file** to exactly one worker, which keeps
+  a file's tests in one interpreter and the reported failures grouped by module.
+  This is the same file-per-worker setting the other packages use; it stays as
+  it is because `--dist load` would interleave a module's tests between workers
+  (`qlat-ref` has no MPI and no other process-global state of its own).
+- `--maxprocesses=8` caps the worker count.  The suite is 14 files, so beyond
+  ~14 workers only startup cost grows, and the cap keeps a 64-core host from
+  spawning 64 interpreters.
 
 **unittest (no extra dependencies).**  Still fully supported — this is the
 fallback when pytest is not installed, and the historical entry point:
@@ -187,33 +189,35 @@ python3 -m unittest discover -s qlat-ref/tests -t qlat-ref -v
 The historical `python3 -m qlat_ref.tests` entry point still works as a thin
 shim around the same suite.
 
-**Timings** (16 test files, 359 tests = 295 run + 64 skipped without a live
-`qlat`; 8 workers on this 64-core host):
+**Timings** (384 tests in 14 test modules, 18 skipped unless `QLAT_REF_SLOW=1`;
+sequential, measured on this 64-core host from `qlat-ref/` with
+`python3 -m unittest discover -s tests -t .`; pytest-xdist was not installed
+there, so no parallel timing is claimed):
 
 | Invocation | Wall time |
 |---|---|
-| `pytest` (parallel, default) | **15.2 s** |
-| `pytest -n 0` (sequential) | 37.0 s |
-| `unittest discover` (sequential) | 37.0 s |
-| `pytest` with `QLAT_REF_SLOW=1` | 62.6 s |
-| `pytest -n 0` with `QLAT_REF_SLOW=1` | 116.9 s |
-| `python -O -m pytest` | 15.9 s |
+| `unittest discover` (sequential) | **37.6 s** |
+| `unittest discover`, `QLAT_REF_SLOW=1` | 127.5 s |
+| `python3 -O -m unittest discover` | 38.1 s |
 
-The speedup is bounded by `tests/test_hmc_driver.py`, which alone takes 13.2 s
-and is a single file, so it cannot be split across workers: the parallel run can
-never beat that critical path.  `--dist loadfile` is what keeps the suite safe
-rather than maximally fast.
+The two slowest files are `tests/test_cgfhmc.py` (~12.7 s) and
+`tests/test_hmc_driver.py` (~12.2 s); the rest of the suite is under 5 s each.
 
-11 tests in the two opt-in slow modules are skipped unless `QLAT_REF_SLOW=1` is
-set (5 in `tests/test_hmc_slow.py`, 6 in `tests/test_cgfhmc_slow.py`):
+18 tests in the two opt-in slow modules are skipped unless `QLAT_REF_SLOW=1` is
+set (5 in `tests/test_hmc_slow.py`, 13 in `tests/test_cgfhmc_slow.py`):
 
 ```bash
 QLAT_REF_SLOW=1 python3 -m pytest tests/test_hmc_slow.py tests/test_cgfhmc_slow.py -v
 QLAT_REF_SLOW=1 python3 -m unittest tests.test_hmc_slow tests.test_cgfhmc_slow -v
 ```
 
-The parity tests against a live `qlat` skip themselves when `qlat` is not
-importable, so the suite needs only `numpy`:
+The cross-checks against a live `qlat` have moved to `qlat`'s own test suite,
+in `qlat/tests/test_ref_parity.py` (numerical parity) and
+`qlat/tests/test_ref_interface_parity.py` (names, signatures and type members).
+`qlat` owns them because it is the package that depends on `qlat_ref`, now as a
+check-time dependency; the `qlat_ref` side needs no `qlat` at all, and those
+modules skip when `qlat_ref` is missing in `qlat`'s test environment.  Nothing
+below imports `qlat`:
 
 | File | Contents |
 |---|---|
@@ -232,8 +236,7 @@ importable, so the suite needs only `numpy`:
 | `tests/test_hmc_slow.py` | long multi-trajectory statistics (**opt-in**: `QLAT_REF_SLOW=1`) |
 | `tests/test_cgfhmc.py` | the CGFHMC `c(k)` grid and its folding, the regularizer, the partial momentum refresh laws and the driver's `dK` accounting, against independently computed values and the golden chains in `tests/data/cgfhmc-vectors.json` |
 | `tests/test_cgfhmc_slow.py` | CGFHMC ensemble stationarity, chain health, and the field/refresh invariants repeated on a larger lattice (**opt-in**: `QLAT_REF_SLOW=1`) |
-| `tests/test_qlat_parity.py` | numerical parity against a live `qlat` (skips without it) |
-| `tests/test_interface_parity.py` | names, signatures and type members against a live `qlat`, plus the subset rule and the declared extras/deviations (skips without it) |
+| `tests/test_interface_parity.py` | the public surface (`__all__` resolves), the gauge-facade defaults, the declared behaviour observable without `qlat`, and that every module is listed in `meson.build` (no `qlat` import) |
 
 `tests/data/` holds the reference vectors (`rng-vectors.json`,
 `newtype-vectors.json`, `hmc-vectors.json`, `cgfhmc-vectors.json`) and the

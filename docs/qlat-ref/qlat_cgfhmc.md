@@ -522,12 +522,13 @@ python3 -m pytest tests/test_cgfhmc.py
 QLAT_REF_SLOW=1 python3 -m pytest tests/test_cgfhmc_slow.py
 ```
 
-When a live `qlat` build is importable, `tests/test_qlat_parity.py` additionally
-compares the two implementations value for value — the `c(k)` grid and its
-folding, the regularizer, both refresh paths — and asserts that the
-`is_reverse_test` message is byte-identical.  Those comparisons skip when
-`qlat` is absent, and also when the installed `qlat` predates the CGFHMC module,
-so this package stays testable with `numpy` alone.
+When a live `qlat` build is importable, `qlat/tests/test_ref_parity.py`
+additionally compares the two implementations value for value — the `c(k)` grid
+and its folding, the regularizer, both refresh paths — and asserts that the
+`is_reverse_test` message is byte-identical.  That module is part of `qlat`'s
+suite and depends on `qlat_ref` at check time; it skips when `qlat_ref` is
+absent, and also when the installed `qlat` predates the CGFHMC module, so this
+package stays testable with `numpy` alone.
 
 The `c(k)` grid, the regularizer and the refresh are also pinned against the
 committed golden chains, so an implementation error is caught without a live

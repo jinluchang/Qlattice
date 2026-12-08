@@ -183,8 +183,9 @@ argument order for the same operation.
 
 `save`/`load` use qlat's NERSC `.lat` chunked file format, so a field written
 by either package is readable by the other (pinned by
-`tests/test_qlat_parity.py::TestFileFormatParity`).  A corrupt file raises
-`IOError` here, where qlat warns and continues — a documented deviation.
+`qlat/tests/test_ref_parity.py::TestFileFormatParity`, part of `qlat`'s suite).
+A corrupt file raises `IOError` here, where qlat warns and continues — a
+documented deviation.
 
 `plaq()` returns the average plaquette of the field and `link_trace()` the
 average `Tr U_mu(x) / 3`; both are the quantities the HMC tests monitor.
@@ -249,6 +250,8 @@ The type checks are in `tests/test_types.py` (construction, the buffer layout,
 the array bridge, `set_rand` determinism, the `*` algebra, `.lat` round trips,
 the typed unitarity contract and pickling) and `tests/test_invariants.py`
 (unitarity and determinism of the random fixtures, trivially fixed
-configurations).  `tests/test_interface_parity.py` additionally asserts that
-every method and attribute listed here exists on the live qlat type with the
-same signature, and `tests/test_qlat_parity.py` compares the numerical values.
+configurations).  `qlat/tests/test_ref_interface_parity.py` additionally
+asserts that every method and attribute listed here exists on the live qlat type
+with the same signature, and `qlat/tests/test_ref_parity.py` compares the
+numerical values.  Those two modules are part of `qlat`'s suite (they depend on
+`qlat_ref` at check time), so the qlat-ref self-checks above stay qlat-free.

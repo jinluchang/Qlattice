@@ -13,12 +13,9 @@ import tempfile
 import unittest
 
 import numpy as np
-
 import qlat_ref as qr
 from qlat_ref import field as fld
-
-from tests.helpers import SEED
-from tests.helpers import TOTAL_SITE
+from tests.helpers import SEED, TOTAL_SITE
 
 ### -------------------------------------------------------------------
 
@@ -490,8 +487,8 @@ class TestCoulombConvention(unittest.TestCase):
         # 0, 1, 2.  qlat's `gf_fix_coulomb_gauge` uses {1, 2, 3} instead -- that
         # is qlat-issue-8 in tmp/qlat-ref-reorg/qlat-issues.md, and qlat_ref
         # deliberately implements the correct set.  See also
-        # tests/test_qlat_parity.py::TestGaugeFixingParity, which allowlists
-        # this deviation explicitly.
+        # qlat/tests/test_ref_parity.py::TestGaugeFixingParity, which
+        # allowlists this deviation explicitly.
         gf = qr.GaugeField(qr.Geometry(qr.Coordinate(TOTAL_SITE)))
         gf.set_rand(qr.RngState(SEED), sigma=0.5, n_step=1)
         _, info = qr.fix_coulomb_gauge(gf, max_iter=2000, eps=1e-9)

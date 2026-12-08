@@ -27,20 +27,22 @@ test = [
 
 [tool.pytest.ini_options]
 # ``cd qlat-ref && python3 -m pytest`` runs the whole suite on several cores.
+# The suite is 384 tests in 14 modules and needs only numpy: it is qlat-free.
+# The cross-checks against a live qlat live in ``qlat/tests/`` (they depend on
+# qlat_ref as a check-time dependency), so nothing here imports qlat.
 testpaths = [ 'tests' ]
 # -n auto            one worker per CPU ...
-# --maxprocesses=8   ... but never more than 8.  The suite is 13 files, so
-#                    beyond ~13 workers the only thing that grows is startup
-#                    cost (measured: -n 4/8/13/auto all land at ~14.7 s, so the
-#                    cap costs nothing and keeps a 64-core host from spawning
-#                    64 interpreters).
-# --dist loadfile    every test *file* goes to exactly one worker.  This is the
-#                    safety rule, not an optimisation: several modules own
-#                    process-global state (test_qlat_parity.py calls
-#                    q.begin_with_mpi() / q.end_with_mpi() once per module),
-#                    so all tests of a file must run in the same interpreter.
-#                    Never switch this to --dist load / loadscope without
-#                    re-checking those setUpModule/tearDownModule hooks.
+# --maxprocesses=8   ... but never more than 8.  The suite is 14 files, so
+#                    beyond ~14 workers the only thing that grows is startup
+#                    cost, and the cap keeps a 64-core host from spawning 64
+#                    interpreters.
+# --dist loadfile    every test *file* goes to exactly one worker, the setting
+#                    the other packages use.  It stays file-per-worker: a
+#                    file's tests share one interpreter and the reported
+#                    failures stay grouped by module.  (qlat-ref itself has no
+#                    MPI and no process-global state; the old parity module
+#                    that called q.begin_with_mpi() now lives in qlat/tests/,
+#                    see the note above.)
 addopts = '-n auto --maxprocesses=8 --dist loadfile'
 # xdist is therefore not optional for the default invocation.  Declaring it
 # here turns "pytest: error: unrecognized arguments: -n --dist" into the

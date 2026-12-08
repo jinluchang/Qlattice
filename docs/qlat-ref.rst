@@ -15,17 +15,24 @@ attribute of `nixpkgs/q-pkgs.nix` and part of the `qlat-jhub-env` /
 `./scripts/qlat-ref.sh`.
 
 Its tests are a standard-library `unittest` suite in `qlat-ref/tests/` (not
-log-comparison examples).  They run fastest under pytest + pytest-xdist, which
-is a *test* extra (`pip install -e '.[test]'`) and never a runtime dependency,
-so the runtime requirement stays `numpy` alone::
+log-comparison examples): **384 qlat-free tests in 14 test modules**, needing
+only `numpy`.  They run fastest under pytest + pytest-xdist, which is a *test*
+extra (`pip install -e '.[test]'`) and never a runtime dependency, so the
+runtime requirement stays `numpy` alone::
 
     cd qlat-ref
     python3 -m pytest            # -n auto --maxprocesses=8 --dist loadfile
     python3 -m pytest -n 0       # sequential, one interpreter
 
-`--dist loadfile` keeps every test file on a single worker, which the modules
-holding process-global state (`q.begin_with_mpi()` in
-`tests/test_qlat_parity.py`) require.
+`--dist loadfile` keeps every test file on a single worker — the file-per-worker
+setting the other packages use — so a module's tests share one interpreter and
+the failures stay grouped by file.
+
+The cross-checks against a live `qlat` no longer live here: they are in
+`qlat/tests/test_ref_parity.py` (numerical parity) and
+`qlat/tests/test_ref_interface_parity.py` (names, signatures and type members),
+and they depend on `qlat_ref` as a check-time dependency.  `qlat-ref`'s own
+suite therefore needs no `qlat` at all.
 
 Without the test extra the identical suite runs on the standard library::
 

@@ -301,7 +301,8 @@ participates in the hash:
 | `bytes` | used **verbatim** (may be non-UTF-8, may contain NUL) |
 | anything else | `str(x)` first, so `RngState(42) == RngState("42")` |
 
-Consequences, all of them covered by the parity tests:
+Consequences, all of them covered by the parity tests in
+`qlat/tests/test_ref_parity.py`:
 
 - `RngState(b"abc") == RngState("abc")` — a `bytes` seed is *not* rendered
   through `str()` (which would have given `"b'abc'"`).
@@ -346,8 +347,9 @@ not interchangeable** — do not "simplify" one into the other:
   global index — `rng.split(str(gindex))` here.
 
 Swapping them shifts every momentum/`SU(3)` value by `O(1)` while looking
-locally plausible, so both paths are pinned by the field/momentum parity
-tests (max abs difference vs live `qlat` is `<= 1.6e-15`).
+locally plausible, so both paths are pinned by the field/momentum parity tests
+in `qlat/tests/test_ref_parity.py` (max abs difference vs live `qlat` is
+`<= 1.6e-15`).
 
   In particular the public order of
 `FieldColorMatrix.set_rand` is `(rng, upper=1.0, lower=0.0)` — upper **first**,

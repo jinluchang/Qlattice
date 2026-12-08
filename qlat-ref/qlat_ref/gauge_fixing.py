@@ -33,27 +33,26 @@ plain ``(Nt, Nx, Ny, Nz, NC, NC)`` array when ``gf`` is a plain array.\n
    set; ``q.fix_coulomb_gauge`` is *not* a reference for Coulomb gauge, and
    the cross-check compares against ``q.fix_gauge(gf, dirs=[0, 1, 2])`` (the
    same algorithm with explicit directions) instead.  The deviation is
-   deliberate, documented and pinned by ``tests/test_gauge_fixing.py`` and
-   ``tests/test_qlat_parity.py`` (listed in its ``DEVIATIONS`` allowlist).
+   deliberate, documented and pinned by ``tests/test_gauge_fixing.py``; the
+   live-``qlat`` comparison is ``qlat/tests/test_ref_parity.py`` (listed in its
+   ``DEVIATIONS`` allowlist), which depends on ``qlat_ref`` at check time.
 """
 
 import numpy as np
 
-from .base import NC
-from .base import _ALL_DIRS
-from .base import _SPATIAL_DIRS
-from .base import get_dirs
-
-from .field import GaugeField
-from .field import GaugeTransform
-from .field import apply_gauge_transform
-from .field import get_local_gauge_gradient
-
+from .base import _ALL_DIRS, _SPATIAL_DIRS, NC, get_dirs
+from .field import (
+    GaugeField,
+    GaugeTransform,
+    apply_gauge_transform,
+    get_local_gauge_gradient,
+)
 from .mat import get_su3_exp
-
-from .observables import get_divergence_from_gradient
-from .observables import get_gauge_functional
-from .observables import get_link_array
+from .observables import (
+    get_divergence_from_gradient,
+    get_gauge_functional,
+    get_link_array,
+)
 
 ### -------------------------------------------------------------------
 

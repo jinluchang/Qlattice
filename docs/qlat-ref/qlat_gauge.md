@@ -188,10 +188,11 @@ deliberate exception: the facade gives `dirs` a default for
 one-argument calls keep working.  The top level `qlat_ref` and the topic module
 `qlat_ref.observables` keep qlat's required `dirs`, so
 `qr.get_gauge_functional(U)` is a `TypeError` there, exactly as in qlat.
-`qlat-ref/tests/test_interface_parity.py` asserts the top-level signatures
+`qlat/tests/test_ref_interface_parity.py` asserts the top-level signatures
 against a live build and pins the facade default;
-`qlat-ref/tests/test_qlat_parity.py` additionally compares the numerical
-results.
+`qlat/tests/test_ref_parity.py` additionally compares the numerical results;
+both live-parity modules belong to `qlat`'s suite and depend on `qlat_ref` at
+check time, so `qlat-ref`'s own tests stay qlat-free.
 `gf` may be a plain `(4, Nt, Nx, Ny, Nz, NC, NC)` array or a
 `qlat_ref.field.GaugeField`; the two are equivalent through the array bridge
 described in [`qlat_ref` overview](qlat_ref_overview.md).

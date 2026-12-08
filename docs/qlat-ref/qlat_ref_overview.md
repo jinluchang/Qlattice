@@ -25,8 +25,12 @@ distributed over MPI: every quantity is computed on the whole lattice in one
 process, with NumPy array operations.
 
 The package depends only on `numpy`.  It never imports `qlat`, so it can be
-installed and imported without the C++/Cython build; the parity tests against a
-live `qlat` are therefore optional and skip themselves when `qlat` is absent.
+installed and imported without the C++/Cython build, and its own test suite is
+strictly qlat-free.  The cross-checks against a live `qlat` are the other
+package's job: they live in `qlat/tests/` and depend on `qlat_ref` as a
+check-time dependency.  (The `tests/data/make-*.py` scripts do import `qlat`:
+they are the developer-only regenerators of the committed C++ reference vectors,
+not part of the suite.)
 
 ## Module Layout
 
@@ -106,18 +110,21 @@ directions come *after* the site in the buffer.
 ## qlat Compatibility Contract
 
 For every shared name the rule is: **same name, same positional arguments,
-same defaults, same return convention** as `qlat`.  Two test modules assert it
-mechanically against a live `qlat`:
+same defaults, same return convention** as `qlat`.  Two modules of `qlat`'s own
+test suite (`qlat/tests/`) assert it mechanically against a live `qlat`, and
+they depend on `qlat_ref` as a *check-time* dependency — the run-time direction
+is unchanged (`qlat_ref` needs `numpy` only, `qlat` never imports `qlat_ref`):
 
-- `qlat-ref/tests/test_interface_parity.py` is the cheap half: it compares
+- `qlat/tests/test_ref_interface_parity.py` is the cheap half: it compares
   names and `inspect.signature` for the functions, checks the type members
   through an explicit table, and enforces the subset rule (every public name is
   either shared with `qlat` or a registered extra with a justification).
-- `qlat-ref/tests/test_qlat_parity.py` is the numerical half: it compares the
+- `qlat/tests/test_ref_parity.py` is the numerical half: it compares the
   results of every deterministic operation.
 
-Both skip themselves when `qlat` is not importable, because the package must
-install and import with `numpy` alone.
+Living on the `qlat` side is what keeps `qlat_ref` qlat-free: the modules skip
+themselves when `qlat_ref` is not installed in `qlat`'s test environment,
+instead of `qlat-ref`'s own suite skipping when `qlat` is absent.
 
 | Name | Signature (identical to `qlat`) |
 |---|---|
@@ -159,7 +166,7 @@ NERSC `.lat` files in both directions.
 ## Known Deviations from qlat
 
 Everything below is deliberate and is listed in `DEVIATIONS` in
-`qlat-ref/tests/test_qlat_parity.py`, so it is checked rather than skipped.
+`qlat/tests/test_ref_parity.py`, so it is checked rather than skipped.
 
 1. **`info` carries one extra key.**  The fixing dictionary contains every key
    `qlat` provides plus `dirs`, the tuple of link directions that was actually
@@ -188,8 +195,8 @@ Everything below is deliberate and is listed in `DEVIATIONS` in
    `0`.  `coordinate_from_index`/`g_coordinate_from_index` return the zero
    coordinate and `xg_arr()` has shape `(0, 4)` instead of raising.  This is no
    longer a deviation;
-   `qlat-ref/tests/test_qlat_parity.py::TestEmptyGeometryParity` pins the
-   agreement against a live qlat.
+   `qlat/tests/test_ref_parity.py::TestEmptyGeometryParity` pins the agreement
+   against a live qlat.
 5. **No MPI.**  `qlat_ref` is single-process: `_node` quantities are global,
    `glb_sum` is an identity in the sense that the local sum is the global sum,
    and there is no broadcast.  The types are thin NumPy wrappers, so there is
@@ -206,37 +213,38 @@ The reasoning, the reproductions and the upstream status of every underlying
 
 ## Self-Checks
 
-The suite is 359 standard-library `unittest` tests (295 run + 64 skipped
-without a live `qlat`).  It runs fastest under
-**pytest + pytest-xdist**, whose settings live in `qlat-ref/pyproject.toml`
-(`[tool.pytest.ini_options]`), so the command needs no flags:
+The suite is **384 qlat-free tests in 14 test modules** and needs only `numpy`
+(18 of them are skipped unless `QLAT_REF_SLOW=1`; nothing skips for lack of a
+`qlat`).  It runs under **pytest + pytest-xdist**, whose settings live in
+`qlat-ref/pyproject.toml` (`[tool.pytest.ini_options]`), so the command needs no
+flags:
 
 ```bash
 cd qlat-ref
-python3 -m pytest                 # 15.2 s, -n auto --maxprocesses=8 --dist loadfile
-python3 -m pytest -n 0            #  37.0 s, one interpreter (debugging)
+python3 -m pytest                 # -n auto --maxprocesses=8 --dist loadfile
+python3 -m pytest -n 0            # one interpreter (debugging)
 ```
 
 pytest and pytest-xdist are a **test extra** (`pip install -e '.[test]'`), never
 a runtime dependency: a plain `pip install .` still requires `numpy` only.
-`--dist loadfile` puts each test *file* on one worker, which is required
-because `tests/test_qlat_parity.py` owns process-global state
-(`q.begin_with_mpi()` once per module).
+`--dist loadfile` puts each test *file* on one worker — the file-per-worker
+setting the other packages use — so a module's tests share one interpreter and
+the failures stay grouped by file.  `qlat-ref` has no MPI and no
+process-global state of its own.
 
-Without pytest the identical suite runs on the standard library alone — the
-fallback when the test extra is not installed:
+Without the test extra the identical suite runs on the standard library alone:
 
 ```bash
 cd qlat-ref
-python3 -m unittest discover -s tests -t . -v     # 37.0 s
+python3 -m unittest discover -s tests -t . -v     # 37.6 s, sequential
 ```
 
-The suite needs only `numpy`.  The long multi-trajectory statistics are opt-in
-and are the one part that still costs a minute:
+The long multi-trajectory statistics are the opt-in part and are the one thing
+that costs minutes:
 
 ```bash
 cd qlat-ref
-QLAT_REF_SLOW=1 python3 -m pytest                 # 62.6 s (116.9 s with -n 0)
+QLAT_REF_SLOW=1 python3 -m unittest discover -s tests -t .   # 127.5 s
 QLAT_REF_SLOW=1 python3 -m pytest tests/test_hmc_slow.py -v
 QLAT_REF_SLOW=1 python3 -m pytest tests/test_cgfhmc_slow.py -v
 ```
@@ -245,9 +253,14 @@ QLAT_REF_SLOW=1 python3 -m pytest tests/test_cgfhmc_slow.py -v
 `tests/test_rng.py::TestValidationSurvivesOptimization` re-runs the RNG
 validation under `-O` to prove the checks survive.
 
-When a live `qlat` is importable, the two parity modules additionally verify the
-names, the signatures and the numerical results against it; otherwise those
-tests skip.
+The timings above are sequential (`unittest discover` on this 64-core host;
+pytest-xdist was not installed in that environment, so no parallel number is
+claimed).  The two slowest files are `tests/test_cgfhmc.py` (~12.7 s) and
+`tests/test_hmc_driver.py` (~12.2 s).
+
+Cross-checking against a live `qlat` now happens in `qlat`'s own suite —
+`qlat/tests/test_ref_parity.py` and `qlat/tests/test_ref_interface_parity.py`,
+which depend on `qlat_ref` at check time — so `qlat-ref` itself needs no `qlat`.
 
 ## Where to Read What
 
