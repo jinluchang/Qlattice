@@ -1,5 +1,5 @@
 project('qlat-ref',
-  version: '1.22',
+  version: '1.23',
   license: 'GPL-3.0-or-later',
   default_options: [
     'libdir=lib',
