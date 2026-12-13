@@ -28,6 +28,7 @@ in let
   inherit (opts) import-nixpkgs import-nixgl;
   inherit (opts) nixpkgs-release;
   inherit (opts) version-pypi;
+  inherit (opts) pypi-hash;
   inherit (opts) options-list qlat-name-list qlat-name-list-file-from-str qlat-name-list-file;
 
   # Per-test wall-clock cap for the examples test packages.  nix-build does not
@@ -311,11 +312,11 @@ in let
       ref = "refs/tags/v${version-pypi-git}";
     };
     #
-    pypi-qlat-utils = builtins.fetchTarball "https://files.pythonhosted.org/packages/source/q/qlat_utils/qlat_utils-${version-pypi}.tar.gz";
-    pypi-qlat = builtins.fetchTarball "https://files.pythonhosted.org/packages/source/q/qlat/qlat-${version-pypi}.tar.gz";
-    pypi-qlat-grid = builtins.fetchTarball "https://files.pythonhosted.org/packages/source/q/qlat_grid/qlat_grid-${version-pypi}.tar.gz";
-    pypi-qlat-cps = builtins.fetchTarball "https://files.pythonhosted.org/packages/source/q/qlat_cps/qlat_cps-${version-pypi}.tar.gz";
-    pypi-qlat-ref = builtins.fetchTarball "https://files.pythonhosted.org/packages/source/q/qlat_ref/qlat_ref-${version-pypi}.tar.gz";
+    pypi-qlat-utils = pkgs.fetchPypi { pname = "qlat_utils"; version = version-pypi; hash = pypi-hash.qlat_utils; };
+    pypi-qlat = pkgs.fetchPypi { pname = "qlat"; version = version-pypi; hash = pypi-hash.qlat; };
+    pypi-qlat-grid = pkgs.fetchPypi { pname = "qlat_grid"; version = version-pypi; hash = pypi-hash.qlat_grid; };
+    pypi-qlat-cps = pkgs.fetchPypi { pname = "qlat_cps"; version = version-pypi; hash = pypi-hash.qlat_cps; };
+    pypi-qlat-ref = pkgs.fetchPypi { pname = "qlat_ref"; version = version-pypi; hash = pypi-hash.qlat_ref; };
     #
     qlat-src = if opts.use-pypi != null
     then {

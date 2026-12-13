@@ -27,12 +27,34 @@
 
 let
 
+  # The tree variants pass source directories, which builtins.path copies into
+  # the store under the package name.  The '-pypi' variants pass
+  # `pkgs.fetchPypi` tarballs instead, and the commands below
+  # (`python3 -m build -ns ./qlat-utils`) need unpacked source directories, so
+  # unpack each tarball into a directory named after the package: stdenv's
+  # default unpack hook copies a directory source to the store-name suffix
+  # ('qlat-utils' here), which is the same name builtins.path gives the tree
+  # sources.
+  src-dir = name: src:
+    if builtins.isPath src
+    then builtins.path { name = name; path = src; }
+    else stdenv.mkDerivation {
+      name = name;
+      src = src;
+      dontBuild = true;
+      dontFixup = true;
+      installPhase = ''
+        mkdir -p $out
+        cp -a . $out
+      '';
+    };
+
   srcs = [
-    (builtins.path { name = "qlat-utils"; path = qlat-src.qlat-utils; })
-    (builtins.path { name = "qlat-ref"; path = qlat-src.qlat-ref; })
-    (builtins.path { name = "qlat"; path = qlat-src.qlat; })
-    (builtins.path { name = "qlat-cps"; path = qlat-src.qlat-cps; })
-    (builtins.path { name = "qlat-grid"; path = qlat-src.qlat-grid; })
+    (src-dir "qlat-utils" qlat-src.qlat-utils)
+    (src-dir "qlat-ref" qlat-src.qlat-ref)
+    (src-dir "qlat" qlat-src.qlat)
+    (src-dir "qlat-cps" qlat-src.qlat-cps)
+    (src-dir "qlat-grid" qlat-src.qlat-grid)
   ];
 
 in (buildPythonPackage.override { stdenv = stdenv; }) rec {
