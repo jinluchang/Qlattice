@@ -643,8 +643,8 @@ cdef extern from "qlat/compressed-eigen-io.h" namespace "qlat":
 cdef extern from "qlat/wilson-flow.h" namespace "qlat":
 
     void set_wilson_flow_z(GaugeMomentum& z, const GaugeField& gf, const RealD c1) except +
-    void gf_wilson_flow_step_euler(GaugeField& gf, const RealD epsilon, const RealD c1) except +
-    void gf_wilson_flow_step(GaugeField& gf, const RealD epsilon, const RealD c1) except +
+    void gf_wilson_flow_step_euler(GaugeField& gf, const GaugeField& gf0, const RealD epsilon, const RealD c1) except +
+    void gf_wilson_flow_step(GaugeField& gf, const GaugeField& gf0, const RealD epsilon, const RealD c1) except +
     void gf_energy_density_dir_field(Field[RealD]& fd, const GaugeField& gf) except +
     void gf_energy_density_field(Field[RealD]& fd, const GaugeField& gf) except +
     RealD gf_energy_density(const GaugeField& gf) except +

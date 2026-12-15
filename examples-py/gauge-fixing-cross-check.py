@@ -25,23 +25,17 @@
 # converged functional, the RMS divergence, the unitarity error and (on the
 # locally owned sites of each MPI rank) the fixed link matrices.
 #
-# COULOMB GAUGE DOES NOT USE ``q.fix_coulomb_gauge``.  Component 3 is time in
+# Coulomb gauge uses the spatial directions (0, 1, 2).  Component 3 is time in
 # qlat's own convention (``Geometry::total_site`` is (Lx, Ly, Lz, Lt),
 # ``Geometry::spatial_volume`` divides out component 3, ``get_psel_tslice``
 # slices ``t_dir=3``, and ``qlat_gpt.gauge_fix_coulomb`` separates axis 3), so
-# the spatial directions are {0, 1, 2}.  ``q.fix_coulomb_gauge`` uses
-# {1, 2, 3} instead -- it fixes the three directions that *include* time and
-# excludes spatial direction 0.  That is qlat-issue-8 in
-# ``tmp/qlat-ref-reorg/qlat-issues.md``, and the user decided ``qlat-ref``
-# implements the CORRECT set rather than reproducing the bug.
-#
-# The cross-check therefore compares ``qr.fix_coulomb_gauge`` against
-# ``q.fix_gauge(gf, dirs=[0, 1, 2], ...)``, which runs the *same* local
-# steepest-descent algorithm on the correct directions (verified: qlat's own
-# ``fix_coulomb_gauge`` is exactly ``fix_gauge(dirs=[1, 2, 3])`` to round-off,
-# so ``fix_gauge`` is a faithful reference and only the direction set differs).
-# Comparing against ``q.fix_coulomb_gauge`` would make this script assert that
-# ``qlat-ref`` reproduces a bug, which is not what it is for.
+# ``q.fix_coulomb_gauge`` sums the functional over {0, 1, 2}, and
+# ``qr.fix_coulomb_gauge`` uses the same set.  The cross-check compares the two
+# public fixers directly (``qr.fix_coulomb_gauge`` against
+# ``q.fix_coulomb_gauge``).  It also asserts that ``q.fix_coulomb_gauge``
+# converges on (0, 1, 2), does not converge on (1, 2, 3), and equals
+# ``q.fix_gauge(gf, dirs=[0, 1, 2])`` to round-off, i.e. that the Coulomb entry
+# point is exactly the explicit-direction fixer with the spatial direction set.
 #
 # Both implementations return ``(gt, info)`` and neither mutates its input
 # field.  The returned ``gt`` is **not unique**: it depends on the convergence
@@ -153,11 +147,10 @@ def get_local_difference(gf, U, geo):
     return float(np.max(np.abs(arr - get_local_buffer(arr, U, geo))))
 
 # The spatial directions, i.e. all directions except time.  Component 3 is
-# time, so this is (0, 1, 2) -- NOT qlat's (1, 2, 3).  See the top-of-file
-# comment and qlat-issue-8.
+# time, so this is (0, 1, 2), which is also what ``q.fix_coulomb_gauge`` uses.
 SPATIAL_DIRS = (0, 1, 2)
 
-def check_gauge(qr_fix, qg_fix, geo, fname, qg_dirs=None):
+def check_gauge(qr_fix, qg_fix, geo, fname, dirs):
     U = qr.get_random_gauge_field(TOTAL_SITE, seed=SEED, scale=SCALE)
     gf = gf_from_numpy(geo, U)
     gf_arr_before = np.asarray(gf).copy()
@@ -169,25 +162,13 @@ def check_gauge(qr_fix, qg_fix, geo, fname, qg_dirs=None):
     gt_ref, ref_info = qr_fix(
         U, max_iter=MAX_ITER, eps=EPS, alpha=ALPHA, check_every=CHECK_EVERY
     )
-    if qg_dirs is None:
-        gt_qlat, gf_info = qg_fix(
-            gf,
-            max_iter=MAX_ITER,
-            eps=EPS,
-            alpha=ALPHA,
-            check_every=CHECK_EVERY,
-        )
-    else:
-        # Compare against qlat's own algorithm on EXPLICIT directions, so that
-        # a qlat direction-set bug cannot silently become the reference.
-        gt_qlat, gf_info = qg_fix(
-            gf,
-            dirs=list(qg_dirs),
-            max_iter=MAX_ITER,
-            eps=EPS,
-            alpha=ALPHA,
-            check_every=CHECK_EVERY,
-        )
+    gt_qlat, gf_info = qg_fix(
+        gf,
+        max_iter=MAX_ITER,
+        eps=EPS,
+        alpha=ALPHA,
+        check_every=CHECK_EVERY,
+    )
     gauge = ref_info["gauge"]
     functional_difference = abs(gf_info["functional"] - ref_info["functional"])
     # Apply both transforms to the SAME original field, then compare the
@@ -213,6 +194,8 @@ def check_gauge(qr_fix, qg_fix, geo, fname, qg_dirs=None):
     assert unitarity_qlat <= 1.0e-12
     assert unitarity_gt_ref <= 1.0e-12
     assert unitarity_gt_qlat <= 1.0e-12
+    # The applied fixed field satisfies the gauge condition over `dirs`.
+    assert q.get_gauge_divergence(gf_qlat_fixed, list(dirs)) <= EPS
     # Neither implementation may modify its input field.
     assert np.array_equal(np.asarray(gf), gf_arr_before)
     q.displayln_info(
@@ -234,19 +217,13 @@ def check_gauge(qr_fix, qg_fix, geo, fname, qg_dirs=None):
         f" gt_qlat = {unitarity_gt_qlat:.3e}"
     )
 
-def check_coulomb_direction_bug(geo, fname):
+def check_coulomb_directions(geo, fname):
     """
-    Document qlat-issue-8: `q.fix_coulomb_gauge` fixes the WRONG directions.\n
-    Component 3 is time, so the spatial directions are (0, 1, 2).  qlat's
-    `fix_coulomb_gauge` uses (1, 2, 3) instead, which means:
-      * its fixed field satisfies the gauge condition for (1, 2, 3) and NOT
-        for (0, 1, 2), and
-      * it is exactly `q.fix_gauge(gf, dirs=[1, 2, 3])`, so the algorithm is
-        fine and only the direction set is wrong.\n
-    This is a *reporting* check, not a correctness assert on qlat: it pins the
-    observed qlat behaviour so that an upstream fix will show up here as a
-    change, and it proves that qlat_ref's deviation is observable (the two
-    gauge conditions disagree) rather than cosmetic.
+    Check the direction set of `q.fix_coulomb_gauge`.\n
+    Component 3 is time, so the spatial directions are (0, 1, 2).  The fixed
+    field must satisfy the gauge condition over (0, 1, 2) and not over
+    (1, 2, 3), and `q.fix_coulomb_gauge` must equal
+    `q.fix_gauge(gf, dirs=[0, 1, 2])` (same algorithm, explicit direction set).
     """
     U = qr.get_random_gauge_field(TOTAL_SITE, seed=SEED, scale=SCALE)
     gf = gf_from_numpy(geo, U)
@@ -255,34 +232,39 @@ def check_coulomb_direction_bug(geo, fname):
     )
     fixed_qlat = gt_qlat * gf
     theta_spatial = q.get_gauge_divergence(fixed_qlat, list(SPATIAL_DIRS))
-    theta_qlat = q.get_gauge_divergence(fixed_qlat, [1, 2, 3])
-    # qlat converged its own (wrong) condition but not the correct one.
-    assert theta_qlat <= EPS, (
-        f"{fname}: qlat fix_coulomb_gauge did not converge its own dirs:"
-        f" theta[1,2,3] = {theta_qlat:.3e}"
+    theta_non_spatial = q.get_gauge_divergence(fixed_qlat, [1, 2, 3])
+    # qlat converges the spatial condition but not the (1, 2, 3) set.
+    assert theta_spatial <= EPS, (
+        f"{fname}: qlat fix_coulomb_gauge did not converge the spatial dirs"
+        f" (0,1,2): theta = {theta_spatial:.3e}"
     )
-    assert theta_spatial > 1.0e-2, (
-        f"{fname}: qlat fix_coulomb_gauge unexpectedly converged the spatial"
-        f" dirs (0,1,2): theta = {theta_spatial:.3e}; has qlat-issue-8 been"
-        " fixed upstream?  If so, update qlat-ref and its parity allowlist."
+    assert theta_non_spatial > 1.0e-2, (
+        f"{fname}: qlat fix_coulomb_gauge unexpectedly converged the (1,2,3)"
+        f" dirs: theta = {theta_non_spatial:.3e}"
     )
-    # The algorithm is the same, only the direction set differs.
+    # The algorithm is the same; only the explicit direction set is added.
     gt_explicit, info_explicit = q.fix_gauge(
-        gf, dirs=[1, 2, 3], max_iter=MAX_ITER, eps=EPS, alpha=ALPHA
+        gf,
+        dirs=list(SPATIAL_DIRS),
+        max_iter=MAX_ITER,
+        eps=EPS,
+        alpha=ALPHA,
+        check_every=CHECK_EVERY,
     )
     agree = np.max(np.abs(np.asarray(gt_explicit * gf) - np.asarray(fixed_qlat)))
     assert agree <= TOLERANCE_FIELD, (
-        f"{fname}: fix_coulomb_gauge is not fix_gauge(dirs=[1,2,3]): {agree:.3e}"
+        f"{fname}: fix_coulomb_gauge is not fix_gauge(dirs=[0,1,2]): {agree:.3e}"
+    )
+    assert info_explicit["converged"]
+    assert (
+        abs(info_explicit["functional"] - info_qlat["functional"])
+        <= TOLERANCE_FUNCTIONAL
     )
     q.displayln_info(
-        f"{fname}: coulomb: qlat-issue-8: fix_coulomb_gauge uses dirs (1,2,3);"
-        f" theta(1,2,3) = {theta_qlat:.3e} (converged);"
-        f" theta(0,1,2) = {theta_spatial:.3e} (NOT converged);"
-        f" it equals fix_gauge(dirs=[1,2,3]) to {agree:.3e}."
-    )
-    q.displayln_info(
-        f"{fname}: coulomb: qlat_ref fixes the correct spatial dirs (0,1,2);"
-        " no assert compares it against fix_coulomb_gauge on purpose."
+        f"{fname}: coulomb: fix_coulomb_gauge uses spatial dirs (0,1,2);"
+        f" theta(0,1,2) = {theta_spatial:.3e} (converged);"
+        f" theta(1,2,3) = {theta_non_spatial:.3e} (not converged);"
+        f" it equals fix_gauge(dirs=[0,1,2]) to {agree:.3e}."
     )
 
 def main():
@@ -293,11 +275,11 @@ def main():
         f"{fname}: total_site = {TOTAL_SITE}; num_node = {q.get_num_node()};"
         f" local_volume = {geo.local_volume}"
     )
-    check_gauge(qr.fix_landau_gauge, q.fix_landau_gauge, geo, fname)
-    # Coulomb: qlat_ref fixes the correct spatial directions, so compare with
-    # qlat's fix_gauge on those same directions (see the top-of-file comment).
-    check_gauge(qr.fix_coulomb_gauge, q.fix_gauge, geo, fname, qg_dirs=SPATIAL_DIRS)
-    check_coulomb_direction_bug(geo, fname)
+    check_gauge(qr.fix_landau_gauge, q.fix_landau_gauge, geo, fname, (0, 1, 2, 3))
+    # Coulomb: compare the two public fixers directly; both use the spatial
+    # directions (0, 1, 2) (see the top-of-file comment).
+    check_gauge(qr.fix_coulomb_gauge, q.fix_coulomb_gauge, geo, fname, SPATIAL_DIRS)
+    check_coulomb_directions(geo, fname)
     q.end_with_mpi()
     q.displayln_info("CHECK: cross-check finished successfully.")
 

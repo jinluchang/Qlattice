@@ -110,8 +110,10 @@ for the Coulomb gauge, `get_coulomb_divergence_list(gf)`.
 
 Because the two functionals are normalised by the number of directions, a
 divergence computed over a *subset* of directions is meaningful: it measures
-whether the gauge condition holds along those links only.  That is what makes
-the direction-set deviation of the Coulomb fixing observable (below).
+whether the gauge condition holds along those links only.  That is how the
+Coulomb condition is checked: it holds over the spatial directions
+`(0, 1, 2)`, while the divergence over `(1, 2, 3)` (which includes time) stays
+`O(1)`.
 
 ## Coulomb Slices
 
@@ -123,9 +125,8 @@ are indexed by time, i.e. by component `3` of `total_site` (qlat's convention:
 time axis is array axis `4`, because indexing `U[mu]` drops the direction
 axis.
 
-The spatial directions are therefore `(0, 1, 2)`, **not** qlat's `(1, 2, 3)`;
-see the deviation note below and on the
-[gauge fixing](qlat_gauge.md) page.
+The spatial directions are therefore `(0, 1, 2)`; both `qlat` and `qlat_ref`
+use this set (see the [gauge fixing](qlat_gauge.md) page).
 
 ## Unitarity
 
@@ -184,17 +185,12 @@ The top level `qlat_ref` deliberately keeps qlat's exact signature
 1. **`get_gauge_functional` / `get_gauge_divergence` keep qlat's required
    `dirs`** at the top level and in this module; the default is provided by the
    `qlat_ref.gauge` facade only (a compatibility layer, not a signature change).
-2. **Coulomb slices use the spatial directions `(0, 1, 2)`.**  Component 3 is
-   time in qlat's own convention, so qlat's `fix_coulomb_gauge` direction set
-   `{1, 2, 3}` includes time — qlat-issue-8, decided to be fixed here rather
-   than reproduced.  The divergence of a Coulomb-fixed field is `O(1)` over
-   `(1, 2, 3)` and at `eps` over `(0, 1, 2)`, so the deviation is observable.
-3. **The array-level `get_unitarity_error` accepts more types than qlat.**
+2. **The array-level `get_unitarity_error` accepts more types than qlat.**
    qlat's version takes only a `GaugeField` or a `GaugeTransform`; here the
    generic matrix routine is exported under the same name and takes any field of
    matrices.  The strict contract is
    `get_unitarity_error_typed`, which is qlat-identical.
-4. **The per-slice lists are public here.**  `get_coulomb_functional_list` and
+3. **The per-slice lists are public here.**  `get_coulomb_functional_list` and
    `get_coulomb_divergence_list` mirror the C++ helpers qlat keeps private;
    they are additions, not renames of a qlat Python entry point.
 
@@ -211,6 +207,7 @@ three-dimensional Landau problem, and the gradient divergence against the link
 divergence.  `qlat/tests/test_ref_interface_parity.py` asserts that
 `get_gauge_functional`/`get_gauge_divergence`/`get_unitarity_error` exist in
 qlat with the same signatures, and `qlat/tests/test_ref_parity.py` compares
-their values against a live build and pins the Coulomb direction deviation.
-Both modules live in `qlat`'s suite and depend on `qlat_ref` at check time, so
-the qlat-ref self-checks above need no `qlat`.
+their values against a live build, including that both packages use the
+Coulomb spatial directions `(0, 1, 2)`.  Both modules live in `qlat`'s suite
+and depend on `qlat_ref` at check time, so the qlat-ref self-checks above need
+no `qlat`.

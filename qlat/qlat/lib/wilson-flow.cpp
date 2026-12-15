@@ -16,21 +16,28 @@ void set_wilson_flow_z(GaugeMomentum& z, const GaugeField& gf, const RealD c1)
   set_gm_force(z, gf, ga);
 }
 
-void gf_wilson_flow_step_euler(GaugeField& gf, const RealD epsilon,
-                               const RealD c1)
+void gf_wilson_flow_step_euler(GaugeField& gf, const GaugeField& gf0,
+                               const RealD epsilon, const RealD c1)
 {
   TIMER("gf_wilson_flow_step_euler");
+  if (&gf != &gf0) {
+    gf = gf0;
+  }
   GaugeField& w = gf;
   GaugeMomentum z;
   set_wilson_flow_z(z, w, c1);
   gf_evolve(w, z, epsilon);
 }
 
-void gf_wilson_flow_step(GaugeField& gf, const RealD epsilon, const RealD c1)
+void gf_wilson_flow_step(GaugeField& gf, const GaugeField& gf0,
+                         const RealD epsilon, const RealD c1)
 // Runge-Kutta scheme
 // http://arxiv.org/abs/1006.4518v3
 {
   TIMER("gf_wilson_flow_step");
+  if (&gf != &gf0) {
+    gf = gf0;
+  }
   GaugeField& w = gf;
   GaugeMomentum z, zp;
   set_wilson_flow_z(z, w, c1);
@@ -150,7 +157,8 @@ std::vector<RealD> gf_wilson_flow(GaugeField& gf,
   std::vector<RealD> energy_density_list(steps, 0.0);
   const RealD epsilon = flow_time / (RealD)steps;
   for (Int i = 0; i < steps; ++i) {
-    gf_wilson_flow_step(gf, epsilon, c1);
+    // Out-parameter and input are the same object: in-place update.
+    gf_wilson_flow_step(gf, gf, epsilon, c1);
     const RealD t = (i + 1) * epsilon + existing_flow_time;
     const RealD energy_density = gf_energy_density(gf);
     energy_density_list[i] = energy_density;

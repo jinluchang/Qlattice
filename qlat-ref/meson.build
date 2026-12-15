@@ -42,6 +42,9 @@ py3.install_sources(
     'qlat_ref/mat.py',
     'qlat_ref/observables.py',
     'qlat_ref/rng.py',
+    'qlat_ref/smear.py',
+    'qlat_ref/wilson_flow.py',
+    'qlat_ref/wilson_flow_utils.py',
     ),
   subdir: 'qlat_ref',
   )

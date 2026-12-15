@@ -13,9 +13,11 @@ runs in the nix install check of the package as well as in a checkout:\n
    registered in :data:`MODULE_EXTRAS` with a reason.\n
 3. **The declared deviations.**  Every entry of :data:`DEVIATIONS` must name a
    real ``qlat_ref`` name and carry a rationale, and the deviations observable
-   from this side alone -- the Coulomb direction set, the extra ``info['dirs']``
-   key, the array-level ``get_unitarity_error`` -- are pinned by
-   :class:`TestDeclaredBehaviourWithoutQlat`.\n
+   from this side alone -- the extra ``info['dirs']`` key, the array-level
+   ``get_unitarity_error``, the ``FieldRealD`` reduction type, the Wilson-flow
+   logging switch and the smearing projection error -- are pinned by
+   :class:`TestDeclaredBehaviourWithoutQlat`.  Both packages now use the
+   spatial Coulomb directions ``(0, 1, 2)``, so there is no Coulomb deviation.\n
 4. **The historical facade.**  ``qlat_ref.gauge`` keeps the gauge-only names of
    the package's first release working, with the one-argument
    ``get_gauge_functional(U)`` / ``get_gauge_divergence(U)`` defaults.\n
@@ -27,11 +29,14 @@ Run it with::
     cd qlat-ref && python3 -m unittest tests.test_interface_parity -v
 """
 
+import contextlib
 import inspect
+import io
 import os
 import re
 import unittest
 
+import numpy as np
 import qlat_ref as qr
 
 ### -------------------------------------------------------------------
@@ -53,6 +58,15 @@ SHARED_FUNCTIONS = {
     "fix_coulomb_gauge": "fix_coulomb_gauge",
     "fix_gauge": "fix_gauge",
     "fix_landau_gauge": "fix_landau_gauge",
+    "gf_ape_smear": "gf_ape_smear",
+    "gf_ape_smear_spatial": "gf_ape_smear_spatial",
+    "gf_energy_density": "gf_energy_density",
+    "gf_energy_density_field": "gf_energy_density_field",
+    "gf_hyp_smear": "gf_hyp_smear",
+    "gf_stout_smear": "gf_stout_smear",
+    "gf_su_projection": "gf_su_projection",
+    "gf_wilson_flow": "gf_wilson_flow",
+    "gf_wilson_flow_step": "gf_wilson_flow_step",
     "get_gauge_divergence": "get_gauge_divergence",
     "get_schedule_summary": "get_schedule_summary",
     "get_gauge_functional": "get_gauge_functional",
@@ -130,6 +144,9 @@ TOPIC_MODULES = {
     "mat": "mirrors qlat.mat",
     "observables": "topic split of the reference package",
     "rng": "mirrors qlat_utils.rng_state",
+    "smear": "mirrors qlat.smear",
+    "wilson_flow": "mirrors qlat.wilson_flow",
+    "wilson_flow_utils": "mirrors qlat.wilson_flow_utils",
 }
 
 # Functions a topic module may define that its qlat counterpart does not.
@@ -213,6 +230,18 @@ TYPE_INTERFACES = {
             "swap",
         ),
         "attributes": ("geo", "multiplicity", "n_sites", "sizeof_m", "total_site"),
+    },
+    "FieldRealD": {
+        "methods": (
+            "copy",
+            "glb_sum",
+            "init_from_geo",
+            "qnorm",
+            "set_unit",
+            "set_zero",
+        ),
+        "attributes": ("geo", "multiplicity", "n_sites", "sizeof_m", "total_site"),
+        "dunders": ("__imatmul__",),
     },
     "GaugeField": {
         "methods": (
@@ -319,13 +348,43 @@ DEVIATIONS = {
         "qlat_ref's info dict is a superset: it also records 'dirs', the link"
         " directions actually fixed.  Every qlat key is present."
     ),
-    "fix_coulomb_gauge": (
-        "qlat_ref fixes the CORRECT spatial directions (0, 1, 2); qlat uses"
-        " {1, 2, 3}, i.e. three directions that include time.  Component 3 is"
-        " time throughout qlat's own convention, so (0, 1, 2) is the spatial set"
-        " (qlat-issue-8, fixed here by decision).  Name, signature and the"
-        " (gt, info) return are unchanged, and q.fix_gauge(gf, dirs=[1, 2, 3])"
-        " is the same algorithm for numerical cross-checks."
+    "GaugeField": (
+        "su_projection uses the trace-maximizing SU(2)-sweep kernel; on"
+        " non-convergence qlat's C++ qassert fires while qlat_ref raises"
+        " RuntimeError."
+    ),
+    "gf_su_projection": (
+        "same trace-maximizing projection and tolerance threshold; on"
+        " non-convergence qlat's C++ qassert fires while qlat_ref raises"
+        " RuntimeError, and qlat_ref also accepts a plain link array."
+    ),
+    "gf_ape_smear": "also accepts a plain (4, ...) link array; same values",
+    "gf_ape_smear_spatial": (
+        "also accepts a plain (4, ...) link array; same values, including the"
+        " bitwise-unchanged temporal links"
+    ),
+    "gf_hyp_smear": "also accepts a plain (4, ...) link array; same values",
+    "gf_stout_smear": "also accepts a plain (4, ...) link array; same values",
+    "gf_wilson_flow_step": (
+        "also accepts a plain (4, ...) link array; same values and the same"
+        " non-mutating return-new-field semantics; an unknown integrator type"
+        " raises ValueError in both packages"
+    ),
+    "gf_energy_density": "also accepts a plain (4, ...) link array; same value",
+    "gf_energy_density_field": (
+        "also accepts a plain (4, ...) link array; same values and FieldRealD"
+        " (local_volume, 1) float64 layout"
+    ),
+    "gf_wilson_flow": (
+        "same in-place driver and list[float] return; qlat prints one"
+        " displayln_info line per sub-step while qlat_ref is silent unless"
+        " qlat_ref.hmc_utils._VERBOSE is set, and qlat_ref also accepts a plain"
+        " link array"
+    ),
+    "FieldRealD": (
+        "single process; glb_sum returns a (multiplicity,) NumPy array while"
+        " qlat returns a one-point SelectedPointsRealD, and the documented"
+        " array bridge is the (local_volume, multiplicity) float64 buffer"
     ),
     "get_unitarity_error": (
         "qlat_ref's array-level version also accepts a ColorMatrix, a plain"
@@ -536,8 +595,11 @@ class TestDeclaredBehaviourWithoutQlat(unittest.TestCase):
         self.assertTrue(info["converged"])
         fixed = qr.apply_gauge_transform(U, gt)
         # The gauge condition holds for the spatial set (0, 1, 2) only; the
-        # divergence over qlat's (1, 2, 3) is O(1), which is what makes the
-        # deviation observable rather than cosmetic.
+        # divergence over (1, 2, 3), which includes time, is O(1).  This is a
+        # property of the Coulomb condition, not a difference from qlat: both
+        # packages use (0, 1, 2), so there is no Coulomb deviation.
+        self.assertNotIn("fix_coulomb_gauge", DEVIATIONS)
+        self.assertEqual(tuple(qr.base._SPATIAL_DIRS), (0, 1, 2))
         self.assertLessEqual(qr.get_gauge_divergence(fixed, (0, 1, 2)), info["eps"])
         self.assertGreater(qr.get_gauge_divergence(fixed, (1, 2, 3)), 1e-2)
 
@@ -575,6 +637,48 @@ class TestDeclaredBehaviourWithoutQlat(unittest.TestCase):
         with self.assertRaises(TypeError):
             qr.observables.get_unitarity_error_typed(U)
         self.assertIn("get_unitarity_error", DEVIATIONS)
+
+    def test_field_real_d_layout_and_reduction_are_declared(self):
+        geo = qr.Geometry(qr.Coordinate((2, 2, 2, 2)))
+        f = qr.FieldRealD(geo, 1)
+        f.set_unit(3.0)
+        self.assertEqual(np.asarray(f).shape, (16, 1))
+        self.assertEqual(f.glb_sum().shape, (1,))
+        self.assertIn("FieldRealD", DEVIATIONS)
+
+    def test_wilson_flow_logging_switch_is_declared(self):
+        self.assertIn("gf_wilson_flow", DEVIATIONS)
+        gf = qr.GaugeField(qr.Geometry(qr.Coordinate((2, 2, 2, 2))))
+        gf.set_rand(qr.RngState("verbose-seed"), 0.5, 1)
+        gf_copy = gf.copy()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            energies = qr.gf_wilson_flow(gf, 0.1, 2)
+        self.assertEqual(out.getvalue(), "")
+        self.assertEqual(len(energies), 2)
+        self.assertFalse(np.array_equal(np.asarray(gf), np.asarray(gf_copy)))
+        old_verbose = qr.hmc_utils._VERBOSE
+        try:
+            qr.hmc_utils._VERBOSE = True
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                qr.gf_wilson_flow(gf_copy, 0.1, 2)
+        finally:
+            qr.hmc_utils._VERBOSE = old_verbose
+        self.assertIn("gf_wilson_flow: t=", out.getvalue())
+
+    def test_wilson_flow_step_contract_and_errors_are_declared(self):
+        self.assertIn("gf_wilson_flow_step", DEVIATIONS)
+        self.assertIn("gf_su_projection", DEVIATIONS)
+        gf = qr.GaugeField(qr.Geometry(qr.Coordinate((2, 2, 2, 2))))
+        gf.set_rand(qr.RngState("step-seed"), 0.5, 1)
+        before = np.array(np.asarray(gf))
+        out = qr.gf_wilson_flow_step(gf, 0.1)
+        self.assertIsInstance(out, qr.GaugeField)
+        self.assertIsNot(out, gf)
+        self.assertTrue(np.array_equal(np.asarray(gf), before))
+        with self.assertRaises(ValueError):
+            qr.gf_wilson_flow_step(gf, 0.1, wilson_flow_integrator_type="bad")
 
 class TestPackaging(unittest.TestCase):
     """Every module of the package must be in ``meson.build``."""

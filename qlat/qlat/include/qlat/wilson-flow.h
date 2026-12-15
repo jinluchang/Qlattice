@@ -9,11 +9,14 @@ namespace qlat
 void set_wilson_flow_z(GaugeMomentum& z, const GaugeField& gf,
                        const RealD c1 = 0.0);
 
-void gf_wilson_flow_step_euler(GaugeField& gf, const RealD epsilon,
-                               const RealD c1 = 0.0);
+// One Wilson flow step of `gf0`: evolve `gf0` by `epsilon` and write the
+// result to the out-parameter `gf`.  `gf` may alias `gf0` (in-place update);
+// otherwise `gf0` is left unmodified and `gf` is initialised from it.
+void gf_wilson_flow_step_euler(GaugeField& gf, const GaugeField& gf0,
+                               const RealD epsilon, const RealD c1 = 0.0);
 
-void gf_wilson_flow_step(GaugeField& gf, const RealD epsilon,
-                         const RealD c1 = 0.0);
+void gf_wilson_flow_step(GaugeField& gf, const GaugeField& gf0,
+                         const RealD epsilon, const RealD c1 = 0.0);
 
 void gf_energy_density_dir_field(Field<RealD>& fd, const GaugeField& gf);
 

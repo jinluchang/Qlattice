@@ -86,6 +86,8 @@ Perform one step of plaquette-dependent flow on `gf` in place. Returns
 For standard Symanzik flows (`"Wilson"`, `"Iwasaki"`, `"DBW2"`, or a
 numeric `c1` value), delegates to `gf_wilson_flow_step` with Euler
 integrator by default.
+`wilson_flow_integrator_type` accepts `None` (the default, meaning `"euler"`
+here), `"euler"`, and `"runge-kutta"`; any other value raises `ValueError`.
 
 For specialized flow types, a plaquette-dependent force is computed:
 
@@ -119,7 +121,8 @@ gf_energy_derivative_density_field_topo(
 Compute the derivative `dE/dt` of the energy density with respect to flow
 time using a symmetric finite difference of step `2 * epsilon`. Supports
 the same flow types as `gf_flow_topo`. Returns a `FieldRealD` with
-multiplicity 1.
+multiplicity 1. It accepts the same `wilson_flow_integrator_type` values as
+`gf_flow_topo`; any other value raises `ValueError`.
 
 ---
 

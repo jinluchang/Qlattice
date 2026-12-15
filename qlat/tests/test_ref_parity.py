@@ -60,17 +60,6 @@ from .helpers import (
 #: missing or invented interface (that is ``test_ref_interface_parity.py``).
 DEVIATIONS = {
     "fix_gauge": "qlat_ref adds an extra 'dirs' key to info; every qlat key is present",
-    "fix_coulomb_gauge": (
-        "qlat_ref fixes the CORRECT spatial directions (0, 1, 2) instead of"
-        " qlat's (1, 2, 3). Component 3 is time in qlat's own convention"
-        " (total_site = (Lx, Ly, Lz, Lt); Geometry::spatial_volume divides out"
-        " component 3; get_psel_tslice slices t_dir=3; qlat_gpt.gauge_fix_coulomb"
-        " separates axis 3), so qlat's gf_fix_coulomb_gauge fixes the three"
-        " directions that INCLUDE time and excludes spatial direction 0."
-        " This is qlat-issue-8 in tmp/qlat-ref-reorg/qlat-issues.md: a qlat bug,"
-        " decided by the user to be fixed in qlat_ref rather than reproduced."
-        " The same algorithm is still bit-comparable via fix_gauge(dirs=[...])."
-    ),
 }
 
 ### -------------------------------------------------------------------
@@ -86,6 +75,40 @@ def _get_signature(fn):
 def _get_ref_field(geo_ref, arr):
     """Return a qlat_ref GaugeField holding the ``(4, ...)`` array ``arr``."""
     return qr_field.get_field_from_array(arr, geo_ref)
+
+def _gather_real_field_array(field):
+    """Return the global ``(volume, multiplicity)`` array of a ``FieldRealD``.\n
+    ``tests.helpers.gather_field_array`` is specific to the colour-matrix field
+    types (it assumes ``(local_volume, multiplicity, NC, NC)``); this is the
+    same collective gather for the real-double buffer
+    ``(local_volume, multiplicity)``, in the flat local site order (first
+    coordinate fastest), which is what ``np.asarray(qlat_ref.FieldRealD)`` uses.
+    """
+    arr = np.asarray(field)
+    geo = field.geo
+    total_site = tuple(geo.total_site.to_list())
+    multiplicity = arr.shape[1]
+    out = np.zeros((multiplicity,) + total_site, dtype=arr.dtype)
+    for index in range(arr.shape[0]):
+        coordinate = tuple(geo.g_coordinate_from_index(index).to_list())
+        out[(slice(None),) + coordinate] = arr[index]
+    gathered = np.asarray(q.glb_sum(out))
+    volume = int(np.prod(total_site))
+    site_major = np.transpose(gathered, (4, 3, 2, 1, 0))
+    return site_major.reshape((volume, multiplicity))
+
+def _get_gauge_pair(geo, geo_ref, seed=SEED, sigma=0.5, scale=1.0):
+    """Return identically initialised ``qlat`` and ``qlat_ref`` gauge fields.\n
+    The qlat field is scattered to the global array first, so the pair is the
+    same field on every rank count.  ``scale != 1.0`` multiplies the links by a
+    real scalar to make a non-unitary input.
+    """
+    gf = q.GaugeField(geo)
+    gf.set_rand(q.RngState(seed), sigma, 1)
+    if scale != 1.0:
+        np.asarray(gf)[...] *= scale
+    gf_ref = _get_ref_field(geo_ref, gather_field_array(gf))
+    return gf, gf_ref
 
 ### -------------------------------------------------------------------
 
@@ -616,32 +639,26 @@ class TestGaugeFixingParity(unittest.TestCase):
             1e-9,
         )
 
-    def test_fix_coulomb_gauge_uses_the_correct_directions(self):
+    def test_fix_coulomb_gauge_matches_qlat(self):
         """
-        qlat_ref's Coulomb fixing is INTENTIONALLY different from qlat's.\n
-        Component 3 is time in qlat's convention (`total_site` is
-        (Lx, Ly, Lz, Lt), `Geometry::spatial_volume` divides out component 3,
-        `get_psel_tslice` slices `t_dir=3`), so the spatial directions are
-        (0, 1, 2).  qlat's `fix_coulomb_gauge` uses {1, 2, 3} -- qlat-issue-8.
-        Instead of comparing against the buggy fixer, this test asserts the
-        deviation is real in both directions: qlat_ref reproduces qlat's
-        algorithm exactly when given the same `dirs` via `fix_gauge`, and its
-        own Coulomb default matches the *correct* directions.
+        Both packages fix the spatial directions ``(0, 1, 2)``.\n
+        Component 3 is time in qlat's convention (``total_site`` is
+        ``(Lx, Ly, Lz, Lt)``, ``Geometry::spatial_volume`` divides out component
+        3, ``get_psel_tslice`` slices ``t_dir=3``), so the Coulomb condition is
+        the spatial one.  There is no Coulomb direction-set deviation: the two
+        Coulomb drivers are compared directly, with the same iteration budget.
+        The field satisfies the gauge condition over ``(0, 1, 2)`` and has an
+        ``O(1)`` divergence over ``(1, 2, 3)`` (which includes time) on both
+        sides.
         """
         gf, gf_ref = self.get_pair()
-        # 1) Same algorithm: fix_gauge with qlat's dirs must agree bit-for-bit.
-        # The iteration budget is generous because the lattice grows with the
-        # rank count (each node owns NODE_SITE sites per direction), and a
-        # converged run is required for the divergence assertions below: at
-        # 300 sweeps a three-rank run stops unconverged and leaves a 1e-6
-        # residue that is iteration count, not a wrong direction set.
-        gt_q, info_q = q.fix_gauge(
-            gf, dirs=[1, 2, 3], max_iter=2000, eps=1e-9, alpha=0.1
+        gt_q, info_q = q.fix_coulomb_gauge(gf, max_iter=2000, eps=1e-9, alpha=0.1)
+        gt_ref, info_ref = qr.gauge_fixing.fix_coulomb_gauge(
+            gf_ref, max_iter=2000, eps=1e-9, alpha=0.1
         )
-        gt_ref, info_ref = qr.gauge_fixing.fix_gauge(
-            gf_ref, (1, 2, 3), max_iter=2000, eps=1e-9, alpha=0.1
-        )
-        self.assertEqual(info_q["n_iter"], info_ref["n_iter"])
+        self.assertEqual(int(info_q["n_iter"]), int(info_ref["n_iter"]))
+        self.assertAlmostEqual(info_q["functional"], info_ref["functional"], places=10)
+        self.assertEqual(tuple(info_ref["dirs"]), (0, 1, 2))
         self.assertLessEqual(
             get_max_difference(
                 gather_field_array(gt_q * gf),
@@ -649,34 +666,17 @@ class TestGaugeFixingParity(unittest.TestCase):
             ),
             1e-9,
         )
-        # qlat's own coulomb fixer IS fix_gauge(dirs=[1,2,3]) -- no third
-        # convention is hiding here.
-        gt_qc, info_qc = q.fix_coulomb_gauge(gf, max_iter=2000, eps=1e-9)
-        self.assertEqual(info_qc["n_iter"], info_q["n_iter"])
+        fixed_q = gt_q * gf
+        fixed_ref = gt_ref * gf_ref
+        self.assertLessEqual(q.get_gauge_divergence(fixed_q, [0, 1, 2]), 1e-8)
         self.assertLessEqual(
-            get_max_difference(
-                gather_field_array(gt_qc * gf), gather_field_array(gt_q * gf)
-            ),
-            1e-9,
+            qr.observables.get_gauge_divergence(fixed_ref, (0, 1, 2)), 1e-8
         )
-        # 2) qlat_ref's Coulomb default is the CORRECT {0,1,2}.
-        gt_ours, info_ours = qr.gauge_fixing.fix_coulomb_gauge(
-            gf_ref, max_iter=2000, eps=1e-9, alpha=0.1
-        )
-        self.assertEqual(tuple(info_ours["dirs"]), (0, 1, 2))
-        fixed_ours = gt_ours * gf_ref
-        self.assertLessEqual(
-            qr.observables.get_gauge_divergence(fixed_ours, (0, 1, 2)), 1e-9
-        )
+        self.assertGreater(q.get_gauge_divergence(fixed_q, [1, 2, 3]), 1e-2)
         self.assertGreater(
-            qr.observables.get_gauge_divergence(fixed_ours, (1, 2, 3)), 1e-2
+            qr.observables.get_gauge_divergence(fixed_ref, (1, 2, 3)), 1e-2
         )
-        # 3) ... and qlat's fixed field shows the opposite signature, which is
-        # what makes the deviation observable rather than cosmetic.
-        fixed_qlat = gt_qc * gf
-        self.assertGreater(q.get_gauge_divergence(fixed_qlat, [0, 1, 2]), 1e-2)
-        self.assertLessEqual(q.get_gauge_divergence(fixed_qlat, [1, 2, 3]), 1e-9)
-        self.assertIn("fix_coulomb_gauge", DEVIATIONS)
+        self.assertNotIn("fix_coulomb_gauge", DEVIATIONS)
 
     def test_functional_and_divergence_values(self):
         gf, gf_ref = self.get_pair()
@@ -785,6 +785,272 @@ class TestGaugeFixingParity(unittest.TestCase):
             qr.hmc_utils.gm_hamilton_node(gm_ref),
             places=9,
         )
+
+### -------------------------------------------------------------------
+
+@unittest.skipUnless(HAS_REF, NO_REF_REASON)
+class TestSmearParity(unittest.TestCase):
+    """Gauge smearing and SU(3) projection must match qlat value for value.\n
+    Every comparison is through the global gather, so the class is rank
+    agnostic.  All smearing functions return a new field and leave their input
+    untouched on both sides; the spatial APE update leaves the temporal links
+    bitwise unchanged on both sides.
+    """
+
+    geo = None
+    geo_ref = None
+
+    @classmethod
+    def setUpClass(cls):
+        cls.geo, cls.geo_ref = get_geometry()
+
+    def get_pair(self, seed=SEED + "-smear", scale=1.0):
+        return _get_gauge_pair(self.geo, self.geo_ref, seed=seed, scale=scale)
+
+    def assertFieldMatches(self, gf, gf_ref, eps=EPS):
+        self.assertLessEqual(
+            get_max_difference(
+                gather_field_array(gf), qr_field.get_array_from_field(gf_ref)
+            ),
+            eps,
+        )
+
+    def test_su_projection_and_ape_zero_match(self):
+        for scale in (1.0, 1.3):
+            for tolerance in (1e-8, 1e-4, 1e-12):
+                with self.subTest(scale=scale, tolerance=tolerance):
+                    gf, gf_ref = self.get_pair(scale=scale)
+                    q_out = q.gf_su_projection(gf, tolerance)
+                    ref_out = qr.gf_su_projection(gf_ref, tolerance)
+                    self.assertFieldMatches(q_out, ref_out, eps=1e-12)
+                    q_ape = q.gf_ape_smear(gf, 0.0, 1)
+                    ref_ape = qr.gf_ape_smear(gf_ref, 0.0, 1)
+                    self.assertFieldMatches(q_ape, ref_ape, eps=1e-12)
+                    if tolerance == 1e-8:
+                        self.assertLessEqual(
+                            get_max_difference(
+                                gather_field_array(q_out),
+                                gather_field_array(q_ape),
+                            ),
+                            EPS,
+                        )
+                        self.assertLessEqual(
+                            get_max_difference(
+                                qr_field.get_array_from_field(ref_out),
+                                qr_field.get_array_from_field(ref_ape),
+                            ),
+                            EPS,
+                        )
+
+    def test_ape_smear_matches_qlat(self):
+        for alpha, num_step in ((0.5, 1), (0.5, 3), (0.0, 1)):
+            with self.subTest(alpha=alpha, num_step=num_step):
+                gf, gf_ref = self.get_pair(seed=SEED + "-ape")
+                q_out = q.gf_ape_smear(gf, alpha, num_step)
+                ref_out = qr.gf_ape_smear(gf_ref, alpha, num_step)
+                self.assertFieldMatches(q_out, ref_out, eps=1e-12)
+        # num_step = 0 is an unchanged copy on both sides.
+        gf, gf_ref = self.get_pair(seed=SEED + "-ape0")
+        before_q = gather_field_array(gf).copy()
+        before_ref = qr_field.get_array_from_field(gf_ref).copy()
+        q_out = q.gf_ape_smear(gf, 0.5, 0)
+        ref_out = qr.gf_ape_smear(gf_ref, 0.5, 0)
+        self.assertTrue(np.array_equal(gather_field_array(q_out), before_q))
+        self.assertTrue(
+            np.array_equal(qr_field.get_array_from_field(ref_out), before_ref)
+        )
+
+    def test_ape_smear_spatial_matches_and_leaves_temporal_links(self):
+        gf, gf_ref = self.get_pair(seed=SEED + "-spatial")
+        before_q = gather_field_array(gf).copy()
+        before_ref = qr_field.get_array_from_field(gf_ref).copy()
+        q_out = q.gf_ape_smear_spatial(gf, 0.5, 2)
+        ref_out = qr.gf_ape_smear_spatial(gf_ref, 0.5, 2)
+        self.assertFieldMatches(q_out, ref_out, eps=1e-12)
+        after_q = gather_field_array(q_out)
+        after_ref = qr_field.get_array_from_field(ref_out)
+        # Direction axis is 0 in the (4, L0, L1, L2, L3, NC, NC) layout.
+        self.assertTrue(np.array_equal(after_q[3], before_q[3]))
+        self.assertTrue(np.array_equal(after_ref[3], before_ref[3]))
+        self.assertFalse(np.array_equal(after_q[:3], before_q[:3]))
+        self.assertFalse(np.array_equal(after_ref[:3], before_ref[:3]))
+
+    def test_hyp_smear_matches_qlat(self):
+        for num_step in (1, 2):
+            with self.subTest(num_step=num_step):
+                gf, gf_ref = self.get_pair(seed=SEED + "-hyp")
+                q_out = q.gf_hyp_smear(gf, 0.75, 0.6, 0.3, num_step)
+                ref_out = qr.gf_hyp_smear(gf_ref, 0.75, 0.6, 0.3, num_step)
+                self.assertFieldMatches(q_out, ref_out, eps=1e-12)
+
+    def test_smear_operations_do_not_mutate_their_inputs(self):
+        gf, gf_ref = self.get_pair(seed=SEED + "-nonmut")
+        before_q = gather_field_array(gf).copy()
+        before_ref = qr_field.get_array_from_field(gf_ref).copy()
+        smoke = [
+            ("gf_su_projection", (), ()),
+            ("gf_ape_smear", (0.5, 2), (0.5, 2)),
+            ("gf_ape_smear_spatial", (0.5, 2), (0.5, 2)),
+            ("gf_hyp_smear", (0.75, 0.6, 0.3, 1), (0.75, 0.6, 0.3, 1)),
+        ]
+        for name, q_args, ref_args in smoke:
+            with self.subTest(name=name):
+                getattr(q, name)(gf, *q_args)
+                getattr(qr, name)(gf_ref, *ref_args)
+                self.assertTrue(np.array_equal(gather_field_array(gf), before_q))
+                self.assertTrue(
+                    np.array_equal(qr_field.get_array_from_field(gf_ref), before_ref)
+                )
+
+### -------------------------------------------------------------------
+
+@unittest.skipUnless(HAS_REF, NO_REF_REASON)
+class TestWilsonFlowParity(unittest.TestCase):
+    """Wilson flow, stout smearing and energy densities must match qlat.\n
+    ``gf_wilson_flow_step`` returns a new ``GaugeField`` and leaves its input
+    untouched; the ``gf_wilson_flow`` driver mutates its input in place and
+    returns the list of energy densities.  Both integrators (Euler and
+    Runge-Kutta), the rectangle coefficient ``c1`` and an unknown integrator
+    type (``ValueError`` in both packages) are exercised.
+    """
+
+    geo = None
+    geo_ref = None
+
+    @classmethod
+    def setUpClass(cls):
+        cls.geo, cls.geo_ref = get_geometry()
+
+    def get_pair(self, seed=SEED + "-flow"):
+        return _get_gauge_pair(self.geo, self.geo_ref, seed=seed)
+
+    def assertFieldMatches(self, gf, gf_ref, eps=EPS):
+        self.assertLessEqual(
+            get_max_difference(
+                gather_field_array(gf), qr_field.get_array_from_field(gf_ref)
+            ),
+            eps,
+        )
+
+    def test_stout_smear_matches_and_does_not_mutate(self):
+        for num_step in (1, 3):
+            with self.subTest(num_step=num_step):
+                gf, gf_ref = self.get_pair(seed=SEED + "-stout")
+                before_q = gather_field_array(gf).copy()
+                before_ref = qr_field.get_array_from_field(gf_ref).copy()
+                q_out = q.gf_stout_smear(gf, 0.1, num_step)
+                ref_out = qr.gf_stout_smear(gf_ref, 0.1, num_step)
+                self.assertFieldMatches(q_out, ref_out, eps=1e-12)
+                self.assertTrue(np.array_equal(gather_field_array(gf), before_q))
+                self.assertTrue(
+                    np.array_equal(qr_field.get_array_from_field(gf_ref), before_ref)
+                )
+
+    def test_wilson_flow_step_is_non_mutating_and_returns_a_new_field(self):
+        gf, gf_ref = self.get_pair(seed=SEED + "-step")
+        before_q = gather_field_array(gf).copy()
+        before_ref = qr_field.get_array_from_field(gf_ref).copy()
+        q_out = q.gf_wilson_flow_step(gf, 0.1)
+        self.assertIsInstance(q_out, q.GaugeField)
+        self.assertIsNot(q_out, gf)
+        self.assertTrue(np.array_equal(gather_field_array(gf), before_q))
+        ref_out = qr.gf_wilson_flow_step(gf_ref, 0.1)
+        self.assertIsInstance(ref_out, qr.GaugeField)
+        self.assertIsNot(ref_out, gf_ref)
+        self.assertTrue(
+            np.array_equal(qr_field.get_array_from_field(gf_ref), before_ref)
+        )
+        self.assertFieldMatches(q_out, ref_out, eps=1e-12)
+        # The step actually changes the field.
+        self.assertFalse(np.array_equal(gather_field_array(q_out), before_q))
+
+    def test_wilson_flow_step_integrators_and_c1_match(self):
+        cases = (
+            {},
+            {"wilson_flow_integrator_type": "runge-kutta"},
+            {"wilson_flow_integrator_type": "euler"},
+            {"c1": -0.331},
+            {"c1": -0.331, "wilson_flow_integrator_type": "euler"},
+        )
+        for kwargs in cases:
+            with self.subTest(kwargs=kwargs):
+                gf, gf_ref = self.get_pair(seed=SEED + "-step-case")
+                q_out = q.gf_wilson_flow_step(gf, 0.05, **kwargs)
+                ref_out = qr.gf_wilson_flow_step(gf_ref, 0.05, **kwargs)
+                self.assertFieldMatches(q_out, ref_out, eps=1e-12)
+
+    def test_unknown_integrator_raises_value_error_in_both_packages(self):
+        gf, gf_ref = self.get_pair(seed=SEED + "-bad-integrator")
+        before_q = gather_field_array(gf).copy()
+        before_ref = qr_field.get_array_from_field(gf_ref).copy()
+        with self.assertRaises(ValueError):
+            q.gf_wilson_flow_step(gf, 0.1, wilson_flow_integrator_type="bad")
+        with self.assertRaises(ValueError):
+            qr.gf_wilson_flow_step(gf_ref, 0.1, wilson_flow_integrator_type="bad")
+        # The driver validates the integrator at entry, even when steps == 0.
+        with self.assertRaises(ValueError):
+            q.gf_wilson_flow(gf, 0.1, 0, wilson_flow_integrator_type="bad")
+        with self.assertRaises(ValueError):
+            qr.gf_wilson_flow(gf_ref, 0.1, 0, wilson_flow_integrator_type="bad")
+        self.assertTrue(np.array_equal(gather_field_array(gf), before_q))
+        self.assertTrue(
+            np.array_equal(qr_field.get_array_from_field(gf_ref), before_ref)
+        )
+
+    def test_energy_density_scalar_and_field_match(self):
+        gf, gf_ref = self.get_pair(seed=SEED + "-energy")
+        before_q = gather_field_array(gf).copy()
+        before_ref = qr_field.get_array_from_field(gf_ref).copy()
+        q_scalar = q.gf_energy_density(gf)
+        ref_scalar = qr.gf_energy_density(gf_ref)
+        self.assertAlmostEqual(q_scalar, ref_scalar, places=12)
+        q_field = q.gf_energy_density_field(gf)
+        ref_field = qr.gf_energy_density_field(gf_ref)
+        q_global = _gather_real_field_array(q_field)
+        ref_array = np.asarray(ref_field)
+        self.assertEqual(q_global.shape, ref_array.shape)
+        self.assertEqual(q_global.shape[1], 1)
+        self.assertEqual(ref_array.dtype, np.float64)
+        self.assertLessEqual(get_max_difference(q_global, ref_array), EPS)
+        # The scalar is the volume average of the field on both sides.
+        volume = ref_field.n_sites
+        self.assertAlmostEqual(
+            q_scalar, float(np.sum(q_global)) / float(volume), places=12
+        )
+        self.assertAlmostEqual(
+            ref_scalar, float(np.sum(ref_array)) / float(volume), places=12
+        )
+        self.assertTrue(np.array_equal(gather_field_array(gf), before_q))
+        self.assertTrue(
+            np.array_equal(qr_field.get_array_from_field(gf_ref), before_ref)
+        )
+
+    def test_gf_wilson_flow_mutates_in_place_and_returns_energies(self):
+        cases = (
+            {},
+            {"wilson_flow_integrator_type": "euler"},
+            {"c1": -0.331},
+        )
+        for kwargs in cases:
+            with self.subTest(kwargs=kwargs):
+                gf, gf_ref = self.get_pair(seed=SEED + "-driver")
+                before_q = gather_field_array(gf).copy()
+                before_ref = qr_field.get_array_from_field(gf_ref).copy()
+                q_energies = q.gf_wilson_flow(gf, 0.1, 2, **kwargs)
+                ref_energies = qr.gf_wilson_flow(gf_ref, 0.1, 2, **kwargs)
+                self.assertIsInstance(q_energies, list)
+                self.assertIsInstance(ref_energies, list)
+                self.assertEqual(len(q_energies), 2)
+                self.assertEqual(len(ref_energies), 2)
+                self.assertLessEqual(
+                    max(abs(a - b) for a, b in zip(q_energies, ref_energies)),
+                    1e-12,
+                )
+                self.assertFieldMatches(gf, gf_ref, eps=1e-12)
+                self.assertFalse(np.array_equal(gather_field_array(gf), before_q))
+                self.assertFalse(
+                    np.array_equal(qr_field.get_array_from_field(gf_ref), before_ref)
+                )
 
 ### -------------------------------------------------------------------
 

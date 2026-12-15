@@ -11,8 +11,8 @@ Conventions
 -----------\n
 ``NC = 3`` is the number of colours.  A link field has shape::\n
     U.shape == (4, Nt, Nx, Ny, Nz, NC, NC)\n
-so axis ``0`` is the link direction ``mu`` (``0 = t``, ``1 = x``, ``2 = y``,
-``3 = z``) and the colour matrix of direction ``mu`` is ``U[mu]`` of shape
+so axis ``0`` is the link direction ``mu`` (``0 = x``, ``1 = y``, ``2 = z``,
+``3 = t``) and the colour matrix of direction ``mu`` is ``U[mu]`` of shape
 ``(Nt, Nx, Ny, Nz, NC, NC)``.  A site field drops the leading direction axis.
 The lattice is periodic, so a hop by one site in direction ``mu`` is
 ``numpy.roll(..., 1, axis=mu)`` for a site field.\n
@@ -34,9 +34,8 @@ _ALL_DIRS = (0, 1, 2, 3)
 # The spatial directions.  Component 3 is time in qlat's convention
 # (`Geometry::total_site` = (Lx, Ly, Lz, Lt); `Geometry::spatial_volume` divides
 # out component 3 and `get_psel_tslice` slices along `t_dir=3`), so the spatial
-# directions are 0, 1, 2.  qlat's `gf_fix_coulomb_gauge` instead uses
-# {1, 2, 3} (`qlat/qlat/lib/gauge-fixing.cpp`), which is qlat-issue-8; the
-# reference deliberately uses the correct set.  See the note in `get_dirs`.
+# directions are 0, 1, 2, and both qlat's `gf_fix_coulomb_gauge` and the
+# reference use that set.  See the note in `get_dirs`.
 _SPATIAL_DIRS = (0, 1, 2)
 
 ### -------------------------------------------------------------------
@@ -58,12 +57,8 @@ def get_dirs(dirs=None):
     .. note:: The spatial set is ``(0, 1, 2)`` because component 3 is **time**
        in qlat's convention: ``Geometry::total_site`` is ``(Lx, Ly, Lz, Lt)``,
        ``Geometry::spatial_volume`` divides out component 3, and
-       ``get_psel_tslice`` slices along ``t_dir=3``.  qlat's
-       ``gf_fix_coulomb_gauge`` uses ``{1, 2, 3}`` instead, i.e. it fixes the
-       three directions that *include* time and excludes a spatial one; that
-       is qlat-issue-8 in ``tmp/qlat-ref-reorg/qlat-issues.md``.  The
-       reference deliberately uses the correct set and the deviation from
-       ``q.fix_coulomb_gauge`` is intentional, documented and tested.
+       ``get_psel_tslice`` slices along ``t_dir=3``.  Both qlat's
+       ``gf_fix_coulomb_gauge`` and the reference use this set.
     """
     if dirs is None:
         return _ALL_DIRS
@@ -186,11 +181,9 @@ class Coordinate:
     def spatial_volume(self):
         """
         Return the product of the first three components ``x_0 * x_1 * x_2``.\n
-        .. note:: This mirrors qlat exactly (``qlat-utils/.../coordinate.h``),
-           where the name is a misnomer: the product drops the *last*
-           component, which is not the time component under qlat's own
-           convention (axis ``3`` is time, see :func:`qlat_ref.base.get_dirs`
-           and qlat-issue-8 in ``tmp/qlat-ref-reorg/qlat-issues.md``).
+        This mirrors qlat exactly (``qlat-utils/.../coordinate.h``): the product
+        drops component 3, which is the time component, so it is the spatial
+        volume (see :func:`qlat_ref.base.get_dirs`).
         """
         return self._x[0] * self._x[1] * self._x[2]
 
@@ -306,12 +299,12 @@ class Geometry:
     """
 
     __slots__ = (
-        "_total_site",
-        "_node_site",
+        "_eo",
         "_expansion_left",
         "_expansion_right",
-        "_eo",
         "_initialized",
+        "_node_site",
+        "_total_site",
     )
 
     def __init__(self, *args):
@@ -645,7 +638,7 @@ class Geometry:
     def __setstate__(self, state):
         self.__init__()
         self._initialized = True
-        size_node, coor_node, node_site, expan_left, expan_right = state
+        size_node, _coor_node, node_site, expan_left, expan_right = state
         total_site = Coordinate(
             [
                 _coordinate_components(size_node)[mu]

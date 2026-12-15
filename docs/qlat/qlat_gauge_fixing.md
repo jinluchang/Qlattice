@@ -36,10 +36,11 @@ F = \frac{1}{V \cdot n_{\mathrm{dir}} \cdot 3} \sum_{x,\mu \in \mathrm{dirs}} \o
 $$
 
 with all four directions for Landau gauge and the three spatial directions
-for Coulomb gauge.  The Coulomb functional splits into one independent
-three-dimensional Landau functional per time slice, because a Coulomb gauge
-transformation acts inside a single time slice on the spatial links; the
-resulting transformation is still applied to all four link directions.
+`(0, 1, 2)` for Coulomb gauge (component 3 is time).  The Coulomb functional
+splits into one independent three-dimensional Landau functional per time
+slice, because a Coulomb gauge transformation acts inside a single time slice
+on the spatial links; the resulting transformation is still applied to all
+four link directions.
 
 At every site the local staple sum and the local gradient matrix are
 
@@ -68,10 +69,12 @@ U_\mu(x) \to g(x) U_\mu(x) g(x+\mu)^\dagger
 $$
 
 The matrix exponential is the truncated Taylor (Horner) recurrence of
-`qlat_utils.make_matrix_exp` with order 20.  The step size `alpha` is the
-over-relaxation parameter of the plain scheme; it defaults to `0.1`, which is
-stable and monotone for the tested lattices.  Larger steps converge faster
-but become unstable.
+`qlat_utils.make_matrix_exp` with order 20.  The coupling `alpha` is the step
+size of the plain fixed-step steepest-descent (Jacobi) update of
+[Eq. (4)](#algorithm); it defaults to `0.1`, which is stable and monotone for
+the tested lattices.  There is no over-relaxation parameter and no
+previous-sweep extrapolation: each sweep uses only the current local gradient
+`D(x)`.  Larger steps converge faster but become unstable.
 
 ## Convergence
 
@@ -129,8 +132,8 @@ gauge-fixed field is the new field `gt * gf`.  The getters are read-only:
 - `q.fix_landau_gauge(gf, max_iter=10000, eps=1e-10, alpha=0.1, verbose=False, check_every=10)`
   — Landau gauge fixing (all four directions); returns `(gt, info)`.
 - `q.fix_coulomb_gauge(gf, max_iter=10000, eps=1e-10, alpha=0.1, verbose=False, check_every=10)`
-  — Coulomb gauge fixing (spatial directions, per time slice); returns
-  `(gt, info)`.
+  — Coulomb gauge fixing (spatial directions `(0, 1, 2)`, per time slice);
+  returns `(gt, info)`.
 
 `check_every` must be at least `1`; a smaller value raises `ValueError`.  It is
 the cadence of the checked sweeps described in
@@ -227,21 +230,18 @@ implementations return a transform, so the comparison applies both transforms
 to the same original field and compares the resulting fixed fields (see the
 non-uniqueness note above).  Run it manually with `mpiexec`.
 
-**Coulomb gauge is compared with `q.fix_gauge`, not `q.fix_coulomb_gauge`.**
-Component 3 is time in this implementation's own convention (`total_site` is
-`(Lx, Ly, Lz, Lt)`, `Geometry::spatial_volume` divides out component 3,
-`get_psel_tslice` slices `t_dir=3`), so the spatial directions are `(0, 1, 2)`.
-`fix_coulomb_gauge` here uses `{1, 2, 3}` instead — it fixes the three
-directions that include time and excludes spatial direction 0.  That is
-**qlat-issue-8** (`tmp/qlat-ref-reorg/qlat-issues.md`); the user decided
-`qlat-ref` implements the correct set rather than reproducing the bug.  The
-cross-check therefore drives the qlat side with
-`q.fix_gauge(gf, dirs=[0, 1, 2])`, which runs the same local
-steepest-descent algorithm on the correct directions — `fix_coulomb_gauge` is
-exactly `fix_gauge(dirs=[1, 2, 3])` to round-off, so nothing but the direction
-set differs.  The script additionally asserts the observed qlat behaviour
-(`fix_coulomb_gauge` converges `(1, 2, 3)` and not `(0, 1, 2)`), so an
-upstream fix of qlat will surface here as a failure.
+**Coulomb gauge uses the spatial directions `(0, 1, 2)`.**  Component 3 is time
+in this implementation's own convention (`total_site` is `(Lx, Ly, Lz, Lt)`,
+`Geometry::spatial_volume` divides out component 3, `get_psel_tslice` slices
+`t_dir=3`), so `q.fix_coulomb_gauge` sums the functional over `(0, 1, 2)` and
+the time-direction links are not part of the gauge condition.  The cross-check
+compares the public fixers directly (`qr.fix_coulomb_gauge` against
+`q.fix_coulomb_gauge`) and compares the two fixed fields after applying each
+transform to the same original field (see the non-uniqueness note above).  It
+also asserts that `q.fix_coulomb_gauge` converges the spatial condition
+`(0, 1, 2)`, does not converge `(1, 2, 3)`, and equals
+`q.fix_gauge(gf, dirs=[0, 1, 2])` to round-off, so the Coulomb entry point is
+the explicit-direction fixer with the spatial direction set.
 
 `qlat-ref` is an installed package in the nix development environment (it is
 part of `qlat-jhub-env` and has its own `qlat_ref` nix attribute), so the

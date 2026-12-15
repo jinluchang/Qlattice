@@ -25,14 +25,16 @@ Python/C++ packages:
 A fifth package, `qlat-ref`, holds the pure-NumPy reference implementations
 (`qlat_ref`) used to cross-check `qlat`: the lattice types and the array
 bridge, Landau/Coulomb gauge fixing, the gauge functionals and divergences, the
-gauge action, `RngState`, and a pure-gauge HMC (Hamiltonian, force, Omelyan
-force-gradient integrator, trajectory driver).  It shares `qlat`'s names,
-signatures and defaults where the functionality overlaps, and documents every
-remaining deviation.  It is packaged the same way but has no C/Cython code, and
-its tests are a stdlib `unittest` suite instead of the log-comparison examples
-(see "Test qlat-ref" below).  It is qlat-free: the tests that compare against a
-live `qlat` now live in `qlat/tests/`, and `qlat-ref` is a *check-time*
-dependency of `qlat`, never the other way round.
+gauge action, gauge smearing (SU(3) projection, APE, spatial APE and HYP),
+Wilson flow and stout smearing, the energy density (`FieldRealD`), `RngState`,
+and a pure-gauge HMC (Hamiltonian, force, Omelyan force-gradient integrator,
+trajectory driver).  It shares `qlat`'s names, signatures and defaults where
+the functionality overlaps, and documents every remaining deviation.  It is
+packaged the same way but has no C/Cython code, and its tests are a stdlib
+`unittest` suite instead of the log-comparison examples (see "Test qlat-ref"
+below).  It is qlat-free: the tests that compare against a live `qlat` now
+live in `qlat/tests/`, and `qlat-ref` is a *check-time* dependency of `qlat`,
+never the other way round.
 
 `qlat` also installs the top-level `qlat_gpt` module (GPT interface), and it
 re-exports everything from `qlat_utils`, so `import qlat as q` is the usual
@@ -219,8 +221,8 @@ python3 -m unittest discover -s qlat-ref/tests -t qlat-ref -v
 The historical `python3 -m qlat_ref.tests` entry point still works: it is a
 thin shim that discovers and runs the same suite.
 
-The default suite is **384 qlat-free tests in 14 test modules** (366 run + 18
-skipped unless `QLAT_REF_SLOW=1`) and needs only `numpy`: measured **~38 s
+The default suite is **423 qlat-free tests in 16 test modules** (405 run + 18
+skipped unless `QLAT_REF_SLOW=1`) and needs only `numpy`: measured **~41 s
 sequential** (`unittest discover`, or the equivalent `python3 -m pytest -n 0`);
 no parallel timing is claimed here because pytest-xdist was not installed on
 the host where these numbers were taken.  `python -O` is also supported.
@@ -242,9 +244,9 @@ QLAT_REF_SLOW=1 python3 -m pytest tests/test_hmc_slow.py tests/test_cgfhmc_slow.
 ```
 
 
-The docs are `docs/qlat-ref/*.md` (overview, types, gauge, observables, rng,
-hmc, cgfhmc), registered in `docs/qlat-ref.rst`; every module docstring names
-its page.
+The docs are `docs/qlat-ref/*.md` (overview, types, gauge, observables, smear,
+wilson_flow, rng, hmc, cgfhmc), registered in `docs/qlat-ref.rst`; every module
+docstring names its page.
 
 ### Test qlat-utils
 
@@ -356,7 +358,7 @@ configured prefix.
 
 `qlat/` is the main C++/Cython library package (`pname = qlat`).  Its tests are
 a **standard-library `unittest` suite** in `qlat/tests/` — **4 test modules,
-90 tests at one rank**: 34 numerical parity tests in `test_ref_parity.py`, 16
+101 tests at one rank**: 45 numerical parity tests in `test_ref_parity.py`, 16
 interface parity tests in `test_ref_interface_parity.py` (both against
 `qlat_ref`), 25 MPI tests in `test_mpi.py`, and 15 tests of the import guard
 itself in `test_path_guard.py`.  They are part of the source tree and of the
@@ -439,11 +441,12 @@ must be divisible by the node decomposition, which a fixed `total_site` would
 violate).  `tests/test_mpi.py` skips its multi-node class when
 `q.get_num_node() == 1`.
 
-Measured on this checkout at one rank: `unittest discover` **90 run, OK
-(skipped=10) in ~2.6 s**, pytest **80 passed + 10 skipped** in ~2.8 s.
-`mpiexec -n 2 ... -n 0 tests/test_mpi.py` gives **22 passed + 3 skipped** for
-that module, and the whole suite at `-n 2` gives **87 passed + 3 skipped**
-(identical at `-n 3` and `-n 4`); `python3 -O` passes too (`OK (skipped=10)`).
+Measured on this checkout at one rank: `unittest discover` **101 run, OK
+(skipped=10) in ~2.6 s**, pytest **91 passed + 10 skipped + 204 subtests passed**
+in ~2.9 s. `mpiexec -n 2 ... -n 0 tests/test_mpi.py` gives **22 passed + 3
+skipped + 37 subtests passed** for that module, and the whole suite at `-n 2`
+gives **98 passed + 3 skipped + 209 subtests passed** (identical at `-n 3` and
+`-n 4`); `python3 -O` passes too (`OK (skipped=10)`).
 The single-rank and multi-node skips are complementary (the 10 at one rank are
 the multi-node class, the 3 at N ranks are the single-rank-only tests), so no
 test is permanently skipped.
@@ -722,7 +725,7 @@ that contains math in headless chromium and reports the failing expressions.
 | `qlat/qlat_gpt.py` | GPT interface, installed as a top-level module |
 | `qlat-utils/tests/`, `qlat/tests/` | In-package stdlib `unittest` suites of `qlat_utils` and `qlat` (not installed with the packages); `qlat/tests/` also holds the `qlat_ref` parity tests |
 | `qlat-grid/`, `qlat-cps/` | Grid and CPS interface packages |
-| `qlat-ref/` | Pure-NumPy reference implementations (`qlat_ref`): types, gauge fixing, observables, RNG and pure-gauge HMC; a packaged dependency tested with its own stdlib `unittest` suite in `qlat-ref/tests/` (now qlat-free), documented in `docs/qlat-ref/` |
+| `qlat-ref/` | Pure-NumPy reference implementations (`qlat_ref`): types, gauge fixing, observables, smearing, Wilson flow, RNG and pure-gauge HMC; a packaged dependency tested with its own stdlib `unittest` suite in `qlat-ref/tests/` (now qlat-free), documented in `docs/qlat-ref/` |
 | `examples-py/` | Python test/example scripts — canonical reference; keep up to date |
 | `examples-py-gpt/` | Python examples using the GPT/Grid interface — canonical reference; keep up to date |
 | `examples-py-cps/` | Python examples using the CPS interface — canonical reference; keep up to date |

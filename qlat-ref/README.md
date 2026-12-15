@@ -14,11 +14,12 @@ print(info["functional"], info["divergence"])
 ```
 
 The package covers the lattice types (`Coordinate`, `Geometry`, `ColorMatrix`,
-`FieldColorMatrix`, `GaugeField`, `GaugeTransform`, `GaugeMomentum`,
-`GaugeAction`), Landau and Coulomb gauge fixing, the gauge functionals and
-divergences that monitor them, the gauge action, the RNG and a pure-gauge HMC
-(the Hamiltonian, the force, the Omelyan force-gradient integrator and the
-trajectory driver).
+`FieldColorMatrix`, `FieldRealD`, `GaugeField`, `GaugeTransform`,
+`GaugeMomentum`, `GaugeAction`), Landau and Coulomb gauge fixing, the gauge
+functionals and divergences that monitor them, the gauge action, gauge
+smearing (SU(3) projection, APE, spatial APE and HYP), Wilson flow and stout
+smearing, the energy density, the RNG and a pure-gauge HMC (the Hamiltonian,
+the force, the Omelyan force-gradient integrator and the trajectory driver).
 
 ## Documentation
 
@@ -30,6 +31,8 @@ The pages live in [`docs/qlat-ref/`](../docs/qlat-ref/):
 | [`qlat_types.md`](../docs/qlat-ref/qlat_types.md) | `Coordinate`, `Geometry`, `ColorMatrix`, the field types and the array bridge |
 | [`qlat_gauge.md`](../docs/qlat-ref/qlat_gauge.md) | Landau and Coulomb gauge fixing |
 | [`qlat_observables.md`](../docs/qlat-ref/qlat_observables.md) | functionals, divergences, Coulomb slices and unitarity |
+| [`qlat_smear.md`](../docs/qlat-ref/qlat_smear.md) | SU(3) projection, APE, spatial APE and HYP smearing |
+| [`qlat_wilson_flow.md`](../docs/qlat-ref/qlat_wilson_flow.md) | Wilson flow, stout smearing, energy density, `FieldRealD` and the flow driver |
 | [`qlat_rng.md`](../docs/qlat-ref/qlat_rng.md) | `RngState` and the reference vectors |
 | [`qlat_hmc.md`](../docs/qlat-ref/qlat_hmc.md) | the pure-gauge HMC |
 
@@ -37,9 +40,11 @@ The pages live in [`docs/qlat-ref/`](../docs/qlat-ref/):
 
 The implementation is split by topic, in dependency order:
 `base` → `mat` → `rng` → `field` → `observables` → `gauge_fixing` →
-`gauge_action` → `hmc` → `hmc_utils`.  `qlat_ref.gauge` is the stable
-gauge-only facade and `qlat_ref/__init__.py` re-exports the public names of
-every module, so both of these work:
+`gauge_action` → `hmc` → `hmc_utils`, with the smearing/Wilson-flow layer
+`smear` and `wilson_flow`/`wilson_flow_utils` (after `observables`, `field`,
+`mat` and `hmc`).  `qlat_ref.gauge` is the historical gauge-only facade and
+`qlat_ref/__init__.py` re-exports the public names of every module, so both of
+these work:
 
 ```python
 import qlat_ref as qr
@@ -62,12 +67,9 @@ unique (it depends on the fixing path, and a global center element multiplies
 it without changing the fixed field), so compare fixed *fields*, not
 transformations.
 
-Coulomb gauge fixes the **spatial** directions `(0, 1, 2)`; `qlat`'s
-`fix_coulomb_gauge` uses `(1, 2, 3)`, which includes time.  This is a
-deliberate deviation (qlat-issue-8): component 3 is time throughout qlat's own
-convention.  `q.fix_gauge(gf, dirs=[0, 1, 2])` is the same algorithm, and
-[`examples-py/gauge-fixing-cross-check.py`](../examples-py/gauge-fixing-cross-check.py)
-compares against that.
+Coulomb gauge fixes the **spatial** directions `(0, 1, 2)` (component 3 is
+time in qlat's convention), and `qlat`'s `fix_coulomb_gauge` uses the same
+set; there is no Coulomb direction-set deviation between the packages.
 
 ## Fields, Arrays and Momenta
 
@@ -76,6 +78,10 @@ A field wraps one C-contiguous NumPy buffer `(local_volume, multiplicity, 3,
 field are interchangeable at every function boundary.  `np.array(field)` is a
 copy; the HMC drivers mutate their field in place, so take `gf.copy()` before
 a trajectory if the old configuration is needed.
+
+`FieldRealD` (returned by `gf_energy_density_field`) is the real-double site
+field `(local_volume, multiplicity)` with `float64` data and default
+multiplicity 1; `np.asarray(field)` is again a zero-copy view.
 
 A momentum field is a Lie-algebra valued site field `P` of shape
 `(4, Nt, Nx, Ny, Nz, 3, 3)` that lives on one site, so a gauge transformation
@@ -138,7 +144,7 @@ running from inside it) still works as a no-install fallback.
 
 The tests are a standard-library `unittest` suite in `tests/` (they are part of
 the source tree and of the sdist, but are not installed with the package).  It
-is **384 tests in 14 test modules**, and it is **qlat-free**: it needs only
+is **423 tests in 16 test modules**, and it is **qlat-free**: it needs only
 `numpy`, and no test module imports `qlat` (the `tests/data/make-*.py`
 regenerators are developer-only scripts that are not part of the suite).  Two
 runners are supported and run the same suite; only the speed differs.
@@ -169,8 +175,8 @@ The defaults are `-n auto --maxprocesses=8 --dist loadfile`:
   This is the same file-per-worker setting the other packages use; it stays as
   it is because `--dist load` would interleave a module's tests between workers
   (`qlat-ref` has no MPI and no other process-global state of its own).
-- `--maxprocesses=8` caps the worker count.  The suite is 14 files, so beyond
-  ~14 workers only startup cost grows, and the cap keeps a 64-core host from
+- `--maxprocesses=8` caps the worker count.  The suite is 16 files, so beyond
+  ~16 workers only startup cost grows, and the cap keeps a 64-core host from
   spawning 64 interpreters.
 
 **unittest (no extra dependencies).**  Still fully supported — this is the
@@ -189,16 +195,16 @@ python3 -m unittest discover -s qlat-ref/tests -t qlat-ref -v
 The historical `python3 -m qlat_ref.tests` entry point still works as a thin
 shim around the same suite.
 
-**Timings** (384 tests in 14 test modules, 18 skipped unless `QLAT_REF_SLOW=1`;
+**Timings** (423 tests in 16 test modules, 18 skipped unless `QLAT_REF_SLOW=1`;
 sequential, measured on this 64-core host from `qlat-ref/` with
 `python3 -m unittest discover -s tests -t .`; pytest-xdist was not installed
 there, so no parallel timing is claimed):
 
 | Invocation | Wall time |
 |---|---|
-| `unittest discover` (sequential) | **37.6 s** |
+| `unittest discover` (sequential) | **41.0 s** |
 | `unittest discover`, `QLAT_REF_SLOW=1` | 127.5 s |
-| `python3 -O -m unittest discover` | 38.1 s |
+| `python3 -O -m unittest discover` | 41.0 s |
 
 The two slowest files are `tests/test_cgfhmc.py` (~12.7 s) and
 `tests/test_hmc_driver.py` (~12.2 s); the rest of the suite is under 5 s each.
@@ -223,8 +229,10 @@ below imports `qlat`:
 |---|---|
 | `tests/__init__.py` | package marker (needed by `discover -t .`), no tests |
 | `tests/helpers.py` | shared deterministic field/momentum helpers |
-| `tests/test_types.py` | construction, buffer layout, the array bridge, `set_rand` determinism, the `*` algebra, `.lat` round trips, the typed unitarity contract and pickling |
+| `tests/test_types.py` | construction, buffer layout, the array bridge, `FieldRealD`, `set_rand` determinism, the `*` algebra, `.lat` round trips, the typed unitarity contract and pickling |
 | `tests/test_gauge_fixing.py` | Landau/Coulomb convergence, gauge condition, covariance under a global transform, step-size independence, non-uniqueness, and that the returned transform reproduces the fixed field |
+| `tests/test_smear.py` | SU(3) projection and its tolerance/non-convergence contract, APE, spatial APE temporal-link invariance, HYP, non-mutation and plain-array input |
+| `tests/test_wilson_flow.py` | stout smearing (Euler equivalence), the non-mutating flow step, Euler/RK3 and `c1`, unknown-integrator `ValueError`, energy density and `FieldRealD` layout, the in-place flow driver |
 | `tests/test_momentum.py` | adjoint momentum action, `is_dagger` inverse, composition order, Lie-algebra/invariant preservation, commutation with the fixing |
 | `tests/test_invariants.py` | unitarity and determinism of the random fields, trivially fixed configurations, array layout/shift conventions |
 | `tests/test_rng.py` | `RngState` bit-for-bit against the C++ vectors, the split tree, and the `newtype`/`split_inplace` extensions |

@@ -38,10 +38,10 @@ A gauge field is a NumPy array `U` with shape `(4, Nt, Nx, Ny, Nz, 3, 3)` and
 
     U[mu, t, x, y, z, i, j] = U_mu(t, x, y, z)[i, j]
 
-`U[mu]` is the field of links in direction `mu` (with `0 = t`, `1 = x`,
-`2 = y`, `3 = z`), so the site axes of `U[mu]` are the time and the three
-spatial directions, and the last two axes are the (row, column) color indices
-of the `SU(3)` matrix.
+`U[mu]` is the field of links in direction `mu` (with `0 = x`, `1 = y`,
+`2 = z`, `3 = t`), so the site axes of `U[mu]` are the three spatial
+directions and time, and the last two axes are the (row, column) color
+indices of the `SU(3)` matrix.
 
 A gauge transformation is a site field of shape `(Nt, Nx, Ny, Nz, 3, 3)`.
 The lattice is periodic in every direction: a shift by one hop in direction
@@ -70,24 +70,13 @@ $$
 and the Coulomb gauge functional is the same sum restricted to the spatial
 directions `i = 0, 1, 2`.  Component 3 is **time** in qlat's convention
 (`total_site` is `(Lx, Ly, Lz, Lt)`; `Geometry.spatial_volume` divides out
-component 3, and `get_psel_tslice` slices `t_dir=3`), so the spatial directions
-are `0, 1, 2`, not `1, 2, 3`.  The Coulomb functional splits into one
-independent three-dimensional Landau functional per time slice, because a
-Coulomb gauge transformation `g(t, x)` acts inside a single time slice on the
-spatial links.
-
-> **Deviation from qlat.** `q.fix_coulomb_gauge` uses the directions
-> `{1, 2, 3}`, i.e. it fixes the three directions that *include* time and
-> excludes the spatial direction `0`.  That is qlat-issue-8 in
-> `tmp/qlat-ref-reorg/qlat-issues.md`, and the user decided `qlat_ref`
-> implements the correct set.  The deviation is intentional and observable:
-> the field fixed by `qlat_ref` satisfies the gauge condition for `(0, 1, 2)`
-> and not for `(1, 2, 3)`, while the field fixed by `q.fix_coulomb_gauge`
-> shows the opposite.  `q.fix_coulomb_gauge` is exactly
-> `q.fix_gauge(gf, dirs=[1, 2, 3])`, so
-> `examples-py/gauge-fixing-cross-check.py` compares against
-> `q.fix_gauge(gf, dirs=[0, 1, 2])` — the same algorithm on the correct
-> directions — instead of against the buggy fixer.
+component 3, and `get_psel_tslice` slices `t_dir=3`), so the spatial
+directions are `0, 1, 2`.  Both `q.fix_coulomb_gauge` and
+`qlat_ref.fix_coulomb_gauge` use this spatial set; there is no Coulomb
+direction-set deviation between the packages.  The Coulomb functional splits
+into one independent three-dimensional Landau functional per time slice,
+because a Coulomb gauge transformation `g(t, x)` acts inside a single time
+slice on the spatial links.
 
 At every site the local gradient matrix is
 
@@ -115,8 +104,8 @@ $$
 
 is in `SU(3)` (the matrix exponential is a truncated Taylor series, see
 `get_su3_exp`).  The step size `alpha` defaults to `0.1`; it is the
-over-relaxation parameter of the plain scheme.  Larger steps converge faster
-but become unstable, so `alpha = 0.1` is the safe default.
+steepest-descent step-size parameter of the plain scheme.  Larger steps
+converge faster but become unstable, so `alpha = 0.1` is the safe default.
 
 One sweep computes `D(x)` on the whole lattice and then applies the
 transformation to every site at once (Jacobi sweep, no site loop and no

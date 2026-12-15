@@ -37,52 +37,54 @@ with :math:`b = 50`.
 
 # --------------------------------------
 
-import numpy as np
 from pprint import pformat
 
+import numpy as np
+
 class q:
-    from qlat_utils import (
-        timer,
+    from qlat.c import (
         Coordinate,
-        smod_coordinate_d,
-        get_fname,
+        CoordinateD,
+        FieldComplexD,
+        FieldRealD,
+        Geometry,
+        PointsSelection,
+        gf_energy_density_field,
+        gf_evolve,
+        gf_plaq_action_density_field,
+        gf_plaq_field,
+        gf_plaq_flow_force,
+        gf_reduce_half,
+        gf_topology,
+        gf_topology_field,
+        gf_topology_field_clf,
+        gf_topology_terms,
+        gf_wilson_flow_step,
+    )
+    from qlat_utils import (
+        Coordinate,
         RngState,
-        parallel_map,
-        random_permute,
         displayln_info,
+        filter_np_results,
+        get_fname,
         get_num_node,
         is_test,
         json_results_append,
-        save_pickle_obj,
+        parallel_map,
+        random_permute,
         save_json_obj,
-        filter_np_results,
+        save_pickle_obj,
+        smod_coordinate_d,
+        timer,
     )
-    from qlat.c import (
-        Geometry,
-        FieldComplexD,
-        FieldRealD,
-        gf_plaq_flow_force,
-        gf_evolve,
-        gf_plaq_field,
-        gf_topology,
-        Coordinate,
-        CoordinateD,
-        PointsSelection,
-        gf_reduce_half,
-        gf_wilson_flow_step,
-        gf_energy_density_field,
-        gf_topology_field_clf,
-        gf_topology_field,
-        gf_topology_terms,
-        gf_plaq_action_density_field,
-    )
+
     from .field_analysis import (
         field_smear,
         sphere_sum_field,
     )
     from .mpi_utils import (
-        get_mpi_chunk,
         get_comm,
+        get_mpi_chunk,
     )
 
 # --------------------------------------
@@ -114,6 +116,7 @@ def gf_flow_topo(
         "euler", # Unlike ``q.gf_wilson_flow_step``, the default here is "euler"
         "runge-kutta",
     ]
+    Any other value of wilson_flow_integrator_type raises ValueError.
     ```
     c1 = 0.0 # Wilson
     c1 = -0.331 # Iwasaki
@@ -125,6 +128,12 @@ def gf_flow_topo(
         flow_type = "Wilson"
     if wilson_flow_integrator_type is None:
         wilson_flow_integrator_type = "euler"
+    if wilson_flow_integrator_type not in ["euler", "runge-kutta"]:
+        raise ValueError(
+            f"{fname}: unknown wilson_flow_integrator_type ="
+            f" {wilson_flow_integrator_type!r}; accepted values are"
+            " None, 'runge-kutta', and 'euler'"
+        )
     norm = 1
     if isinstance(
         flow_type,
@@ -134,7 +143,7 @@ def gf_flow_topo(
         ),
     ):
         c1 = flow_type
-        q.gf_wilson_flow_step(
+        gf @= q.gf_wilson_flow_step(
             gf,
             step_size,
             c1=c1,
@@ -153,7 +162,7 @@ def gf_flow_topo(
             c1 = -1.4008
         else:
             raise Exception(f"{fname}: {flow_type=}")
-        q.gf_wilson_flow_step(
+        gf @= q.gf_wilson_flow_step(
             gf,
             step_size,
             c1=c1,
@@ -211,6 +220,7 @@ def gf_energy_derivative_density_field_topo(
         "euler", # Unlike ``q.gf_wilson_flow_step``, the default here is "euler"
         "runge-kutta",
     ]
+    Any other value of wilson_flow_integrator_type raises ValueError.
     """
     gf1 = gf.copy()
     gf_flow_topo(gf1, epsilon, flow_typw, wilson_flow_integrator_type)
@@ -428,7 +438,7 @@ def process_inst_list(inst_list):
         topo_sphere_sum_radius_list = inst[0]["topo_sphere_sum_radius_list"]
         dis_sqr_max_max = np.max(dis_sqr_max_list).item()
         c_dis_sqr_max = np.max(c_dis_sqr_list).item()
-        p_inst = dict()
+        p_inst = {}
         p_inst["inst_idx"] = inst_idx
         p_inst["inst_raw"] = inst
         p_inst["o_xg_d"] = o_xg_d
@@ -460,7 +470,7 @@ def process_inst_list(inst_list):
         e.g.
         mk_closest_inst_info(inst_dis_sqr, p_inst_2)
         """
-        closest_inst_info = dict()
+        closest_inst_info = {}
         closest_inst_info["inst_dis_sqr"] = inst_dis_sqr
         closest_inst_info["current_spacing"] = p_inst["current_spacing"]
         closest_inst_info["inst_idx"] = p_inst["inst_idx"]
@@ -508,13 +518,13 @@ def process_inst_list(inst_list):
                 or (flow_time_start <= flow_time_end_2 <= flow_time_end)
                 or (flow_time_start_2 <= flow_time_start <= flow_time_end_2)
                 or (flow_time_start_2 <= flow_time_end <= flow_time_end_2)
+            ) and (
+                (closest_sim_inst_dis_sqr is None)
+                or (inst_dis_sqr < closest_sim_inst_dis_sqr)
             ):
-                if (closest_sim_inst_dis_sqr is None) or (
-                    inst_dis_sqr < closest_sim_inst_dis_sqr
-                ):
-                    assert current_spacing_2 == current_spacing
-                    closest_sim_inst_dis_sqr = inst_dis_sqr
-                    closest_sim_inst_info = mk_closest_inst_info(inst_dis_sqr, p_inst_2)
+                assert current_spacing_2 == current_spacing
+                closest_sim_inst_dis_sqr = inst_dis_sqr
+                closest_sim_inst_info = mk_closest_inst_info(inst_dis_sqr, p_inst_2)
         p_inst["closest_sim_inst_info"] = closest_sim_inst_info
         p_inst["closest_inst_info"] = closest_inst_info
     for p_inst in p_inst_list:
@@ -674,8 +684,8 @@ def displayln_info_p_inst_list(p_inst_list):
     """
     tot_topo = 0
     tot_inst = 0
-    tot_topo_dict = dict()
-    tot_inst_dict = dict()
+    tot_topo_dict = {}
+    tot_inst_dict = {}
     for p_inst in p_inst_list:
         displayln_info_p_inst(p_inst)
         inst_idx = p_inst["inst_idx"]
@@ -765,8 +775,8 @@ class InstantonMap:
         dis_sqr_limit = 5
         threshold = 0.1
         """
-        self.inst_list = list()
-        self.active_inst_list = list()
+        self.inst_list = []
+        self.active_inst_list = []
         self.flow_time = 0.0
         self.step_counter = 0
         self.current_spacing = 1
@@ -927,7 +937,7 @@ class InstantonMap:
             dis_sqr_max = np.max(dis_sqr_arr).item()
             if s_topo is not None:
                 s_topo = s_topo.tolist()
-            info_dict = dict()
+            info_dict = {}
             info_dict["flow_time"] = self.flow_time
             info_dict["current_spacing"] = self.current_spacing
             info_dict["total_site"] = self.total_site.to_list()
@@ -1022,16 +1032,13 @@ def compute_inst_map(
         plaq_min_threshold = 0.97 ** (1 / 16)
         # plaq_min_threshold = 0.99
     q.displayln_info(0, f"{fname}: plaq_min_threshold={plaq_min_threshold}")
-    #
     geo = gf.geo
     total_site = geo.total_site
-    #
     if max_spacing is None:
         max_spacing = 1
         total_site_arr = total_site.to_numpy()
         while np.all(total_site_arr % (2 * max_spacing) == 0):
             max_spacing *= 2
-    #
     if flow_step_size_list is None:
         flow_step_size_list = [
             0.05,
@@ -1041,7 +1048,6 @@ def compute_inst_map(
     else:
         assert isinstance(flow_step_size_list, list)
         assert len(flow_step_size_list) == 3
-    #
     if flow_num_step_list is None:
         flow_num_step_list = [
             80,
@@ -1051,14 +1057,12 @@ def compute_inst_map(
     else:
         assert isinstance(flow_num_step_list, list)
         assert len(flow_num_step_list) == 3
-    #
     inst_map = InstantonMap(
         total_site=total_site,
         topo_sphere_sum_radius_list=topo_sphere_sum_radius_list,
         dis_sqr_limit=dis_sqr_limit,
         threshold=threshold,
     )
-    #
     flow_type = None
     plaq = None
     plaq_min = None
@@ -1066,7 +1070,7 @@ def compute_inst_map(
     topo = None
     #
     def append_topo_info():
-        info = dict()
+        info = {}
         info["flow_time"] = inst_map.flow_time
         info["step_counter"] = inst_map.step_counter
         info["flow_type"] = flow_type
@@ -1098,7 +1102,6 @@ def compute_inst_map(
         if i != num_step:
             gf_flow_topo(gf, step_size)
             inst_map.acc_time(step_size)
-    #
     if q.is_test():
         q.json_results_append(f"{fname}: {flow_type} plaq", plaq, 1e-10)
         q.json_results_append(f"{fname}: {flow_type} plaq_min", plaq_min, 1e-8)
@@ -1128,7 +1131,6 @@ def compute_inst_map(
         if i != num_step:
             gf_flow_topo(gf, step_size, "Freeze")
             inst_map.acc_time(step_size)
-    #
     topo = q.gf_topology(gf)
     inst_map.flow_time_list.append(inst_map.flow_time)
     inst_map.tot_topo_list.append(topo)
@@ -1228,7 +1230,7 @@ def compute_inst_map(
         if i != num_step:
             gf_flow_topo(gf, step_size, "Shrink")
             inst_map.acc_time(step_size)
-    obj = dict()
+    obj = {}
     obj["inst_list"] = inst_map.inst_list
     obj["info_list"] = inst_map.info_list
     obj["flow_time_list"] = inst_map.flow_time_list
@@ -1245,16 +1247,12 @@ def displayln_info_inst_map_obj(inst_map_obj):
     """
     fname = q.get_fname()
     obj = inst_map_obj
-    #
     q.displayln_info(0, f"{fname}: {obj.keys()}")
-    #
     info_list = obj["info_list"]
     inst_list = obj["inst_list"]
     tot_topo_list = obj["tot_topo_list"]
     flow_time_list = obj["flow_time_list"]
-    #
     p_inst_list = process_inst_list(inst_list)
-    #
     if q.is_test():
         for p_inst in p_inst_list:
             inst_idx = p_inst["inst_idx"]
@@ -1274,9 +1272,7 @@ def displayln_info_inst_map_obj(inst_map_obj):
                 "delta_s_topo", np.array(delta_s_topo, dtype=np.float64), 1e-6
             )
             q.json_results_append("estimate_topo_charge", estimate_topo_charge, 1e-4)
-    #
     s_p_inst_list = sorted(p_inst_list, key=lambda v: -v["flow_time"])
-    #
     q.displayln_info(0, "")
     for idx, (
         flow_time,
@@ -1289,9 +1285,7 @@ def displayln_info_inst_map_obj(inst_map_obj):
             0,
             f"{idx:3}: flow_time={flow_time:9.2f} ; tot_topo={tot_topo:10.3f} ; topo_count={topo_count:4} ; inst_count={inst_count:4} ; current_spacing={current_spacing}",
         )
-    #
     q.displayln_info(0, "")
-    #
     for topo_info in info_list:
         flow_type = topo_info["flow_type"]
         flow_time = topo_info["flow_time"]
@@ -1307,13 +1301,10 @@ def displayln_info_inst_map_obj(inst_map_obj):
             0,
             f"{flow_type} flow_time={flow_time:9.2f} ; topo_count={topo_count:4} ; inst_count={inst_count:4}",
         )
-    #
     q.displayln_info(0, "")
-    #
     tot_topo_direct = round(tot_topo_list[0])
     tot_topo_count = get_tot_topo_count(p_inst_list, 0)
     get_tot_inst_count(p_inst_list, 0)
-    #
     q.displayln_info(
         0,
         f"{fname}: tot_topo_direct={tot_topo_direct} ; tot_topo_count={tot_topo_count}",

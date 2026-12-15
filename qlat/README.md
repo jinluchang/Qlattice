@@ -88,7 +88,7 @@ not installed with the package (meson does not install `tests/`, exactly as for
 [`qlat-ref`](../qlat-ref); an installed `qlat` carries no test code).  They run
 against the **installed** package.
 
-There are **4 test modules, 90 tests at one rank** (34 + 16 + 25 + 15):
+There are **4 test modules, 101 tests at one rank** (45 + 16 + 25 + 15):
 
 | File | Contents |
 |---|---|
@@ -170,17 +170,17 @@ distributed-invariant tests in `tests/test_mpi.py` skip, and at `-n 2` and above
 only the 3 single-rank-only tests skip.  The two skip sets are complementary, so
 no test is permanently skipped.
 
-Measured on this checkout (installed `qlat` 1.21, no pytest-xdist, so the
+Measured on this checkout (installed `qlat` 1.22, no pytest-xdist, so the
 runs below use the `-o addopts= -o required_plugins= -p no:cacheprovider`
 override):
 
 | Invocation | Result |
 |---|---|
-| `pytest` at one rank | **80 passed + 10 skipped + 158 subtests** in ~2.8 s |
+| `pytest` at one rank | **91 passed + 10 skipped + 204 subtests** in ~2.9 s |
 | `pytest -n 0` at one rank | same suite, one interpreter |
-| `unittest discover` at one rank | **Ran 90, OK (skipped=10)** in ~2.6 s |
-| whole suite under `mpiexec -n 2/3/4` | **87 passed + 3 skipped + 163 subtests** |
-| `mpiexec -n 2 … tests/test_mpi.py` | **22 passed + 3 skipped** for that module |
+| `unittest discover` at one rank | **Ran 101, OK (skipped=10)** in ~2.6 s |
+| whole suite under `mpiexec -n 2/3/4` | **98 passed + 3 skipped + 209 subtests** |
+| `mpiexec -n 2 … tests/test_mpi.py` | **22 passed + 3 skipped + 37 subtests** for that module |
 
 `python3 -O` passes too.
 

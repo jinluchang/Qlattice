@@ -1,6 +1,6 @@
-from .. import rbc_ukqcd_params as rup
-
 import qlat as q
+
+from .. import rbc_ukqcd_params as rup
 
 def get_param(*keys, default=None, dict_params=None):
     """
@@ -28,10 +28,9 @@ def set_param(*keys, value=None, dict_params=None):
     d = dict_params
     for key in keys[:-1]:
         if key not in d:
-            d[key] = dict()
+            d[key] = {}
         d = d[key]
     if value is None:
-        #
         def f(value):
             d[keys[-1]] = value
         #
@@ -57,7 +56,7 @@ def mk_sample_gauge_field(job_tag, fn):
     gf = q.GaugeField(geo)
     gf.set_rand(rs, sigma=0.25, n_step=4)
     for i in range(4):
-        q.gf_wilson_flow_step(gf, 0.05)
+        gf = q.gf_wilson_flow_step(gf, 0.05)
     gf.unitarize()
     return gf
 
@@ -114,7 +113,7 @@ def mk_sample_gauge_field_v3(job_tag, fn):
     gf.set_rand(rs.split("gf.set_rand"), sigma=rand_sigma, n_step=rand_n_step)
     gf.unitarize()
     for i in range(flow_n_step):
-        q.gf_wilson_flow_step(gf, flow_size)
+        gf = q.gf_wilson_flow_step(gf, flow_size)
     gf.unitarize()
     ga = q.GaugeAction(hmc_beta)
     for traj in range(hmc_n_traj):

@@ -20,7 +20,8 @@ Source: `qlat-ref/qlat_ref/`
 `qlat_ref` is a pure-NumPy reference implementation of the parts of `qlat`
 that need an independent cross-check: the lattice geometry and coordinates,
 the colour-matrix algebra, the gauge field types, gauge fixing, the gauge
-action and the RNG.  It is **not** a performance target and it is **not**
+action, gauge smearing, Wilson flow and the RNG.  It is **not** a performance
+target and it is **not**
 distributed over MPI: every quantity is computed on the whole lattice in one
 process, with NumPy array operations.
 
@@ -41,15 +42,19 @@ base.py          Coordinate, Geometry, NC          (no internal deps)
 mat.py           ColorMatrix, matrix helpers       (no internal deps)
 rng.py           RngState                          (no internal deps)
 field.py         FieldColorMatrix, GaugeField,     (base, mat, rng)
-                 GaugeTransform, GaugeMomentum
+                 GaugeTransform, GaugeMomentum,
+                 FieldRealD
 observables.py   functionals, divergences          (base, field, mat)
 gauge_fixing.py  fix_gauge, fix_landau/coulomb     (base, field, mat, observables)
 gauge_action.py  GaugeAction, action value         (mat)
 hmc.py           HMC building blocks               (base, field, gauge_action, mat)
 hmc_utils.py     the trajectory drivers            (field, hmc)
+smear.py         SU(3) projection, APE, HYP        (base, field, mat, observables)
+wilson_flow.py   flow step, stout, energy density  (base, field, hmc, mat, observables)
+wilson_flow_utils.py  the in-place flow driver     (field, hmc, hmc_utils, observables, wilson_flow)
 cgfhmc.py        Canonical Gauge-Fixed HMC         (hmc, hmc_utils, gauge_fixing)
-gauge.py         the stable facade (re-exports)    (all of the above)
-__init__.py      the same names as gauge.py, plus every topic module
+gauge.py         the historical gauge-only facade   (base, mat, field, rng, observables, gauge_fixing, gauge_action)
+__init__.py      the public names of every topic module
 tests.py         historical shim: `python3 -m qlat_ref.tests`
 ```
 
@@ -57,15 +62,18 @@ tests.py         historical shim: `python3 -m qlat_ref.tests`
 |---|---|
 | `qlat_ref.base` | `Coordinate`, `Geometry`, `NC`, `get_dirs`, `get_total_site` |
 | `qlat_ref.mat` | `ColorMatrix`, `get_matrix_adjoint`, `get_traceless_antihermitian_part`, `get_su3_exp`, `get_unitarized`, `get_unitarity_error`, `check_unitarity`, `get_random_su3_field` |
-| `qlat_ref.field` | `FieldColorMatrix`, `GaugeField`, `GaugeTransform`, `GaugeMomentum`, `get_array_from_field`, `get_field_from_array`, `apply_gauge_transform`, `apply_gauge_transform_to_momentum`, `get_staple_sum`, `get_local_gauge_gradient`, `get_unit_gauge_field`, `get_random_gauge_field`, `get_random_gauge_transform`, `gm_apply_gauge_transformation` |
+| `qlat_ref.field` | `FieldColorMatrix`, `FieldRealD`, `GaugeField`, `GaugeTransform`, `GaugeMomentum`, `get_array_from_field`, `get_field_from_array`, `apply_gauge_transform`, `apply_gauge_transform_to_momentum`, `get_staple_sum`, `get_local_gauge_gradient`, `get_unit_gauge_field`, `get_random_gauge_field`, `get_random_gauge_transform`, `gm_apply_gauge_transformation` |
 | `qlat_ref.observables` | `get_link_array`, `get_site_array`, `get_gauge_functional`, `get_gauge_divergence`, `get_coulomb_functional_list`, `get_coulomb_divergence_list`, `get_divergence_from_gradient`, `get_unitarity_error_typed` |
 | `qlat_ref.gauge_fixing` | `fix_gauge`, `fix_landau_gauge`, `fix_coulomb_gauge`, `_fix_gauge` |
 | `qlat_ref.gauge_action` | `GaugeAction`, `get_gauge_action` |
 | `qlat_ref.rng` | `RngState` |
 | `qlat_ref.hmc` | `set_rand_gauge_momentum`, `gm_hamilton_node`, `gf_hamilton_node`, `set_gm_force`, `set_gm_force_dual`, `gf_evolve`, `gf_evolve_dual`, `gm_apply_gauge_transformation` |
 | `qlat_ref.hmc_utils` | `metropolis_accept`, `gm_evolve_fg_pure_gauge`, `run_hmc_evolve_pure_gauge`, `run_hmc_pure_gauge` |
+| `qlat_ref.smear` | `gf_su_projection`, `gf_ape_smear`, `gf_ape_smear_spatial`, `gf_hyp_smear` |
+| `qlat_ref.wilson_flow` | `gf_stout_smear`, `gf_wilson_flow_step`, `gf_energy_density`, `gf_energy_density_field` |
+| `qlat_ref.wilson_flow_utils` | `gf_wilson_flow` |
 | `qlat_ref.cgfhmc` | `k_vectors`, `k_squared`, `resolve_k_cut`, `regularize_c_field`, `generate_c_field`, `c_field_from_file`, `partial_refresh_momentum_mode`, `run_hmc_cgfhmc_pure_gauge` |
-| `qlat_ref.gauge` | the facade: every name above except the HMC ones, plus the compatibility wrappers whose `dirs` arguments have defaults |
+| `qlat_ref.gauge` | the historical gauge-only facade: the field types, observable, gauge-fixing and gauge-action names, the RNG, the array helpers and the compatibility wrappers whose `dirs` arguments have defaults (it does not re-export the HMC, smearing or Wilson-flow functions; use the top level or the topic module for those) |
 
 `import qlat_ref` re-exports the names of every topic module, and also binds the
 modules themselves, so `qr.GaugeField(...)` and `qr.hmc.set_gm_force(...)` both
@@ -76,7 +84,8 @@ one-argument accessor calls, so both
 
 ## The Array Bridge
 
-Every field type stores its data in one C-contiguous NumPy array
+The colour-matrix field types store their data in one C-contiguous NumPy
+array
 
 ```
 (local_volume, multiplicity, NC, NC)        dtype = complex128
@@ -92,6 +101,11 @@ np.asarray(gf)[site, mu] = something      # writes through to the field
 and a plain array can be handed to any function that accepts a field.  This is
 the documented bridge between the types and plain NumPy, and it is what makes
 the gauge-fixing reference usable on both.
+
+`FieldRealD` (the real-double field returned by `gf_energy_density_field`)
+uses the same site-major convention with a two-axis buffer
+`(local_volume, multiplicity)` and `dtype = float64` (default multiplicity
+1); `np.asarray(field)` is again a zero-copy view.
 
 The lattice axes are **not** part of the buffer.  To move between the buffer
 and the `(Nt, Nx, Ny, Nz, ...)` convention used by the examples,
@@ -150,6 +164,15 @@ instead of `qlat-ref`'s own suite skipping when `qlat` is absent.
 | `gm_evolve_fg_pure_gauge` | `(gm, gf_init, ga, fg_dt, dt)` |
 | `run_hmc_evolve_pure_gauge` | `(gm, gf, ga, n_step, md_time=1.0)` |
 | `run_hmc_pure_gauge` | `(gf, ga, traj, rs, *, is_reverse_test=False, n_step=6, md_time=1.0, is_always_accept=False)` |
+| `gf_su_projection` | `(gf, tolerance=1.0e-8)` |
+| `gf_ape_smear` | `(gf, alpha, num_step=1)` |
+| `gf_ape_smear_spatial` | `(gf, alpha, num_step=1)` |
+| `gf_hyp_smear` | `(gf, alpha1, alpha2, alpha3, num_step=1)` |
+| `gf_stout_smear` | `(gf, step_size, num_step=1)` |
+| `gf_wilson_flow_step` | `(gf, epsilon, *, c1=0.0, wilson_flow_integrator_type=None)` |
+| `gf_energy_density` | `(gf)` |
+| `gf_energy_density_field` | `(gf)` |
+| `gf_wilson_flow` | `(gf, flow_time, steps, *, c1=0.0, existing_flow_time=0.0, wilson_flow_integrator_type=None)` |
 
 The `*` algebra follows qlat exactly:
 
@@ -161,31 +184,24 @@ The `*` algebra follows qlat exactly:
 Deterministic operations reproduce the C++ results to machine precision:
 `set_rand` for all three field types, `unitarize`, `plaq`, `link_trace`, the
 `gt *` products, the gauge-action value, the gauge-fixing fields, and the
-NERSC `.lat` files in both directions.
+NERSC `.lat` files in both directions, as well as the smearing functions,
+stout smearing, the Wilson-flow step and driver, and the energy density.
 
 ## Known Deviations from qlat
 
 Everything below is deliberate and is listed in `DEVIATIONS` in
-`qlat/tests/test_ref_parity.py`, so it is checked rather than skipped.
+`qlat/tests/test_ref_interface_parity.py` (and, where it affects values, in
+`qlat/tests/test_ref_parity.py`), so it is checked rather than skipped.
+There is **no** Coulomb direction-set deviation: both packages fix the spatial
+directions `(0, 1, 2)`.
 
 1. **`info` carries one extra key.**  The fixing dictionary contains every key
    `qlat` provides plus `dirs`, the tuple of link directions that was actually
    used.  This is a superset, never a substitution.
-2. **Coulomb gauge fixes the correct spatial directions `(0, 1, 2)`.**
-   Component 3 is time throughout qlat's own convention (`total_site` is
-   `(Lx, Ly, Lz, Lt)`, `Geometry.spatial_volume` divides out component 3,
-   `get_psel_tslice` slices `t_dir=3`, `qlat_gpt.gauge_fix_coulomb` separates
-   axis 3), so the spatial directions are `0, 1, 2`.  `q.fix_coulomb_gauge`
-   uses `{1, 2, 3}` instead: a qlat bug (qlat-issue-8), decided by the user to
-   be fixed here rather than reproduced.  The name, signature and `(gt, info)`
-   return are unchanged and the algorithm is identical — `q.fix_coulomb_gauge`
-   is exactly `q.fix_gauge(gf, dirs=[1, 2, 3])`, so the cross-check compares
-   against `q.fix_gauge(gf, dirs=[0, 1, 2])`.  The deviation is observable: the
-   gauge condition holds for `(0, 1, 2)` and not for `(1, 2, 3)`.
-3. **Corrupt files raise instead of warning.**  On a `CHECKSUM`/`CRC32HASH`
+2. **Corrupt files raise instead of warning.**  On a `CHECKSUM`/`CRC32HASH`
    mismatch `qlat` prints a warning and continues; `qlat_ref` raises `IOError`,
    because silently accepting corrupt data defeats the purpose of a reference.
-4. **A default `Geometry()` is empty but safe, in both packages.**  It used to
+3. **A default `Geometry()` is empty but safe, in both packages.**  It used to
    be a deviation: `q.Geometry().spatial_volume` raised `SIGFPE` (an integer
    divide-by-zero that killed the interpreter) while `qlat_ref` returned `0`.
    qlat now guards its zero-extent divisions (qlat-issue-9, FIXED), so both
@@ -197,23 +213,37 @@ Everything below is deliberate and is listed in `DEVIATIONS` in
    longer a deviation;
    `qlat/tests/test_ref_parity.py::TestEmptyGeometryParity` pins the agreement
    against a live qlat.
-5. **No MPI.**  `qlat_ref` is single-process: `_node` quantities are global,
+4. **No MPI.**  `qlat_ref` is single-process: `_node` quantities are global,
    `glb_sum` is an identity in the sense that the local sum is the global sum,
    and there is no broadcast.  The types are thin NumPy wrappers, so there is
    no Cython object identity either.
-6. **Unimplemented `qlat` methods are absent, not stubbed.**  The reference
+5. **Unimplemented `qlat` methods are absent, not stubbed.**  The reference
    implements a subset and does not pretend otherwise.
-7. **The HMC is silent by default.**  `qlat` prints one progress line per
-   trajectory through `displayln_info`; the reference sets the private
-   `qlat_ref.hmc_utils._VERBOSE` switch instead.  It is a logging switch only:
-   no value and no RNG draw depends on it.
+6. **Logging is silent by default.**  `qlat` prints one progress line per HMC
+   trajectory and one line per Wilson-flow sub-step through `displayln_info`;
+   the reference sets the private `qlat_ref.hmc_utils._VERBOSE` switch
+   instead.  It is a logging switch only: no value, no RNG draw and no field
+   update depends on it.
+7. **Plain-array input extension for smearing and Wilson flow.**  The nine
+   smearing/Wilson-flow functions also accept a plain
+   `(4, L0, L1, L2, L3, NC, NC)` link array in addition to a `GaugeField`
+   (qlat's bindings require the field type); the values agree to machine
+   precision.  This is the same array bridge the observables and gauge fixing
+   use.
+8. **Projection non-convergence raises `RuntimeError`.**  `gf_su_projection`
+   and `GaugeField.su_projection` raise `RuntimeError` when a link does not
+   converge within the 10000-sweep cap; qlat's C++ implementation fires a
+   `qassert`.  The tolerance is the trace-gain threshold in both packages.
+9. **`FieldRealD.glb_sum` returns a NumPy array.**  It returns the
+   `(multiplicity,)` sum over sites, whereas qlat returns a one-point
+   `SelectedPointsRealD`; `qlat_ref` has no selected-points types.
 
 The reasoning, the reproductions and the upstream status of every underlying
 `qlat` defect are recorded in `tmp/qlat-ref-reorg/qlat-issues.md`.
 
 ## Self-Checks
 
-The suite is **384 qlat-free tests in 14 test modules** and needs only `numpy`
+The suite is **423 qlat-free tests in 16 test modules** and needs only `numpy`
 (18 of them are skipped unless `QLAT_REF_SLOW=1`; nothing skips for lack of a
 `qlat`).  It runs under **pytest + pytest-xdist**, whose settings live in
 `qlat-ref/pyproject.toml` (`[tool.pytest.ini_options]`), so the command needs no
@@ -236,7 +266,7 @@ Without the test extra the identical suite runs on the standard library alone:
 
 ```bash
 cd qlat-ref
-python3 -m unittest discover -s tests -t . -v     # 37.6 s, sequential
+python3 -m unittest discover -s tests -t . -v     # 41.0 s, sequential
 ```
 
 The long multi-trajectory statistics are the opt-in part and are the one thing
@@ -269,6 +299,8 @@ which depend on `qlat_ref` at check time — so `qlat-ref` itself needs no `qlat
 | [`qlat_types.md`](qlat_types.md) | `Coordinate`, `Geometry`, `ColorMatrix`, the field types and the array bridge |
 | [`qlat_gauge.md`](qlat_gauge.md) | Landau and Coulomb gauge fixing |
 | [`qlat_observables.md`](qlat_observables.md) | functionals, divergences, Coulomb slices and unitarity |
+| [`qlat_smear.md`](qlat_smear.md) | SU(3) projection, APE, spatial APE and HYP smearing |
+| [`qlat_wilson_flow.md`](qlat_wilson_flow.md) | Wilson flow step, stout smearing, energy density, `FieldRealD` and the in-place driver |
 | [`qlat_rng.md`](qlat_rng.md) | `RngState` and the reference vectors |
 | [`qlat_hmc.md`](qlat_hmc.md) | the pure-gauge HMC: Hamiltonian, force, integrator and drivers |
 | [`qlat_cgfhmc.md`](qlat_cgfhmc.md) | Canonical Gauge-Fixed HMC: gauge fixing per MD step and the mode-dependent partial momentum refresh |

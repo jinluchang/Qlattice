@@ -148,13 +148,13 @@ def fix_coulomb_gauge(
 ):
     """
     Plain local steepest-descent Coulomb gauge fixing.\n
-    Maximizes the normalized functional summed over the spatial directions,
-    which splits into independent 3D Landau fixings per time slice; the
-    resulting gauge transformation is still applied to all four link
-    directions.  Does not modify ``gf``; returns ``(gt, info)`` with
-    ``gt * gf`` the fixed field.  The iteration stops when the RMS divergence
-    is at most ``eps`` or after ``max_iter`` sweeps.  ``info`` is the
-    convergence-history dictionary.\n
+    Maximizes the normalized functional summed over the spatial directions
+    ``(0, 1, 2)`` (component 3 is time), which splits into independent 3D
+    Landau fixings per time slice; the resulting gauge transformation is
+    still applied to all four link directions.  Does not modify ``gf``;
+    returns ``(gt, info)`` with ``gt * gf`` the fixed field.  The iteration
+    stops when the RMS divergence is at most ``eps`` or after ``max_iter``
+    sweeps.  ``info`` is the convergence-history dictionary.\n
     ``check_every`` is the cadence of the checked sweeps: the functional, the
     divergence, the history entries and the convergence test are only produced
     on sweeps with ``n_iter % check_every == 0`` and on the last allowed sweep.

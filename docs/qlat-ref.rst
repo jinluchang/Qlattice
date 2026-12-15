@@ -15,7 +15,7 @@ attribute of `nixpkgs/q-pkgs.nix` and part of the `qlat-jhub-env` /
 `./scripts/qlat-ref.sh`.
 
 Its tests are a standard-library `unittest` suite in `qlat-ref/tests/` (not
-log-comparison examples): **384 qlat-free tests in 14 test modules**, needing
+log-comparison examples): **423 qlat-free tests in 16 test modules**, needing
 only `numpy`.  They run fastest under pytest + pytest-xdist, which is a *test*
 extra (`pip install -e '.[test]'`) and never a runtime dependency, so the
 runtime requirement stays `numpy` alone::
@@ -54,6 +54,8 @@ long multi-trajectory tests are opt-in with `QLAT_REF_SLOW=1`.
    qlat-ref/qlat_types.md
    qlat-ref/qlat_gauge.md
    qlat-ref/qlat_observables.md
+   qlat-ref/qlat_smear.md
+   qlat-ref/qlat_wilson_flow.md
    qlat-ref/qlat_rng.md
    qlat-ref/qlat_hmc.md
    qlat-ref/qlat_cgfhmc.md

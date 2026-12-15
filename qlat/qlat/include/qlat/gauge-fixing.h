@@ -113,6 +113,10 @@ GaugeFixingInfo gf_fix_landau_gauge(GaugeTransform& gt, const GaugeField& gf,
                                     const bool verbose = false,
                                     const Int check_every = 10);
 
+// Coulomb gauge: sum the functional over the spatial directions {0, 1, 2};
+// component 3 is time, so the time-direction links are not part of the gauge
+// condition.  The resulting transformation is still applied to all four link
+// directions by the caller.
 GaugeFixingInfo gf_fix_coulomb_gauge(GaugeTransform& gt, const GaugeField& gf,
                                      const Int max_iter = 10000,
                                      const RealD eps = 1e-10,

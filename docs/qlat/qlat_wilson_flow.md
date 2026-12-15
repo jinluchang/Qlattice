@@ -56,9 +56,10 @@ Key references:
 gf_energy_density(gf: GaugeField) -> float
 ```
 
-Compute the total plaquette energy density (Euclidean) of the gauge field.
-Returns the global sum of `E(x) = -1/2 * Tr(F_{mu,nu} F_{mu,nu})` over all
-sites. The result is not normalized by volume.
+Compute the average plaquette energy density (Euclidean) of the gauge field.
+Returns the global sum of the local energy density `E(x)` (the field returned
+by `gf_energy_density_field`) over all sites divided by `geo.total_volume`,
+i.e. the average per site (not the total).
 
 ### `gf_energy_density_field`
 
@@ -119,20 +120,27 @@ gf_wilson_flow_step(
     *,
     c1: float = 0.0,
     wilson_flow_integrator_type: str = None,
-)
+) -> GaugeField
 ```
 
-Evolve the gauge field `gf` in place by one Wilson flow step of size
-`epsilon`. The default integrator is the 3rd-order Runge-Kutta scheme from
+Return a new `GaugeField` obtained by evolving `gf` by one Wilson flow step of
+size `epsilon`; the input `gf` is not modified. The default integrator is the
+3rd-order Runge-Kutta scheme from
 [arXiv:1006.4518](https://arxiv.org/abs/1006.4518). An Euler integrator is
-also available by passing `wilson_flow_integrator_type="euler"`.
+also available by passing `wilson_flow_integrator_type="euler"`. The in-place
+drivers `gf_wilson_flow` and `gf_flow_topo` assign this returned field back to
+their `gf` argument (`gf @= ...`), so their callers still see `gf` updated.
+`wilson_flow_integrator_type` accepts `None` (the default, equivalent to
+`"runge-kutta"`), `"runge-kutta"`, and `"euler"`; any other value raises
+`ValueError`.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `gf` | `GaugeField` | — | Gauge field (modified in place) |
+| `gf` | `GaugeField` | — | Input gauge field (not modified) |
 | `epsilon` | `float` | — | Flow step size |
 | `c1` | `float` | `0.0` | Symanzik improvement parameter |
-| `wilson_flow_integrator_type` | `str` or `None` | `None` | `"runge-kutta"` (default) or `"euler"` |
+| `wilson_flow_integrator_type` | `str` or `None` | `None` | `"runge-kutta"` (default), `"euler"`, or `None` (same as `"runge-kutta"`); other values raise `ValueError` |
+| **Returns** | `GaugeField` | | Evolved gauge field (new object) |
 
 ### `gf_wilson_flow`
 
@@ -152,6 +160,9 @@ Evolve the gauge field `gf` in place by a total Wilson flow time
 `flow_time`, divided into `steps` equal sub-steps. Returns a list of energy
 density values recorded after each sub-step. The printed `t^2 E` values are
 used to determine the scale `t_0` (defined by `t^2 E = 0.3`).
+`wilson_flow_integrator_type` accepts the same values as
+`gf_wilson_flow_step` (`None` means `"runge-kutta"`); any other value raises
+`ValueError`.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -160,7 +171,7 @@ used to determine the scale `t_0` (defined by `t^2 E = 0.3`).
 | `steps` | `int` | — | Number of sub-steps |
 | `c1` | `float` | `0.0` | Symanzik improvement parameter |
 | `existing_flow_time` | `float` | `0.0` | Offset for reporting (e.g., if field was already flowed) |
-| `wilson_flow_integrator_type` | `str` or `None` | `None` | `"runge-kutta"` or `"euler"` |
+| `wilson_flow_integrator_type` | `str` or `None` | `None` | `"runge-kutta"` (default), `"euler"`, or `None` (same as `"runge-kutta"`); other values raise `ValueError` |
 
 ### `gf_energy_derivative_density_field`
 
@@ -178,6 +189,8 @@ Compute the derivative `dE/dt` of the energy density with respect to flow
 time at `t = 0` using a symmetric finite difference of step `2 * epsilon`.
 Returns a `FieldRealD` with `multiplicity == 1`. This is related to the
 topological charge via the Yang-Mills gradient flow renormalization.
+`wilson_flow_integrator_type` accepts the same values as
+`gf_wilson_flow_step`; any other value raises `ValueError`.
 
 ### `gf_plaq_flow_force`
 
@@ -421,8 +434,8 @@ rng = q.RngState("seed")
 gf.set_rand(rng)
 
 e_before = q.gf_energy_density(gf)
-q.gf_wilson_flow_step(gf, epsilon=0.01)
-e_after = q.gf_energy_density(gf)
+gf_flowed = q.gf_wilson_flow_step(gf, epsilon=0.01)
+e_after = q.gf_energy_density(gf_flowed)
 
 print(f"E before flow: {e_before}")
 print(f"E after flow:  {e_after}")

@@ -14,16 +14,17 @@ Source: `qlat-ref/qlat_ref/base.py`, `qlat-ref/qlat_ref/mat.py`,
 5. [`ColorMatrix` and the Matrix Helpers](#colormatrix-and-the-matrix-helpers)
 6. [`FieldColorMatrix`](#fieldcolormatrix)
 7. [`GaugeField`, `GaugeTransform`, `GaugeMomentum`](#gaugefield-gaugetransform-gaugemomentum)
-8. [The Array Bridge](#the-array-bridge)
-9. [Deviation: No MPI](#deviation-no-mpi)
-10. [Self-Checks](#self-checks)
+8. [`FieldRealD`](#fieldreald)
+9. [The Array Bridge](#the-array-bridge)
+10. [Deviation: No MPI](#deviation-no-mpi)
+11. [Self-Checks](#self-checks)
 
 ---
 
 ## Overview
 
 `qlat_ref` re-implements qlat's value types (`Coordinate`, `Geometry`, the
-`ColorMatrix` and the four field types) with **qlat's names, properties and
+`ColorMatrix` and the field types) with **qlat's names, properties and
 methods**.  These are the types the rest of the package is written against, so
 the gauge fixing, the observables and the HMC are all expressed on them.
 
@@ -39,7 +40,7 @@ without every call site having to know about buffer layout.
 U.shape == (4, Nt, Nx, Ny, Nz, NC, NC)
 ```
 
-so axis `0` is the link direction `mu` (`0 = t`, `1 = x`, `2 = y`, `3 = z`)
+so axis `0` is the link direction `mu` (`0 = x`, `1 = y`, `2 = z`, `3 = t`)
 and the colour matrix of direction `mu` is `U[mu]` of shape
 `(Nt, Nx, Ny, Nz, NC, NC)`.  A **site field** drops the leading direction
 axis.  The lattice is periodic, so a hop by one site in direction `mu` is
@@ -164,7 +165,7 @@ reference needs:
 
 | Type | Multiplicity | Extra members |
 |---|---|---|
-| `GaugeField(geo=None, multiplicity=4)` | `4` (one link per direction) | `plaq()`, `link_trace()`, `unitarize()`, `su_projection()`, `save(path)`, `load(path)`, `twist_boundary_at_boundary()` |
+| `GaugeField(geo=None, multiplicity=4)` | `4` (one link per direction) | `plaq()`, `link_trace()`, `unitarize()`, `su_projection(tolerance=1.0e-8)`, `save(path)`, `load(path)`, `twist_boundary_at_boundary()` |
 | `GaugeTransform(geo=None, multiplicity=1)` | `1` (one matrix per site) | `inv()`, `unitarize()`, `save(path)`, `load(path)`, `__mul__` |
 | `GaugeMomentum(geo=None, multiplicity=4)` | `4` | `set_rand(rng, sigma=1.0)`, `__rmul__`, `__matmul__` |
 
@@ -189,6 +190,50 @@ documented deviation.
 
 `plaq()` returns the average plaquette of the field and `link_trace()` the
 average `Tr U_mu(x) / 3`; both are the quantities the HMC tests monitor.
+
+`GaugeField.su_projection(tolerance=1.0e-8)` is the in-place method form of
+`qlat_ref.smear.gf_su_projection`: it runs the APE trace-maximizing SU(2)-sweep
+projection (where `tolerance` is the trace-gain threshold, not a matrix-element
+accuracy) and then unitarizes with the Gram-Schmidt step.  It is **not**
+`unitarize()`: on a non-unitary field the Gram-Schmidt step alone can differ
+from the trace-maximizing projection.  Non-convergence within the
+10000-sweep cap raises `RuntimeError` (qlat's C++ implementation asserts).  The
+free function `gf_su_projection` returns a new field and also accepts a plain
+link array; see [`qlat_smear`](qlat_smear.md).
+
+## `FieldRealD`
+
+`FieldRealD` is a **real-double site field**, the type returned by
+`gf_energy_density_field` and the reference counterpart of qlat's
+`FieldRealD`:
+
+    FieldRealD(geo=None, multiplicity=1)
+
+Its buffer is the C-contiguous
+
+```
+(local_volume, multiplicity)        dtype = float64
+```
+
+with the **flat local site index** on axis 0 (first coordinate varying
+fastest), and the default multiplicity is `1` (qlat constructs
+`FieldRealD(geo, 1)` explicitly).  `np.asarray(field)` is a zero-copy view.
+The implemented members are:
+
+| Member | Meaning |
+|---|---|
+| `geo`, `total_site`, `n_sites`, `multiplicity`, `sizeof_m` | geometry and layout (`sizeof_m == 8`) |
+| `qnorm()` | `sum_{x, m} f[x, m]^2` |
+| `set_zero()`, `set_unit(coef=1.0)` | constant fields |
+| `glb_sum()` | sum over sites, shape `(multiplicity,)` |
+| `copy(is_copying_data=True)`, `init_from_geo(geo=None, multiplicity=0)` | construction |
+| `__len__`, `__getitem__`, `__setitem__` | buffer access |
+| `__getstate__`, `__setstate__` | pickling |
+
+`glb_sum()` returns a plain `(multiplicity,)` NumPy array (single process);
+qlat's `FieldRealD.glb_sum()` returns a one-point `SelectedPointsRealD`.  This
+is a declared deviation; the buffer layout, the zero-copy view and the
+per-site values match qlat.
 
 ## The Array Bridge
 
@@ -221,6 +266,13 @@ view.  The HMC drivers mutate their field in place, so a caller that needs the
 pre-trajectory configuration must take `np.array(gf)` or `gf.copy()` **before**
 the call.
 
+For `FieldRealD` the buffer is two-dimensional, `(local_volume,
+multiplicity)` with `dtype = float64`; `np.asarray(f)` is still the zero-copy
+view and `np.array(f)` the independent copy.  The flat index is the same
+first-coordinate-fastest site order as the colour-matrix fields, so
+`energy.reshape((local_volume, 1), order="F")` is the buffer stored by
+`gf_energy_density_field`.
+
 ## Deviation: No MPI
 
 `qlat_ref` is single-process.  The quantities qlat splits across MPI nodes are
@@ -231,6 +283,9 @@ the global ones here:
   `Geometry()`);
 - `glb_sum()` is the plain NumPy sum over the local (== global) sites;
 - there is no broadcast, so `metropolis_accept` returns the flag directly.
+
+`FieldRealD.glb_sum()` follows the same rule and returns the plain NumPy sum
+rather than qlat's selected-points container.
 
 The names keep qlat's `_node` suffix for the HMC quantities because they are
 qlat's names, even though here the node-local value is the global one.

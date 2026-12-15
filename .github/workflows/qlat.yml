@@ -445,7 +445,7 @@ jobs:
       # qlat-ref is installed from this checkout by scripts/qlat-packages.sh.
       # Smoke-test the installed package and run its unittest suite through the
       # same pytest+pytest-xdist runner the nix install check uses.  The suite
-      # is qlat-free (384 tests in 14 modules); the cross-checks against a live
+      # is qlat-free (423 tests in 16 modules); the cross-checks against a live
       # qlat now live in qlat/tests/ and run in the next two steps.
       timeout-minutes: 20
       run: |

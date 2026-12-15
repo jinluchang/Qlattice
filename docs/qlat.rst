@@ -139,7 +139,7 @@ Self-Checks
 -----------
 
 The tests are a standard-library ``unittest`` suite in ``qlat/tests/`` — **4
-test modules, 90 tests at one rank**: numerical parity against the pure-NumPy
+test modules, 101 tests at one rank**: numerical parity against the pure-NumPy
 ``qlat_ref`` (``test_ref_parity.py``), interface parity
 (``test_ref_interface_parity.py``), MPI helpers and geometry
 (``test_mpi.py``), and the import guard itself (``test_path_guard.py``).
@@ -191,10 +191,11 @@ or, from the repository root::
 
     python3 -m unittest discover -s qlat/tests -t qlat -v
 
-Measured on this checkout at one rank: ``unittest discover`` **90 run, OK
-(skipped=10) in ~2.6 s**; pytest **80 passed + 10 skipped**.  ``mpiexec -n 2``
-gives **87 passed + 3 skipped** for the whole suite (identical at 3 and 4
-ranks), and ``python3 -O`` passes too.  The single-rank and multi-node skips
+Measured on this checkout at one rank: ``unittest discover`` **101 run, OK
+(skipped=10) in ~2.6 s**; pytest **91 passed + 10 skipped + 204 subtests
+passed**.  ``mpiexec -n 2`` gives **98 passed + 3 skipped + 209 subtests** for
+the whole suite (identical at 3 and 4 ranks), and ``python3 -O`` passes too.
+The single-rank and multi-node skips
 are complementary, so no test is permanently skipped.  The parity modules skip
 with a clear reason when ``qlat_ref`` is not importable.
 

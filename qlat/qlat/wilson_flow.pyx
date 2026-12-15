@@ -91,25 +91,35 @@ def gf_wilson_flow_force(GaugeField gf, cc.RealD c1=0.0):
 @q.timer
 def gf_wilson_flow_step(GaugeField gf, cc.RealD epsilon, *, cc.RealD c1=0.0, str wilson_flow_integrator_type=None):
     """
-    Modify `gf` in place.
+    Return a new gauge field obtained by one Wilson flow step of `gf`.
+    The input `gf` is not modified.
+    `wilson_flow_integrator_type` accepts None (the default, meaning
+    "runge-kutta"), "runge-kutta", and "euler"; any other value raises
+    ValueError.
     default: Runge-Kutta scheme
     http://arxiv.org/abs/1006.4518v3
     """
+    cdef GaugeField gf1 = gf.copy()
     if wilson_flow_integrator_type is None:
         wilson_flow_integrator_type = "runge-kutta"
     if wilson_flow_integrator_type == "runge-kutta":
-        cc.gf_wilson_flow_step(gf.xxx().val(), epsilon, c1=c1)
+        cc.gf_wilson_flow_step(gf1.xxx().val(), gf.xxx().val(), epsilon, c1=c1)
     elif wilson_flow_integrator_type == "euler":
-        cc.gf_wilson_flow_step_euler(gf.xxx().val(), epsilon, c1=c1)
+        cc.gf_wilson_flow_step_euler(gf1.xxx().val(), gf.xxx().val(), epsilon, c1=c1)
+    else:
+        raise ValueError(
+            f"gf_wilson_flow_step: unknown wilson_flow_integrator_type ="
+            f" {wilson_flow_integrator_type!r}; accepted values are"
+            " None, 'runge-kutta', and 'euler'"
+        )
+    return gf1
 
 @q.timer
 def gf_energy_derivative_density_field(GaugeField gf, *, cc.RealD epsilon=0.0125, cc.RealD c1=0.0, str wilson_flow_integrator_type=None):
-    cdef GaugeField gf1 = gf.copy()
-    gf_wilson_flow_step(gf1, epsilon, c1=c1, wilson_flow_integrator_type=wilson_flow_integrator_type)
+    cdef GaugeField gf1 = gf_wilson_flow_step(gf, epsilon, c1=c1, wilson_flow_integrator_type=wilson_flow_integrator_type)
     cdef FieldRealD fd1 = gf_energy_density_field(gf1)
-    gf1 @= gf
-    gf_wilson_flow_step(gf1, -epsilon, c1=c1, wilson_flow_integrator_type=wilson_flow_integrator_type)
-    cdef FieldRealD fd2 = gf_energy_density_field(gf1)
+    cdef GaugeField gf2 = gf_wilson_flow_step(gf, -epsilon, c1=c1, wilson_flow_integrator_type=wilson_flow_integrator_type)
+    cdef FieldRealD fd2 = gf_energy_density_field(gf2)
     fd1 -= fd2
     fd1 *= 1 / (2 * epsilon)
     return fd1

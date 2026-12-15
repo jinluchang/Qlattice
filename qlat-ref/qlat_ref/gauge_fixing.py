@@ -19,23 +19,15 @@ through the documented array bridge, and accepting both keeps the historical
 types the qlat API.  The returned ``gt`` is a
 :class:`qlat_ref.field.GaugeTransform` when ``gf`` is a ``GaugeField`` and a
 plain ``(Nt, Nx, Ny, Nz, NC, NC)`` array when ``gf`` is a plain array.\n
-.. note:: **Intentional deviation from qlat: Coulomb gauge uses the spatial
-   directions ``dirs = (0, 1, 2)``, not qlat's ``(1, 2, 3)``.**
-   Component 3 is time throughout qlat: ``Geometry::total_site`` is
-   ``(Lx, Ly, Lz, Lt)``, ``Geometry::spatial_volume`` divides out component 3,
+.. note:: Coulomb gauge uses the spatial directions ``dirs = (0, 1, 2)``,
+   which is also what qlat's ``fix_coulomb_gauge`` uses: component 3 is time
+   throughout qlat (``Geometry::total_site`` is ``(Lx, Ly, Lz, Lt)``,
+   ``Geometry::spatial_volume`` divides out component 3,
    ``get_psel_tslice(total_site, *, t_dir=3)`` slices the time axis, and
    ``qlat_gpt.gauge_fix_coulomb`` separates the time axis with
-   ``g.separate(u, 3)``.  The spatial directions are therefore ``0, 1, 2``.
-   qlat's ``gf_fix_coulomb_gauge`` (``qlat/qlat/lib/gauge-fixing.cpp``) instead
-   uses ``{1, 2, 3}``, i.e. it fixes the three directions that include time and
-   excludes the spatial direction ``0``.  That is qlat-issue-8 in
-   ``tmp/qlat-ref-reorg/qlat-issues.md``.  ``qlat_ref`` implements the correct
-   set; ``q.fix_coulomb_gauge`` is *not* a reference for Coulomb gauge, and
-   the cross-check compares against ``q.fix_gauge(gf, dirs=[0, 1, 2])`` (the
-   same algorithm with explicit directions) instead.  The deviation is
-   deliberate, documented and pinned by ``tests/test_gauge_fixing.py``; the
-   live-``qlat`` comparison is ``qlat/tests/test_ref_parity.py`` (listed in its
-   ``DEVIATIONS`` allowlist), which depends on ``qlat_ref`` at check time.
+   ``g.separate(u, 3)``).  There is no Coulomb direction-set deviation between
+   the two packages; the Coulomb functional splits into one independent 3D
+   Landau problem per time slice.
 """
 
 import numpy as np
@@ -260,9 +252,7 @@ def fix_coulomb_gauge(
     compare fixed *fields*, not the transformations.\n
     The name, signature and ``(gt, info)`` return mirror
     ``qlat.gauge_fixing.fix_coulomb_gauge(gf, max_iter, eps, alpha, verbose,
-    check_every)``, but the spatial directions are the
-    **correct** ``(0, 1, 2)`` rather than qlat's ``(1, 2, 3)``; this is the one
-    intentional deviation of this function and it fixes qlat-issue-8.  See the
+    check_every)``, including the spatial directions ``(0, 1, 2)``.  See the
     module docstring.
     """
     gt, _, info = _fix_gauge(

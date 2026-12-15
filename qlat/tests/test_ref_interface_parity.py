@@ -21,9 +21,10 @@ The contract they enforce is the one documented in
    that turns out to exist in ``qlat`` after all is rejected too: if the
    functionality is shared, the name must be shared.\n
 3. **Module-level subsets.**  The topic modules that mirror a ``qlat`` module
-   (``hmc``, ``hmc_utils``, ``cgfhmc``, ``gauge_fixing``, ``gauge_action``) may
-   only define functions whose names and signatures ``qlat``'s module also
-   defines.  This is what stops a plausible-looking
+   (``hmc``, ``hmc_utils``, ``cgfhmc``, ``gauge_fixing``, ``gauge_action``,
+   ``smear``, ``wilson_flow``, ``wilson_flow_utils``) may only define functions
+   whose names and signatures ``qlat``'s module also defines.  This is what
+   stops a plausible-looking
    ``gm_hamilton``/``gm_evolve`` invention from creeping back in.\n
 4. **Deviations are declared.**  The intentional behavioural differences are
    listed in :data:`DEVIATIONS` and pinned here.\n
@@ -58,6 +59,15 @@ SHARED_FUNCTIONS = {
     "fix_coulomb_gauge": "fix_coulomb_gauge",
     "fix_gauge": "fix_gauge",
     "fix_landau_gauge": "fix_landau_gauge",
+    "gf_ape_smear": "gf_ape_smear",
+    "gf_ape_smear_spatial": "gf_ape_smear_spatial",
+    "gf_energy_density": "gf_energy_density",
+    "gf_energy_density_field": "gf_energy_density_field",
+    "gf_hyp_smear": "gf_hyp_smear",
+    "gf_stout_smear": "gf_stout_smear",
+    "gf_su_projection": "gf_su_projection",
+    "gf_wilson_flow": "gf_wilson_flow",
+    "gf_wilson_flow_step": "gf_wilson_flow_step",
     "get_gauge_divergence": "get_gauge_divergence",
     "get_schedule_summary": "get_schedule_summary",
     "get_gauge_functional": "get_gauge_functional",
@@ -135,6 +145,9 @@ TOPIC_MODULES = {
     "mat": "mirrors qlat.mat",
     "observables": "topic split of the reference package",
     "rng": "mirrors qlat_utils.rng_state",
+    "smear": "mirrors qlat.smear",
+    "wilson_flow": "mirrors qlat.wilson_flow",
+    "wilson_flow_utils": "mirrors qlat.wilson_flow_utils",
 }
 
 # Functions a topic module may define that its qlat counterpart does not.
@@ -283,6 +296,18 @@ TYPE_INTERFACES = {
         "attributes": (),
         "dunders": ("__imatmul__",),
     },
+    "FieldRealD": {
+        "methods": (
+            "copy",
+            "glb_sum",
+            "init_from_geo",
+            "qnorm",
+            "set_unit",
+            "set_zero",
+        ),
+        "attributes": ("geo", "multiplicity", "n_sites", "sizeof_m", "total_site"),
+        "dunders": ("__imatmul__",),
+    },
     "RngState": {
         "methods": (
             "c_rand_gen",
@@ -324,13 +349,43 @@ DEVIATIONS = {
         "qlat_ref's info dict is a superset: it also records 'dirs', the link"
         " directions actually fixed.  Every qlat key is present."
     ),
-    "fix_coulomb_gauge": (
-        "qlat_ref fixes the CORRECT spatial directions (0, 1, 2); qlat uses"
-        " {1, 2, 3}, i.e. three directions that include time.  Component 3 is"
-        " time throughout qlat's own convention, so (0, 1, 2) is the spatial set"
-        " (qlat-issue-8, fixed here by decision).  Name, signature and the"
-        " (gt, info) return are unchanged, and q.fix_gauge(gf, dirs=[1, 2, 3])"
-        " is the same algorithm for numerical cross-checks."
+    "GaugeField": (
+        "su_projection uses the trace-maximizing SU(2)-sweep kernel; on"
+        " non-convergence qlat's C++ qassert fires while qlat_ref raises"
+        " RuntimeError."
+    ),
+    "gf_su_projection": (
+        "same trace-maximizing projection and tolerance threshold; on"
+        " non-convergence qlat's C++ qassert fires while qlat_ref raises"
+        " RuntimeError, and qlat_ref also accepts a plain link array."
+    ),
+    "gf_ape_smear": "also accepts a plain (4, ...) link array; same values",
+    "gf_ape_smear_spatial": (
+        "also accepts a plain (4, ...) link array; same values, including the"
+        " bitwise-unchanged temporal links"
+    ),
+    "gf_hyp_smear": "also accepts a plain (4, ...) link array; same values",
+    "gf_stout_smear": "also accepts a plain (4, ...) link array; same values",
+    "gf_wilson_flow_step": (
+        "also accepts a plain (4, ...) link array; same values and the same"
+        " non-mutating return-new-field semantics; an unknown integrator type"
+        " raises ValueError in both packages"
+    ),
+    "gf_energy_density": "also accepts a plain (4, ...) link array; same value",
+    "gf_energy_density_field": (
+        "also accepts a plain (4, ...) link array; same values and FieldRealD"
+        " (local_volume, 1) float64 layout"
+    ),
+    "gf_wilson_flow": (
+        "same in-place driver and list[float] return; qlat prints one"
+        " displayln_info line per sub-step while qlat_ref is silent unless"
+        " qlat_ref.hmc_utils._VERBOSE is set, and qlat_ref also accepts a plain"
+        " link array"
+    ),
+    "FieldRealD": (
+        "single process; glb_sum returns a (multiplicity,) NumPy array while"
+        " qlat returns a one-point SelectedPointsRealD, and the documented"
+        " array bridge is the (local_volume, multiplicity) float64 buffer"
     ),
     "get_unitarity_error": (
         "qlat_ref's array-level version also accepts a ColorMatrix, a plain"
@@ -451,7 +506,16 @@ class TestSharedFunctionSignatures(unittest.TestCase):
 class TestModuleSubsets(unittest.TestCase):
     """A mirrored topic module may only define what qlat's module defines."""
 
-    MIRRORED = ("hmc", "hmc_utils", "cgfhmc", "gauge_fixing", "gauge_action")
+    MIRRORED = (
+        "hmc",
+        "hmc_utils",
+        "cgfhmc",
+        "gauge_fixing",
+        "gauge_action",
+        "smear",
+        "wilson_flow",
+        "wilson_flow_utils",
+    )
 
     def test_mirrored_modules_exist(self):
         missing = [name for name in self.MIRRORED if not hasattr(q, name)]
@@ -592,15 +656,16 @@ class TestDeviationsAgainstLiveQlat(unittest.TestCase):
             f"a deviation must be about a name both packages have: {not_shared}",
         )
 
-    def test_qlat_coulomb_uses_a_different_direction_set(self):
-        # qlat's `fix_coulomb_gauge` is `fix_gauge(dirs=[1, 2, 3])`, i.e. it is
-        # the same algorithm on a different direction set -- the documented
-        # deviation is a direction choice, not a different implementation.  The
-        # signatures already match (TestSharedFunctionSignatures), so the
-        # direction set is the only difference the cross-check has to bridge.
-        self.assertIn("fix_coulomb_gauge", DEVIATIONS)
-        self.assertIn(qr.base._SPATIAL_DIRS, ((0, 1, 2),))
-        self.assertNotEqual(tuple(qr.base._SPATIAL_DIRS), (1, 2, 3))
+    def test_coulomb_directions_match_between_the_packages(self):
+        # Both packages fix the spatial directions (0, 1, 2); the numerical
+        # comparison is in tests/test_ref_parity.py (TestGaugeFixingParity),
+        # where the two fixers are run side by side.  Here we only assert the
+        # declaration on both sides: no Coulomb deviation is listed, the
+        # reference's spatial set is (0, 1, 2), and qlat's Coulomb docstring
+        # documents the same set (component 3 is time).
+        self.assertNotIn("fix_coulomb_gauge", DEVIATIONS)
+        self.assertEqual(tuple(qr.base._SPATIAL_DIRS), (0, 1, 2))
+        self.assertIn("(0, 1, 2)", q.fix_coulomb_gauge.__doc__ or "")
 
     def test_gauge_action_accessors_are_methods_on_both_sides(self):
         self.assertTrue(callable(q.GaugeAction(5.5, 0.1).beta))

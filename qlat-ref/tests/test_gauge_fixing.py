@@ -6,17 +6,17 @@ The momentum transform has its own module, :mod:`tests.test_momentum`.
 """
 
 import numpy as np
-
 from qlat_ref import gauge as g
-
-from tests.helpers import ALPHA
-from tests.helpers import EPS
-from tests.helpers import GaugeTestCase
-from tests.helpers import SEED
-from tests.helpers import TOTAL_SITE
-from tests.helpers import get_max_difference
-from tests.helpers import get_n_check
-from tests.helpers import get_random_field
+from tests.helpers import (
+    ALPHA,
+    EPS,
+    SEED,
+    TOTAL_SITE,
+    GaugeTestCase,
+    get_max_difference,
+    get_n_check,
+    get_random_field,
+)
 
 class TestLandauGaugeFixing(GaugeTestCase):
     def test_functional_increases(self):
@@ -83,14 +83,14 @@ class TestLandauGaugeFixing(GaugeTestCase):
         # anything reachable so that every run performs exactly max_iter sweeps.
         U = get_random_field()
         n_iter = 30
-        kwargs = dict(
-            dirs=(0, 1, 2, 3),
-            gauge_name="landau",
-            max_iter=n_iter,
-            eps=1e-30,
-            alpha=ALPHA,
-            verbose=False,
-        )
+        kwargs = {
+            "dirs": (0, 1, 2, 3),
+            "gauge_name": "landau",
+            "max_iter": n_iter,
+            "eps": 1e-30,
+            "alpha": ALPHA,
+            "verbose": False,
+        }
         gt_1, fixed_1, info_1 = g._fix_gauge(U, check_every=1, **kwargs)
         self.assertFalse(info_1["converged"])
         for check_every in (2, 5, 10, 25, 1000):
@@ -107,8 +107,8 @@ class TestLandauGaugeFixing(GaugeTestCase):
         # check_every - 1 extra sweeps; the fixed field it returns is the one of
         # its own (later) stopping sweep.
         U = get_random_field()
-        kwargs = dict(max_iter=10000, eps=EPS, alpha=ALPHA)
-        _, fixed_1, info_1 = self.check_fix(g.fix_landau_gauge, U, **kwargs)
+        kwargs = {"max_iter": 10000, "eps": EPS, "alpha": ALPHA}
+        _, _fixed_1, info_1 = self.check_fix(g.fix_landau_gauge, U, **kwargs)
         for check_every in (10, 25):
             _, _, info = self.check_fix(
                 g.fix_landau_gauge, U, check_every=check_every, **kwargs
@@ -187,21 +187,20 @@ class TestCoulombGaugeFixing(GaugeTestCase):
         self.assertLessEqual(max(divergence_list), EPS * np.sqrt(len(divergence_list)))
         self.assertEqual(len(divergence_list), U.shape[1])
 
-    def test_uses_the_correct_spatial_directions(self):
+    def test_uses_the_spatial_directions(self):
         # Component 3 is time (qlat's `total_site` is (Lx, Ly, Lz, Lt),
         # `Geometry::spatial_volume` divides out component 3 and
         # `get_psel_tslice` slices `t_dir=3`), so the spatial directions are
-        # 0, 1, 2.  qlat's `gf_fix_coulomb_gauge` uses {1, 2, 3} instead, which
-        # is qlat-issue-8; qlat_ref deliberately uses the correct set.
+        # 0, 1, 2.  Both qlat and qlat_ref use that set.
         U = get_random_field(seed=SEED + 1)
         _, _, info = self.check_fix(g.fix_coulomb_gauge, U, alpha=ALPHA)
         self.assertEqual(info["dirs"], (0, 1, 2))
 
-    def test_correct_dirs_converge_and_qlat_dirs_do_not(self):
-        # The distinguishing signature of the convention: the Coulomb gauge
-        # condition must hold for {0, 1, 2} and must NOT hold for qlat's
-        # {1, 2, 3}.  This is what makes the deviation observable rather than
-        # cosmetic.
+    def test_spatial_dirs_converge_and_temporal_dirs_do_not(self):
+        # The Coulomb gauge condition holds for the spatial set {0, 1, 2} and
+        # does not hold for {1, 2, 3}, which includes the time direction.  This
+        # is a property of the gauge condition itself, not a deviation from
+        # qlat (both packages use {0, 1, 2}).
         U = get_random_field(seed=SEED + 1)
         _, U_fixed, _ = self.check_fix(g.fix_coulomb_gauge, U, alpha=ALPHA)
         self.assertLessEqual(g.get_gauge_divergence(U_fixed, (0, 1, 2)), EPS)
@@ -243,7 +242,7 @@ class TestGaugeCovariance(GaugeTestCase):
         expected_gt = g_global @ gt @ g.get_matrix_adjoint(g_global)
         self.assertLess(get_max_difference(gt_transformed, expected_gt), 1e-10)
 
-class TestOverRelaxation(GaugeTestCase):
+class TestStepSize(GaugeTestCase):
     def test_step_size_does_not_change_functional(self):
         # The converged functional must not depend on the step size (only the
         # number of sweeps does).

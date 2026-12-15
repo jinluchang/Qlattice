@@ -341,7 +341,7 @@ The HMC tests are split by concern:
 | `tests/test_hmc_driver.py` | `metropolis_accept`, `gm_evolve_fg_pure_gauge`, `run_hmc_evolve_pure_gauge`, `run_hmc_pure_gauge`, reversibility and RNG-tree reproducibility |
 | `tests/test_hmc_slow.py` | long multi-trajectory statistics; **opt-in** with `QLAT_REF_SLOW=1` |
 
-The default suite (384 tests) runs sequentially in about 38 s and needs only
+The default suite (423 tests) runs sequentially in about 41 s and needs only
 `numpy`.  The slow module is skipped unless `QLAT_REF_SLOW=1` is set:
 
 ```bash

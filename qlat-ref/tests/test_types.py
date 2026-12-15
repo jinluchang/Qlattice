@@ -248,6 +248,60 @@ class TestGaugeFieldOperations(unittest.TestCase):
         self.assertLess(gf.plaq(), 1.0)
         self.assertGreater(gf.plaq(), -1.0)
 
+class TestFieldRealD(unittest.TestCase):
+    def setUp(self):
+        self.geo = qr.Geometry(qr.Coordinate(TOTAL_SITE))
+        self.n_sites = int(np.prod(TOTAL_SITE))
+
+    def test_buffer_layout_and_properties(self):
+        f = qr.FieldRealD(self.geo)
+        self.assertEqual(f.multiplicity, 1)
+        self.assertEqual(f.n_sites, self.n_sites)
+        self.assertEqual(f.total_site.to_list(), list(TOTAL_SITE))
+        self.assertEqual(f.sizeof_m, 8)
+        arr = np.asarray(f)
+        self.assertEqual(arr.shape, (self.n_sites, 1))
+        self.assertEqual(arr.dtype, np.float64)
+        self.assertEqual(len(f), self.n_sites)
+
+    def test_array_bridge_is_zero_copy_and_copy_is_independent(self):
+        f = qr.FieldRealD(self.geo, 1)
+        view = np.asarray(f)
+        view[0, 0] = 3.0
+        self.assertEqual(f[0, 0], 3.0)
+        copy_arr = np.array(f)
+        copy_arr[0, 0] = 4.0
+        self.assertEqual(f[0, 0], 3.0)
+        clone = f.copy()
+        self.assertIsInstance(clone, qr.FieldRealD)
+        self.assertTrue(np.array_equal(np.asarray(clone), np.asarray(f)))
+        other = qr.FieldRealD()
+        other @= f
+        self.assertTrue(np.array_equal(np.asarray(other), np.asarray(f)))
+
+    def test_set_zero_set_unit_qnorm_and_glb_sum(self):
+        f = qr.FieldRealD(self.geo, 1)
+        f.set_unit(2.0)
+        self.assertEqual(f.qnorm(), 4.0 * self.n_sites)
+        summed = f.glb_sum()
+        self.assertEqual(summed.shape, (1,))
+        self.assertEqual(float(summed[0]), 2.0 * self.n_sites)
+        f.set_zero()
+        self.assertEqual(f.qnorm(), 0.0)
+
+    def test_multiplicity_and_init_from_geo(self):
+        f = qr.FieldRealD(self.geo, 2)
+        self.assertEqual(f.multiplicity, 2)
+        self.assertEqual(np.asarray(f).shape, (self.n_sites, 2))
+        f.set_unit(1.5)
+        summed = f.glb_sum()
+        self.assertEqual(summed.shape, (2,))
+        self.assertTrue(np.allclose(summed, 1.5 * self.n_sites))
+        g = qr.FieldRealD()
+        g.init_from_geo(self.geo, 3)
+        self.assertEqual(g.multiplicity, 3)
+        self.assertEqual(np.asarray(g).shape, (self.n_sites, 3))
+
 class TestGaugeTransformAlgebra(unittest.TestCase):
     def get_fields(self):
         geo = qr.Geometry(qr.Coordinate(TOTAL_SITE))
@@ -480,15 +534,11 @@ class TestFileIO(unittest.TestCase):
             )
 
 class TestCoulombConvention(unittest.TestCase):
-    def test_coulomb_uses_the_correct_spatial_directions(self):
+    def test_coulomb_uses_the_spatial_directions(self):
         # Component 3 is time in qlat's convention (`total_site` is
         # (Lx, Ly, Lz, Lt), `Geometry::spatial_volume` divides out component 3,
         # `get_psel_tslice` slices `t_dir=3`), so the spatial directions are
-        # 0, 1, 2.  qlat's `gf_fix_coulomb_gauge` uses {1, 2, 3} instead -- that
-        # is qlat-issue-8 in tmp/qlat-ref-reorg/qlat-issues.md, and qlat_ref
-        # deliberately implements the correct set.  See also
-        # qlat/tests/test_ref_parity.py::TestGaugeFixingParity, which
-        # allowlists this deviation explicitly.
+        # 0, 1, 2, and both qlat and qlat_ref use that set.
         gf = qr.GaugeField(qr.Geometry(qr.Coordinate(TOTAL_SITE)))
         gf.set_rand(qr.RngState(SEED), sigma=0.5, n_step=1)
         _, info = qr.fix_coulomb_gauge(gf, max_iter=2000, eps=1e-9)
@@ -498,13 +548,16 @@ class TestCoulombConvention(unittest.TestCase):
         self.assertEqual(tuple(landau_info["dirs"]), (0, 1, 2, 3))
         self.assertEqual(landau_info["gauge"], "landau")
 
-    def test_coulomb_condition_holds_for_0_1_2_only(self):
+    def test_coulomb_condition_holds_for_spatial_directions_only(self):
         gf = qr.GaugeField(qr.Geometry(qr.Coordinate((2, 2, 2, 2))))
         gf.set_rand(qr.RngState(SEED), sigma=0.5, n_step=1)
         gt, info = qr.fix_coulomb_gauge(gf, max_iter=2000, eps=1e-9)
         self.assertTrue(info["converged"])
         fixed = gt * gf
         self.assertLessEqual(qr.get_gauge_divergence(fixed, (0, 1, 2)), 1e-8)
+        # (1, 2, 3) includes time, so the Coulomb condition does not hold there;
+        # the divergence remains O(1), which is the property of the gauge
+        # condition itself (not a difference from qlat).
         self.assertGreater(qr.get_gauge_divergence(fixed, (1, 2, 3)), 1e-2)
 
 class TestTimeAxis(unittest.TestCase):

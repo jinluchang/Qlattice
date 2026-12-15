@@ -352,7 +352,8 @@ GaugeFixingInfo gf_fix_coulomb_gauge(GaugeTransform& gt, const GaugeField& gf,
                                      const RealD alpha, const bool verbose,
                                      const Int check_every)
 {
-  const std::vector<Int> dirs = {1, 2, 3};
+  // The spatial directions are {0, 1, 2}; component 3 is time.
+  const std::vector<Int> dirs = {0, 1, 2};
   return gf_fix_gauge(gt, gf, dirs, max_iter, eps, alpha, verbose, check_every);
 }
 

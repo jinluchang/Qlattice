@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 
-import qlat as q
 import numpy as np
 from mpi4py import MPI
+
+import qlat as q
 
 def get_link_norm_sqr_arr(gf):
     # Tr(U^dag U) = sum_{i,j} |U_ij|^2 for every link, shape (local_volume, DIMN)
@@ -140,12 +141,14 @@ for int_type in ["euler", "runge-kutta"]:
 
 for int_type in ["runge-kutta", "euler"]:
     gf_test = gf.copy()
-    q.gf_wilson_flow_step(gf_test, 0.1, c1=0.0, wilson_flow_integrator_type=int_type)
+    gf_test = q.gf_wilson_flow_step(
+        gf_test, 0.1, c1=0.0, wilson_flow_integrator_type=int_type
+    )
     q.json_results_append(f"gf_wilson_flow_step {int_type} plaq", gf_test.plaq(), 1e-10)
 
 for c1 in [0.0, -0.331, -1.4008]:
     gf_test = gf.copy()
-    q.gf_wilson_flow_step(gf_test, 0.1, c1=c1)
+    gf_test = q.gf_wilson_flow_step(gf_test, 0.1, c1=c1)
     q.json_results_append(f"gf_wilson_flow_step c1={c1} plaq", gf_test.plaq(), 1e-10)
 
 # ---- gf_wilson_flow (multi-step) ----

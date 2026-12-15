@@ -4,6 +4,8 @@ Module ``qlat_ref.field``
 Lattice gauge field types and the gauge transformations that act on them:\n
 - :class:`FieldColorMatrix` -- the base site field of colour matrices
   (``(local_volume, multiplicity, NC, NC)`` buffer);
+- :class:`FieldRealD` -- a real-double site field
+  (``(local_volume, multiplicity)`` buffer);
 - :class:`GaugeField` -- a link field (multiplicity ``4``);
 - :class:`GaugeTransform` -- a gauge transformation (multiplicity ``1``);
 - :class:`GaugeMomentum` -- a conjugate momentum field (multiplicity ``4``).\n
@@ -31,13 +33,8 @@ That is also how the gauge-fixing reference
 
 import numpy as np
 
-from .base import NC
-from .base import Coordinate
-from .base import Geometry
-
-from .mat import get_matrix_adjoint
-from .mat import get_su3_exp
-from .mat import get_unitarized
+from .base import NC, Coordinate, Geometry
+from .mat import get_matrix_adjoint, get_su3_exp, get_unitarized
 
 ### -------------------------------------------------------------------
 
@@ -311,6 +308,188 @@ class FieldColorMatrix:
 
 ### -------------------------------------------------------------------
 
+class FieldRealD:
+    """
+    A real-double site field, one ``float64`` per site and multiplicity slot.\n
+    Mirrors the qlat ``FieldRealD`` surface used by the reference parity
+    checks: the C-contiguous NumPy buffer
+    ``(local_volume, multiplicity)`` with ``dtype = numpy.float64``, the
+    geometry properties, ``copy``, ``init_from_geo``, ``set_zero``,
+    ``set_unit``, ``qnorm``, ``glb_sum`` and ``@=`` assignment.  The default
+    multiplicity is ``1`` (qlat's ``FieldRealD`` is created as
+    ``FieldRealD(geo, 1)`` throughout; the reference's default makes
+    ``FieldRealD(geo)`` equivalent).
+    .. note:: ``np.asarray(f)`` is a zero-copy view of the internal buffer, so
+       writing through it writes through to the field.  ``glb_sum()`` returns
+       the plain ``(multiplicity,)`` NumPy sum over sites (single process);
+       qlat's ``FieldRealD.glb_sum()`` returns a ``SelectedPointsRealD`` with
+       one point instead.  A genuine copy is ``np.array(f)`` or ``f.copy()``.
+    .. note:: Only the members the qlat-parity surface uses are implemented;
+       qlat's I/O, random-fill, selection and ``qnorm_field`` helpers are
+       absent rather than stubbed (the reference implements a subset).
+    """
+
+    _MULTIPLICITY = 1
+    _ELEM_SIZE = 8
+
+    def __init__(self, geo=None, multiplicity=1):
+        multiplicity = int(multiplicity)
+        self._geo = geo
+        self._multiplicity = multiplicity
+        if geo is None:
+            self._arr = np.zeros((0, multiplicity), dtype=np.float64)
+        else:
+            if not isinstance(geo, Geometry):
+                raise TypeError(
+                    f"qlat_ref: expected a Geometry, got {type(geo).__name__}"
+                )
+            if multiplicity <= 0:
+                raise ValueError(
+                    f"qlat_ref: multiplicity must be positive: {multiplicity}"
+                )
+            self._arr = np.zeros((geo.local_volume, multiplicity), dtype=np.float64)
+
+    def _check_init(self):
+        """Raise if the field was created without a geometry (helper)."""
+        if self._geo is None:
+            raise ValueError(
+                "qlat_ref: the field was created without a Geometry; reinitialize"
+                " it with `field.init_from_geo(geo, multiplicity)` first"
+            )
+
+    def init_from_geo(self, geo=None, multiplicity=0):
+        """(Re)initialize the field on ``geo`` with the given multiplicity."""
+        if geo is None:
+            self._geo = None
+            self._multiplicity = int(multiplicity)
+            self._arr = np.zeros((0, int(multiplicity)), dtype=np.float64)
+            return
+        if not isinstance(geo, Geometry):
+            raise TypeError(f"qlat_ref: expected a Geometry, got {type(geo).__name__}")
+        mult = int(multiplicity) if multiplicity else self._multiplicity
+        if mult <= 0:
+            raise ValueError(f"qlat_ref: multiplicity must be positive: {mult}")
+        self._geo = geo
+        self._multiplicity = mult
+        self._arr = np.zeros((geo.local_volume, mult), dtype=np.float64)
+
+    def __array__(self, dtype=None, copy=None):
+        """
+        Return the internal ``(local_volume, multiplicity)`` float64 buffer.\n
+        ``numpy.asarray(f)`` is a zero-copy view; ``numpy.array(f)`` requests a
+        copy (``copy=True``) and gets an independent one.
+        """
+        arr = self._arr if copy is not True else self._arr.copy()
+        if dtype is None:
+            return arr
+        return arr.astype(dtype, copy=False)
+
+    def __imatmul__(self, other):
+        """``self @= other``: copy the data of another ``FieldRealD``."""
+        if isinstance(other, FieldRealD):
+            if self._geo is None:
+                self.init_from_geo(other.geo, other.multiplicity)
+            self._arr[...] = other._arr
+            return self
+        raise TypeError(
+            f"qlat_ref: FieldRealD @= type mismatch: {type(other).__name__}"
+        )
+
+    def copy(self, is_copying_data=True):
+        """Return a copy of the field (``is_copying_data=False``: empty object)."""
+        f = type(self)()
+        if is_copying_data:
+            f @= self
+        return f
+
+    def __copy__(self):
+        return self.copy()
+
+    def __deepcopy__(self, memo):
+        return self.copy()
+
+    def __getstate__(self):
+        return [np.asarray(self).copy(), self.geo, self.multiplicity]
+
+    def __setstate__(self, state):
+        data_arr, geo, multiplicity = state
+        self.__init__()
+        self.init_from_geo(geo, multiplicity)
+        self._arr[...] = data_arr
+
+    def __len__(self):
+        """Return the number of local sites (qlat's ``n_sites``)."""
+        return self.n_sites
+
+    def __getitem__(self, idx):
+        """Index the internal buffer ``(local_volume, multiplicity)``."""
+        return self._arr[tuple(idx) if isinstance(idx, tuple) else idx]
+
+    def __setitem__(self, idx, val):
+        """Index the internal buffer ``(local_volume, multiplicity)``."""
+        self._arr[tuple(idx) if isinstance(idx, tuple) else idx] = val
+
+    def __repr__(self):
+        cls = type(self).__name__
+        return (
+            f"{cls}(geo={self._geo!r}, multiplicity={self.multiplicity},"
+            f" qnorm={self.qnorm():.6e})"
+        )
+
+    @property
+    def geo(self):
+        """The :class:`Geometry` the field lives on."""
+        return self._geo
+
+    @property
+    def total_site(self):
+        """The global lattice size as a :class:`Coordinate`."""
+        self._check_init()
+        return self._geo.total_site
+
+    @property
+    def n_sites(self):
+        """The number of locally owned sites."""
+        if self._geo is None:
+            return 0
+        return self._geo.local_volume
+
+    @property
+    def multiplicity(self):
+        """The number of real values stored per site."""
+        return self._multiplicity
+
+    @property
+    def sizeof_m(self):
+        """The size in bytes of one per-site real (``8``)."""
+        return self._ELEM_SIZE
+
+    def qnorm(self):
+        """Return ``sum_{x, m} f[x, m]^2``."""
+        return float(np.sum(self._arr**2))
+
+    def set_zero(self):
+        """Set every element to zero (in place)."""
+        self._check_init()
+        self._arr[...] = 0.0
+
+    def set_unit(self, coef=1.0):
+        """Set every element to ``coef`` (in place)."""
+        self._check_init()
+        self._arr[...] = coef
+
+    def glb_sum(self):
+        """
+        Return the global sum over sites as a ``(multiplicity,)`` array.\n
+        Single process: the sum over local (== global) sites is the global sum.
+        qlat returns a one-point ``SelectedPointsRealD`` here; the reference
+        has no selected-points types and returns the plain NumPy sum.
+        """
+        self._check_init()
+        return np.sum(self._arr, axis=0)
+
+### -------------------------------------------------------------------
+
 def _get_link_array(gf):
     """Return the ``(4, Nt, Nx, Ny, Nz, NC, NC)`` array of a link field (helper)."""
     if isinstance(gf, FieldColorMatrix):
@@ -512,11 +691,18 @@ class GaugeField(FieldColorMatrix):
     def su_projection(self, tolerance=1.0e-8):
         """
         Project every link onto ``SU(3)`` in place (qlat's ``gf_su_projection``).\n
-        The reference implementation only needs the rounding-level projection,
-        so this is :meth:`unitarize` (a Gram-Schmidt step); the ``tolerance``
-        of qlat's trace-maximizing algorithm is accepted and ignored.
+        Uses the same APE trace-maximizing algorithm as
+        :func:`qlat_ref.smear.gf_su_projection`: the three SU(2) subgroups are
+        swept until the largest trace gain falls below ``tolerance``, then the
+        result is unitarized (Gram-Schmidt).  ``tolerance`` is therefore a
+        trace-gain threshold, not a matrix-element accuracy.  The input is
+        modified in place.  On non-convergence within the algorithm's iteration
+        cap qlat's C++ ``qassert`` fires; the reference raises ``RuntimeError``.
         """
-        self.unitarize()
+        self._check_init()
+        from .smear import _su_projection_matrices
+        #
+        self._arr[...] = _su_projection_matrices(self._arr, tolerance)
 
     def plaq(self):
         """Return the average plaquette (qlat's ``gf_avg_plaq``)."""
@@ -889,10 +1075,10 @@ def _read_gauge_field_header(path):
     with open(path, "rb") as f:
         raw = f.read(4096)
     if not raw.startswith(b"BEGIN_HEADER\n"):
-        raise IOError(f"qlat_ref: not a NERSC gauge field file: '{path}'")
+        raise OSError(f"qlat_ref: not a NERSC gauge field file: '{path}'")
     end = raw.find(b"END_HEADER\n")
     if end < 0:
-        raise IOError(f"qlat_ref: truncated NERSC header in '{path}'")
+        raise OSError(f"qlat_ref: truncated NERSC header in '{path}'")
     header_text = raw[: end + len(b"END_HEADER\n")].decode("ascii")
     header = {}
     for line in header_text.splitlines():
@@ -950,7 +1136,7 @@ def _load_gauge_field_nersc(gf, path):
     import os
     #
     if not os.path.isfile(path):
-        raise IOError(f"qlat_ref: gauge field file does not exist: '{path}'")
+        raise OSError(f"qlat_ref: gauge field file does not exist: '{path}'")
     header, offset = _read_gauge_field_header(path)
     total_site = tuple(int(header[f"DIMENSION_{i + 1}"]) for i in range(4))
     geo = Geometry(Coordinate(total_site))
@@ -963,7 +1149,7 @@ def _load_gauge_field_nersc(gf, path):
         raw = f.read()
     n_bytes = geo.local_volume * 4 * 6 * 16
     if len(raw) != n_bytes:
-        raise IOError(
+        raise OSError(
             f"qlat_ref: gauge field file '{path}' has {len(raw)} data bytes,"
             f" expected {n_bytes}"
         )
@@ -972,20 +1158,18 @@ def _load_gauge_field_nersc(gf, path):
     )
     checksum = _get_simple_checksum(data_big_endian, is_big_endian=True)
     crc32 = _get_crc32(raw)
-    if "CHECKSUM" in header:
-        if int(header["CHECKSUM"], 16) != checksum:
-            raise IOError(
-                f"qlat_ref: '{path}': CHECKSUM mismatch"
-                f" (header {header['CHECKSUM']}, data {checksum:08x});"
-                " the file is corrupt"
-            )
-    if "CRC32HASH" in header:
-        if int(header["CRC32HASH"], 16) != crc32:
-            raise IOError(
-                f"qlat_ref: '{path}': CRC32HASH mismatch"
-                f" (header {header['CRC32HASH']}, data {crc32:08x});"
-                " the file is corrupt"
-            )
+    if "CHECKSUM" in header and int(header["CHECKSUM"], 16) != checksum:
+        raise OSError(
+            f"qlat_ref: '{path}': CHECKSUM mismatch"
+            f" (header {header['CHECKSUM']}, data {checksum:08x});"
+            " the file is corrupt"
+        )
+    if "CRC32HASH" in header and int(header["CRC32HASH"], 16) != crc32:
+        raise OSError(
+            f"qlat_ref: '{path}': CRC32HASH mismatch"
+            f" (header {header['CRC32HASH']}, data {crc32:08x});"
+            " the file is corrupt"
+        )
     data = data_big_endian.astype(np.complex128)
     flat = np.zeros((geo.local_volume, 4, NC, NC), dtype=np.complex128)
     flat[..., 0, :] = data[..., 0:3]
@@ -1015,10 +1199,10 @@ def _read_field_header(path):
     with open(path, "rb") as f:
         raw = f.read(4096)
     if not raw.startswith(b"BEGIN_FIELD_HEADER\n"):
-        raise IOError(f"qlat_ref: not a generic field file: '{path}'")
+        raise OSError(f"qlat_ref: not a generic field file: '{path}'")
     end = raw.find(b"END_HEADER\n")
     if end < 0:
-        raise IOError(f"qlat_ref: truncated field header in '{path}'")
+        raise OSError(f"qlat_ref: truncated field header in '{path}'")
     header_text = raw[: end + len(b"END_HEADER\n")].decode("ascii")
     header = {}
     for line in header_text.splitlines():
@@ -1060,14 +1244,14 @@ def _load_double_field_nersc(f, path):
     import os
     #
     if not os.path.isfile(path):
-        raise IOError(f"qlat_ref: field file does not exist: '{path}'")
+        raise OSError(f"qlat_ref: field file does not exist: '{path}'")
     header, offset = _read_field_header(path)
     with open(path, "rb") as fp:
         raw = fp.read()
     payload = raw[offset:]
     if "field_crc32" in header:
         if int(header["field_crc32"], 16) != _get_crc32(payload):
-            raise IOError(
+            raise OSError(
                 f"qlat_ref: '{path}': field_crc32 mismatch; the file is corrupt"
             )
     total_site = tuple(int(header[f"total_site[{i}]"]) for i in range(4))

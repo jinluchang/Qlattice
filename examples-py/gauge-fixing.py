@@ -110,14 +110,14 @@ def check_coulomb_gauge_fixing(fname, geo, rs):
     show_info(fname, gf, "coulomb before")
     gf_arr_before = np.asarray(gf).copy()
     plaq_before = gf.plaq()
-    functional_before = q.get_gauge_functional(gf, [1, 2, 3])
-    divergence_before = q.get_gauge_divergence(gf, [1, 2, 3])
+    functional_before = q.get_gauge_functional(gf, [0, 1, 2])
+    divergence_before = q.get_gauge_divergence(gf, [0, 1, 2])
     gt, info = q.fix_coulomb_gauge(gf, max_iter=MAX_ITER, eps=EPS, alpha=ALPHA)
     gf_fixed = gt * gf
     show_info(fname, gf_fixed, "coulomb after")
     plaq_after = gf_fixed.plaq()
     unitarity_error = q.get_unitarity_error(gf_fixed)
-    functional_after = q.get_gauge_functional(gf_fixed, [1, 2, 3])
+    functional_after = q.get_gauge_functional(gf_fixed, [0, 1, 2])
     q.displayln_info(
         f"{fname}: coulomb: functional {functional_before:.15e} ->"
         f" {info['functional']:.15e} in {info['n_iter']} sweeps;"
@@ -133,7 +133,7 @@ def check_coulomb_gauge_fixing(fname, geo, rs):
     assert abs(plaq_after - plaq_before) < 1.0e-10
     assert unitarity_error < 1.0e-10
     check_input_not_modified(
-        fname, "coulomb", gf, gf_arr_before, plaq_before, functional_before, [1, 2, 3]
+        fname, "coulomb", gf, gf_arr_before, plaq_before, functional_before, [0, 1, 2]
     )
     q.json_results_append(f"{fname}: coulomb plaq before", plaq_before, 1.0e-10)
     q.json_results_append(f"{fname}: coulomb plaq after", plaq_after, 1.0e-10)
@@ -350,7 +350,7 @@ def check_check_cadence(fname, geo, rs):
             raise AssertionError(f"check_every = {bad} was accepted")
     # A converged run also reproduces the historical per-sweep history with
     # check_every=1: exactly one entry per sweep up to and including n_iter.
-    gt_conv, info_conv = q.fix_landau_gauge(
+    _gt_conv, info_conv = q.fix_landau_gauge(
         gf, max_iter=MAX_ITER, eps=EPS, alpha=ALPHA, check_every=1
     )
     assert info_conv["converged"]
