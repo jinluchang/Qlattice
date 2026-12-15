@@ -3,8 +3,9 @@
 """
 Build many qlat nix packages at once.\n
 This replaces the former seven 'build-many-qlat-pkgs-*.sh' scripts.  Each of them
-is a '--group' here, and the arguments they pass to 'many-qlat-pkgs.nix' can be
-overridden on the command line, so custom package sets are possible too.\n
+is a '--group' here (the group names are listed by '--list-groups'), and the
+arguments they pass to 'many-qlat-pkgs.nix' can be overridden on the command
+line, so custom package sets are possible too.\n
 The result symlink is '$HOME/qlat-build/nix/<group>/result', as before.  When
 '$HOME' is not writable it falls back to
 '<repo>/tmp/qlat-build/nix/<group>/result', and the nix and nom cache
@@ -88,8 +89,8 @@ GROUPS = {
         "jobs": 2,
         "cores": 15,
     },
-    "core": {
-        "description": "core packages only",
+    "default": {
+        "description": "default packages only",
         "qlat_tests": "all",
         "version_list": [""],
         "qlat_name_list": ["", "-pypi"],
@@ -97,39 +98,39 @@ GROUPS = {
         "cores": 15,
     },
     "tests": {
-        "description": "all tests (default version and name)",
+        "description": "tests in the default packages only",
         "qlat_tests": "only",
         "version_list": [""],
         "qlat_name_list": [""],
         "jobs": 4,
         "cores": 31,
     },
-    "cuda-core": {
-        "description": "cuda core packages",
+    "cuda": {
+        "description": "cuda packages",
         "qlat_tests": "all",
         "version_list": [""],
         "qlat_name_list": ["", "-clang", "-cudasupport", "-pypi"],
         "jobs": 6,
         "cores": 15,
     },
-    "cuda": {
-        "description": "cuda packages (skip cuda tests)",
+    "large-cuda": {
+        "description": "large cuda packages (skip cuda tests)",
         "qlat_tests": "none-cuda",
         "version_list": ALL_VERSIONS,
         "qlat_name_list": ["", "-clang", "-cu", "-cudasupport", "-ucxless", "-pypi"],
         "jobs": 4,
         "cores": 15,
     },
-    "cuda-tests": {
-        "description": "cuda packages (cuda tests only)",
+    "large-cuda-tests": {
+        "description": "large cuda packages (cuda tests only)",
         "qlat_tests": "only-cuda",
         "version_list": ALL_VERSIONS,
         "qlat_name_list": ["", "-clang", "-cu", "-cudasupport", "-ucxless", "-pypi"],
         "jobs": 2,
         "cores": 15,
     },
-    "small": {
-        "description": "small package set",
+    "large": {
+        "description": "large package set",
         "qlat_tests": "all",
         "version_list": ALL_VERSIONS,
         "qlat_name_list": ["", "-clang", "-ucxless", "-pypi"],
@@ -139,23 +140,23 @@ GROUPS = {
 }
 
 # The group that is built when '--group' is not given.
-DEFAULT_GROUP = "core"
+DEFAULT_GROUP = "default"
 
 EPILOG = f"""
 groups ({", ".join(GROUPS)}), '{DEFAULT_GROUP}' is built when '--group' is omitted:
-  --group all             {GROUPS["all"]["description"]}
-  --group all-cuda-tests  {GROUPS["all-cuda-tests"]["description"]}
-  --group core            {GROUPS["core"]["description"]}
-  --group tests           {GROUPS["tests"]["description"]}
-  --group cuda-core       {GROUPS["cuda-core"]["description"]}
-  --group cuda            {GROUPS["cuda"]["description"]}
-  --group cuda-tests      {GROUPS["cuda-tests"]["description"]}
-  --group small           {GROUPS["small"]["description"]}
+  --group all                {GROUPS["all"]["description"]}
+  --group all-cuda-tests     {GROUPS["all-cuda-tests"]["description"]}
+  --group default            {GROUPS["default"]["description"]}
+  --group tests              {GROUPS["tests"]["description"]}
+  --group cuda               {GROUPS["cuda"]["description"]}
+  --group large-cuda         {GROUPS["large-cuda"]["description"]}
+  --group large-cuda-tests   {GROUPS["large-cuda-tests"]["description"]}
+  --group large              {GROUPS["large"]["description"]}
 
 '--group' may be repeated to build several sets one after another, and
 '--version-list', '--qlat-name-list' and '--qlat-tests' override what the group
 passes to many-qlat-pkgs.nix:
-  --group small --qlat-name-list '["" "-cuda"]' --qlat-tests only
+  --group large --qlat-name-list '["" "-cuda"]' --qlat-tests only
 '--qlat-tests all' omits the argument, which is the many-qlat-pkgs.nix default
 of building the env and test packages of every selected name.  The other values
 select test packages: 'none' (none), 'none-cuda' (all but the '-cuda*' ones),
@@ -163,7 +164,7 @@ select test packages: 'none' (none), 'none-cuda' (all but the '-cuda*' ones),
 no env packages).  Other arguments of many-qlat-pkgs.nix ('ngpu',
 'cudaCapability', ...) can be passed on to nix-build directly, since arguments
 that are not recognised here are forwarded:
-  --group small --argstr ngpu 2
+  --group large --argstr ngpu 2
 
 outputs:
   $HOME/qlat-build/nix/<group>/result      the nix-build out link; when '$HOME'
@@ -359,7 +360,7 @@ def parse_args(argv):
         action="append",
         choices=sorted(GROUPS),
         metavar="NAME",
-        help=f"package set to build, may be repeated (default: {DEFAULT_GROUP}; "
+        help=f"package set to build, may be repeated (omit for '{DEFAULT_GROUP}'; "
         "see the list below)",
     )
     parser.add_argument(
@@ -445,7 +446,8 @@ def print_groups():
     print("'only'/'only-cuda' leave out the env packages and keep only tests.")
     for group in GROUPS:
         print()
-        print(f"  {group}" + (" (default)" if group == DEFAULT_GROUP else ""))
+        marker = " (built when --group is omitted)" if group == DEFAULT_GROUP else ""
+        print(f"  {group}{marker}")
         print(f"      {GROUPS[group]['description']}")
         for name, value in describe_group(group):
             print(f"      {name + ':':<16} {value}")

@@ -62,11 +62,11 @@ import urllib.request
 # Global constant: repository root, i.e. the directory holding this script
 PROJECT_ROOT = Path(__file__).resolve().parent
 
-# Global constant: the "core" group out links, relative to the build base.
+# Global constant: the "default" group out links, relative to the build base.
 # build-many-qlat-pkgs.py writes <base>/nix/<group>/result* under
 # '$HOME/qlat-build' or, when '$HOME' is not writable, under
 # '<repo>/tmp/qlat-build'.
-CORE_RESULT_REL_DIR = Path("qlat-build") / "nix" / "core"
+CORE_RESULT_REL_DIR = Path("qlat-build") / "nix" / "default"
 
 # Global constant: store path suffix of the default qlat env, the build output
 # that carries the PyPI sdists in share/qlat-pypi.  The "-pypi" variant env has
@@ -180,11 +180,11 @@ PERMANENT_UPLOAD_ERROR_MARKERS = (
     "metadata is invalid",
 )
 
-# Global constant: command that builds the core packages into the core out links
+# Global constant: command that builds the default group into its out links
 BUILD_CORE_CMD = [
     "./nixpkgs/build-many-qlat-pkgs.py",
     "--group",
-    "core",
+    "default",
     "-j",
     "4",
     "--cores",
@@ -198,7 +198,7 @@ BUILD_CORE_CMD = [
 BUILD_CORE_TREE_CMD = [
     "./nixpkgs/build-many-qlat-pkgs.py",
     "--group",
-    "core",
+    "default",
     "--qlat-name-list",
     '[""]',
     "-j",
@@ -214,7 +214,7 @@ BUILD_RETRY_ATTEMPTS = 3
 BUILD_RETRY_DELAYS = (60.0, 120.0)
 
 def get_core_result_dirs():
-    """Return the directories that may hold the core group result links.\n
+    """Return the directories that may hold the default group result links.\n
     build-many-qlat-pkgs.py writes the out links to
     '$HOME/qlat-build/nix/<group>/result*' and falls back to
     '<repo>/tmp/qlat-build/nix/<group>/result*' when '$HOME' is not writable.
@@ -225,7 +225,7 @@ def get_core_result_dirs():
     ]
 
 def inspect_core_result_link(link):
-    """Return (target, reason) describing a candidate core result link.\n
+    """Return (target, reason) describing a candidate default group result link.\n
     `reason` is None when the link is usable, i.e. it resolves to a qlat env
     store path with a 'share/qlat-pypi' directory; otherwise it is a short
     explanation used by the error message.
@@ -247,7 +247,7 @@ def inspect_core_result_link(link):
     return target, None
 
 def get_core_result_link_mtimes(base_dirs=None):
-    """Return {link: lstat mtime} for every usable core env result link.\n
+    """Return {link: lstat mtime} for every usable default group env result link.\n
     ``nix-build`` only rewrites an out link whose store path changed, so a build
     that reuses everything leaves the link and its mtime untouched.  Capturing
     this mapping before a build is what makes "the link was updated by the
@@ -266,7 +266,7 @@ def get_core_result_link_mtimes(base_dirs=None):
     return mtimes
 
 def find_core_result_link(base_dirs=None):
-    """Return the newest usable core env result link, or None.\n
+    """Return the newest usable default group env result link, or None.\n
     Every 'result*' link whose store path is the qlat env with
     'share/qlat-pypi' is a candidate; the newest one wins so a stale extra link
     left behind by an older build is not selected.
@@ -277,7 +277,7 @@ def find_core_result_link(base_dirs=None):
     return max(mtimes, key=lambda link: mtimes[link])
 
 def resolve_core_result_link(base_dirs=None):
-    """Return the core env result link, exiting with an actionable error.\n
+    """Return the default group env result link, exiting with an actionable error.\n
     Every candidate link is listed with the reason it was rejected, so a build
     layout change or a missing build is easy to diagnose.
     """
@@ -287,7 +287,7 @@ def resolve_core_result_link(base_dirs=None):
     if result_link is not None:
         return result_link
     #
-    print("ERROR: cannot find the core build result link.")
+    print("ERROR: cannot find the default group build result link.")
     print(
         "ERROR: expected a 'result*' symlink whose store path is a "
         f"'{CORE_ENV_STORE_SUFFIX}' env with 'share/{PYPI_DIR}', scanned:"
@@ -302,7 +302,7 @@ def resolve_core_result_link(base_dirs=None):
             shown_target = "?" if target is None else target
             print(f"        {link} -> {shown_target} [{reason or 'usable'}]")
     print(
-        "ERROR: run ./nixpkgs/build-many-qlat-pkgs.py --group core first, or "
+        "ERROR: run ./nixpkgs/build-many-qlat-pkgs.py --group default first, or "
         "check that the build wrote its out links to one of the directories above."
     )
     sys.exit(1)
@@ -791,7 +791,7 @@ def get_sdist_sha256_sris(version: str, result_link=None) -> dict:
             print(f"    {sdist_path}: {e}")
         print(
             "ERROR: step 7 pins the fetchPypi hashes of the sdists uploaded in "
-            "step 6, so the core build result must contain all of: "
+            "step 6, so the default group build result must contain all of: "
             f"{', '.join(EXPECTED_PACKAGES)}."
         )
         sys.exit(1)
@@ -1312,25 +1312,25 @@ def verify_new_build() -> None:
     breakage after committing.
     """
     print_step(9, "Verify new build by rebuilding packages")
-    # Both builds write the same core out links and nix only rewrites a link
+    # Both builds write the same default group out links and nix only rewrites a link
     # whose store path changed, so every usable link's mtime is captured once,
     # before either build, and the freshly resolved link is required to have a
-    # new mtime afterwards.  Only the tree sourced env is a usable core result
+    # new mtime afterwards.  Only the tree sourced env is a usable default group result
     # link (the '-pypi' env has a different store name), so the link is
     # unambiguous and adding the pre-check build does not weaken the check.
     link_mtimes_before = get_core_result_link_mtimes()
     #
-    print("INFO: pre-check: building the tree sourced core packages only.")
+    print("INFO: pre-check: building the tree sourced default packages only.")
     try:
         run_build_with_retries(BUILD_CORE_TREE_CMD)
     except subprocess.CalledProcessError:
         print(
-            "ERROR: the tree sourced core build failed, so this is a source tree "
+            "ERROR: the tree sourced default build failed, so this is a source tree "
             "regression, not a PyPI propagation failure."
         )
         sys.exit(1)
     #
-    print("INFO: building the core packages from the PyPI sdists.")
+    print("INFO: building the default group packages from the PyPI sdists.")
     run_build_with_retries(BUILD_CORE_CMD)
     result_link = resolve_core_result_link()
     target = result_link.resolve()

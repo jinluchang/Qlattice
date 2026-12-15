@@ -146,7 +146,7 @@ never edit reference logs to make a failing test pass.
 ./nixpkgs/build-many-qlat-pkgs.py --group tests
 ```
 
-The script sets up the nix and nom caches (falling back to `<repo>/tmp/` when the user directories are not writable) and writes the test package to `$HOME/qlat-build/nix/tests/result` (`<repo>/tmp/qlat-build/nix/tests/result` when `$HOME` is not writable). `--group` may be repeated and combined with `-j`/`--cores`, and `./nixpkgs/build-many-qlat-pkgs.py --list-groups` shows every package set (`tests`, `core`, `all`, `cuda*`, `small`, ...).
+The script sets up the nix and nom caches (falling back to `<repo>/tmp/` when the user directories are not writable) and writes the test package to `$HOME/qlat-build/nix/tests/result` (`<repo>/tmp/qlat-build/nix/tests/result` when `$HOME` is not writable). `--group` may be repeated and combined with `-j`/`--cores`, and `./nixpkgs/build-many-qlat-pkgs.py --list-groups` shows every package set (`all`, `all-cuda-tests`, `default`, `tests`, `cuda`, `large-cuda`, `large-cuda-tests`, `large`).
 
 The `qlat_utils`, `qlat` and `qlat_ref` derivations now run their own stdlib
 `unittest` suites as nix **install checks**, so `--group tests` exercises those
