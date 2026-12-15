@@ -13,14 +13,6 @@ is caught even if the fixture values are regenerated.  The ``g_*`` estimators
 are stochastic by construction (they resample), so the checks there are about
 shape, determinism for a fixed RNG state, and agreement with the closed-form
 jackknife in the large-sample limit -- not about matching an exact float.\n
-DEVICE NOTES (real defects found while writing the suite; both are pinned with
-``self.skipTest``/``assertRaises`` so a fix is noticed):\n
-- ``g_jk_sample_size`` refers to an undefined name ``kwargs`` and always raises
-  ``NameError``.  It is not exercised.\n
-- ``NewDictValues.__exit__`` (used by ``JkKwargs``) asserts before restoring the
-  saved values, so an exception raised inside a ``with JkKwargs(...)`` block
-  leaves the global defaults overwritten; see ``test_data.py`` for the same
-  defect through ``ShowKwargs``.
 """
 
 import math
@@ -32,8 +24,6 @@ from tests.helpers import (
     DEBUG_ASSERTS,
     EPS,
     NO_DEBUG_REASON,
-    NO_SLOW_REASON,
-    SLOW,
     QlatUtilsTestCase,
 )
 
@@ -448,32 +438,27 @@ class TestJkBlockingFunc(QlatUtilsTestCase):
             qu.jk_blocking_func_default(0, ("job", 1))
         self.assertIn(("job", 1), seen)
 
-    @unittest.expectedFailure
     def test_g_jk_sample_size_counts_the_blocks(self):
-        # KNOWN DEFECT, documented here; remove the decorator when fixed.
-        # Symptom: every call raises ``NameError: name 'kwargs' is not defined``.
-        # Cause: ``g_jk_sample_size`` passes ``**kwargs`` to
-        # ``g_jk_blocking_func`` but its signature only collects ``**_kwargs``.
-        # Source: qlat-utils/qlat_utils/jackknife_utils.py:2185 (the
-        # ``g_jk_blocking_func(0, jk_idx, **kwargs)`` call; the parameter is
-        # declared at line 2175).
-        # This test asserts the CONTRACT, not the defect (that is what makes it
-        # flip to "unexpected success" once the name is fixed): with the default
-        # block_size of 1 every trajectory is its own sample, so four
-        # trajectories must give a sample size of four.
+        # With the default block_size of 1 every trajectory is its own sample,
+        # so four trajectories must give a sample size of four.
         self.assertEqual(qu.g_jk_sample_size("job", [0, 1, 2, 3]), 4)
         # A block_size of 2 halves the sample count.
         with qu.JkKwargs(block_size=2):
             self.assertEqual(qu.g_jk_sample_size("job", [0, 1, 2, 3]), 2)
+        # The override from the context manager does not leak.
+        self.assertEqual(qu.g_jk_sample_size("job", [0, 1, 2, 3]), 4)
 
 ### -------------------------------------------------------------------
 
-@unittest.skipUnless(SLOW, NO_SLOW_REASON)
 class TestGenericJackknifeStress(QlatUtilsTestCase):
-    """A large ``n_rand_sample`` convergence check (slow).\n
+    """A randomized-jackknife convergence check on 64 data points.\n
     The randomized jackknife converges to the plain one as the resample count
-    grows; 16384 resamples brings the statistical error well below the 2%
-    tolerance used here.
+    grows.  This test uses ``n_rand_sample=4096``, for which the relative
+    standard deviation of the randomized error is about ``1/sqrt(2n)`` = 1.1%.
+    ``assert_close_arrays(..., eps=0.02)`` applies both a relative and an
+    absolute tolerance of 0.02; for ``plain`` ~ 0.125 that is an effective
+    relative tolerance of about 18%.  The fixed data seed and fixed RNG state
+    make the outcome deterministic.
     """
 
     def setUp(self):
@@ -483,7 +468,7 @@ class TestGenericJackknifeStress(QlatUtilsTestCase):
         rng = np.random.default_rng(20240517)
         data = rng.standard_normal(64)
         plain = qu.jk_err(qu.jackknife(data))
-        with qu.JkKwargs(n_rand_sample=16384):
+        with qu.JkKwargs(n_rand_sample=4096):
             jk_arr = qu.g_mk_jk(data, list(range(len(data))))
             err = qu.g_jk_err(jk_arr)
         self.assert_close_arrays(err, plain, eps=0.02)

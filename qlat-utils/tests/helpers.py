@@ -15,17 +15,12 @@ It is however never a runtime dependency of ``qlat-utils`` and may legitimately
 be absent (a bare ``pip install qlat-utils`` does not pull it in), so it is
 imported through the soft gate below: ``HAS_REF`` is ``False`` and the classes
 that need it skip with a one-line reason instead of failing collection.\n
-Optional third-party modules
-----------------------------
+The only third-party module the suite may assume
+------------------------------------------------
 ``numpy`` is the only third-party module the suite may assume, because it is a
-real runtime dependency of ``qlat-utils``.  Anything else is an *optional extra*
-that a nix install check (or a bare ``pip install qlat-utils``) legitimately does
-not have, and the library itself imports lazily inside the function that needs
-it.  Such a module is imported here through a soft gate too -- currently only
-``xarray``, used by :meth:`qlat_utils.LatData.to_xarray` -- so the test that
-exercises it skips with a reason instead of failing the whole run.  The gate is
-deliberately in ``helpers`` rather than in the test module: it keeps the
-"optional" decision in one place, next to the ``qlat_ref`` gate.\n
+real runtime dependency of ``qlat-utils``; everything else the suite imports is
+either the standard library or the ``qlat_ref`` test-only dependency gated
+above.\n
 ``qlat`` is NEVER imported here
 -------------------------------
 ``qlat`` depends on ``qlat_utils``; importing it from this suite would create a
@@ -49,16 +44,6 @@ except Exception as exc:  # noqa: BLE001 - any import failure means "no qlat_ref
     HAS_REF = False
     _NO_REF_REASON = f"qlat_ref is not importable ({exc})"
 
-try:
-    import xarray as xr
-
-    HAS_XARRAY = True
-    _NO_XARRAY_REASON = "xarray is an optional extra of qlat_utils (LatData.to_xarray)"
-except Exception as exc:  # noqa: BLE001 - any import failure means "no xarray"
-    xr = None
-    HAS_XARRAY = False
-    _NO_XARRAY_REASON = f"xarray is not installed ({exc})"
-
 ### -------------------------------------------------------------------
 
 #: Lattice of the test suite.  Small enough to keep the run in seconds.
@@ -80,12 +65,6 @@ PACKAGE_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 #: Directory holding the ``qlat_utils`` package sources.
 PACKAGE_DIR = os.path.join(PACKAGE_ROOT, "qlat_utils")
-
-#: Set ``QLAT_UTILS_SLOW=1`` to run the long jackknife/IO stress tests.
-SLOW = os.environ.get("QLAT_UTILS_SLOW", "") not in ("", "0")
-
-#: Reason attached to every ``@unittest.skipUnless(SLOW, ...)`` test.
-NO_SLOW_REASON = "set QLAT_UTILS_SLOW=1 to run the slow tests"
 
 #: Whether the interpreter is running with assertions enabled (i.e. not ``-O``).
 #: ``qlat_utils`` validates a lot of its inputs with bare ``assert`` statements,

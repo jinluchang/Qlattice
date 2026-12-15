@@ -2182,7 +2182,7 @@ def g_jk_sample_size(
         for traj in traj_list
     ]
     b_jk_idx_set = set(
-        g_jk_blocking_func(0, jk_idx, **kwargs) for jk_idx in jk_idx_list
+        g_jk_blocking_func(0, jk_idx, **_kwargs) for jk_idx in jk_idx_list
     )
     return len(b_jk_idx_set)
 

@@ -20,13 +20,9 @@ import unittest
 import numpy as np
 import qlat_utils as qu
 from tests.helpers import (
-    _NO_XARRAY_REASON,
     DEBUG_ASSERTS,
     EPS,
-    HAS_XARRAY,
     NO_DEBUG_REASON,
-    NO_SLOW_REASON,
-    SLOW,
     QlatUtilsTestCase,
     get_test_lat_data,
 )
@@ -83,6 +79,22 @@ class TestLatDataConstruction(QlatUtilsTestCase):
         self.assertFalse(ld.is_complex())
         self.assertEqual(np.asarray(ld).shape, ())
         self.assertEqual(ld.to_list(), [0.0])
+
+    def test_the_constructor_rejects_extra_positional_arguments(self):
+        # The generated classes take no constructor arguments; extra positional
+        # or keyword arguments are rejected instead of being silently ignored.
+        for cls in (qu.LatData, qu.LatDataRealF, qu.LatDataInt, qu.LatDataLong):
+            with self.subTest(cls=cls.__name__):
+                with self.assertRaises(TypeError):
+                    cls(1, 2, 3)
+                with self.assertRaises(TypeError):
+                    cls(unexpected=1)
+
+    def test_to_xarray_is_not_exposed(self):
+        # xarray support was removed from the LatData API.
+        for cls in (qu.LatData, qu.LatDataRealF, qu.LatDataInt, qu.LatDataLong):
+            with self.subTest(cls=cls.__name__):
+                self.assertFalse(hasattr(cls, "to_xarray"))
 
     def test_dim_idx_resolves_a_label_to_its_position(self):
         ld = qu.mk_lat_data(LABELLED_INFO)
@@ -142,17 +154,6 @@ class TestLatDataConstruction(QlatUtilsTestCase):
         ld = get_test_lat_data(dim_sizes=(2, 3))
         values = [complex(v) for v in ld.to_list()]
         self.assertEqual(values, [complex(v) for v in np.arange(6.0)])
-
-    @unittest.skipUnless(HAS_XARRAY, _NO_XARRAY_REASON)
-    def test_to_xarray_carries_the_dim_names(self):
-        # ``LatData.to_xarray`` imports its optional dependency lazily
-        # (``lat_data.pyx.in``: ``import xarray as xr`` inside the method), so
-        # this is the only test that needs xarray and it skips when the extra is
-        # absent -- a nix install check has no xarray by design, and a bare
-        # ``pip install qlat-utils`` does not pull it in either.
-        xarr = get_test_lat_data(dim_sizes=(2, 3)).to_xarray()
-        self.assertEqual(xarr.dims, ("t", "p"))
-        self.assertEqual(xarr.shape, (2, 3))
 
     def test_show_mentions_the_dimensions(self):
         text = get_test_lat_data(dim_sizes=(2, 3)).show()
@@ -343,6 +344,20 @@ class TestLatDataArithmetic(QlatUtilsTestCase):
             np.real(np.asarray(a)), [1.0, 2.0, 3.0], rtol=EPS, atol=EPS
         )
 
+    def test_copy_without_data_returns_a_default_object(self):
+        # ``copy(is_copying_data=False)`` follows the qlat convention used by
+        # ``Coordinate``, ``Mat`` and ``RngState``: it returns a default
+        # (zero-initialized) object rather than a metadata-preserving copy.
+        # The variant-parameterised suite pins the same contract for all four
+        # classes, including the typed layouts.
+        a = self.make([1.0, 2.0, 3.0])
+        clone = a.copy(is_copying_data=False)
+        self.assertIsInstance(clone, qu.LatData)
+        self.assertEqual(clone.ndim(), 0)
+        self.assertEqual(clone.info(), [])
+        self.assertFalse(clone.is_complex())
+        self.assertEqual(clone.to_list(), [0.0])
+
     def test_copy_and_deepcopy(self):
         import copy
         #
@@ -354,6 +369,520 @@ class TestLatDataArithmetic(QlatUtilsTestCase):
         a = self.make([1.0, 2.0, 3.0])
         self.assert_single_node()
         np.testing.assert_array_equal(np.asarray(a.bcast()), np.asarray(a))
+
+### -------------------------------------------------------------------
+
+class TestLatDataRealDOnlyOperators(QlatUtilsTestCase):
+    """The RealD-only display and arithmetic block."""
+
+    def make(self, values, info=None):
+        info = info if info is not None else [["t", len(values)]]
+        ld = qu.mk_lat_data(info)
+        ld.from_numpy(np.asarray(values))
+        return ld
+
+    def make_real(self, values, info=None):
+        info = info if info is not None else [["t", len(values)]]
+        ld = qu.mk_lat_data(info, is_complex=False)
+        ld.from_numpy(np.asarray(values, dtype=np.float64))
+        return ld
+
+    def test_show_formats_complex_and_real_data(self):
+        complex_ld = self.make([1.0 + 2.0j, -3.5 + 0.25j], [["t", 2, ["t0", "t1"]]])
+        text = complex_ld.show()
+        self.assertEqual(str(complex_ld), text)
+        lines = text.splitlines()
+        self.assertEqual(len(lines), 3)
+        self.assertIn("t", lines[0])
+        self.assertIn("RE-VALUE", lines[0])
+        self.assertIn("IM-VALUE", lines[0])
+        parts = lines[1].split()
+        self.assertEqual(parts[0], "t0")
+        self.assertEqual(complex(float(parts[1]), float(parts[2])), 1.0 + 2.0j)
+        real_ld = self.make_real([1.0, -2.5], [["t", 2, ["r0", "r1"]]])
+        text = real_ld.show()
+        self.assertEqual(str(real_ld), text)
+        lines = text.splitlines()
+        self.assertEqual(len(lines), 3)
+        self.assertIn("t", lines[0])
+        self.assertIn("VALUE", lines[0])
+        self.assertNotIn("RE-VALUE", lines[0])
+        parts = lines[1].split()
+        self.assertEqual(parts[0], "r0")
+        self.assertEqual(float(parts[1]), 1.0)
+        parts = lines[2].split()
+        self.assertEqual(parts[0], "r1")
+        self.assertEqual(float(parts[1]), -2.5)
+
+    def test_qnorm_of_real_and_empty_data(self):
+        self.assertEqual(qu.LatData().qnorm(), 0.0)
+        self.assertEqual(self.make_real([1.0, -2.0, 2.0]).qnorm(), 9.0)
+
+    def test_left_multiplication_matches_right_multiplication(self):
+        a = self.make([1.0 + 1.0j, 2.0 - 3.0j])
+        scaled = 2.5 * a
+        self.assertIsInstance(scaled, qu.LatData)
+        self.assertIsNot(scaled, a)
+        np.testing.assert_array_equal(np.asarray(scaled), np.asarray(a * 2.5))
+        np.testing.assert_array_equal(np.asarray(scaled), [2.5 + 2.5j, 5.0 - 7.5j])
+        np.testing.assert_array_equal(np.asarray(a), [1.0 + 1.0j, 2.0 - 3.0j])
+
+    def test_complex_left_multiplication(self):
+        a = self.make([1.0 + 2.0j, 3.0 - 1.0j])
+        got = (1.0 + 2.0j) * a
+        np.testing.assert_allclose(
+            np.asarray(got), [-3.0 + 4.0j, 5.0 + 5.0j], rtol=EPS, atol=EPS
+        )
+        np.testing.assert_allclose(
+            np.asarray(got), np.asarray(a * (1.0 + 2.0j)), rtol=EPS, atol=EPS
+        )
+
+    @unittest.skipUnless(DEBUG_ASSERTS, NO_DEBUG_REASON)
+    def test_multiplication_by_a_python_int_is_rejected(self):
+        a = self.make([1.0, 2.0, 3.0])
+        self.assertRaises(AssertionError, a.__mul__, 2)
+        self.assertRaises(AssertionError, a.__rmul__, 2)
+        np.testing.assert_array_equal(np.asarray(a), [1.0, 2.0, 3.0])
+
+    def test_complex_scalar_is_rejected_for_real_data(self):
+        real_ld = self.make_real([1.0, 2.0])
+        self.assertRaises(RuntimeError, real_ld.__mul__, 1.0 + 2.0j)
+        self.assertRaises(RuntimeError, real_ld.__imul__, 1.0 + 2.0j)
+        self.assertRaises(RuntimeError, real_ld.__rmul__, 1.0 + 2.0j)
+        np.testing.assert_array_equal(np.asarray(real_ld), [1.0, 2.0])
+
+    def test_in_place_complex_multiplication(self):
+        a = self.make([1.0 + 2.0j, 3.0 - 1.0j])
+        before = a
+        a *= 1.0 + 2.0j
+        self.assertIs(a, before)
+        np.testing.assert_allclose(
+            np.asarray(a), [-3.0 + 4.0j, 5.0 + 5.0j], rtol=EPS, atol=EPS
+        )
+
+    def test_unary_minus_returns_a_new_negated_object(self):
+        a = self.make([1.0 + 2.0j, 3.0 - 1.0j], [["t", 2, ["a", "b"]]])
+        negated = -a
+        self.assertIsInstance(negated, qu.LatData)
+        self.assertIsNot(negated, a)
+        np.testing.assert_allclose(
+            np.asarray(negated), [-1.0 - 2.0j, -3.0 + 1.0j], rtol=EPS, atol=EPS
+        )
+        np.testing.assert_allclose(
+            np.asarray(a), [1.0 + 2.0j, 3.0 - 1.0j], rtol=EPS, atol=EPS
+        )
+        self.assertEqual(negated.info(), a.info())
+
+    def test_unary_plus_returns_the_same_object(self):
+        a = self.make([1.0 + 2.0j, 3.0 - 1.0j])
+        self.assertIs(+a, a)
+        np.testing.assert_array_equal(np.asarray(+a), [1.0 + 2.0j, 3.0 - 1.0j])
+
+    def test_arithmetic_rejects_mismatched_metadata(self):
+        a = self.make([1.0, 2.0])
+        b = self.make([1.0, 2.0, 3.0])
+        self.assertRaises(RuntimeError, a.__add__, b)
+        self.assertRaises(RuntimeError, a.__sub__, b)
+        self.assertRaises(RuntimeError, a.__iadd__, b)
+        self.assertRaises(RuntimeError, a.__isub__, b)
+        np.testing.assert_array_equal(np.asarray(a), [1.0, 2.0])
+
+    def test_in_place_arithmetic_into_an_empty_object_copies_the_metadata(self):
+        b = self.make([5.0, 6.0], [["t", 2, ["a", "b"]]])
+        added = qu.LatData()
+        added += b
+        self.assertEqual(added.info(), b.info())
+        np.testing.assert_array_equal(np.asarray(added), [5.0, 6.0])
+        subtracted = qu.LatData()
+        subtracted -= b
+        self.assertEqual(subtracted.info(), b.info())
+        np.testing.assert_array_equal(np.asarray(subtracted), [-5.0, -6.0])
+
+### -------------------------------------------------------------------
+
+class TestLatDataAssignmentOperator(QlatUtilsTestCase):
+    """The ``@=`` operator, including the RealD/RealF cross-type branches."""
+
+    def test_imatmul_same_type_replaces_info_and_data(self):
+        a = qu.mk_lat_data([["t", 2]])
+        a.from_numpy(np.array([1.0 + 2.0j, 3.0 + 4.0j]))
+        b = qu.mk_lat_data([["p", 3, ["p0", "p1", "p2"]]])
+        b.from_numpy(np.array([10.0, 20.0, 30.0]))
+        before = a
+        returned = a.__imatmul__(b)
+        self.assertIs(returned, before)
+        self.assertIs(a, before)
+        self.assertEqual(a.info(), b.info())
+        np.testing.assert_array_equal(np.asarray(a), np.asarray(b))
+        np.asarray(b)[0] = 99.0
+        np.testing.assert_array_equal(
+            np.asarray(a), [10.0 + 0.0j, 20.0 + 0.0j, 30.0 + 0.0j]
+        )
+
+    def test_imatmul_accepts_real_f_and_replaces_the_metadata(self):
+        a = qu.mk_lat_data([["t", 2]])
+        a.from_numpy(np.array([1.0 + 2.0j, 3.0 + 4.0j]))
+        source = qu.mk_lat_data_real_f([["p", 2]], is_complex=True)
+        source.from_numpy(np.array([0.5 + 0.25j, -2.0 + 1.0j], dtype=np.complex64))
+        returned = a.__imatmul__(source)
+        self.assertIs(returned, a)
+        self.assertIsInstance(a, qu.LatData)
+        self.assertEqual(a.info(), source.info())
+        self.assertTrue(a.is_complex())
+        np.testing.assert_allclose(
+            np.asarray(a),
+            np.array([0.5 + 0.25j, -2.0 + 1.0j]),
+            rtol=EPS,
+            atol=EPS,
+        )
+        np.testing.assert_array_equal(
+            np.asarray(source),
+            np.array([0.5 + 0.25j, -2.0 + 1.0j], dtype=np.complex64),
+        )
+
+    def test_imatmul_real_f_accepts_real_d(self):
+        real_f = qu.mk_lat_data_real_f([["t", 2]], is_complex=True)
+        real_f.from_numpy(np.array([1.0 + 1.0j, 2.0 + 2.0j], dtype=np.complex64))
+        source = qu.mk_lat_data([["p", 2]])
+        source.from_numpy(np.array([7.5, -8.25]))
+        returned = real_f.__imatmul__(source)
+        self.assertIs(returned, real_f)
+        self.assertIsInstance(real_f, qu.LatDataRealF)
+        self.assertEqual(real_f.info(), source.info())
+        self.assertEqual(np.asarray(real_f).dtype, np.complex64)
+        np.testing.assert_array_equal(
+            np.asarray(real_f),
+            np.array([7.5, -8.25], dtype=np.complex64),
+        )
+
+    def test_imatmul_rejects_incompatible_types(self):
+        a = qu.mk_lat_data([["t", 2]])
+        a.from_numpy(np.array([1.0, 2.0]))
+        bad_sources = [
+            qu.mk_lat_data_int([["t", 2]]),
+            qu.mk_lat_data_long([["t", 2]]),
+            [1.0, 2.0],
+            3,
+        ]
+        for source in bad_sources:
+            with self.subTest(source=type(source).__name__):
+                with self.assertRaises(Exception) as ctx:
+                    a.__imatmul__(source)
+                self.assertIs(type(ctx.exception), Exception)
+                self.assertEqual(str(ctx.exception), str(type(source)))
+        np.testing.assert_array_equal(np.asarray(a), [1.0, 2.0])
+        real_f = qu.mk_lat_data_real_f([["t", 2]])
+        real_f.from_numpy(np.array([1.0, 2.0], dtype=np.complex64))
+        int_source = qu.mk_lat_data_int([["t", 2]])
+        with self.assertRaises(Exception) as ctx:
+            real_f.__imatmul__(int_source)
+        self.assertIs(type(ctx.exception), Exception)
+        self.assertEqual(str(ctx.exception), str(type(int_source)))
+
+### -------------------------------------------------------------------
+
+class TestLatDataMetadataSemantics(QlatUtilsTestCase):
+    """Dimension, name and info edge cases."""
+
+    @unittest.skipUnless(DEBUG_ASSERTS, NO_DEBUG_REASON)
+    def test_dimension_accessors_reject_negative_and_real_out_of_range_dims(self):
+        ld = qu.mk_lat_data([["t", 2]])
+        self.assertRaises(AssertionError, ld.dim_name, -1)
+        self.assertRaises(AssertionError, ld.dim_size, -1)
+        self.assertRaises(AssertionError, ld.dim_indices, -1)
+        self.assertRaises(AssertionError, ld.set_dim_name, -1, "x")
+        self.assertRaises(AssertionError, ld.info, -1)
+        real_ld = qu.mk_lat_data([["t", 2]], is_complex=False)
+        self.assertRaises(AssertionError, real_ld.dim_name, 1)
+        self.assertRaises(AssertionError, real_ld.dim_size, 1)
+        self.assertRaises(AssertionError, real_ld.dim_indices, 1)
+        self.assertRaises(AssertionError, real_ld.set_dim_name, 1, "x")
+        self.assertRaises(AssertionError, real_ld.info, 1)
+
+    @unittest.skipUnless(DEBUG_ASSERTS, NO_DEBUG_REASON)
+    def test_dimension_accessors_reject_the_implicit_re_im_dimension(self):
+        # ``ndim()`` hides the trailing re-im dimension, and the dimension
+        # accessors bound against it too, so ``dim == ndim()`` is rejected
+        # instead of reaching the internal re-im metadata.
+        ld = qu.mk_lat_data([["t", 2]])
+        self.assertEqual(ld.ndim(), 1)
+        self.assertTrue(ld.is_complex())
+        calls = (
+            ("dim_name", lambda: ld.dim_name(1)),
+            ("dim_size", lambda: ld.dim_size(1)),
+            ("dim_indices", lambda: ld.dim_indices(1)),
+            ("set_dim_name", lambda: ld.set_dim_name(1, "x")),
+            ("info", lambda: ld.info(1)),
+        )
+        for label, call in calls:
+            with self.subTest(call=label):
+                with self.assertRaises(AssertionError):
+                    call()
+
+    def test_dim_indices_can_fill_default_labels(self):
+        cases = [
+            ([], 3, ["-1", "-2", "-3"]),
+            (["a"], 3, ["a", "-2", "-3"]),
+            (["a", "b"], 2, ["a", "b"]),
+        ]
+        for labels, size, expected in cases:
+            info = [["t", size]] if not labels else [["t", size, labels]]
+            ld = qu.mk_lat_data(info)
+            with self.subTest(labels=labels):
+                self.assertEqual(ld.dim_indices(0, is_filling_default=True), expected)
+                self.assertEqual(ld.dim_indices(0), labels)
+
+    def test_set_dim_name_can_clear_labels(self):
+        ld = qu.mk_lat_data(LABELLED_INFO)
+        ld.set_dim_name(0, "time")
+        self.assertEqual(ld.dim_name(0), "time")
+        self.assertEqual(ld.dim_indices(0), [])
+        self.assertEqual(ld.dim_names(), ["time", "p"])
+        self.assertEqual(ld.dim_indices(1), ["p0", "p1"])
+
+    def test_set_dim_name_converts_and_sanitizes_labels(self):
+        ld = qu.mk_lat_data([["t", 3]])
+        ld.set_dim_name(0, "t", ["a\nb", 1, 2.5])
+        self.assertEqual(ld.dim_indices(0), ["a  b", "1", "2.5"])
+        ld.set_dim_name(0, b"tau")
+        self.assertEqual(ld.dim_name(0), "tau")
+        self.assertEqual(ld.dim_indices(0), [])
+
+    def test_set_dim_sizes_sets_shape_complexity_and_dtype(self):
+        ld = qu.LatData()
+        ld.set_dim_sizes([2, 3])
+        self.assertTrue(ld.is_complex())
+        self.assertEqual(ld.dim_sizes(), [2, 3])
+        self.assertEqual(np.asarray(ld).shape, (2, 3))
+        self.assertEqual(np.asarray(ld).dtype, np.complex128)
+        self.assertEqual(ld.view_count, 0)
+        ld.set_dim_sizes([2, 2], is_complex=False)
+        self.assertFalse(ld.is_complex())
+        self.assertEqual(ld.dim_sizes(), [2, 2])
+        self.assertEqual(np.asarray(ld).shape, (2, 2))
+        self.assertEqual(np.asarray(ld).dtype, np.float64)
+
+    @unittest.skipUnless(DEBUG_ASSERTS, NO_DEBUG_REASON)
+    def test_from_numpy_rejects_too_few_dim_names(self):
+        ld = qu.LatData()
+        self.assertRaises(AssertionError, ld.from_numpy, np.zeros((2, 3)), ["t"])
+
+    def test_from_numpy_uses_only_the_leading_dim_names(self):
+        ld = qu.LatData()
+        ld.from_numpy(np.zeros((2, 3)), ["t", "p", "unused"])
+        self.assertEqual(ld.dim_names(), ["t", "p"])
+
+    def test_from_numpy_on_a_shaped_object_ignores_names_and_complexity(self):
+        ld = qu.mk_lat_data([["t", 2], ["p", 3]])
+        ld.from_numpy(np.arange(6.0).reshape(2, 3), ["x", "y"], is_complex=False)
+        self.assertEqual(ld.dim_names(), ["t", "p"])
+        self.assertEqual(ld.dim_sizes(), [2, 3])
+        self.assertTrue(ld.is_complex())
+        np.testing.assert_array_equal(np.asarray(ld), np.arange(6.0).reshape(2, 3))
+
+    def test_dim_idx_uses_default_labels_for_unlabelled_dimensions(self):
+        ld = qu.mk_lat_data([["t", 3]])
+        self.assertEqual(ld.dim_indices(0, is_filling_default=True), ["-1", "-2", "-3"])
+        for expected, label in enumerate(["-1", "-2", "-3"]):
+            self.assertEqual(ld.dim_idx(0, label), expected)
+        for expected, label in enumerate(["0", "1", "2"]):
+            self.assertEqual(ld.dim_idx(0, label), expected)
+
+    def test_dim_idx_resolves_full_labels_and_rejects_ambiguous_or_missing(self):
+        ld = qu.mk_lat_data(LABELLED_INFO)
+        self.assertEqual(ld.dim_idx(0, "t1"), 1)
+        self.assertEqual(ld.dim_idx(0, "1"), 1)
+        self.assertRaises(RuntimeError, ld.dim_idx, 0, "t")
+        self.assertRaises(RuntimeError, ld.dim_idx, 0, "missing")
+        self.assertRaises(RuntimeError, ld.dim_idx, 1, "p")
+
+    def test_dim_idx_partial_labels_use_default_indices(self):
+        ld = qu.mk_lat_data([["t", 3, ["a"]]])
+        self.assertEqual(ld.dim_idx(0, "a"), 0)
+        self.assertEqual(ld.dim_idx(0, "-2"), 1)
+        self.assertEqual(ld.dim_idx(0, "-3"), 2)
+        self.assertRaises(RuntimeError, ld.dim_idx, 0, "-1")
+        self.assertRaises(RuntimeError, ld.dim_idx, 0, "1")
+        self.assertRaises(RuntimeError, ld.dim_idx, 0, "missing")
+
+    def test_dim_idx_rejects_duplicate_exact_labels(self):
+        # The docstring promises the match is unique: duplicate exact labels are
+        # rejected both when every index is labelled and when only a prefix is.
+        cases = (
+            ("complete_labels", [["t", 3, ["x", "x", "y"]]], 0),
+            ("partial_labels", [["t", 4, ["x", "x"]]], 0),
+        )
+        for label, info, dim in cases:
+            with self.subTest(case=label):
+                ld = qu.mk_lat_data(info)
+                with self.assertRaises(RuntimeError):
+                    ld.dim_idx(dim, "x")
+
+    def test_dim_idx_rejects_an_unparseable_label_on_an_unlabelled_dimension(self):
+        # Non-numeric labels are rejected instead of aliasing index 0, and the
+        # parse must consume the whole label (``1x`` is not ``1``).
+        ld = qu.mk_lat_data([["t", 3]])
+        for bad in ("no-such-index", "x1", "1x", "1.5"):
+            with self.subTest(label=bad), self.assertRaises(RuntimeError):
+                ld.dim_idx(0, bad)
+        self.assertEqual(ld.dim_idx(0, "0"), 0)
+        self.assertEqual(ld.dim_idx(0, "2"), 2)
+        self.assertEqual(ld.dim_idx(0, "-1"), 0)
+
+    def test_dim_idx_rejects_an_out_of_range_dimension(self):
+        ld = qu.mk_lat_data([["t", 3]])
+        for dim in (-1, 1, 5):
+            with self.subTest(dim=dim):
+                self.assertRaises(RuntimeError, ld.dim_idx, dim, "0")
+
+    @unittest.skipUnless(DEBUG_ASSERTS, NO_DEBUG_REASON)
+    def test_set_info_rejects_entries_shorter_than_two_fields(self):
+        ld = qu.LatData()
+        self.assertRaises(AssertionError, ld.set_info, [["t", 2], ["p"]])
+        self.assertEqual(ld.info(), [])
+
+    def test_set_info_rejects_entries_longer_than_three_fields(self):
+        info_list = [["t", 2, [], "extra"]]
+        ld = qu.LatData()
+        with self.assertRaises(Exception) as ctx:
+            ld.set_info(info_list)
+        self.assertIs(type(ctx.exception), Exception)
+        self.assertEqual(str(ctx.exception), f"LatData setinfo info_list={info_list}")
+
+    def test_set_info_replaces_metadata_and_zeroes_the_data(self):
+        ld = qu.mk_lat_data(LABELLED_INFO)
+        ld.from_numpy(np.arange(6.0).reshape(3, 2) + 1.0)
+        ld.set_info([["x", 3, ["p", "q", "r"]], ["y", 2]], is_complex=False)
+        self.assertEqual(ld.info(), [["x", 3, ["p", "q", "r"]], ["y", 2, []]])
+        self.assertFalse(ld.is_complex())
+        self.assertEqual(np.asarray(ld).dtype, np.float64)
+        self.assertEqual(ld.to_list(), [0.0] * 6)
+
+    def test_set_info_with_two_fields_clears_old_labels(self):
+        ld = qu.mk_lat_data(LABELLED_INFO)
+        ld.set_info([["t", 2]])
+        self.assertEqual(ld.info(), [["t", 2, []]])
+        self.assertEqual(ld.to_list(), [0j] * 2)
+
+    def test_info_of_one_dimension_returns_its_entry(self):
+        ld = qu.mk_lat_data(LABELLED_INFO)
+        self.assertEqual(ld.info(0), LABELLED_INFO[0])
+        self.assertEqual(ld.info(1), LABELLED_INFO[1])
+
+    def test_is_match_requires_same_names_and_sizes_but_ignores_labels(self):
+        base = qu.mk_lat_data([["t", 2, ["a", "b"]]])
+        other_labels = qu.mk_lat_data([["t", 2, ["c", "d"]]])
+        other_name = qu.mk_lat_data([["s", 2]])
+        other_complexity = qu.mk_lat_data([["t", 2]], is_complex=False)
+        self.assertTrue(base.is_match(other_labels))
+        # ``LatDim::operator==`` (lat-io.h) compares the name and size only;
+        # index labels are display metadata and are deliberately not compared.
+        self.assertFalse(base.is_match(other_name))
+        self.assertFalse(base.is_match(other_complexity))
+
+### -------------------------------------------------------------------
+
+class TestLatDataViewCountGuards(QlatUtilsTestCase):
+    """Every mutator that refuses to run while a NumPy view is live."""
+
+    def make_ld(self):
+        ld = qu.mk_lat_data(SMALL_INFO)
+        ld.from_numpy(np.arange(6.0).reshape(2, 3) * 10.0)
+        return ld
+
+    def assert_view_guard(self, ld, operation, message="can't load while being viewed"):
+        before_info = ld.info()
+        before_values = ld.to_numpy()
+        view = np.asarray(ld)
+        try:
+            self.assertEqual(ld.view_count, 1)
+            with self.assertRaises(ValueError) as ctx:
+                operation()
+            self.assertEqual(str(ctx.exception), message)
+            self.assertEqual(ld.info(), before_info)
+            np.testing.assert_array_equal(ld.to_numpy(), before_values)
+        finally:
+            del view
+        self.assertEqual(ld.view_count, 0)
+
+    def test_load_node_refuses_while_viewed(self):
+        source = qu.mk_lat_data([["x", 1]])
+        source.from_numpy(np.array([99.0]))
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = os.path.join(tmpdir, "ld")
+            source.save_node(path)
+            ld = self.make_ld()
+            self.assert_view_guard(ld, lambda: ld.load_node(path))
+            ld.load_node(path)
+            self.assertEqual(ld.info(), source.info())
+            np.testing.assert_array_equal(ld.to_numpy(), source.to_numpy())
+
+    def test_set_dim_sizes_refuses_while_viewed(self):
+        ld = self.make_ld()
+        self.assert_view_guard(
+            ld,
+            lambda: ld.set_dim_sizes([1, 1]),
+            "can't change shape while being viewed",
+        )
+
+    def test_from_numpy_refuses_while_viewed(self):
+        ld = self.make_ld()
+        self.assert_view_guard(ld, lambda: ld.from_numpy(np.ones((2, 3))))
+        ld.from_numpy(np.ones((2, 3)))
+        np.testing.assert_array_equal(ld.to_numpy(), np.ones((2, 3)))
+        self.assertEqual(ld.dim_names(), ["t", "p"])
+
+    def test_from_list_refuses_while_viewed(self):
+        ld = self.make_ld()
+        self.assert_view_guard(ld, lambda: ld.from_list(list(range(6))))
+        ld.from_list([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+        np.testing.assert_array_equal(ld.to_numpy(), np.arange(1.0, 7.0).reshape(2, 3))
+        self.assertEqual(ld.dim_names(), ["t", "p"])
+
+    def test_set_info_refuses_while_viewed(self):
+        ld = self.make_ld()
+        self.assert_view_guard(ld, lambda: ld.set_info([["x", 4]]))
+
+    def test_setstate_refuses_while_viewed(self):
+        ld = self.make_ld()
+        state = ld.__getstate__()
+        self.assert_view_guard(ld, lambda: ld.__setstate__(state))
+
+    def test_imatmul_refuses_while_viewed(self):
+        ld = self.make_ld()
+        other = qu.mk_lat_data([["x", 1]])
+        other.from_numpy(np.array([99.0]))
+        self.assert_view_guard(ld, lambda: ld.__imatmul__(other))
+
+    def test_getstate_works_while_viewed(self):
+        ld = self.make_ld()
+        view = np.asarray(ld)
+        try:
+            state = ld.__getstate__()
+            self.assertEqual(state[1], [2, 3])
+            self.assertTrue(state[0])
+            self.assertEqual(ld.view_count, 1)
+        finally:
+            del view
+        self.assertEqual(ld.view_count, 0)
+
+    def test_load_str_refuses_while_viewed(self):
+        # ``load_str`` takes the same view_count guard as the other loaders, so
+        # it cannot replace the buffer underneath a live NumPy view.
+        content = self.make_ld().save_str()
+        ld = self.make_ld()
+        before_info = ld.info()
+        before_values = ld.to_numpy()
+        view = np.asarray(ld)
+        try:
+            with self.assertRaises(ValueError) as ctx:
+                ld.load_str(content)
+            self.assertEqual(str(ctx.exception), "can't load while being viewed")
+            self.assertEqual(ld.info(), before_info)
+            np.testing.assert_array_equal(ld.to_numpy(), before_values)
+        finally:
+            del view
+        self.assertEqual(ld.view_count, 0)
 
 ### -------------------------------------------------------------------
 
@@ -439,14 +968,133 @@ class TestLatDataSerialization(QlatUtilsTestCase):
             with self.assertRaises(RuntimeError):
                 qu.load_lat_data(path)
 
+    def test_save_str_preserves_full_metadata_and_real_data(self):
+        complex_source = qu.mk_lat_data(
+            [["t", 2, ["t0", "t1"]], ["p", 2, ["p0", "p1"]]]
+        )
+        complex_source.from_numpy(np.arange(4.0).reshape(2, 2) + 1.0j)
+        real_source = qu.mk_lat_data([["t", 2, ["t0", "t1"]]], is_complex=False)
+        real_source.from_numpy(np.array([1.5, -2.5]))
+        for source in (complex_source, real_source):
+            with self.subTest(is_complex=source.is_complex()):
+                target = qu.mk_lat_data([["a", 3]])
+                target.from_numpy(np.arange(3.0))
+                target.load_str(source.save_str())
+                self.assertEqual(target.info(), source.info())
+                self.assertEqual(target.is_complex(), source.is_complex())
+                np.testing.assert_array_equal(target.to_numpy(), source.to_numpy())
+
+    def test_file_round_trip_preserves_full_metadata(self):
+        source = qu.mk_lat_data(
+            [["t", 2, ["t0", "t1"]], ["p", 2, ["p0", "p1"]]],
+            is_complex=False,
+        )
+        source.from_numpy(np.array([[1.5, -2.5], [3.5, 4.0]]))
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = os.path.join(tmpdir, "ld_meta")
+            source.save(path)
+            loaded = qu.load_lat_data(path)
+            from_node = qu.LatData()
+            from_node.load_node(path)
+            from_load = qu.LatData()
+            from_load.load(path)
+            for label, target in (
+                ("load_lat_data", loaded),
+                ("load_node", from_node),
+                ("load", from_load),
+            ):
+                with self.subTest(loader=label):
+                    self.assertEqual(target.info(), source.info())
+                    self.assertEqual(target.is_complex(), source.is_complex())
+                    np.testing.assert_array_equal(target.to_numpy(), source.to_numpy())
+
+    def test_load_str_rejects_corrupt_truncated_and_wrong_type_content(self):
+        source = get_test_lat_data(dim_sizes=(2, 3))
+        content = source.save_str()
+        corrupt = content[:-1] + bytes([content[-1] ^ 0xFF])
+        int_source = qu.mk_lat_data_int([["t", 2]])
+        int_source.from_numpy(np.array([1, 2], dtype=np.int32))
+        real_f_source = qu.mk_lat_data_real_f([["t", 2]], is_complex=False)
+        real_f_source.from_numpy(np.array([1.5, -2.5], dtype=np.float32))
+        long_source = qu.mk_lat_data_long([["t", 2]])
+        long_source.from_numpy(np.array([3, 4], dtype=np.int64))
+        cases = {
+            "corrupt data": corrupt,
+            "truncated data": content[:-8],
+            "truncated header": content[:10],
+            "bad magic": b"X" + content[1:],
+            "int content": int_source.save_str(),
+            "real_f content": real_f_source.save_str(),
+            "long content": long_source.save_str(),
+        }
+        for label, bad_content in cases.items():
+            with self.subTest(case=label):
+                target = qu.LatData()
+                self.assertRaises(RuntimeError, target.load_str, bad_content)
+
+    def test_load_str_of_empty_content_resets_to_the_default_object(self):
+        ld = get_test_lat_data(dim_sizes=(2, 3))
+        ld.load_str(b"")
+        self.assertEqual(ld.ndim(), 0)
+        self.assertEqual(ld.info(), [])
+        self.assertFalse(ld.is_complex())
+        self.assertEqual(ld.to_list(), [0.0])
+        self.assertEqual(ld.view_count, 0)
+
+    def test_load_node_and_load_lat_data_reject_bad_files(self):
+        source = get_test_lat_data(dim_sizes=(2, 3))
+        content = source.save_str()
+        int_source = qu.mk_lat_data_int([["t", 2]])
+        int_source.from_numpy(np.array([1, 2], dtype=np.int32))
+        cases = {
+            "corrupt data": content[:-1] + bytes([content[-1] ^ 0xFF]),
+            "truncated data": content[:-8],
+            "truncated header": content[:10],
+            "wrong type": int_source.save_str(),
+        }
+        with tempfile.TemporaryDirectory() as tmpdir:
+            for label, bad_content in cases.items():
+                with self.subTest(case=label):
+                    path = os.path.join(tmpdir, label.replace(" ", "_"))
+                    with open(path, "wb") as fp:
+                        fp.write(bad_content)
+                    self.assertRaises(RuntimeError, qu.load_lat_data, path)
+                    target = qu.mk_lat_data(SMALL_INFO)
+                    self.assertRaises(RuntimeError, target.load_node, path)
+
+    def test_loading_an_empty_file_resets_to_the_default_object(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = os.path.join(tmpdir, "empty")
+            with open(path, "wb") as fp:
+                fp.write(b"")
+            target = get_test_lat_data(dim_sizes=(2, 3))
+            target.load_node(path)
+            self.assertEqual(target.ndim(), 0)
+            self.assertEqual(target.info(), [])
+            self.assertFalse(target.is_complex())
+            self.assertEqual(target.to_list(), [0.0])
+            loaded = qu.load_lat_data(path)
+            self.assertEqual(loaded.ndim(), 0)
+            self.assertEqual(loaded.to_list(), [0.0])
+
+    def test_save_str_stores_the_buffer_little_endian(self):
+        values = np.array([1.0 + 2.0j, -3.5 + 0.25j, 10.0 - 20.0j, 7.0j])
+        complex_ld = qu.mk_lat_data([["t", 4]])
+        complex_ld.from_numpy(values)
+        self.assertTrue(complex_ld.save_str().endswith(values.astype("<c16").tobytes()))
+        real_values = np.array([1.0, -2.5, 3.25, 0.0])
+        real_ld = qu.mk_lat_data([["t", 4]], is_complex=False)
+        real_ld.from_numpy(real_values)
+        self.assertTrue(
+            real_ld.save_str().endswith(real_values.astype("<f8").tobytes())
+        )
+
 ### -------------------------------------------------------------------
 
-@unittest.skipUnless(SLOW, NO_SLOW_REASON)
 class TestLatDataLargeEncoding(QlatUtilsTestCase):
-    """A larger array than one chunk, gated behind ``QLAT_UTILS_SLOW``.\n
-    ``save_str`` splits the buffer into fixed-size chunks, so a dataset that
-    spans several chunks is the case where the chunk bookkeeping can go wrong.
-    It is cheap enough to keep, but large enough to be a slow test.
+    """A larger array round trip through the string serializer.\n
+    The 64x64 payload is deliberately bigger than the tiny arrays used
+    elsewhere in this module, while still fast enough to run unconditionally.
     """
 
     def test_a_multichunk_array_round_trips(self):

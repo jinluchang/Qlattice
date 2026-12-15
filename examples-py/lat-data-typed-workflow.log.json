@@ -1,0 +1,82 @@
+[
+ [
+  "workflow: num_node = 2"
+ ],
+ [
+  "workflow: tau = [0, 1, 2, 3] momenta = ['p0', 'p1']"
+ ],
+ [
+  "correlator: dim_names=['t', 'p'] dim_sizes=[4, 2]"
+ ],
+ [
+  "correlator: dim_indices(0)=['t0', 't1', 't2', 't3'] dim_idx(1, 'p1')=1"
+ ],
+ [
+  "correlator: is_complex=True ndim=2"
+ ],
+ [
+  "correlator: qnorm",
+  0.0023642564162964326,
+  1e-12
+ ],
+ [
+  "noise residual: qnorm",
+  0.01297527872819644,
+  1e-12
+ ],
+ [
+  "numpy: to_numpy dtype=complex128 shape=(4, 2) copy=True writable_view=True"
+ ],
+ [
+  "monitor: dtype=complex64 info_matches=True"
+ ],
+ [
+  "monitor: norm^2",
+  0.002364256404370761,
+  1e-06
+ ],
+ [
+  "monitor: load_lat_data_real_f dim_names=['t', 'p'] dim_indices(1)=['p0', 'p1'] dtype=complex64"
+ ],
+ [
+  "profile: is_complex=False dtype=float32 dim_names=['p']"
+ ],
+ [
+  "profile: values",
+  {
+   "value": [
+    0.016291456297039986,
+    0.015551213175058365
+   ],
+   "__extended_json_type__": "ndarray"
+  },
+  1e-06
+ ],
+ [
+  "charge_hist: dim_indices=['-2', '-1', '0', '1', '2'] dim_idx(0, '0')=2 dtype=int32"
+ ],
+ [
+  "charge_hist: counts=[4, 17, 35, 12, 3] total=71"
+ ],
+ [
+  "ledger: dim_indices=['cfg-a', 'cfg-b', 'cfg-c'] dtype=int64"
+ ],
+ [
+  "ledger: ids=[3000000000, 3000250000, 3000500000] first_gt_int32=True"
+ ],
+ [
+  "archive: correlator header=#!/usr/bin/env lat-io-glimpse bytes=275"
+ ],
+ [
+  "archive: monitor header=#!/usr/bin/env lat-io-real-f-glimpse bytes=217"
+ ],
+ [
+  "archive: profile header=#!/usr/bin/env lat-io-real-f-glimpse bytes=110"
+ ],
+ [
+  "archive: charge_hist header=#!/usr/bin/env lat-io-int-glimpse bytes=132"
+ ],
+ [
+  "archive: ledger header=#!/usr/bin/env lat-io-long-glimpse bytes=141"
+ ]
+]

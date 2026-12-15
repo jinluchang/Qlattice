@@ -82,6 +82,8 @@ tests = \
 		dslash-qed.log \
 		benchmark-matrix-functions.log \
 		make-sample-gauge-field.log \
+		lat-data-mpi-collectives.log \
+		lat-data-typed-workflow.log \
 		lat-io.log \
 		lat-io-test1.log \
 		lat-io-test2.log \

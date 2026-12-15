@@ -493,38 +493,37 @@ class TestShowKwargs(QlatUtilsTestCase):
             self.assertEqual(qu.default_show_val_kwargs["num_float_digit"], 2)
         self.assertEqual(qu.default_show_val_kwargs, before)
 
-    @unittest.skipUnless(DEBUG_ASSERTS, NO_DEBUG_REASON)
-    @unittest.expectedFailure
     def test_an_exception_inside_the_block_propagates_and_restores(self):
-        # KNOWN DEFECT, documented here; remove the decorator when fixed.
-        # Symptom: an exception raised inside the block surfaces as an
-        # ``AssertionError`` from ``__exit__`` (masking the original
-        # ``RuntimeError``) AND the override is left behind in the module-global
-        # dict, so every later ``show_val`` call silently uses it.
-        # Cause: ``__exit__`` asserts the exception arguments are all None
-        # *before* it restores the saved values, so it raises out of
-        # ``__exit__`` and the restore loop never runs.
-        # Source: qlat-utils/qlat_utils/data.py:789-796 (the asserts at
-        # 790-792 precede the restore loop at 793-794).
-        # This test asserts the CONTRACT, not the defect (that is what makes it
-        # flip to "unexpected success" once the ordering is fixed): the original
-        # exception must propagate unchanged and the dict must be restored.
-        # The cleanup keeps the suite honest while the defect is live, because
-        # the current implementation leaks the override.
+        # The original exception must propagate unchanged and the dict must be
+        # restored even though the block exits abnormally.
         before = dict(qu.default_show_val_kwargs)
-        self.addCleanup(
-            lambda: (
-                qu.default_show_val_kwargs.clear(),
-                qu.default_show_val_kwargs.update(before),
-            )
-        )
-        with self.assertRaises(RuntimeError), qu.ShowKwargs(num_float_digit=2):
-            raise RuntimeError("boom")
-        self.assertEqual(
-            qu.default_show_val_kwargs["num_float_digit"],
-            before["num_float_digit"],
-            "the override must not survive an exception",
-        )
+        with self.assertRaisesRegex(RuntimeError, "boom"):
+            with qu.ShowKwargs(num_float_digit=2):
+                self.assertEqual(qu.default_show_val_kwargs["num_float_digit"], 2)
+                raise RuntimeError("boom")
+        self.assertEqual(qu.default_show_val_kwargs, before)
+        # A later context manager must still work normally.
+        with qu.ShowKwargs(num_float_digit=3):
+            self.assertEqual(qu.show_val(1.23456789), "1.235")
+        self.assertEqual(qu.default_show_val_kwargs, before)
+
+    def test_overriding_an_unknown_key_leaves_the_dict_unchanged(self):
+        # Keys are validated before any override is installed, so a typo does
+        # not leak the overrides that precede it.
+        before = dict(qu.default_show_val_kwargs)
+        with self.assertRaises(KeyError):
+            with qu.ShowKwargs(num_float_digit=2, no_such_option=1):
+                pass
+        self.assertEqual(qu.default_show_val_kwargs, before)
+
+    def test_nested_context_managers_restore_in_order(self):
+        before = dict(qu.default_show_val_kwargs)
+        with qu.ShowKwargs(num_float_digit=2):
+            self.assertEqual(qu.default_show_val_kwargs["num_float_digit"], 2)
+            with qu.ShowKwargs(num_float_digit=3):
+                self.assertEqual(qu.default_show_val_kwargs["num_float_digit"], 3)
+            self.assertEqual(qu.default_show_val_kwargs["num_float_digit"], 2)
+        self.assertEqual(qu.default_show_val_kwargs, before)
 
     def test_overriding_an_unknown_key_is_rejected(self):
         # NewDictValues keys must already exist in the dict it manages; this is

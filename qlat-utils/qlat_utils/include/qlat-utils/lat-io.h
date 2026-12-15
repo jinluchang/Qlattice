@@ -38,8 +38,9 @@ struct API LatDim {
                                      // (default: "-1", "-2", "-3", ...)
                                      // If indices.size() < size then example
                                      // will be indices[0], indices[1], "-3",
-                                     // "-4", ... Won't check duplication (when
-                                     // assess, search from left to right)
+                                     // "-4", ... Duplicate labels are allowed
+                                     // in the metadata, but lat_dim_idx
+                                     // rejects ambiguous lookups.
   //
   LatDim() { size = 0; }
 };

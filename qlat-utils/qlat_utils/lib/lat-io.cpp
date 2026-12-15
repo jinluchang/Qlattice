@@ -3,28 +3,65 @@
 namespace qlat
 {  //
 
+namespace
+{  //
+
+bool lat_dim_idx_parse_long(const std::string& str, Long& value)
+// Strictly parse the whole string as a Long (an integer).
+{
+  std::istringstream in(str);
+  in >> value;
+  if (in.fail()) {
+    return false;
+  }
+  std::string rest;
+  if (in >> rest) {
+    return false;
+  }
+  return true;
+}
+
+Long lat_dim_idx_read_long(const std::string& idx)
+{
+  Long value = 0;
+  if (!lat_dim_idx_parse_long(idx, value)) {
+    qerr(ssprintf("lat_dim_idx: invalid index '%s': expected an integer.",
+                  idx.c_str()));
+  }
+  return value;
+}
+
+}  // namespace
+
 Long lat_dim_idx(const LatDim& dim, const std::string& idx)
 // return the Long idx_int that dim.indices[idx_int] contains the std::string&
-// idx. Will check if the idx_int is unique.
+// idx. Will check if the idx_int is unique. Duplicate exact labels are
+// rejected as ambiguous; an unparseable label is rejected instead of aliasing
+// an index.
 //
 // For dim.indices does not cover the entire range, will require exact match or
 // (- read_long(idx) - 1). Default index being -idx-1.
 {
   if ((Long)dim.indices.size() == 0) {
-    Long i = read_long(idx);
-    if (i >= 0) {
-      Qassert(i < dim.size);
-      return i;
-    } else {
-      i = -i - 1;
-      Qassert(i < dim.size);
-      return i;
+    const Long parsed = lat_dim_idx_read_long(idx);
+    if (parsed >= 0) {
+      Qassert(parsed < dim.size);
+      return parsed;
     }
+    Qassert(parsed >= -dim.size);
+    return -parsed - 1;
   } else if ((Long)dim.indices.size() == dim.size) {
+    Long match_i = -1;
+    Long num_matches = 0;
     for (Long i = 0; i < (Long)dim.indices.size(); ++i) {
       if (idx == dim.indices[i]) {
-        return i;
+        match_i = i;
+        num_matches += 1;
       }
+    }
+    Qassert(num_matches <= 1);
+    if (num_matches == 1) {
+      return match_i;
     }
     std::vector<Long> possible_i_vec;
     for (Long i = 0; i < (Long)dim.indices.size(); ++i) {
@@ -36,12 +73,22 @@ Long lat_dim_idx(const LatDim& dim, const std::string& idx)
     return possible_i_vec[0];
   } else {
     Qassert((Long)dim.indices.size() <= dim.size);
+    Long match_i = -1;
+    Long num_matches = 0;
     for (Long i = 0; i < (Long)dim.indices.size(); ++i) {
       if (idx == dim.indices[i]) {
-        return i;
+        match_i = i;
+        num_matches += 1;
       }
     }
-    const Long i = -read_long(idx) - 1;
+    Qassert(num_matches <= 1);
+    if (num_matches == 1) {
+      return match_i;
+    }
+    const Long parsed = lat_dim_idx_read_long(idx);
+    Qassert(parsed < 0);
+    Qassert(parsed >= -dim.size);
+    const Long i = -parsed - 1;
     Qassert((Long)dim.indices.size() <= i and i < dim.size);
     return i;
   }

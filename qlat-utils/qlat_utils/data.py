@@ -782,18 +782,17 @@ class NewDictValues:
         self.original = dict()
 
     def __enter__(self):
-        for key in self.new_kwargs.keys():
+        for key in self.new_kwargs:
             self.original[key] = self.dictionary[key]
-            self.dictionary[key] = self.new_kwargs[key]
+        for key, value in self.new_kwargs.items():
+            self.dictionary[key] = value
 
     def __exit__(self, exc_type, exc_value, traceback):
-        assert exc_type is None
-        assert exc_value is None
-        assert traceback is None
-        for key in self.new_kwargs.keys():
-            self.dictionary[key] = self.original[key]
+        for key, value in self.original.items():
+            self.dictionary[key] = value
         self.new_kwargs = None
         self.original = None
+        return None
 
 # ----
 

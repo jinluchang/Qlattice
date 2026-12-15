@@ -1,0 +1,112 @@
+[
+ [
+  "mpi: num_node=2 bcast_root=1"
+ ],
+ [
+  "glb_sum RealD: rank_sum=3"
+ ],
+ [
+  "glb_sum RealD: real part",
+  {
+   "value": [
+    [
+     2.0,
+     2.0
+    ],
+    [
+     4.0,
+     4.0
+    ],
+    [
+     6.0,
+     6.0
+    ]
+   ],
+   "__extended_json_type__": "ndarray"
+  },
+  1e-12
+ ],
+ [
+  "glb_sum RealD: imag part",
+  {
+   "value": [
+    [
+     0.75,
+     1.5
+    ],
+    [
+     0.75,
+     1.5
+    ],
+    [
+     0.75,
+     1.5
+    ]
+   ],
+   "__extended_json_type__": "ndarray"
+  },
+  1e-12
+ ],
+ [
+  "glb_sum_in_place RealF: dtype=float32 original_untouched=True"
+ ],
+ [
+  "glb_sum_in_place RealF: data",
+  {
+   "value": [
+    [
+     0.75,
+     1.5
+    ],
+    [
+     1.5,
+     3.0
+    ],
+    [
+     2.25,
+     4.5
+    ]
+   ],
+   "__extended_json_type__": "ndarray"
+  },
+  1e-06
+ ],
+ [
+  "glb_sum Int: dtype=int32 values=[[23, 26], [43, 46], [63, 66]] total=267"
+ ],
+ [
+  "glb_sum Long: dtype=int64 values=[[3298534883530, 3298534883532], [3298534883730, 3298534883732], [3298534883930, 3298534883932]]"
+ ],
+ [
+  "bcast RealD: qnorm",
+  7.9375,
+  1e-12
+ ],
+ [
+  "bcast RealF: data",
+  {
+   "value": [
+    [
+     0.75,
+     1.0
+    ],
+    [
+     1.25,
+     1.5
+    ],
+    [
+     1.75,
+     2.0
+    ]
+   ],
+   "__extended_json_type__": "ndarray"
+  },
+  1e-06
+ ],
+ [
+  "bcast Int: values=[[11, 12], [21, 22], [31, 32]] dtype=int32"
+ ],
+ [
+  "bcast Long: values=[[1099511627877, 1099511627878], [1099511627977, 1099511627978], [1099511628077, 1099511628078]] dtype=int64"
+ ]
+]
