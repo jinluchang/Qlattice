@@ -25,6 +25,8 @@ Qlattice
 
    qlat-ref.rst
 
+   python-api-functions.md
+
    qlat_gpt.md
 
    auto-contractor.rst
