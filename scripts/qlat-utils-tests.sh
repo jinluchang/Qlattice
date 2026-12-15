@@ -18,8 +18,9 @@ source qcore/set-prefix.sh $name
 
     # `python3 -m pytest` is the canonical runner: `[tool.pytest.ini_options]`
     # in qlat-utils/pyproject.toml supplies `testpaths` plus the pytest-xdist
-    # defaults (`-n auto --maxprocesses=4 --dist loadfile`), so no flags are
-    # needed here.
+    # settings (`-n 0 --maxprocesses=4 --dist loadfile`, serial by default),
+    # so no flags are needed here.  Pass `-n auto` to opt in to parallel
+    # workers (at most 4, one file per worker).
     #
     # This needs pytest + pytest-xdist in the configured prefix: install them
     # with `pip3 install pytest pytest-xdist`, or as the package's test extra

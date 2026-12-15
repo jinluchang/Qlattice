@@ -29,10 +29,11 @@ test = [
 ]
 
 [tool.pytest.ini_options]
-# ``cd qlat-utils && python3 -m pytest`` runs the whole suite on several cores.
+# ``cd qlat-utils && python3 -m pytest`` runs the whole suite in one process.
 testpaths = [ 'tests' ]
-# -n auto            one worker per CPU ...
-# --maxprocesses=4   ... but never more than 4.
+# -n 0               run serially by default (no xdist workers);
+#                    ``python3 -m pytest -n auto`` opts in to workers.
+# --maxprocesses=4   ... but never more than 4 when workers are used.
 # --dist loadfile    every test *file* goes to exactly one worker.
 #
 # ``--dist loadfile`` is kept as a correctness rule.  The suite runs
@@ -49,13 +50,14 @@ testpaths = [ 'tests' ]
 # ``addCleanup(qu.clear_all_caches)`` teardown in the same process as the cache
 # tests it protects.  Never switch this to ``--dist load`` / ``loadscope``
 # without re-checking that guard and those cache tests.
-addopts = '-n auto --maxprocesses=4 --dist loadfile'
-# xdist is therefore not optional for the default invocation.  Declaring it
-# here turns "pytest: error: unrecognized arguments: -n --dist" into the
-# actionable "ERROR: Missing required plugins: pytest-xdist"; install it with
-# `pip install '.[test]'`.  The value is the *distribution* name: pytest
-# resolves this list against installed distributions, not against the
-# ``pytest11`` entry-point name (``xdist`` would never match).
+addopts = '-n 0 --maxprocesses=4 --dist loadfile'
+# xdist is still required to recognise the ``-n``/``--dist`` options even for
+# the serial default.  Declaring it here turns "pytest: error: unrecognized
+# arguments: -n --dist" into the actionable "ERROR: Missing required plugins:
+# pytest-xdist"; install it with `pip install '.[test]'`.  The value is the
+# *distribution* name: pytest resolves this list against installed
+# distributions, not against the ``pytest11`` entry-point name (``xdist``
+# would never match).
 required_plugins = [ 'pytest-xdist' ]
 # Keep the run independent of any user-level pytest configuration.
 norecursedirs = [ '.*', 'build', 'dist', '__pycache__' ]

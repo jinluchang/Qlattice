@@ -470,7 +470,7 @@ in let
     } else {
       inherit mpi cuba-quad qlat-eigen cps qmp qio grid-lehner;
     };
-    qlat-py-pkgs = if ! opts.use-grid-gpt && ! opts.use-cps then {
+    qlat-py-pkgs = (if ! opts.use-grid-gpt && ! opts.use-cps then {
       inherit qlat_utils qlat qlat_ref;
     } else if opts.use-grid-gpt && ! opts.use-cps then {
       inherit qlat_utils qlat qlat_grid gpt-lehner qlat_ref;
@@ -478,6 +478,12 @@ in let
       inherit qlat_utils qlat qlat_cps qlat_ref;
     } else {
       inherit qlat_utils qlat qlat_grid qlat_cps gpt-lehner qlat_docs qlat_pypipkgs qlat_ref;
+    }) // {
+      # Test-runner tooling, not runtime dependencies of the qlat packages.
+      # Putting it here makes the in-package pytest suites runnable (and
+      # parallel) from qlat-py/qlat-env and from qlat-jhub-py (which includes
+      # this set below).
+      inherit (python3.pkgs) pytest pytest-xdist;
     };
     qlat-tests-pkgs = if ! opts.use-grid-gpt && ! opts.use-cps then {
       inherit qlat-examples-cpp qlat-examples-py qlat_ref;
@@ -577,7 +583,6 @@ in let
       sphinx
       linkify-it-py
       myst-parser
-      pytest
       pytools
       lz4
       soundfile
