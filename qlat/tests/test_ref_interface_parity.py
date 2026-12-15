@@ -5,8 +5,9 @@ These tests are the **cheap** half of the cross-check (the numerical half is
 run in milliseconds and never touch a lattice or MPI.  They live here, in the
 package that depends on ``qlat_ref``, and not in ``qlat-ref/tests/``: the
 reference package must stay importable with nothing but ``numpy``, so a file
-that imports ``qlat`` cannot be part of its suite.  Every class skips with a
-one-line reason when ``qlat_ref`` is absent.\n
+that imports ``qlat`` cannot be part of its suite.  The module imports
+``qlat_ref`` unconditionally, so a missing reference package fails collection
+instead of producing skips.\n
 The contract they enforce is the one documented in
 ``docs/qlat-ref/qlat_ref_overview.md``:\n
 1. **Shared names are qlat's.**  Every ``qlat_ref`` function that has a ``qlat``
@@ -38,7 +39,7 @@ import unittest
 
 import qlat as q
 
-from .helpers import HAS_REF, NO_REF_REASON, qr
+from .helpers import qr
 
 ### -------------------------------------------------------------------
 ### The declared contract
@@ -450,7 +451,6 @@ def get_public_defined(module):
 
 ### -------------------------------------------------------------------
 
-@unittest.skipUnless(HAS_REF, NO_REF_REASON)
 class TestSharedFunctionSignatures(unittest.TestCase):
     """Every shared function must have qlat's exact positional signature."""
 
@@ -502,7 +502,6 @@ class TestSharedFunctionSignatures(unittest.TestCase):
 
 ### -------------------------------------------------------------------
 
-@unittest.skipUnless(HAS_REF, NO_REF_REASON)
 class TestModuleSubsets(unittest.TestCase):
     """A mirrored topic module may only define what qlat's module defines."""
 
@@ -563,7 +562,6 @@ class TestModuleSubsets(unittest.TestCase):
 
 ### -------------------------------------------------------------------
 
-@unittest.skipUnless(HAS_REF, NO_REF_REASON)
 class TestTypeInterfaces(unittest.TestCase):
     """The shared types must expose the same methods and attributes."""
 
@@ -642,7 +640,6 @@ class TestTypeInterfaces(unittest.TestCase):
 
 ### -------------------------------------------------------------------
 
-@unittest.skipUnless(HAS_REF, NO_REF_REASON)
 class TestDeviationsAgainstLiveQlat(unittest.TestCase):
     """The declared deviations are exactly the ones a live qlat exhibits."""
 

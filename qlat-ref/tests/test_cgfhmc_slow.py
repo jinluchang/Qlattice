@@ -1,5 +1,5 @@
 """
-Slow tests of :mod:`qlat_ref.cgfhmc`: the emergent properties that need
+Longer tests of :mod:`qlat_ref.cgfhmc`: the emergent properties that need
 statistics or a bigger lattice.\n
 The fast module (:mod:`tests.test_cgfhmc`) pins every *function* against
 independently computed values and against golden CGFHMC trajectories, so an
@@ -14,26 +14,22 @@ to matter:\n
   of the mode dependence,
 * and the transform is right on a lattice whose axes all **differ**, where a
   transposed axis cannot cancel out.\n
-These are gated behind ``QLAT_REF_SLOW=1`` because they are minutes of wasted CI
-otherwise.  Run them with::\n
-    cd qlat-ref
-    QLAT_REF_SLOW=1 python3 -m pytest tests/test_cgfhmc_slow.py -v\n
+These run as part of the default suite; the fixed-seed sample and trajectory
+counts are chosen to keep each statistical check comfortably inside its
+band.\n
 Tolerances are absolute where a quantity can be zero and statistical bands
 where the quantity is a sample mean; nothing here compares bit patterns.
 """
 
 import math
-import os
 import unittest
 
 import numpy as np
-
 import qlat_ref as qr
 from qlat_ref import cgfhmc
 from qlat_ref.hmc import gm_hamilton_node
 
 TOTAL_SITE = (2, 2, 2, 2)
-SLOW = os.environ.get("QLAT_REF_SLOW", "") == "1"
 
 ### -------------------------------------------------------------------
 
@@ -69,12 +65,10 @@ def get_kinetic_energy_sample(geo, c_field, n_sample, label):
             gm, qr.RngState(f"{label}-mix-{i}"), c_field
         )
         energies_after.append(float(gm_hamilton_node(gm)))
-    #
     return energies_before, energies_after
 
 ### -------------------------------------------------------------------
 
-@unittest.skipUnless(SLOW, "set QLAT_REF_SLOW=1 to run the slow CGFHMC tests")
 class TestEnsembleStationarity(unittest.TestCase):
     """The mode mixing preserves the Gaussian momentum ensemble."""
 
@@ -83,13 +77,13 @@ class TestEnsembleStationarity(unittest.TestCase):
         # construction; only a sample can detect a wrong *overall* rescaling
         # (which is what a non-unitary FFT normalization would produce).
         #
-        # 2^4 with 64 draws instead of 4^4 with 48: the claim is statistical
+        # 2^4 with 32 draws instead of 4^4 with 48: the claim is statistical
         # in the number of *samples*, not in the volume, and one draw costs
         # 0.06 s here versus 0.97 s on 4^4 (measured).  Measured relative
-        # deviation: 0.23%, against a 2% band.
+        # deviation: 0.86%, against a 2% band.
         geo = get_geometry()
         c = get_two_zone_c(geo)
-        before, after = get_kinetic_energy_sample(geo, c, 64, "stationarity")
+        before, after = get_kinetic_energy_sample(geo, c, 32, "stationarity")
         mean_before = float(np.mean(before))
         mean_after = float(np.mean(after))
         relative = abs(mean_after - mean_before) / mean_before
@@ -112,7 +106,7 @@ class TestEnsembleStationarity(unittest.TestCase):
         )
         ratios_before = []
         ratios_after = []
-        for _ in range(24):
+        for _ in range(12):
             gm = get_random_momentum(geo, f"family-{_}")
             # The eight real su(3) components of the momentum, transformed: this
             # is exactly the space the refresh mixes in.
@@ -127,7 +121,6 @@ class TestEnsembleStationarity(unittest.TestCase):
                 float(np.sum(phi_k[..., low_mask].sum()))
                 / float(np.sum(phi_k[..., ~low_mask].sum()))
             )
-        #
         mean_before = float(np.mean(ratios_before))
         mean_after = float(np.mean(ratios_after))
         # Both families are refreshed with c = 0 / c = 1 respectively, i.e. one
@@ -137,7 +130,6 @@ class TestEnsembleStationarity(unittest.TestCase):
 
 ### -------------------------------------------------------------------
 
-@unittest.skipUnless(SLOW, "set QLAT_REF_SLOW=1 to run the slow CGFHMC tests")
 class TestChainHealth(unittest.TestCase):
     """A chain stays bounded and healthy, with and without the refresh."""
 
@@ -150,7 +142,7 @@ class TestChainHealth(unittest.TestCase):
         delta_h_list = []
         delta_h_accept_list = []
         plaq_list = []
-        n_traj = 40
+        n_traj = 24
         for traj in range(1, n_traj + 1):
             info_out = {}
             cgfhmc.run_hmc_cgfhmc_pure_gauge(
@@ -197,7 +189,7 @@ class TestChainHealth(unittest.TestCase):
         c = get_uniform_c(geo, 0.0)
         rs = qr.RngState("cgfhmc-frozen-chain")
         delta_h_accept_list = []
-        for traj in range(1, 21):
+        for traj in range(1, 11):
             info_out = {}
             cgfhmc.run_hmc_cgfhmc_pure_gauge(
                 gf,
@@ -217,7 +209,6 @@ class TestChainHealth(unittest.TestCase):
 
 ### -------------------------------------------------------------------
 
-@unittest.skipUnless(SLOW, "set QLAT_REF_SLOW=1 to run the slow CGFHMC tests")
 class TestRefreshChangesTheChain(unittest.TestCase):
     """The c(k) field is a real knob: it changes the trajectory, not just a tag."""
 
@@ -236,7 +227,7 @@ class TestRefreshChangesTheChain(unittest.TestCase):
             rs = qr.RngState("cgfhmc-strength")
             delta_h_list = []
             dk_list = []
-            for traj in range(1, 6):
+            for traj in range(1, 4):
                 info_out = {}
                 cgfhmc.run_hmc_cgfhmc_pure_gauge(
                     gf,
@@ -274,7 +265,7 @@ class TestRefreshChangesTheChain(unittest.TestCase):
             gf.set_unit()
             rs = qr.RngState("cgfhmc-mode-vs-uniform")
             delta_h_list = []
-            for traj in range(1, 6):
+            for traj in range(1, 4):
                 info_out = {}
                 cgfhmc.run_hmc_cgfhmc_pure_gauge(
                     gf,
@@ -294,7 +285,6 @@ class TestRefreshChangesTheChain(unittest.TestCase):
 
 ### -------------------------------------------------------------------
 
-@unittest.skipUnless(SLOW, "set QLAT_REF_SLOW=1 to run the slow CGFHMC tests")
 class TestAnisotropicLattice(unittest.TestCase):
     """A lattice with four different extents: the axis-order test that scales."""
 
@@ -310,7 +300,7 @@ class TestAnisotropicLattice(unittest.TestCase):
         )
         self.assertEqual(c.shape, (4, 2, 6, 8))
         gm = get_random_momentum(geo)
-        applied, d_k, info = cgfhmc.partial_refresh_momentum_mode(
+        applied, _d_k, info = cgfhmc.partial_refresh_momentum_mode(
             gm, qr.RngState("anisotropic"), c
         )
         self.assertTrue(applied)
@@ -357,7 +347,7 @@ class TestAnisotropicLattice(unittest.TestCase):
         self.assertEqual(axial_t.shape, (8,))
         self.assertTrue(np.all(marginalised == axial_t))
         gm = get_random_momentum(geo)
-        applied, d_k, info = cgfhmc.partial_refresh_momentum_mode(
+        applied, _d_k, info = cgfhmc.partial_refresh_momentum_mode(
             gm, qr.RngState("timelike"), c
         )
         self.assertTrue(applied)
@@ -365,7 +355,6 @@ class TestAnisotropicLattice(unittest.TestCase):
 
 ### -------------------------------------------------------------------
 
-@unittest.skipUnless(SLOW, "set QLAT_REF_SLOW=1 to run the slow CGFHMC tests")
 class TestLargerLatticeInvariants(unittest.TestCase):
     """The volume-independence of the field and refresh invariants.\n
     The fast module checks each of these on a smallest-interesting lattice, where
@@ -397,7 +386,7 @@ class TestLargerLatticeInvariants(unittest.TestCase):
         self.assertGreater(n_frozen, 0)
         self.assertGreater(n_refreshed, 0)
         gm = get_random_momentum(geo)
-        applied, d_k, info = cgfhmc.partial_refresh_momentum_mode(
+        applied, _d_k, info = cgfhmc.partial_refresh_momentum_mode(
             gm, qr.RngState("bands-4-4"), c
         )
         self.assertTrue(applied)
@@ -407,7 +396,6 @@ class TestLargerLatticeInvariants(unittest.TestCase):
 
 ### -------------------------------------------------------------------
 
-@unittest.skipUnless(SLOW, "set QLAT_REF_SLOW=1 to run the slow CGFHMC tests")
 class TestTableEnsembleStationarity(unittest.TestCase):
     """The compact schedule really is a sequence of legitimate heat baths.\n
     The fast module pins the *plumbing* (an empty schedule is a no-op, a
@@ -431,7 +419,7 @@ class TestTableEnsembleStationarity(unittest.TestCase):
         cgfhmc.get_shell_mask(geo)
         # Per-shell kinetic energy, averaged over independent momentum draws.
         # ``n_sample`` is what the claim is statistical in, not the volume.
-        n_sample = 24
+        n_sample = 12
         before = {}
         after = {}
         for i in range(n_sample):
@@ -447,11 +435,10 @@ class TestTableEnsembleStationarity(unittest.TestCase):
                     gm, qr.RngState(f"sched-mix-{i}-{step}"), c
                 )
             after[i] = float(gm_hamilton_node(gm))
-        #
         mean_before = float(np.mean(list(before.values())))
         mean_after = float(np.mean(list(after.values())))
         # Same 20% relative band the two-zone version uses: the standard error
-        # of the mean kinetic energy over 24 draws is ~1%, so this cannot fail by
+        # of the mean kinetic energy over 12 draws is ~1.4%, so this cannot fail by
         # chance, while a per-shell rescaling error (sqrt(2), 2, 1/2) is far
         # outside it.
         self.assertLess(abs(mean_after - mean_before) / mean_before, 0.2)

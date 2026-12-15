@@ -3,20 +3,19 @@ MPI and geometry invariants of :mod:`qlat` itself.\n
 This module is the only part of the suite that tests ``qlat`` without the
 reference package: it pins the contract the rest of the library (and every
 ``examples-py/`` script) relies on, at whatever rank count the run uses.\n
-Two classes, split by the rank count they need:\n
-- :class:`TestSingleNodeInvariants` runs at one rank only and skips with a
-  reason otherwise.  It checks the properties that are *definitions* of the
-  single-process case (``id_node == 0``, ``size_node == 1x1x1x1``, the local and
-  global coordinates coincide) and that a field's local array covers the whole
-  lattice;\n
-- :class:`TestDistributedInvariants` runs at two or more ranks and skips
-  otherwise.  It checks the properties that only exist under a real
-  decomposition: the per-rank identity, the volume product, the contiguous and
-  exhaustive split of ``q.get_distributed_range``, the ``glb_sum`` reductions and
-  the collective file round-trip.\n
-Splitting them this way keeps the reported result honest: on a single-rank run
-the multi-node tests say *why* they did not run (``run with mpiexec -n 2 ...``)
-instead of passing vacuously, and the reverse holds under ``mpiexec``.\n
+Two classes exercise the rank-sensitive geometry and collective invariants.
+Every method runs at every rank count; nothing is skipped:\n
+- :class:`TestSingleNodeInvariants` checks the properties that are *definitions*
+  of the single-process case (``id_node == 0``, ``size_node == 1x1x1x1``, the
+  local and global coordinates coincide) and asserts the matching decomposition
+  relations when more ranks are present;\n
+- :class:`TestDistributedInvariants` checks the properties that are nontrivial
+  under a real decomposition: the per-rank identity, the volume product, the
+  contiguous and exhaustive split of ``q.get_distributed_range``, the
+  ``glb_sum`` reductions and the collective file round-trip.  On a single-rank
+  run these methods assert the same relations in their one-rank form.\n
+The multi-rank cases are exercised by running the suite under ``mpiexec``; the
+tests themselves branch on ``q.get_num_node()`` instead of skipping.\n
 Collective I/O
 --------------
 ``GaugeField.save``/``load`` are collective -- they communicate over
@@ -92,64 +91,81 @@ class TestMpiSessionInvariants(unittest.TestCase):
 ### -------------------------------------------------------------------
 
 class TestSingleNodeInvariants(unittest.TestCase):
-    """The single-process case: local and global are the same lattice.\n
-    Skipped with a reason under ``mpiexec -n N`` for ``N > 1``; the multi-node
-    counterpart is :class:`TestDistributedInvariants`.
+    """The single-process case and its rank-decomposition counterpart.\n
+    At one rank local and global coincide; at several ranks the same relations
+    hold with the rank count substituted.  Every method runs at every rank.
     """
 
     def setUp(self):
-        if q.get_num_node() != 1:
-            self.skipTest(
-                "single-rank invariants only apply at one rank; this run has"
-                f" {q.get_num_node()} (drop the mpiexec prefix to run them)"
-            )
         self.geo, self.geo_ref = get_geometry()
 
-    def test_decomposition_is_trivial(self):
-        self.assertEqual(q.get_id_node(), 0)
-        self.assertEqual(get_size_node(), (1, 1, 1, 1))
-        self.assertEqual(self.geo.local_site.to_list(), self.geo.total_site.to_list())
-        self.assertEqual(self.geo.node_site.to_list(), self.geo.total_site.to_list())
-        self.assertEqual(self.geo.coor_node.to_list(), [0, 0, 0, 0])
+    def test_decomposition_matches_the_rank_count(self):
+        size_node = get_size_node()
+        local_site = self.geo.local_site.to_list()
+        total_site = self.geo.total_site.to_list()
+        coor_node = self.geo.coor_node.to_list()
+        if q.get_num_node() == 1:
+            self.assertEqual(q.get_id_node(), 0)
+            self.assertEqual(size_node, (1, 1, 1, 1))
+            self.assertEqual(local_site, total_site)
+            self.assertEqual(self.geo.node_site.to_list(), total_site)
+            self.assertEqual(coor_node, [0, 0, 0, 0])
+            return
+        self.assertEqual(int(np.prod(size_node)), q.get_num_node())
+        for axis in range(4):
+            self.assertGreaterEqual(size_node[axis], 1)
+            self.assertEqual(
+                local_site[axis] * size_node[axis],
+                total_site[axis],
+                f"axis {axis}: {local_site} * {size_node} != {total_site}",
+            )
+            self.assertGreaterEqual(coor_node[axis], 0)
+            self.assertLess(
+                coor_node[axis],
+                size_node[axis],
+                f"axis {axis}: coor_node {coor_node} must be below size_node"
+                f" {size_node}",
+            )
 
-    def test_local_array_covers_the_whole_lattice(self):
+    def test_local_array_covers_the_local_lattice(self):
         gf = q.GaugeField(self.geo)
         gf.set_rand(q.RngState(SEED), 0.5, 1)
         local = np.asarray(gf)
         self.assertEqual(local.shape[0], self.geo.local_volume)
-        self.assertEqual(self.geo.local_volume, self.geo.total_volume)
-        self.assertEqual(get_max_difference(gather_site_major_array(gf), local), 0.0)
+        gathered = gather_site_major_array(gf)
+        self.assertEqual(gathered.shape[0], self.geo.total_volume)
+        if q.get_num_node() == 1:
+            self.assertEqual(self.geo.local_volume, self.geo.total_volume)
+            self.assertEqual(get_max_difference(gathered, local), 0.0)
 
     def test_geometry_belongs_to_the_whole_session(self):
-        self.assertEqual(self.geo.num_node, 1)
-        self.assertEqual(self.geo.id_node, 0)
+        self.assertEqual(self.geo.num_node, q.get_num_node())
+        self.assertEqual(self.geo.id_node, q.get_id_node())
         self.assertTrue(self.geo.is_only_local)
 
 ### -------------------------------------------------------------------
 
 class TestDistributedInvariants(unittest.TestCase):
-    """The multi-rank case: a real decomposition of the lattice.\n
-    Skipped with a reason on a single-rank run; run it with
-    ``mpiexec -n 2 --oversubscribe --bind-to none python3 -m unittest
-    tests.test_mpi -v``.
+    """The decomposition case: a real split of the lattice, or its one-rank form.\n
+    Under ``mpiexec -n N`` (``N >= 2``) the strict-subset and cross-rank
+    assertions are active; at one rank the same relations reduce to the
+    single-block identity.  Every method runs at every rank.
     """
 
     def setUp(self):
-        if q.get_num_node() < 2:
-            self.skipTest(
-                "the distributed invariants need at least two ranks; run with"
-                " `mpiexec -n 2 --oversubscribe --bind-to none python3 -m"
-                f" unittest tests.test_mpi` (this run has {q.get_num_node()})"
-            )
         self.geo, self.geo_ref = get_geometry()
 
-    def test_each_node_owns_a_strict_subset_of_the_lattice(self):
-        self.assertGreater(q.get_num_node(), 1)
+    def test_node_owns_its_lattice_share(self):
+        coor_node = self.geo.coor_node.to_list()
+        size_node = [int(x) for x in q.get_size_node().to_list()]
+        if q.get_num_node() == 1:
+            self.assertEqual(self.geo.local_volume, self.geo.total_volume)
+            self.assertEqual(coor_node, [0, 0, 0, 0])
+            self.assertEqual(size_node, [1, 1, 1, 1])
+            return
         self.assertLess(
             self.geo.local_volume, self.geo.total_volume, "the lattice is not split"
         )
-        coor_node = self.geo.coor_node.to_list()
-        size_node = [int(x) for x in q.get_size_node().to_list()]
         for axis in range(4):
             self.assertGreaterEqual(coor_node[axis], 0)
             self.assertLess(

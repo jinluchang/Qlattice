@@ -19,7 +19,7 @@ violation, an anti-Hermiticity residual): a relative epsilon on such a value
 would be meaningless, and comparing it bit-for-bit would be machine-sensitive.
 Neither this module nor the implementation asserts on any hex string.\n
 The multi-trajectory chains that only check statistics live in
-:mod:`tests.test_cgfhmc_slow`, behind ``QLAT_REF_SLOW=1``.
+:mod:`tests.test_cgfhmc_slow` and run as part of the default suite.
 """
 
 import math
@@ -28,7 +28,6 @@ import tempfile
 import unittest
 
 import numpy as np
-
 import qlat_ref as qr
 from qlat_ref import cgfhmc
 from qlat_ref.field import get_array_from_field
@@ -361,9 +360,8 @@ class TestGenerateCField(unittest.TestCase):
         # A bare shape or a tuple cannot describe the mode grid, so it is
         # refused rather than silently accepted and misapplied later.
         for bad in (TOTAL_SITE, list(TOTAL_SITE), None):
-            with self.subTest(bad=bad):
-                with self.assertRaises(TypeError):
-                    cgfhmc.generate_c_field(bad, lambda kv: 0.5)
+            with self.subTest(bad=bad), self.assertRaises(TypeError):
+                cgfhmc.generate_c_field(bad, lambda kv: 0.5)
 
 ### -------------------------------------------------------------------
 
@@ -421,7 +419,7 @@ class TestPartialRefreshMomentumMode(unittest.TestCase):
         geo = get_geometry()
         gm = get_random_momentum(geo, "start")
         seed = "resample"
-        applied, d_k, info = cgfhmc.partial_refresh_momentum_mode(
+        applied, _d_k, _info = cgfhmc.partial_refresh_momentum_mode(
             gm, qr.RngState(seed), get_uniform_c(geo, 1.0)
         )
         self.assertTrue(applied)
@@ -440,7 +438,7 @@ class TestPartialRefreshMomentumMode(unittest.TestCase):
                 gm = get_random_momentum(geo, "start")
                 gm_before = np.asarray(gm).copy()
                 seed = f"uniform-{c}"
-                applied, d_k, info = cgfhmc.partial_refresh_momentum_mode(
+                applied, _d_k, info = cgfhmc.partial_refresh_momentum_mode(
                     gm, qr.RngState(seed), get_uniform_c(geo, c)
                 )
                 self.assertTrue(applied)
@@ -455,7 +453,7 @@ class TestPartialRefreshMomentumMode(unittest.TestCase):
     def test_mode_dependent_refresh_takes_the_fourier_path(self):
         geo = get_geometry()
         gm = get_random_momentum(geo)
-        applied, d_k, info = cgfhmc.partial_refresh_momentum_mode(
+        applied, _d_k, info = cgfhmc.partial_refresh_momentum_mode(
             gm, qr.RngState("fourier"), get_two_zone_c(geo)
         )
         self.assertTrue(applied)
@@ -482,7 +480,7 @@ class TestPartialRefreshMomentumMode(unittest.TestCase):
         self.assertGreater(info_expected_frozen, 0)
         self.assertGreater(info_expected_refreshed, 0)
         gm = get_random_momentum(geo)
-        applied, d_k, info = cgfhmc.partial_refresh_momentum_mode(
+        applied, _d_k, info = cgfhmc.partial_refresh_momentum_mode(
             gm, qr.RngState("bands"), c
         )
         self.assertTrue(applied)
@@ -510,7 +508,7 @@ class TestPartialRefreshMomentumMode(unittest.TestCase):
         geo = get_geometry()
         gm = get_random_momentum(geo)
         k_before = float(gm_hamilton_node(gm))
-        applied, d_k, info = cgfhmc.partial_refresh_momentum_mode(
+        applied, d_k, _info = cgfhmc.partial_refresh_momentum_mode(
             gm, qr.RngState("dk"), get_uniform_c(geo, 0.5)
         )
         self.assertTrue(applied)
@@ -521,7 +519,7 @@ class TestPartialRefreshMomentumMode(unittest.TestCase):
         geo = get_geometry()
         c = get_two_zone_c(geo)
         gm = get_random_momentum(geo)
-        applied, d_k, info = cgfhmc.partial_refresh_momentum_mode(
+        _applied, _d_k, info = cgfhmc.partial_refresh_momentum_mode(
             gm, qr.RngState("info"), c
         )
         expected_keys = {
@@ -601,7 +599,6 @@ class TestPartialRefreshMomentumMode(unittest.TestCase):
             energies_before.append(float(gm_hamilton_node(gm)))
             cgfhmc.partial_refresh_momentum_mode(gm, qr.RngState(f"mix-{i}"), c)
             energies_after.append(float(gm_hamilton_node(gm)))
-        #
         mean_before = float(np.mean(energies_before))
         mean_after = float(np.mean(energies_after))
         # Relative band of 20% on 16 draws.  The measured standard error of the
@@ -1393,8 +1390,8 @@ class TestCgfhmcDriver(unittest.TestCase):
     def test_short_chain_stays_healthy(self):
         # Two trajectories of two steps per action: enough for "the chain runs,
         # stays unitary and returns a finite violation".  The physics of *long*
-        # chains (drift, plaq band) is in tests/test_cgfhmc_slow.py, which is
-        # opt-in -- it is 40 trajectories and belongs there, not here.
+        # chains (drift, plaq band) is in tests/test_cgfhmc_slow.py and runs as
+        # part of the default suite with 24 trajectories.
         geo = get_geometry()
         c = get_two_zone_c(geo)
         for beta, c1 in CHAIN_ACTIONS:
@@ -1458,7 +1455,7 @@ class TestCgfhmcDriver(unittest.TestCase):
                 gf = qr.GaugeField(geo)
                 gf.set_unit()
                 info_out = {}
-                flag, delta_h = cgfhmc.run_hmc_cgfhmc_pure_gauge(
+                _flag, delta_h = cgfhmc.run_hmc_cgfhmc_pure_gauge(
                     gf,
                     qr.GaugeAction(5.5, 0.0),
                     1,
@@ -1565,7 +1562,7 @@ class TestCgfhmcDriver(unittest.TestCase):
         view = np.asarray(gf)
         pre_trajectory = gf.copy()
         info_out = {}
-        flag, delta_h = cgfhmc.run_hmc_cgfhmc_pure_gauge(
+        _flag, _delta_h = cgfhmc.run_hmc_cgfhmc_pure_gauge(
             gf,
             qr.GaugeAction(5.5, 0.0),
             1,
@@ -1907,7 +1904,7 @@ class TestCgfhmcDriverSchedule(unittest.TestCase):
 
     def test_none_schedule_reports_no_schedule(self):
         geo = get_geometry()
-        flag, delta_h, gf, info = self.run_driver(
+        _flag, _delta_h, _gf, info = self.run_driver(
             geo,
             qr.GaugeAction(5.5, 0.0),
             seed="no-sched",

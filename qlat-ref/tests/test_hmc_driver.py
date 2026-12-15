@@ -15,9 +15,9 @@ Three things are tested here, in this order of importance:\n
 3. **The Metropolis step itself**, including its RNG stream: it must draw from
    ``rs.split(traj).split("metropolis_accept")`` and *not* from the momentum
    stream, and ``delta_h <= 0`` must accept without consuming a draw.\n
-The chains here are deliberately short (the trimmed CI set): the long scans
-that measure ``<plaq>`` are in :mod:`tests.test_hmc_slow`, behind
-``QLAT_REF_SLOW=1``.
+The chains here are deliberately short: the long scans that measure
+``<plaq>`` are in :mod:`tests.test_hmc_slow` and run as part of the default
+suite.
 """
 
 import json
@@ -26,10 +26,8 @@ import os
 import unittest
 
 import numpy as np
-
 import qlat_ref as qr
-from qlat_ref import hmc
-from qlat_ref import hmc_utils
+from qlat_ref import hmc, hmc_utils
 from qlat_ref.field import get_array_from_field
 
 TOTAL_SITE = (2, 2, 2, 2)

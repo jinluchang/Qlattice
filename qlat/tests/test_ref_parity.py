@@ -5,10 +5,10 @@ the *value* must agree with ``qlat_ref`` wherever the operation is deterministic
 They live here, in the package that depends on ``qlat_ref``, and not in
 ``qlat-ref/tests/``: the reference package must stay importable with nothing but
 ``numpy``, so a test file that imports ``qlat`` -- and starts MPI -- cannot be
-part of its suite.  Every class therefore skips with a one-line reason when
-``qlat_ref`` is absent instead of failing collection.\n
+part of its suite.  The module imports ``qlat_ref`` unconditionally, so a
+missing reference package fails collection instead of producing skips.\n
 Intentional deviations are listed in :data:`DEVIATIONS` with a rationale and are
-checked *as* deviations -- never silently skipped.  Anything not listed there
+checked *as* deviations -- never silently ignored.  Anything not listed there
 must match.\n
 Rank agnosticism
 ----------------
@@ -18,9 +18,9 @@ below therefore goes through the helpers of :mod:`tests.helpers`, which reassemb
 the global array (:func:`tests.helpers.gather_field_array`) or compare a reduced
 scalar, so the module passes at one rank and at several.  The only exception is
 :meth:`TestGaugeFixingParity.test_gauge_action_value`'s rectangle term, which
-needs each node to own at least two sites per direction; it skips (with a reason)
-on a distribution that does not provide that, because qlat's expanded geometry
-cannot reach a next-nearest neighbour across a single-site node direction.\n
+needs each node to own at least two sites per direction; the test asserts that
+the helper constant provides that, because qlat's expanded geometry cannot
+reach a next-nearest neighbour across a single-site node direction.\n
 Run with::
     cd qlat && python3 -m unittest tests.test_ref_parity -v
     mpiexec -n 2 --oversubscribe --bind-to none python3 -m unittest tests.test_ref_parity -v
@@ -30,13 +30,12 @@ import inspect
 import unittest
 
 import numpy as np
+from qlat_ref import field as qr_field
 
 import qlat as q
 
 from .helpers import (
     EPS,
-    HAS_REF,
-    NO_REF_REASON,
     SEED,
     TRAJECTORY_EPS,
     begin_mpi_once,
@@ -49,7 +48,6 @@ from .helpers import (
     get_max_difference,
     get_total_site,
     qr,
-    qr_field,
     remove_tmp_dir,
 )
 
@@ -121,13 +119,10 @@ def setUpModule():
     :func:`tests.helpers.begin_mpi_once` makes a second call a no-op, which is
     what lets several test modules share one process.
     """
-    if not HAS_REF:
-        return
     begin_mpi_once()
 
 ### -------------------------------------------------------------------
 
-@unittest.skipUnless(HAS_REF, NO_REF_REASON)
 class TestSignatureParity(unittest.TestCase):
     """The shared names must expose qlat's exact positional signatures."""
 
@@ -178,7 +173,6 @@ class TestSignatureParity(unittest.TestCase):
 
 ### -------------------------------------------------------------------
 
-@unittest.skipUnless(HAS_REF, NO_REF_REASON)
 class TestEmptyGeometryParity(unittest.TestCase):
     """
     The empty-but-safe ``Geometry()`` contract must be identical in both
@@ -270,7 +264,6 @@ class TestEmptyGeometryParity(unittest.TestCase):
 
 ### -------------------------------------------------------------------
 
-@unittest.skipUnless(HAS_REF, NO_REF_REASON)
 class TestFieldValueParity(unittest.TestCase):
     """Deterministic field operations must reproduce qlat's values.\n
     The fields are compared *globally*: ``qlat_ref`` always holds the whole
@@ -363,7 +356,6 @@ class TestFieldValueParity(unittest.TestCase):
 
 ### -------------------------------------------------------------------
 
-@unittest.skipUnless(HAS_REF, NO_REF_REASON)
 class TestCgfhmcParity(unittest.TestCase):
     """The CGFHMC layer must be qlat's, value for value.\n
     Every comparison here is between two *independent* implementations of the
@@ -389,8 +381,10 @@ class TestCgfhmcParity(unittest.TestCase):
 
     def get_cgk(self, name):
         """Return the qlat and qlat_ref implementations of ``name``."""
-        if not hasattr(q, name) or not hasattr(qr, name):
-            self.skipTest(f"the installed qlat has no {name}: needs a rebuild")
+        self.assertTrue(
+            hasattr(q, name) and hasattr(qr, name),
+            f"the installed qlat/qlat_ref has no {name}: needs a rebuild",
+        )
         return getattr(q, name), getattr(qr, name)
 
     def test_k_vectors_match(self):
@@ -492,10 +486,10 @@ class TestCgfhmcParity(unittest.TestCase):
     def test_reverse_test_message_matches(self):
         # The wording is part of the contract: the two must raise the identical
         # NotImplementedError text so a caller can match on it.
-        if not hasattr(q, "run_hmc_cgfhmc_pure_gauge"):
-            self.skipTest(
-                "the installed qlat has no run_hmc_cgfhmc_pure_gauge: needs a rebuild"
-            )
+        self.assertTrue(
+            hasattr(q, "run_hmc_cgfhmc_pure_gauge"),
+            "the installed qlat has no run_hmc_cgfhmc_pure_gauge: needs a rebuild",
+        )
         gf0 = q.GaugeField(self.geo)
         gf0.set_unit()
         gf_ref = qr.GaugeField(self.geo_ref)
@@ -534,10 +528,10 @@ class TestCgfhmcParity(unittest.TestCase):
         # ``lam, (1-2*lam), lam`` sandwich. The two agreed at n_step=1 and
         # diverged by O(10) in delta_h from n_step=2 on -- the helpers compared
         # by the tests above all matched. Hence n_step > 1 here.
-        if not hasattr(q, "run_hmc_cgfhmc_pure_gauge"):
-            self.skipTest(
-                "the installed qlat has no run_hmc_cgfhmc_pure_gauge: needs a rebuild"
-            )
+        self.assertTrue(
+            hasattr(q, "run_hmc_cgfhmc_pure_gauge"),
+            "the installed qlat has no run_hmc_cgfhmc_pure_gauge: needs a rebuild",
+        )
         cut = float(q.resolve_k_cut(self.geo, 1))
         #
         # The two-zone profile exercises the Fourier refresh path; the uniform
@@ -601,7 +595,6 @@ class TestCgfhmcParity(unittest.TestCase):
 
 ### -------------------------------------------------------------------
 
-@unittest.skipUnless(HAS_REF, NO_REF_REASON)
 class TestGaugeFixingParity(unittest.TestCase):
     """The fixing paths must converge to the same field as qlat's.\n
     The starting field is built identically on both sides from the same seed,
@@ -757,16 +750,17 @@ class TestGaugeFixingParity(unittest.TestCase):
         matches exactly.  :func:`tests.helpers.get_total_site` keeps
         :data:`tests.helpers.NODE_SITE` sites per node direction precisely so
         this comparison is meaningful at every rank count; the guard below turns
-        a future change of that constant into a skip with a reason rather than a
-        confusing numeric failure.
+        a future change of that constant into an explicit assertion failure
+        rather than a confusing numeric failure.
         """
         gf, gf_ref = self.get_pair()
         node_site = gf.geo.node_site.to_list()
-        if min(node_site) < 2:
-            self.skipTest(
-                "the rectangle term of qlat's gf_hamilton_node needs at least two"
-                f" sites per node direction; this run distributes as {node_site}"
-            )
+        self.assertGreaterEqual(
+            min(node_site),
+            2,
+            "the rectangle term of qlat's gf_hamilton_node needs at least two"
+            f" sites per node direction; this run distributes as {node_site}",
+        )
         for beta, c1 in ((5.5, 0.0), (5.5, -0.331), (6.0, 0.1)):
             with self.subTest(beta=beta, c1=c1):
                 self.assertAlmostEqual(
@@ -788,7 +782,6 @@ class TestGaugeFixingParity(unittest.TestCase):
 
 ### -------------------------------------------------------------------
 
-@unittest.skipUnless(HAS_REF, NO_REF_REASON)
 class TestSmearParity(unittest.TestCase):
     """Gauge smearing and SU(3) projection must match qlat value for value.\n
     Every comparison is through the global gather, so the class is rank
@@ -904,7 +897,6 @@ class TestSmearParity(unittest.TestCase):
 
 ### -------------------------------------------------------------------
 
-@unittest.skipUnless(HAS_REF, NO_REF_REASON)
 class TestWilsonFlowParity(unittest.TestCase):
     """Wilson flow, stout smearing and energy densities must match qlat.\n
     ``gf_wilson_flow_step`` returns a new ``GaugeField`` and leaves its input
@@ -1054,7 +1046,6 @@ class TestWilsonFlowParity(unittest.TestCase):
 
 ### -------------------------------------------------------------------
 
-@unittest.skipUnless(HAS_REF, NO_REF_REASON)
 class TestFileFormatParity(unittest.TestCase):
     """Files must be interchangeable in both directions.\n
     The two packages have *different* I/O collectivity, and getting it wrong

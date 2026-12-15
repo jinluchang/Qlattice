@@ -428,11 +428,18 @@ DEVIATIONS = {
 ### -------------------------------------------------------------------
 
 def find_meson_build():
-    """Return the path of ``qlat-ref/meson.build``, or ``None``."""
-    candidates = []
+    """Return the path of ``qlat-ref/meson.build``, or ``None``.\n
+    The tests live in ``tests/`` next to ``meson.build``, so the source-tree
+    candidate is checked first; the package-parent and cwd fallbacks cover a
+    source tree reachable through another path.
+    """
+    source_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     package_parent = os.path.dirname(os.path.dirname(os.path.abspath(qr.__file__)))
-    candidates.append(os.path.join(package_parent, "meson.build"))
-    candidates.append(os.path.join(os.getcwd(), "meson.build"))
+    candidates = [
+        os.path.join(source_root, "meson.build"),
+        os.path.join(package_parent, "meson.build"),
+        os.path.join(os.getcwd(), "meson.build"),
+    ]
     for path in candidates:
         if os.path.isfile(path):
             return path
@@ -686,7 +693,7 @@ class TestPackaging(unittest.TestCase):
     def test_every_module_is_installed(self):
         installed = get_installed_sources()
         if installed is None:
-            self.skipTest("meson.build is not available (installed package)")
+            self.fail("qlat-ref/meson.build was not found next to the tests")
         package_sources = get_package_sources()
         # ``tests.py`` is the historical shim: it discovers the source-tree
         # ``tests/`` directory, which is not installed, so it is deliberately
@@ -707,7 +714,7 @@ class TestPackaging(unittest.TestCase):
     def test_the_tests_shim_is_deliberately_not_installed(self):
         installed = get_installed_sources()
         if installed is None:
-            self.skipTest("meson.build is not available (installed package)")
+            self.fail("qlat-ref/meson.build was not found next to the tests")
         self.assertNotIn("tests.py", installed)
         self.assertTrue(
             os.path.isfile(os.path.join(os.path.dirname(qr.__file__), "tests.py"))

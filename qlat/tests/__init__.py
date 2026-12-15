@@ -18,8 +18,9 @@ Two kinds of tests live in this directory:\n
 2. **Parity against the pure-NumPy reference** -- ``tests/test_ref_parity.py``
    (values) and ``tests/test_ref_interface_parity.py`` (names and signatures)
    cross-check this package against :mod:`qlat_ref`, which is a *check-time*
-   dependency only: ``pip install qlat`` never pulls it in, so the classes that
-   need it skip with a one-line reason instead of failing collection.\n
+   dependency only: ``pip install qlat`` never pulls it in.  The parity modules
+   import it unconditionally, so a missing reference package fails collection
+   instead of producing skips.\n
 3. **The import guard itself** -- ``tests/test_path_guard.py`` pins the
    invariant that makes the other two possible: the tests import the *installed*
    ``qlat``, not an unbuilt checkout that happens to be on ``sys.path``.  That

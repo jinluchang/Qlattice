@@ -42,8 +42,9 @@ source qcore/set-prefix.sh $name
     # `python3 -m pytest tests/test_mpi.py -o addopts= -o required_plugins=`
     # `-p no:cacheprovider`.)
     #
-    # `tests/test_mpi.py` is valid at one rank too -- its multi-node class skips
-    # itself with `@unittest.skipUnless(q.get_num_node() > 1, ...)`.
+    # `tests/test_mpi.py` is valid at one rank too -- its tests branch on
+    # `q.get_num_node()` instead of skipping, so all 25 run at both one and
+    # two ranks.
     #
     # `python3 -m unittest discover -s tests -t . -v` (run from the qlat
     # directory) remains the equivalent sequential fallback and needs no pytest

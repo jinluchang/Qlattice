@@ -11,10 +11,10 @@ discovery imports it for the tests instead of collecting it.\n
 ---------------------------------------
 :mod:`qlat_ref` is the pure-NumPy reference implementation the parity tests
 cross-check against, so it is the strongest check the suite can make.  It is
-however never a runtime dependency of ``qlat`` and may legitimately be absent
-(a bare ``pip install qlat`` does not pull it in), so it is imported through the
-soft gate below: ``HAS_REF`` is ``False`` and the classes that need it skip with
-a one-line reason instead of failing collection.\n
+never a runtime dependency of ``qlat`` and a bare ``pip install qlat`` does not
+pull it in; the test extra (``pip install '.[test]'``) and the Nix check install
+it.  It is imported unconditionally here and in the parity modules, so a
+missing reference package is a collection/import error rather than a skip.\n
 Rank-agnostic comparisons
 -------------------------
 Most of the suite runs at one rank, but ``mpiexec -n 2`` must work too, so the
@@ -48,21 +48,10 @@ import shutil
 import tempfile
 
 import numpy as np
+import qlat_ref as qr
 import qlat_utils as qu
 
 import qlat as q
-
-try:
-    import qlat_ref as qr
-    from qlat_ref import field as qr_field
-
-    HAS_REF = True
-    NO_REF_REASON = "qlat_ref is not importable (it is a check-time dependency)"
-except Exception as exc:  # noqa: BLE001 - any import failure means "no qlat_ref"
-    qr = None
-    qr_field = None
-    HAS_REF = False
-    NO_REF_REASON = f"qlat_ref is not importable ({exc})"
 
 ### -------------------------------------------------------------------
 

@@ -41,7 +41,7 @@ crash.  Binding ``qlat_ref`` the same way removes that hazard.\n
 An entry that holds ``qlat/c.py`` is a genuinely built in-tree package, not a
 source tree, so it is left alone: the guard can never be the reason a real
 build fails.  When a package is simply unavailable, the guard records it and
-lets ``helpers.py`` produce the actionable skip reason.\n
+lets the parity modules report the missing dependency as an import error.\n
 The guard deliberately lives in ``tests/`` rather than in the package: it is
 test infrastructure, never installed (``qlat/meson.build`` installs nothing
 from ``tests/``), and it must not change how the library itself imports.

@@ -31,9 +31,9 @@ Scope
 -----
 These tests call the guard's functions directly and always restore ``sys.path``
 and ``REMOVED_PATH_ENTRIES``, so they cannot mask a real failure elsewhere and
-cannot make a later module import the wrong tree.  The checkout-dependent cases
-skip when the checkout is not an unbuilt source root (for example when it is
-built in place, where importing from the tree is legitimate).\n
+cannot make a later module import the wrong tree.  The predicate, sweep and
+purge cases build a synthetic unbuilt source tree, so they run identically
+whether the real checkout is unbuilt or built in place.\n
 Run with::
     python3 -m unittest tests.test_path_guard -v
 """
@@ -52,6 +52,23 @@ from .helpers import SOURCE_PACKAGE_DIR
 #: The directory that holds the ``qlat/`` package, i.e. the ``sys.path`` entry
 #: that shadows the installed package.
 SOURCE_ROOT = os.path.dirname(SOURCE_PACKAGE_DIR)
+
+def _make_unbuilt_source_root(testcase):
+    """Create a synthetic unbuilt monorepo source root for the guard tests.\n
+    The tree has ``qlat/__init__.py`` but no generated ``qlat/c.py``, plus a
+    top-level ``meson.build``.  It is removed by ``testcase``'s cleanup, so the
+    tests do not depend on whether the real checkout happens to be built in
+    place.
+    """
+    root = tempfile.mkdtemp(prefix="qlat-guard-src-")
+    testcase.addCleanup(shutil.rmtree, root, True)
+    package_dir = os.path.join(root, "qlat")
+    os.makedirs(package_dir)
+    with open(os.path.join(package_dir, "__init__.py"), "w") as f:
+        f.write("# synthetic unbuilt qlat source package\n")
+    with open(os.path.join(root, "meson.build"), "w") as f:
+        f.write("# synthetic source-root marker\n")
+    return root
 
 ### -------------------------------------------------------------------
 
@@ -83,10 +100,7 @@ class TestResolveIsCanonical(unittest.TestCase):
         tmp_dir = tempfile.mkdtemp(prefix="qlat-guard-")
         self.addCleanup(shutil.rmtree, tmp_dir, True)
         link = os.path.join(tmp_dir, "link-to-qlat")
-        try:
-            os.symlink(SOURCE_PACKAGE_DIR, link)
-        except OSError:
-            self.skipTest("this filesystem does not support symlinks")
+        os.symlink(SOURCE_PACKAGE_DIR, link)
         self.assertEqual(
             _path_guard._resolve(link, "/"),
             _path_guard._resolve(SOURCE_PACKAGE_DIR, "/"),
@@ -102,12 +116,14 @@ class TestResolveIsCanonical(unittest.TestCase):
 ### -------------------------------------------------------------------
 
 class TestSourceRootPredicate(unittest.TestCase):
-    """``is_source_package_root`` matches the checkout and nothing installed."""
+    """``is_source_package_root`` matches an unbuilt source root, not installed."""
 
-    def test_the_checkout_is_recognised(self):
-        if not _path_guard.is_unbuilt_source_root(SOURCE_ROOT):
-            self.skipTest("the checkout is built in place, so it is not shadowing")
-        self.assertTrue(_path_guard.is_source_package_root(SOURCE_ROOT))
+    def test_an_unbuilt_source_root_is_recognised(self):
+        source_root = _make_unbuilt_source_root(self)
+        self.assertTrue(_path_guard.is_unbuilt_source_root(source_root))
+        self.assertTrue(_path_guard.is_source_package_root(source_root))
+        if _path_guard.is_unbuilt_source_root(SOURCE_ROOT):
+            self.assertTrue(_path_guard.is_source_package_root(SOURCE_ROOT))
 
     def test_an_installed_site_packages_directory_is_not_recognised(self):
         # ``site-packages`` also contains ``qlat_ref/__init__.py``; matching it
@@ -120,9 +136,10 @@ class TestSourceRootPredicate(unittest.TestCase):
         self.assertFalse(_path_guard.is_source_package_root(installed_root))
 
     def test_a_nonexistent_path_is_not_recognised(self):
+        source_root = _make_unbuilt_source_root(self)
         for candidate in (
             "/nonexistent/qlat",
-            os.path.join(SOURCE_ROOT, "qlat", "c.py"),
+            os.path.join(source_root, "qlat", "c.py"),
         ):
             with self.subTest(candidate=candidate):
                 self.assertFalse(_path_guard.is_unbuilt_source_root(candidate))
@@ -136,8 +153,7 @@ class TestSweepIsIdempotent(unittest.TestCase):
     """
 
     def setUp(self):
-        if not _path_guard.is_unbuilt_source_root(SOURCE_ROOT):
-            self.skipTest("the checkout is built in place, so it is not stripped")
+        self.source_root = _make_unbuilt_source_root(self)
         self.addCleanup(self._restore)
         self._saved_path = list(sys.path)
         self._saved_removed = list(_path_guard.REMOVED_PATH_ENTRIES)
@@ -152,7 +168,7 @@ class TestSweepIsIdempotent(unittest.TestCase):
         ``_path_guard._resolve``: the function under test must not be the one
         deciding whether its own output counts as a duplicate.
         """
-        target = os.path.realpath(SOURCE_ROOT)
+        target = os.path.realpath(self.source_root)
         return sum(
             1
             for entry in _path_guard.REMOVED_PATH_ENTRIES
@@ -160,6 +176,7 @@ class TestSweepIsIdempotent(unittest.TestCase):
         )
 
     def test_a_second_sweep_records_nothing_new(self):
+        sys.path.insert(0, self.source_root)
         _path_guard.strip_source_roots()
         before = list(_path_guard.REMOVED_PATH_ENTRIES)
         _path_guard.strip_source_roots()
@@ -170,17 +187,17 @@ class TestSweepIsIdempotent(unittest.TestCase):
         # check, an xdist worker) appends the absolute realpath of the same
         # tree, then sweep again.  The bookkeeping used to grow to
         # ``['.', '<abs>/qlat']``; it must stay at one entry.
-        absolute = os.path.realpath(SOURCE_ROOT)
+        absolute = os.path.realpath(self.source_root)
         already = self._occurrences()
         # 1. A relative spelling, exactly what `python3 -m` leaves behind when
         # the CWD is the package root.
         sys.path.insert(0, ".")
-        _path_guard.strip_source_roots(cwd=SOURCE_ROOT)
+        _path_guard.strip_source_roots(cwd=self.source_root)
         self.assertNotIn(".", sys.path, "the relative spelling must be stripped")
         # 2. The absolute realpath of the same tree lands on the path.
         sys.path.append(absolute)
         self.assertIn(absolute, sys.path)
-        _path_guard.strip_source_roots(cwd=SOURCE_ROOT)
+        _path_guard.strip_source_roots(cwd=self.source_root)
         self.assertNotIn(
             absolute, sys.path, "the absolute spelling must be stripped too"
         )
@@ -193,20 +210,17 @@ class TestSweepIsIdempotent(unittest.TestCase):
         )
         # 4. A third sweep is still a no-op.
         after = list(_path_guard.REMOVED_PATH_ENTRIES)
-        _path_guard.strip_source_roots(cwd=SOURCE_ROOT)
+        _path_guard.strip_source_roots(cwd=self.source_root)
         self.assertEqual(list(_path_guard.REMOVED_PATH_ENTRIES), after)
 
     def test_a_symlinked_root_is_recognised_and_counts_once(self):
         tmp_dir = tempfile.mkdtemp(prefix="qlat-guard-")
         self.addCleanup(shutil.rmtree, tmp_dir, True)
         link = os.path.join(tmp_dir, "link-to-root")
-        try:
-            os.symlink(os.path.realpath(SOURCE_ROOT), link)
-        except OSError:
-            self.skipTest("this filesystem does not support symlinks")
+        os.symlink(os.path.realpath(self.source_root), link)
         already = self._occurrences()
         sys.path.insert(0, link)
-        _path_guard.strip_source_roots(cwd=SOURCE_ROOT)
+        _path_guard.strip_source_roots(cwd=self.source_root)
         self.assertNotIn(link, sys.path, "the symlinked spelling must be stripped")
         self.assertLessEqual(
             self._occurrences(),
@@ -226,7 +240,7 @@ class TestSweepIsIdempotent(unittest.TestCase):
         # The sweep rebuilds sys.path from the survivors, so a tree that appears
         # several times -- as a literal duplicate and through the other
         # spellings -- must disappear entirely, not just once.
-        absolute = os.path.realpath(SOURCE_ROOT)
+        absolute = os.path.realpath(self.source_root)
         for entry in (
             absolute,
             absolute,
@@ -235,7 +249,7 @@ class TestSweepIsIdempotent(unittest.TestCase):
             ".",
         ):
             sys.path.insert(0, entry)
-        _path_guard.strip_source_roots(cwd=SOURCE_ROOT)
+        _path_guard.strip_source_roots(cwd=self.source_root)
         leftovers = [
             entry
             for entry in sys.path
@@ -248,13 +262,13 @@ class TestSweepIsIdempotent(unittest.TestCase):
         )
 
     def test_the_surviving_entries_keep_their_relative_order(self):
-        absolute = os.path.realpath(SOURCE_ROOT)
+        absolute = os.path.realpath(self.source_root)
         marker_a = os.path.join(os.sep, "tmp", "guard-marker-a")
         marker_b = os.path.join(os.sep, "tmp", "guard-marker-b")
         sys.path.insert(0, marker_b)
         sys.path.insert(0, absolute)
         sys.path.insert(0, marker_a)
-        _path_guard.strip_source_roots(cwd=SOURCE_ROOT)
+        _path_guard.strip_source_roots(cwd=self.source_root)
         self.assertLess(
             sys.path.index(marker_a),
             sys.path.index(marker_b),
@@ -262,9 +276,15 @@ class TestSweepIsIdempotent(unittest.TestCase):
         )
 
     def test_the_guard_leaves_no_source_root_on_the_path(self):
+        fake = type(sys)("qlat")
+        fake.__file__ = os.path.join(self.source_root, "qlat", "__init__.py")
+        sys.modules["qlat"] = fake
+        sys.path.insert(0, self.source_root)
+        self.addCleanup(self._restore_guarded_modules)
         _path_guard.ensure_installed()
         # ``ensure_installed`` restores sys.path on purpose, so this asserts the
-        # invariant that matters: the bound modules are the installed ones.
+        # invariant that matters: the bound modules are not from the synthetic
+        # source tree (the stale fake must have been purged and rebound).
         for name in _path_guard.GUARDED_PACKAGES:
             module = sys.modules.get(name)
             if module is None or not hasattr(module, "__file__"):
@@ -272,10 +292,16 @@ class TestSweepIsIdempotent(unittest.TestCase):
             with self.subTest(package=name):
                 self.assertFalse(
                     _path_guard._is_from_source_root(
-                        module, [os.path.realpath(SOURCE_ROOT)]
+                        module, [os.path.realpath(self.source_root)]
                     ),
-                    f"{name} is bound to the checkout instead of the installed copy",
+                    f"{name} is bound to the synthetic source tree instead of"
+                    " the installed copy",
                 )
+
+    def _restore_guarded_modules(self):
+        for name in _path_guard.GUARDED_PACKAGES:
+            sys.modules.pop(name, None)
+        _path_guard.ensure_installed()
 
 ### -------------------------------------------------------------------
 
@@ -283,8 +309,7 @@ class TestPurgeIsSymlinkAware(unittest.TestCase):
     """A stale module imported through a symlinked spelling is still purged."""
 
     def setUp(self):
-        if not _path_guard.is_unbuilt_source_root(SOURCE_ROOT):
-            self.skipTest("the checkout is built in place, so it is not stripped")
+        self.source_root = _make_unbuilt_source_root(self)
         self.addCleanup(self._restore)
         self._saved_path = list(sys.path)
         self._saved_removed = list(_path_guard.REMOVED_PATH_ENTRIES)
@@ -301,14 +326,11 @@ class TestPurgeIsSymlinkAware(unittest.TestCase):
         tmp_dir = tempfile.mkdtemp(prefix="qlat-guard-")
         self.addCleanup(shutil.rmtree, tmp_dir, True)
         link = os.path.join(tmp_dir, "link-to-root")
-        try:
-            os.symlink(os.path.realpath(SOURCE_ROOT), link)
-        except OSError:
-            self.skipTest("this filesystem does not support symlinks")
+        os.symlink(os.path.realpath(self.source_root), link)
         fake = type(sys)("qlat")
         fake.__file__ = os.path.join(link, "qlat", "__init__.py")
         sys.modules["qlat"] = fake
-        sys.path.insert(0, os.path.realpath(SOURCE_ROOT))
+        sys.path.insert(0, os.path.realpath(self.source_root))
         _path_guard.purge_stale_modules()
         self.assertIsNot(
             sys.modules.get("qlat"),
