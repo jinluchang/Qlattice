@@ -10,7 +10,7 @@ Source: `qlat-ref/qlat_ref/rng.py`
 2. [Algorithm](#algorithm)
 3. [Array Layout and Exactness](#array-layout-and-exactness)
 4. [Public Interface](#public-interface)
-5. [State Export, Import and Pickling](#state-export-import-and-pickling)
+5. [State Export, Import and Pickling](#state-export-and-import)
 6. [Serialized State Format](#serialized-state-format)
 7. [Sequence Selection](#sequence-selection)
 8. [Examples](#examples)

@@ -88,13 +88,14 @@ not installed with the package (meson does not install `tests/`, exactly as for
 [`qlat-ref`](../qlat-ref); an installed `qlat` carries no test code).  They run
 against the **installed** package.
 
-There are **4 test modules, 101 tests at one rank** (45 + 16 + 25 + 15):
+There are **4 test modules, 101 tests** (45 + 16 + 25 + 15).  All 101 pass with
+**0 skipped at both one and two ranks** (**209 subtests** at each rank):
 
 | File | Contents |
 |---|---|
 | [`tests/test_ref_parity.py`](tests/test_ref_parity.py) | numerical parity against `qlat_ref` (gauge fixing, fields, RNG, HMC); owns the MPI setup: `q.begin_with_mpi([[1, 1, 1, 1]])` once in `setUpModule` |
 | [`tests/test_ref_interface_parity.py`](tests/test_ref_interface_parity.py) | names, signatures and type members against `qlat_ref` |
-| [`tests/test_mpi.py`](tests/test_mpi.py) | MPI helpers and geometry; one class runs at any rank, another needs `mpiexec -n 2` |
+| [`tests/test_mpi.py`](tests/test_mpi.py) | MPI helpers and geometry; all 25 tests run at both one and two ranks, branching on `q.get_num_node()` instead of skipping |
 | [`tests/test_path_guard.py`](tests/test_path_guard.py) | the `_path_guard.py` import guard: canonical/realpath normalisation, idempotent per-module re-sweep without entry accumulation, symlink-aware stale-module purge — this is what makes the suite run against the installed package instead of the unbuildable source tree |
 | [`tests/helpers.py`](tests/helpers.py) | shared constants and deterministic helpers (not a test module) |
 | [`tests/_path_guard.py`](tests/_path_guard.py) | the `sys.path` / `sys.modules` guard itself |
@@ -111,7 +112,9 @@ python3 -m pytest -n 0                # sequential, in one interpreter
 python3 -m pytest tests/test_mpi.py -v
 ```
 
-pytest and pytest-xdist are a **test extra**, never a runtime dependency:
+pytest and pytest-xdist ship in the Nix environments (`qlat-py-pkgs`, hence the
+default `qlat-env` and `result-py-local`/`qlat-jhub-env`) and remain a **test
+extra** for pip installs, never a runtime dependency:
 
 ```bash
 pip install -e '.[test]'              # pytest, pytest-xdist, qlat-ref
@@ -120,8 +123,9 @@ pip install -e '.[test]'              # pytest, pytest-xdist, qlat-ref
 A runtime install (`pip install .`) still pulls in only
 `qlat-utils`/`sympy`/`mpi4py`.  The extra also installs
 [`qlat-ref`](../qlat-ref), the pure-NumPy reference implementation the parity
-tests cross-check `qlat` against (`import qlat_ref as qr`); it is a test-time
-dependency only.
+tests cross-check `qlat` against (`import qlat_ref as qr`); the parity modules
+import it unconditionally, so a missing `qlat_ref` is a collection error rather
+than a skip.  It is a test-time dependency only.
 
 Why the defaults are what they are:
 
@@ -149,8 +153,8 @@ mpiexec -n 2 --oversubscribe --bind-to none \
     python3 -m pytest -n 0 tests/test_mpi.py -v
 ```
 
-Without xdist installed `-n` is an unrecognised argument, so use the equivalent
-override instead:
+A plain pip install without the test extra has no xdist, so `-n` is an
+unrecognised argument; use the equivalent override instead:
 
 ```bash
 mpiexec -n 2 --oversubscribe --bind-to none \
@@ -158,31 +162,30 @@ mpiexec -n 2 --oversubscribe --bind-to none \
     -o addopts= -o required_plugins= -p no:cacheprovider -v
 ```
 
-`tests/test_mpi.py` is written to pass at any `num_node >= 1`; the multi-node
-test class skips itself when `num_node == 1`, with the `mpiexec` command in the
-skip reason.
+`tests/test_mpi.py` is written to pass at any `num_node >= 1`; its methods
+branch on `q.get_num_node()` instead of skipping, so all 25 tests run at one
+rank as well as at two.
 
 The suite is rank-aware: `tests/helpers.get_total_site()` is `(2, 2, 2, 2)` at
-one rank and `size_node * NODE_SITE` at more (e.g. `2x2x2x6` at `-n 3`), because
-`q.Geometry` aborts when an extent is not divisible by the node decomposition.
-The parity assertions therefore hold at every rank count — at `-n 1` the 10
-distributed-invariant tests in `tests/test_mpi.py` skip, and at `-n 2` and above
-only the 3 single-rank-only tests skip.  The two skip sets are complementary, so
-no test is permanently skipped.
+one rank and `size_node * NODE_SITE` at more, because `q.Geometry` aborts when
+an extent is not divisible by the node decomposition.  The parity assertions
+therefore hold at both one and two ranks, with **0 skipped**.  At one rank the
+suite reports **101 passed + 209 subtests**; under `mpiexec -n 2 ... -n 0 tests`
+both ranks report the same **101 passed + 209 subtests**, and
+`tests/test_mpi.py` reports **25 passed + 37 subtests** at either rank.
 
-Measured on this checkout (installed `qlat` 1.22, no pytest-xdist, so the
-runs below use the `-o addopts= -o required_plugins= -p no:cacheprovider`
-override):
+Measured on this checkout in the rebuilt Nix environment (pytest and
+pytest-xdist installed):
 
 | Invocation | Result |
 |---|---|
-| `pytest` at one rank | **91 passed + 10 skipped + 204 subtests** in ~2.9 s |
-| `pytest -n 0` at one rank | same suite, one interpreter |
-| `unittest discover` at one rank | **Ran 101, OK (skipped=10)** in ~2.6 s |
-| whole suite under `mpiexec -n 2/3/4` | **98 passed + 3 skipped + 209 subtests** |
-| `mpiexec -n 2 … tests/test_mpi.py` | **22 passed + 3 skipped + 37 subtests** for that module |
-
-`python3 -O` passes too.
+| `pytest` at one rank | **101 passed + 209 subtests** |
+| `pytest -n 0` at one rank | same 101 tests, one interpreter |
+| `unittest discover` at one rank | **Ran 101 tests, OK** in ~2.4 s |
+| whole suite under `mpiexec -n 2 ... -n 0 tests` | **101 passed + 209 subtests** on both ranks |
+| `mpiexec -n 2 … tests/test_mpi.py` | **25 passed + 37 subtests** |
+| `tests/test_mpi.py` at one rank | **25 passed + 37 subtests** |
+| `python3 -O -m pytest` | **101 passed + 209 subtests** |
 
 **unittest (no extra dependencies).**  Still fully supported, and the fallback
 when pytest is not installed:
@@ -205,5 +208,5 @@ variants skip the check: the released sdists carry no `tests/`, and pytest would
 otherwise exit with code 5 ("no tests collected").
 
 Because the suite runs against the installed package, a stale build shows up as
-a failure or a skip rather than a false pass — rebuild `./result-py-local`
-before drawing conclusions from a local run.
+a failure rather than a false pass — rebuild `./result-py-local` before drawing
+conclusions from a local run.

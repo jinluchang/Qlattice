@@ -286,21 +286,21 @@ Self-Checks
 -----------
 
 The tests are a standard-library ``unittest`` suite in ``qlat-utils/tests/`` —
-**12 test modules, 588 tests** (2 skipped unless ``QLAT_UTILS_SLOW=1``, plus
-one more skip when the optional ``xarray`` is absent, plus 2
-``@unittest.expectedFailure`` markers documenting known defects) — part of the
+**13 test modules, 708 tests** (all run by default; 0 skipped, 0 xfailed,
+including the multi-chunk ``LatData`` encoding round trip and the 4096-resample
+deterministic randomized-jackknife convergence stress test) — part of the
 source tree and of the sdist but not installed with the package, so the suite
 always runs against the **installed** ``qlat_utils``.  They are driven by
-pytest + pytest-xdist, which is a *test* extra (``pip install -e '.[test]'``)
-and never a runtime dependency::
+pytest + pytest-xdist, which ship in the Nix environments (``qlat-py-pkgs``,
+hence both the default ``qlat-env`` and ``result-py-local``/``qlat-jhub-env``)
+and remain a *test* extra for pip installs (``pip install -e '.[test]'``),
+never a runtime dependency.  The default is serial; ``-n auto`` opts in to a
+4-worker loadfile run::
 
     cd qlat-utils
-    python3 -m pytest            # -n auto --maxprocesses=4 --dist loadfile
-    python3 -m pytest -n 0       # sequential, in one interpreter
-
-``xarray`` is optional and never a dependency (neither runtime nor part of the
-``[test]`` extra): only ``LatData.to_xarray()`` needs it, it is imported
-lazily there, and that one test skips when the package is absent.
+    python3 -m pytest            # serial by default (-n 0)
+    python3 -m pytest -n auto    # opt in: up to 4 workers, loadfile
+    python3 -m pytest -n 0       # explicit serial, one interpreter
 
 ``--dist loadfile`` keeps every test file on a single worker, which is a
 correctness rule here: the ``tests/_path_guard.py`` import guard runs once per
@@ -322,15 +322,16 @@ or, from the repository root::
 
     python3 -m unittest discover -s qlat-utils/tests -t qlat-utils -v
 
-Measured on this checkout: pytest **584 passed + 2 xfailed + 2 skipped**
-(~1.3 s reported, ~2.5 s wall with interpreter startup);
-``unittest discover`` **588 run, OK (skipped=2, expected failures=2)**
-(~0.9 s reported, ~1.2 s wall).  With ``xarray`` absent they become
-**583 passed + 2 xfailed + 3 skipped** and **OK (skipped=3, expected
-failures=2)**: one extra skip, nothing fails.  ``python3 -O`` also passes,
-reporting ``OK (skipped=9, expected failures=1)``: the input-validation tests
+Measured on this checkout in the rebuilt Nix environment: pytest's default
+serial run reports **708 passed + 757 subtests passed** (0 skipped, 0 xfailed;
+~1.59 s reported, ~2.62 s wall including interpreter startup), and
+``pytest -n auto`` (4 workers, loadfile) reports **708 passed + 757 subtests
+passed** (~2.63 s reported, ~3.68 s wall).  ``unittest discover`` reports **708
+run, OK (skipped=0)** (~0.5 s reported, ~0.7 s wall).  ``python3 -O -m pytest``
+also passes, reporting **694 passed + 14 skipped**: the input-validation tests
 skip because ``qlat_utils`` validates those arguments with a bare ``assert``,
-which ``-O`` strips.  A long test is opt-in with ``QLAT_UTILS_SLOW=1``.
+which ``-O`` strips.  All 708 tests run by default; there is no opt-in
+slow-test gate.
 
 ``qlat-ref`` is a *test-time* dependency only: the reference-parity checks
 compare against its pure-NumPy implementations.  The tests never import

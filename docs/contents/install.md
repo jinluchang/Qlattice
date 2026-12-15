@@ -316,11 +316,14 @@ There are example programs provided in the examples directory. Once the library 
 `unittest` suites instead of log-comparison examples (the suites live in the
 source tree and are not installed, so they run against the installed
 packages). Run them from the checkout (no install needed; pytest and
-pytest-xdist are a test extra, `pip install -e '.[test]'`):
+pytest-xdist ship in the Nix environments via `qlat-py-pkgs`, hence the default
+`qlat-env` and `result-py-local`/`qlat-jhub-env`, and remain a pip test extra,
+`pip install -e '.[test]'`):
 
 ```bash
 cd qlat-utils
-python3 -m pytest            # -n auto --maxprocesses=4 --dist loadfile
+python3 -m pytest            # serial by default (-n 0)
+python3 -m pytest -n auto    # opt in: up to 4 workers, loadfile
 ```
 
 ```bash
@@ -333,10 +336,12 @@ cd qlat-ref
 python3 -m pytest            # -n auto --maxprocesses=8 --dist loadfile
 ```
 
-`python3 -m pytest -n 0` runs either suite sequentially in one interpreter, and
-`python3 -m unittest discover -s tests -t . -v` (run from each package
-directory) is the same suite without any extra dependency. For a multi-node
-`qlat` run, xdist must not fork workers per rank, so `-n 0` is required:
+`python3 -m pytest -n 0` runs any of the suites serially in one interpreter;
+`qlat-utils` defaults to serial, while `qlat` and `qlat-ref` default to xdist
+(4 and 8 workers respectively).  `python3 -m unittest discover -s tests -t . -v`
+(run from each package directory) is the same suite without any extra
+dependency. For a multi-node `qlat` run, xdist must not fork workers per rank,
+so `-n 0` is required:
 
 ```bash
 cd qlat
@@ -345,7 +350,9 @@ mpiexec -n 2 --oversubscribe --bind-to none python3 -m pytest -n 0 tests/test_mp
 
 The `qlat_ref` parity tests that used to live in `qlat-ref/tests/` are now
 `qlat/tests/test_ref_parity.py` and `qlat/tests/test_ref_interface_parity.py`,
-so `qlat_ref` itself needs nothing but `numpy`.
+so `qlat_ref` itself needs nothing but `numpy`.  `qlat_ref` is an unconditional
+test-time dependency of `qlat`'s suite: the parity modules import it directly,
+so a missing `qlat_ref` fails collection instead of skipping.
 
 The same suites can be run through the install scripts, which run them in the
 configured prefix:

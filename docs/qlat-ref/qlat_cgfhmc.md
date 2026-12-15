@@ -513,21 +513,21 @@ quantity can legitimately be zero.
 `tests/test_cgfhmc_slow.py` covers what only statistics or a larger lattice can
 show: ensemble stationarity, chain health, that the mode dependence really
 changes the trajectory, a lattice whose four extents all differ, and the
-field/refresh invariants repeated on `4^4`.  It is opt-in with
-`QLAT_REF_SLOW=1`.
+field/refresh invariants repeated on `4^4`.  It runs in the default suite with
+reduced trajectory/sample counts.
 
 ```bash
 cd qlat-ref
 python3 -m pytest tests/test_cgfhmc.py
-QLAT_REF_SLOW=1 python3 -m pytest tests/test_cgfhmc_slow.py
+python3 -m pytest tests/test_cgfhmc_slow.py
 ```
 
-When a live `qlat` build is importable, `qlat/tests/test_ref_parity.py`
-additionally compares the two implementations value for value — the `c(k)` grid
-and its folding, the regularizer, both refresh paths — and asserts that the
-`is_reverse_test` message is byte-identical.  That module is part of `qlat`'s
-suite and depends on `qlat_ref` at check time; it skips when `qlat_ref` is
-absent, and also when the installed `qlat` predates the CGFHMC module, so this
+`qlat/tests/test_ref_parity.py` additionally compares the two implementations
+value for value — the `c(k)` grid and its folding, the regularizer, both refresh
+paths — and asserts that the `is_reverse_test` message is byte-identical.  That
+module is part of `qlat`'s suite and treats `qlat_ref` as an unconditional
+check-time dependency; a missing `qlat_ref`, or an installed `qlat` that
+predates the CGFHMC module, fails the check rather than skipping, so this
 package stays testable with `numpy` alone.
 
 The `c(k)` grid, the regularizer and the refresh are also pinned against the

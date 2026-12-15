@@ -136,9 +136,10 @@ is unchanged (`qlat_ref` needs `numpy` only, `qlat` never imports `qlat_ref`):
 - `qlat/tests/test_ref_parity.py` is the numerical half: it compares the
   results of every deterministic operation.
 
-Living on the `qlat` side is what keeps `qlat_ref` qlat-free: the modules skip
-themselves when `qlat_ref` is not installed in `qlat`'s test environment,
-instead of `qlat-ref`'s own suite skipping when `qlat` is absent.
+Living on the `qlat` side is what keeps `qlat_ref` qlat-free: the parity
+modules treat `qlat_ref` as an unconditional test-time dependency (a missing
+package is a collection error, not a skip), instead of `qlat-ref`'s own suite
+importing `qlat`.
 
 | Name | Signature (identical to `qlat`) |
 |---|---|
@@ -243,11 +244,13 @@ The reasoning, the reproductions and the upstream status of every underlying
 
 ## Self-Checks
 
-The suite is **423 qlat-free tests in 16 test modules** and needs only `numpy`
-(18 of them are skipped unless `QLAT_REF_SLOW=1`; nothing skips for lack of a
-`qlat`).  It runs under **pytest + pytest-xdist**, whose settings live in
-`qlat-ref/pyproject.toml` (`[tool.pytest.ini_options]`), so the command needs no
-flags:
+The suite is **423 qlat-free tests in 16 test modules**, all run by default
+(**0 skipped, 0 xfailed; 226 subtests**), and needs only `numpy`.  The 18
+former slow multi-trajectory tests now run with reduced trajectory counts, and
+`TestPackaging` resolves `meson.build` relative to the source tree and fails
+hard if it is missing (no skip fallback).  It runs under **pytest +
+pytest-xdist**, whose settings live in `qlat-ref/pyproject.toml`
+(`[tool.pytest.ini_options]`), so the command needs no flags:
 
 ```bash
 cd qlat-ref
@@ -255,38 +258,39 @@ python3 -m pytest                 # -n auto --maxprocesses=8 --dist loadfile
 python3 -m pytest -n 0            # one interpreter (debugging)
 ```
 
-pytest and pytest-xdist are a **test extra** (`pip install -e '.[test]'`), never
-a runtime dependency: a plain `pip install .` still requires `numpy` only.
-`--dist loadfile` puts each test *file* on one worker — the file-per-worker
-setting the other packages use — so a module's tests share one interpreter and
-the failures stay grouped by file.  `qlat-ref` has no MPI and no
-process-global state of its own.
+pytest and pytest-xdist ship in the Nix environments (`qlat-py-pkgs`, hence the
+default `qlat-env` and `result-py-local`/`qlat-jhub-env`) and remain a **test
+extra** for pip installs (`pip install -e '.[test]'`), never a runtime
+dependency: a plain `pip install .` still requires `numpy` only.  `--dist
+loadfile` puts each test *file* on one worker — the file-per-worker setting the
+other packages use — so a module's tests share one interpreter and the failures
+stay grouped by file.  `qlat-ref` has no MPI and no process-global state of its
+own.
 
 Without the test extra the identical suite runs on the standard library alone:
 
 ```bash
 cd qlat-ref
-python3 -m unittest discover -s tests -t . -v     # 41.0 s, sequential
+python3 -m unittest discover -s tests -t . -v     # serial
 ```
 
-The long multi-trajectory statistics are the opt-in part and are the one thing
-that costs minutes:
+The 18 former slow multi-trajectory tests (5 in `tests/test_hmc_slow.py`, 13 in
+`tests/test_cgfhmc_slow.py`) run by default with reduced trajectory counts;
+there is no opt-in gate.  Run either module explicitly with:
 
 ```bash
 cd qlat-ref
-QLAT_REF_SLOW=1 python3 -m unittest discover -s tests -t .   # 127.5 s
-QLAT_REF_SLOW=1 python3 -m pytest tests/test_hmc_slow.py -v
-QLAT_REF_SLOW=1 python3 -m pytest tests/test_cgfhmc_slow.py -v
+python3 -m pytest tests/test_hmc_slow.py -v
+python3 -m pytest tests/test_cgfhmc_slow.py -v
 ```
 
 `python -O` is supported as well: no test depends on a bare `assert`, and
 `tests/test_rng.py::TestValidationSurvivesOptimization` re-runs the RNG
 validation under `-O` to prove the checks survive.
 
-The timings above are sequential (`unittest discover` on this 64-core host;
-pytest-xdist was not installed in that environment, so no parallel number is
-claimed).  The two slowest files are `tests/test_cgfhmc.py` (~12.7 s) and
-`tests/test_hmc_driver.py` (~12.2 s).
+Measured in the rebuilt environment: the default xdist run reports **41.56 s**
+(~42.55 s wall); the serial suite (`python3 -m pytest -n 0` or
+`unittest discover`) reports **97.67 s** (~98.62 s wall).
 
 Cross-checking against a live `qlat` now happens in `qlat`'s own suite —
 `qlat/tests/test_ref_parity.py` and `qlat/tests/test_ref_interface_parity.py`,

@@ -16,9 +16,14 @@ attribute of `nixpkgs/q-pkgs.nix` and part of the `qlat-jhub-env` /
 
 Its tests are a standard-library `unittest` suite in `qlat-ref/tests/` (not
 log-comparison examples): **423 qlat-free tests in 16 test modules**, needing
-only `numpy`.  They run fastest under pytest + pytest-xdist, which is a *test*
-extra (`pip install -e '.[test]'`) and never a runtime dependency, so the
-runtime requirement stays `numpy` alone::
+only `numpy`.  All 423 run by default (**0 skipped, 0 xfailed; 226 subtests**);
+the 18 former slow multi-trajectory tests run with reduced trajectory counts,
+and the packaging tests fail hard if `meson.build` is missing rather than
+skipping.  They run fastest under pytest + pytest-xdist, which ship in the Nix
+environments (`qlat-py-pkgs`, hence the default `qlat-env` and
+`result-py-local`/`qlat-jhub-env`) and remain a *test* extra for pip installs
+(`pip install -e '.[test]'`), never a runtime dependency, so the runtime
+requirement stays `numpy` alone::
 
     cd qlat-ref
     python3 -m pytest            # -n auto --maxprocesses=8 --dist loadfile
@@ -28,10 +33,15 @@ runtime requirement stays `numpy` alone::
 setting the other packages use — so a module's tests share one interpreter and
 the failures stay grouped by file.
 
+In the rebuilt environment the default xdist run reports **41.56 s** (~42.55 s
+wall); the serial suite (`pytest -n 0` or `unittest discover`) reports
+**97.67 s** (~98.62 s wall).
+
 The cross-checks against a live `qlat` no longer live here: they are in
 `qlat/tests/test_ref_parity.py` (numerical parity) and
 `qlat/tests/test_ref_interface_parity.py` (names, signatures and type members),
-and they depend on `qlat_ref` as a check-time dependency.  `qlat-ref`'s own
+and they depend on `qlat_ref` as an unconditional check-time dependency (a
+missing `qlat_ref` fails collection instead of skipping).  `qlat-ref`'s own
 suite therefore needs no `qlat` at all.
 
 Without the test extra the identical suite runs on the standard library::
@@ -44,8 +54,7 @@ or, from the repository root::
     python3 -m unittest discover -s qlat-ref/tests -t qlat-ref -v
 
 The nix derivation runs the same suite as an install check with
-`pytestCheckHook` + pytest-xdist, so a failing test fails the nix build.  The
-long multi-trajectory tests are opt-in with `QLAT_REF_SLOW=1`.
+`pytestCheckHook` + pytest-xdist, so a failing test fails the nix build.
 
 .. toctree::
    :maxdepth: 1

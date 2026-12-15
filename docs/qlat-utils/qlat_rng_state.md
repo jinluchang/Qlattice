@@ -15,7 +15,7 @@ Source: `qlat-utils/qlat_utils/rng_state.pyx`
    - [Scalar Random Generators](#scalar-random-generators)
    - [Array Random Generators](#array-random-generators)
    - [Selection and Permutation Helpers](#selection-and-permutation-helpers)
-   - [State Export, Restore and Pickling](#state-export-restore-and-pickling)
+   - [State Export, Restore and Pickling](#get-state-bytes-set-state-state)
 4. [Module-Level Utility Functions](#module-level-utility-functions)
 5. [C++ Internals Reference](#c-internals-reference)
 6. [Examples](#examples)

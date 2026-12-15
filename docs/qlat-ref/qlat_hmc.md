@@ -339,14 +339,15 @@ The HMC tests are split by concern:
 | `tests/test_hmc_force.py` | `set_gm_force`/`set_gm_force_dual` by finite differences, including the wrong-form negative controls |
 | `tests/test_hmc_integrator.py` | `gf_evolve`/`gf_evolve_dual`, the `c1` rectangle term, unitarity after evolution |
 | `tests/test_hmc_driver.py` | `metropolis_accept`, `gm_evolve_fg_pure_gauge`, `run_hmc_evolve_pure_gauge`, `run_hmc_pure_gauge`, reversibility and RNG-tree reproducibility |
-| `tests/test_hmc_slow.py` | long multi-trajectory statistics; **opt-in** with `QLAT_REF_SLOW=1` |
+| `tests/test_hmc_slow.py` | multi-trajectory statistics (reduced trajectory counts; runs by default) |
 
-The default suite (423 tests) runs sequentially in about 41 s and needs only
-`numpy`.  The slow module is skipped unless `QLAT_REF_SLOW=1` is set:
+The full suite (423 tests, 0 skipped, 226 subtests) needs only `numpy` and takes
+about 42 s with the default pytest-xdist run (~99 s serial).  The former slow
+module now runs by default with reduced trajectory counts; run it alone with:
 
 ```bash
 cd qlat-ref
-QLAT_REF_SLOW=1 python3 -m unittest tests.test_hmc_slow -v
+python3 -m unittest tests.test_hmc_slow -v
 ```
 
 Reference data for the deterministic parts is in `tests/data/`

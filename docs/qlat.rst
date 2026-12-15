@@ -139,17 +139,19 @@ Self-Checks
 -----------
 
 The tests are a standard-library ``unittest`` suite in ``qlat/tests/`` — **4
-test modules, 101 tests at one rank**: numerical parity against the pure-NumPy
-``qlat_ref`` (``test_ref_parity.py``), interface parity
+test modules, 101 tests** (45 + 16 + 25 + 15), all passing with **0 skipped at
+both one and two ranks** (**209 subtests** at each rank): numerical parity
+against the pure-NumPy ``qlat_ref`` (``test_ref_parity.py``), interface parity
 (``test_ref_interface_parity.py``), MPI helpers and geometry
 (``test_mpi.py``), and the import guard itself (``test_path_guard.py``).
 These are the cross-checks that used to live in ``qlat-ref/tests/``; ``qlat``
-owns them because it is the package that depends on ``qlat_ref``, now as a
-check-time dependency.  The suite is part of the source tree and of the sdist
-but not installed with the package, so it runs against the **installed**
-``qlat``.  It is driven by pytest + pytest-xdist, a *test* extra
-(``pip install -e '.[test]'``, which also installs ``qlat-ref``) and never a
-runtime dependency::
+owns them because it is the package that depends on ``qlat_ref``, now as an
+unconditional check-time dependency.  The suite is part of the source tree and
+of the sdist but not installed with the package, so it runs against the
+**installed** ``qlat``.  It is driven by pytest + pytest-xdist, which ship in
+the Nix environments via ``qlat-py-pkgs`` and remain a *test* extra for pip
+installs (``pip install -e '.[test]'``, which also installs ``qlat-ref``), never
+a runtime dependency::
 
     cd qlat
     python3 -m pytest             # -n auto --maxprocesses=4 --dist loadfile
@@ -179,8 +181,10 @@ with ``-n 0`` (one interpreter per rank under ``mpiexec``)::
 
 The suite is rank-aware (``q.Geometry`` picks a ``1x1x1xN`` decomposition at
 ``N`` ranks and the suite derives ``total_site`` from it), so the whole suite
-also passes at 2/3/4 ranks.  Without xdist installed, the equivalent override
-is ``-o addopts= -o required_plugins= -p no:cacheprovider``.
+also passes at two ranks.  ``tests/test_mpi.py`` branches on
+``q.get_num_node()`` instead of skipping, so its 25 tests run at both one and
+two ranks.  For a plain pip install without the test extra (no xdist), the
+equivalent override is ``-o addopts= -o required_plugins= -p no:cacheprovider``.
 
 Without the test extra the identical suite runs on the standard library::
 
@@ -191,13 +195,14 @@ or, from the repository root::
 
     python3 -m unittest discover -s qlat/tests -t qlat -v
 
-Measured on this checkout at one rank: ``unittest discover`` **101 run, OK
-(skipped=10) in ~2.6 s**; pytest **91 passed + 10 skipped + 204 subtests
-passed**.  ``mpiexec -n 2`` gives **98 passed + 3 skipped + 209 subtests** for
-the whole suite (identical at 3 and 4 ranks), and ``python3 -O`` passes too.
-The single-rank and multi-node skips
-are complementary, so no test is permanently skipped.  The parity modules skip
-with a clear reason when ``qlat_ref`` is not importable.
+Measured on this checkout in the rebuilt Nix environment: at one rank
+``unittest discover`` reports **101 run, OK** (~2.4 s reported) and pytest
+reports **101 passed + 209 subtests**; under ``mpiexec -n 2 ... -n 0 tests``
+both ranks report **101 passed + 209 subtests**, and ``tests/test_mpi.py``
+reports **25 passed + 37 subtests** at either rank.  ``python3 -O -m pytest``
+also passes with **101 passed + 209 subtests**.  There are no rank-dependent or
+``qlat_ref``-import skips.  The parity modules import ``qlat_ref``
+unconditionally, so a missing package is a collection error rather than a skip.
 
 The nix derivation runs the same suite as an install check with
 ``pytestCheckHook`` + pytest + pytest-xdist (plus ``mpiCheckPhaseHook``), so a
