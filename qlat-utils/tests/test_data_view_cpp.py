@@ -67,15 +67,15 @@ class TestDataViewCppContract(unittest.TestCase):
             self.skipTest(f"libqlat-utils.so not available at {library}")
         with tempfile.TemporaryDirectory(prefix="qlat-utils-dataview-cpp-") as tmpdir:
             executable = os.path.join(tmpdir, "data-view-error-taxonomy")
+            # Pass -I/-L attached: the CUDA CXX wrapper (NVCC.py) reorders
+            # arguments and does not pair a bare -I with its directory.
             compile_command = compiler + [
                 "-std=c++17",
                 "-O0",
                 "-fno-strict-aliasing",
-                "-I",
-                include_dir,
+                f"-I{include_dir}",
                 CPP_SOURCE,
-                "-L",
-                lib_dir,
+                f"-L{lib_dir}",
                 f"-Wl,-rpath,{lib_dir}",
                 "-lqlat-utils",
                 "-o",
