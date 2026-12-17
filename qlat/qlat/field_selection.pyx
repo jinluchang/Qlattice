@@ -908,21 +908,52 @@ cdef class PointsSelection:
         cc.assign_direct(self.xx, cc.mk_random_points_selection(total_site.xx, n_points, rs.xx))
 
     def to_lat_data(self):
-        cdef LatDataInt ld = LatDataInt()
+        cdef LatData ld = LatData(dtype=DataType.Int)
         cc.lat_data_from_points_selection(ld.xx, self.xx)
         return ld
 
-    def from_lat_data(self, LatDataInt ld not None):
-        cc.points_selection_from_lat_data(self.xx, ld.xx)
+    def from_lat_data(self, ld):
+        cdef LatData ld1
+        cdef cc.LatInfo info
+        if not isinstance(ld, LatData):
+            raise TypeError(
+                "PointsSelection.from_lat_data: ld must be a LatData; got %s"
+                % type(ld).__name__)
+        ld1 = <LatData>ld
+        if ld1.dtype != DataType.Int:
+            raise ValueError(
+                "PointsSelection.from_lat_data: expected dtype Int; got %s"
+                % ld1.dtype.to_str())
+        info = ld1.xx.info()
+        if (info.size() != 2
+                or cc.as_str_std(info[0].name) != "idx"
+                or cc.as_str_std(info[1].name) != "mu"):
+            raise ValueError(
+                "PointsSelection.from_lat_data: expected logical dims idx/mu; "
+                "got %s" % (ld1.dim_names(),))
+        if int(info[0].size) < 1:
+            raise ValueError(
+                "PointsSelection.from_lat_data: idx dim size must be >= 1; "
+                "got %d" % int(info[0].size))
+        if int(info[1].size) != 4:
+            raise ValueError(
+                "PointsSelection.from_lat_data: mu dim size must be 4; got %d"
+                % int(info[1].size))
+        if (info[0].indices.size() < 1
+                or cc.as_str_std(info[0].indices[0]) != "total_site"):
+            raise ValueError(
+                "PointsSelection.from_lat_data: first idx label must be "
+                "'total_site'")
+        cc.points_selection_from_lat_data(self.xx, ld1.xx)
 
     @q.timer
     def bcast_via_ld(self, cc.Int root=0):
-        cdef LatDataInt ld
+        cdef LatData ld
         if cc.get_num_node() != 1:
             if cc.get_id_node() == root:
                 ld = self.to_lat_data()
             else:
-                ld = LatDataInt()
+                ld = LatData(dtype=DataType.Int)
             ld.bcast(root)
             if cc.get_id_node() != root:
                 self.from_lat_data(ld)
@@ -938,7 +969,7 @@ cdef class PointsSelection:
         """
         only return str at node 0
         """
-        cdef LatDataInt ld
+        cdef LatData ld
         if q.get_id_node() == 0:
             ld = self.to_lat_data()
             return ld.save_str()
@@ -949,7 +980,7 @@ cdef class PointsSelection:
         """
         only need str at node 0
         """
-        cdef LatDataInt ld = LatDataInt()
+        cdef LatData ld = LatData(dtype=DataType.Int)
         if q.get_id_node() == 0:
             ld.load_str(content)
         ld.bcast()

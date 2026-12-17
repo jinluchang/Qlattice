@@ -36,9 +36,11 @@ inline void compute_three_point_func_type(const std::string& job_tag,
                       .split(job_tag)
                       .split(traj);
     const int yt_measurement_start = rand_gen(rs) % yt_measurement_sparsity;
-    const LatData ld_three_point_func = contract_three_point_function(
-        wsp1, wsp2, wsp3, fsel, yt_measurement_sparsity, yt_measurement_start);
-    lat_data_save_info(path_three_point, ld_three_point_func);
+    const LatDataT<ComplexD> ld_three_point_func =
+        contract_three_point_function(wsp1, wsp2, wsp3, fsel,
+                                      yt_measurement_sparsity,
+                                      yt_measurement_start);
+    lat_data_save_info_lat_data(path_three_point, ld_three_point_func);
   }
 }
 

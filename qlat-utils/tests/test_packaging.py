@@ -37,11 +37,12 @@ PACKAGE_MESON = os.path.join(PACKAGE_DIR, "meson.build")
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 
 #: Modules that live in ``qlat_utils/`` but are build-time tools rather than part
-#: of the installed package.  ``tempita`` is the templating engine meson runs on
-#: ``lat_data.pyx.in`` at build time; it is referenced with ``tempita =
-#: files('tempita.py')`` and deliberately not installed (nothing imports it at
-#: runtime).  Listing it here keeps the "every shipped module is installed" check
-#: strict for everything else.
+#: of the installed package.  ``tempita.py`` is the historical templating engine
+#: (the ``lat_data.pyx.in``/``.pxd.in`` generation was removed when the
+#: single-class ``LatData`` landed).  It is deliberately retained in the source
+#: tree for now (lead decision 5a) but is not referenced by ``meson.build`` and
+#: not installed; nothing imports it at runtime.  Listing it here keeps the
+#: "every shipped module is installed" check strict for everything else.
 BUILD_ONLY_MODULES = frozenset({"tempita.py"})
 
 ### -------------------------------------------------------------------
@@ -142,16 +143,15 @@ class TestPackaging(QlatUtilsTestCase):
     def test_the_build_only_modules_are_deliberately_not_installed(self):
         # The counterpart of the check above: the exclusion list must not hide a
         # module the package actually needs, so each entry is verified to be a
-        # build-time file that no runtime module imports.
+        # build-time file that no runtime module imports.  tempita is retained in
+        # the tree but is no longer wired into meson (decision 5a), so this tests
+        # presence + not-installed and deliberately does NOT require a
+        # ``tempita = files('tempita.py')`` build step.
         installed = set(get_installed_python_files())
         for name in BUILD_ONLY_MODULES:
             with self.subTest(name=name):
                 self.assertNotIn(name, installed)
                 self.assertTrue(os.path.isfile(os.path.join(PACKAGE_DIR, name)))
-        text = get_installed_sources_text()
-        # tempita is referenced as a build step, not through an install_sources
-        # list.
-        self.assertIn("tempita = files('tempita.py')", text)
 
     def test_the_install_list_has_no_stale_entries(self):
         installed = set(get_installed_python_files())
@@ -194,36 +194,81 @@ class TestPackaging(QlatUtilsTestCase):
 
     def test_the_cython_extensions_are_listed(self):
         # The compiled extensions are part of the install, so a missing one would
-        # break the import; they are listed by module base name.
+        # break the import; they are listed by module base name.  ``lat_data`` is
+        # now a plain ``lat_data.pyx``/``lat_data.pxd`` extension in
+        # ``pyx_name_list`` (the tempita-generated ``name_pyx_in_list`` list is
+        # gone).
         text = get_installed_sources_text()
         match = re.search(r"pyx_name_list\s*=\s*\[(.*?)\]", text, re.DOTALL)
         self.assertIsNotNone(match, "pyx_name_list is missing")
         names = re.findall(r"['\"]([^'\"]+)['\"]", match.group(1))
-        for expected in ("timer", "types", "rng_state", "coordinate", "qar", "mat"):
+        for expected in (
+            "timer",
+            "types",
+            "rng_state",
+            "coordinate",
+            "qar",
+            "mat",
+            "lat_data",
+        ):
             with self.subTest(expected=expected):
                 self.assertIn(expected, names)
 
-    def test_the_generated_lat_data_extension_is_listed(self):
-        # ``lat_data`` is generated from ``lat_data.pyx.in`` with tempita, so it
-        # appears in its own list rather than in pyx_name_list.
+    def test_the_lat_data_sources_are_plain_listed_files(self):
+        # The single-class implementation is a plain checked-in
+        # ``lat_data.pyx`` + ``lat_data.pxd``; there is no tempita generation
+        # list, no ``.pyx.in``/``.pxd.in`` source and no tempita reference left
+        # in the build files.
         text = get_installed_sources_text()
-        match = re.search(r"name_pyx_in_list\s*=\s*\[(.*?)\]", text, re.DOTALL)
-        self.assertIsNotNone(match, "name_pyx_in_list is missing")
-        names = re.findall(r"['\"]([^'\"]+)['\"]", match.group(1))
-        self.assertIn("lat_data", names)
+        self.assertNotIn("name_pyx_in_list", text)
+        self.assertNotIn("tempita", text)
+        for name in ("lat_data.pyx", "lat_data.pxd"):
+            with self.subTest(name=name):
+                self.assertTrue(
+                    os.path.isfile(os.path.join(PACKAGE_DIR, name)),
+                    f"{name} is missing from the source tree",
+                )
+        for name in ("lat_data.pyx.in", "lat_data.pxd.in"):
+            with self.subTest(name=name):
+                self.assertFalse(
+                    os.path.exists(os.path.join(PACKAGE_DIR, name)),
+                    f"{name} should not be left over from the old generator",
+                )
+        pxd_names = get_meson_list(text, "pxd_files")
+        self.assertIn("lat_data.pxd", pxd_names)
 
     def test_the_pxd_files_are_listed(self):
         text = get_installed_sources_text()
         names = get_meson_list(text, "pxd_files")
         self.assertIn("__init__.pxd", names)
         self.assertIn("everything.pxd", names)
+        self.assertIn("lat_data.pxd", names)
         for name in names:
             with self.subTest(name=name):
-                if name.endswith(".pxd") and not name.startswith("lat_data"):
+                if name.endswith(".pxd"):
                     self.assertTrue(
                         os.path.isfile(os.path.join(PACKAGE_DIR, name)),
                         f"{name} is listed but missing from the tree",
                     )
+
+    def test_the_legacy_lat_fixture_corpus_is_present_and_not_installed(self):
+        # The frozen P1-01 fixture corpus lives under tests/data/legacy_lat, is
+        # read source-relative by the compatibility tests, and is never part of
+        # the installed package.
+        fixture_dir = os.path.join(TESTS_DIR, "data", "legacy_lat")
+        manifest = os.path.join(fixture_dir, "manifest.json")
+        self.assertTrue(os.path.isfile(manifest), "legacy_lat manifest is missing")
+        golden_dir = os.path.join(fixture_dir, "golden")
+        self.assertTrue(os.path.isdir(golden_dir))
+        for name in ("D.lat", "S.lat", "E.lat", "R1.lat", "R2.lat"):
+            with self.subTest(name=name):
+                self.assertTrue(os.path.isfile(os.path.join(golden_dir, name)))
+        installed = get_installed_python_files()
+        self.assertFalse(
+            [name for name in installed if "data/" in name or "legacy" in name]
+        )
+        text = get_installed_sources_text()
+        self.assertNotIn("legacy_lat", text)
 
     def test_the_package_version_is_declared(self):
         # The version is dynamic, read from the repository ``VERSION`` file; the
@@ -267,7 +312,9 @@ class TestTestsDirectory(QlatUtilsTestCase):
         # The suite must never write into the source tree: caches and outputs
         # belong in tmp/ or a TemporaryDirectory.  ``__pycache__`` is excluded
         # because the interpreter creates it on import.
-        allowed = {"__pycache__"}
+        # ``data`` holds the frozen legacy-.lat fixture corpus; it is read from
+        # the source tree and is not installed with the package.
+        allowed = {"__pycache__", "data"}
         leftovers = [
             name
             for name in os.listdir(TESTS_DIR)

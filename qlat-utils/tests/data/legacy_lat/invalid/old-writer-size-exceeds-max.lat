@@ -1,0 +1,8 @@
+#!/usr/bin/env lat-io-glimpse
+data_size
+0
+ndim: 2
+"a"[2147483648]:
+"b"[0]:
+crc32: 00000000
+END_HEADER

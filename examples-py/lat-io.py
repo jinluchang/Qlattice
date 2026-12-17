@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 
-import qlat as q
 import numpy as np
+
+import qlat as q
 
 q.begin_with_mpi()
 
@@ -56,11 +57,11 @@ ld1 = q.load_lat_data("results/ld.lat")
 assert q.qnorm(np.asarray(ld1) - arr) == 0
 q.json_results_append("lat-io: ld1 roundtrip", float(q.qnorm(np.asarray(ld1) - arr)))
 
-ld1 = q.mk_lat_data_real_f(info_list)
+ld1 = q.mk_lat_data(info_list, dtype=q.DataType.ComplexF)
 
 q.displayln_info(ld1.info())
 
-ld1 @= ld
+ld1.from_numpy(ld.to_numpy())
 
 arr1 = ld1.to_numpy()
 
@@ -68,14 +69,13 @@ if q.get_id_node() == 0:
     ld1.save("results/ld1.latf")
 q.sync_node()
 
-ld1 = q.LatDataRealF()
+ld1 = q.load_lat_data("results/ld1.latf")
 
-ld1.load("results/ld1.latf")
-
+assert ld1.dtype == q.DataType.ComplexF
 assert q.qnorm(np.asarray(ld1) - arr1) == 0
 q.json_results_append("lat-io: ld1f roundtrip", float(q.qnorm(np.asarray(ld1) - arr1)))
 
-ld2 = q.mk_lat_data_long(info_list)
+ld2 = q.mk_lat_data(info_list, dtype=q.DataType.Long)
 arr2 = ld2[:]
 arr2.ravel()[:] = np.arange(len(arr2.ravel()))
 
@@ -83,13 +83,13 @@ if q.get_id_node() == 0:
     ld2.save("results/ld2.latl")
 q.sync_node()
 
-ld2 = q.LatDataLong()
-ld2.load("results/ld2.latl")
+ld2 = q.load_lat_data("results/ld2.latl")
 
+assert ld2.dtype == q.DataType.Long
 assert q.qnorm(ld2[:] - arr2) == 0
 q.json_results_append("lat-io: ld2 roundtrip", float(q.qnorm(ld2[:] - arr2)))
 
-ld3 = q.mk_lat_data_int(info_list)
+ld3 = q.mk_lat_data(info_list, dtype=q.DataType.Int)
 arr3 = ld3[:]
 arr3.ravel()[:] = np.arange(len(arr3.ravel()))
 
@@ -97,9 +97,9 @@ if q.get_id_node() == 0:
     ld3.save("results/ld3.latl")
 q.sync_node()
 
-ld3 = q.LatDataInt()
-ld3.load("results/ld3.latl")
+ld3 = q.load_lat_data("results/ld3.latl")
 
+assert ld3.dtype == q.DataType.Int
 assert q.qnorm(ld3[:] - arr3) == 0
 q.json_results_append("lat-io: ld3 roundtrip", float(q.qnorm(ld3[:] - arr3)))
 

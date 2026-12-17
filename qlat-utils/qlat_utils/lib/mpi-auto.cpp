@@ -1,5 +1,7 @@
 #include <qlat-utils/mpi-auto.h>
 
+#include <cstring>
+
 #include "qlat-utils/rng-state.h"
 
 namespace qlat
@@ -118,6 +120,28 @@ Int glb_sum_val(RealF& x) { return glb_sum_real_f_vec(&x, sizeof(RealF)); }
 
 // -------------------
 
+Int glb_sum_vec(Vector<ComplexD> vec)
+{
+  return glb_sum_real_d_vec(vec.data(), vec.data_size());
+}
+
+Int glb_sum_val(ComplexD& x)
+{
+  return glb_sum_real_d_vec(&x, sizeof(ComplexD));
+}
+
+Int glb_sum_vec(Vector<ComplexF> vec)
+{
+  return glb_sum_real_f_vec(vec.data(), vec.data_size());
+}
+
+Int glb_sum_val(ComplexF& x)
+{
+  return glb_sum_real_f_vec(&x, sizeof(ComplexF));
+}
+
+// -------------------
+
 Int glb_sum_byte_vec_local(void* ptr, const Long size)
 {
   assert(ptr != NULL);
@@ -137,6 +161,49 @@ Int glb_sum_vec(Vector<Char> vec)
 }
 
 Int glb_sum_val(Char& x) { return glb_sum_byte_vec(&x, sizeof(Char)); }
+
+// ----------------------------
+
+Int allgather_byte_vec_local(void* recvbuf, const void* sendbuf,
+                             const Long size)
+{
+  assert(recvbuf != NULL);
+  assert(sendbuf != NULL or size == 0);
+  assert(size >= 0);
+  assert(get_num_node() == 1);
+  if (size > 0 and recvbuf != sendbuf) {
+    std::memcpy(recvbuf, sendbuf, (size_t)size);
+  }
+  return 0;
+}
+
+Int allgather_byte_vec(void* recvbuf, const void* sendbuf, const Long size)
+{
+  return get_allgather_byte_vec_ptr()(recvbuf, sendbuf, size);
+}
+
+// ----------------------------
+
+Int allgatherv_byte_vec_local(void* recvbuf, const void* sendbuf,
+                              const Long size, const Long* recv_sizes)
+{
+  assert(recvbuf != NULL);
+  assert(sendbuf != NULL or size == 0);
+  assert(recv_sizes != NULL);
+  assert(size >= 0);
+  assert(get_num_node() == 1);
+  assert(recv_sizes[0] == size);
+  if (size > 0 and recvbuf != sendbuf) {
+    std::memcpy(recvbuf, sendbuf, (size_t)size);
+  }
+  return 0;
+}
+
+Int allgatherv_byte_vec(void* recvbuf, const void* sendbuf, const Long size,
+                        const Long* recv_sizes)
+{
+  return get_allgatherv_byte_vec_ptr()(recvbuf, sendbuf, size, recv_sizes);
+}
 
 // ----------------------------
 
@@ -170,6 +237,21 @@ Int bcast_vec(Vector<Int> vec, const Int root)
 }
 
 Int bcast_vec(Vector<RealD> vec, const Int root)
+{
+  return bcast_byte_vec(vec.data(), vec.data_size(), root);
+}
+
+Int bcast_vec(Vector<RealF> vec, const Int root)
+{
+  return bcast_byte_vec(vec.data(), vec.data_size(), root);
+}
+
+Int bcast_vec(Vector<ComplexD> vec, const Int root)
+{
+  return bcast_byte_vec(vec.data(), vec.data_size(), root);
+}
+
+Int bcast_vec(Vector<ComplexF> vec, const Int root)
 {
   return bcast_byte_vec(vec.data(), vec.data_size(), root);
 }
@@ -273,6 +355,18 @@ Int bcast_val(std::vector<RealD>& data, const Int root)
 Int bcast_val(std::vector<RealF>& data, const Int root)
 {
   TIMER("bcast_val(vec<RealF>)");
+  return bcast_val_tt(data, root);
+}
+
+Int bcast_val(std::vector<ComplexD>& data, const Int root)
+{
+  TIMER("bcast_val(vec<ComplexD>)");
+  return bcast_val_tt(data, root);
+}
+
+Int bcast_val(std::vector<ComplexF>& data, const Int root)
+{
+  TIMER("bcast_val(vec<ComplexF>)");
   return bcast_val_tt(data, root);
 }
 

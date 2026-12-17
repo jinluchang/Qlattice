@@ -19,7 +19,6 @@ from tests.helpers import (
     _NO_REF_REASON,
     DEBUG_ASSERTS,
     HAS_REF,
-    NO_DEBUG_REASON,
     TOTAL_SITE,
     QlatUtilsTestCase,
 )
@@ -69,14 +68,30 @@ class TestCoordinateConstruction(QlatUtilsTestCase):
         y[0] = 9
         self.assertEqual(x[0], 1, "the copy must not alias the original")
 
-    @unittest.skipUnless(DEBUG_ASSERTS, NO_DEBUG_REASON)
     def test_wrong_number_of_components_is_rejected(self):
-        # The length check in Coordinate.__init__ is a bare assert, so this
-        # contract only exists without -O (see helpers.DEBUG_ASSERTS).
-        for bad in ([1, 2, 3], [1, 2, 3, 4, 5], [1], []):
-            with self.subTest(length=len(bad)):
-                with self.assertRaises(AssertionError):
-                    Coordinate(bad)
+        # The length check in Coordinate.__init__ (coordinate.pyx:61 for list /
+        # tuple input, see also :58/:113-114 for ndarray and from_list) is a
+        # bare assert, so the rejection exists only without -O.  The test never
+        # skips: under -O it pins the actual unvalidated behaviour so that a
+        # future explicit-validation fix is caught here.
+        if DEBUG_ASSERTS:
+            for bad in ([1, 2, 3], [1, 2, 3, 4, 5], [1], []):
+                with self.subTest(length=len(bad)):
+                    with self.assertRaises(AssertionError):
+                        Coordinate(bad)
+        else:
+            # -O: assert len(x) == 4 is compiled out.  Short inputs still hit
+            # the IndexError from x[0]..x[3]; a long input is silently
+            # truncated to its first four components.
+            for bad in ([1, 2, 3], [1], []):
+                with self.subTest(length=len(bad)):
+                    with self.assertRaises(IndexError):
+                        Coordinate(bad)
+            self.assertEqual(
+                Coordinate([1, 2, 3, 4, 5]).to_list(),
+                [1, 2, 3, 4],
+                "coordinate.pyx:61 is a bare assert stripped by python -O",
+            )
 
     def test_from_list_modifies_in_place(self):
         x = Coordinate()

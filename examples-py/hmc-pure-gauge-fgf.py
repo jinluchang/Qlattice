@@ -6,20 +6,20 @@ Flexible gauge fixed HMC
 
 import argparse
 import math
-import numpy as np
 from pprint import pformat
 
-import qlat as q
-
+import numpy as np
 from qlat_scripts.v1 import (
-    load_path_list,
-    get_param,
-    set_param,
     get_job_seed,
     get_load_path,
+    get_param,
     get_save_path,
+    load_path_list,
     run_params,
+    set_param,
 )
+
+import qlat as q
 
 load_path_list[:] = [
     "results",
@@ -104,7 +104,7 @@ def mk_mass_mats_for_gm(job_tag):
                 mat_dim,
             ],
         ]
-        ld = q.mk_lat_data(info_list, is_complex=False)
+        ld = q.mk_lat_data(info_list, dtype=q.DataType.RealD)
         ld[:] = sqrt_mass_matrix
         ld.save(get_save_path(fn))
     assert sqrt_mass_matrix.shape == shape
@@ -146,7 +146,7 @@ def mk_mass_mats_for_af(job_tag):
                 mat_dim,
             ],
         ]
-        ld = q.mk_lat_data(info_list, is_complex=False)
+        ld = q.mk_lat_data(info_list, dtype=q.DataType.RealD)
         ld[:] = sqrt_af_mass_matrix
         ld.save(get_save_path(fn))
     assert sqrt_af_mass_matrix.shape == shape
@@ -335,7 +335,7 @@ def gm_blocked_correlation(gm1, gm2, block_site):
     corr /= num_block
     return corr
 
-runtime_info = dict()
+runtime_info = {}
 
 @q.timer
 def mk_acc_runtime_info(job_tag, ga, get_gm_force, af_v_from_af):
@@ -391,7 +391,7 @@ def mk_acc_runtime_info(job_tag, ga, get_gm_force, af_v_from_af):
             gm_force_qcd_init = gm_force_qcd.copy()
             gm_force_gauge_fixing_init = gm_force_gauge_fixing.copy()
             energy_init = energy
-        info = dict()
+        info = {}
         info["time"] = time
         info["plaq"] = gf.plaq()
         info["link_trace"] = gf.link_trace()
@@ -509,32 +509,25 @@ def mk_fgf_gf_evolve(job_tag, geo, fgf, fgf_g):
         #
         # Preparation
         fname = q.get_fname()
-        #
         if tag is None:
             tag = "fix_midpoint"
-        #
         if is_no_af:
             assert tag == "project_gauge_transform"
             assert af is None
-        #
         gf_init = gf
         af_init = af
-        #
         if not is_initial_gauge_fixed:
             gf = fgf(gf).inv() * gf
             gf.unitarize()
-        #
         egm_p = None
         egm_p_dt = None
         #
         @q.timer
         def evolve_fix_stop(dt_step):
             nonlocal gf, af, egm_p, egm_p_dt
-            #
             if egm_p_dt != dt_step:
                 egm_p = q.field_color_matrix_exp(gm_v, dt_step)
                 egm_p_dt = dt_step
-            #
             gf0 = gf
             gf = q.GaugeField()
             # Find proper initial gauge transformation so that the midpoint evolution is exactly gauge fixed
@@ -559,24 +552,20 @@ def mk_fgf_gf_evolve(job_tag, geo, fgf, fgf_g):
             gf.swap(q.field_color_matrix_mul(egm_p, gt * gf0))
             gf = fgf(gf).inv() * gf
             gf.unitarize()
-            #
             gf_fixed = gf
-            #
             dg = fgf_g(gf_fixed, af)
             prod = q.field_color_matrix_mul(gm_v, dg)
             prod -= q.field_color_matrix_mul(dg, gm_v)
             q.set_tr_less_anti_herm_matrix(prod)
             prod *= dt_step
             af += prod
-            #
+        #
         @q.timer
         def evolve_fix_start(dt_step):
             nonlocal gf, af, egm_p, egm_p_dt
-            #
             if egm_p_dt != dt_step:
                 egm_p = q.field_color_matrix_exp(gm_v, dt_step)
                 egm_p_dt = dt_step
-            #
             gf_fixed = gf
             gf = q.GaugeField()
             #
@@ -584,9 +573,7 @@ def mk_fgf_gf_evolve(job_tag, geo, fgf, fgf_g):
             gf.swap(q.field_color_matrix_mul(egm_p, gf_fixed))
             gf = fgf(gf).inv() * gf
             gf.unitarize()
-            #
             af_fixed = af.copy()
-            #
             for i in range(implicity_integrator_max_iter):
                 dg = fgf_g(gf_fixed, af)
                 prod = q.field_color_matrix_mul(gm_v, dg)
@@ -608,18 +595,14 @@ def mk_fgf_gf_evolve(job_tag, geo, fgf, fgf_g):
         @q.timer
         def evolve_no_fix(dt_step):
             nonlocal gf, af, egm_p, egm_p_dt
-            #
             if egm_p_dt != dt_step:
                 egm_p = q.field_color_matrix_exp(gm_v, dt_step)
                 egm_p_dt = dt_step
-            #
             gf0 = gf
             gf = q.GaugeField()
-            #
             gf.swap(q.field_color_matrix_mul(egm_p, gf0))
             gf = fgf(gf).inv() * gf
             gf.unitarize()
-            #
             dg = fgf_g(gf0, af)
             prod = q.field_color_matrix_mul(gm_v, dg)
             prod -= q.field_color_matrix_mul(dg, gm_v)
@@ -663,7 +646,6 @@ def mk_fgf_gf_evolve(job_tag, geo, fgf, fgf_g):
         evolve_fix_midpoint_4th = mk_evolve_campostrini_from_leapfrog(
             evolve_fix_midpoint
         )
-        #
         if tag == "no_fix":
             evolve_no_fix(dt)
         elif tag == "project_gauge_transform":
@@ -705,23 +687,17 @@ def mk_fgf_get_gm_force(job_tag, geo, fgf_g, af_v_from_af):
     #
     @q.timer
     def get_gm_force(gf, af, tag=None):
-        #
         fname = q.get_fname()
-        #
         if tag is None:
             tag = "all"
-        #
         assert tag in [
             "all",
             "qcd",
             "gauge_fixing",
         ]
-        #
         assert gf.geo == geo
-        #
         if is_no_af:
             assert af is None
-        #
         if tag in [
             "qcd",
             "all",
@@ -731,7 +707,6 @@ def mk_fgf_get_gm_force(job_tag, geo, fgf_g, af_v_from_af):
             q.set_gm_force(gm_force_qcd, gf, ga)
             force_size_qcd = math.sqrt(q.qnorm(gm_force_qcd) / (total_volume * 4))
             q.displayln_info(0, f"force_size_qcd={force_size_qcd:.5f}")
-        #
         if tag in [
             "gauge_fixing",
             "all",
@@ -752,7 +727,6 @@ def mk_fgf_get_gm_force(job_tag, geo, fgf_g, af_v_from_af):
                 q.displayln_info(
                     0, f"force_size_gauge_fixing={force_size_gauge_fixing:.5f}"
                 )
-        #
         if tag == "all":
             gm_force = q.GaugeMomentum(geo)
             gm_force.set_zero()
@@ -773,7 +747,6 @@ def mk_fgf_get_gm_force(job_tag, geo, fgf_g, af_v_from_af):
             gm_force = gm_force_gauge_fixing
         else:
             raise Exception(f"{fname}: tag={tag}")
-        #
         return gm_force
     #
     return get_gm_force
@@ -1011,7 +984,7 @@ def run_hmc_pure_gauge(job_tag, gf, traj, rs):
         gf_norm = q.qnorm(gf_in)
         q.displayln_info(f"{fname}: reversed gf_diff: {gf_diff_norm} / {gf_norm}")
         assert gf_diff_norm <= 1e-16 * gf_norm
-    flag, accept_prob = q.metropolis_accept(
+    flag, _accept_prob = q.metropolis_accept(
         delta_h, traj, rs.split("metropolis_accept")
     )
     if flag or is_always_accept:
@@ -1038,8 +1011,8 @@ def run_topo_info(job_tag, traj, gf):
         "runge-kutta",
     ]
     (
-        topo_list,
-        energy_list,
+        _topo_list,
+        _energy_list,
     ) = q.smear_measure_topo(
         gf.copy(),
         smear_info_list=smear_info_list,
@@ -1081,7 +1054,7 @@ def run_hmc(job_tag):
             rs.split("run_hmc_pure_gauge"),
         )
         plaq = gf.plaq()
-        info = dict()
+        info = {}
         info["traj"] = traj
         info["plaq"] = plaq
         info["flag"] = flag

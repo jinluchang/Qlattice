@@ -9,13 +9,13 @@
   "mk_lat_data: ndim=2 dim_sizes=[8, 3]"
  ],
  [
-  "mk_lat_data_real_f: ndim=2"
+  "mk_lat_data(ComplexF): ndim=2"
  ],
  [
-  "mk_lat_data_int: ndim=1 is_complex=False"
+  "mk_lat_data(Int): ndim=1 is_complex=False"
  ],
  [
-  "mk_lat_data_long: ndim=1 is_complex=False"
+  "mk_lat_data(Long): ndim=1 is_complex=False"
  ],
  [
   "set_info with dim_indices"
@@ -165,9 +165,9 @@
   "complex neg: (-1-2j)"
  ],
  [
-  "LatDataRealF round-trip"
+  "ComplexF round-trip"
  ],
  [
-  "LatDataRealF: dtype=complex64 round_trip=True"
+  "ComplexF: dtype=complex64 round_trip=True"
  ]
 ]

@@ -549,11 +549,34 @@ class TestLatDataThroughQar(QlatUtilsTestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             path = os.path.join(tmpdir, "ld")
             source = get_test_lat_data(dim_sizes=(2, 3))
+            self.assertIs(source.dtype, qu.DataType.ComplexD)
             source.save(path)
             self.assertTrue(qu.does_file_exist_qar(path))
-            target = qu.mk_lat_data([["t", 2], ["p", 3]])
+            target = qu.mk_lat_data([["t", 2], ["p", 3]], dtype=qu.DataType.ComplexD)
             target.load(path)
+            self.assertEqual(target.dtype, source.dtype)
+            self.assertEqual(target.info(), source.info())
             np.testing.assert_array_equal(target.to_numpy(), source.to_numpy())
+
+    def test_save_load_lat_data_preserves_each_canonical_dtype(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            for dtype in (
+                qu.DataType.ComplexD,
+                qu.DataType.RealD,
+                qu.DataType.ComplexF,
+                qu.DataType.RealF,
+                qu.DataType.Long,
+                qu.DataType.Int,
+            ):
+                with self.subTest(dtype=dtype):
+                    path = os.path.join(tmpdir, f"ld-{dtype.to_str()}")
+                    source = get_test_lat_data(dim_sizes=(2, 3), dtype=dtype)
+                    source.save(path)
+                    target = qu.LatData(dtype=qu.DataType.RealD)
+                    target.load(path)
+                    self.assertIs(target.dtype, dtype)
+                    self.assertEqual(target.info(), source.info())
+                    np.testing.assert_array_equal(target.to_numpy(), source.to_numpy())
 
     def test_the_cached_qar_reader_path_leaves_no_shutdown_hazard(self):
         # Regression test for the shutdown abort described in the module

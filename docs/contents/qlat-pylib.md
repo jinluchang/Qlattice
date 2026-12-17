@@ -41,70 +41,108 @@ def geo_eo(geo, eo = 0):
 
 ## LatData
 
+Single class for all six `DataType` storage values (`DataType.ComplexD`
+default, `DataType.RealD`, `DataType.ComplexF`, `DataType.RealF`,
+`DataType.Long`, `DataType.Int`); `dtype` is a read-only `DataType` singleton
+and `shape` is a read-only tuple. There is no unshaped state, no
+`is_complex=` input, and no dtype alias strings: `dtype=` accepts `DataType`
+values only (or `None` where optional). `DEFAULT_DTYPE` is
+`DataType.ComplexD` and `SUPPORTED_DTYPES` is the tuple of the six `DataType`
+singletons. `to_numpy().dtype` and `np.asarray(ld).dtype` are `np.dtype`
+objects. The old typed-name shims (`LatDataRealF`, `LatDataInt`,
+`LatDataLong`) and typed factories/loaders are removed; use `DataType` with
+the single class. See [`qlat_lat_data`](../qlat-utils/qlat_lat_data.md) and the
+[migration guide](latdata-migration.md).
+
 ```python
 class LatData:
-    # self.cdata
-    def __init__(self):
-    def __imatmul__(self, v1):
-    def copy(self, is_copying_data = True):
-    def __copy__(self):
-    def __deepcopy__(self, memo):
-    def save_node(self, path):
-    def load_node(self, path):
-    def bcast(self):
-    def glb_sum(self):
-    def save(self, path):
-    def load(self, path):
-    def show(self):
-    def __iadd__(self, ld1):
-    def __isub__(self, ld1):
-    def __imul__(self, factor):
-    def __add__(self, ld1):
-    def __sub__(self, ld1):
-    def __mul__(self, factor):
-    __rmul__ = __mul__
-    def __neg__(self):
-    def __pos__(self):
-    def set_zero(self):
-    def qnorm(self):
-    def is_match(self, ld1):
-        # ld.info needs to be exactly equal
-    def is_complex(self):
-    def ndim(self, *, is_complex = True):
-    def dim_sizes(self, *, is_complex = True):
+    # properties: dtype (read-only DataType), shape (read-only tuple),
+    # view_count (read-only diagnostic)
+    def __init__(self, *, dtype = None):
+        # shape-() scalar zero; dtype defaults to DataType.ComplexD
+    # shape predicates / queries
+    def is_scalar(self):          # shape == ()
+    def is_empty(self):           # at least one zero-size dim
+    def is_complex(self):         # derived from dtype
+    def ndim(self):
+    def dim_names(self):
+    def dim_sizes(self):
     def dim_name(self, dim):
     def dim_size(self, dim):
-    def dim_indices(self, dim):
-    def set_dim_sizes(self, dim_sizes, *, is_complex = True):
+    def dim_indices(self, dim, is_filling_default = False):
+    def dim_idx(self, dim, idx):
+    def info(self, dim = None):
+        # list of [name, size, labels]; [] for the scalar
+    def is_match(self, other):
+        # same dtype, dim names and dim sizes (labels ignored)
+    # whole-object operations
+    def __imatmul__(self, v1):
+        # @= : whole-object copy adopting RHS dtype/shape/metadata/values
+    def copy(self, is_copying_data = True):
+        # False returns the shape-() scalar zero of the same dtype
+    def __copy__(self):
+    def __deepcopy__(self, memo):
+    def astype(self, dtype, *, casting = "same_kind"):
+        # dtype must be a DataType; always returns a new object;
+        # NumPy ndarray.astype semantics
+    def set_zero(self):
+    # I/O (legacy .lat format; load* returns self; dtype=None infers)
+    def save_node(self, path):
+    def load_node(self, path, *, dtype = None):
+    def save(self, path):
+        # node 0 only; no-op on other ranks
+    def load(self, path, *, dtype = None):
+        # collective: node 0 reads, then broadcasts
+    def save_str(self):
+    def load_str(self, content, *, dtype = None):
+    # MPI collectives (all six dtypes)
+    def bcast(self, root = 0):
+        # whole-object broadcast; all ranks adopt root dtype/shape/metadata
+    def glb_sum_in_place(self):
+    def glb_sum(self):
+    # arithmetic and display (all six dtypes)
+    def show(self):
+    def __add__(self, other):
+    def __sub__(self, other):
+    def __iadd__(self, other):
+    def __isub__(self, other):
+    def __mul__(self, factor):
+    __rmul__ = __mul__
+    def __imul__(self, factor):
+    def __neg__(self):
+    def __pos__(self):
+    def qnorm(self):
+        # float for float/complex dtypes; exact int for DataType.Int/Long
+    # metadata mutation
+    def set_dim_sizes(self, dim_sizes, *, dtype = None):
     def set_dim_name(self, dim, name, indices = None):
-    def dim_names(self, *, is_complex = True):
-        # by default, return list can be used as the input argument for ld.from_numpy
-    def to_list(self, *, is_complex = True):
-    def from_list(self, val, *, is_complex = True):
-    def to_numpy(self, *, is_complex = True):
-    def from_numpy(self, val, dim_names = None, *, is_complex = True):
-        # only set LatData shape if it is initially empty
-        # otherwise only set data and ignore shape completely
-        # dim_names should be a list of names for each dimension
+    def set_info(self, info_list, *, dtype = None):
+        # info_list: [[dim_name, dim_size, dim_indices?], ...]
+    # NumPy conversion / indexing
+    def to_list(self):
+    def from_list(self, val, *, dtype = None):
+        # val is a built-in list only
+    def to_numpy(self):
+        # owning copy
+    def from_numpy(self, val, dim_names = None, *, dtype = None):
+        # val must be a numpy.ndarray; on a shape-() scalar adopts val.shape
+        # and optional dim_names; on a non-scalar shape/names must match
+        # dtype= is allowed only on a shape-() scalar initializer
     def __setitem__(self, idx, val):
-        # use list with correct length as val
-        # idx should be tuple or list of int
+        # NumPy assignment through the zero-copy view
     def __getitem__(self, idx):
-        # return a new list every call
-        # idx should be tuple or list of int
+        # NumPy indexing; slicing returns a NumPy view that pins the buffer
     def __getstate__(self):
     def __setstate__(self, state):
-    def info(self, dim = None, *, is_complex = True):
-        # by default, return list can be used as the input argument for ld.set_info or mk_lat_data
-    def set_info(self, info_list, *, is_complex = True):
-        # info_list format:
-        # [ [ dim_name, dim_size, dim_indices, ], ... ]
-        # dim_indices can be optional
+        # versioned dict state; dtype is a DataType member name;
+        # old 5-element/typed/canonical-string v1 pickles are rejected
 ```
 
 ```python
-def mk_lat_data(info_list, *, is_complex = True):
-def load_lat_data(path):
+def mk_lat_data(info_list, *, dtype = None):
+    # dtype=None -> DataType.ComplexD
+def load_lat_data(path, *, dtype = None):
+    # collective; auto-detects the legacy .lat dtype unless dtype= is given
 ```
 
 ## RngState
@@ -426,7 +464,10 @@ class SelectedPoints:
     def save_complex(self, path):
     def load_complex(self, path):
     def to_lat_data(self):
+        # returns base LatData (DataType value and v from the ElemType group table in
+        # docs/qlat/qlat_selected_points_types.md); Int8t/Char have no method
     def from_lat_data(self, ld):
+        # ld must be base LatData with this group's dtype and idx/m/v layout
     def to_numpy(self):
     def from_numpy(self, arr):
         # need to be already initialized with ctype and psel

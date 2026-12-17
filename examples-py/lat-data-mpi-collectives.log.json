@@ -3,10 +3,10 @@
   "mpi: num_node=2 bcast_root=1"
  ],
  [
-  "glb_sum RealD: rank_sum=3"
+  "glb_sum ComplexD: rank_sum=3"
  ],
  [
-  "glb_sum RealD: real part",
+  "glb_sum ComplexD: real part",
   {
    "value": [
     [
@@ -27,7 +27,7 @@
   1e-12
  ],
  [
-  "glb_sum RealD: imag part",
+  "glb_sum ComplexD: imag part",
   {
    "value": [
     [
@@ -46,6 +46,12 @@
    "__extended_json_type__": "ndarray"
   },
   1e-12
+ ],
+ [
+  "glb_sum ComplexF: dtype=complex64 values=[[(2+1.5j), (2+3j)], [(4+1.5j), (4+3j)], [(6+1.5j), (6+3j)]]"
+ ],
+ [
+  "glb_sum RealD: dtype=float64 values=[[0.75, 1.5], [1.5, 3.0], [2.25, 4.5]]"
  ],
  [
   "glb_sum_in_place RealF: dtype=float32 original_untouched=True"
@@ -78,9 +84,15 @@
   "glb_sum Long: dtype=int64 values=[[3298534883530, 3298534883532], [3298534883730, 3298534883732], [3298534883930, 3298534883932]]"
  ],
  [
-  "bcast RealD: qnorm",
+  "bcast ComplexD: qnorm",
   7.9375,
   1e-12
+ ],
+ [
+  "bcast ComplexF: values=[[(0.5+0.25j), (0.5+0.5j)], [(1+0.25j), (1+0.5j)], [(1.5+0.25j), (1.5+0.5j)]] dtype=complex64"
+ ],
+ [
+  "bcast RealD: values=[[0.75, 1.0], [1.25, 1.5], [1.75, 2.0]] dtype=float64"
  ],
  [
   "bcast RealF: data",

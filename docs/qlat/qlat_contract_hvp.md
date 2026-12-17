@@ -13,7 +13,7 @@ Source: `qlat/qlat/contract_hvp.pyx`
 This module provides a single high-level wrapper around the C++ routine
 `contract_chvp3`.  It computes the conserved-point hadronic vacuum
 polarization (HVP) correlator between two propagators on a specified
-lattice time slice and returns the result as a `LatData` object.
+lattice time slice and returns the result as a base `LatData` object.
 
 The `@timer` decorator records wall-clock time for profiling.
 
@@ -29,7 +29,13 @@ Compute the conserved-point HVP on time slice `tslice`.
 | `prop2` | `SelProp` / field-like | Second propagator (selected or dense). |
 | `tslice` | `int` | Lattice time slice index. |
 
-**Returns:** `LatData` — the HVP correlator data for the given time slice.
+**Returns:** base `LatData` — the HVP correlator data for the given time slice.
+The C++ result is the element-tagged `LatDataT<ComplexD>` container (complex
+`ComplexD` elements stored directly, no hidden `re-im` dimension); the Python
+wrapper returns the single base `LatData` class with dtype `DataType.ComplexD`
+(a real result would be `DataType.RealD`).  The metadata is the table layout: logical dimensions
+`tsep` of size `total_site[3]` and `mu` of size 3; `shape`/`info()` are
+logical and expose no extra hidden axis.
 
 **Decorated with:** `@timer`
 

@@ -27,17 +27,16 @@ bool compute_traj_do(const std::string& job_tag, const int traj)
   gt.init(geo);
   set_g_rand_color_matrix_field(gt, rs.split("gt-rs"), 1.0);
   //
-  LatData ld;
+  LatDataT<ComplexD> ld;
   ld.info.push_back(lat_dim_number("tsep", 0, total_site[3] - 1));
-  ld.info.push_back(lat_dim_re_im());
   lat_data_alloc(ld);
   set_zero(ld);
-  LatData ld1;
+  LatDataT<ComplexD> ld1;
   ld1 = ld;
   qassert(is_matching(ld, ld1));
   for (int t = 0; t < total_site[3]; ++t) {
-    lat_data_cget(ld, make_array<int>())[t] = t;
-    lat_data_cget(ld1, make_array(t))[0] = t;
+    lat_data_get(ld, make_array<int>())[t] = t;
+    lat_data_get(ld1, make_array(t))[0] = t;
   }
   if (0 == get_id_node()) {
     print(ld);
@@ -45,7 +44,7 @@ bool compute_traj_do(const std::string& job_tag, const int traj)
   }
   qassert(is_matching(ld, ld1));
   qassert(ld.res == ld1.res);
-  lat_data_save_info(job_path + "/data.lat", ld);
+  lat_data_save_info(job_path + "/data.lat", LatData::from_typed(ld));
   //
   benchmark_deflate(geo, 8, Coordinate(2, 2, 2, 2), 100, 50,
                     rs.split("benchmark_deflate"));

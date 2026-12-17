@@ -111,7 +111,41 @@ Pickle
 LatData
 ^^^^^^^
 
-Multi-dimension array data structure for IO.
+Multi-dimension array data structure for IO: a single ``LatData`` class with
+six ``DataType`` storage values (``DataType.ComplexD`` default,
+``DataType.RealD``, ``DataType.ComplexF``, ``DataType.RealF``,
+``DataType.Long``, ``DataType.Int``), named dimensions, optional string labels
+and a zero-copy NumPy buffer. ``dtype=`` arguments accept ``DataType`` values
+only (or ``None`` where optional); ``LatData.dtype`` is a ``DataType`` while
+``to_numpy().dtype``/``np.asarray(ld).dtype`` remain ``np.dtype``. The old
+typed-name shims and dtype alias strings are removed. ``ElemType*`` remain
+Field/Selected type selectors, not ``DataType`` values. See
+``docs/qlat-utils/qlat_lat_data.md`` for the full API and
+``docs/contents/latdata-migration.md`` for the old→new mapping, removed names,
+``DataType`` conversion helpers and known limitations.
+
+In C++ the in-memory storage is the element-tagged template ``LatDataT<T>``
+with element tags ``ComplexD``, ``RealD``, ``ComplexF``, ``RealF``, ``Long`` and
+``Int``; the old concrete ``LatData*`` structs are removed. The type-erased
+dtype-tagged C++ handle is ``LatData``, not a mixed real/complex storage
+container, and its ``view()`` returns the non-owning runtime-typed ``DataView``
+(``data-view.h``). The C++ enum is ``qlat::DataType`` (``enum class DataType :
+std::uint32_t``) with members
+``ComplexD``/``RealD``/``ComplexF``/``RealF``/``Long``/``Int``; complex values
+are stored directly as ``ComplexD``/``ComplexF`` elements. The hidden
+trailing ``re-im`` dimension and re/im-splitting logic exist only in the
+legacy ``.lat`` codec below, not in memory, ``info()``, NumPy buffers, pickle
+payloads or MPI payloads.
+
+The file format is the legacy unversioned ``.lat`` format, unchanged: the
+element-kind header line identifies the storage family (RealD, RealF, Int,
+Long), and a trailing hidden ``re-im`` dimension selects the complex dtype of
+that family.  Old ``.lat`` files remain readable and new files remain readable
+by old type-specific readers when their metadata is old-representable.  Old
+pickles are **not** supported; new pickles use a versioned dictionary state
+whose ``dtype`` field is a ``DataType`` member name (old canonical-NumPy-string
+v1 states are rejected).  The ``.lat`` format has no ``dtype`` field and its
+bytes are unchanged.
 
 File format description
 .......................
@@ -135,7 +169,17 @@ File format description
 
 ``BINARY-DATA`` description:
 
-Consist of the data stored in double precision (little endian) in sequential order as a standard C multidimensional array.
+Consists of the payload stored in little-endian sequential order as a
+standard C multidimensional array: ``float64``/``float32`` real, interleaved
+real/imaginary ``complex128``/``complex64``, and two's-complement
+``int32``/``int64``.  ``crc32`` is CRC-32/ISO-HDLC of the payload bytes.
+Element-kind headers: ``#!/usr/bin/env lat-io-glimpse`` (RealD),
+``#!/usr/bin/env lat-io-real-f-glimpse`` (RealF),
+``#!/usr/bin/env lat-io-int-glimpse`` (Int), and
+``#!/usr/bin/env lat-io-long-glimpse`` (Long); the extension is conventional
+only.  Scalar (``()``) and zero-size empty shapes are represented by ordinary
+metadata/payload cases (``data_size`` 16/8/4 for a scalar, ``0`` for an empty
+shape; complex scalars append the hidden ``re-im`` dimension).
 
 .. autosummary::
    :recursive:
@@ -144,13 +188,20 @@ Consist of the data stored in double precision (little endian) in sequential ord
    LatData
    LatData.info
    LatData.set_info
+   LatData.set_dim_sizes
+   LatData.set_dim_name
    LatData.to_numpy
    LatData.from_numpy
    LatData.to_list
    LatData.from_list
+   LatData.astype
    LatData.copy
+   LatData.is_scalar
+   LatData.is_empty
    LatData.load
+   LatData.load_node
    LatData.save
+   LatData.save_node
    LatData.load_str
    LatData.save_str
    LatData.glb_sum
@@ -158,17 +209,15 @@ Consist of the data stored in double precision (little endian) in sequential ord
    LatData.bcast
    LatData.set_zero
    LatData.is_complex
-   LatDataRealF
-   LatDataInt
-   LatDataLong
    mk_lat_data
-   mk_lat_data_real_f
-   mk_lat_data_int
-   mk_lat_data_long
    load_lat_data
-   load_lat_data_real_f
-   load_lat_data_int
-   load_lat_data_long
+
+New code uses ``LatData(dtype=DataType.<member>)``,
+``mk_lat_data(..., dtype=DataType.<member>)`` and
+``load_lat_data(path)`` with the module constants ``DEFAULT_DTYPE``
+(``DataType.ComplexD``) and ``SUPPORTED_DTYPES`` (the six-value tuple). The old
+``LatDataRealF``/``LatDataInt``/``LatDataLong`` shims and the typed
+factories/loaders are removed.
 
 Example: ``examples-py/lat-io.py``
 
@@ -295,4 +344,3 @@ Support ``np.asarray(sp)``.
    SelectedPointsRealD.load
    SelectedPointsRealD.to_lat_data
    SelectedPointsRealD.from_lat_data
-

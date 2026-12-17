@@ -249,6 +249,15 @@ Computes the HVP summed over spatial slices in all 4 directions from a `chvp_16`
 
 **Returns:** `ld_hvp_ts` — LatData with shape `[t_dir, t, mu, nu]` where `t_dir` ∈ {x, y, z, t}.
 
+**Legacy data loading:** the point-source/HVP readers in this module use the
+generic `q.load_lat_data(...)` loader for both `.lat` and `.lati` files (the
+old per-type `load_lat_data_int` call was removed).  The legacy `.lat` format
+is unchanged and the loader auto-detects the dtype from the element-kind
+header, so old `.lati` files still infer `DataType.Int` and old `.lat` files keep
+their inferred dtype/shape; no explicit `dtype=` is needed for existing data.
+See [`qlat_lat_data`](../qlat-utils/qlat_lat_data.md) and the
+[migration guide](../contents/latdata-migration.md).
+
 ### `compute_hvp_average(job_tag, traj, *, inv_type, psel_prob, data_path, geo)`
 
 Computes the AMA-corrected average HVP field from point-source HVP data, incorporating probability weights and source-position shifting.

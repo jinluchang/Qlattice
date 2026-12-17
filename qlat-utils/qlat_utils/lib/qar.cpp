@@ -325,6 +325,14 @@ void QFileObjCFile::init(const std::string& path_, const QFileMode mode_)
   TIMER("QFileObjCFile::init(path,mode)");
   path_v = path_;
   mode_v = mode_;
+  if (mode_v == QFileMode::Read and not is_regular_file(path_v) and
+      is_directory(path_v)) {
+    // A directory cannot be read as a byte stream; treat it as a failed open
+    // instead of letting the later read hit a Qassert.
+    fp = NULL;
+    file_size = 0;
+    return;
+  }
   fp = std::fopen(path_v.c_str(), show(mode_v).c_str());
   file_size = 0;
   if (fp == NULL) {
@@ -679,7 +687,7 @@ void QFileObj::init(const QFileType ftype_, const std::string& path_,
   is_eof = false;
   offset_start = 0;
   offset_end = -1;
-  if (not fp->null() and mode_ == QFileMode::Read) {
+  if (fp != nullptr and mode_ == QFileMode::Read) {
     offset_end = fp->size();
   }
 }
@@ -714,7 +722,7 @@ void QFileObj::init(const QFileType ftype_, const std::string& path_,
   is_eof = false;
   offset_start = 0;
   offset_end = -1;
-  if (not fp->null() and mode_ == QFileMode::Read) {
+  if (fp != nullptr and mode_ == QFileMode::Read) {
     offset_end = fp->size();
   }
 }
@@ -1198,8 +1206,10 @@ void remove_qfile(const QFile& qfile)
   if (qfile.p->null()) {
     QFileMap& qfile_map = get_all_qfile();
     const Long key = (Long)qfile.p.get();
-    Qassert(has(qfile_map, key));
-    qfile_map.erase(key);
+    // A failed open is never added to the map; closing it must be a no-op.
+    if (has(qfile_map, key)) {
+      qfile_map.erase(key);
+    }
   }
 }
 

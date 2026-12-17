@@ -16,7 +16,6 @@ cdef extern from "qlat/mpi.h" namespace "qlat":
     Int bcast(ComplexF& x, const Int root) except +
     Int bcast(std_string& recv, const Int root) except +
     Int bcast(Coordinate& x, const Int root) except +
-    Int bcast(LatData& ld, const Int root) except +
     Int bcast_any(Long& x, const bool b) except +
     Int bcast_any(RealD& x, const bool b) except +
     Int bcast_any(RealF& x, const bool b) except +
@@ -34,7 +33,6 @@ cdef extern from "qlat/mpi.h" namespace "qlat":
     Int glb_sum(RealF& x) except +
     Int glb_sum(ComplexD& x) except +
     Int glb_sum(ComplexF& x) except +
-    Int glb_sum(LatData& ld) except +
     bool glb_all(const bool b) except +
     bool glb_any(const bool b) except +
     Long f_glb_sum(const Long& ld) except +
@@ -326,9 +324,9 @@ cdef extern from "qlat/selected-points.h" namespace "qlat":
     PointsSelection mk_tslice_points_selection(const Coordinate& total_site, const Int t_dir) except +
     PointsSelection mk_random_points_selection(const Coordinate& total_site, const Long num, const RngState& rs) except +
     void set_psel_full(PointsSelection& psel, const Geometry& geo) except +
-    void lat_data_from_points_selection(LatDataInt& ld, const PointsSelection& psel) except +
-    void points_selection_from_lat_data(PointsSelection& psel, const LatDataInt& ld) except +
-    void points_selection_from_lat_data(PointsSelection& psel, const LatDataInt& ld, const PointsDistType points_dist_type) except +
+    void lat_data_from_points_selection(LatData& ld, const PointsSelection& psel) except +
+    void points_selection_from_lat_data(PointsSelection& psel, const LatData& ld) except +
+    void points_selection_from_lat_data(PointsSelection& psel, const LatData& ld, const PointsDistType points_dist_type) except +
     void save_points_selection(const PointsSelection& psel, const std_string& path) except +
     void save_points_selection_info(const PointsSelection& psel, const std_string& path) except +
     PointsSelection load_points_selection(const std_string& path) except +
@@ -340,12 +338,6 @@ cdef extern from "qlat/selected-points.h" namespace "qlat":
     void set_g_rand[M](SelectedPoints[M]& sp, const PointsSelection& psel, const RngState& rs, const RealD center, const RealD sigma) except +
     void lat_data_from_selected_points[M](LatData& ld, const SelectedPoints[M]& sp) except +
     void selected_points_from_lat_data[M](SelectedPoints[M]& sp, const LatData& ld) except +
-    void lat_data_from_selected_points[M](LatDataRealF& ld, const SelectedPoints[M]& sp) except +
-    void selected_points_from_lat_data[M](SelectedPoints[M]& sp, const LatDataRealF& ld) except +
-    void lat_data_from_selected_points[M](LatDataLong& ld, const SelectedPoints[M]& sp) except +
-    void selected_points_from_lat_data[M](SelectedPoints[M]& sp, const LatDataLong& ld) except +
-    void lat_data_from_selected_points[M](LatDataInt& ld, const SelectedPoints[M]& sp) except +
-    void selected_points_from_lat_data[M](SelectedPoints[M]& sp, const LatDataInt& ld) except +
     void save_selected_points[M](const SelectedPoints[M]& sp, QFile& qfile, const bool is_sync_node) except +
     void load_selected_points[M](SelectedPoints[M]& sp, QFile& qfile, const bool is_sync_node) except +
     void save_selected_points[M](const SelectedPoints[M]& sp, const std_string& fn, const bool is_sync_node) except +
@@ -996,13 +988,13 @@ cdef extern from "qlat/hmc-stats.h" namespace "qlat":
 
 cdef extern from "qlat/contract-pion.h" namespace "qlat":
 
-    LatData contract_pion(const Prop& prop, const Int tslice_src) except +
-    LatData contract_pion(const SelProp& prop, const Int tslice_src,
+    void contract_pion(LatData& ld, const Prop& prop, const Int tslice_src) except +
+    void contract_pion(LatData& ld, const SelProp& prop, const Int tslice_src,
             const FieldSelection& fsel) except +
 
 cdef extern from "qlat/contract-hvp.h" namespace "qlat":
 
-    LatData contract_chvp3(const SelProp& prop1, const SelProp& prop2,
+    void contract_chvp3(LatData& ld, const SelProp& prop1, const SelProp& prop2,
             const Int tslice_src, const FieldSelection& fsel) except +
 
 cdef extern from *:
@@ -1244,4 +1236,3 @@ cdef extern from *:
             std_vector[int]& fft_dirs,
             std_vector[int]& fft_is_forwards,
             const Int mode_fft) except +
-

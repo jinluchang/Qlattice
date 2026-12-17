@@ -1,6 +1,8 @@
 #pragma once
 
 #include <qlat-utils/crc32.h>
+#include <qlat-utils/data-type.h>
+#include <qlat-utils/data-view.h>
 #include <qlat-utils/mpi-auto.h>
 #include <qlat-utils/qar.h>
 #include <qlat-utils/show.h>
@@ -12,7 +14,14 @@
 #include <zlib.h>
 
 #include <cassert>
+#include <cstdint>
+#include <optional>
+#include <sstream>
+#include <stdexcept>
 #include <string>
+#include <string_view>
+#include <type_traits>
+#include <variant>
 #include <vector>
 
 namespace qlat
@@ -46,10 +55,6 @@ struct API LatDim {
 };
 
 typedef std::vector<LatDim> LatInfo;
-
-bool is_lat_info_complex(const LatInfo& info);
-
-LatDim lat_dim_re_im();
 
 LatDim lat_dim_number(const std::string& name, const Long start, const Long end,
                       const Long inc = 1);
@@ -137,79 +142,19 @@ struct API LatDataT {
   LatInfo info;
   std::vector<T> res;
   //
-  LatDataT() { init(); };
+  LatDataT() { init(); }
   //
   void init()
   {
     clear(info);
     clear(res);
     res.resize(1);
-    res[0] = 0.0;
+    res[0] = T(0);
   }
   //
-  void load(QFile& qfile);
-  void load(const std::string& fn)
-  {
-    QFile qfile = qfopen(fn, "r");
-    load(qfile);
-    qfclose(qfile);
-  }
-  //
-  void save(QFile& qfile) const;
-  void save(const std::string& fn) const
-  {
-    QFile qfile = qfopen(fn + ".partial", "w");
-    save(qfile);
-    qfclose(qfile);
-    qrename(fn + ".partial", fn);
-  };
-  //
-  void load_str(std::string& content)
-  // Allow to destroy `content` to be more efficient.
-  {
-    QFile qfile =
-        qfopen(QFileType::String, "/ load LatData /", QFileMode::Read, content);
-    load(qfile);
-    qfclose(qfile);
-  }
-  std::string save_str() const
-  {
-    QFile qfile =
-        qfopen(QFileType::String, "/ save LatData /", QFileMode::Write);
-    save(qfile);
-    const std::string ret = qfile.content();
-    qfclose(qfile);
-    return ret;
-  }
-  //
-  bool is_complex() const;
-  Int ndim() const;
+  Int ndim() const { return info.size(); }
   T* data() { return res.data(); }
   const T* data() const { return res.data(); }
-};
-
-template <class T>
-bool LatDataT<T>::is_complex() const
-{
-  return is_lat_info_complex(info);
-}
-
-template <class T>
-Int LatDataT<T>::ndim() const
-{
-  if (is_lat_info_complex(info)) {
-    return info.size() - 1;
-  } else {
-    return info.size();
-  }
-}
-
-template <class T>
-struct IsDataVectorType<LatDataT<T>> {
-  using DataType = T;
-  using BasicDataType = typename IsDataValueType<DataType>::BasicDataType;
-  using ElementaryType = typename IsDataValueType<DataType>::ElementaryType;
-  static constexpr bool value = is_data_value_type<DataType>();
 };
 
 // ------------------------------------------
@@ -248,7 +193,7 @@ bool is_zero(const LatDataT<T>& ld)
     return false;
   }
   Qassert(ld.res.size() == 1);
-  return ld.res[0] == 0;
+  return ld.res[0] == T(0);
 }
 
 template <class T>
@@ -348,224 +293,603 @@ Int bcast(LatDataT<T>& ld, const Int root)
   return ret;
 }
 
-template <class T>
-void lat_data_load_sync_node(LatDataT<T>& ld, const std::string& path)
-{
-  TIMER("lat_data_load_sync_node(ld)");
-  ld.init();
-  if (get_id_node() == 0) {
-    ld.load(path);
-  }
-  Int ret = bcast(ld, 0);
-  Qassert(ret == 0);
-}
+// ------------------------------------------
+// Element-tagged containers.  `LatDataT<T>` is the canonical C++ container;
+// the six supported element tags are whitelisted by `LatDataElementTraits`.
+// There are no separate concrete container structs.
+
+namespace latdata
+{  //
 
 template <class T>
-void lat_data_save_info(const std::string& path, const LatDataT<T>& ld)
+struct LatDataElementTraits : std::false_type {
+};
+
+template <>
+struct LatDataElementTraits<ComplexD> : std::true_type {
+  static constexpr DataType dtype = DataType::ComplexD;
+};
+
+template <>
+struct LatDataElementTraits<RealD> : std::true_type {
+  static constexpr DataType dtype = DataType::RealD;
+};
+
+template <>
+struct LatDataElementTraits<ComplexF> : std::true_type {
+  static constexpr DataType dtype = DataType::ComplexF;
+};
+
+template <>
+struct LatDataElementTraits<RealF> : std::true_type {
+  static constexpr DataType dtype = DataType::RealF;
+};
+
+template <>
+struct LatDataElementTraits<Int> : std::true_type {
+  static constexpr DataType dtype = DataType::Int;
+};
+
+template <>
+struct LatDataElementTraits<Long> : std::true_type {
+  static constexpr DataType dtype = DataType::Long;
+};
+
+}  // namespace latdata
+
+// ------------------------------------------
+// Element-typed display, norm and arithmetic.
+
+template <class T>
+std::string show(const LatDataT<T>& ld)
 {
-  TIMER("lat_data_save_info");
-  if (get_id_node() == 0) {
-    ld.save(path);
+  std::ostringstream out;
+  const LatInfo& info = ld.info;
+  const Long ndim = (Long)info.size();
+  out << "# ";
+  for (Long a = 0; a < ndim; ++a) {
+    if (0 == a) {
+      out << ssprintf("%10s ", info[a].name.c_str());
+    } else {
+      out << ssprintf("%12s ", info[a].name.c_str());
+    }
+  }
+  if constexpr (is_complex<T>()) {
+    out << ssprintf("%24s %24s\n", "RE-VALUE", "IM-VALUE");
+  } else {
+    out << ssprintf("%24s\n", "VALUE");
+  }
+  std::vector<Long> idx(info.size(), 0);
+  const Long size = lat_data_size(ld);
+  for (Long k = 0; k < size; ++k) {
+    for (Long a = 0; a < ndim; ++a) {
+      out << ssprintf("%12s ", idx_name(info[a], idx[a]).c_str());
+    }
+    const T& value = ld.res[lat_data_offset(ld, idx)];
+    if constexpr (is_complex<T>()) {
+      out << ssprintf("%24.17E %24.17E\n", (double)value.real(),
+                      (double)value.imag());
+    } else if constexpr (std::is_integral<T>::value) {
+      out << ssprintf("%24ld\n", (long)value);
+    } else {
+      out << ssprintf("%24.17E\n", (double)value);
+    }
+    if (ndim > 0) {
+      idx[(size_t)(ndim - 1)] += 1;
+      for (Long a = ndim - 1; a > 0; --a) {
+        if (idx[(size_t)a] == info[(size_t)a].size) {
+          idx[(size_t)a] = 0;
+          idx[(size_t)(a - 1)] += 1;
+        }
+      }
+    }
+  }
+  return out.str();
+}
+
+template <class T>
+void print(const LatDataT<T>& ld)
+{
+  const LatInfo& info = ld.info;
+  display(ssprintf("%s", show(info).c_str()));
+  std::vector<Long> idx(info.size(), 0);
+  const Long size = lat_data_size(ld);
+  for (Long k = 0; k < size; ++k) {
+    for (Long a = 0; a < (Long)info.size(); ++a) {
+      display(ssprintf("%s[%8s] ", info[(size_t)a].name.c_str(),
+                       idx_name(info[(size_t)a], idx[(size_t)a]).c_str()));
+    }
+    const T& value = ld.res[lat_data_offset(ld, idx)];
+    if constexpr (is_complex<T>()) {
+      display(ssprintf("(%24.17E %24.17E)\n", (double)value.real(),
+                       (double)value.imag()));
+    } else if constexpr (std::is_integral<T>::value) {
+      display(ssprintf("%24ld\n", (long)value));
+    } else {
+      display(ssprintf("%24.17E\n", (double)value));
+    }
+    if (not info.empty()) {
+      idx.back() += 1;
+      for (Long a = (Long)info.size() - 1; a > 0; --a) {
+        if (idx[(size_t)a] == info[(size_t)a].size) {
+          idx[(size_t)a] = 0;
+          idx[(size_t)(a - 1)] += 1;
+        }
+      }
+    }
   }
 }
 
-// ------------------------------------------
-
-struct API LatDataInt : LatDataT<Int> {
-};
-
-template <>
-void LatDataT<Int>::load(QFile& qfile);
-
-template <>
-void LatDataT<Int>::save(QFile& qfile) const;
-
-inline LatDataInt lat_data_int_load_sync_node(const std::string& path)
+template <class T>
+RealD qnorm(const LatDataT<T>& ld)
 {
-  LatDataInt ld;
-  lat_data_load_sync_node(ld, path);
+  RealD sum = 0.0;
+  for (Long i = 0; i < (Long)ld.res.size(); ++i) {
+    sum += qnorm(ld.res[(size_t)i]);
+  }
+  return sum;
+}
+
+template <class T>
+const LatDataT<T>& operator*=(LatDataT<T>& ld, const RealD factor)
+{
+  for (Long i = 0; i < (Long)ld.res.size(); ++i) {
+    ld.res[(size_t)i] *= factor;
+  }
   return ld;
 }
 
-template <>
-struct IsDataVectorType<LatDataInt> {
-  using DataType = Int;
-  using BasicDataType = typename IsDataValueType<DataType>::BasicDataType;
-  using ElementaryType = typename IsDataValueType<DataType>::ElementaryType;
-  static constexpr bool value = is_data_value_type<DataType>();
-};
-
-// ------------------------------------------
-
-struct API LatDataLong : LatDataT<Long> {
-};
-
-template <>
-void LatDataT<Long>::load(QFile& qfile);
-
-template <>
-void LatDataT<Long>::save(QFile& qfile) const;
-
-inline LatDataLong lat_data_long_load_sync_node(const std::string& path)
+template <class T>
+const LatDataT<T>& operator*=(LatDataT<T>& ld, const ComplexD& factor)
 {
-  LatDataLong ld;
-  lat_data_load_sync_node(ld, path);
+  static_assert(is_complex<T>(),
+                "complex factor requires a complex element type");
+  const T c_factor = static_cast<T>(factor);
+  for (Long i = 0; i < (Long)ld.res.size(); ++i) {
+    ld.res[(size_t)i] *= c_factor;
+  }
   return ld;
 }
 
-template <>
-struct IsDataVectorType<LatDataLong> {
-  using DataType = Long;
-  using BasicDataType = typename IsDataValueType<DataType>::BasicDataType;
-  using ElementaryType = typename IsDataValueType<DataType>::ElementaryType;
-  static constexpr bool value = is_data_value_type<DataType>();
-};
-
-// ------------------------------------------
-
-struct API LatData;
-struct API LatDataRealF;
-
-// ------------------------------------------
-
-struct API LatData : LatDataT<RealD> {
-  LatData() = default;
-  LatData(const LatData&) = default;
-  LatData(LatData&&) noexcept = default;
-  LatData& operator=(const LatData&) = default;
-  LatData& operator=(LatData&&) noexcept = default;
-  LatData(const LatDataRealF& ld);
-  LatData& operator=(const LatDataRealF& ld);
-};
-
-template <>
-void LatDataT<RealD>::load(QFile& qfile);
-
-template <>
-void LatDataT<RealD>::save(QFile& qfile) const;
-
-inline LatData lat_data_load_sync_node(const std::string& path)
+template <class T>
+LatDataT<T> operator*(const LatDataT<T>& ld, const RealD factor)
 {
-  LatData ld;
-  lat_data_load_sync_node(ld, path);
-  return ld;
-}
-
-template <>
-struct IsDataVectorType<LatData> {
-  using DataType = RealD;
-  using BasicDataType = typename IsDataValueType<DataType>::BasicDataType;
-  using ElementaryType = typename IsDataValueType<DataType>::ElementaryType;
-  static constexpr bool value = is_data_value_type<DataType>();
-};
-
-// ------------------------------------------
-
-std::string show(const LatData& ld);
-
-std::string show_real(const LatData& ld);
-
-std::string show_complex(const LatData& ld);
-
-void print(const LatData& ld);
-
-const LatData& operator*=(LatData& ld, const RealD factor);
-
-const LatData& operator*=(LatData& ld, const ComplexD& factor);
-
-LatData operator*(const LatData& ld, const RealD factor);
-
-LatData operator*(const RealD factor, const LatData& ld);
-
-LatData operator*(const LatData& ld, const ComplexD& factor);
-
-LatData operator*(const ComplexD& factor, const LatData& ld);
-
-const LatData& operator+=(LatData& ld, const LatData& ld1);
-
-const LatData& operator-=(LatData& ld, const LatData& ld1);
-
-LatData operator+(const LatData& ld, const LatData& ld1);
-
-LatData operator-(const LatData& ld, const LatData& ld1);
-
-LatData operator-(const LatData& ld);
-
-template <class VecS>
-Vector<ComplexD> lat_data_cget(LatData& ld, const VecS& idx)
-{
-  Qassert(is_lat_info_complex(ld.info));
-  Qassert((Long)idx.size() < (Long)ld.info.size());
-  const Long offset = lat_data_offset(ld, idx);
-  const Long size = lat_data_size(ld, idx.size());
-  Qassert(size % 2 == 0);
-  Qassert(offset * size + size <= (Long)ld.res.size());
-  Vector<ComplexD> ret((ComplexD*)&ld.res[offset * size], size / 2);
+  LatDataT<T> ret;
+  ret.info = ld.info;
+  ret.res = ld.res;
+  for (Long i = 0; i < (Long)ret.res.size(); ++i) {
+    ret.res[(size_t)i] *= factor;
+  }
   return ret;
 }
 
-template <class VecS>
-Vector<ComplexD> lat_data_cget_const(const LatData& ld, const VecS& idx)
-// Be cautious about the const property
-// 改不改靠自觉
+template <class T>
+LatDataT<T> operator*(const RealD factor, const LatDataT<T>& ld)
 {
-  Qassert(is_lat_info_complex(ld.info));
-  Qassert((Long)idx.size() < (Long)ld.info.size());
-  const Long offset = lat_data_offset(ld, idx);
-  const Long size = lat_data_size(ld, idx.size());
-  Qassert(size % 2 == 0);
-  Qassert(offset * size + size <= (Long)ld.res.size());
-  Vector<ComplexD> ret((ComplexD*)&ld.res[offset * size], size / 2);
+  return ld * factor;
+}
+
+template <class T>
+LatDataT<T> operator*(const LatDataT<T>& ld, const ComplexD& factor)
+{
+  static_assert(is_complex<T>(),
+                "complex factor requires a complex element type");
+  LatDataT<T> ret;
+  ret.info = ld.info;
+  ret.res = ld.res;
+  const T c_factor = static_cast<T>(factor);
+  for (Long i = 0; i < (Long)ret.res.size(); ++i) {
+    ret.res[(size_t)i] *= c_factor;
+  }
   return ret;
 }
 
-inline Vector<ComplexD> lat_data_cget(LatData& ld)
+template <class T>
+LatDataT<T> operator*(const ComplexD& factor, const LatDataT<T>& ld)
 {
-  array<Int, 0> idx;
-  return lat_data_cget(ld, idx);
+  return ld * factor;
 }
 
-inline Vector<ComplexD> lat_data_cget_const(const LatData& ld)
-// Be cautious about the const property
-// 改不改靠自觉
+template <class T>
+const LatDataT<T>& operator+=(LatDataT<T>& ld, const LatDataT<T>& ld1)
 {
-  array<Int, 0> idx;
-  return lat_data_cget_const(ld, idx);
-}
-
-inline RealD qnorm(const LatData& ld) { return qnorm(ld.res); }
-
-// ------------------------------------------
-
-struct API LatDataRealF : LatDataT<RealF> {
-  LatDataRealF() = default;
-  LatDataRealF(const LatDataRealF&) = default;
-  LatDataRealF(LatDataRealF&&) noexcept = default;
-  LatDataRealF& operator=(const LatDataRealF&) = default;
-  LatDataRealF& operator=(LatDataRealF&&) noexcept = default;
-  LatDataRealF(const LatData& ld);
-  LatDataRealF& operator=(const LatData& ld);
-};
-
-template <>
-void LatDataT<RealF>::load(QFile& qfile);
-
-template <>
-void LatDataT<RealF>::save(QFile& qfile) const;
-
-inline LatDataRealF lat_data_real_f_load_sync_node(const std::string& path)
-{
-  LatDataRealF ld;
-  lat_data_load_sync_node(ld, path);
+  if (is_zero(ld)) {
+    ld.info = ld1.info;
+    ld.res = ld1.res;
+  } else {
+    if (not is_matching(ld, ld1)) {
+      displayln("operator+=(ld,ld1): ld.info: " + show(ld.info));
+      displayln("operator+=(ld,ld1): ld1.info: " + show(ld1.info));
+      Qassert(false);
+    }
+    for (Long i = 0; i < (Long)ld.res.size(); ++i) {
+      ld.res[(size_t)i] += ld1.res[(size_t)i];
+    }
+  }
   return ld;
 }
 
-template <>
-struct IsDataVectorType<LatDataRealF> {
-  using DataType = RealF;
-  using BasicDataType = typename IsDataValueType<DataType>::BasicDataType;
-  using ElementaryType = typename IsDataValueType<DataType>::ElementaryType;
-  static constexpr bool value = is_data_value_type<DataType>();
+template <class T>
+const LatDataT<T>& operator-=(LatDataT<T>& ld, const LatDataT<T>& ld1)
+{
+  if (is_zero(ld)) {
+    ld.info = ld1.info;
+    lat_data_alloc(ld);
+    for (Long i = 0; i < (Long)ld.res.size(); ++i) {
+      ld.res[(size_t)i] = -ld1.res[(size_t)i];
+    }
+  } else {
+    if (not is_matching(ld, ld1)) {
+      displayln("operator-=(ld,ld1): ld.info: " + show(ld.info));
+      displayln("operator-=(ld,ld1): ld1.info: " + show(ld1.info));
+      Qassert(false);
+    }
+    for (Long i = 0; i < (Long)ld.res.size(); ++i) {
+      ld.res[(size_t)i] -= ld1.res[(size_t)i];
+    }
+  }
+  return ld;
+}
+
+template <class T>
+LatDataT<T> operator+(const LatDataT<T>& ld1, const LatDataT<T>& ld2)
+{
+  LatDataT<T> ret;
+  ret.info = ld1.info;
+  ret.res = ld1.res;
+  ret += ld2;
+  return ret;
+}
+
+template <class T>
+LatDataT<T> operator-(const LatDataT<T>& ld1, const LatDataT<T>& ld2)
+{
+  LatDataT<T> ret;
+  ret.info = ld1.info;
+  ret.res = ld1.res;
+  ret -= ld2;
+  return ret;
+}
+
+template <class T>
+LatDataT<T> operator-(const LatDataT<T>& ld)
+{
+  LatDataT<T> ret;
+  ret -= ld;
+  return ret;
+}
+
+// ------------------------------------------
+// LatData: C++17 type-erased handle over the six element-tagged containers.
+// The handle carries the authoritative six-way dtype (DataType, defined in
+// <qlat-utils/data-type.h>, included above) and the canonical element payload
+// (complex elements stored as ComplexD/ComplexF).  All file I/O goes through
+// this handle.
+
+using LatDataPayload =
+    std::variant<LatDataT<ComplexD>, LatDataT<RealD>, LatDataT<ComplexF>,
+                 LatDataT<RealF>, LatDataT<Long>, LatDataT<Int>>;
+
+enum class LatDataCastMode : std::uint8_t {
+  SameKind = 0,
+  Unsafe = 1,
 };
+
+// MPI collective wire protocol (design r5 §7.3).
+inline constexpr std::uint32_t LATDATA_MPI_DESCRIPTOR_VERSION = 1;
+
+enum class LatDataMpiStatus : std::uint32_t {
+  Ok = 0,
+  InvalidRequest = 1,
+  LiveView = 2,
+  InvalidContent = 3,
+  FileError = 4,
+  Disagreement = 5,
+  InvalidCast = 6,
+};
+
+struct LatDataMpiDescriptor {
+  std::uint32_t descriptor_version;
+  std::uint32_t status;
+  std::uint32_t error_msg_len;
+  std::uint8_t dtype;
+  std::uint32_t ndim;
+  std::uint32_t root;
+  std::uint8_t target_dtype;
+  std::uint64_t payload_len;
+  std::uint32_t metadata_len;
+  std::uint32_t metadata_crc;
+};
+
+// Shared metadata/shape limits (design r5 §5.4).
+inline constexpr Long LATDATA_MAX_NDIM = 32;
+inline constexpr Long LATDATA_MAX_DIM_NAME_BYTES = 1024;
+inline constexpr Long LATDATA_MAX_LABEL_BYTES = 1024;
+inline constexpr Long LATDATA_MAX_LABELS_PER_DIM = 1000000;
+inline constexpr Long LATDATA_MAX_TOTAL_LABELS = 4000000;
+inline constexpr Long LATDATA_MAX_DIM_SIZE = 2147483647;
+inline constexpr Long LATDATA_MAX_HEADER_BYTES = 64 * 1024 * 1024;
+
+// Internal status-carrying exceptions.  Public methods throw these classes,
+// which derive from std::invalid_argument / std::runtime_error as specified by
+// the C++ API, so Cython can map the detail category to the Python taxonomy.
+enum class LatDataErrorKind : std::uint8_t {
+  InvalidDtype = 1,
+  InvalidTargetCast = 2,
+  InvalidMetadata = 3,
+  InvalidContent = 4,
+  FileNotFound = 5,
+  IoError = 6,
+  WrongElementKind = 7,
+  InvalidState = 8,
+};
+
+class API LatDataInvalidArgument : public std::invalid_argument
+{
+ public:
+  LatDataInvalidArgument(const LatDataErrorKind kind, const std::string& msg)
+      : std::invalid_argument(msg), kind_(kind)
+  {
+  }
+  LatDataErrorKind kind() const noexcept { return kind_; }
+
+ private:
+  LatDataErrorKind kind_;
+};
+
+class API LatDataRuntimeError : public std::runtime_error
+{
+ public:
+  LatDataRuntimeError(const LatDataErrorKind kind, const std::string& msg)
+      : std::runtime_error(msg), kind_(kind)
+  {
+  }
+  LatDataErrorKind kind() const noexcept { return kind_; }
+  //
+ private:
+  LatDataErrorKind kind_;
+};
+
+// Collective failures carry the protocol status code for Cython mapping; the
+// public C++ type remains std::runtime_error (LatDataRuntimeError).
+class API LatDataCollectiveError : public LatDataRuntimeError
+{
+ public:
+  LatDataCollectiveError(const LatDataErrorKind kind,
+                         const std::uint32_t status, const std::string& msg)
+      : LatDataRuntimeError(kind, msg), status_(status)
+  {
+  }
+  std::uint32_t status() const noexcept { return status_; }
+
+ private:
+  std::uint32_t status_;
+};
+
+namespace latdata
+{  //
+//
+// Internal C++ helpers shared by the legacy codec, pickle (P1-04), MPI
+// metadata (P1-03), and the Cython layer.  They are not extra public contract
+// beyond r5 §7.4.
+//
+API bool is_valid_dtype(const DataType dtype) noexcept;
+//
+API bool dtype_is_complex(const DataType dtype) noexcept;
+//
+API bool dtype_is_integer(const DataType dtype) noexcept;
+//
+API std::string dtype_name(const DataType dtype);
+//
+API bool dtype_from_name(const std::string& name, DataType& dtype) noexcept;
+//
+API bool is_valid_utf8(const std::string& str) noexcept;
+//
+// Validate logical metadata and shape limits.  There is no hidden trailing
+// `re-im` dimension in the in-memory representation; the legacy `.lat` codec
+// owns that wire-only convention.  Error details, if requested, explain which
+// limit or field failed.
+API bool check_logical_metadata(const LatInfo& info, const DataType dtype,
+                                std::string* error_message = nullptr) noexcept;
+//
+}  // namespace latdata
+
+class API LatData
+{
+  LatDataPayload data_;
+  DataType dtype_;
+  //
+  struct RawTag {
+  };
+  //
+  LatData(const RawTag&, LatDataPayload&& data, const DataType dtype);
+  //
+  static LatDataPayload make_scalar_payload(const DataType dtype);
+  //
+  static void validate_payload(const LatDataPayload& data,
+                               const DataType dtype);
+  //
+ public:
+  LatData();  // shape-() scalar ComplexD, one zero logical element
+  //
+  explicit LatData(const DataType dtype);  // shape-() scalar of dtype
+  //
+  LatData(const LatData& other);
+  //
+  LatData(LatData&& other) noexcept;
+  //
+  LatData& operator=(const LatData& other);
+  //
+  LatData& operator=(LatData&& other) noexcept;
+  //
+  ~LatData() = default;
+  //
+  // Bridge from an element-tagged container.  T is one of the whitelisted
+  // element types (ComplexD, RealD, ComplexF, RealF, Long, Int); it determines
+  // the dtype, so no dtype argument is needed.  Logical metadata and the
+  // shape/payload invariants are validated.
+  template <class T>
+  static LatData from_typed(const LatDataT<T>& ld);
+  //
+  DataType dtype() const;
+  //
+  bool is_scalar() const;
+  //
+  bool is_empty() const;
+  //
+  bool is_complex() const;
+  //
+  LatInfo info() const;
+  //
+  // Non-owning runtime-typed view of the payload.  The owning LatData must
+  // outlive the view; the view carries no lifetime guard.
+  DataView view();
+  //
+  DataView view() const;
+  //
+  // View-safe metadata replacement: changes only info/names/labels and
+  // preserves the existing payload storage (and thus live raw views).  The
+  // new metadata must keep the current dtype, dimensions, and dimension sizes.
+  void set_info_in_place(const LatInfo& info);
+  //
+  // Direct element-tagged access to the active container.  T is the element
+  // type; a mismatch throws LatDataRuntimeError(WrongElementKind).
+  template <class T>
+  LatDataT<T>& as_typed();
+  //
+  template <class T>
+  const LatDataT<T>& as_typed() const;
+  //
+  // Legacy .lat serialization; no state/dtype/magic/trailer fields in the
+  // file.  save() writes on node 0 only; save_node() is local.
+  void save(const std::string& path) const;
+  //
+  void save_node(const std::string& path) const;
+  //
+  std::string save_str() const;
+  //
+  // Collective load (definition provided by P1-03).
+  void load(const std::string& path,
+            const std::optional<DataType> target = std::nullopt);
+  //
+  // Local load variants.
+  void load_node(const std::string& path,
+                 const std::optional<DataType> target = std::nullopt);
+  //
+  void load_str(std::string& content,
+                const std::optional<DataType> target = std::nullopt);
+  //
+  void load(QFile& qfile, const std::optional<DataType> target = std::nullopt);
+  //
+  // Collective operations (definitions provided by P1-03).
+  void bcast(Int root);
+  //
+  void glb_sum_in_place();
+  //
+  LatData glb_sum() const;
+};
+
+template <class T>
+LatDataT<T>& LatData::as_typed()
+{
+  static_assert(latdata::LatDataElementTraits<T>::value,
+                "LatData::as_typed<T> requires T to be ComplexD, RealD, "
+                "ComplexF, RealF, Long, or Int");
+  LatDataT<T>* p = std::get_if<LatDataT<T>>(&data_);
+  if (nullptr == p) {
+    throw LatDataRuntimeError(
+        LatDataErrorKind::WrongElementKind,
+        "LatData::as_typed: requested element type does not match the "
+        "active element kind");
+  }
+  return *p;
+}
+
+template <class T>
+const LatDataT<T>& LatData::as_typed() const
+{
+  static_assert(latdata::LatDataElementTraits<T>::value,
+                "LatData::as_typed<T> requires T to be ComplexD, RealD, "
+                "ComplexF, RealF, Long, or Int");
+  const LatDataT<T>* p = std::get_if<LatDataT<T>>(&data_);
+  if (nullptr == p) {
+    throw LatDataRuntimeError(
+        LatDataErrorKind::WrongElementKind,
+        "LatData::as_typed: requested element type does not match the "
+        "active element kind");
+  }
+  return *p;
+}
+
+template <class T>
+LatData LatData::from_typed(const LatDataT<T>& ld)
+{
+  static_assert(latdata::LatDataElementTraits<T>::value,
+                "LatData::from_typed<T> requires T to be ComplexD, RealD, "
+                "ComplexF, RealF, Long, or Int");
+  if constexpr (latdata::LatDataElementTraits<T>::value) {
+    LatDataPayload payload(ld);
+    return LatData(RawTag{}, std::move(payload),
+                   latdata::LatDataElementTraits<T>::dtype);
+  } else {
+    return LatData();
+  }
+}
+
+namespace latdata
+{  //
+
+API bool can_cast(const DataType from, const DataType to,
+                  const bool is_unsafe) noexcept;
+
+API LatData cast(const LatData& ld, const DataType to, const bool is_unsafe);
+
+// Canonical little-endian row-major element-byte image.  Complex elements are
+// stored as a real then an imaginary little-endian component; there is no
+// type tag or header.  from_payload validates the logical metadata and
+// payload length, then decodes the canonical bytes.
+API std::string encode_payload(const LatData& ld);
+
+API LatData from_payload(const LatInfo& info, const DataType dtype,
+                         const std::string& payload);
+
+// Exact integer qnorm uses a portable multiword unsigned accumulator (no
+// __int128).  Floating/complex qnorm uses a double accumulator.
+API double qnorm_double(const LatData& ld);
+
+API std::vector<std::uint32_t> qnorm_int_limbs(const LatData& ld);
+
+API std::string qnorm_int_decimal(const LatData& ld);
+
+// Integer arithmetic on the element containers uses ordinary C++ Int/Long
+// operations; overflow behavior is not pinned or wrapped.
+
+// Internal Cython-callable collective entry points used to inject a local
+// precondition status discovered at the Python boundary (for example a live
+// buffer view on a receiver/load target).  The public methods pass status 0.
+// `local_status` is a LatDataMpiStatus value; `local_message` is optional.
+API void bcast_with_local_status(LatData& ld, const Int root,
+                                 const std::uint32_t local_status,
+                                 const std::string& local_message);
+
+API void load_with_local_status(LatData& ld, const std::string& path,
+                                const std::optional<DataType> target,
+                                const std::uint32_t local_status,
+                                const std::string& local_message);
+
+}  // namespace latdata
+
+// Existing node-0 helper names with the dtype-carrying wrapper.  The old
+// typed overloads are removed.  The sync-node helpers use the collective MPI
+// load protocol; save_info is node-0 only.
+void API lat_data_save_info(const std::string& path, const LatData& ld);
+
+void API
+lat_data_load_sync_node(LatData& ld, const std::string& path,
+                        const std::optional<DataType> target = std::nullopt);
+
+LatData API
+lat_data_load_sync_node(const std::string& path,
+                        const std::optional<DataType> target = std::nullopt);
 
 }  // namespace qlat

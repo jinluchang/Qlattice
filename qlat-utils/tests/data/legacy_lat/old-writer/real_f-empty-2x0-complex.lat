@@ -1,0 +1,9 @@
+#!/usr/bin/env lat-io-real-f-glimpse
+data_size
+0
+ndim: 3
+"a"[2]:
+"b"[0]:
+"re-im"[2]: "re" "im"
+crc32: 00000000
+END_HEADER

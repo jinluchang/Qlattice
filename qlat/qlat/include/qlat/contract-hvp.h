@@ -5,19 +5,20 @@
 namespace qlat
 {  //
 
-inline LatData mk_hvp_table(const Coordinate& total_site)
+inline LatDataT<ComplexD> mk_hvp_table(const Coordinate& total_site)
 {
-  LatData ld;
+  LatDataT<ComplexD> ld;
   ld.info.push_back(lat_dim_number("tsep", 0, total_site[3] - 1));
   ld.info.push_back(lat_dim_number("mu", 0, 2));
-  ld.info.push_back(lat_dim_re_im());
   lat_data_alloc(ld);
   set_zero(ld);
   return ld;
 }
 
-inline LatData contract_chvp3(const SelProp& prop1, const SelProp& prop2,
-                              const Int tslice_src, const FieldSelection& fsel)
+inline LatDataT<ComplexD> contract_chvp3(const SelProp& prop1,
+                                         const SelProp& prop2,
+                                         const Int tslice_src,
+                                         const FieldSelection& fsel)
 {
   TIMER_VERBOSE("contract_chvp3");
   const Geometry& geo = prop1.geo();
@@ -40,19 +41,29 @@ inline LatData contract_chvp3(const SelProp& prop1, const SelProp& prop2,
       chvp_v[mu] = matrix_trace(wm, v_ms[mu]);
     }
   });
-  LatData ld = mk_hvp_table(total_site);
+  LatDataT<ComplexD> ld = mk_hvp_table(total_site);
   for (Long idx = 0; idx < fsel.n_elems; ++idx) {
     const Long index = fsel.indices[idx];
     const Coordinate xl = geo.coordinate_from_index(index);
     const Coordinate xg = geo.coordinate_g_from_l(xl);
     const Int tsep = mod(xg[3] - tslice_src, total_site[3]);
     const Vector<ComplexD> chvp_v = chvp.get_elems_const(idx);
-    Vector<ComplexD> ldv = lat_data_cget(ld, make_array<int>(tsep));
+    Vector<ComplexD> ldv = lat_data_get(ld, make_array<int>(tsep));
     ldv += chvp_v;
   }
   glb_sum(ld);
   ld *= 1.0 / get_fsel_prob(fsel);
   return ld;
+}
+
+// Type-erased handle overload.  The concrete-return overload above remains the
+// C++ API and storage layer.
+
+inline void contract_chvp3(LatData& ld, const SelProp& prop1,
+                           const SelProp& prop2, const Int tslice_src,
+                           const FieldSelection& fsel)
+{
+  ld = LatData::from_typed(contract_chvp3(prop1, prop2, tslice_src, fsel));
 }
 
 }  // namespace qlat

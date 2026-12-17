@@ -95,19 +95,37 @@ assert path is not None, f"Cannot find {fn}"
 
 ### LatData Format
 
-LatData files (`.lat`) store multi-dimensional arrays with metadata:
+LatData files (`.lat`) store multi-dimensional arrays with metadata in the
+legacy `.lat` format.  The single `LatData` class has a full storage dtype
+(`DataType.ComplexD` default, `DataType.RealD`, `DataType.ComplexF`,
+`DataType.RealF`, `DataType.Long`, `DataType.Int`),
+and `load()` adopts the file's dtype and shape (the dtype is inferred from the
+element-kind header plus the hidden `re-im` dimension).  Old `.lat` files
+remain readable; old pickles are not supported.  See
+[`qlat_lat_data`](../qlat-utils/qlat_lat_data.md) and
+[the migration guide](latdata-migration.md).
 
 ```python
 ld = q.LatData()
 ld.load(path)
+print(ld.dtype, ld.shape)                 # dtype and logical shape
 
 # Access metadata
 info = ld.info()
 # info[i] = [name, size, [labels...], ...]
 
-# Access data as numpy array
-data = ld[:]  # shape: (dim0, dim1, ...)
+# Access data as a NumPy view/copy
+data = ld[:].copy()  # shape: (dim0, dim1, ...); always copy for independent use
 ```
+
+`q.load_lat_data(path)` is the shorthand that returns a new `LatData` (it is
+the same collective load: node 0 reads the file and broadcasts the result, so
+all MPI ranks must call it).  `ld.load_node(path)` is the local variant.
+`q.LatData()` starts as a shape-`()` `DataType.ComplexD` scalar; `load`
+replaces the whole object, so no pre-set shape or dtype is required.  To lower
+precision or convert explicitly, use `ld.astype(q.DataType.ComplexF)` (or pass
+a `DataType` to `load`); there is no implicit complex→real or float→int
+conversion.
 
 ### Example: Loading Correlator Data
 
@@ -399,7 +417,7 @@ if __name__ == "__main__":
 | Extracting avg/err inside loop | Extract once at the end from `jk_arr` |
 | Calling `.tolist()` before `g_mk_jk` | Pass numpy arrays directly |
 | Not checking `get_load_path` return | Always check for `None` |
-| Forgetting to copy LatData | Use `ld[:].copy()` to avoid reference issues |
+| Forgetting to copy LatData | Use `ld[:].copy()` (or `ld.to_numpy()`) to get an owning copy; `np.asarray(ld)`/`ld[:]` are views |
 
 ## 9. Performance Tips
 

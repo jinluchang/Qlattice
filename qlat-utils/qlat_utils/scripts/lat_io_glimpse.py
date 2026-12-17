@@ -4,7 +4,12 @@ import sys
 import qlat_utils as q
 
 def parse_args():
-    parser = argparse.ArgumentParser(description="Display contents of lat data files.")
+    parser = argparse.ArgumentParser(
+        description=(
+            "Display contents of lat data files (legacy .lat format; "
+            "old pickles are not supported)."
+        )
+    )
     parser.add_argument(
         "filenames",
         nargs="+",
@@ -13,11 +18,17 @@ def parse_args():
     args, _ = parser.parse_known_args()
     return args
 
-if __name__ == "__main__":
+def main():
     sys_args = parse_args()
-    ld = q.LatData()
     for fn in sys_args.filenames:
-        ld.load(fn)
+        try:
+            ld = q.load_lat_data(fn)
+        except (OSError, ValueError, TypeError, RuntimeError) as exc:
+            sys.stderr.write(f"lat-io-glimpse: cannot load '{fn}': {exc}\n")
+            return 1
         sys.stdout.write(f"# '{fn}'\n")
         sys.stdout.write(ld.show())
-    sys.exit()
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main())

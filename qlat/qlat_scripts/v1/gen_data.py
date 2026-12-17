@@ -11,7 +11,6 @@ import numpy as np
 import qlat as q
 
 from . import rbc_ukqcd as ru
-
 from .jobs import *
 
 # -----------------------------------------------------------------------------
@@ -23,12 +22,12 @@ def run_get_inverter(job_tag, traj, *, inv_type, get_gf, get_gt=None, get_eig=No
     ]:
         return
     if get_gt is None:
-        #
+        # nested helper
         def get_gt():
             return None
     #
     if get_eig is None:
-        #
+        # nested helper
         def get_eig():
             return None
     #
@@ -86,7 +85,7 @@ def compute_prop_wsrc_full(
     q.get_fname()
     tag = f"tslice={tslice} ; type={inv_type} ; accuracy={inv_acc}"
     if tag in sfw:
-        return None
+        return
     prop = compute_prop_wsrc_1(
         job_tag,
         traj,
@@ -308,7 +307,7 @@ def compute_f_weight_from_wsrc_prop_full(
     assert get_load_path(fn_f_weight) is None
     total_site = q.Coordinate(get_param(job_tag, "total_site"))
     geo = q.Geometry(total_site)
-    prop_nf_dict = dict()
+    prop_nf_dict = {}
     idx = 0
     inv_acc = 1
     for inv_type in inv_type_list:
@@ -1280,7 +1279,7 @@ def compute_prop_psrc(
             assert f"{tag} ; wsnk.lat" in qar_sp
         if qar_hvp_ts is not None:
             assert qar_hvp_ts.has_regular_file(f"{tag}.lat")
-        return None
+        return
     q.check_stop()
     q.check_time_limit()
     q.displayln_info(f"compute_prop_psrc: {job_tag} idx={idx} tag='{tag}'")
@@ -1391,7 +1390,7 @@ def compute_prop_psrc_all(
     rs = q.RngState(f"seed {seed} {traj}").split("compute_prop_psrc_all(ama)")
     for idx, xg_src in enumerate(psel):
         r = rs.split(f"{xg_src.to_tuple()}").u_rand_gen()
-        assert 0 <= r and r <= 1
+        assert 0 <= r <= 1
         comp(idx, xg_src, inv_acc=0)
         if r <= prob1:
             comp(idx, xg_src, inv_acc=1)
@@ -1591,7 +1590,7 @@ def run_field_rand_u1_dict(
     @q.lazy_call
     @q.timer_verbose
     def get_field_rand_u1_dict():
-        d = dict()
+        d = {}
         for psel_list_type in ["fsel", "psel"]:
             fn = get_load_path(f"{path}/{psel_list_type}-src.field")
             fn_dag = get_load_path(f"{path}/{psel_list_type}-src-dag.field")
@@ -1666,7 +1665,7 @@ def run_prop_sparse_rand_u1_src(
         if inv_type == 0:
             return None
         else:
-            #
+            # nested helper
             def get_eig():
                 return None
     #
@@ -1746,12 +1745,11 @@ def run_prop_sparse_rand_u1_src(
                 assert f"{tag} ; psel_rand_src ; prop.lat" in qar_sp
                 assert f"{tag}.lat" in qar_sp
             return
-        if q.get_id_node() == 0:
-            if f"{tag}.lat" in qar_sp:
-                q.displayln_info(
-                    -1,
-                    f"WARNING: {fname}: '{tag}.lat' already exist in {qar_sp.path()}",
-                )
+        if q.get_id_node() == 0 and f"{tag}.lat" in qar_sp:
+            q.displayln_info(
+                -1,
+                f"WARNING: {fname}: '{tag}.lat' already exist in {qar_sp.path()}",
+            )
         if f"{tag} ; fu1" in sfw:
             q.displayln_info(
                 -1, f"WARNING: {fname}: '{tag} ; fu1' already exist in {sfw.path()}"
@@ -1803,7 +1801,7 @@ def run_prop_sparse_rand_u1_src(
     #
     for idx_psel in range(len(psel_list)):
         r = rs_ama.split(str(idx_psel)).u_rand_gen()
-        assert 0 <= r and r <= 1
+        assert 0 <= r <= 1
         for is_dagger in [
             0,
             1,
@@ -1841,9 +1839,7 @@ def run_prop_sparse_rand_u1_src(
         qar_sp_list = q.get_comm().bcast(qar_sp_list)
         q.json_results_append(f"{fname} qar_sp.list()={qar_sp_list}")
         for tag in qar_sp_list:
-            if tag.endswith(".lati"):
-                ld = q.load_lat_data_int(get_load_path(f"{path_sp}/{tag}"))
-            elif tag.endswith(".lat"):
+            if tag.endswith((".lati", ".lat")):
                 ld = q.load_lat_data(get_load_path(f"{path_sp}/{tag}"))
             elif tag == "checkpoint.txt":
                 continue
@@ -1925,7 +1921,7 @@ def compute_prop_rand_u1(*, job_tag, traj, inv_type, gf, path_s, fsel, eig=None)
     for idx_rand_u1 in range(n_rand_u1_fsel):
         r = rs.split(str(idx_rand_u1)).u_rand_gen()
         inv_acc = 0
-        assert 0 <= r and r <= 1
+        assert 0 <= r <= 1
         comp(idx_rand_u1, inv_acc)
         inv_acc = 1
         if r <= prob1:
@@ -2053,7 +2049,7 @@ def compute_prop_smear(
             assert f"{tag} ; wsnk.lat" in qar_sp
             assert f"{tag} ; smear-snk.lat" in qar_sp
         assert f"{tag} ; smear-snk" in sfw_m
-        return None
+        return
     q.check_stop()
     q.check_time_limit()
     q.displayln_info(f"compute_prop_smear: {job_tag} idx={idx} tag='{tag}'")
@@ -2157,7 +2153,7 @@ def compute_prop_smear_all(
     rs = q.RngState(f"seed {seed} {traj}").split("compute_prop_smear_all(ama)")
     for idx, xg_src in enumerate(psel_smear):
         r = rs.split(f"{xg_src.to_tuple()}").u_rand_gen()
-        assert 0 <= r and r <= 1
+        assert 0 <= r <= 1
         comp(idx, xg_src, inv_acc=0)
         if r <= prob1:
             comp(idx, xg_src, inv_acc=1)

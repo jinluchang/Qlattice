@@ -5,23 +5,23 @@
 namespace qlat
 {  //
 
-inline LatData mk_pion_corr_table(const Coordinate& total_site)
+inline LatDataT<ComplexD> mk_pion_corr_table(const Coordinate& total_site)
 {
-  LatData ld;
+  LatDataT<ComplexD> ld;
   ld.info.push_back(lat_dim_number("tsep", 0, total_site[3] - 1));
-  ld.info.push_back(lat_dim_re_im());
   lat_data_alloc(ld);
   set_zero(ld);
   return ld;
 }
 
-inline LatData contract_pion(const Propagator4d& prop, const Int tslice_src)
+inline LatDataT<ComplexD> contract_pion(const Propagator4d& prop,
+                                        const Int tslice_src)
 {
   TIMER_VERBOSE("contract_pion(prop,tsrc)");
   const Geometry& geo = prop.geo();
   const Coordinate total_site = geo.total_site();
-  LatData ld = mk_pion_corr_table(total_site);
-  Vector<ComplexD> ldv = lat_data_cget(ld);
+  LatDataT<ComplexD> ld = mk_pion_corr_table(total_site);
+  Vector<ComplexD> ldv = lat_data_get(ld);
   for (Long index = 0; index < geo.local_volume(); ++index) {
     const Coordinate xl = geo.coordinate_from_index(index);
     const Coordinate xg = geo.coordinate_g_from_l(xl);
@@ -33,15 +33,17 @@ inline LatData contract_pion(const Propagator4d& prop, const Int tslice_src)
   return ld;
 }
 
-inline LatData contract_pion(const PselProp& prop, const Int tslice_src,
-                             const Geometry& geo, const PointsSelection& psel)
+inline LatDataT<ComplexD> contract_pion(const PselProp& prop,
+                                        const Int tslice_src,
+                                        const Geometry& geo,
+                                        const PointsSelection& psel)
 {
   TIMER_VERBOSE("contract_pion(ps_prop,tsrc,geo,psel)");
   const Long n_points = prop.n_points;
   qassert(n_points == (Long)psel.size());
   const Coordinate total_site = geo.total_site();
-  LatData ld = mk_pion_corr_table(total_site);
-  Vector<ComplexD> ldv = lat_data_cget(ld);
+  LatDataT<ComplexD> ld = mk_pion_corr_table(total_site);
+  Vector<ComplexD> ldv = lat_data_get(ld);
   for (Long idx = 0; idx < n_points; ++idx) {
     const Coordinate& xg = psel[idx];
     const ComplexD val = qnorm(prop.get_elem(idx));
@@ -52,14 +54,15 @@ inline LatData contract_pion(const PselProp& prop, const Int tslice_src,
   return ld;
 }
 
-inline LatData contract_pion(const SelProp& prop, const Int tslice_src,
-                             const FieldSelection& fsel)
+inline LatDataT<ComplexD> contract_pion(const SelProp& prop,
+                                        const Int tslice_src,
+                                        const FieldSelection& fsel)
 {
   TIMER_VERBOSE("contract_pion(s_prop,tsrc,fsel)");
   const Geometry& geo = prop.geo();
   const Coordinate total_site = geo.total_site();
-  LatData ld = mk_pion_corr_table(total_site);
-  Vector<ComplexD> ldv = lat_data_cget(ld);
+  LatDataT<ComplexD> ld = mk_pion_corr_table(total_site);
+  Vector<ComplexD> ldv = lat_data_get(ld);
   for (Long idx = 0; idx < fsel.n_elems; ++idx) {
     const Long index = fsel.indices[idx];
     const Coordinate xl = geo.coordinate_from_index(index);
@@ -73,14 +76,16 @@ inline LatData contract_pion(const SelProp& prop, const Int tslice_src,
   return ld;
 }
 
-inline LatData contract_kaon(const SelProp& prop1, const SelProp& prop2,
-                             const Int tslice_src, const FieldSelection& fsel)
+inline LatDataT<ComplexD> contract_kaon(const SelProp& prop1,
+                                        const SelProp& prop2,
+                                        const Int tslice_src,
+                                        const FieldSelection& fsel)
 {
   TIMER_VERBOSE("contract_kaon(s_prop1,s_prop2,fsel)");
   const Geometry& geo = prop1.geo();
   const Coordinate total_site = geo.total_site();
-  LatData ld = mk_pion_corr_table(total_site);
-  Vector<ComplexD> ldv = lat_data_cget(ld);
+  LatDataT<ComplexD> ld = mk_pion_corr_table(total_site);
+  Vector<ComplexD> ldv = lat_data_get(ld);
   for (Long idx = 0; idx < fsel.n_elems; ++idx) {
     const Long index = fsel.indices[idx];
     const Coordinate xl = geo.coordinate_from_index(index);
@@ -95,8 +100,9 @@ inline LatData contract_kaon(const SelProp& prop1, const SelProp& prop2,
   return ld;
 }
 
-inline LatData contract_pion_wall_snk(const SelProp& prop, const Int tslice_src,
-                                      const FieldSelection& fsel)
+inline LatDataT<ComplexD> contract_pion_wall_snk(const SelProp& prop,
+                                                 const Int tslice_src,
+                                                 const FieldSelection& fsel)
 // is already sparse corrected
 {
   TIMER_VERBOSE("contract_pion_wall_snk(s_prop,fsel)");
@@ -104,22 +110,22 @@ inline LatData contract_pion_wall_snk(const SelProp& prop, const Int tslice_src,
   const Coordinate total_site = geo.total_site();
   const PselProp wm_ts = contract_wall_snk_prop(prop, fsel);
   qassert(wm_ts.n_points == (Long)total_site[3]);
-  LatData ld = mk_pion_corr_table(total_site);
-  Vector<ComplexD> ldv = lat_data_cget(ld);
+  LatDataT<ComplexD> ld = mk_pion_corr_table(total_site);
+  Vector<ComplexD> ldv = lat_data_get(ld);
   for (Int t = 0; t < total_site[3]; ++t) {
     const Int tsep = mod(t - tslice_src, total_site[3]);
     ldv[tsep] = qnorm(wm_ts.get_elem(t));
   }
-  LatData ld_ps = contract_pion(prop, tslice_src, fsel);
+  LatDataT<ComplexD> ld_ps = contract_pion(prop, tslice_src, fsel);
   ld_ps *= 1.0 - 1.0 / get_fsel_prob(fsel);
   ld += ld_ps;
   return ld;
 }
 
-inline LatData contract_kaon_wall_snk(const SelProp& prop1,
-                                      const SelProp& prop2,
-                                      const Int tslice_src,
-                                      const FieldSelection& fsel)
+inline LatDataT<ComplexD> contract_kaon_wall_snk(const SelProp& prop1,
+                                                 const SelProp& prop2,
+                                                 const Int tslice_src,
+                                                 const FieldSelection& fsel)
 // is already sparse corrected
 {
   TIMER_VERBOSE("contract_kaon_wall_snk(s_prop1,s_prop2,tsrc,fsel)");
@@ -129,14 +135,14 @@ inline LatData contract_kaon_wall_snk(const SelProp& prop1,
   const PselProp wm2_ts = contract_wall_snk_prop(prop2, fsel);
   qassert(wm1_ts.n_points == (Long)total_site[3]);
   qassert(wm2_ts.n_points == (Long)total_site[3]);
-  LatData ld = mk_pion_corr_table(total_site);
-  Vector<ComplexD> ldv = lat_data_cget(ld);
+  LatDataT<ComplexD> ld = mk_pion_corr_table(total_site);
+  Vector<ComplexD> ldv = lat_data_get(ld);
   for (Int t = 0; t < total_site[3]; ++t) {
     const Int tsep = mod(t - tslice_src, total_site[3]);
     ldv[tsep] =
         matrix_trace(wm1_ts.get_elem(t), matrix_adjoint(wm2_ts.get_elem(t)));
   }
-  LatData ld_ps = contract_kaon(prop1, prop2, tslice_src, fsel);
+  LatDataT<ComplexD> ld_ps = contract_kaon(prop1, prop2, tslice_src, fsel);
   ld_ps *= 1.0 - 1.0 / get_fsel_prob(fsel);
   ld += ld_ps;
   return ld;
@@ -144,22 +150,20 @@ inline LatData contract_kaon_wall_snk(const SelProp& prop1,
 
 // -----------------------------------------------------------------------------------
 
-inline LatData mk_two_point_table(const Coordinate& total_site)
+inline LatDataT<ComplexD> mk_two_point_table(const Coordinate& total_site)
 {
-  LatData ld;
+  LatDataT<ComplexD> ld;
   ld.info.push_back(lat_dim_number("tsep", 0, total_site[3] - 1));
   ld.info.push_back(lat_dim_number("op-src", 0, 15));
   ld.info.push_back(lat_dim_number("op-snk", 0, 15));
-  ld.info.push_back(lat_dim_re_im());
   lat_data_alloc(ld);
   set_zero(ld);
   return ld;
 }
 
-inline LatData contract_two_point_function(const SelProp& prop1,
-                                           const SelProp& prop2,
-                                           const Int tslice,
-                                           const FieldSelection& fsel)
+inline LatDataT<ComplexD> contract_two_point_function(
+    const SelProp& prop1, const SelProp& prop2, const Int tslice,
+    const FieldSelection& fsel)
 // m_ts[tsep][op_src][op_snk] = trace( (\sum_x prop1(x) gms[op_src] gamma5
 // prop2(x)^\dagger gamma5) gms[op_snk] ) 0 <= tsep < total_site[3]
 {
@@ -203,10 +207,10 @@ inline LatData contract_two_point_function(const SelProp& prop1,
     }
   }
   glb_sum(m_ts);
-  LatData ld = mk_two_point_table(total_site);
+  LatDataT<ComplexD> ld = mk_two_point_table(total_site);
   set_zero(ld);
   for (Int tsep = 0; tsep < total_site[3]; ++tsep) {
-    Vector<ComplexD> m_src_snk = lat_data_cget(ld, make_array(tsep));
+    Vector<ComplexD> m_src_snk = lat_data_get(ld, make_array(tsep));
     for (Int k = 0; k < 16 * 16; ++k) {
       m_src_snk[k] += m_ts[tsep][k];
     }
@@ -215,7 +219,7 @@ inline LatData contract_two_point_function(const SelProp& prop1,
   return ld;
 }
 
-inline LatData contract_two_point_wall_snk_function(
+inline LatDataT<ComplexD> contract_two_point_wall_snk_function(
     const PselProp& prop1, const PselProp& prop2, const Int tslice,
     const Coordinate& total_site)
 // m_ts[tsep][op_src][op_snk] = trace( prop1[t] gms[op_src] gamma5
@@ -242,10 +246,10 @@ inline LatData contract_two_point_wall_snk_function(
       }
     }
   }
-  LatData ld = mk_two_point_table(total_site);
+  LatDataT<ComplexD> ld = mk_two_point_table(total_site);
   set_zero(ld);
   for (Int tsep = 0; tsep < total_site[3]; ++tsep) {
-    Vector<ComplexD> m_src_snk = lat_data_cget(ld, make_array(tsep));
+    Vector<ComplexD> m_src_snk = lat_data_get(ld, make_array(tsep));
     for (Int k = 0; k < 16 * 16; ++k) {
       m_src_snk[k] += m_ts[tsep][k];
     }
@@ -253,22 +257,21 @@ inline LatData contract_two_point_wall_snk_function(
   return ld;
 }
 
-inline LatData contract_two_point_wall_snk_function(
-    const LatData& ld_two_point_wall_snk_func, const LatData& ld_two_point_func,
-    const FieldSelection& fsel)
+inline LatDataT<ComplexD> contract_two_point_wall_snk_function(
+    const LatDataT<ComplexD>& ld_two_point_wall_snk_func,
+    const LatDataT<ComplexD>& ld_two_point_func, const FieldSelection& fsel)
 // perform sparse correction
 {
   TIMER_VERBOSE("contract_two_point_wall_snk_function");
-  LatData ld = ld_two_point_func;
+  LatDataT<ComplexD> ld = ld_two_point_func;
   ld *= 1.0 - 1.0 / get_fsel_prob(fsel);
   ld += ld_two_point_wall_snk_func;
   return ld;
 }
 
-inline LatData contract_two_point_wall_snk_function(const SelProp& prop1,
-                                                    const SelProp& prop2,
-                                                    const Int tslice,
-                                                    const FieldSelection& fsel)
+inline LatDataT<ComplexD> contract_two_point_wall_snk_function(
+    const SelProp& prop1, const SelProp& prop2, const Int tslice,
+    const FieldSelection& fsel)
 // with sparse correction
 // m_ts[tsep][op_src][op_snk] = trace( prop1[t] gms[op_src] gamma5
 // prop2[t]^\dagger gamma5 gms[op_snk] ) 0 <= tsep < total_site[3]
@@ -276,35 +279,35 @@ inline LatData contract_two_point_wall_snk_function(const SelProp& prop1,
   TIMER_VERBOSE("contract_two_point_wall_snk_function");
   const Geometry& geo = fsel.f_rank.geo();
   const Coordinate total_site = geo.total_site();
-  const LatData ld_two_point_func =
+  const LatDataT<ComplexD> ld_two_point_func =
       contract_two_point_function(prop1, prop2, tslice, fsel);
   const PselProp wm1_ts = contract_wall_snk_prop(prop1, fsel);
   const PselProp wm2_ts = contract_wall_snk_prop(prop2, fsel);
-  const LatData ld_two_point_wall_snk_func =
+  const LatDataT<ComplexD> ld_two_point_wall_snk_func =
       contract_two_point_wall_snk_function(wm1_ts, wm2_ts, tslice, total_site);
   return contract_two_point_wall_snk_function(ld_two_point_wall_snk_func,
                                               ld_two_point_func, fsel);
 }
 
-inline LatData contract_two_point_function(const WallSrcProps& wsp1,
-                                           const WallSrcProps& wsp2,
-                                           const FieldSelection& fsel)
+inline LatDataT<ComplexD> contract_two_point_function(
+    const WallSrcProps& wsp1, const WallSrcProps& wsp2,
+    const FieldSelection& fsel)
 {
   Timer::autodisplay();
   TIMER_VERBOSE("contract_two_point_function(wsp)");
   qassert(wsp1.sloppy_exact_ratio_1 == wsp2.sloppy_exact_ratio_1);
   const Geometry& geo = fsel.f_rank.geo();
   const Coordinate total_site = geo.total_site();
-  LatData ld = mk_two_point_table(total_site);
+  LatDataT<ComplexD> ld = mk_two_point_table(total_site);
   for (Int tslice = 0; tslice < total_site[3]; ++tslice) {
     qassert(is_initialized(wsp1.sloppy[tslice]));
     qassert(is_initialized(wsp2.sloppy[tslice]));
-    const LatData ld_0 = contract_two_point_function(
+    const LatDataT<ComplexD> ld_0 = contract_two_point_function(
         wsp1.sloppy[tslice], wsp2.sloppy[tslice], tslice, fsel);
     ld += ld_0;
     qassert(wsp1.exact_tslice_mask[tslice] == wsp2.exact_tslice_mask[tslice]);
     if (wsp1.exact_tslice_mask[tslice]) {
-      const LatData ld_1 = contract_two_point_function(
+      const LatDataT<ComplexD> ld_1 = contract_two_point_function(
           wsp1.exact[tslice], wsp2.exact[tslice], tslice, fsel);
       ld += wsp1.sloppy_exact_ratio_1 * (ld_1 - ld_0);
     }
@@ -313,26 +316,26 @@ inline LatData contract_two_point_function(const WallSrcProps& wsp1,
   return ld;
 }
 
-inline LatData contract_two_point_wall_snk_function(const WallSrcProps& wsp1,
-                                                    const WallSrcProps& wsp2,
-                                                    const FieldSelection& fsel)
+inline LatDataT<ComplexD> contract_two_point_wall_snk_function(
+    const WallSrcProps& wsp1, const WallSrcProps& wsp2,
+    const FieldSelection& fsel)
 // need to be sparse corrected
 {
   TIMER_VERBOSE("contract_two_point_wall_snk_function(wsp)");
   qassert(wsp1.sloppy_exact_ratio_1 == wsp2.sloppy_exact_ratio_1);
   const Geometry& geo = fsel.f_rank.geo();
   const Coordinate total_site = geo.total_site();
-  LatData ld = mk_two_point_table(total_site);
+  LatDataT<ComplexD> ld = mk_two_point_table(total_site);
   for (Int tslice = 0; tslice < total_site[3]; ++tslice) {
     qassert(is_initialized(wsp1.sloppy[tslice]));
     qassert(is_initialized(wsp2.sloppy[tslice]));
-    const LatData ld_0 = contract_two_point_wall_snk_function(
+    const LatDataT<ComplexD> ld_0 = contract_two_point_wall_snk_function(
         wsp1.sloppy_wall_snk[tslice], wsp2.sloppy_wall_snk[tslice], tslice,
         total_site);
     ld += ld_0;
     qassert(wsp1.exact_tslice_mask[tslice] == wsp2.exact_tslice_mask[tslice]);
     if (wsp1.exact_tslice_mask[tslice]) {
-      const LatData ld_1 = contract_two_point_wall_snk_function(
+      const LatDataT<ComplexD> ld_1 = contract_two_point_wall_snk_function(
           wsp1.exact_wall_snk[tslice], wsp2.exact_wall_snk[tslice], tslice,
           total_site);
       ld += wsp1.sloppy_exact_ratio_1 * (ld_1 - ld_0);
@@ -344,23 +347,20 @@ inline LatData contract_two_point_wall_snk_function(const WallSrcProps& wsp1,
 
 // -----------------------------------------------------------------------------------
 
-inline LatData mk_three_point_table(const Coordinate& total_site)
+inline LatDataT<ComplexD> mk_three_point_table(const Coordinate& total_site)
 {
-  LatData ld;
+  LatDataT<ComplexD> ld;
   ld.info.push_back(lat_dim_number("tsep", 0, total_site[3] - 1));
   ld.info.push_back(lat_dim_number("top", 0, total_site[3] - 1));
   ld.info.push_back(lat_dim_number("op", 0, 15));
-  ld.info.push_back(lat_dim_re_im());
   lat_data_alloc(ld);
   set_zero(ld);
   return ld;
 }
 
-inline LatData contract_three_point_function(const SelProp& prop_a,
-                                             const SelProp& prop_b,
-                                             const WilsonMatrix& wm_ab,
-                                             const Int ta, const Int tb,
-                                             const FieldSelection& fsel)
+inline LatDataT<ComplexD> contract_three_point_function(
+    const SelProp& prop_a, const SelProp& prop_b, const WilsonMatrix& wm_ab,
+    const Int ta, const Int tb, const FieldSelection& fsel)
 // ``wm_ab'' is prop from ``tb'' to ``ta''.
 // |  ->- prop_a ->- op ->- inv prop_b ->- |
 // a (gamma5)                              b (gamma5)
@@ -396,11 +396,11 @@ inline LatData contract_three_point_function(const SelProp& prop_a,
     }
   }
   glb_sum(wm_ts);
-  LatData ld = mk_three_point_table(total_site);
+  LatDataT<ComplexD> ld = mk_three_point_table(total_site);
   const Int tsep = mod(tb - ta, total_site[3]);
   for (Int t = 0; t < total_site[3]; ++t) {
     const Int top = mod(t - ta, total_site[3]);
-    Vector<ComplexD> v = lat_data_cget(ld, make_array(tsep, top));
+    Vector<ComplexD> v = lat_data_get(ld, make_array(tsep, top));
     for (Int op = 0; op < 16; ++op) {
       v[op] = matrix_trace(wm_ts[t], gms[op]);
     }
@@ -409,7 +409,7 @@ inline LatData contract_three_point_function(const SelProp& prop_a,
   return ld;
 }
 
-inline LatData contract_three_point_function(
+inline LatDataT<ComplexD> contract_three_point_function(
     const WallSrcProps& wsp1, const WallSrcProps& wsp2,
     const WallSrcProps& wsp3, const FieldSelection& fsel,
     const Int yt_measurement_sparsity = 1, const Int yt_measurement_start = 0)
@@ -433,7 +433,7 @@ inline LatData contract_three_point_function(
     qassert(wsp1.exact_tslice_mask[i] == wsp2.exact_tslice_mask[i]);
     qassert(wsp1.exact_tslice_mask[i] == wsp3.exact_tslice_mask[i]);
   }
-  LatData ld;
+  LatDataT<ComplexD> ld = mk_three_point_table(total_site);
   for (Int tslice = yt_measurement_start; tslice < total_site[3];
        tslice += yt_measurement_sparsity) {
     Timer::autodisplay();
@@ -441,7 +441,7 @@ inline LatData contract_three_point_function(
     for (Int tsep = 0; tsep < total_site[3]; ++tsep) {
       const Int ta = tslice;
       const Int tb = mod(ta + tsep, total_site[3]);
-      LatData ld_00, ld_10, ld_01, ld_11;
+      LatDataT<ComplexD> ld_00, ld_10, ld_01, ld_11;
       ld_00 = contract_three_point_function(
           wsp1.sloppy[ta], wsp2.sloppy[tb],
           wsp3.sloppy_wall_snk[tb].get_elem(ta), ta, tb, fsel);
@@ -478,12 +478,11 @@ inline LatData contract_three_point_function(
 
 // -----------------------------------------------------------------------------------
 
-inline LatData mk_meson_snk_src_table(const Coordinate& total_site)
+inline LatDataT<ComplexD> mk_meson_snk_src_table(const Coordinate& total_site)
 {
-  LatData ld;
+  LatDataT<ComplexD> ld;
   ld.info.push_back(lat_dim_number("tsnk", 0, total_site[3] - 1));
   ld.info.push_back(lat_dim_number("tsrc", 0, total_site[3] - 1));
-  ld.info.push_back(lat_dim_re_im());
   lat_data_alloc(ld);
   set_zero(ld);
   return ld;
@@ -568,19 +567,33 @@ inline ComplexD contract_meson_snk_src(const WallSrcProps& wsp1,
   return ret;
 }
 
-inline LatData contract_meson_snk_src(const WallSrcProps& wsp1,
-                                      const WallSrcProps& wsp2,
-                                      const Coordinate& total_site)
+inline LatDataT<ComplexD> contract_meson_snk_src(const WallSrcProps& wsp1,
+                                                 const WallSrcProps& wsp2,
+                                                 const Coordinate& total_site)
 {
   TIMER_VERBOSE("contract_meson");
-  LatData ld = mk_meson_snk_src_table(total_site);
+  LatDataT<ComplexD> ld = mk_meson_snk_src_table(total_site);
   for (Int t_snk = 0; t_snk < total_site[3]; ++t_snk) {
     for (Int t_src = 0; t_src < total_site[3]; ++t_src) {
-      lat_data_cget(ld, make_array<int>(t_snk, t_src))[0] =
+      lat_data_get(ld, make_array<int>(t_snk, t_src))[0] =
           contract_meson_snk_src(wsp1, wsp2, t_snk, t_src);
     }
   }
   return ld;
+}
+
+// Type-erased handle overloads.  The concrete-return overloads above remain
+// the C++ API and storage layer.
+
+inline void contract_pion(LatData& ld, const Prop& prop, const Int tslice_src)
+{
+  ld = LatData::from_typed(contract_pion(prop, tslice_src));
+}
+
+inline void contract_pion(LatData& ld, const SelProp& prop,
+                          const Int tslice_src, const FieldSelection& fsel)
+{
+  ld = LatData::from_typed(contract_pion(prop, tslice_src, fsel));
 }
 
 }  // namespace qlat

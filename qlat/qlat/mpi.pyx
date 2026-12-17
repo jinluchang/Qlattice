@@ -76,11 +76,18 @@ def bcast_complex(cc.PyComplexD x, int root=0):
     x = cc.pycc_d(xx)
     return x
 
-def bcast_lat_data_in_place(LatData ld, int root=0):
-    cc.bcast(ld.xx, root)
+def bcast_lat_data_in_place(LatData ld, root=0):
+    """
+    Broadcast ``ld`` in place from ``root``.
+    #
+    ``root`` stays untyped so ``LatData.bcast`` owns all root validation:
+    bool/non-int roots raise ``TypeError`` locally, while out-of-range
+    integers enter the collective and raise ``ValueError`` on every rank.
+    """
+    ld.bcast(root)
     return ld
 
-def bcast_lat_data(LatData ld, int root=0):
+def bcast_lat_data(LatData ld, root=0):
     cdef LatData ld1 = ld.copy()
     return bcast_lat_data_in_place(ld1, root)
 
@@ -127,7 +134,7 @@ def glb_sum_complex(cc.PyComplexD x):
     return x
 
 def glb_sum_lat_data_in_place(LatData ld):
-    cc.glb_sum(ld.xx)
+    ld.glb_sum_in_place()
     return ld
 
 def glb_sum_lat_data(LatData ld):

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 
-import qlat as q
 import numpy as np
+
+import qlat as q
 
 q.begin_with_mpi()
 
@@ -66,7 +67,7 @@ ld.from_numpy(arr)
 q.json_results_append("lat-io-test2: v5 data_sig", q.get_data_sig(ld, rs.copy()), 1e-14)
 q.json_results_append(f"lat-io-test2: v5 info={ld.info()} is_complex={ld.is_complex()}")
 
-ld = q.mk_lat_data(info_list, is_complex=False)
+ld = q.mk_lat_data(info_list, dtype=q.DataType.RealD)
 q.json_results_append(f"lat-io-test2: v6 info={ld.info()} is_complex={ld.is_complex()}")
 q.json_results_append("lat-io-test2: v6 data_sig", q.get_data_sig(ld, rs.copy()), 1e-14)
 ld.save("results/v6.lat")
@@ -81,7 +82,7 @@ q.json_results_append("lat-io-test2: v8 data_sig", q.get_data_sig(ld, rs.copy())
 ld.save("results/v8.lat")
 ld = q.load_lat_data("results/v8.lat")
 arr = ld.to_numpy()
-ld.from_numpy(arr, is_complex=False)
+ld.from_numpy(arr, dtype=q.DataType.RealD)
 q.json_results_append("lat-io-test2: v9 data_sig", q.get_data_sig(ld, rs.copy()), 1e-14)
 q.json_results_append(f"lat-io-test2: v9 info={ld.info()} is_complex={ld.is_complex()}")
 
@@ -124,7 +125,7 @@ q.json_results_append(
     "lat-io-test2: v12 data_sig", q.get_data_sig(ld, rs.copy()), 1e-14
 )
 
-ld = q.mk_lat_data(info_list, is_complex=False)
+ld = q.mk_lat_data(info_list, dtype=q.DataType.RealD)
 q.json_results_append(
     f"lat-io-test2: v13 info={ld.info()} is_complex={ld.is_complex()}"
 )
@@ -134,7 +135,7 @@ q.json_results_append(
 ld.save("results/v13.lat")
 ld = q.load_lat_data("results/v13.lat")
 arr = ld.to_numpy()
-ld.from_numpy(arr, is_complex=False)
+ld.from_numpy(arr, dtype=q.DataType.RealD)
 q.json_results_append(
     f"lat-io-test2: v14 info={ld.info()} is_complex={ld.is_complex()}"
 )
@@ -171,7 +172,7 @@ q.json_results_append(
     "lat-io-test2: v17 data_sig", q.get_data_sig(ld, rs.copy()), 1e-14
 )
 
-ld = q.mk_lat_data(info_list, is_complex=False)
+ld = q.mk_lat_data(info_list, dtype=q.DataType.RealD)
 q.json_results_append(
     f"lat-io-test2: v18 info={ld.info()} is_complex={ld.is_complex()}"
 )
@@ -190,7 +191,7 @@ q.json_results_append(
 ld.save("results/v19.lat")
 ld = q.load_lat_data("results/v19.lat")
 arr = ld.to_numpy()
-ld.from_numpy(arr, is_complex=False)
+ld.from_numpy(arr, dtype=q.DataType.RealD)
 q.json_results_append(
     "lat-io-test2: v20 data_sig", q.get_data_sig(ld, rs.copy()), 1e-14
 )

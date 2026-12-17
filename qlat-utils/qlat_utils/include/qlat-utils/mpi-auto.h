@@ -130,6 +130,19 @@ Int glb_sum_val(RealF& x);
 
 // -------------------
 
+// Complex element reductions are two independent real components.  They use
+// the RealD/RealF byte reductions so the complex element types are complete
+// without a separate complex MPI datatype.
+Int glb_sum_vec(Vector<ComplexD> vec);
+
+Int glb_sum_val(ComplexD& x);
+
+Int glb_sum_vec(Vector<ComplexF> vec);
+
+Int glb_sum_val(ComplexF& x);
+
+// -------------------
+
 Int glb_sum_byte_vec_local(void* ptr, const Long size);
 
 API inline MpiSumFuncPtr& get_glb_sum_byte_vec_ptr()
@@ -143,6 +156,39 @@ Int glb_sum_byte_vec(void* ptr, const Long size);
 Int glb_sum_vec(Vector<Char> vec);
 
 Int glb_sum_val(Char& x);
+
+// -------------------
+
+using MpiAllgatherFuncPtr = Int (*)(void* recvbuf, const void* sendbuf,
+                                    const Long size);
+
+Int allgather_byte_vec_local(void* recvbuf, const void* sendbuf,
+                             const Long size);
+
+API inline MpiAllgatherFuncPtr& get_allgather_byte_vec_ptr()
+{
+  static MpiAllgatherFuncPtr ptr = allgather_byte_vec_local;
+  return ptr;
+}
+
+Int allgather_byte_vec(void* recvbuf, const void* sendbuf, const Long size);
+
+// -------------------
+
+using MpiAllgathervFuncPtr = Int (*)(void* recvbuf, const void* sendbuf,
+                                     const Long size, const Long* recv_sizes);
+
+Int allgatherv_byte_vec_local(void* recvbuf, const void* sendbuf,
+                              const Long size, const Long* recv_sizes);
+
+API inline MpiAllgathervFuncPtr& get_allgatherv_byte_vec_ptr()
+{
+  static MpiAllgathervFuncPtr ptr = allgatherv_byte_vec_local;
+  return ptr;
+}
+
+Int allgatherv_byte_vec(void* recvbuf, const void* sendbuf, const Long size,
+                        const Long* recv_sizes);
 
 // -------------------
 
@@ -167,6 +213,12 @@ Int bcast_vec(Vector<Int> vec, const Int root);
 
 Int bcast_vec(Vector<RealD> vec, const Int root);
 
+Int bcast_vec(Vector<RealF> vec, const Int root);
+
+Int bcast_vec(Vector<ComplexD> vec, const Int root);
+
+Int bcast_vec(Vector<ComplexF> vec, const Int root);
+
 // -------------------
 
 Int bcast_val(Long& data, const Int root);
@@ -182,6 +234,10 @@ Int bcast_val(std::vector<Long>& data, const Int root);
 Int bcast_val(std::vector<RealD>& data, const Int root);
 
 Int bcast_val(std::vector<RealF>& data, const Int root);
+
+Int bcast_val(std::vector<ComplexD>& data, const Int root);
+
+Int bcast_val(std::vector<ComplexF>& data, const Int root);
 
 Int bcast_val(std::vector<std::vector<RealD>>& data, const Int root);
 

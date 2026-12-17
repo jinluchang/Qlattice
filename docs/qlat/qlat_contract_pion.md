@@ -15,7 +15,7 @@ single quark propagator on a specified lattice time slice.  It supports
 both dense `Prop` (Propagator4d) and selected `SelProp` inputs, dispatching
 to the appropriate C++ backend in each case.
 
-The result is returned as a `LatData` object containing the correlator
+The result is returned as a base `LatData` object containing the correlator
 values.  The `@timer` decorator provides automatic profiling.
 
 ## API Reference
@@ -29,7 +29,13 @@ Compute the pion two-point function from `prop` on time slice `tslice`.
 | `prop` | `Prop` or `SelProp` | Quark propagator (dense or selected). |
 | `tslice` | `int` | Lattice time slice index. |
 
-**Returns:** `LatData` — pion correlator for the given time slice.
+**Returns:** base `LatData` — pion correlator for the given time slice.
+The C++ result is the element-tagged `LatDataT<ComplexD>` container (complex
+`ComplexD` elements stored directly, no hidden `re-im` dimension); the Python
+wrapper returns the single base `LatData` class with dtype `DataType.ComplexD`
+(a real result would be `DataType.RealD`).  The metadata is the table layout: a single logical
+dimension `tsep` of size `total_site[3]` (indices `0` .. `total_site[3] - 1`);
+`shape`/`info()` are logical and expose no extra hidden axis.
 
 **Raises:** `Exception` if `prop` is not `Prop` or `SelProp`.
 

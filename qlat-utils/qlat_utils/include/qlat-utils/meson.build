@@ -51,6 +51,8 @@ header_files = files(
   'coordinate.h',
   'core.h',
   'crc32.h',
+  'data-type.h',
+  'data-view.h',
   'eigen.h',
   'eigen-sys.h',
   'env.h',

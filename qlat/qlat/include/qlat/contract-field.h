@@ -564,14 +564,14 @@ inline void contract_chvp_16(FieldM<ComplexD, 16>& chvp,
 
 // -----------------------------------------------------------------------------------
 
-inline LatData meson_snk_src_shift(const LatData& ld, const Int shift)
+inline LatDataT<ComplexD> meson_snk_src_shift(const LatDataT<ComplexD>& ld,
+                                              const Int shift)
 {
   TIMER_VERBOSE("meson_snk_src_shift");
-  Qassert(ld.info.size() == 3);
+  Qassert(ld.info.size() == 2);
   const Int t_size = ld.info[0].size;
   Qassert(t_size == ld.info[1].size);
-  Qassert(is_lat_info_complex(ld.info));
-  LatData ld_s;
+  LatDataT<ComplexD> ld_s;
   ld_s.info = ld.info;
   lat_data_alloc(ld_s);
   set_zero(ld_s);
@@ -582,16 +582,16 @@ inline LatData meson_snk_src_shift(const LatData& ld, const Int shift)
       const Int tsnk_s = mod(tsnk + shift, t_size);
       const Int tsrc_s = mod(tsrc + shift, t_size);
       const array<int, 2> idx_s = make_array<int>(tsnk_s, tsrc_s);
-      lat_data_cget(ld_s, idx_s)[0] = lat_data_cget_const(ld, idx)[0];
+      lat_data_get(ld_s, idx_s)[0] = lat_data_get_const(ld, idx)[0];
     }
   }
   return ld_s;
 }
 
-inline void contract_meson_chvp_acc(FieldM<ComplexD, 8 * 8>& mchvp,
-                                    const LatData& ld_meson_snk_src_1_2,
-                                    const FieldM<ComplexD, 8 * 8>& chvp_3_4,
-                                    const Int tsep)
+inline void contract_meson_chvp_acc(
+    FieldM<ComplexD, 8 * 8>& mchvp,
+    const LatDataT<ComplexD>& ld_meson_snk_src_1_2,
+    const FieldM<ComplexD, 8 * 8>& chvp_3_4, const Int tsep)
 // ld_meson_snk_src_1_2 should already shifted to origin (t_y -> 0)
 // chvp_3_4 already should shifted to origin (xg_y -> 0)
 {
@@ -620,7 +620,7 @@ inline void contract_meson_chvp_acc(FieldM<ComplexD, 8 * 8>& mchvp,
       t_snk = mod(yt + tsep, total_site[3]);
     }
     const array<int, 2> idx = make_array<int>(t_snk, t_src);
-    const ComplexD mss = lat_data_cget_const(ld_meson_snk_src_1_2, idx)[0];
+    const ComplexD mss = lat_data_get_const(ld_meson_snk_src_1_2, idx)[0];
     Vector<ComplexD> fv = mchvp.get_elems(xl);
     const Vector<ComplexD> fv0 = chvp_3_4.get_elems_const(xl);
     for (Int m = 0; m < multiplicity; ++m) {

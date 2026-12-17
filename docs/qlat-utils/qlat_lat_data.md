@@ -1,336 +1,904 @@
 # `qlat_utils.lat_data` — Lattice Data Container
 
-Source: `qlat-utils/qlat_utils/lat_data.pyx.in`
+Source: `qlat-utils/qlat_utils/lat_data.pyx`
 
 > **Note:** Update this document when updating the source file.
+>
+> **Migration:** the old typed `LatData*` classes, `is_complex=` inputs,
+> Python shims and dtype alias strings are gone; see
+> [Migrating LatData](../contents/latdata-migration.md) for the full old→new
+> mapping, the `DataType` selector, the removed names, and known limitations.
 
 ## Outline
 
 1. [Overview](#overview)
-2. [LatData Types](#latdata-types)
-3. [Construction](#construction)
-4. [Dimension Metadata](#dimension-metadata)
-5. [Data Access](#data-access)
-6. [I/O Operations](#io-operations)
-7. [MPI Operations](#mpi-operations)
-8. [Arithmetic](#arithmetic)
-9. [NumPy Buffer Protocol](#numpy-buffer-protocol)
-10. [Serialization](#serialization)
-11. [Examples](#examples)
+2. [Dtype Model](#dtype-model)
+3. [`DataType` Class](#datatype-class)
+4. [Shape Model](#shape-model)
+5. [Construction and Initialisation](#construction-and-initialisation)
+6. [Dimension Metadata](#dimension-metadata)
+7. [Public Metadata and Legacy `.lat` Encoding](#public-metadata-and-legacy-lat-encoding)
+8. [Data Access and Conversion](#data-access-and-conversion)
+9. [Arithmetic and Display](#arithmetic-and-display)
+10. [NumPy Buffer Protocol and Views](#numpy-buffer-protocol-and-views)
+11. [Legacy `.lat` File I/O](#legacy-lat-file-io)
+12. [Pickle](#pickle)
+13. [MPI Operations](#mpi-operations)
+14. [Error Taxonomy](#error-taxonomy)
+15. [Removed Legacy Names and Scope Boundary](#removed-legacy-names-and-scope-boundary)
+16. [Examples](#examples)
 
 ---
 
 ## Overview
 
-`lat_data` is a template module (`.pyx.in`) that generates `LatData` container
-classes for multi-dimensional arrays with labeled dimensions and named indices.
-Each `LatData` instance stores a ranked array where each dimension has a name
-and optional string labels for its indices, making it suitable for
-momentum-projected correlator data, per-site observables, and similar
-structured lattice QCD datasets.
+`qlat_utils.lat_data` implements a **single** `LatData` class: a
+multi-dimensional array with named dimensions, optional string labels, a
+`DataType` storage selector, and a zero-copy NumPy buffer. It is used for
+momentum-projected correlator tables, per-site observables, HVP tables and
+similar structured lattice-QCD data.
 
-The generated classes support the NumPy buffer protocol for zero-copy array
-access, MPI broadcast and global sum operations, and a human-readable
-text-based file format.  Only `LatData` (double precision) provides display
-and arithmetic; see [LatData Types](#latdata-types) and
-[Arithmetic](#arithmetic).
+There is one class for all six `DataType` members (`ComplexD`, `RealD`,
+`ComplexF`, `RealF`, `Long`, `Int`). All methods are available on every dtype;
+there is no per-class method subset and no `is_complex=` input parameter —
+complexness is part of the dtype. `LatData.dtype` returns a `DataType`
+singleton; `to_numpy()` and `np.asarray(ld)` return NumPy arrays whose `.dtype`
+is a `np.dtype` object equal to `ld.dtype.to_numpy()`.
+
+The module also exports the factories `mk_lat_data(info_list, *, dtype=None)`
+and `load_lat_data(path, *, dtype=None)`, plus the constants `DEFAULT_DTYPE`
+and `SUPPORTED_DTYPES`. `DataType` itself is defined in
+[`qlat_utils.types`](qlat_types.md) and is also re-exported from
+`qlat_utils`, `qlat_utils.c` and (normally) `qlat`; see the
+[`DataType` class section](#datatype-class). The old Python shims and alias
+strings are removed; see
+[Removed Legacy Names and Scope Boundary](#removed-legacy-names-and-scope-boundary).
+
+> **Scope boundary:** the Python-visible dtype system is the `DataType`
+> selector defined in `qlat_utils.types` and mirroring the C++ `qlat::DataType`
+> enum in `data-type.h`. `ElemType*` (in `qlat_utils.types`) remain the
+> Field/Selected element-type descriptors with their old class API, registry and
+> C++ Field dispatch unchanged; they are **not** `DataType` values and are
+> rejected as LatData `dtype=` inputs. The only bridge in this release is the
+> explicit selected-points conversion mapping documented in
+> [`qlat_selected_points_types`](../qlat/qlat_selected_points_types.md). Full
+> migration of `ElemType*`/Field/Selected to a shared type vocabulary is future
+> work; see the
+> [migration guide](../contents/latdata-migration.md#scope-boundary-elemtype-and-the-qlat-type-system).
+
+`LatData` writes and reads the **legacy** `.lat` format (the same bytes old qlat
+wrote and read); there is no new file format and no versioned `.lat` header.
+The `.lat` bytes are unchanged and the format carries no `dtype` field: the
+storage dtype is inferred from the element-kind header plus the trailing hidden
+`re-im` dimension.
+Old pickles are **not** supported; new pickles use a versioned dictionary state.
 
 ---
 
-## LatData Types
+## Dtype Model
 
-| Class | Element Type | Default `is_complex` | Storage (complex / real) |
-|-------|--------------|----------------------|--------------------------|
-| `LatData` | `RealD` (double) | `True` | `complex128` / `float64` |
-| `LatDataRealF` | `RealF` (float) | `True` | `complex64` / `float32` |
-| `LatDataInt` | `Int` (int32) | `False` | — / `int32` |
-| `LatDataLong` | `Long` (int64) | `False` | — / `int64` |
+### Module-level dtype objects
 
-All four classes share the container, metadata, NumPy buffer, MPI, I/O,
-copy/assignment and pickle API, with per-class defaults and storage dtypes.
-Only `LatData` has the display and arithmetic methods (`str()`, `show()`,
-`qnorm()`, `+`, `-`, `*`, unary `-`/`+` and their in-place forms); the
-`LatDataRealF`, `LatDataInt` and `LatDataLong` classes do not expose those
-methods, and applying those operators to them raises `TypeError`.
+| Name | Value | Notes |
+|------|-------|-------|
+| `DEFAULT_DTYPE` | `DataType.ComplexD` | default dtype of `LatData()`/`mk_lat_data`; identical to `LatData().dtype` |
+| `SUPPORTED_DTYPES` | `(DataType.ComplexD, DataType.RealD, DataType.ComplexF, DataType.RealF, DataType.Long, DataType.Int)` | the six `DataType` singletons (`DEFAULT_DTYPE` is first) |
 
-`LatDataInt` and `LatDataLong` cannot store complex values: there is no complex
-integer NumPy dtype.  `is_complex=True` is rejected with
-`ValueError("<Class> does not support is_complex=True")` at every metadata
-entry point (`mk_lat_data_int` / `mk_lat_data_long`, `set_info`,
-`set_dim_sizes`, `from_numpy`, `from_list`, `__setstate__`), and the reserved
-trailing `re-im` dimension name is rejected by `set_dim_name` (on the last real
-dimension), `set_info`, `from_numpy` and `__setstate__`.  Loading a legacy file
-or byte string that carries complex integer metadata also raises `ValueError`
-instead of exposing a buffer NumPy cannot read.
+### Supported dtypes
+
+| `DataType` member | C++ element tag | Canonical `np.dtype` | Complex | Buffer format | Itemsize |
+|---|---|---|---|---|---|
+| `DataType.ComplexD` (default) | `ComplexD` | `complex128` | yes | `Zd` | 16 |
+| `DataType.RealD` | `RealD` | `float64` | no | `d` | 8 |
+| `DataType.ComplexF` | `ComplexF` | `complex64` | yes | `Zf` | 8 |
+| `DataType.RealF` | `RealF` | `float32` | no | `f` | 4 |
+| `DataType.Long` | `Long` | `int64` | no | `q` | 8 |
+| `DataType.Int` | `Int` | `int32` | no | `i` | 4 |
+
+`dtype=` accepts only `DataType` values; the canonical NumPy names in the
+table are the `to_numpy()`/`from_numpy()` and NumPy-interface vocabulary (for
+example `np.asarray(ld).dtype` and NumPy dtype arguments), not additional
+`dtype=` spellings, pickle strings, CLI labels or C++ diagnostics. The old
+natural alias strings are removed. Complex integers are **not** a dtype
+(`DataType.Long`/`DataType.Int` are always real); `bool`, `float16`/`bfloat16`, unsigned integers, `object`,
+structured types, `int8`, and `longdouble`/`complex256` are not LatData storage
+dtypes.
+
+In C++ the in-memory storage is the element-tagged template
+`LatDataT<Element>` with `Element` one of `ComplexD`, `RealD`, `ComplexF`,
+`RealF`, `Long`, `Int`. There are **no** separate concrete container structs
+(the old `LatDataComplexD`, `LatDataRealD`, `LatDataComplexF`, `LatDataRealF`,
+`LatDataInt`, `LatDataLong` names are removed) and no aliases for them. The
+type-erased, dtype-tagged C++ handle is `LatData`; in C++ it is **not** a
+mixed real/complex storage container, and `DataView` is the non-owning
+runtime-typed view returned by `LatData::view()`. Complex values are stored
+directly as `ComplexD`/`ComplexF` elements in memory; there is no hidden
+`re-im` axis or re/im-splitting representation outside the legacy `.lat` codec
+(see
+[Public Metadata and Legacy `.lat` Encoding](#public-metadata-and-legacy-lat-encoding)).
+The six-value C++ enum is `qlat::DataType`, defined in its own self-contained
+installed header `qlat-utils/qlat_utils/include/qlat-utils/data-type.h` (only
+`<cstdint>` and `<type_traits>`; included directly by `lat-io.h` and
+`data-view.h`). It is declared `enum class DataType : std::uint32_t`, with
+members `ComplexD = 1`, `RealD = 2`, `ComplexF = 3`, `RealF = 4`, `Long = 5`,
+`Int = 6` (`Long` maps to `int64`, `Int` to `int32`). The header statically
+asserts the `std::uint32_t` underlying type and all six values; the Cython
+extern enum (`everything.pxd`) and the C++ `LatDataPayload` variant use the
+same Long-before-Int order. The generic name is intentionally the seed for a
+future qlat-wide type system (a later step).
+
+The Cython `extern enum` in `everything.pxd` is a binding declaration, not a
+second C++ definition. `LatDataElementTraits<T>` intentionally remains in
+`lat-io.h`, next to `LatDataT`/`LatData`: it maps the element-tag aliases
+(`ComplexD`/`ComplexF` from `complex.h` and `Long`/`Int`/`RealD`/`RealF` from
+`show.h`) to `DataType`, so moving it into `data-type.h` would add those
+dependencies and break the header's self-containment.
+
+### C++ containers and `DataView`
+
+- `LatDataT<Element>` is the only C++ container template. Free arithmetic on
+  `LatDataT<T>` returns `LatDataT<T>`. The remaining LatData element trait is
+  `qlat::latdata::LatDataElementTraits<T>`; both `::value` and `::dtype` are
+  required, and `from_typed`/`as_typed` use them.
+- The unused `IsLatDataElement<T>` and `is_lat_data_element_v<T>` helpers were
+  removed (use `LatDataElementTraits<T>::value`); the old
+  `IsConcreteLatData`, `ConcreteLatDataFromElement` and `AlwaysFalse` helpers
+  are removed as well. Generic `IsDataVectorType`/`IsDataValueType`/
+  `IsGetDataType` infrastructure remains for other types, but the unused
+  `IsDataVectorType<LatDataT<T>>` specialization was removed; all `LatDataT<T>`
+  operations use the dedicated `lat-io.h` overloads.
+- External generic code that relied on `is_data_vector_type<LatDataT<T>>()` or
+  `is_get_data_type<LatDataT<T>>()` (or generic data-vector routines such
+  as `get_data_char`, `assign`, `all_gather` or `operator==`) must use those
+  dedicated overloads, or restore the specialization if external compatibility
+  is needed. The cleanup is header-level: enum layout/values, Python APIs and
+  the library ABI are unchanged.
+- `LatData` is the type-erased handle holding a `std::variant` over the six
+  `LatDataT<T>` containers plus the full `DataType`.
+  `LatData::from_typed<T>(const LatDataT<T>&)` wraps a container (the template
+  argument may be deduced); `as_typed<T>()` returns a `LatDataT<T>&` (or const
+  reference) and throws `LatDataRuntimeError` with
+  `LatDataErrorKind::WrongElementKind` on a mismatch. The old
+  `LatDataTypedView` wrapper is removed.
+- `LatData::view()` / `view() const` returns a `DataView`
+  (`qlat-utils/qlat_utils/include/qlat-utils/data-view.h`, included by
+  `lat-io.h`): a non-template, runtime-typed, non-owning view carrying dtype,
+  raw data, element count, itemsize, shape and strides, with no `LatInfo`,
+  names or ownership. Accessors are
+  `dtype()`, `data()`, `data_mut()`, `element_count()`/`size()`, `itemsize()`,
+  `ndim()`, `dim(axis)`, `stride(axis)`, `shape()` and `strides()`; in-place
+  kernels are `zero_in_place()`, `add_in_place()`, `sub_in_place()`,
+  `neg_in_place()`, `mul_in_place_int()`, `mul_in_place_real()` and
+  `mul_in_place_complex()`. `shape()` is in elements and `strides()` in bytes;
+  a shape-`()` scalar has `ndim() == 0` and `element_count() == 1`.
+- `DataView` validation throws `std::invalid_argument` for an invalid dtype,
+  `ndim > 32`, a negative or oversized dimension (greater than `2^31 - 1`), or
+  shape-product overflow; a legal huge-empty shape is accepted. Axis indices
+  outside `[0, ndim())` in `dim()`/`stride()` throw `std::out_of_range`.
+  Mutating kernels on a non-empty const-only view or a non-empty view with null
+  mutable data throw `std::logic_error`; add/sub with mismatched dtype/shape
+  throw `std::invalid_argument` (including on empty views), and a non-empty
+  add/sub with a null source throws `std::invalid_argument`; the wrong dtype
+  family for scalar multiply on a non-empty view throws `std::logic_error`.
+  Empty views are no-ops for the mutating kernels once add/sub dtype/shape
+  matching has passed, so const/null/family errors are not raised on empty
+  views. A default-constructed `DataView` has no data (`element_count() == 0`,
+  `itemsize() == 0`); `LatData::view()` of empty data has null data pointers and
+  retains the zero dimension, while a direct-constructed empty view retains the
+  pointer supplied to its constructor (`data()`/`data_mut()` as given) and
+  non-negative strides. The owner `LatData` must outlive the view and must not
+  be structurally replaced while it is in use; C++ has no lifetime guard (the
+  Python buffer protocol keeps its own view guard, so the Python path is
+  unaffected). Pass a typed pointer for a null raw data pointer because untyped
+  `nullptr` is ambiguous between the two pointer constructors.
+- The handle exposes `set_info_in_place(const LatInfo&)` for in-place logical
+  metadata replacement. `encode_payload(const LatData&)` and
+  `from_payload(const LatInfo&, DataType, const std::string&)` are the
+  canonical element-byte helpers used by pickle/MPI; `is_valid_dtype`,
+  `dtype_is_complex`, `dtype_is_integer`, `dtype_name` and `dtype_from_name`
+  are the `DataType` helpers; `dtype_name` emits member names and
+  `dtype_from_name` accepts member names only.
+
+### Accepted `dtype=` inputs
+
+`dtype=` accepts:
+
+- a `DataType` singleton: `DataType.ComplexD`, `DataType.RealD`,
+  `DataType.ComplexF`, `DataType.RealF`, `DataType.Long` or `DataType.Int`;
+- where the argument is optional, `None` — the existing default/adopt or
+  convert semantics in the placement table below are unchanged.
+
+To convert an external value, use `DataType.from_str(value)` for a
+`DataType` member-name string or `DataType.from_numpy(value)` for a NumPy
+dtype-like value (see [`DataType` Class](#datatype-class)).
+
+Rejected inputs:
+
+- any `str` (canonical NumPy names such as `"complex128"`, member names such
+  as `"ComplexD"`, and old aliases) raises `TypeError`;
+- any `np.dtype` object, NumPy scalar class, Python numeric type and `ElemType*`
+  class object raises `TypeError` — these are not `DataType` values; use
+  `DataType.from_numpy` if a NumPy bridge is intended;
+- other wrong Python types (`int`, `list`, arrays, NumPy scalar instances) raise
+  `TypeError`.
+
+The collective `load`/`load_lat_data` path reports a local non-`DataType` error
+as a collective `ValueError` on all ranks, preserving its existing error
+taxonomy.
+
+`.dtype` is a read-only `DataType` property; assignment raises `AttributeError`.
+`ld.dtype is DataType.ComplexD` (or `==`), `ld.dtype.to_numpy() ==
+np.dtype("complex128")`, and `np.asarray(ld).dtype == np.dtype("complex128")`
+hold; `ld.dtype == "complex128"` and `ld.dtype == np.complex128` are `False`;
+compare within one representation.
+
+### `dtype=` placement
+
+| Where | Rule |
+|---|---|
+| `LatData(dtype=...)`, `mk_lat_data(..., dtype=...)` | optional; `None` means `DataType.ComplexD` |
+| `astype(dtype, ...)` | required; must be a `DataType` |
+| `set_info`, `set_dim_sizes`, `from_numpy`, `from_list` | optional on a shape-`()` scalar initializer (establishes the dtype); on a non-scalar `dtype` must be omitted or equal the current dtype, otherwise `ValueError` |
+| `load`, `load_node`, `load_str`, `load_lat_data` | optional; `None` adopts the legacy-file dtype, explicit `DataType` converts under `same_kind` |
+| `bcast`, `glb_sum*`, `@=`, `copy`, `set_zero`, `set_dim_name`, `save*`, `to_numpy`, `to_list`, arithmetic, `is_match` | not accepted; they preserve or adopt a dtype |
+
+`from_numpy`/`from_list` never infer dtype from the input array/list. To build
+an object of a given dtype, construct or `set_info` with `dtype=` first, or use
+`astype`.
 
 ---
 
-## Construction
+(datatype-class)=
+## `DataType` Class
 
-### Generated constructors
+`DataType` is the Python/Cython singleton selector for the six LatData storage
+dtypes. It is defined in `qlat_utils/qlat_utils/types.pyx`, exported from
+`qlat_utils.types`, `qlat_utils.c` and the `qlat_utils` top level, and
+re-exported by `qlat` (`q.DataType`, `q.c.DataType`).
 
-`LatData()`, `LatDataRealF()`, `LatDataInt()` and `LatDataLong()` take **no**
-arguments.  The no-argument constructor creates an empty default object
-(`ndim() == 0`, `is_complex() == False`, a zero-valued scalar in the class's
-real storage dtype).  Extra positional or keyword arguments raise `TypeError`;
-use the factory functions below or `set_info` to populate an object.
+| Operation | Behaviour |
+|---|---|
+| `DataType.ComplexD`, `.RealD`, `.ComplexF`, `.RealF`, `.Long`, `.Int` | the six singleton members; identity, equality (`==`) and hash are by member |
+| `DataType(...)` | direct construction raises `TypeError`; instances are not `int` values |
+| `DataType.from_str(value)` | member-name strings only (`"ComplexD"`, ...); non-`str` raises `TypeError`; any other string raises `ValueError` |
+| `DataType.from_numpy(value)` | converts via canonical `np.dtype(value).name`; accepts `np.dtype`, canonical/NumPy strings (including byte-order forms), NumPy scalar classes and other dtype-like values for the six supported dtypes; `None` or invalid dtype raises `TypeError`; a valid but unsupported dtype raises `ValueError` (listing the supported `DataType` member names); a `DataType` value is rejected with `TypeError` |
+| `dt.to_str()`, `str(dt)` | member name (for example `"ComplexD"`, `"Long"`) |
+| `repr(dt)` | `DataType.<member>` (for example `DataType.ComplexD`) |
+| `dt.to_numpy()` | canonical native `np.dtype` (`complex128`, `float64`, `complex64`, `float32`, `int64`, `int32`) |
+| `copy.copy(dt)`, `copy.deepcopy(dt)`, pickle | preserve the singleton (`__reduce__` uses `DataType.from_str`) |
+| `DataType.from_enum(enum)`, `dt.to_enum()` | Cython bridges to/from the C++ `qlat::DataType` enum; `data_type_from_enum`/`data_type_to_enum` are the module-level helper names |
 
-### `mk_lat_data(info_list, is_complex=True)`
+`DataType.from_str("ComplexD")` is the intended conversion for a member-name
+string; `DataType.from_str("complex128")` raises `ValueError` because
+`from_str` accepts member names only. `DataType.from_numpy("complex128")`,
+`DataType.from_numpy(np.dtype("complex128"))` and
+`DataType.from_numpy(np.complex128)` all return `DataType.ComplexD`.
 
-Factory function to create a `LatData` with the given dimension layout.
+The module constants `DEFAULT_DTYPE` (`DataType.ComplexD`) and
+`SUPPORTED_DTYPES` (the six singleton tuple in table order) are `DataType`
+values, not `np.dtype` objects. `LatData.dtype` returns one of these
+singletons; `LatData.to_numpy().dtype`, `np.asarray(ld).dtype` and buffer
+format strings remain NumPy/C values.
 
-```python
-ld = q.mk_lat_data([["t", 8], ["p", 3]])
-```
+On the C++ side, `qlat::DataType` is the same six-member enum in
+`data-type.h` (`enum class DataType : std::uint32_t`; `Long=5`, `Int=6`).
+Helpers `is_valid_dtype(DataType)`, `dtype_is_complex(DataType)`,
+`dtype_is_integer(DataType)`, `dtype_name(DataType)` and
+`dtype_from_name(name, dtype)` work on it; the old enum member names
+(`Complex128`, `Float64`, `Complex64`, `Float32`, `Int32`, `Int64`) are
+removed. `dtype_name` returns the member name, and `dtype_from_name` accepts
+member names only (canonical NumPy names return false). C++ diagnostics that
+name a dtype (cast errors, active-kind mismatch, and `qnorm_int_limbs`'s
+`expected Long or Int dtype`) use member names. Cython declarations
+can use `cqlat_utils.DataType` for the enum and
+`DataType.from_enum`/`to_enum` for the Python singleton bridge.
 
-| Parameter | Description |
-|-----------|-------------|
-| `info_list` | List of `[dim_name, dim_size, dim_indices?]` entries |
-| `is_complex` | Whether the last (innermost) dimension is complex (re/im) |
+---
 
-### `mk_lat_data_real_f(info_list, is_complex=True)`
+## Shape Model
 
-Same as `mk_lat_data` but creates a `LatDataRealF` (single-precision).
+Every `LatData` object is shaped: it is exactly one of **scalar**, **empty**, or
+**regular**.
 
-### `mk_lat_data_int(info_list)`
+| Category | Predicate | `shape` | Elements |
+|---|---|---|---|
+| scalar | `is_scalar() == True`, `ndim() == 0` | `()` | one |
+| empty | `is_empty() == True` (at least one zero-size dimension) | tuple with a zero | zero |
+| regular | neither of the above | all dims nonzero | product of dims |
 
-Same as `mk_lat_data` but creates a `LatDataInt` (int32, non-complex).  The
-optional `is_complex` keyword defaults to `False`; passing `True` raises
-`ValueError`.
+- `shape` is a read-only property equal to `tuple(dim_sizes())`.
+- There is **no** unshaped state, no `LatDataState`, and no `is_shaped()`
+  method. Empty logical metadata is the shape-`()` scalar, never "unshaped".
+- `LatData()` is the **shape-`()` scalar of `DataType.ComplexD`** with one zero
+  logical element. This is the deliberate default change: the old bare
+  `LatData()` was real `float64` storage. Use `LatData(dtype=DataType.RealD)`
+  for real double.
+- `mk_lat_data([])`, `set_info([])`, and `set_dim_sizes([])` produce the same
+  shape-`()` scalar (with the object's / requested dtype).
+- `copy(False)` returns the shape-`()` scalar zero object of the same dtype;
+  `copy()`/`copy(True)` preserves dtype, shape, metadata and data.
+- `@=` is a whole-object copy adopting the RHS dtype, shape, metadata and
+  values; it does not convert.
+- `repr(ld)` is `LatData(dtype=DataType.<member>, shape=...)`; `str(ld)` is the
+  formatted table produced by `show()`.
 
-### `mk_lat_data_long(info_list)`
+---
 
-Same as `mk_lat_data` but creates a `LatDataLong` (int64, non-complex).  The
-optional `is_complex` keyword defaults to `False`; passing `True` raises
-`ValueError`.
+## Construction and Initialisation
 
-### `set_info(info_list, is_complex=class default)`
+| Call | Behaviour |
+|---|---|
+| `LatData(*, dtype=None)` | shape-`()` scalar zero; default `DataType.ComplexD` |
+| `mk_lat_data(info_list, *, dtype=None)` | shaped-zero factory; `info_list == []` gives the shape-`()` scalar |
+| `ld.set_info(info_list, *, dtype=None)` | replace metadata and zero the data; `dtype=` only allowed on a shape-`()` scalar |
+| `ld.set_dim_sizes(dim_sizes, *, dtype=None)` | resize (not zeroed; use `set_info` to zero); existing names/labels are kept for unchanged dims; `dtype=` only on a shape-`()` scalar |
+| `ld.set_dim_name(dim, name, indices=None)` | metadata-only rename/label change; allowed while viewed |
+| `ld.set_zero()` | zero all elements in place; allowed while viewed |
+| `ld.from_numpy(val, dim_names=None, *, dtype=None)` | fill from a `np.ndarray`; returns `self` |
+| `ld.from_list(val, *, dtype=None)` | fill from a built-in `list`; returns `self` |
+| `ld.astype(dtype, *, casting="same_kind")` | new object converted with NumPy `ndarray.astype` semantics; `dtype` must be a `DataType` |
+| `ld.copy(is_copying_data=True)` | new object; `False` gives the scalar zero of the same dtype |
 
-Set the dimension layout on an existing instance and zero the data.  Each
-`info_list` entry is `[dim_name, dim_size]` or
-`[dim_name, dim_size, dim_indices]`.  `is_complex` defaults to `True` for
-`LatData`/`LatDataRealF` and `False` for the integer variants; the integer
-variants reject `True` with `ValueError`.
+`info_list` entries are `[dim_name, dim_size]` or `[dim_name, dim_size,
+dim_indices]`.
 
-```python
-ld = q.LatData()
-ld.set_info([["t", 8], ["mom", 3, ["(0,0,0)", "(1,0,0)", "(1,1,0)"]]])
-```
+### `from_numpy`
+
+- `val` must be a `np.ndarray`; `dim_names` must be a list or `None`.
+- On a shape-`()` scalar the object adopts `val.shape` (a 0-d array gives the
+  scalar), with default names `i`, `j`, ... (at most 26 default names) or the
+  supplied `dim_names`; `dtype=` (a `DataType`) may establish the target dtype.
+- On a non-scalar the shape must equal `val.shape` (otherwise `ValueError`),
+  `dim_names` (if supplied) must equal the current names, and `dtype=` (a
+  `DataType`) must be omitted or equal the current dtype.
+- Conversion to the object's dtype uses `same_kind` casting; complex→real and
+  float→int are rejected with `TypeError`. The array's own dtype is never used
+  to change the object's dtype.
+
+### `from_list`
+
+- `val` must be a built-in `list` (a tuple or `np.ndarray` raises `TypeError`).
+- On a scalar, a non-empty list produces shape `(len(val),)` with dimension
+  name `"i"`; an empty list produces the empty shape `(0,)`.
+- On a non-scalar, `len(val)` must equal the current element count.
+- Values are converted under `same_kind` to the object's dtype.
+
+### `astype`
+
+`astype` always returns a **new** object (even for the same dtype), copies
+names/labels/sizes/shape, and uses NumPy `ndarray.astype` casting semantics.
+With the default `casting="same_kind"`, complex→real and float→int are rejected
+with `TypeError`; `casting="unsafe"` truncates/discards per NumPy. Unknown
+casting strings raise `ValueError`. The supported casting modes are NumPy's
+`"no"`, `"equiv"`, `"safe"`, `"same_kind"`, and `"unsafe"`.
 
 ---
 
 ## Dimension Metadata
 
+### Query methods
+
 | Method | Description |
-|--------|-------------|
-| `ndim()` | Number of dimensions (excluding the implicit re/im axis) |
-| `dim_name(dim)` | Name of dimension `dim` |
-| `dim_size(dim)` | Size of dimension `dim` |
-| `dim_names()` | List of all dimension names |
-| `dim_sizes()` | List of all dimension sizes |
-| `dim_indices(dim, is_filling_default=False)` | String labels for dimension `dim` |
-| `dim_idx(dim, idx)` | Look up the integer index of a string label |
-| `info(dim=None)` | Full info for one dimension, or all dimensions if `dim` is `None` |
-| `is_complex()` | Whether the data has a complex (re/im) dimension |
-| `set_dim_sizes(sizes, is_complex=class default)` | Resize the buffer (not zeroed; use `set_info` to zero) |
-| `set_dim_name(dim, name, indices=None)` | Set name and optional labels for dimension `dim` |
+|---|---|
+| `ndim()` | number of logical dimensions (`len(info())`) |
+| `shape` | `tuple(dim_sizes())`; `()` for the scalar |
+| `dim_names()` | list of dimension names |
+| `dim_sizes()` | list of dimension sizes |
+| `dim_name(dim)` | name of dimension `dim` |
+| `dim_size(dim)` | size of dimension `dim` |
+| `dim_indices(dim, is_filling_default=False)` | stored labels for dimension `dim`; with `is_filling_default=True` fills the missing suffix with `"-1"`, `"-2"`, ... |
+| `dim_idx(dim, idx)` | resolve a string label to an integer index |
+| `info(dim=None)` | `[[name, size, labels], ...]`, or one `[name, size, labels]` entry when `dim` is given; `[]` for the scalar |
+| `is_complex()` | `True` iff `dtype` is `DataType.ComplexD`/`DataType.ComplexF` |
 
-The dimension index `dim` always refers to the real dimensions reported by
-`ndim()`; the implicit trailing `re-im` dimension is not addressable.
-`dim_name`, `dim_size`, `dim_indices`, `set_dim_name` and `info` validate
-`0 <= dim < ndim()` with Python assertions (so a bad index raises
-`AssertionError` under normal Python; the checks are stripped under `-O`).
-`dim_idx` checks the same range explicitly and raises `RuntimeError` instead.
+`dim` is an integer in `[0, ndim())`; an out-of-range (or non-integer) `dim`
+raises `IndexError` (`TypeError` for non-integers/bool). A scalar has no
+dimensions, so every `dim` query on it raises `IndexError`. `dim_idx` requires
+a `str` index (`TypeError` otherwise) and raises `KeyError` for a missing /
+out-of-range label and `ValueError` for a malformed or ambiguous label.
 
-`dim_idx(dim, idx)` resolves `idx` to an integer index:
+`dim_idx(dim, idx)` resolution rules:
 
-- On an unlabelled dimension, `idx` must be a whole-string integer:
-  `"0"` .. `"size-1"`, or the default negative spelling `"-1"` .. `"-size"`
-  (label `-i-1` means index `i`).  Non-integer labels such as `"x1"`, `"1x"`,
-  `"1.5"` or `"missing"` raise `RuntimeError`.
-- On a fully labelled dimension, a unique exact label match wins.  Duplicate
-  exact labels are rejected as ambiguous.  If there is no exact match, a
-  unique substring match is accepted (for example `"2"` can select `"t2"`);
-  ambiguous or missing substrings raise `RuntimeError`.
-- On a partially labelled dimension, a unique exact label match wins
-  (duplicates rejected); otherwise only the default negative labels
-  `-size` .. `-len(labels)-1` for the unlabelled suffix are accepted.
+- unlabelled dimension: `idx` must be a whole-string integer (`"0"` ..
+  `"size-1"`, or the default negative spelling `"-1"` .. `"-size"`); malformed
+  text raises `ValueError`, out-of-range raises `KeyError`;
+- fully labelled dimension (`len(labels) == size`): unique exact match wins;
+  otherwise a unique substring match is accepted; duplicate exact labels or an
+  ambiguous substring raises `ValueError`; no match raises `KeyError`;
+- partially labelled dimension: unique exact match wins; otherwise only the
+  default negative labels `-size` .. `-len(labels)-1` for the unlabelled suffix
+  are accepted (`KeyError` if not); malformed text raises `ValueError`.
 
-`dim_indices(dim, is_filling_default=True)` fills missing labels with the
-default `-1`, `-2`, ... strings.  `set_dim_name(dim, name, indices=None)`
-converts labels with `str`, replaces newlines with two spaces, and clears the
-labels when `indices` is omitted.  Duplicate labels are allowed in metadata;
+`dim_indices(dim, is_filling_default=False)` returns the stored labels only;
+with `is_filling_default=True` the missing entries are filled with `"-1"`,
+`"-2"`, ... . `set_dim_name(dim, name, indices=None)` requires a `str` name,
+coerces label entries with `str`, preserves newlines/quotes/NUL in memory, and
+clears the labels when `indices` is `None`; a label list longer than the
+dimension raises `ValueError`. Duplicate labels are allowed in metadata;
 `dim_idx` rejects only ambiguous lookups.
 
-`set_dim_sizes` defaults `is_complex` to the class default; the integer
-variants reject `True` with `ValueError`.  `is_match(other)` compares dimension
-names, sizes and complex/real layout; labels and values are ignored, and
-comparing different `LatData*` variants raises `TypeError`.
+### Metadata and shape limits
+
+The public API and the legacy `.lat` parser/writer share one safe limit set;
+exceeding any limit raises `ValueError`.
+
+| Limit | Value |
+|---|---|
+| maximum dimensions | 32 |
+| dimension-name length | 1024 UTF-8 bytes |
+| label length | 1024 UTF-8 bytes |
+| labels per dimension | 1,000,000 |
+| total labels | 4,000,000 |
+| dimension size | 2,147,483,647 (`2^31 - 1`) |
+| legacy `.lat` header size (through `END_HEADER\n`) | 64 MiB |
+
+Element-count/payload products are checked for overflow; overflowing
+intermediate products are rejected even when a zero dimension makes the final
+count zero. Old `.lat` files outside these limits are rejected as a documented
+compatibility limit (previous-release readers had fewer caps).
+
+### `is_match`
+
+`is_match(other)` returns `True` iff `other` is a `LatData` with the same
+`dtype`, dimension names and dimension sizes. Labels are ignored. A differing
+dtype gives `False` (it does not raise); a non-`LatData` argument raises
+`TypeError`. Scalar matches only scalar, empty matches only empty with the same
+dims.
 
 ---
 
-## Data Access
+## Public Metadata and Legacy `.lat` Encoding
 
-`LatData` supports standard Python indexing via `__getitem__` and
-`__setitem__`, backed by `np.asarray`:
+Public metadata has **no reserved dimension names**: any dimension name and
+label text is allowed in memory, including `re-im` and names starting with `~`.
+`info()` and `info(dim)` return the logical names and labels; pickles store the
+logical names.  There is no hidden metadata axis in `info()`, `shape`,
+`ndim()`, the NumPy buffer, pickle or MPI payloads: all of them are logical.
 
-```python
-ld[0, 1] = 3.14
-val = ld[0, 1]
-```
+Complexness is encoded **only at the legacy `.lat` codec boundary**.  The
+legacy file format represents a complex value by a trailing metadata dimension
+named `re-im` with size 2 and labels `["re", "im"]` (see
+[Legacy `.lat` File I/O](#legacy-lat-file-io)); the codec adds that dimension
+when writing and recognises it when reading, translating to/from the public
+`DataType.ComplexF`/`DataType.ComplexD` dtype.  It never appears in the public
+API or in-memory metadata.  In-memory storage is element-typed: complex data is
+a `ComplexD`/`ComplexF` element array in `LatDataT<ComplexD>`/`LatDataT<ComplexF>`
+containers (not a real container with a hidden axis or re/im-splitting logic).
 
-### Conversion
+The legacy `.lat` format has **no** name escaping: it stores logical names
+literally and appends the trailing `re-im` dimension for complex data.
+Therefore saving raises `ValueError` for metadata the old format cannot
+represent:
 
-| Method | Description |
-|--------|-------------|
-| `to_numpy()` | Copy data to a NumPy array |
-| `from_numpy(arr, dim_names=None, is_complex=class default)` | Load from a NumPy array |
-| `to_list()` | Flatten to a Python list |
-| `from_list(val, is_complex=class default)` | Load from a flat Python list |
-| `set_zero()` | Zero all elements (all four variants) |
+- any dimension name or label containing `"`, `\n`, or NUL;
+- a non-complex object whose **last** public dimension is named `re-im`
+  (previous-release readers would treat it as the file's complex dimension).
+  For a complex object
+  a last public `re-im` is safe because the codec appends its trailing `re-im`
+  dimension after it.
 
-`from_numpy` sets the shape and dimension names (default `"i"`, `"j"`, ...)
-only when the object is initially empty; at least `arr.ndim` names are then
-required and extra names are ignored.  On an already-shaped object it copies
-the data and ignores `dim_names` and `is_complex` (except that the integer
-variants still reject `is_complex=True` with `ValueError`).  `from_list`
-creates a single dimension named `"i"` on an empty object and otherwise writes
-into the existing shape and metadata.  `to_numpy()` returns an owning copy;
-`np.asarray(ld)` is a zero-copy view.
+Arbitrary metadata remains valid in memory; these are serialization limits
+only.  The legacy `.lat` format is read and written with its four file
+element-kind headers (`RealD`, `RealF`, `Long`, `Int`); a previous-release qlat
+reader is type-specific (its RealD-family reader reads `DataType.RealD`/
+`DataType.ComplexD` files, its RealF-family reader reads `DataType.RealF`/
+`DataType.ComplexF`, its Long reader reads `DataType.Long`, its Int reader reads
+`DataType.Int`; the previous `load_lat_data` defaulted to the RealD family).
+The new generic loader auto-detects all four element-kind headers and maps them
+to the six `DataType` values; previous-release type-specific readers can still
+read new files whose metadata is old-representable.
 
 ---
 
-## I/O Operations
+## Data Access and Conversion
 
 | Method | Description |
-|--------|-------------|
-| `save(path)` | Save from node 0 |
-| `load(path)` | Load from node 0 and broadcast |
-| `save_node(path)` | Save on every node |
-| `load_node(path)` | Load on every node (no broadcast) |
-| `save_str()` | Serialize to a bytes object |
-| `load_str(content)` | Deserialize from bytes |
+|---|---|
+| `ld[idx]` | NumPy indexing on the zero-copy view; returns a NumPy scalar/array view |
+| `ld[idx] = val` | writes through the buffer with NumPy assignment/casting |
+| `to_numpy()` | owning `np.ndarray` copy with `dtype == ld.dtype.to_numpy()` and shape `ld.shape` |
+| `from_numpy(val, dim_names=None, *, dtype=None)` | fill from an ndarray (see above) |
+| `to_list()` | flat row-major Python list: `[]` empty, `[v]` scalar, element list otherwise |
+| `from_list(val, *, dtype=None)` | fill from a flat Python list |
+| `astype(dtype, *, casting="same_kind")` | new converted `LatData` |
+| `copy(is_copying_data=True)` | new object; `False` returns the scalar zero |
+| `set_zero()` | zero all elements |
+| `is_complex()` | derived from dtype |
 
-All loaders are available on every variant.  Missing files, corrupt or
-truncated data, and content written by a different variant raise
-`RuntimeError`; `load_str(b"")` resets the object to the empty default.  For
-`LatDataInt` and `LatDataLong`, a payload with legacy complex integer metadata
-raises `ValueError` and leaves the target unchanged.  Calling `load_node`,
-`load` or `load_str` while a NumPy view or `memoryview` is alive raises
-`ValueError("can't load while being viewed")` before touching the data.
+`to_numpy()` copies and does not pin the buffer; `np.asarray(ld)` is a
+zero-copy view that pins it (see
+[NumPy Buffer Protocol and Views](#numpy-buffer-protocol-and-views)).
 
-### `load_lat_data(path)`
+---
 
-Factory function: load a `LatData` (RealD) from file, from node 0 with
-broadcast.
+## Arithmetic and Display
+
+All six dtypes expose the same methods (the old RealD-only method absence is
+gone):
+
+| Operation | Description |
+|---|---|
+| `ld1 + ld2`, `ld1 - ld2` | element-wise; operands must have the same dtype and matching metadata (`is_match`); result is a new object with the LHS dtype/metadata |
+| `ld += other`, `ld -= other` | in-place forms; allowed while viewed |
+| `ld * scalar`, `scalar * ld`, `ld *= scalar` | scalar multiplication; result dtype unchanged |
+| `-ld` | new negated object, same dtype and shape |
+| `+ld` | returns `ld` itself |
+| `ld.qnorm()` | sum of squared moduli; Python `float` for float/complex dtypes, exact Python `int` for `DataType.Long`/`DataType.Int` |
+| `show()`, `str(ld)` | formatted table text for all shapes and dtypes (integers in decimal) |
+| `ld1 @= ld2` | whole-object copy: adopts RHS dtype, shape, metadata and values (`BufferError` if a view is live on the destination; views on the RHS are fine) |
+
+Arithmetic error rules:
+
+- non-`LatData` operand, or dtype mismatch of `+`/`-`: `TypeError` (the message
+  suggests `astype`);
+- name/size/shape mismatch of `+`/`-`: `ValueError`;
+- labels are ignored by `is_match`; the result takes the LHS labels;
+- there is no automatic dtype promotion, broadcasting, or elementwise multiply
+  (`ld1 * ld2` with two `LatData` operands raises `TypeError`).
+
+### Scalar factor rules (`*`, `*=`, `__rmul__`)
+
+| Factor kind | Accepted for dtype | Result |
+|---|---|---|
+| `bool` / `np.bool_` | never (`TypeError`) | — |
+| `np.ndarray` (including 0-d) | never (`TypeError`) | — |
+| Python `int` / NumPy integer scalar | all six `DataType` dtypes | dtype unchanged; integer dtypes are not masked to N bits (out-of-`int64` may raise; no added range checks) |
+| Python `float` / NumPy floating scalar | `DataType.RealD`, `.RealF`, `.ComplexD`, `.ComplexF` | dtype unchanged |
+| Python `complex` / NumPy complex floating scalar | `DataType.ComplexD`, `.ComplexF` | dtype unchanged |
+| anything else (arrays, type objects, ...) | never (`TypeError`) | — |
+
+Scalar kinds are checked by `same_kind` cast to the array dtype: integer
+scalars only for integer dtypes, integer/real for float dtypes, integer/real/
+complex for complex dtypes. No promotion is performed; precision follows the
+array dtype.
+
+For integer dtypes, the factor is passed through `int(value)` after the kind
+check: the former 32/64-bit mask/sign-extension is removed and no extra range
+checks were added. A Python/NumPy integer factor outside `int64` may raise
+Cython `OverflowError`; in-range factors use ordinary C++ conversion and
+element arithmetic (see the overflow policy below).
+
+### Integer overflow policy
+
+Integer `+`, `-`, `*`, unary `-`, scalar `*`, and `glb_sum`/`glb_sum_in_place`
+use ordinary C++ `Int`/`Long` arithmetic (plain C++ operators for the
+`DataView` kernels and default typed reductions for `glb_sum`). There is no
+Python/NumPy modulo-wrap emulation: the old `int32_wrap_*`/`int64_wrap_*`
+helpers and their Cython declarations are removed, and overflow behavior is not
+pinned or wrapped. Signed integer overflow is undefined behavior in C++ (and
+MPI integer reduction overflow is not guaranteed to wrap), so do not rely on
+wraparound results. Float/complex arithmetic follows the dtype's precision.
+Cast/`astype` conversion semantics are unchanged (including two's-complement
+payload bytes; see [`file-io.rst`](../file-io.rst)), and shape/stride checks
+remain overflow-safe. `qnorm()` for integer dtypes is exact (a portable
+multiword accumulator in C++17), including for `INT32_MIN`/`INT64_MIN` and
+large arrays; empty gives `0` or `0.0`, and the scalar gives the squared
+modulus of its one element.
+
+---
+
+## NumPy Buffer Protocol and Views
+
+`LatData` implements the buffer protocol. `np.asarray(ld)` and `memoryview(ld)`
+are writable zero-copy views with logical shape `ld.shape`, dtype
+`ld.dtype.to_numpy()`,
+and the buffer format/itemsize in the
+[dtype table](#supported-dtypes). The scalar is 0-d; an empty object has its
+zero-size dimensions.
+
+`view_count` is a read-only diagnostic count of live buffer exports (assignment
+raises `AttributeError`); normal code should not depend on it. `release_buffer`
+is an internal buffer-protocol detail.
+
+### Guarded operations (`BufferError` while a view is live)
+
+`set_info`, `set_dim_sizes`, `from_numpy`, `from_list`, `load`, `load_node`,
+`load_str`, `@=`, `__setstate__`, and the **receiving** targets of `bcast`
+raise `BufferError` if `view_count > 0`. For `bcast` the root's view is allowed
+(the root is read only); for `load` every rank's target (including node 0) must
+be unviewed.
+
+Allowed while viewed: `__setitem__`, `set_zero`, `+=`, `-=`, `*=`,
+`glb_sum_in_place`, metadata-only `set_dim_name`, and reads (`to_numpy`,
+`to_list`, `save`, `save_str`, `__getstate__`, `astype`, `copy`, `is_match`,
+`qnorm`, `show`), plus `glb_sum` (which returns a new object).
+
+### Pinned views and the `np.frombuffer(ld)` caveat
+
+The view guards rely on the buffer being held for the lifetime of the view.
+Use a **pinned** idiom so `view_count` stays positive while the array is in use:
 
 ```python
-ld = q.load_lat_data("data/prop.lat")
+arr = np.asarray(ld)                 # pins: view_count == 1
+view = memoryview(ld)                # pins: view_count == 1
+arr = np.frombuffer(memoryview(ld))  # pins through the memoryview
 ```
 
-### `load_lat_data_real_f(path)`
+**Known limitation:** `np.frombuffer(ld)` called directly on a `LatData` is
+*not* safe as a pinned view. NumPy releases the transitional `Py_buffer` it
+obtains from the object immediately after constructing the ndarray, so the
+returned ndarray has `base` set to the `LatData` but `ld.view_count == 0`. A
+subsequent guarded operation (for example `set_info`) then succeeds and the
+array reads stale storage. This is a pre-existing NumPy/buffer hazard (the
+pre-redesign classes behaved the same way), not a regression of the dtype
+system; it is not changed in this release. Use `np.asarray(ld)`,
+`memoryview(ld)`, or `np.frombuffer(memoryview(ld))` instead. Note that
+`ld.view_count` is a cooperative guard, not a security boundary:
+`release_buffer` is Python-visible and trusts its `Buffer` argument, so direct
+misuse is out of contract.
 
-Same but returns `LatDataRealF`.
+### Huge-empty metadata limitation
 
-### `load_lat_data_int(path)`
+A legal empty shape can have large nonzero trailing dimensions, for example
+`(0, 2147483647, 2147483647)`. The `Buffer` stride/`get_len` computations were
+fixed to be overflow-safe: strides saturate at `PY_SSIZE_T_MAX` instead of
+wrapping negative, and `nbytes` remains `0`, with all strides non-negative
+(BUG-1 fix; normal shapes keep their original strides, e.g. shape `(0, 2)`
+float64 has strides `(16, 8)`).
 
-Same but returns `LatDataInt`; legacy complex integer content raises
-`ValueError`.
+For such huge-empty objects:
 
-### `load_lat_data_long(path)`
+- `info()`, `show()`, `memoryview(ld)` (with non-negative saturated strides) and
+  pickle protocols 0-5 **work**;
+- `np.asarray(ld)` raises NumPy's `ValueError` ("array is too big"), and
+  `to_numpy()`/`to_list()` and any conversion going through NumPy (including
+  `astype`) raise the same NumPy limit error because they reshape/allocate
+  through NumPy;
+- the object is left unchanged and `view_count` stays `0` after the failed
+  `np.asarray`.
 
-Same but returns `LatDataLong`; legacy complex integer content raises
-`ValueError`.
+This is a NumPy addressable-size limit for this metadata, not data corruption;
+do not rely on converting huge-empty metadata to NumPy arrays.
+
+---
+
+## Legacy `.lat` File I/O
+
+| Method | Behaviour |
+|---|---|
+| `save(path)` | write legacy `.lat` on node 0 only; no-op on other ranks; atomic temp+rename |
+| `save_node(path)` | write legacy `.lat` locally on the calling rank; atomic temp+rename |
+| `save_str()` | return the complete `.lat` bytes |
+| `load(path, *, dtype=None)` | **collective**: node 0 reads the legacy file, then broadcasts dtype/shape/metadata/payload; returns `self` |
+| `load_node(path, *, dtype=None)` | local load; returns `self` |
+| `load_str(content, *, dtype=None)` | local load from `bytes`; returns `self` |
+| `load_lat_data(path, *, dtype=None)` | collective load returning a **new** `LatData`; dtype auto-detected unless `dtype` is given |
+
+`path` is `str`, `bytes`, or `os.PathLike`. `dtype=None` adopts the dtype
+inferred from the file; an explicit `dtype` converts the loaded values under
+`same_kind` (illegal complex→real or float→int conversion raises `TypeError`;
+the file's shape/metadata are preserved). `load` is a whole-object replacement
+adopting the file's shape (scalar/empty/regular) and metadata; on any failure
+the target is unchanged. `load_str(b"")` is invalid content (`ValueError`) and
+does not reset the object. The legacy format is the sole file format; there is
+no new/versioned `.lat` variant or fallback format.
+
+The file extension is conventional only. The **element-kind header line inside
+the file is authoritative**:
+
+| Element-kind header line | Conventional suffix | File element kind | `DataType` without trailing `re-im` | `DataType` with trailing `re-im` |
+|---|---|---|---|---|
+| `#!/usr/bin/env lat-io-glimpse` | `.lat` | `RealD` | `DataType.RealD` | `DataType.ComplexD` |
+| `#!/usr/bin/env lat-io-real-f-glimpse` | `.latf` | `RealF` | `DataType.RealF` | `DataType.ComplexF` |
+| `#!/usr/bin/env lat-io-int-glimpse` | `.lati` | `Int` | `DataType.Int` | **invalid** (no complex int) |
+| `#!/usr/bin/env lat-io-long-glimpse` | `.latl` | `Long` | `DataType.Long` | **invalid** (no complex int) |
+
+Complexness is encoded only by a **trailing** metadata dimension named
+`re-im`, size 2, labels exactly `["re", "im"]`; its presence selects the
+complex dtype of that element family. A trailing dim named `re-im` with other
+size/labels, or a complex `Long`/`Int` file, is rejected with `ValueError`. A
+non-trailing public `re-im` dim in an old file is read as an ordinary
+dimension.
+
+### Byte layout
+
+The format is the old unversioned qlat format: no magic, no version, no dtype
+field, no payload-length field, and no trailer CRC.
+
+```text
+<element-kind header line>
+data_size
+<decimal payload bytes>
+<old metadata: show(info)>
+crc32: <8 uppercase hex digits>
+END_HEADER
+<payload: data_size bytes, little-endian, row-major>
+```
+
+The metadata text is `ndim: <N>` followed by one line per stored
+dimension, `"<name>"[<size>]: "<label0>" "<label1>" ...` (labels optional),
+where `N` includes the trailing `re-im` dimension for complex dtypes. `crc32`
+is CRC-32/ISO-HDLC (zlib) of the payload bytes exactly as stored (little-endian);
+for an empty payload it is `00000000`. The payload is contiguous C-order in
+little-endian form (interleaved re/im for complex, two's complement for
+integers), with no padding. A reader consumes exactly `data_size` payload
+bytes and ignores bytes after the declared payload; that behaviour is preserved,
+while truncation and CRC/data-size mismatches raise `ValueError`.
+
+Shape and dtype cases (all legacy-writable and legacy-readable):
+
+- **scalar** `()`: real/int metadata has `ndim: 0` and `data_size =
+  sizeof(T)`; a complex scalar has `ndim: 1` with the trailing `re-im` dim and
+  `data_size = 2 * sizeof(T)`;
+- **empty** shape (zero-size dim, e.g. `(0,)` or `(2, 0)`): `data_size = 0`,
+  CRC `00000000`, metadata still carries names/labels/sizes;
+- **regular** shape: `data_size = product(shape) * element bytes`.
+
+### Load validation and errors
+
+Malformed/0-byte/headerless files, unknown headers, truncation, bad
+`data_size`/`ndim`/dim lines/`crc32`/`END_HEADER`, non-UTF-8 metadata or
+violated limits, `data_size` mismatch, a complex `Long`/`Int` header, and CRC
+mismatch all raise `ValueError`. A missing or unreadable file raises
+`FileNotFoundError`/`OSError` (a path that is a directory raises `ValueError`).
+Errors from the node-0 reader in a collective `load`/`load_lat_data` are
+propagated to every rank by the MPI status protocol (see
+[MPI Operations](#mpi-operations)); no rank hangs and no rank returns a
+partially loaded object.
+
+---
+
+## Pickle
+
+New pickles use a versioned dictionary state with **no** `state` field:
+
+```python
+{
+    "format": "qlat.latdata",
+    "version": 1,
+    "dtype": "ComplexD",              # DataType member name
+    "dims": [["t", 3, ["t0", "t1", "t2"]], ...],
+    "payload": b"...",                # little-endian row-major payload
+    "payload_len": N,                 # == len(payload)
+    "payload_crc32": 0x...,           # CRC-32 of payload only
+}
+```
+
+The payload is the canonical element-byte image (little-endian row-major
+elements; a complex element is the usual `(real, imag)` component pair).
+In-memory storage is element-typed (`ComplexD`/`ComplexF`/... elements) and the
+pickle `version = 1` format and canonical payload bytes are unchanged; the
+hidden `re-im` dimension is never present in the pickle state or payload.
+
+The pickle `dtype` field is a `DataType` member name (`ComplexD`, `RealD`,
+`ComplexF`, `RealF`, `Long`, or `Int`); the format string, version and keys are
+unchanged from the earlier versioned dictionary state, as are the payload,
+length and CRC-32. Old canonical-NumPy-string v1 states are **rejected** by
+`__setstate__` under the old-pickle policy (for example `"int32"` raises the
+`ValueError` message `__setstate__: invalid pickle dtype 'int32'; supported DataType names are ComplexD, RealD, ComplexF, RealF, Long, Int`) and are not migrated;
+regenerate the pickle or use the legacy `.lat` route. The field is unrelated
+to the in-memory Python property type: `LatData.dtype` is always a `DataType`.
+`dims` uses logical names; the scalar has `dims == []` and one element of
+payload. Protocols 0-5 round-trip scalar, empty and regular objects; old
+5-element states and old typed-class pickles are **rejected**
+(`ValueError`/`TypeError`) with no legacy pickle reader. `__reduce__` returns
+`(LatData, (), state)`; all instances pickle as the single base `LatData`
+class (there are no shim/subclass objects). `__getstate__` is allowed while
+viewed; `__setstate__` is view-guarded and validates format, version, dtype
+member name, dims/limits, payload length and CRC atomically (on failure the object is
+unchanged).
 
 ---
 
 ## MPI Operations
 
-| Method | Description |
-|--------|-------------|
-| `bcast(root=0)` | Broadcast data from `root` to all nodes |
-| `glb_sum()` | Return a new `LatData` with global-summed data |
-| `glb_sum_in_place()` | Global-sum in place |
+| Method | Behaviour |
+|---|---|
+| `bcast(root=0)` | collective whole-object broadcast; every rank adopts the root's dtype, shape, metadata and payload; returns `self` |
+| `glb_sum_in_place()` | collective in-place global sum; returns `self` |
+| `glb_sum()` | collective global sum returning a new `LatData` (receiver unchanged) |
+
+Collective rules (all ranks must issue the same collective in the same order;
+the protocol exchanges a fixed-size descriptor before data movement, so local
+errors are reported on all ranks instead of hanging peers):
+
+- **`bcast`:** `root` must be an integer node index. A `bool`, non-integer, or
+  array root raises `TypeError` locally at the Python boundary (before entering
+  the collective); an out-of-range integer root enters the collective and
+  raises `ValueError` on **all** ranks. Root and receivers may have any shaped
+  dtype/shape/metadata (no unshaped or shaped-root rule); the root's view is
+  allowed, while a live view on a receiving target raises `BufferError`
+  collectively.
+- **`glb_sum` / `glb_sum_in_place`:** all ranks must have the same dtype and
+  `ndim` (a disagreement is a collective `RuntimeError`), and the same logical
+  dimension names/sizes (labels are ignored; mismatch is a collective
+  `RuntimeError`). The reduction preserves dtype, shape and metadata; integer
+  dtypes use ordinary C++/MPI signed-integer arithmetic (overflow is not
+  guaranteed to wrap); there is no promotion. `glb_sum()` returns rank 0's
+  labels and `glb_sum_in_place()` keeps the calling rank's labels (names and
+  sizes must still agree). Scalar/empty operands participate when agreement
+  holds. Views are allowed.
+- **`load` / `load_lat_data`:** all ranks must pass the same explicit target
+  `dtype` (all `None` or the same dtype); mismatch is a collective
+  `RuntimeError`. Node 0 reads the file; file/format errors are reported on all
+  ranks (`FileNotFoundError`/`OSError` for I/O, `ValueError` for invalid
+  content), and an illegal explicit target conversion is a collective
+  `TypeError`. Every `load` target (including node 0) must be unviewed
+  (`BufferError`); `load_lat_data` has no target object.
+
+Status-to-exception mapping for the collective protocol: `0` OK; `1`
+`ValueError` (including the out-of-range `bcast` root and collective dtype
+normalization failures); `2` `BufferError` (live target view); `3` invalid
+file/content `ValueError`; `4` file I/O `FileNotFoundError`/`OSError`; `5`
+inter-rank disagreement `RuntimeError`; `6` illegal explicit conversion
+`TypeError`. Precedence is `4 -> 3 -> 1 -> 2 -> 6 -> 5`, with the lowest rank as
+tie-break. `metadata_crc` is a local integrity check, never an equality
+predicate. A wrong *number* of collective calls remains an MPI precondition.
+
+One nuance: for collective `load`/`load_lat_data`, a wrong-type `dtype` (for
+example `dtype=5`) is normalized into status `1` and raises `ValueError` on all
+ranks, whereas local `load_node`/`load_str` raise `TypeError` for the same
+wrong type.
 
 ---
 
-## Arithmetic
+## Error Taxonomy
 
-Only `LatData` (the double-precision variant) supports arithmetic and display:
-`LatDataRealF`, `LatDataInt` and `LatDataLong` do not expose these methods, so
-applying `+`, `-`, `*` etc. to them raises `TypeError`.
+Method names appear in every message; no bare `Exception` and no `assert` is
+used for user-facing validation (checks remain active under `python -O`).
 
-| Operation | Description |
-|-----------|-------------|
-| `ld1 + ld2` | Element-wise addition |
-| `ld1 - ld2` | Element-wise subtraction |
-| `ld * scalar` | Scalar multiplication (Python `float` or `complex`) |
-| `-ld` | Negation |
-| `+ld` | Unary plus (returns the same object) |
-| `ld += ld2` | In-place addition |
-| `ld -= ld2` | In-place subtraction |
-| `ld *= scalar` | In-place scalar multiplication |
-| `ld.qnorm()` | Squared norm of the data vector |
-
-A complex scalar on real `LatData` (`is_complex=False`) raises `RuntimeError`
-for `*`, `*=`, and `scalar *`.  Operands with mismatched metadata raise
-`RuntimeError`.  `-ld` returns a new negated object; `+ld` returns `ld` itself.
-
-### Assignment (`@=`)
-
-`ld1 @= ld2` replaces the metadata and data of `ld1` with a copy of `ld2` and
-returns `ld1`.  The source may be the same variant, or `LatData` and
-`LatDataRealF` may assign to each other; other types raise an `Exception`.
-The assignment is rejected with `ValueError("can't load while being viewed")`
-while a NumPy view is live on `ld1`.
+| Situation | Exception |
+|---|---|
+| `dtype=` differing on a non-scalar; invalid metadata/limits; shape mismatch; bad casting string | `ValueError` |
+| non-`DataType` `dtype` at local APIs (`str` including member/canonical/old alias spellings, `np.dtype`, NumPy scalar classes, Python numeric types, `ElemType*`, `int`, ...); non-`LatData` arithmetic/`@=`/`is_match` operand; dtype mismatch of `+`/`-`; non-ndarray `from_numpy`; non-list `from_list`; unsupported scalar factor | `TypeError` |
+| integer scalar factor outside `int64` | Cython `OverflowError` may be raised during conversion (no added range checks) |
+| non-`DataType` `dtype` passed to collective `load`/`load_lat_data` (local error normalized) | `ValueError` (all ranks) |
+| `DataType.from_str` non-`str`; `DataType.from_numpy` `None`/invalid dtype/`DataType` argument | `TypeError` |
+| `DataType.from_str` unknown member name; `DataType.from_numpy` valid but unsupported NumPy dtype | `ValueError` |
+| a live view on a guarded operation | `BufferError` |
+| `dim` out of range | `IndexError` |
+| `dim_idx` label missing/out of range | `KeyError` |
+| `dim_idx` malformed/ambiguous label | `ValueError` |
+| assignment to read-only `dtype`/`shape`/`view_count` | `AttributeError` |
+| legacy `.lat` invalid content | `ValueError` |
+| file missing/unreadable/write failure | `FileNotFoundError`/`OSError` |
+| collective disagreement between ranks | `RuntimeError` |
+| non-integer/`bool` `bcast` root | `TypeError` |
+| out-of-range integer `bcast` root | `ValueError` (all ranks) |
+| old pickle state / unknown pickle format or version | `ValueError` (`TypeError` for a wrong state type) |
 
 ---
 
-## NumPy Buffer Protocol
+## Removed Legacy Names and Scope Boundary
 
-All four classes implement the buffer protocol, enabling zero-copy NumPy array
-and `memoryview` access:
+The old typed names are **removed**; there are no shims, `DeprecationWarning`s,
+alias strings or fallback readers:
 
-```python
-arr = np.asarray(ld)  # zero-copy view
-```
+| Removed name | Replacement |
+|---|---|
+| `LatDataRealF()` | `LatData(dtype=DataType.ComplexF)` for complex, `LatData(dtype=DataType.RealF)` for real |
+| `LatDataInt()` | `LatData(dtype=DataType.Int)` |
+| `LatDataLong()` | `LatData(dtype=DataType.Long)` |
+| `mk_lat_data_real_f(info, *, is_complex=...)` | `mk_lat_data(info, dtype=DataType.ComplexF)` / `dtype=DataType.RealF` |
+| `mk_lat_data_int(info)` / `mk_lat_data_long(info)` | `mk_lat_data(info, dtype=DataType.Int)` / `dtype=DataType.Long` |
+| `load_lat_data_real_f(path)` / `load_lat_data_int(path)` / `load_lat_data_long(path)` | `load_lat_data(path)` (dtype auto-detected) |
+| `_DTYPE_ALIASES` and all string `dtype=` inputs (`"complex128"`, `"float64"`, `"ComplexD"`, `"RealD"`, ...) | `DataType` members; convert external values with `DataType.from_str` or `DataType.from_numpy` |
 
-The shape is `(dim0_size, dim1_size, ...)` over the real dimensions only.
+All old `is_complex=` method keywords and `mk_lat_data(..., is_complex=...)`
+are likewise unsupported; migrate them to `dtype=DataType.<member>`. Legacy
+`.lat` reading is provided by the generic file codec, not by the removed typed
+names. Old pickles are rejected and must be regenerated with the old release.
 
-| Class | Complex storage | Real storage | `memoryview` format (complex / real) |
-|-------|-----------------|--------------|--------------------------------------|
-| `LatData` | `complex128` | `float64` | `Zd` / `d` |
-| `LatDataRealF` | `complex64` | `float32` | `Zf` / `f` |
-| `LatDataInt` | — | `int32` | — / `i` |
-| `LatDataLong` | — | `int64` | — / `q` |
+On the C++ side the six concrete containers `LatDataComplexD`,
+`LatDataRealD`, `LatDataComplexF`, `LatDataRealF`, `LatDataInt` and
+`LatDataLong` and the `LatDataTypedView` wrapper are removed. Use
+`LatDataT<Element>` with the element tags, `LatData::from_typed` /
+`as_typed<Element>()` on the type-erased `LatData` handle, and the runtime
+`DataView` for type-erased element access (see the
+[migration guide](../contents/latdata-migration.md)). The
+`qlat_utils` Cython declarations expose only the single handle-backed `LatData`
+class and `latdata_lat_data_from_any`; the old element-typed Cython helper
+families are removed.
 
-For complex data the real/imaginary parts are encoded in the dtype, not as an
-extra dimension.  `ld.view_count` counts live views.  While `view_count > 0`,
-the mutating entry points `load_node`, `load`, `load_str`, `from_numpy`,
-`from_list`, `set_info`, `set_dim_sizes`, `__setstate__` and `@=` raise
-`ValueError` (the loaders use `"can't load while being viewed"`;
-`set_dim_sizes` uses `"can't change shape while being viewed"`).  `to_numpy`,
-`save_str`, `save_node`, `save` and `__getstate__` remain available while a
-view is live.
-
----
-
-## Serialization
-
-All four `LatData*` variants pickle through `__reduce__`, which returns
-`(type(self), (), self.__getstate__())` and therefore uses the no-argument
-constructor.  `__getstate__` returns the five-item list
-`[is_complex, dim_sizes, dim_names, dim_indices, data_arr]` (a NumPy copy in the
-variant's storage dtype), and `__setstate__` restores it via
-`from_numpy(..., is_complex=is_complex)`.  This preserves dimension metadata,
-the real/complex layout and the data as an independent copy; pickle protocols
-0, 1, 2 and `pickle.HIGHEST_PROTOCOL` all round-trip.  The saved `is_complex`
-is restored exactly, so pickling an empty default `LatData()` or
-`LatDataRealF()` keeps its real scalar buffer rather than the class default
-complex layout.  `__getstate__` is allowed while a view is live, while
-`__setstate__` raises `ValueError` if a view is live.  For `LatDataInt` and
-`LatDataLong`, a state with `is_complex=True` or a trailing `re-im` dimension
-name is rejected with `ValueError`.
+`ElemType*` classes remain Field/Selected element-type descriptors with their
+old API and usage (Field/Selected `.ctype`, registry, templates and C++ Field
+dispatch are unchanged in this release). They are not `DataType` values and
+are rejected as `dtype=` inputs. The selected-points
+`to_lat_data`/`from_lat_data` methods are the only bridge and return/accept the
+base `LatData` with the `DataType` value described in
+[`qlat_selected_points_types`](../qlat/qlat_selected_points_types.md). See the
+[migration guide](../contents/latdata-migration.md) for the complete mapping,
+C++ `LatDataT`/handle/`DataView` migration, and future-migration notes.
 
 ---
 
@@ -341,12 +909,24 @@ name is rejected with `ValueError`.
 ```python
 import qlat_utils as q
 
-ld = q.mk_lat_data([["t", 8], ["mom", 3]], is_complex=True)
+ld = q.mk_lat_data([["t", 8], ["mom", 3]])
 ld.set_dim_name(1, "mom", ["(0,0,0)", "(1,0,0)", "(1,1,0)"])
 ld[0, 0] = 1.0 + 0.5j
 if q.get_id_node() == 0:
-    print("shape:", ld.dim_sizes())
+    print("dtype:", ld.dtype)              # ComplexD (default)
+    print("shape:", ld.shape)              # (8, 3)
     print("value:", ld[0, 0])
+```
+
+Use an explicit dtype for real or integer data:
+
+```python
+import qlat_utils as q
+
+profile = q.mk_lat_data([["t", 4]], dtype=q.DataType.RealD)
+hist = q.mk_lat_data([["i", 16]], dtype=q.DataType.Int)
+real_f = q.LatData(dtype=q.DataType.RealF)  # shape-() scalar DataType.RealF
+real_f.set_info([["t", 4]])
 ```
 
 ### Query dimension metadata
@@ -354,14 +934,40 @@ if q.get_id_node() == 0:
 ```python
 import qlat_utils as q
 
-ld = q.mk_lat_data([["t", 4], ["mom", 3, ["p0", "p1", "p2"]]], is_complex=True)
+ld = q.mk_lat_data([["t", 4], ["mom", 3, ["p0", "p1", "p2"]]])
 if q.get_id_node() == 0:
     print("ndim:", ld.ndim())               # 2
+    print("shape:", ld.shape)               # (4, 3)
     print("dim_names:", ld.dim_names())     # ['t', 'mom']
     print("dim_sizes:", ld.dim_sizes())     # [4, 3]
     print("is_complex:", ld.is_complex())   # True
     print("dim_indices(1):", ld.dim_indices(1))  # ['p0', 'p1', 'p2']
     print("dim_idx(1, 'p1'):", ld.dim_idx(1, "p1"))  # 1
+```
+
+### Shape categories
+
+```python
+import qlat_utils as q
+
+scalar = q.LatData()                     # shape (), DataType.ComplexD scalar zero
+empty = q.mk_lat_data([["t", 0]])
+regular = q.mk_lat_data([["t", 4]])
+if q.get_id_node() == 0:
+    print(scalar.is_scalar(), scalar.shape)    # True ()
+    print(empty.is_empty(), empty.shape)       # True (0,)
+    print(regular.is_scalar(), regular.is_empty())
+```
+
+### Dtype conversion
+
+```python
+import qlat_utils as q
+
+corr = q.mk_lat_data([["t", 8]])
+corr[0] = 1.0 + 0.5j
+monitor = corr.astype(q.DataType.ComplexF)        # new object, DataType.ComplexF
+real = corr.astype(q.DataType.RealD, casting="unsafe")  # explicit lossy cast
 ```
 
 ### Arithmetic operations
@@ -374,9 +980,9 @@ ld_b = q.mk_lat_data([["t", 4]])
 ld_a[0] = 1.0
 ld_b[0] = 2.0
 
-ld_sum = ld_a + ld_b         # element-wise addition
+ld_sum = ld_a + ld_b         # element-wise addition (same dtype/metadata)
 ld_diff = ld_a - ld_b        # element-wise subtraction
-ld_scaled = ld_a * 3.0       # scalar multiplication
+ld_scaled = ld_a * 3.0       # scalar multiplication (dtype unchanged)
 ld_neg = -ld_a               # negation
 
 ld_a += ld_b                 # in-place addition
@@ -385,7 +991,7 @@ if q.get_id_node() == 0:
     print("qnorm:", ld_a.qnorm())  # squared norm
 ```
 
-### NumPy buffer protocol (zero-copy)
+### NumPy buffer protocol (pinned, zero-copy)
 
 ```python
 import qlat_utils as q
@@ -393,11 +999,14 @@ import numpy as np
 
 ld = q.mk_lat_data([["t", 4], ["x", 3]])
 ld[0, 0] = 5.0
-arr = np.asarray(ld)    # zero-copy view
+arr = np.asarray(ld)    # zero-copy view; pins ld while arr is alive
 arr[1, 1] = 7.0         # writes through to LatData
 if q.get_id_node() == 0:
     print("ld[1,1]:", ld[1, 1])  # 7.0
 ```
+
+Do **not** use raw `np.frombuffer(ld)` as the pinned view; use `np.asarray(ld)`,
+`memoryview(ld)`, or `np.frombuffer(memoryview(ld))` (see the caveat above).
 
 ### Pickle round-trip
 
@@ -405,49 +1014,59 @@ if q.get_id_node() == 0:
 import qlat_utils as q
 import pickle
 
-ld = q.mk_lat_data([["t", 4], ["mom", 2, ["p0", "p1"]]])
-ld[0, 0] = 1.0 + 0.5j
-data = pickle.dumps(ld)
-ld_restored = pickle.loads(data)
+ld = q.mk_lat_data([["t", 4], ["mom", 2, ["p0", "p1"]]], dtype=q.DataType.RealD)
+ld[0, 0] = 1.5
+ld_restored = pickle.loads(pickle.dumps(ld))
 if q.get_id_node() == 0:
+    print("dtype:", ld_restored.dtype)          # RealD
     print("dim_names:", ld_restored.dim_names())
     print("dim_indices(1):", ld_restored.dim_indices(1))
 ```
+
+Old 5-element pickle states, old typed-class pickles and old
+canonical-NumPy-string v1 states are not accepted; regenerate old pickles with
+the old release (or use the legacy `.lat` route).
 
 ### save_str / load_str round-trip
 
 ```python
 import qlat_utils as q
 
-ld = q.mk_lat_data([["t", 4], ["p", 2]])
+ld = q.mk_lat_data([["t", 4], ["p", 2]], dtype=q.DataType.RealF)
 ld[0, 0] = 1.5
-content = ld.save_str()     # serialize to bytes
+content = ld.save_str()     # legacy .lat bytes
 ld2 = q.LatData()
-ld2.load_str(content)       # deserialize
+ld2.load_str(content)       # adopts dtype/shape/metadata; returns ld2
 ```
 
-### Load from file and convert to NumPy
+### Load from a legacy file and convert to NumPy
 
 ```python
 import qlat_utils as q
 import numpy as np
 
-ld = q.load_lat_data("data/pion_corr.lat")
-arr = np.asarray(ld)
+ld = q.load_lat_data("data/pion_corr.lat")   # collective; dtype auto-detected
+arr = np.asarray(ld)                          # pinned zero-copy view
 if q.get_id_node() == 0:
-    print("NumPy shape:", arr.shape)
+    print("dtype:", ld.dtype, "numpy dtype:", arr.dtype, "shape:", arr.shape)
 ```
 
-### MPI global sum
+An old `.lat`, `.latf`, `.lati` or `.latl` file is read as its header dictates
+and keeps its legacy dtype family; pass `dtype=` to convert under `same_kind`.
+
+### MPI broadcast and global sum
 
 ```python
 import qlat_utils as q
 
 size_node_list = [[1, 1, 1, 1]]
 q.begin_with_mpi(size_node_list)
-ld = q.mk_lat_data([["t", 8]])
+ld = q.mk_lat_data([["t", 8]], dtype=q.DataType.Long)
 ld.set_zero()
 # ... accumulate local data ...
-ld.glb_sum_in_place()  # sum across all nodes
+ld.glb_sum_in_place()      # collective sum; default C++/MPI integer arithmetic (no wrap guarantee)
 q.end_with_mpi()
 ```
+
+`ld.bcast(root=0)` is the collective whole-object broadcast; root and receivers
+may have any shape and dtype, and every rank ends with the root's object.

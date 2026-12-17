@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 
-import qlat as q
 import numpy as np
+
+import qlat as q
 
 q.begin_with_mpi()
 
@@ -36,7 +37,7 @@ def test_ld_str_io(path):
     ld_str.load_str(ld_bytes)
     assert ld_str.save_str() == ld_bytes
 
-ld = q.LatData()
+ld = q.LatData(dtype=q.DataType.RealD)
 ld.save("results/data/ld.lat")
 
 test_ld_str_io("results/data/ld.lat")
@@ -62,14 +63,16 @@ ld.save("results/data/ld-10000.lat")
 test_ld_str_io("results/data/ld-10000.lat")
 
 def test_ldi_str_io(path):
-    ld_load = q.load_lat_data_int(path)
+    ld_load = q.load_lat_data(path)
+    assert ld_load.dtype == q.DataType.Int
     ld_bytes = ld_load.save_str()
     assert q.qcat_bytes_sync_node(path) == ld_bytes
-    ld_str = q.LatDataInt()
+    ld_str = q.LatData()
     ld_str.load_str(ld_bytes)
+    assert ld_str.dtype == q.DataType.Int
     assert ld_str.save_str() == ld_bytes
 
-ld = q.LatDataInt()
+ld = q.LatData(dtype=q.DataType.Int)
 ld.from_numpy(np.arange(10000).reshape(2, 5, 10, 100))
 ld.save("results/data/ld-10000.lati")
 test_ldi_str_io("results/data/ld-10000.lati")

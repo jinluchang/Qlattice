@@ -11,12 +11,12 @@ Source: `qlat-utils/qlat_utils/c.py`
 - Coordinate operations (integer and floating-point)
 - RNG state management
 - Matrix types: `WilsonMatrix`, `SpinMatrix`, `ColorMatrix`
-- Element types for typed field containers
+- Element types for typed field containers (`ElemType*`, unchanged)
 - MPI / node utilities
 - Timer and profiling system
 - File-system helpers with caching and sync variants
 - QAR archive I/O
-- Lattice data containers (`LatData`)
+- Lattice data container (`LatData` single class + `DataType` selector)
 
 ## Overview
 
@@ -88,9 +88,26 @@ contraction over three Wilson matrices.
 
 ### Element Types
 
-`ElemType*` constants describe the scalar type stored in field containers
-(e.g. `ElemTypeComplexD`, `ElemTypeWilsonMatrix`, `ElemTypeRealF`, etc.).
-They are used by the higher-level `Field` and `SelectedField` classes.
+`ElemType*` classes describe the element type stored in `Field`/`SelectedField`
+containers (e.g. `ElemTypeComplexD`, `ElemTypeWilsonMatrix`, `ElemTypeRealF`).
+They are used by the higher-level `Field` and `SelectedField` classes and are
+unchanged in this release. They are **not** `DataType` values: `ElemType*`
+objects are rejected as `LatData(dtype=...)` inputs with `TypeError`. The only
+bridge is the selected-points `to_lat_data`/`from_lat_data` mapping. The
+Python-visible dtype selector is the `DataType` class (in `qlat_utils.types`,
+re-exported here); on the C++ side the six-value enum `qlat::DataType` lives in
+its self-contained installed header
+`qlat-utils/qlat_utils/include/qlat-utils/data-type.h` (only `<cstdint>`/
+`<type_traits>`; included directly by `lat-io.h` and `data-view.h`) with
+members `ComplexD`, `RealD`, `ComplexF`, `RealF`,
+`Long`, `Int` (`enum class DataType : std::uint32_t`; `Long=5`, `Int=6`).
+`everything.pxd` carries only the Cython extern binding, and
+`LatDataElementTraits<T>` remains in `lat-io.h` because it maps the
+element-tag aliases from `complex.h`/`show.h` to `DataType`. The
+C++ storage is the element-tagged `LatDataT<T>` container;
+the old concrete `LatData*` structs are removed. Its generic name is
+intentionally a seed for the future qlat-wide type system (a later step). See
+[the migration guide](../contents/latdata-migration.md).
 
 ### MPI / Node Utilities
 
@@ -141,10 +158,28 @@ QAR is a simple tar-like archive format used by Qlattice:
 
 ### Lattice Data (`LatData`)
 
-`LatData` (and variants `LatDataRealF`, `LatDataInt`, `LatDataLong`) is a
-ranked array with named dimensions, commonly used for per-site or per-momentum
-data.  `mk_lat_data` creates a new instance; `load_lat_data` reads one from
-disk.
+`LatData` is a single class for ranked arrays with named dimensions, commonly
+used for per-site or per-momentum data.  Its full storage dtype is one of
+`DataType.ComplexD` (default), `DataType.RealD`, `DataType.ComplexF`,
+`DataType.RealF`, `DataType.Long` or `DataType.Int`
+(`DEFAULT_DTYPE`/`SUPPORTED_DTYPES` are exported here; `DataType` itself is
+also exported here and from `qlat_utils.types`). `dtype=` arguments accept
+`DataType` values only, or `None` where optional;
+`DataType.from_str`/`DataType.from_numpy` convert external strings/NumPy dtypes.
+`mk_lat_data(info_list, *, dtype=None)` creates a shaped-zero instance;
+`load_lat_data(path, *, dtype=None)` reads a legacy `.lat` file on node 0 and
+broadcasts it (the dtype is inferred unless an explicit target is given).
+`LatData()` is the shape-`()` scalar of `DataType.ComplexD`; there is no
+unshaped state.
+
+The old typed Python names (`LatDataRealF`, `LatDataInt`, `LatDataLong`,
+`mk_lat_data_real_f`, `mk_lat_data_int`, `mk_lat_data_long`,
+`load_lat_data_real_f`, `load_lat_data_int`, `load_lat_data_long`) and dtype
+alias strings are removed; the C++ concrete container structs are replaced by
+element-tagged `LatDataT<Element>`. See
+[`qlat_utils.lat_data`](qlat_lat_data.md) and
+[the migration guide](../contents/latdata-migration.md) for details, legacy
+`.lat` compatibility and the old-pickle rejection policy.
 
 ## Examples
 

@@ -376,10 +376,13 @@ These are free functions in the `qlat_utils` namespace (not methods of
 
 ### `get_data_sig(x, rs: RngState) -> float | complex`
 
-Compute a deterministic signature of data `x` (an ndarray, `LatData`,
-`SpinMatrix`, etc.) by dotting the flattened data with a random `{-1, +1}`
-vector drawn from `rs`. The result depends only on the *value* of `x`, not its
-shape. Useful for checksumming field data.
+Compute a deterministic signature of data `x` (an ndarray, the single
+`LatData` class for any of its six dtypes, `SpinMatrix`, etc.) by dotting the
+flattened data with a random `{-1, +1}` vector drawn from `rs`. The result
+depends only on the *value* of `x`, not its shape. Useful for checksumming
+field data. A `LatData` input is handled through its zero-copy NumPy view, so
+its dtype (including `float32`/`int32`/`int64`) takes part in the signature
+calculation.
 
 ```python
 sig = q.get_data_sig(field_array, rs)

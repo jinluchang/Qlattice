@@ -22,7 +22,7 @@ class q:
 @q.timer
 def contract_chvp3_field(prop1, prop2, tslice):
     cdef LatData ld = LatData()
-    ld.xx = cc.contract_chvp3((<SelProp>prop1).xxx().val(),
-                              (<SelProp>prop2).xxx().val(), tslice,
-                              (<SelProp>prop1).fsel.xx)
+    cc.contract_chvp3(ld.xx, (<SelProp>prop1).xxx().val(),
+                      (<SelProp>prop2).xxx().val(), tslice,
+                      (<SelProp>prop1).fsel.xx)
     return ld

@@ -14,11 +14,17 @@ PointsSelection mk_random_points_selection(const Coordinate& total_site,
 
 void set_psel_full(PointsSelection& psel, const Geometry& geo);
 
-void lat_data_from_points_selection(LatDataInt& ld,
+void lat_data_from_points_selection(LatDataT<Int>& ld,
                                     const PointsSelection& psel);
 
+void lat_data_from_points_selection(LatData& ld, const PointsSelection& psel);
+
 void points_selection_from_lat_data(
-    PointsSelection& psel, const LatDataInt& ld,
+    PointsSelection& psel, const LatDataT<Int>& ld,
+    const PointsDistType points_dist_type = PointsDistType::Global);
+
+void points_selection_from_lat_data(
+    PointsSelection& psel, const LatData& ld,
     const PointsDistType points_dist_type = PointsDistType::Global);
 
 void save_points_selection(const PointsSelection& psel,
@@ -452,115 +458,148 @@ void set_g_rand(SelectedPoints<M>& sp, const PointsSelection& psel,
 // -------------------------------------------
 
 template <class M>
-void lat_data_from_selected_points(LatData& ld, const SelectedPoints<M>& sp)
-{
-  TIMER("lat_data_from_selected_points(sp)");
-  Qassert(is_composed_of_real_d<M>());
-  ld.init();
-  ld.info.push_back(lat_dim_number("idx", 0, sp.n_points - 1));
-  ld.info.push_back(lat_dim_number("m", 0, sp.multiplicity - 1));
-  if (is_composed_of_complex_d<M>()) {
-    const Long n_v = sizeof(M) / sizeof(ComplexD);
-    Qassert(n_v * (Long)sizeof(ComplexD) == (Long)sizeof(M));
-    ld.info.push_back(lat_dim_number("v", 0, n_v - 1));
-    ld.info.push_back(lat_dim_re_im());
-  } else if (is_composed_of_real_d<M>()) {
-    const Long n_v = sizeof(M) / sizeof(RealD);
-    Qassert(n_v * (Long)sizeof(RealD) == (Long)sizeof(M));
-    ld.info.push_back(lat_dim_number("v", 0, n_v - 1));
-  } else {
-    qerr(fname + ssprintf(": get_type_name(M)=%s", get_type_name<M>().c_str()));
-  }
-  lat_data_alloc(ld);
-  assign(get_data(ld.res), get_data(sp.points));
-}
-
-template <class M>
-void selected_points_from_lat_data(SelectedPoints<M>& sp, const LatData& ld)
-{
-  TIMER("selected_points_from_lat_data(sp,ld)");
-  Qassert(is_composed_of_real_d<M>());
-  if (is_composed_of_complex_d<M>()) {
-    Qassert(ld.info.size() == 4);
-  } else if (is_composed_of_real_d<M>()) {
-    Qassert(ld.info.size() == 3);
-  } else {
-    qerr(fname + ssprintf(": get_type_name(M)=%s", get_type_name<M>().c_str()));
-  }
-  Qassert(ld.info[0].name == "idx");
-  Qassert(ld.info[1].name == "m");
-  Qassert(ld.info[2].name == "v");
-  const Long n_points = ld.info[0].size;
-  const Long multiplicity = ld.info[1].size;
-  const Long sizof_M_vs_sizeof_v = ld.info[2].size;
-  if (is_composed_of_complex_d<M>()) {
-    Qassert(sizeof(M) == sizof_M_vs_sizeof_v * sizeof(ComplexD));
-    Qassert(ld.info[3].name == "re-im");
-    Qassert(ld.info[3].size == 2);
-  } else {
-    Qassert(sizeof(M) == sizof_M_vs_sizeof_v * sizeof(RealD));
-  }
-  sp.init(n_points, multiplicity, PointsDistType::Global);
-  assign(get_data(sp.points), get_data(ld.res));
-}
-
-template <class M>
-void lat_data_from_selected_points(LatDataRealF& ld,
+void lat_data_from_selected_points(LatDataT<ComplexD>& ld,
                                    const SelectedPoints<M>& sp)
 {
   TIMER("lat_data_from_selected_points(sp)");
-  Qassert(is_composed_of_real_f<M>());
+  Qassert(is_composed_of_complex_d<M>());
   ld.init();
   ld.info.push_back(lat_dim_number("idx", 0, sp.n_points - 1));
   ld.info.push_back(lat_dim_number("m", 0, sp.multiplicity - 1));
-  if (is_composed_of_complex_f<M>()) {
-    const Long n_v = sizeof(M) / sizeof(ComplexF);
-    Qassert(n_v * (Long)sizeof(ComplexF) == (Long)sizeof(M));
-    ld.info.push_back(lat_dim_number("v", 0, n_v - 1));
-    ld.info.push_back(lat_dim_re_im());
-  } else if (is_composed_of_real_f<M>()) {
-    const Long n_v = sizeof(M) / sizeof(RealF);
-    Qassert(n_v * (Long)sizeof(RealF) == (Long)sizeof(M));
-    ld.info.push_back(lat_dim_number("v", 0, n_v - 1));
-  } else {
-    qerr(fname + ssprintf(": get_type_name(M)=%s", get_type_name<M>().c_str()));
-  }
+  const Long n_v = sizeof(M) / sizeof(ComplexD);
+  Qassert(n_v * (Long)sizeof(ComplexD) == (Long)sizeof(M));
+  ld.info.push_back(lat_dim_number("v", 0, n_v - 1));
   lat_data_alloc(ld);
   assign(get_data(ld.res), get_data(sp.points));
 }
 
 template <class M>
 void selected_points_from_lat_data(SelectedPoints<M>& sp,
-                                   const LatDataRealF& ld)
+                                   const LatDataT<ComplexD>& ld)
 {
   TIMER("selected_points_from_lat_data(sp,ld)");
-  Qassert(is_composed_of_real_f<M>());
-  if (is_composed_of_complex_f<M>()) {
-    Qassert(ld.info.size() == 4);
-  } else if (is_composed_of_real_f<M>()) {
-    Qassert(ld.info.size() == 3);
-  } else {
-    qerr(fname + ssprintf(": get_type_name(M)=%s", get_type_name<M>().c_str()));
-  }
+  Qassert(is_composed_of_complex_d<M>());
+  Qassert(ld.info.size() == 3);
   Qassert(ld.info[0].name == "idx");
   Qassert(ld.info[1].name == "m");
   Qassert(ld.info[2].name == "v");
   const Long n_points = ld.info[0].size;
   const Long multiplicity = ld.info[1].size;
   const Long sizof_M_vs_sizeof_v = ld.info[2].size;
-  if (is_composed_of_complex_f<M>()) {
-    Qassert(sizeof(M) == sizof_M_vs_sizeof_v * sizeof(ComplexF));
-    Qassert(ld.info[3].name == "re-im");
-    Qassert(ld.info[3].size == 2);
-  } else {
-    Qassert(sizeof(M) == sizof_M_vs_sizeof_v * sizeof(RealF));
-  }
+  Qassert(sizeof(M) == sizof_M_vs_sizeof_v * sizeof(ComplexD));
   sp.init(n_points, multiplicity, PointsDistType::Global);
   assign(get_data(sp.points), get_data(ld.res));
 }
 
 template <class M>
-void lat_data_from_selected_points(LatDataLong& ld, const SelectedPoints<M>& sp)
+void lat_data_from_selected_points(LatDataT<RealD>& ld,
+                                   const SelectedPoints<M>& sp)
+{
+  TIMER("lat_data_from_selected_points(sp)");
+  Qassert(is_composed_of_real_d<M>());
+  Qassert(not is_composed_of_complex_d<M>());
+  ld.init();
+  ld.info.push_back(lat_dim_number("idx", 0, sp.n_points - 1));
+  ld.info.push_back(lat_dim_number("m", 0, sp.multiplicity - 1));
+  const Long n_v = sizeof(M) / sizeof(RealD);
+  Qassert(n_v * (Long)sizeof(RealD) == (Long)sizeof(M));
+  ld.info.push_back(lat_dim_number("v", 0, n_v - 1));
+  lat_data_alloc(ld);
+  assign(get_data(ld.res), get_data(sp.points));
+}
+
+template <class M>
+void selected_points_from_lat_data(SelectedPoints<M>& sp,
+                                   const LatDataT<RealD>& ld)
+{
+  TIMER("selected_points_from_lat_data(sp,ld)");
+  Qassert(is_composed_of_real_d<M>());
+  Qassert(not is_composed_of_complex_d<M>());
+  Qassert(ld.info.size() == 3);
+  Qassert(ld.info[0].name == "idx");
+  Qassert(ld.info[1].name == "m");
+  Qassert(ld.info[2].name == "v");
+  const Long n_points = ld.info[0].size;
+  const Long multiplicity = ld.info[1].size;
+  const Long sizof_M_vs_sizeof_v = ld.info[2].size;
+  Qassert(sizeof(M) == sizof_M_vs_sizeof_v * sizeof(RealD));
+  sp.init(n_points, multiplicity, PointsDistType::Global);
+  assign(get_data(sp.points), get_data(ld.res));
+}
+
+template <class M>
+void lat_data_from_selected_points(LatDataT<ComplexF>& ld,
+                                   const SelectedPoints<M>& sp)
+{
+  TIMER("lat_data_from_selected_points(sp)");
+  Qassert(is_composed_of_complex_f<M>());
+  ld.init();
+  ld.info.push_back(lat_dim_number("idx", 0, sp.n_points - 1));
+  ld.info.push_back(lat_dim_number("m", 0, sp.multiplicity - 1));
+  const Long n_v = sizeof(M) / sizeof(ComplexF);
+  Qassert(n_v * (Long)sizeof(ComplexF) == (Long)sizeof(M));
+  ld.info.push_back(lat_dim_number("v", 0, n_v - 1));
+  lat_data_alloc(ld);
+  assign(get_data(ld.res), get_data(sp.points));
+}
+
+template <class M>
+void selected_points_from_lat_data(SelectedPoints<M>& sp,
+                                   const LatDataT<ComplexF>& ld)
+{
+  TIMER("selected_points_from_lat_data(sp,ld)");
+  Qassert(is_composed_of_complex_f<M>());
+  Qassert(ld.info.size() == 3);
+  Qassert(ld.info[0].name == "idx");
+  Qassert(ld.info[1].name == "m");
+  Qassert(ld.info[2].name == "v");
+  const Long n_points = ld.info[0].size;
+  const Long multiplicity = ld.info[1].size;
+  const Long sizof_M_vs_sizeof_v = ld.info[2].size;
+  Qassert(sizeof(M) == sizof_M_vs_sizeof_v * sizeof(ComplexF));
+  sp.init(n_points, multiplicity, PointsDistType::Global);
+  assign(get_data(sp.points), get_data(ld.res));
+}
+
+template <class M>
+void lat_data_from_selected_points(LatDataT<RealF>& ld,
+                                   const SelectedPoints<M>& sp)
+{
+  TIMER("lat_data_from_selected_points(sp)");
+  Qassert(is_composed_of_real_f<M>());
+  Qassert(not is_composed_of_complex_f<M>());
+  ld.init();
+  ld.info.push_back(lat_dim_number("idx", 0, sp.n_points - 1));
+  ld.info.push_back(lat_dim_number("m", 0, sp.multiplicity - 1));
+  const Long n_v = sizeof(M) / sizeof(RealF);
+  Qassert(n_v * (Long)sizeof(RealF) == (Long)sizeof(M));
+  ld.info.push_back(lat_dim_number("v", 0, n_v - 1));
+  lat_data_alloc(ld);
+  assign(get_data(ld.res), get_data(sp.points));
+}
+
+template <class M>
+void selected_points_from_lat_data(SelectedPoints<M>& sp,
+                                   const LatDataT<RealF>& ld)
+{
+  TIMER("selected_points_from_lat_data(sp,ld)");
+  Qassert(is_composed_of_real_f<M>());
+  Qassert(not is_composed_of_complex_f<M>());
+  Qassert(ld.info.size() == 3);
+  Qassert(ld.info[0].name == "idx");
+  Qassert(ld.info[1].name == "m");
+  Qassert(ld.info[2].name == "v");
+  const Long n_points = ld.info[0].size;
+  const Long multiplicity = ld.info[1].size;
+  const Long sizof_M_vs_sizeof_v = ld.info[2].size;
+  Qassert(sizeof(M) == sizof_M_vs_sizeof_v * sizeof(RealF));
+  sp.init(n_points, multiplicity, PointsDistType::Global);
+  assign(get_data(sp.points), get_data(ld.res));
+}
+
+template <class M>
+void lat_data_from_selected_points(LatDataT<Long>& ld,
+                                   const SelectedPoints<M>& sp)
 {
   TIMER("lat_data_from_selected_points(sp)");
   Qassert(is_composed_of_long<M>());
@@ -575,7 +614,8 @@ void lat_data_from_selected_points(LatDataLong& ld, const SelectedPoints<M>& sp)
 }
 
 template <class M>
-void selected_points_from_lat_data(SelectedPoints<M>& sp, const LatDataLong& ld)
+void selected_points_from_lat_data(SelectedPoints<M>& sp,
+                                   const LatDataT<Long>& ld)
 {
   TIMER("selected_points_from_lat_data(sp,ld)");
   Qassert(is_composed_of_long<M>());
@@ -592,7 +632,8 @@ void selected_points_from_lat_data(SelectedPoints<M>& sp, const LatDataLong& ld)
 }
 
 template <class M>
-void lat_data_from_selected_points(LatDataInt& ld, const SelectedPoints<M>& sp)
+void lat_data_from_selected_points(LatDataT<Int>& ld,
+                                   const SelectedPoints<M>& sp)
 {
   TIMER("lat_data_from_selected_points(sp)");
   Qassert(is_composed_of_int<M>());
@@ -607,7 +648,8 @@ void lat_data_from_selected_points(LatDataInt& ld, const SelectedPoints<M>& sp)
 }
 
 template <class M>
-void selected_points_from_lat_data(SelectedPoints<M>& sp, const LatDataInt& ld)
+void selected_points_from_lat_data(SelectedPoints<M>& sp,
+                                   const LatDataT<Int>& ld)
 {
   TIMER("selected_points_from_lat_data(sp,ld)");
   Qassert(is_composed_of_int<M>());
@@ -624,6 +666,68 @@ void selected_points_from_lat_data(SelectedPoints<M>& sp, const LatDataInt& ld)
 }
 
 // -------------------------------------------
+// Type-erased handle bridges.  The concrete element-typed overloads above
+// remain the storage layer; these overloads expose only qlat::LatData.
+
+template <class M>
+void lat_data_from_selected_points(LatData& ld, const SelectedPoints<M>& sp)
+{
+  if (is_composed_of_complex_d<M>()) {
+    LatDataT<ComplexD> ld0;
+    lat_data_from_selected_points(ld0, sp);
+    ld = LatData::from_typed(ld0);
+  } else if (is_composed_of_real_d<M>()) {
+    LatDataT<RealD> ld0;
+    lat_data_from_selected_points(ld0, sp);
+    ld = LatData::from_typed(ld0);
+  } else if (is_composed_of_complex_f<M>()) {
+    LatDataT<ComplexF> ld0;
+    lat_data_from_selected_points(ld0, sp);
+    ld = LatData::from_typed(ld0);
+  } else if (is_composed_of_real_f<M>()) {
+    LatDataT<RealF> ld0;
+    lat_data_from_selected_points(ld0, sp);
+    ld = LatData::from_typed(ld0);
+  } else if (is_composed_of_long<M>()) {
+    LatDataT<Long> ld0;
+    lat_data_from_selected_points(ld0, sp);
+    ld = LatData::from_typed(ld0);
+  } else if (is_composed_of_int<M>()) {
+    LatDataT<Int> ld0;
+    lat_data_from_selected_points(ld0, sp);
+    ld = LatData::from_typed(ld0);
+  } else {
+    Qassert(false);
+  }
+}
+
+template <class M>
+void selected_points_from_lat_data(SelectedPoints<M>& sp, const LatData& ld)
+{
+  if (is_composed_of_complex_d<M>()) {
+    const LatDataT<ComplexD>& view = ld.as_typed<ComplexD>();
+    selected_points_from_lat_data(sp, view);
+  } else if (is_composed_of_real_d<M>()) {
+    const LatDataT<RealD>& view = ld.as_typed<RealD>();
+    selected_points_from_lat_data(sp, view);
+  } else if (is_composed_of_complex_f<M>()) {
+    const LatDataT<ComplexF>& view = ld.as_typed<ComplexF>();
+    selected_points_from_lat_data(sp, view);
+  } else if (is_composed_of_real_f<M>()) {
+    const LatDataT<RealF>& view = ld.as_typed<RealF>();
+    selected_points_from_lat_data(sp, view);
+  } else if (is_composed_of_long<M>()) {
+    const LatDataT<Long>& view = ld.as_typed<Long>();
+    selected_points_from_lat_data(sp, view);
+  } else if (is_composed_of_int<M>()) {
+    const LatDataT<Int>& view = ld.as_typed<Int>();
+    selected_points_from_lat_data(sp, view);
+  } else {
+    Qassert(false);
+  }
+}
+
+// -------------------------------------------
 
 template <class M>
 void save_selected_points(const SelectedPoints<M>& sp, QFile& qfile,
@@ -633,22 +737,36 @@ void save_selected_points(const SelectedPoints<M>& sp, QFile& qfile,
   Qassert(sp.points_dist_type == PointsDistType::Global);
   const Int root = 0;
   if (not is_sync_node or get_id_node() == root) {
-    if (is_composed_of_real_d<M>()) {
-      LatData ld;
+    if (is_composed_of_complex_d<M>()) {
+      LatDataT<ComplexD> ld;
       lat_data_from_selected_points(ld, sp);
-      ld.save(qfile);
+      const LatData any = LatData::from_typed(ld);
+      qwrite_data(any.save_str(), qfile);
+    } else if (is_composed_of_real_d<M>()) {
+      LatDataT<RealD> ld;
+      lat_data_from_selected_points(ld, sp);
+      const LatData any = LatData::from_typed(ld);
+      qwrite_data(any.save_str(), qfile);
+    } else if (is_composed_of_complex_f<M>()) {
+      LatDataT<ComplexF> ld;
+      lat_data_from_selected_points(ld, sp);
+      const LatData any = LatData::from_typed(ld);
+      qwrite_data(any.save_str(), qfile);
     } else if (is_composed_of_real_f<M>()) {
-      LatDataRealF ld;
+      LatDataT<RealF> ld;
       lat_data_from_selected_points(ld, sp);
-      ld.save(qfile);
+      const LatData any = LatData::from_typed(ld);
+      qwrite_data(any.save_str(), qfile);
     } else if (is_composed_of_long<M>()) {
-      LatDataLong ld;
+      LatDataT<Long> ld;
       lat_data_from_selected_points(ld, sp);
-      ld.save(qfile);
+      const LatData any = LatData::from_typed(ld);
+      qwrite_data(any.save_str(), qfile);
     } else if (is_composed_of_int<M>()) {
-      LatDataInt ld;
+      LatDataT<Int> ld;
       lat_data_from_selected_points(ld, sp);
-      ld.save(qfile);
+      const LatData any = LatData::from_typed(ld);
+      qwrite_data(any.save_str(), qfile);
     } else {
       Qassert(false);
     }
@@ -665,22 +783,72 @@ void load_selected_points(SelectedPoints<M>& sp, QFile& qfile,
   TIMER_VERBOSE("load_selected_points(sp,qfile,is_sync_node)");
   const Int root = 0;
   if (not is_sync_node or get_id_node() == root) {
-    if (is_composed_of_real_d<M>()) {
-      LatData ld;
-      ld.load(qfile);
-      selected_points_from_lat_data(sp, ld);
+    if (is_composed_of_complex_d<M>()) {
+      LatData any;
+      any.load(qfile);
+      if (any.dtype() != DataType::ComplexD) {
+        throw std::runtime_error(
+            ssprintf("load_selected_points: expected dtype '%s', got '%s'.",
+                     latdata::dtype_name(DataType::ComplexD).c_str(),
+                     latdata::dtype_name(any.dtype()).c_str()));
+      }
+      const LatDataT<ComplexD>& view = any.as_typed<ComplexD>();
+      selected_points_from_lat_data(sp, view);
+    } else if (is_composed_of_real_d<M>()) {
+      LatData any;
+      any.load(qfile);
+      if (any.dtype() != DataType::RealD) {
+        throw std::runtime_error(
+            ssprintf("load_selected_points: expected dtype '%s', got '%s'.",
+                     latdata::dtype_name(DataType::RealD).c_str(),
+                     latdata::dtype_name(any.dtype()).c_str()));
+      }
+      const LatDataT<RealD>& view = any.as_typed<RealD>();
+      selected_points_from_lat_data(sp, view);
+    } else if (is_composed_of_complex_f<M>()) {
+      LatData any;
+      any.load(qfile);
+      if (any.dtype() != DataType::ComplexF) {
+        throw std::runtime_error(
+            ssprintf("load_selected_points: expected dtype '%s', got '%s'.",
+                     latdata::dtype_name(DataType::ComplexF).c_str(),
+                     latdata::dtype_name(any.dtype()).c_str()));
+      }
+      const LatDataT<ComplexF>& view = any.as_typed<ComplexF>();
+      selected_points_from_lat_data(sp, view);
     } else if (is_composed_of_real_f<M>()) {
-      LatDataRealF ld;
-      ld.load(qfile);
-      selected_points_from_lat_data(sp, ld);
+      LatData any;
+      any.load(qfile);
+      if (any.dtype() != DataType::RealF) {
+        throw std::runtime_error(
+            ssprintf("load_selected_points: expected dtype '%s', got '%s'.",
+                     latdata::dtype_name(DataType::RealF).c_str(),
+                     latdata::dtype_name(any.dtype()).c_str()));
+      }
+      const LatDataT<RealF>& view = any.as_typed<RealF>();
+      selected_points_from_lat_data(sp, view);
     } else if (is_composed_of_long<M>()) {
-      LatDataLong ld;
-      ld.load(qfile);
-      selected_points_from_lat_data(sp, ld);
+      LatData any;
+      any.load(qfile);
+      if (any.dtype() != DataType::Long) {
+        throw std::runtime_error(
+            ssprintf("load_selected_points: expected dtype '%s', got '%s'.",
+                     latdata::dtype_name(DataType::Long).c_str(),
+                     latdata::dtype_name(any.dtype()).c_str()));
+      }
+      const LatDataT<Long>& view = any.as_typed<Long>();
+      selected_points_from_lat_data(sp, view);
     } else if (is_composed_of_int<M>()) {
-      LatDataInt ld;
-      ld.load(qfile);
-      selected_points_from_lat_data(sp, ld);
+      LatData any;
+      any.load(qfile);
+      if (any.dtype() != DataType::Int) {
+        throw std::runtime_error(
+            ssprintf("load_selected_points: expected dtype '%s', got '%s'.",
+                     latdata::dtype_name(DataType::Int).c_str(),
+                     latdata::dtype_name(any.dtype()).c_str()));
+      }
+      const LatDataT<Int>& view = any.as_typed<Int>();
+      selected_points_from_lat_data(sp, view);
     } else {
       Qassert(false);
     }
@@ -832,28 +1000,40 @@ void load_selected_points_str(SelectedPoints<M>& sp, std::string& content,
       const Int t_dir);                                                       \
                                                                               \
   QLAT_EXTERN template void lat_data_from_selected_points<TYPENAME>(          \
-      LatData & ld, const SelectedPoints<TYPENAME>& sp);                      \
+      LatDataT<ComplexD> & ld, const SelectedPoints<TYPENAME>& sp);           \
                                                                               \
   QLAT_EXTERN template void selected_points_from_lat_data<TYPENAME>(          \
-      SelectedPoints<TYPENAME> & sp, const LatData& ld);                      \
+      SelectedPoints<TYPENAME> & sp, const LatDataT<ComplexD>& ld);           \
                                                                               \
   QLAT_EXTERN template void lat_data_from_selected_points<TYPENAME>(          \
-      LatDataRealF & ld, const SelectedPoints<TYPENAME>& sp);                 \
+      LatDataT<RealD> & ld, const SelectedPoints<TYPENAME>& sp);              \
                                                                               \
   QLAT_EXTERN template void selected_points_from_lat_data<TYPENAME>(          \
-      SelectedPoints<TYPENAME> & sp, const LatDataRealF& ld);                 \
+      SelectedPoints<TYPENAME> & sp, const LatDataT<RealD>& ld);              \
                                                                               \
   QLAT_EXTERN template void lat_data_from_selected_points<TYPENAME>(          \
-      LatDataLong & ld, const SelectedPoints<TYPENAME>& sp);                  \
+      LatDataT<ComplexF> & ld, const SelectedPoints<TYPENAME>& sp);           \
                                                                               \
   QLAT_EXTERN template void selected_points_from_lat_data<TYPENAME>(          \
-      SelectedPoints<TYPENAME> & sp, const LatDataLong& ld);                  \
+      SelectedPoints<TYPENAME> & sp, const LatDataT<ComplexF>& ld);           \
                                                                               \
   QLAT_EXTERN template void lat_data_from_selected_points<TYPENAME>(          \
-      LatDataInt & ld, const SelectedPoints<TYPENAME>& sp);                   \
+      LatDataT<RealF> & ld, const SelectedPoints<TYPENAME>& sp);              \
                                                                               \
   QLAT_EXTERN template void selected_points_from_lat_data<TYPENAME>(          \
-      SelectedPoints<TYPENAME> & sp, const LatDataInt& ld);                   \
+      SelectedPoints<TYPENAME> & sp, const LatDataT<RealF>& ld);              \
+                                                                              \
+  QLAT_EXTERN template void lat_data_from_selected_points<TYPENAME>(          \
+      LatDataT<Long> & ld, const SelectedPoints<TYPENAME>& sp);               \
+                                                                              \
+  QLAT_EXTERN template void selected_points_from_lat_data<TYPENAME>(          \
+      SelectedPoints<TYPENAME> & sp, const LatDataT<Long>& ld);               \
+                                                                              \
+  QLAT_EXTERN template void lat_data_from_selected_points<TYPENAME>(          \
+      LatDataT<Int> & ld, const SelectedPoints<TYPENAME>& sp);                \
+                                                                              \
+  QLAT_EXTERN template void selected_points_from_lat_data<TYPENAME>(          \
+      SelectedPoints<TYPENAME> & sp, const LatDataT<Int>& ld);                \
                                                                               \
   QLAT_EXTERN template void save_selected_points<TYPENAME>(                   \
       const SelectedPoints<TYPENAME>& sp, QFile& qfile,                       \

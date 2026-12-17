@@ -30,6 +30,40 @@ inline bool get_does_file_exist(const std::string& fn)
   return cache[key];
 }
 
+// ---------------------------------------------------------------------------
+// Legacy `.lat` I/O helpers for the `LatDataT<ComplexD>` (ComplexD)
+// correlators.
+// ---------------------------------------------------------------------------
+
+// Node-0 writer (`lat_data_save_info` writes only on node 0).
+inline void lat_data_save_info_lat_data(const std::string& path,
+                                        const LatDataT<ComplexD>& ld)
+{
+  lat_data_save_info(path, LatData::from_typed(ld));
+}
+
+// Local reader.  The caller must already be in a context where only the
+// intended ranks read the file (e.g. inside an `if (get_id_node() == 0)`
+// block), with any required broadcast kept in the surrounding code.
+inline LatDataT<ComplexD> lat_data_load_node_lat_data(const std::string& path)
+{
+  LatData any;
+  any.load_node(path);
+  const LatDataT<ComplexD>& view = any.as_typed<ComplexD>();
+  return view;
+}
+
+// Collective reader: node 0 reads the legacy `.lat` file and all ranks adopt
+// the result through the wrapper protocol.  Every rank must call this the same
+// number of times.
+inline LatDataT<ComplexD> lat_data_load_sync_node_lat_data(
+    const std::string& path)
+{
+  LatData any = lat_data_load_sync_node(path);
+  const LatDataT<ComplexD>& view = any.as_typed<ComplexD>();
+  return view;
+}
+
 typedef Cache<std::string, PointsSelection> PointsSelectionCache;
 
 typedef Cache<std::string, FieldSelection> FieldSelectionCache;

@@ -67,16 +67,18 @@ PACKAGE_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PACKAGE_DIR = os.path.join(PACKAGE_ROOT, "qlat_utils")
 
 #: Whether the interpreter is running with assertions enabled (i.e. not ``-O``).
-#: ``qlat_utils`` validates a lot of its inputs with bare ``assert`` statements,
-#: so the *rejection* contracts -- "a 3-component coordinate raises", "a bad
-#: argument is refused" -- only hold when assertions are compiled in.  The tests
-#: that pin such a contract are gated on this flag: under ``python -O`` they skip
-#: with an explicit reason instead of pretending the check still exists.  (No
-#: test in this suite relies on a bare ``assert`` of its own; the flag exists for
-#: the library's asserts only.)
+#: A handful of older ``qlat_utils`` entry points still validate their inputs
+#: with bare ``assert`` statements (``Coordinate`` length, ``show_val``,
+#: ``merge_jk_idx``, ``get_chunk_list``, ``c_rel_mod``), so their rejection
+#: contract only holds when assertions are compiled in.  No test in this suite
+#: skips under ``python -O``: the tests that pin such a contract branch on this
+#: flag and assert the actual (unvalidated) ``-O`` behaviour, so a future change
+#: to the library or to ``-O`` semantics is caught instead of hidden behind a
+#: skip.  The new single-class ``LatData`` API validates with explicit
+#: exceptions, so its tests run identically in both modes.
 DEBUG_ASSERTS = __debug__
 
-#: Reason attached to every ``@unittest.skipUnless(DEBUG_ASSERTS, ...)`` test.
+#: Historical reason text (kept for reference by the explicit ``-O`` branches).
 NO_DEBUG_REASON = (
     "qlat_utils validates this argument with a bare assert, which python -O"
     " strips; run without -O to check the rejection contract"
@@ -111,15 +113,21 @@ def get_relative_difference(a, b):
     scale = max(1.0, float(np.max(np.abs(b_arr))))
     return float(np.max(np.abs(a_arr - b_arr))) / scale
 
-def get_test_lat_data(dim_sizes=(2, 3), dim_names=("t", "p")):
+def get_test_lat_data(
+    dim_sizes=(2, 3), dim_names=("t", "p"), dtype=qu.DataType.ComplexD
+):
     """Return a small :class:`qlat_utils.LatData` with a deterministic value.\n
     The entries are ``arange`` reshaped into ``dim_sizes``, so every index holds
     a distinct, easily predicted value and the buffer round trips can be checked
-    exactly instead of statistically.
+    exactly instead of statistically.  ``dtype`` is a ``q.DataType`` value and
+    defaults to ``DataType.ComplexD``; pass any of the six values to exercise
+    the other storage families with the same deterministic values.
     """
     info_list = [[dim_names[dim], dim_sizes[dim]] for dim in range(len(dim_sizes))]
-    ld = qu.mk_lat_data(info_list)
-    value = np.arange(int(np.prod(dim_sizes)), dtype=np.float64)
+    ld = qu.mk_lat_data(info_list, dtype=dtype)
+    value = np.arange(int(np.prod(dim_sizes)), dtype=np.float64).astype(
+        ld.dtype.to_numpy()
+    )
     ld.from_numpy(value.reshape(dim_sizes))
     return ld
 

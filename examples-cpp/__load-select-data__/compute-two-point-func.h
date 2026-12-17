@@ -22,7 +22,7 @@ inline void compute_two_point_func_type(const std::string& job_tag,
   const WallSrcProps& wsp1 = get_wall_src_props(job_tag, traj, type1);
   const WallSrcProps& wsp2 = get_wall_src_props(job_tag, traj, type2);
   const FieldSelection& fsel = get_field_selection(job_tag, traj);
-  LatData ld_two_point_func, ld_two_point_wall_snk_func,
+  LatDataT<ComplexD> ld_two_point_func, ld_two_point_wall_snk_func,
       ld_two_point_wall_snk_func_sparse_corrected;
   const std::string path = get_two_point_func_path(job_tag, traj);
   const std::string path_two_point =
@@ -33,27 +33,30 @@ inline void compute_two_point_func_type(const std::string& job_tag,
       path +
       ssprintf("/two-point-wall-snk-sparse-corrected-%d-%d.lat", type1, type2);
   if (does_file_exist_sync_node(path_two_point_wall_snk)) {
-    ld_two_point_wall_snk_func = lat_data_load_info(path_two_point_wall_snk);
+    ld_two_point_wall_snk_func =
+        lat_data_load_sync_node_lat_data(path_two_point_wall_snk);
   } else {
     ld_two_point_wall_snk_func =
         contract_two_point_wall_snk_function(wsp1, wsp2, fsel);
-    lat_data_save_info(path_two_point_wall_snk, ld_two_point_wall_snk_func);
+    lat_data_save_info_lat_data(path_two_point_wall_snk,
+                                ld_two_point_wall_snk_func);
   }
   if (does_file_exist_sync_node(path_two_point)) {
-    ld_two_point_func = lat_data_load_info(path_two_point);
+    ld_two_point_func = lat_data_load_sync_node_lat_data(path_two_point);
   } else {
     ld_two_point_func = contract_two_point_function(wsp1, wsp2, fsel);
-    lat_data_save_info(path_two_point, ld_two_point_func);
+    lat_data_save_info_lat_data(path_two_point, ld_two_point_func);
   }
   if (does_file_exist_sync_node(path_two_point_wall_snk_sparse_corrected)) {
     ld_two_point_wall_snk_func_sparse_corrected =
-        lat_data_load_info(path_two_point_wall_snk_sparse_corrected);
+        lat_data_load_sync_node_lat_data(
+            path_two_point_wall_snk_sparse_corrected);
   } else {
     ld_two_point_wall_snk_func_sparse_corrected =
         contract_two_point_wall_snk_function(ld_two_point_wall_snk_func,
                                              ld_two_point_func, fsel);
-    lat_data_save_info(path_two_point_wall_snk_sparse_corrected,
-                       ld_two_point_wall_snk_func_sparse_corrected);
+    lat_data_save_info_lat_data(path_two_point_wall_snk_sparse_corrected,
+                                ld_two_point_wall_snk_func_sparse_corrected);
   }
 }
 

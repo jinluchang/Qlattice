@@ -91,10 +91,10 @@ inline void compute_meson_chvp_type(const std::string& job_tag, const int traj,
   const int tsep = tsep_op_wall_src(job_tag);
   std::map<std::string, FieldM<ComplexD, 8 * 8>> cache;
   std::map<std::string, Long> counts;
-  std::map<std::string, LatData> ld_mss_shift_weight;
-  std::vector<LatData> ld_mss_list(num_type_12);
+  std::map<std::string, LatDataT<ComplexD>> ld_mss_shift_weight;
+  std::vector<LatDataT<ComplexD>> ld_mss_list(num_type_12);
   for (int i = 0; i < num_type_12; ++i) {
-    ld_mss_list[i] = lat_data_load_info(fn_mss_list[i]);
+    ld_mss_list[i] = lat_data_load_sync_node_lat_data(fn_mss_list[i]);
   }
   for (Long tslice = 0; tslice < total_site[3]; ++tslice) {
     Timer::autodisplay();
@@ -129,7 +129,7 @@ inline void compute_meson_chvp_type(const std::string& job_tag, const int traj,
     for (int i = 0; i < num_type_12; ++i) {
       const int type1 = type1_list[i];
       const int type2 = type2_list[i];
-      const LatData ld_mss_shifted =
+      const LatDataT<ComplexD> ld_mss_shifted =
           meson_snk_src_shift(ld_mss_list[i], -tslice);
       for (int j = 0; j < num_type_34; ++j) {
         if (chvp_count_list[j] == 0) {
@@ -171,8 +171,8 @@ inline void compute_meson_chvp_type(const std::string& job_tag, const int traj,
         const std::string tag21 =
             ssprintf("mchvp-%d-%d-%d-%d", type2, type1, type3, type4);
         const std::string& fn_mss_s_w = fn_mss_s_w_list[i * num_type_34 + j];
-        const LatData& ld_mss_s_w = ld_mss_shift_weight[tag12];
-        lat_data_save_info(fn_mss_s_w, ld_mss_s_w);
+        const LatDataT<ComplexD>& ld_mss_s_w = ld_mss_shift_weight[tag12];
+        lat_data_save_info_lat_data(fn_mss_s_w, ld_mss_s_w);
         FieldM<ComplexD, 8 * 8>& mchvp_1_2_3_4 = cache[tag12];
         FieldM<ComplexD, 8 * 8>& mchvp_2_1_3_4 = cache[tag21];
         FieldM<ComplexD, 8 * 8> tmp;

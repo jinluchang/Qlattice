@@ -33,9 +33,9 @@ requirement stays `numpy` alone::
 setting the other packages use — so a module's tests share one interpreter and
 the failures stay grouped by file.
 
-In the rebuilt environment the default xdist run reports **41.56 s** (~42.55 s
+In the rebuilt environment the default xdist run reports **55.58 s** (~57.04 s
 wall); the serial suite (`pytest -n 0` or `unittest discover`) reports
-**97.67 s** (~98.62 s wall).
+**105.01 s** (~106.1 s wall).
 
 The cross-checks against a live `qlat` no longer live here: they are in
 `qlat/tests/test_ref_parity.py` (numerical parity) and

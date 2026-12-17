@@ -3,7 +3,8 @@
 """
 Module ``qlat_utils.types``
 =================================\n
-Element type descriptors and buffer protocol support for lattice QCD data types.\n
+Element type descriptors, the ``DataType`` singleton dtype selector, and buffer
+protocol support for lattice QCD data types.\n
 Documentation: ``docs/qlat-utils/qlat_types.md``\n
 .. note:: Update the documentation when updating this source file.
 """
@@ -13,8 +14,11 @@ from cpython cimport Py_buffer
 from cpython.buffer cimport PyBUF_FORMAT
 from cpython.exc cimport PyErr_GetRaisedException, PyErr_SetRaisedException
 from cpython.object cimport PyObject
+from cpython.pyport cimport PY_SSIZE_T_MAX
 
 from .timer cimport *
+
+import numpy as np
 
 ### -------------------------------------------------------------------
 
@@ -78,15 +82,33 @@ cdef class Buffer:
             strides = &self.shape_strides[self.ndim]
         cdef int i
         cdef Py_ssize_t stride = self.itemsize
+        cdef Py_ssize_t dim_size
         for i in range(self.ndim - 1, -1, -1):
             strides[i] = stride
-            stride *= shape[i]
+            dim_size = shape[i]
+            if dim_size == 0:
+                stride = 0
+            elif stride > PY_SSIZE_T_MAX // dim_size:
+                # Saturate rather than overflowing signed Py_ssize_t. Legal
+                # zero-size metadata may have huge nonzero trailing dims.
+                stride = PY_SSIZE_T_MAX
+            else:
+                stride *= dim_size
 
     cdef Py_ssize_t get_len(self):
         cdef int i
         cdef Py_ssize_t ret = self.itemsize
+        cdef Py_ssize_t dim_size
         for i in range(self.ndim):
-            ret *= self.shape_strides[i]
+            dim_size = self.shape_strides[i]
+            if dim_size == 0:
+                ret = 0
+            elif ret > PY_SSIZE_T_MAX // dim_size:
+                # Saturate rather than overflowing signed Py_ssize_t. A
+                # zero-size shape has a legitimate total length of zero.
+                ret = PY_SSIZE_T_MAX
+            else:
+                ret *= dim_size
         return ret
 
 ### -------------------------------------------------------------------
@@ -657,3 +679,217 @@ cdef class ElemTypeInt8t(ElemType):
         return ElemTypeInt8t.size()
 
 ### -------------------------------------------------------------------
+
+### -------------------------------------------------------------------
+# DataType: Python/Cython singleton wrapper for qlat::DataType.  The class
+# mirrors the six C++ enum values by identity; it is deliberately not an int.
+# Cython users can cimport DataType from qlat_utils.types and use its cdef
+# from_enum()/to_enum() bridge (or data_type_from_enum/data_type_to_enum).
+
+cdef object _DTYPE_CTOR_TOKEN = object()
+
+cdef object _DATA_TYPE_SINGLETONS = None
+
+cdef int _data_type_enum_int(cqlat_utils.DataType value):
+    if value == cqlat_utils.DataType.ComplexD:
+        return 1
+    elif value == cqlat_utils.DataType.RealD:
+        return 2
+    elif value == cqlat_utils.DataType.ComplexF:
+        return 3
+    elif value == cqlat_utils.DataType.RealF:
+        return 4
+    elif value == cqlat_utils.DataType.Long:
+        return 5
+    elif value == cqlat_utils.DataType.Int:
+        return 6
+    raise ValueError("DataType: invalid C++ enum value")
+
+class _DataTypeMember:
+    """Descriptor exposing a DataType singleton as a class attribute.\n
+    Cython extension types are immutable at the type level, so the six
+    singleton class attributes are installed in the class body as descriptors
+    that resolve through the module singleton registry.
+    """
+
+    def __init__(self, name):
+        self.name = name
+
+    def __get__(self, obj, owner=None):
+        return _DATA_TYPE_BY_NAME[self.name]
+
+def _unpickle_data_type(name):
+    return DataType.from_str(name)
+
+cdef class DataType:
+    """Singleton element/data type selector mirroring ``qlat::DataType``.\n
+    Values: ``ComplexD``, ``RealD``, ``ComplexF``, ``RealF``, ``Long``,
+    ``Int``.  ``to_str()``/``from_str()`` use these member names;
+    ``to_numpy()``/``from_numpy()`` are the bridge to canonical NumPy dtypes.
+    """
+
+    ComplexD = _DataTypeMember("ComplexD")
+    RealD = _DataTypeMember("RealD")
+    ComplexF = _DataTypeMember("ComplexF")
+    RealF = _DataTypeMember("RealF")
+    Long = _DataTypeMember("Long")
+    Int = _DataTypeMember("Int")
+
+    def __cinit__(self, token=None):
+        if token is not _DTYPE_CTOR_TOKEN:
+            raise TypeError(
+                "DataType values are singletons; use DataType.ComplexD, "
+                "DataType.RealD, DataType.ComplexF, DataType.RealF, "
+                "DataType.Long, or DataType.Int")
+        self.value = cqlat_utils.DataType.ComplexD
+
+    def __init__(self, token=None):
+        pass
+
+    @staticmethod
+    cdef DataType from_enum(cqlat_utils.DataType value):
+        cdef DataType dt
+        cdef object found
+        if _DATA_TYPE_SINGLETONS is not None:
+            try:
+                found = _DATA_TYPE_SINGLETONS[_data_type_enum_int(value)]
+            except KeyError:
+                raise ValueError(
+                    "DataType.from_enum: invalid C++ enum value") from None
+            return <DataType>found
+        dt = DataType(_DTYPE_CTOR_TOKEN)
+        dt.value = value
+        return dt
+
+    cdef cqlat_utils.DataType to_enum(self):
+        return self.value
+
+    @classmethod
+    def from_str(cls, value):
+        if not isinstance(value, str):
+            raise TypeError(
+                "DataType.from_str: expected str; got %s" %
+                type(value).__name__)
+        try:
+            return _DATA_TYPE_BY_NAME[value]
+        except KeyError:
+            raise ValueError(
+                "DataType.from_str: unsupported DataType name %r; expected "
+                "one of ComplexD, RealD, ComplexF, RealF, Long, Int" % value
+            ) from None
+
+    @classmethod
+    def from_numpy(cls, value):
+        cdef object dt
+        cdef object name
+        if value is None:
+            raise TypeError(
+                "DataType.from_numpy: None is not a NumPy dtype")
+        try:
+            dt = np.dtype(value)
+        except TypeError:
+            raise TypeError(
+                "DataType.from_numpy: invalid NumPy dtype %r" % (value,)
+            ) from None
+        except ValueError:
+            raise ValueError(
+                "DataType.from_numpy: invalid NumPy dtype %r" % (value,)
+            ) from None
+        name = dt.name
+        try:
+            return _DATA_TYPE_BY_NUMPY_NAME[name]
+        except KeyError:
+            raise ValueError(
+                "DataType.from_numpy: unsupported NumPy dtype %r; supported "
+                "DataType values are ComplexD, RealD, ComplexF, RealF, "
+                "Long, Int" % (value,)
+            ) from None
+
+    def to_str(self):
+        if self.value == cqlat_utils.DataType.ComplexD:
+            return "ComplexD"
+        elif self.value == cqlat_utils.DataType.RealD:
+            return "RealD"
+        elif self.value == cqlat_utils.DataType.ComplexF:
+            return "ComplexF"
+        elif self.value == cqlat_utils.DataType.RealF:
+            return "RealF"
+        elif self.value == cqlat_utils.DataType.Int:
+            return "Int"
+        elif self.value == cqlat_utils.DataType.Long:
+            return "Long"
+        raise RuntimeError("DataType: invalid internal enum value")
+
+    def to_numpy(self):
+        try:
+            return _DATA_TYPE_TO_NUMPY[self]
+        except KeyError:
+            raise RuntimeError(
+                "DataType.to_numpy: invalid internal DataType value"
+            ) from None
+
+    def __repr__(self):
+        return "DataType." + self.to_str()
+
+    def __str__(self):
+        return self.to_str()
+
+    def __eq__(self, other):
+        if not isinstance(other, DataType):
+            return NotImplemented
+        return self.value == (<DataType>other).value
+
+    def __ne__(self, other):
+        result = self.__eq__(other)
+        if result is NotImplemented:
+            return NotImplemented
+        return not result
+
+    def __hash__(self):
+        return hash(self.to_str())
+
+    def __reduce__(self):
+        return (_unpickle_data_type, (self.to_str(),))
+
+    def __copy__(self):
+        return self
+
+    def __deepcopy__(self, memo):
+        return self
+
+# Six singleton values; these are the only instances that can be created.
+_DATA_TYPE_BY_NAME = {
+    "ComplexD": DataType.from_enum(cqlat_utils.DataType.ComplexD),
+    "RealD": DataType.from_enum(cqlat_utils.DataType.RealD),
+    "ComplexF": DataType.from_enum(cqlat_utils.DataType.ComplexF),
+    "RealF": DataType.from_enum(cqlat_utils.DataType.RealF),
+    "Long": DataType.from_enum(cqlat_utils.DataType.Long),
+    "Int": DataType.from_enum(cqlat_utils.DataType.Int),
+}
+
+_DATA_TYPE_SINGLETONS = {
+    1: _DATA_TYPE_BY_NAME["ComplexD"],
+    2: _DATA_TYPE_BY_NAME["RealD"],
+    3: _DATA_TYPE_BY_NAME["ComplexF"],
+    4: _DATA_TYPE_BY_NAME["RealF"],
+    5: _DATA_TYPE_BY_NAME["Long"],
+    6: _DATA_TYPE_BY_NAME["Int"],
+}
+
+_DATA_TYPE_BY_NUMPY_NAME = {
+    "complex128": _DATA_TYPE_BY_NAME["ComplexD"],
+    "float64": _DATA_TYPE_BY_NAME["RealD"],
+    "complex64": _DATA_TYPE_BY_NAME["ComplexF"],
+    "float32": _DATA_TYPE_BY_NAME["RealF"],
+    "int64": _DATA_TYPE_BY_NAME["Long"],
+    "int32": _DATA_TYPE_BY_NAME["Int"],
+}
+
+_DATA_TYPE_TO_NUMPY = {
+    _DATA_TYPE_BY_NAME["ComplexD"]: np.dtype("complex128"),
+    _DATA_TYPE_BY_NAME["RealD"]: np.dtype("float64"),
+    _DATA_TYPE_BY_NAME["ComplexF"]: np.dtype("complex64"),
+    _DATA_TYPE_BY_NAME["RealF"]: np.dtype("float32"),
+    _DATA_TYPE_BY_NAME["Long"]: np.dtype("int64"),
+    _DATA_TYPE_BY_NAME["Int"]: np.dtype("int32"),
+}

@@ -35,6 +35,14 @@ by the C/C++ extension modules. The category lists group the `ElemType*`
 classes by their numeric representation (complex, double, float, long, char)
 for convenient lookup.
 
+> **Scope note:** this `ElemType*` registry and the Field/Selected dispatch
+> are unchanged in this release.  The `LatData` dtype system uses the six
+> `DataType` singletons (`ComplexD`, `RealD`, `ComplexF`, `RealF`, `Long`,
+> `Int`); `ElemType*` are not `DataType` values.  The only bridge is the
+> selected-points `to_lat_data`/`from_lat_data` mapping documented in
+> [`qlat_selected_points_types.md`](qlat_selected_points_types.md); see
+> [the migration guide](../contents/latdata-migration.md).
+
 ---
 
 ## Type Dictionaries

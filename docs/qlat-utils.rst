@@ -12,6 +12,17 @@ as ``qlat_utils`` (and re-exported by ``qlat``).  With nix it is the
 installed by ``./scripts/qlat-utils.sh``; its runtime dependencies are
 ``numpy``, ``psutil`` and ``cython``.
 
+``LatData`` is a single class with six ``DataType`` storage values
+(``DataType.ComplexD`` default, ``DataType.RealD``, ``DataType.ComplexF``,
+``DataType.RealF``, ``DataType.Long``, ``DataType.Int``) and the legacy
+``.lat`` file format; the C++ layer stores elements in element-tagged
+``LatDataT<T>`` containers and exposes the runtime-typed ``DataView``. See
+``qlat-utils/qlat_lat_data.md`` for the API and
+``contents/latdata-migration.md`` for the old typed-name/``is_complex=``/
+alias-string migration, removed Python shims and C++ concrete structs,
+old-pickle rejection and the ``ElemType*`` scope boundary (``ElemType*``
+remain Field/Selected selectors, not ``DataType`` values).
+
 .. toctree::
    :maxdepth: 1
 
@@ -286,9 +297,12 @@ Self-Checks
 -----------
 
 The tests are a standard-library ``unittest`` suite in ``qlat-utils/tests/`` —
-**13 test modules, 708 tests** (all run by default; 0 skipped, 0 xfailed,
-including the multi-chunk ``LatData`` encoding round trip and the 4096-resample
-deterministic randomized-jackknife convergence stress test) — part of the
+**16 test modules, 678 tests** (all run by default; 0 skipped, 0 xfailed,
+including the multi-chunk ``LatData`` encoding round trip, the ``DataView``
+C++ contract test, the ``lat-io-diff`` CLI regression test, the DataType
+order/underlying-type/string-policy checks, the member-name pickle tests and
+the 4096-resample deterministic randomized-jackknife convergence stress test) —
+part of the
 source tree and of the sdist but not installed with the package, so the suite
 always runs against the **installed** ``qlat_utils``.  They are driven by
 pytest + pytest-xdist, which ship in the Nix environments (``qlat-py-pkgs``,
@@ -322,16 +336,19 @@ or, from the repository root::
 
     python3 -m unittest discover -s qlat-utils/tests -t qlat-utils -v
 
-Measured on this checkout in the rebuilt Nix environment: pytest's default
-serial run reports **708 passed + 757 subtests passed** (0 skipped, 0 xfailed;
-~1.59 s reported, ~2.62 s wall including interpreter startup), and
-``pytest -n auto`` (4 workers, loadfile) reports **708 passed + 757 subtests
-passed** (~2.63 s reported, ~3.68 s wall).  ``unittest discover`` reports **708
-run, OK (skipped=0)** (~0.5 s reported, ~0.7 s wall).  ``python3 -O -m pytest``
-also passes, reporting **694 passed + 14 skipped**: the input-validation tests
-skip because ``qlat_utils`` validates those arguments with a bare ``assert``,
-which ``-O`` strips.  All 708 tests run by default; there is no opt-in
-slow-test gate.
+Measured in the fresh task-88 rebuilt Nix environment: the install check
+reports **678 passed + 2933 subtests passed** in 3.58 s.  The default serial
+``python3 -m pytest`` reports **678 passed** (0 skipped; 3.76 s), and ``-v``
+also reports **2933 subtests passed** (3.67 s).  ``pytest -n auto`` (4 workers,
+loadfile) reports **678 passed** (2.86 s; with ``-v``, **678 passed + 2933
+subtests** in 2.93 s).  ``unittest discover`` reports **678 run, OK
+(skipped=0)** in 2.278 s.  ``python3 -O -m pytest`` also passes, reporting
+**678 passed, 1 warning** (3.74 s; with ``-v``, 3.73 s; pytest's
+``PytestConfigWarning`` that ``assert`` statements outside test modules/plugins
+are ignored under ``-O``).  The ``test_cli.py`` CLI regression, the
+``test_data_view_cpp.py`` DataView C++ harness and the DataType
+order/uint32/string-policy guards pass in the fresh environment (not skipped).
+All 678 tests run by default; there is no opt-in slow-test gate.
 
 ``qlat-ref`` is a *test-time* dependency only: the reference-parity checks
 compare against its pure-NumPy implementations.  The tests never import

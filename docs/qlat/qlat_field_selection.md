@@ -210,24 +210,39 @@ Save to file. When `is_sync_node=True`, writes via synchronized I/O
 ### `load(path: str, geo=None, *, is_sync_node=True)`
 
 Load from file. For `.lati` files, `geo` is optional (total_site is stored
-in the file). For other formats, `geo` is required.
+in the file); legacy `.lati` files remain readable with the new
+`LatData(dtype=q.DataType.Int)` serialization. For other formats, `geo` is
+required.
 
 ### `save_str() -> bytes`
 
-Serialize to a byte string (only node 0 returns data).
+Serialize to a byte string via the base `LatData(dtype=q.DataType.Int)`
+representation (only node 0 returns data).
 
 ### `load_str(content: bytes)`
 
-Deserialize from a byte string (only node 0 needs the data; result is
-broadcast).
+Deserialize from a byte string (only node 0 needs the data; the base
+`LatData(dtype=q.DataType.Int)` content is broadcast to all ranks before
+`from_lat_data` validation).
 
-### `to_lat_data() -> LatDataInt`
+### `to_lat_data() -> LatData`
 
-Convert to `LatDataInt` format.
+Convert to the base `LatData` class with `dtype=q.DataType.Int` and the
+logical `idx`/`mu` layout (`idx` has size
+`n_points + 1` with its first label `"total_site"`, `mu` has size 4).  It
+returns a base `LatData`; the `DataType`/dimension mapping is the bridge to the
+old `ElemType` data. In C++ the adapter
+stores these tables in the element-tagged `LatDataT<Int>` container (logical
+`idx`/`mu` dimensions; no hidden `re-im` dimension).
 
-### `from_lat_data(ld: LatDataInt)`
+### `from_lat_data(ld: LatData)`
 
-Load from `LatDataInt`.
+Load from a base `LatData` with `dtype=q.DataType.Int` and the logical
+`idx`/`mu` layout. Validation runs before any C++ conversion: non-`LatData`
+input raises `TypeError`, and a wrong dtype, wrong dimension names/sizes, `mu`
+size not 4, or a first `idx` label other than `"total_site"` raises
+`ValueError` rather than leaking a raw C++ assertion. The C++ adapter reads the
+`LatDataT<Int>` container. Legacy `.lati` files keep working.
 
 ---
 
@@ -239,7 +254,11 @@ Broadcast the selection from `root` to all nodes using native MPI broadcast.
 
 ### `bcast_via_ld(root=0) -> PointsSelection`
 
-Broadcast via `LatDataInt` serialization (alternative implementation).
+Broadcast via a base `LatData(dtype=q.DataType.Int)` serialization (alternative
+implementation). The root builds its `LatData` with `to_lat_data()`; receivers
+start from `LatData(dtype=q.DataType.Int)`, call the collective
+`ld.bcast(root)`, and then `from_lat_data(ld)`. Non-zero `root` is supported;
+the single-node path is unchanged.
 
 ---
 

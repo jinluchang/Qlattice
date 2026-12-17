@@ -130,21 +130,63 @@ sp.load_str(content, is_sync_node=True)  # deserialize from bytes (node 0 only)
 ## LatData Conversion
 
 Types with double-precision, single-precision, long, or int elements support
-conversion to and from `LatData`:
+conversion to and from the single base `LatData` class:
 
 ```python
-ld = sp.to_lat_data()                # → LatData / LatDataRealF / LatDataLong / LatDataInt
-sp.from_lat_data(ld)                 # ← LatData
+ld = sp.to_lat_data()                # → base LatData with this group's dtype
+sp.from_lat_data(ld)                 # ← base LatData with this group's dtype
 ```
 
-The concrete `LatData` type depends on the element type:
+This is the **only bridge** in this release between the old `ElemType` groups
+and the `DataType` dtype system.  `SelectedPoints*.ctype` remains the
+old `ElemType*` value, and the `ElemType*` classes, Field/Selected registries,
+templates and C++ Field dispatch are unchanged; no `QType` is added.  The
+adapter chooses the LatData dtype and the visible `v` component dimension from
+the group (a self-contained adapter map; Field/Selected C++ dispatch is
+unchanged):
 
-| Element types | LatData type |
-|---|---|
-| `ColorMatrix`, `WilsonMatrix`, `NonRelWilsonMatrix`, `IsospinMatrix`, `SpinMatrix`, `WilsonVector`, `ComplexD`, `RealD` | `LatData` (double precision) |
-| `ComplexF`, `RealF` | `LatDataRealF` (single precision) |
-| `Long`, `Int64t` | `LatDataLong` |
-| `Int`, `Int32t` | `LatDataInt` |
+| Old selected-points `ElemType` group | New `LatData.dtype` (`DataType`) | `v` size (logical) |
+|---|---|---|
+| `ColorMatrix` | `DataType.ComplexD` | 9 |
+| `WilsonMatrix` | `DataType.ComplexD` | 144 |
+| `NonRelWilsonMatrix` | `DataType.ComplexD` | 36 |
+| `IsospinMatrix` | `DataType.ComplexD` | 4 |
+| `SpinMatrix` | `DataType.ComplexD` | 16 |
+| `WilsonVector` | `DataType.ComplexD` | 12 |
+| `ComplexD` | `DataType.ComplexD` | 1 |
+| `ComplexF` | `DataType.ComplexF` | 1 |
+| `RealD` | `DataType.RealD` | 1 |
+| `RealF` | `DataType.RealF` | 1 |
+| `Long`, `Int64t` | `DataType.Long` | 1 |
+| `Int`, `Int32t` | `DataType.Int` | 1 |
+| `Int8t`, `Char` | unsupported — no `to_lat_data`/`from_lat_data` generated | — |
+
+The returned base `LatData` has the logical layout `idx` x `m` x `v` (no hidden
+axis is visible in `shape`/`info()`).  `v` is a visible logical dimension, with
+size 1 for scalar groups.  In C++ the adapter writes and reads the matching
+**element-tagged** containers: `LatDataT<Int>` for `PointsSelection` and, for
+the selected-points groups, the `LatDataT<ComplexD>`/`LatDataT<ComplexF>`/
+`LatDataT<RealD>`/`LatDataT<RealF>`/`LatDataT<Long>`/`LatDataT<Int>` container
+matching the `DataType` value in the table above. The type-erased C++ `LatData`
+handle is not a storage container; there is no hidden `re-im` dimension, and
+complex storage uses `ComplexD`/`ComplexF` elements directly. Python always
+exposes the single base `LatData` class.
+`from_lat_data(ld)` accepts a base `LatData` and validates, before calling any
+C++ conversion helper:
+
+- a non-`LatData` input raises `TypeError`;
+- a wrong dtype, wrong logical dimension names/order (must be exactly
+  `idx`/`m`/`v`) or a `v` size that differs from the table above raises
+  `ValueError`.
+
+Legacy selected-points `.lat` files remain readable through `load`/`load_str`
+(their `DataType.Long`/`DataType.Int`/`DataType.RealF`/etc. content uses the
+same layout; complexness in the file is encoded by the legacy `.lat` codec's
+trailing `re-im` dimension, not by in-memory storage); `save`/`save_str` and
+`bcast` keep their existing semantics. `Int8t`/`Char` keep no conversion
+methods. For the full migration
+mapping, see
+[the migration guide](../contents/latdata-migration.md#qlat-pythoncython-and-mpi-changes).
 
 ## Broadcasting
 

@@ -288,9 +288,9 @@ python3 -m pytest tests/test_cgfhmc_slow.py -v
 `tests/test_rng.py::TestValidationSurvivesOptimization` re-runs the RNG
 validation under `-O` to prove the checks survive.
 
-Measured in the rebuilt environment: the default xdist run reports **41.56 s**
-(~42.55 s wall); the serial suite (`python3 -m pytest -n 0` or
-`unittest discover`) reports **97.67 s** (~98.62 s wall).
+Measured in the rebuilt environment: the default xdist run reports **55.58 s**
+(~57.04 s wall); the serial suite (`python3 -m pytest -n 0` or
+`unittest discover`) reports **105.01 s** (~106.1 s wall).
 
 Cross-checking against a live `qlat` now happens in `qlat`'s own suite —
 `qlat/tests/test_ref_parity.py` and `qlat/tests/test_ref_interface_parity.py`,

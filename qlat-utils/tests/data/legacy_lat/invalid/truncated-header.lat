@@ -1,0 +1,4 @@
+#!/usr/bin/env lat-io-glimpse
+data_size
+16
+ndim: 1

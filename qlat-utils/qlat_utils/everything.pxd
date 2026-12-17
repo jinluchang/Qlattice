@@ -3,6 +3,7 @@
 from libcpp cimport bool
 from libcpp.string cimport string as std_string
 from libcpp.vector cimport vector as std_vector
+from libcpp.optional cimport optional
 from libc.string cimport memcpy
 
 cimport libcpp.complex
@@ -395,61 +396,88 @@ cdef extern from "qlat-utils/coordinate-d.h" namespace "qlat":
     bool operator==(const CoordinateD& x, const CoordinateD& y)
     RealD sqr(const CoordinateD& xg)
 
-cdef extern from "qlat-utils/lat-io.h" namespace "qlat":
-
-    cdef cppclass LatDim:
-        std_string name
-        Long size
-        std_vector[std_string] indices
-        LatDim()
-    LatDim lat_dim_re_im() except +
-    LatDim lat_dim_number(const std_string& name, const Long start, const Long end) except +
-    LatDim lat_dim_number(const std_string& name, const Long start, const Long end, const Long inc) except +
-    LatDim lat_dim_string(const std_string& name, const std_vector[std_string]& indices) except +
-    Long lat_dim_idx(const LatDim& dim, const std_string& idx) except +
-    ctypedef std_vector[LatDim] LatInfo
-    cdef cppclass LatDataT[T]:
-        LatInfo info
-        std_vector[T] res
-        LatDataT()
-        void load(const std_string& fn) except +
-        void save(const std_string& fn) except +
-        void load_str(std_string& content) except +
-        std_string save_str() except +
-        bool is_complex() except +
-        Int ndim() except +
-        T* data() except +
-    bool is_matching[T](const LatDataT[T]& ld1, const LatDataT[T]& ld2) except +
-    Long lat_data_size[T](LatDataT[T]& ld) except +
-    void lat_data_alloc[T](LatDataT[T]& ld) except +
-    Vector[T] get_data[T](const LatDataT[T]& x) except +
-    void set_zero[T](LatDataT[T]& x) except +
-    void clear[T](LatDataT[T]& x) except +
-    Int glb_sum[T](LatDataT[T]& ld) except +
-    Int bcast[T](LatDataT[T]& ld, const Int root) except +
-    void lat_data_load_sync_node[T](LatDataT[T]& ld, const std_string& path) except +
-    void lat_data_save_info[T](const std_string& path, const LatDataT[T]& ld) except +
-    cdef cppclass LatDataInt(LatDataT[Int]):
-        LatDataInt()
-    cdef cppclass LatDataLong(LatDataT[Long]):
-        LatDataLong()
-    cdef cppclass LatDataRealF(LatDataT[RealF]):
-        LatDataRealF()
-        LatDataRealF& operator=(const LatData&) except +
-    cdef cppclass LatData(LatDataT[RealD]):
-        LatData()
-        LatData& operator=(const LatDataRealF&) except +
-    LatData operator*(const ComplexD& a, const LatData& ld) except +
-    LatData operator*(const RealD a, const LatData& ld) except +
-    LatData operator*(const LatData& ld, const ComplexD& a) except +
-    LatData operator*(const LatData& ld, const RealD a) except +
-    LatData operator+(const LatData& ld1, const LatData& ld2) except +
-    LatData operator-(const LatData& ld1, const LatData& ld2) except +
-    std_string show(const LatData& x) except +
-    RealD qnorm(const LatData& x) except +
+cdef extern from *:
+    """
+    #include "qlat-utils/lat-io.h"
+    static void __Pyx_CppExn2PyErr();
+    static inline void qlat_latdata_handler() {
+      try {
+        throw;
+      } catch (const qlat::LatDataCollectiveError& e) {
+        switch (e.status()) {
+          case 1:
+          case 3:
+            PyErr_SetString(PyExc_ValueError, e.what());
+            break;
+          case 2:
+            PyErr_SetString(PyExc_BufferError, e.what());
+            break;
+          case 4:
+            if (e.kind() == qlat::LatDataErrorKind::FileNotFound) {
+              PyErr_SetString(PyExc_FileNotFoundError, e.what());
+            } else {
+              PyErr_SetString(PyExc_OSError, e.what());
+            }
+            break;
+          case 5:
+            PyErr_SetString(PyExc_RuntimeError, e.what());
+            break;
+          case 6:
+            PyErr_SetString(PyExc_TypeError, e.what());
+            break;
+          default:
+            PyErr_SetString(PyExc_RuntimeError, e.what());
+            break;
+        }
+      } catch (const qlat::LatDataInvalidArgument& e) {
+        switch (e.kind()) {
+          case qlat::LatDataErrorKind::InvalidTargetCast:
+          case qlat::LatDataErrorKind::WrongElementKind:
+            PyErr_SetString(PyExc_TypeError, e.what());
+            break;
+          case qlat::LatDataErrorKind::FileNotFound:
+            PyErr_SetString(PyExc_FileNotFoundError, e.what());
+            break;
+          case qlat::LatDataErrorKind::IoError:
+            PyErr_SetString(PyExc_OSError, e.what());
+            break;
+          default:
+            PyErr_SetString(PyExc_ValueError, e.what());
+            break;
+        }
+      } catch (const qlat::LatDataRuntimeError& e) {
+        switch (e.kind()) {
+          case qlat::LatDataErrorKind::FileNotFound:
+            PyErr_SetString(PyExc_FileNotFoundError, e.what());
+            break;
+          case qlat::LatDataErrorKind::IoError:
+            PyErr_SetString(PyExc_OSError, e.what());
+            break;
+          case qlat::LatDataErrorKind::InvalidTargetCast:
+          case qlat::LatDataErrorKind::WrongElementKind:
+            PyErr_SetString(PyExc_TypeError, e.what());
+            break;
+          case qlat::LatDataErrorKind::InvalidDtype:
+          case qlat::LatDataErrorKind::InvalidMetadata:
+          case qlat::LatDataErrorKind::InvalidContent:
+          case qlat::LatDataErrorKind::InvalidState:
+            PyErr_SetString(PyExc_ValueError, e.what());
+            break;
+          default:
+            PyErr_SetString(PyExc_RuntimeError, e.what());
+            break;
+        }
+      } catch (...) {
+        __Pyx_CppExn2PyErr();
+      }
+    }
+    """
+    void qlat_latdata_handler() except+
 
 cdef extern from "qlat-utils/qar.h" namespace "qlat":
 
+    # QFile must be complete before the lat-io.h block below uses it; a
+    # separate forward `cdef cppclass QFile: pass` is not merged by Cython.
     cdef cppclass QFileType:
         pass
     cdef cppclass QFileMode:
@@ -465,6 +493,127 @@ cdef extern from "qlat-utils/qar.h" namespace "qlat":
         const std_string& path() except +
         QFileMode mode() except +
         const std_string& content() except +
+
+cdef extern from "qlat-utils/data-type.h" namespace "qlat":
+
+    cdef enum class DataType:
+        ComplexD
+        RealD
+        ComplexF
+        RealF
+        Long
+        Int
+
+cdef extern from "qlat-utils/data-view.h" namespace "qlat":
+
+    cdef cppclass DataView:
+        DataType dtype()
+        const void* data() const
+        void* data_mut()
+        size_t element_count()
+        size_t size()
+        size_t itemsize()
+        Int ndim()
+        Long dim(const Int axis) except +
+        Long stride(const Int axis) except +
+        void zero_in_place() except +
+        void add_in_place(const DataView& other) except +
+        void sub_in_place(const DataView& other) except +
+        void neg_in_place() except +
+        void mul_in_place_int(const Long factor) except +
+        void mul_in_place_real(const double factor) except +
+        void mul_in_place_complex(const double real, const double imag) except +
+
+cdef extern from "qlat-utils/lat-io.h" namespace "qlat":
+
+    cdef cppclass LatDim:
+        std_string name
+        Long size
+        std_vector[std_string] indices
+        LatDim()
+    LatDim lat_dim_number(const std_string& name, const Long start, const Long end) except +
+    LatDim lat_dim_number(const std_string& name, const Long start, const Long end, const Long inc) except +
+    LatDim lat_dim_string(const std_string& name, const std_vector[std_string]& indices) except +
+    Long lat_dim_idx(const LatDim& dim, const std_string& idx) except +
+    ctypedef std_vector[LatDim] LatInfo
+
+    cdef enum class LatDataCastMode:
+        SameKind
+        Unsafe
+    cdef enum class LatDataMpiStatus:
+        Ok
+        InvalidRequest
+        LiveView
+        InvalidContent
+        FileError
+        Disagreement
+        InvalidCast
+    cdef enum class LatDataErrorKind:
+        InvalidDtype
+        InvalidTargetCast
+        InvalidMetadata
+        InvalidContent
+        FileNotFound
+        IoError
+        WrongElementKind
+        InvalidState
+    cdef cppclass LatDataInvalidArgument:
+        LatDataErrorKind kind()
+    cdef cppclass LatDataRuntimeError:
+        LatDataErrorKind kind()
+    cdef cppclass LatDataCollectiveError(LatDataRuntimeError):
+        uint32_t status()
+    cdef cppclass LatData:
+        LatData()
+        LatData(const DataType) except +qlat_latdata_handler
+        DataType dtype() except +qlat_latdata_handler
+        bool is_scalar() except +qlat_latdata_handler
+        bool is_empty() except +qlat_latdata_handler
+        bool is_complex() except +qlat_latdata_handler
+        LatInfo info() except +qlat_latdata_handler
+        DataView view()
+        void set_info_in_place(const LatInfo& info) except +qlat_latdata_handler
+        void save(const std_string& path) except +qlat_latdata_handler
+        void save_node(const std_string& path) except +qlat_latdata_handler
+        std_string save_str() except +qlat_latdata_handler
+        void load(const std_string& path, optional[DataType] target) except +qlat_latdata_handler
+        void load_node(const std_string& path, optional[DataType] target) except +qlat_latdata_handler
+        void load_str(std_string& content, optional[DataType] target) except +qlat_latdata_handler
+        void load(QFile& qfile, optional[DataType] target) except +qlat_latdata_handler
+        void bcast(Int root) except +qlat_latdata_handler
+        void glb_sum_in_place() except +qlat_latdata_handler
+        LatData glb_sum() except +qlat_latdata_handler
+
+cdef extern from "qlat-utils/lat-io.h" namespace "qlat::latdata":
+
+    bool is_valid_dtype(const DataType dtype)
+    bool dtype_is_complex(const DataType dtype)
+    bool dtype_is_integer(const DataType dtype)
+    std_string dtype_name(const DataType dtype)
+    bool dtype_from_name(const std_string& name, DataType& dtype)
+    bool check_logical_metadata(const LatInfo& logical_info,
+                                const DataType dtype,
+                                std_string* error_message) except +qlat_latdata_handler
+    std_string encode_payload(const LatData& ld) except +qlat_latdata_handler
+    LatData from_payload(const LatInfo& info,
+                            const DataType dtype,
+                            const std_string& payload) except +qlat_latdata_handler
+    double qnorm_double(const LatData& ld) except +qlat_latdata_handler
+    std_string qnorm_int_decimal(const LatData& ld) except +qlat_latdata_handler
+    bool can_cast(const DataType dtype_from, const DataType to,
+                  const bool is_unsafe)
+    LatData cast(const LatData& ld, const DataType to,
+                    const bool is_unsafe) except +qlat_latdata_handler
+    void bcast_with_local_status(LatData& ld, const Int root,
+                                 const uint32_t local_status,
+                                 const std_string& local_message) except +qlat_latdata_handler
+    void load_with_local_status(LatData& ld, const std_string& path,
+                                const optional[DataType] target,
+                                const uint32_t local_status,
+                                const std_string& local_message) except +qlat_latdata_handler
+
+cdef extern from "qlat-utils/qar.h" namespace "qlat":
+
     cdef cppclass QarFile:
         std_string path
         QFileMode mode

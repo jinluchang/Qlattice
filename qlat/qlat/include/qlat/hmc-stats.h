@@ -116,7 +116,7 @@ inline void save_gm_force_magnitudes_list(const std::string& fn = "")
   if (db.size() > 0 and fn != "") {
     const Long idx_size = db.size();
     const Long ln_size = db[0].size();
-    LatData ld;
+    LatDataT<RealD> ld;
     ld.info.push_back(lat_dim_number("idx", 0, idx_size - 1));
     ld.info.push_back(lat_dim_number("ln", 0, ln_size - 1));
     lat_data_alloc(ld);
@@ -125,7 +125,7 @@ inline void save_gm_force_magnitudes_list(const std::string& fn = "")
         lat_data_get(ld, make_array<Long>(i, j))[0] = db[i][j];
       }
     }
-    lat_data_save_info(fn, ld);
+    lat_data_save_info(fn, LatData::from_typed(ld));
   }
   clear(get_gm_force_magnitudes_list());
 }
@@ -168,11 +168,11 @@ inline std::string show_gauge_field_info_line(const Int i,
                   v[3]);
 }
 
-inline LatData convert_gauge_field_info_table(
+inline LatDataT<RealD> convert_gauge_field_info_table(
     const std::vector<std::vector<RealD>>& dt)
 {
   TIMER("convert_gauge_field_info_table");
-  LatData ld;
+  LatDataT<RealD> ld;
   ld.info.push_back(lat_dim_number("smear_step", 0, dt.size() - 1));
   ld.info.push_back(lat_dim_string(
       "type",
@@ -189,11 +189,11 @@ inline LatData convert_gauge_field_info_table(
   return ld;
 }
 
-inline LatData convert_energy_list(
+inline LatDataT<RealD> convert_energy_list(
     const std::vector<RealD>& energy_density_list, const RealD wilson_flow_step)
 {
   TIMER("convert_energy_list");
-  LatData ld;
+  LatDataT<RealD> ld;
   ld.info.push_back(
       lat_dim_number("flow_steps", 1, energy_density_list.size()));
   ld.info.push_back(lat_dim_string(
@@ -207,10 +207,9 @@ inline LatData convert_energy_list(
   return ld;
 }
 
-inline LatData get_gauge_field_info_table_with_ape_smear(const GaugeField& gf,
-                                                         const RealD alpha,
-                                                         const Int ape_steps,
-                                                         const Int steps)
+inline LatDataT<RealD> get_gauge_field_info_table_with_ape_smear(
+    const GaugeField& gf, const RealD alpha, const Int ape_steps,
+    const Int steps)
 // DataTable.size() == steps + 1
 //
 {
@@ -238,18 +237,18 @@ inline void display_gauge_field_info_table_with_ape_smear(const std::string& fn,
 // e.g. alpha = 0.5; steps = 50;
 {
   TIMER_VERBOSE("display_gauge_field_info_table_with_ape_smear");
-  const LatData ld =
+  const LatDataT<RealD> ld =
       get_gauge_field_info_table_with_ape_smear(gf, alpha, ape_steps, steps);
   display_info(show(ld));
   if (fn != "") {
-    lat_data_save_info(fn, ld);
+    lat_data_save_info(fn, LatData::from_typed(ld));
   }
 }
 
 inline void get_gauge_field_info_table_with_wilson_flow(
-    LatData& ld_gf_info, LatData& ld_wilson_flow_energy, const GaugeField& gf,
-    const RealD flow_time, const Int flow_steps, const Int steps,
-    const RealD c1 = 0.0)
+    LatDataT<RealD>& ld_gf_info, LatDataT<RealD>& ld_wilson_flow_energy,
+    const GaugeField& gf, const RealD flow_time, const Int flow_steps,
+    const Int steps, const RealD c1 = 0.0)
 // DataTable.size() == steps + 1
 //
 {
@@ -283,16 +282,17 @@ inline void display_gauge_field_info_table_with_wilson_flow(
 // e.g. alpha = 0.5; steps = 50;
 {
   TIMER_VERBOSE("display_gauge_field_info_table_with_wilson_flow");
-  LatData ld_gf_info, ld_wilson_flow_energy;
+  LatDataT<RealD> ld_gf_info, ld_wilson_flow_energy;
   get_gauge_field_info_table_with_wilson_flow(
       ld_gf_info, ld_wilson_flow_energy, gf, flow_time, flow_steps, steps, c1);
   display_info(show(ld_wilson_flow_energy));
   display_info(show(ld_gf_info));
   if (fn_gf_info != "") {
-    lat_data_save_info(fn_gf_info, ld_gf_info);
+    lat_data_save_info(fn_gf_info, LatData::from_typed(ld_gf_info));
   }
   if (fn_wilson_flow_energy != "") {
-    lat_data_save_info(fn_wilson_flow_energy, ld_wilson_flow_energy);
+    lat_data_save_info(fn_wilson_flow_energy,
+                       LatData::from_typed(ld_wilson_flow_energy));
   }
 }
 

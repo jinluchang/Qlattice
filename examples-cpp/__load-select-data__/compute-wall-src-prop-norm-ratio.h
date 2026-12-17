@@ -45,7 +45,7 @@ inline void compute_wall_src_prop_norm_ratio(const std::string& job_tag,
           ssprintf("analysis/wall-src-prop-norm-ratio/%s", job_tag.c_str()));
       qmkdir_info(rpath);
       const std::vector<WallInfo>& wis = get_wall_src_info(job_tag, traj, type);
-      LatData ld_e, ld_s;
+      LatDataT<ComplexD> ld_e, ld_s;
       int count = 0;
       for (int i = 0; i < (int)wis.size(); ++i) {
         const WallInfo& wi = wis[i];
@@ -65,8 +65,8 @@ inline void compute_wall_src_prop_norm_ratio(const std::string& job_tag,
       ld_e *= 1.0 / (double)count;
       ld_s *= 1.0 / (double)count;
       if (get_id_node() == 0) {
-        ld_e.save(rpath_e);
-        ld_s.save(rpath_s);
+        lat_data_save_info_lat_data(rpath_e, ld_e);
+        lat_data_save_info_lat_data(rpath_s, ld_s);
       }
       release_lock();
     } else {
@@ -78,12 +78,13 @@ inline void compute_wall_src_prop_norm_ratio(const std::string& job_tag,
   }
 }
 
-inline LatData lat_data_cratio(const LatData& ld1, const LatData& ld2)
+inline LatDataT<ComplexD> lat_data_cratio(const LatDataT<ComplexD>& ld1,
+                                          const LatDataT<ComplexD>& ld2)
 {
-  LatData ld_ratio = ld1;
-  Vector<ComplexD> ld_ratio_v = lat_data_cget(ld_ratio);
-  const Vector<ComplexD> ld1_v = lat_data_cget_const(ld1);
-  const Vector<ComplexD> ld2_v = lat_data_cget_const(ld2);
+  LatDataT<ComplexD> ld_ratio = ld1;
+  Vector<ComplexD> ld_ratio_v = lat_data_get(ld_ratio);
+  const Vector<ComplexD> ld1_v = lat_data_get_const(ld1);
+  const Vector<ComplexD> ld2_v = lat_data_get_const(ld2);
   qassert(ld1_v.size() == ld2_v.size());
   for (Long i = 0; i < (Long)ld_ratio_v.size(); ++i) {
     const ComplexD c1 = ld1_v[i];
@@ -93,12 +94,13 @@ inline LatData lat_data_cratio(const LatData& ld1, const LatData& ld2)
   return ld_ratio;
 }
 
-inline LatData lat_data_cratio_sqrt(const LatData& ld1, const LatData& ld2)
+inline LatDataT<ComplexD> lat_data_cratio_sqrt(const LatDataT<ComplexD>& ld1,
+                                               const LatDataT<ComplexD>& ld2)
 {
-  LatData ld_ratio = ld1;
-  Vector<ComplexD> ld_ratio_v = lat_data_cget(ld_ratio);
-  const Vector<ComplexD> ld1_v = lat_data_cget_const(ld1);
-  const Vector<ComplexD> ld2_v = lat_data_cget_const(ld2);
+  LatDataT<ComplexD> ld_ratio = ld1;
+  Vector<ComplexD> ld_ratio_v = lat_data_get(ld_ratio);
+  const Vector<ComplexD> ld1_v = lat_data_get_const(ld1);
+  const Vector<ComplexD> ld2_v = lat_data_get_const(ld2);
   qassert(ld1_v.size() == ld2_v.size());
   for (Long i = 0; i < (Long)ld_ratio_v.size(); ++i) {
     const ComplexD c1 = ld1_v[i];
@@ -108,14 +110,14 @@ inline LatData lat_data_cratio_sqrt(const LatData& ld1, const LatData& ld2)
   return ld_ratio;
 }
 
-inline LatData get_wall_src_prop_norm_ratio_compute(const std::string& job_tag,
-                                                    const int type)
+inline LatDataT<ComplexD> get_wall_src_prop_norm_ratio_compute(
+    const std::string& job_tag, const int type)
 // return the time (relative to the source) dependence sqrt of the ratio of the
 // sqrt(norm_of_sloppy / norm_of_exact)
 {
   TIMER_VERBOSE("get_wall_src_prop_norm_ratio_compute");
   const std::string type_tag = type == 0 ? "light" : "strange";
-  LatData ld_acc_e, ld_acc_s;
+  LatDataT<ComplexD> ld_acc_e, ld_acc_s;
   const std::vector<int> traj_list = get_data_traj_list(job_tag);
   for (int i = 0; i < (int)traj_list.size(); ++i) {
     const int traj = traj_list[i];
@@ -125,10 +127,10 @@ inline LatData get_wall_src_prop_norm_ratio_compute(const std::string& job_tag,
     const std::string rpath_s =
         rpath + ssprintf("/norm-sloppy-%s.lat", type_tag.c_str());
     if (get_does_file_exist(rpath_e) and get_does_file_exist(rpath_s)) {
-      LatData ld_e, ld_s;
+      LatDataT<ComplexD> ld_e, ld_s;
       if (get_id_node() == 0) {
-        ld_e.load(rpath_e);
-        ld_s.load(rpath_s);
+        ld_e = lat_data_load_node_lat_data(rpath_e);
+        ld_s = lat_data_load_node_lat_data(rpath_s);
       }
       bcast(ld_e);
       bcast(ld_s);
@@ -137,10 +139,10 @@ inline LatData get_wall_src_prop_norm_ratio_compute(const std::string& job_tag,
     }
   }
   const Coordinate total_site = get_total_site(job_tag);
-  LatData ld_ratio = ld_acc_s;
-  Vector<ComplexD> ld_ratio_v = lat_data_cget(ld_ratio);
-  const Vector<ComplexD> ld_acc_e_v = lat_data_cget_const(ld_acc_e);
-  const Vector<ComplexD> ld_acc_s_v = lat_data_cget_const(ld_acc_s);
+  LatDataT<ComplexD> ld_ratio = ld_acc_s;
+  Vector<ComplexD> ld_ratio_v = lat_data_get(ld_ratio);
+  const Vector<ComplexD> ld_acc_e_v = lat_data_get_const(ld_acc_e);
+  const Vector<ComplexD> ld_acc_s_v = lat_data_get_const(ld_acc_s);
   qassert(ld_ratio_v.size() == total_site[3]);
   qassert(ld_acc_e_v.size() == total_site[3]);
   qassert(ld_acc_s_v.size() == total_site[3]);
@@ -152,11 +154,13 @@ inline LatData get_wall_src_prop_norm_ratio_compute(const std::string& job_tag,
   const std::string ratio_path =
       ssprintf("analysis/wall-src-prop-norm-ratio/%s/ratio-%s.lat",
                job_tag.c_str(), type_tag.c_str());
-  ld_ratio.save(ratio_path);
+  // Shared output path: write once from node 0 (all ranks compute the same
+  // `ld_ratio` after the broadcasts above).
+  lat_data_save_info_lat_data(ratio_path, ld_ratio);
   return ld_ratio;
 }
 
-typedef Cache<std::string, LatData> WallSrcPropNormRatioCache;
+typedef Cache<std::string, LatDataT<ComplexD>> WallSrcPropNormRatioCache;
 
 inline WallSrcPropNormRatioCache& get_wall_src_prop_norm_ratio_cache()
 {
@@ -164,8 +168,8 @@ inline WallSrcPropNormRatioCache& get_wall_src_prop_norm_ratio_cache()
   return cache;
 }
 
-inline LatData& get_wall_src_prop_norm_ratio(const std::string& job_tag,
-                                             const int type)
+inline LatDataT<ComplexD>& get_wall_src_prop_norm_ratio(
+    const std::string& job_tag, const int type)
 {
   const std::string key = ssprintf("%s,%d,wspnr", job_tag.c_str(), type);
   WallSrcPropNormRatioCache& cache = get_wall_src_prop_norm_ratio_cache();
@@ -177,13 +181,13 @@ inline LatData& get_wall_src_prop_norm_ratio(const std::string& job_tag,
 }
 
 inline void scale_prop_wsrc_with_ratio(SelProp& s_prop, const int tslice_src,
-                                       const LatData& ld,
+                                       const LatDataT<ComplexD>& ld,
                                        const FieldSelection& fsel)
 {
   TIMER_VERBOSE("s_prop,ld");
   const Geometry& geo = s_prop.geo();
   const Coordinate total_site = geo.total_site();
-  const Vector<ComplexD> ldv = lat_data_cget_const(ld);
+  const Vector<ComplexD> ldv = lat_data_get_const(ld);
 #pragma omp parallel for
   for (Long idx = 0; idx < fsel.n_elems; ++idx) {
     const Long index = fsel.indices[idx];
@@ -206,13 +210,14 @@ inline void test_wall_src_norm_ratio()
   const std::string job_tag = "24D";
   const int traj = 2500;
   const int tslice = 33;
-  const LatData& ld_light = get_wall_src_prop_norm_ratio(job_tag, 0);
+  const LatDataT<ComplexD>& ld_light = get_wall_src_prop_norm_ratio(job_tag, 0);
   displayln_info("48I light ratio");
   displayln_info(show(ld_light));
-  const LatData& ld_strange = get_wall_src_prop_norm_ratio(job_tag, 1);
+  const LatDataT<ComplexD>& ld_strange =
+      get_wall_src_prop_norm_ratio(job_tag, 1);
   displayln_info("48I strange ratio");
   displayln_info(show(ld_strange));
-  const LatData& ld_scale = ld_strange;
+  const LatDataT<ComplexD>& ld_scale = ld_strange;
   const FieldSelection& fsel = get_field_selection(job_tag, traj);
   const SelProp& s_prop_l_e = get_prop_wsrc(job_tag, traj, tslice, 0, 2);
   const SelProp& s_prop_l_s = get_prop_wsrc(job_tag, traj, tslice, 0, 1);

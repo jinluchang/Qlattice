@@ -1,1 +1,34 @@
+CHECK: LatData constructors and copy/move: ok=True
+CHECK: scalar/empty/regular all six dtypes and typed views: ok=True
+CHECK: metadata escaping and public/raw views: ok=True
+CHECK: golden D.lat: size=116 sha256=16b33e2a4e1ace6ffcd1506132f58dbea0d133b1873421e98469314b94667269 save_bytes_equal=True load_equal=True
+CHECK: golden S.lat: size=85 sha256=4e50deec5af45254b106e2935ac70e5b548820308fdbd3fdae41ed21679f8be4 save_bytes_equal=True load_equal=True
+CHECK: golden E.lat: size=85 sha256=af1243a42f87a1169aed3935d7aad2bad54b604c7ea3936612970e0ea72917f6 save_bytes_equal=True load_equal=True
+CHECK: golden R1.lat: size=107 sha256=5b6fe9550ff05a0d714b37512442bbf9a87f51acb1381724a85f10db6c786d17 save_bytes_equal=True load_equal=True
+CHECK: golden R2.lat: size=131 sha256=1ea491867e13ae9104da57f34724c04e6650a0a814efe39623a68c2232c5a659 save_bytes_equal=True load_equal=True
+CHECK: old-writer real_d-default-scalar-real.lat: size=85 load_ok=True roundtrip_bytes_equal=True
+CHECK: old-writer real_f-default-scalar-real.lat: size=88 load_ok=True roundtrip_bytes_equal=True
+CHECK: old-writer int-default-scalar-real.lat: size=85 load_ok=True roundtrip_bytes_equal=True
+CHECK: old-writer long-default-scalar-real.lat: size=90 load_ok=True roundtrip_bytes_equal=True
+CHECK: old-writer real_d-scalar-complex.lat: size=116 load_ok=True roundtrip_bytes_equal=True
+CHECK: old-writer real_f-scalar-complex.lat: size=114 load_ok=True roundtrip_bytes_equal=True
+CHECK: old-writer int-regular-labels.lat: size=114 load_ok=True roundtrip_bytes_equal=True
+CHECK: old-writer real_d-regular-complex-labels.lat: size=200 load_ok=True roundtrip_bytes_equal=True
+CHECK: old-writer real_d-empty-0-complex.lat: size=107 load_ok=True roundtrip_bytes_equal=True
+CHECK: old-writer meta-re-im-middle-complex.lat: size=192 load_ok=True roundtrip_bytes_equal=True
+CHECK: old-writer meta-re-im-trailing-exact-complex.lat: size=194 load_ok=True roundtrip_bytes_equal=True
+CHECK: old-writer meta-tilde-name-complex.lat: size=151 load_ok=True roundtrip_bytes_equal=True
+CHECK: old-writer meta-unicode-name-labels.lat: size=113 load_ok=True roundtrip_bytes_equal=True
+CHECK: old-writer representative fixtures: count=13 ok=True
+CHECK: local save/load and wrapper helpers: ok=True
+CHECK: legacy parser rejections and trailing bytes: ok=True
+CHECK: qnorm, cast and payload helpers: ok=True
+CHECK: probe failures = 0
+CHECK: MPI bcast cases: ok=True
+CHECK: MPI bcast errors: ok=True
+CHECK: MPI load cases: ok=True
+CHECK: MPI load errors: ok=True
+CHECK: MPI glb_sum cases: ok=True
+CHECK: MPI glb_sum errors: ok=True
+CHECK: MPI probe failures = 0
 CHECK: finished successfully.

@@ -8,6 +8,7 @@ Documentation: ``docs/qlat-utils/qlat_cli.md``\n
 .. note:: Update the documentation when updating this source file.
 """
 
+import runpy
 import sys
 
 usage_message = """
@@ -19,6 +20,12 @@ Usage:
     python3 -m qlat_utils pickle-glimpse ...
     python3 -m qlat_utils qar-glimpse ...
     python3 -m qlat_utils qar ...
+Notes:
+    lat-io-glimpse and lat-io-diff accept legacy .lat files (all four
+    headers and all six DataType values). Old pickles are not supported;
+    regenerate them with an older release. lat-io-diff fails cleanly when
+    the two files are inferred to have different dtypes (no implicit
+    conversion).
 """.strip()
 
 if len(sys.argv) < 2:
@@ -28,20 +35,19 @@ if len(sys.argv) < 2:
 action = sys.argv[1]
 sys.argv = sys.argv[1:]
 
+script_modules = {
+    "crc32": "qlat_utils.scripts.crc32",
+    "lat-io-glimpse": "qlat_utils.scripts.lat_io_glimpse",
+    "lat-io-diff": "qlat_utils.scripts.lat_io_diff",
+    "pickle-glimpse": "qlat_utils.scripts.pickle_glimpse",
+    "qar-glimpse": "qlat_utils.scripts.qar_glimpse",
+    "qar": "qlat_utils.scripts.qar",
+}
+
 if action == "qlat-utils-config":
     import qlat_utils_config.__main__  # noqa
-elif action == "crc32":
-    from .scripts import crc32 as crc32
-elif action == "lat-io-glimpse":
-    from .scripts import lat_io_glimpse as lat_io_glimpse
-elif action == "lat-io-diff":
-    from .scripts import lat_io_diff as lat_io_diff
-elif action == "pickle-glimpse":
-    from .scripts import pickle_glimpse as pickle_glimpse
-elif action == "qar-glimpse":
-    from .scripts import qar_glimpse as qar_glimpse
-elif action == "qar":
-    from .scripts import qar as qar
+elif action in script_modules:
+    runpy.run_module(script_modules[action], run_name="__main__", alter_sys=True)
 else:
     print(usage_message)
     sys.exit()

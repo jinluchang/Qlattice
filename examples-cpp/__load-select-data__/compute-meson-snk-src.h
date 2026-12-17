@@ -26,8 +26,9 @@ inline void compute_meson_snk_src_type(const std::string& job_tag,
   const WallSrcProps& wsp1 = get_wall_src_props(job_tag, traj, type1);
   const WallSrcProps& wsp2 = get_wall_src_props(job_tag, traj, type2);
   const Coordinate total_site = get_total_site(job_tag);
-  const LatData ld_1_2 = contract_meson_snk_src(wsp1, wsp2, total_site);
-  lat_data_save_info(path, ld_1_2);
+  const LatDataT<ComplexD> ld_1_2 =
+      contract_meson_snk_src(wsp1, wsp2, total_site);
+  lat_data_save_info_lat_data(path, ld_1_2);
 }
 
 inline void compute_meson_snk_src(const std::string& job_tag, const int traj)

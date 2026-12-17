@@ -7,12 +7,13 @@ Source: `qlat-utils/qlat_utils/types.pyx`
 ## Outline
 
 1. [Overview](#overview)
-2. [Buffer Class](#buffer-class)
-3. [ElemType Hierarchy](#elemtype-hierarchy)
-4. [Matrix Types](#matrix-types)
-5. [Scalar Types](#scalar-types)
-6. [Type Properties Reference](#type-properties-reference)
-7. [Examples](#examples)
+2. [`DataType` Class](#datatype-class)
+3. [Buffer Class](#buffer-class)
+4. [ElemType Hierarchy](#elemtype-hierarchy)
+5. [Matrix Types](#matrix-types)
+6. [Scalar Types](#scalar-types)
+7. [Type Properties Reference](#type-properties-reference)
+8. [Examples](#examples)
 
 ---
 
@@ -20,16 +21,108 @@ Source: `qlat-utils/qlat_utils/types.pyx`
 
 `types` defines the Python-level type descriptors for the fundamental data types used in lattice QCD calculations. It provides:
 
+- **`DataType`** — the six-member singleton selector for LatData storage dtypes (`ComplexD`, `RealD`, `ComplexF`, `RealF`, `Long`, `Int`), mirroring the C++ `qlat::DataType` enum and bridging to canonical NumPy dtypes via `from_numpy`/`to_numpy`.
 - **`Buffer`** — a Cython-level implementation of the Python buffer protocol (`__getbuffer__` / `__releasebuffer__`) that allows C++ memory to be exposed as NumPy-compatible buffers without copying.
 - **`ElemType` class hierarchy** — a family of descriptor classes, each encoding the shape, itemsize, format string, and byte-size of a specific C++ lattice type (e.g., `ColorMatrix`, `WilsonMatrix`, `ComplexD`, `RealD`, etc.).
 
 These types serve as metadata bridges between C++ field storage and Python's buffer/NumPy ecosystem.
+
+> **Scope note (`ElemType*` vs. `DataType`):** `ElemType*` remain the
+> Field/Selected element-type descriptors with their existing class API,
+> registry and C++ Field dispatch, all unchanged in this release. The `LatData`
+> dtype system uses the six `DataType` singletons (`ComplexD`, `RealD`,
+> `ComplexF`, `RealF`, `Long`, `Int`), which mirror the six-value C++ enum
+> `qlat::DataType` in its self-contained installed header
+> `qlat-utils/qlat_utils/include/qlat-utils/data-type.h` (included directly by
+> `lat-io.h` and `data-view.h`). `DataType` is not `ElemType*`: `ElemType*` are not accepted by
+> `LatData(dtype=...)` and raise `TypeError`. The only current bridge is the
+> selected-points `to_lat_data`/`from_lat_data` mapping; full migration of
+> `ElemType*` to a shared type vocabulary is future work. On the C++ side the
+> in-memory container is the element-tagged `LatDataT<T>` (element tags
+> `ComplexD`/`RealD`/`ComplexF`/`RealF`/`Long`/`Int`; the old concrete
+> `LatData*` structs are removed), the type-erased handle is `LatData`, and
+> `DataView` is the non-owning runtime-typed view. The generic `DataType` name
+> is intentionally a seed for a future qlat-wide type system (a later step),
+> not a claim that the full qlat-wide type system exists in this release. See
+> [the migration guide](../contents/latdata-migration.md).
 
 Python access:
 
 ```python
 import qlat_utils as q
 ```
+
+---
+
+## `DataType` Class
+
+`DataType` is the singleton dtype selector for the six LatData storage dtypes.
+It is defined in `qlat_utils.types` and exported from `qlat_utils.types`,
+`qlat_utils.c` and the `qlat_utils` top level; `qlat` re-exports it as
+`q.DataType` / `q.c.DataType`. Direct `DataType(...)` construction raises
+`TypeError`; the six class attributes are the only instances and are not ints.
+C++ defines the enum as `enum class DataType : std::uint32_t` with
+`ComplexD = 1`, `RealD = 2`, `ComplexF = 3`, `RealF = 4`, `Long = 5`,
+`Int = 6`; `Long` maps to `int64` and `Int` maps to `int32`. Its
+self-contained installed `data-type.h` header (only `<cstdint>` and
+`<type_traits>`; included directly by `lat-io.h` and `data-view.h`) statically
+asserts the underlying type and all six values, and the Cython extern enum and
+C++ `LatDataPayload` variant use the same Long-before-Int order. The Cython
+`extern enum` in `everything.pxd` is only a binding declaration.
+`LatDataElementTraits<T>` remains in `lat-io.h` because it maps the element-tag
+aliases from `complex.h`/`show.h` to `DataType`; moving it into `data-type.h`
+would add those dependencies and break the header's self-containment. The
+remaining trait surface and the removed-helper notes are in
+[`qlat_lat_data`](qlat_lat_data.md#c-containers-and-dataview).
+
+| Member | C++ enum value | Canonical `np.dtype` | C++ element tag | Complex |
+|---|---|---|---|---|
+| `DataType.ComplexD` | `qlat::DataType::ComplexD = 1` | `complex128` | `ComplexD` | yes |
+| `DataType.RealD` | `qlat::DataType::RealD = 2` | `float64` | `RealD` | no |
+| `DataType.ComplexF` | `qlat::DataType::ComplexF = 3` | `complex64` | `ComplexF` | yes |
+| `DataType.RealF` | `qlat::DataType::RealF = 4` | `float32` | `RealF` | no |
+| `DataType.Long` | `qlat::DataType::Long = 5` | `int64` | `Long` | no |
+| `DataType.Int` | `qlat::DataType::Int = 6` | `int32` | `Int` | no |
+
+| Operation | Behaviour |
+|---|---|
+| `DataType.ComplexD`, `.RealD`, `.ComplexF`, `.RealF`, `.Long`, `.Int` | the six singletons; identity, equality (`==`) and hash are by member |
+| `DataType(...)` | raises `TypeError`; instances are not `int` |
+| `DataType.from_str(value)` | member names only; non-`str` raises `TypeError`; any other string raises `ValueError` |
+| `DataType.from_numpy(value)` | converts via canonical `np.dtype(value).name`; accepts `np.dtype`, canonical/NumPy strings (including byte-order forms), NumPy scalar classes and other dtype-like values for the six supported dtypes; `None` or invalid dtype raises `TypeError`; a valid but unsupported dtype raises `ValueError` (listing the supported `DataType` member names); a `DataType` value raises `TypeError` |
+| `dt.to_str()`, `str(dt)` | member name (`"ComplexD"`, `"RealD"`, ...) |
+| `repr(dt)` | `DataType.<member>` |
+| `dt.to_numpy()` | canonical native `np.dtype` |
+| `copy.copy(dt)`, `copy.deepcopy(dt)`, pickle | preserve the singleton (`__reduce__` uses `DataType.from_str`) |
+| `DataType.from_enum(enum)`, `dt.to_enum()` | Cython bridges to/from the C++ enum (`data_type_from_enum` / `data_type_to_enum` helpers) |
+
+`DataType.from_str("ComplexD")` returns `DataType.ComplexD`;
+`DataType.from_str("complex128")` raises `ValueError`. The NumPy bridge is
+`DataType.from_numpy("complex128")`, `DataType.from_numpy(np.dtype("complex128"))`
+or `DataType.from_numpy(np.complex128)`, each returning `DataType.ComplexD`.
+`dt.to_numpy()` is the only place where a `DataType` produces a `np.dtype`
+directly; `LatData.dtype` itself is always a `DataType`, while
+`LatData.to_numpy().dtype` and `np.asarray(ld).dtype` remain `np.dtype`.
+Canonical NumPy dtype strings are confined to this NumPy bridge
+(`from_numpy`/`to_numpy` and NumPy-facing displays); pickle v1, CLI
+diagnostics, C++ `dtype_name`/`dtype_from_name`, and LatData error messages use
+`DataType` member names.
+
+`DEFAULT_DTYPE` (`DataType.ComplexD`) and `SUPPORTED_DTYPES` (the six-member
+tuple in table order) are exported from `qlat_utils.lat_data` and re-exported
+at the package top level; they are `DataType` values, not `np.dtype` objects.
+Every `dtype=` argument in `LatData` accepts `DataType` only (or `None` where
+the argument is optional); strings, `np.dtype` objects, NumPy scalar classes
+and `ElemType*` values raise `TypeError`.
+
+On the C++ side, `DataType` helpers are `is_valid_dtype(DataType)`,
+`dtype_is_complex(DataType)`, `dtype_is_integer(DataType)`,
+`dtype_name(DataType)` and `dtype_from_name(name, dtype)`; the old enum names
+`Complex128`/`Float64`/`Complex64`/`Float32`/`Int32`/`Int64` are removed.
+`dtype_name` returns the member name, and `dtype_from_name` accepts member
+names only (canonical NumPy strings return false).
+See [`qlat_lat_data`](qlat_lat_data.md#datatype-class) for the `LatData` API and
+[the migration guide](../contents/latdata-migration.md) for the mapping.
 
 ---
 
@@ -65,6 +158,17 @@ A Cython extension type that implements the Python buffer protocol. Instances ar
 ### Buffer Protocol
 
 `Buffer` implements `__getbuffer__` and `__releasebuffer__`, making it compatible with `memoryview`, `np.asarray()`, and any Python API that accepts the buffer protocol. When the buffer is released, the parent object's `release_buffer()` method is called.
+
+The stride and length computations are overflow-safe for accepted shapes:
+`update_strides_from_shape()` saturates a stride at `PY_SSIZE_T_MAX` when the
+product would overflow (all strides stay non-negative) and `get_len()` returns
+`0` for any zero-size shape before a huge product can overflow.  Normal shapes
+keep their original row-major strides and byte length (for example float64
+shape `(0, 2)` has strides `(16, 8)`).  This is the BUG-1 fix; for a legal
+huge-empty shape such as `(0, 2147483647, 2147483647)`, `memoryview` works with
+the saturated strides while `np.asarray` raises NumPy's "array is too big"
+limit.  See
+[`qlat_lat_data.md`](qlat_lat_data.md#huge-empty-metadata-limitation).
 
 ---
 

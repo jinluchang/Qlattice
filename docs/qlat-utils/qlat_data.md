@@ -133,8 +133,9 @@ Like `get_threshold_i_arr`, but returns x-values instead of indices.
 A wrapper around numeric values that supports arithmetic operations on nested
 structures (scalars, lists, NumPy arrays, `LatData`).
 
-**Supported value types:** numeric scalars, `numpy.ndarray`, `q.LatData`, and
-`list` (element-wise operations).
+**Supported value types:** numeric scalars, `numpy.ndarray`, the single
+`q.LatData` class (any of its six dtypes; arithmetic goes through its own `+`,
+`-`, `*` and `qnorm`), and `list` (element-wise operations).
 
 ```python
 import qlat_utils as q

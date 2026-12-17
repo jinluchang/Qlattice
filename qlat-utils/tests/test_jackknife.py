@@ -23,7 +23,6 @@ import qlat_utils as qu
 from tests.helpers import (
     DEBUG_ASSERTS,
     EPS,
-    NO_DEBUG_REASON,
     QlatUtilsTestCase,
 )
 
@@ -388,12 +387,16 @@ class TestJkIndexManipulation(QlatUtilsTestCase):
     def test_merge_jk_idx_of_only_averages(self):
         self.assertEqual(qu.merge_jk_idx(["avg"], ["avg"], ["avg"]), ["avg"])
 
-    @unittest.skipUnless(DEBUG_ASSERTS, NO_DEBUG_REASON)
     def test_merge_jk_idx_requires_the_leading_average(self):
-        # The "avg" precondition is a bare assert in the library; under -O the
-        # concatenation silently produces a list without a leading "avg".
-        with self.assertRaises(AssertionError):
-            qu.merge_jk_idx([1, 2], ["avg"])
+        # The "avg" precondition is a bare assert (jackknife_utils.py:2211); it
+        # holds without -O.  Under -O the leading "avg" is dropped from the
+        # first argument and the concatenation silently continues, pinned here
+        # instead of skipping so a future explicit-validation fix is caught.
+        if DEBUG_ASSERTS:
+            with self.assertRaises(AssertionError):
+                qu.merge_jk_idx([1, 2], ["avg"])
+        else:
+            self.assertEqual(qu.merge_jk_idx([1, 2], ["avg"]), ["avg", 2])
 
     def test_add_jk_idx_appends_a_unit_axis(self):
         self.assertEqual(qu.add_jk_idx(np.array([1.0, 2.0, 3.0])).shape, (3, 1))

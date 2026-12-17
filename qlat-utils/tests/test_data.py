@@ -20,7 +20,7 @@ import unittest
 
 import numpy as np
 import qlat_utils as qu
-from tests.helpers import DEBUG_ASSERTS, EPS, NO_DEBUG_REASON, QlatUtilsTestCase
+from tests.helpers import DEBUG_ASSERTS, EPS, QlatUtilsTestCase
 
 ### -------------------------------------------------------------------
 
@@ -452,13 +452,18 @@ class TestShowVal(QlatUtilsTestCase):
             r"1.12000000000(120) \times 10^{16}",
         )
 
-    @unittest.skipUnless(DEBUG_ASSERTS, NO_DEBUG_REASON)
     def test_show_val_requires_numbers(self):
-        # ``show_val`` guards its argument with ``assert isinstance(val, (int,
-        # float))``, so under -O a str reaches get_val_exp and fails differently
-        # (TypeError) instead of being rejected.
-        with self.assertRaises(AssertionError):
-            qu.show_val("not a number")
+        # ``show_val`` guards its argument with bare asserts
+        # (data.py:525-533: ``assert isinstance(args[0], str)`` etc.), so the
+        # AssertionError contract only exists without -O.  Never skip: under -O
+        # a str reaches the numeric formatting and fails with TypeError, which
+        # is pinned here so an explicit-validation fix is caught.
+        if DEBUG_ASSERTS:
+            with self.assertRaises(AssertionError):
+                qu.show_val("not a number")
+        else:
+            with self.assertRaises(TypeError):
+                qu.show_val("not a number")
 
     def test_show_val_err_requires_a_pair(self):
         with self.assertRaises((TypeError, ValueError, AssertionError)):

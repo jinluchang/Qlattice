@@ -19,7 +19,7 @@ type_name_list = [
     'Int8t',
     'Char',
     ]
-real_d_type_name_list = [
+complex_d_type_name_list = [
     'ColorMatrix',
     'WilsonMatrix',
     'NonRelWilsonMatrix',
@@ -27,10 +27,14 @@ real_d_type_name_list = [
     'SpinMatrix',
     'WilsonVector',
     'ComplexD',
+    ]
+real_d_type_name_list = [
     'RealD',
     ]
-real_f_type_name_list = [
+complex_f_type_name_list = [
     'ComplexF',
+    ]
+real_f_type_name_list = [
     'RealF',
     ]
 long_type_name_list = [
@@ -41,6 +45,40 @@ int_type_name_list = [
     'Int',
     'Int32t',
     ]
+
+lat_data_dtype_member_dict = {
+    'ColorMatrix': 'ComplexD',
+    'WilsonMatrix': 'ComplexD',
+    'NonRelWilsonMatrix': 'ComplexD',
+    'IsospinMatrix': 'ComplexD',
+    'SpinMatrix': 'ComplexD',
+    'WilsonVector': 'ComplexD',
+    'ComplexD': 'ComplexD',
+    'ComplexF': 'ComplexF',
+    'RealD': 'RealD',
+    'RealF': 'RealF',
+    'Long': 'Long',
+    'Int64t': 'Long',
+    'Int': 'Int',
+    'Int32t': 'Int',
+    }
+
+lat_data_v_size_dict = {
+    'ColorMatrix': 9,
+    'WilsonMatrix': 144,
+    'NonRelWilsonMatrix': 36,
+    'IsospinMatrix': 4,
+    'SpinMatrix': 16,
+    'WilsonVector': 12,
+    'ComplexD': 1,
+    'ComplexF': 1,
+    'RealD': 1,
+    'RealF': 1,
+    'Long': 1,
+    'Int': 1,
+    'Int64t': 1,
+    'Int32t': 1,
+    }
 }}
 
 """
@@ -267,40 +305,194 @@ cdef class SelectedPoints{{name}}(SelectedPointsBase):
         cdef cc.std_string content_std_str = as_bytes(content)
         return cc.load_selected_points_str(self.xx, content_std_str, is_sync_node)
 
-{{if name in real_d_type_name_list}}
+{{if name in complex_d_type_name_list}}
     def to_lat_data(self):
-        cdef LatData ld = LatData()
+        cdef LatData ld = LatData(dtype=DataType.{{lat_data_dtype_member_dict[name]}})
+        cc.lat_data_from_selected_points(ld.xx, self.xx)
+        return ld
+{{elif name in real_d_type_name_list}}
+    def to_lat_data(self):
+        cdef LatData ld = LatData(dtype=DataType.{{lat_data_dtype_member_dict[name]}})
+        cc.lat_data_from_selected_points(ld.xx, self.xx)
+        return ld
+{{elif name in complex_f_type_name_list}}
+    def to_lat_data(self):
+        cdef LatData ld = LatData(dtype=DataType.{{lat_data_dtype_member_dict[name]}})
         cc.lat_data_from_selected_points(ld.xx, self.xx)
         return ld
 {{elif name in real_f_type_name_list}}
     def to_lat_data(self):
-        cdef LatDataRealF ld = LatDataRealF()
+        cdef LatData ld = LatData(dtype=DataType.{{lat_data_dtype_member_dict[name]}})
         cc.lat_data_from_selected_points(ld.xx, self.xx)
         return ld
 {{elif name in long_type_name_list}}
     def to_lat_data(self):
-        cdef LatDataLong ld = LatDataLong()
+        cdef LatData ld = LatData(dtype=DataType.{{lat_data_dtype_member_dict[name]}})
         cc.lat_data_from_selected_points(ld.xx, self.xx)
         return ld
 {{elif name in int_type_name_list}}
     def to_lat_data(self):
-        cdef LatDataInt ld = LatDataInt()
+        cdef LatData ld = LatData(dtype=DataType.{{lat_data_dtype_member_dict[name]}})
         cc.lat_data_from_selected_points(ld.xx, self.xx)
         return ld
 {{endif}}
 
-{{if name in real_d_type_name_list}}
-    def from_lat_data(self, LatData ld not None):
-        cc.selected_points_from_lat_data(self.xx, ld.xx)
+{{if name in complex_d_type_name_list}}
+    def from_lat_data(self, ld):
+        cdef LatData ld1
+        cdef cc.LatInfo info
+        if not isinstance(ld, LatData):
+            raise TypeError(
+                "SelectedPoints{{name}}.from_lat_data: ld must be a LatData; "
+                "got %s" % type(ld).__name__)
+        ld1 = <LatData>ld
+        if ld1.dtype != DataType.{{lat_data_dtype_member_dict[name]}}:
+            raise ValueError(
+                "SelectedPoints{{name}}.from_lat_data: expected dtype "
+                "{{lat_data_dtype_member_dict[name]}}; got %s" % ld1.dtype.to_str())
+        info = ld1.xx.info()
+        if (info.size() != 3
+                or cc.as_str_std(info[0].name) != "idx"
+                or cc.as_str_std(info[1].name) != "m"
+                or cc.as_str_std(info[2].name) != "v"):
+            raise ValueError(
+                "SelectedPoints{{name}}.from_lat_data: expected logical dims "
+                "idx/m/v; got %s" % (ld1.dim_names(),))
+        if int(info[2].size) != {{lat_data_v_size_dict[name]}}:
+            raise ValueError(
+                "SelectedPoints{{name}}.from_lat_data: expected v size "
+                "{{lat_data_v_size_dict[name]}}; got %d" % int(info[2].size))
+        cc.selected_points_from_lat_data(self.xx, ld1.xx)
+{{elif name in real_d_type_name_list}}
+    def from_lat_data(self, ld):
+        cdef LatData ld1
+        cdef cc.LatInfo info
+        if not isinstance(ld, LatData):
+            raise TypeError(
+                "SelectedPoints{{name}}.from_lat_data: ld must be a LatData; "
+                "got %s" % type(ld).__name__)
+        ld1 = <LatData>ld
+        if ld1.dtype != DataType.{{lat_data_dtype_member_dict[name]}}:
+            raise ValueError(
+                "SelectedPoints{{name}}.from_lat_data: expected dtype "
+                "{{lat_data_dtype_member_dict[name]}}; got %s" % ld1.dtype.to_str())
+        info = ld1.xx.info()
+        if (info.size() != 3
+                or cc.as_str_std(info[0].name) != "idx"
+                or cc.as_str_std(info[1].name) != "m"
+                or cc.as_str_std(info[2].name) != "v"):
+            raise ValueError(
+                "SelectedPoints{{name}}.from_lat_data: expected logical dims "
+                "idx/m/v; got %s" % (ld1.dim_names(),))
+        if int(info[2].size) != {{lat_data_v_size_dict[name]}}:
+            raise ValueError(
+                "SelectedPoints{{name}}.from_lat_data: expected v size "
+                "{{lat_data_v_size_dict[name]}}; got %d" % int(info[2].size))
+        cc.selected_points_from_lat_data(self.xx, ld1.xx)
+{{elif name in complex_f_type_name_list}}
+    def from_lat_data(self, ld):
+        cdef LatData ld1
+        cdef cc.LatInfo info
+        if not isinstance(ld, LatData):
+            raise TypeError(
+                "SelectedPoints{{name}}.from_lat_data: ld must be a LatData; "
+                "got %s" % type(ld).__name__)
+        ld1 = <LatData>ld
+        if ld1.dtype != DataType.{{lat_data_dtype_member_dict[name]}}:
+            raise ValueError(
+                "SelectedPoints{{name}}.from_lat_data: expected dtype "
+                "{{lat_data_dtype_member_dict[name]}}; got %s" % ld1.dtype.to_str())
+        info = ld1.xx.info()
+        if (info.size() != 3
+                or cc.as_str_std(info[0].name) != "idx"
+                or cc.as_str_std(info[1].name) != "m"
+                or cc.as_str_std(info[2].name) != "v"):
+            raise ValueError(
+                "SelectedPoints{{name}}.from_lat_data: expected logical dims "
+                "idx/m/v; got %s" % (ld1.dim_names(),))
+        if int(info[2].size) != {{lat_data_v_size_dict[name]}}:
+            raise ValueError(
+                "SelectedPoints{{name}}.from_lat_data: expected v size "
+                "{{lat_data_v_size_dict[name]}}; got %d" % int(info[2].size))
+        cc.selected_points_from_lat_data(self.xx, ld1.xx)
 {{elif name in real_f_type_name_list}}
-    def from_lat_data(self, LatDataRealF ld not None):
-        cc.selected_points_from_lat_data(self.xx, ld.xx)
+    def from_lat_data(self, ld):
+        cdef LatData ld1
+        cdef cc.LatInfo info
+        if not isinstance(ld, LatData):
+            raise TypeError(
+                "SelectedPoints{{name}}.from_lat_data: ld must be a LatData; "
+                "got %s" % type(ld).__name__)
+        ld1 = <LatData>ld
+        if ld1.dtype != DataType.{{lat_data_dtype_member_dict[name]}}:
+            raise ValueError(
+                "SelectedPoints{{name}}.from_lat_data: expected dtype "
+                "{{lat_data_dtype_member_dict[name]}}; got %s" % ld1.dtype.to_str())
+        info = ld1.xx.info()
+        if (info.size() != 3
+                or cc.as_str_std(info[0].name) != "idx"
+                or cc.as_str_std(info[1].name) != "m"
+                or cc.as_str_std(info[2].name) != "v"):
+            raise ValueError(
+                "SelectedPoints{{name}}.from_lat_data: expected logical dims "
+                "idx/m/v; got %s" % (ld1.dim_names(),))
+        if int(info[2].size) != {{lat_data_v_size_dict[name]}}:
+            raise ValueError(
+                "SelectedPoints{{name}}.from_lat_data: expected v size "
+                "{{lat_data_v_size_dict[name]}}; got %d" % int(info[2].size))
+        cc.selected_points_from_lat_data(self.xx, ld1.xx)
 {{elif name in long_type_name_list}}
-    def from_lat_data(self, LatDataLong ld not None):
-        cc.selected_points_from_lat_data(self.xx, ld.xx)
+    def from_lat_data(self, ld):
+        cdef LatData ld1
+        cdef cc.LatInfo info
+        if not isinstance(ld, LatData):
+            raise TypeError(
+                "SelectedPoints{{name}}.from_lat_data: ld must be a LatData; "
+                "got %s" % type(ld).__name__)
+        ld1 = <LatData>ld
+        if ld1.dtype != DataType.{{lat_data_dtype_member_dict[name]}}:
+            raise ValueError(
+                "SelectedPoints{{name}}.from_lat_data: expected dtype "
+                "{{lat_data_dtype_member_dict[name]}}; got %s" % ld1.dtype.to_str())
+        info = ld1.xx.info()
+        if (info.size() != 3
+                or cc.as_str_std(info[0].name) != "idx"
+                or cc.as_str_std(info[1].name) != "m"
+                or cc.as_str_std(info[2].name) != "v"):
+            raise ValueError(
+                "SelectedPoints{{name}}.from_lat_data: expected logical dims "
+                "idx/m/v; got %s" % (ld1.dim_names(),))
+        if int(info[2].size) != {{lat_data_v_size_dict[name]}}:
+            raise ValueError(
+                "SelectedPoints{{name}}.from_lat_data: expected v size "
+                "{{lat_data_v_size_dict[name]}}; got %d" % int(info[2].size))
+        cc.selected_points_from_lat_data(self.xx, ld1.xx)
 {{elif name in int_type_name_list}}
-    def from_lat_data(self, LatDataInt ld not None):
-        cc.selected_points_from_lat_data(self.xx, ld.xx)
+    def from_lat_data(self, ld):
+        cdef LatData ld1
+        cdef cc.LatInfo info
+        if not isinstance(ld, LatData):
+            raise TypeError(
+                "SelectedPoints{{name}}.from_lat_data: ld must be a LatData; "
+                "got %s" % type(ld).__name__)
+        ld1 = <LatData>ld
+        if ld1.dtype != DataType.{{lat_data_dtype_member_dict[name]}}:
+            raise ValueError(
+                "SelectedPoints{{name}}.from_lat_data: expected dtype "
+                "{{lat_data_dtype_member_dict[name]}}; got %s" % ld1.dtype.to_str())
+        info = ld1.xx.info()
+        if (info.size() != 3
+                or cc.as_str_std(info[0].name) != "idx"
+                or cc.as_str_std(info[1].name) != "m"
+                or cc.as_str_std(info[2].name) != "v"):
+            raise ValueError(
+                "SelectedPoints{{name}}.from_lat_data: expected logical dims "
+                "idx/m/v; got %s" % (ld1.dim_names(),))
+        if int(info[2].size) != {{lat_data_v_size_dict[name]}}:
+            raise ValueError(
+                "SelectedPoints{{name}}.from_lat_data: expected v size "
+                "{{lat_data_v_size_dict[name]}}; got %d" % int(info[2].size))
+        cc.selected_points_from_lat_data(self.xx, ld1.xx)
 {{endif}}
 
     @property

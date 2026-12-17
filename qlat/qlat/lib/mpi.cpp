@@ -1,9 +1,10 @@
 #include <qlat-utils/core.h>
 #include <qlat/mpi.h>
 
-#include "qlat-utils/timer.h"
-
 #include <cinttypes>
+#include <limits>
+
+#include "qlat-utils/timer.h"
 
 namespace qlat
 {
@@ -60,7 +61,8 @@ Int mpi_isend(const void* buf, Long count, MPI_Datatype datatype, Int dest,
       char errstr[MPI_MAX_ERROR_STRING];
       int errlen = 0;
       MPI_Error_string(ret, errstr, &errlen);
-      printf("mpi_isend: MPI_Isend failed: ret=%d '%s' dest=%d count=%" PRId64 "\n",
+      printf("mpi_isend: MPI_Isend failed: ret=%d '%s' dest=%d count=%" PRId64
+             "\n",
              ret, errstr, dest, count);
     });
     return MPI_SUCCESS;
@@ -89,7 +91,8 @@ Int mpi_irecv(void* buf, Long count, MPI_Datatype datatype, Int source, Int tag,
       char errstr[MPI_MAX_ERROR_STRING];
       int errlen = 0;
       MPI_Error_string(ret, errstr, &errlen);
-      printf("mpi_irecv: MPI_Irecv failed: ret=%d '%s' source=%d count=%" PRId64 "\n",
+      printf("mpi_irecv: MPI_Irecv failed: ret=%d '%s' source=%d count=%" PRId64
+             "\n",
              ret, errstr, source, count);
     });
     return MPI_SUCCESS;
@@ -115,8 +118,10 @@ Int mpi_waitall(std::vector<MPI_Request>& requests)
       char errstr[MPI_MAX_ERROR_STRING];
       int errlen = 0;
       MPI_Error_string(ret, errstr, &errlen);
-      printf("mpi_waitall: MPI_Waitall failed: ret=%d '%s' num_requests=%" PRId64 "\n",
-             ret, errstr, (Long)requests.size());
+      printf(
+          "mpi_waitall: MPI_Waitall failed: ret=%d '%s' num_requests=%" PRId64
+          "\n",
+          ret, errstr, (Long)requests.size());
     });
   }
   requests.resize(0);
@@ -989,6 +994,8 @@ void set_global_geon(const Coordinate& size_node)
   get_glb_sum_real_f_vec_ptr() = glb_sum_real_f_vec_mpi;
   get_glb_sum_byte_vec_ptr() = glb_sum_byte_vec_mpi;
   get_bcast_byte_vec_ptr() = bcast_byte_vec_mpi;
+  get_allgather_byte_vec_ptr() = allgather_byte_vec_mpi;
+  get_allgatherv_byte_vec_ptr() = allgatherv_byte_vec_mpi;
 }
 
 void set_cuda_device()
@@ -1213,6 +1220,8 @@ RngState& get_sync_node_rs_mpi() { return get_comm_list().back().sync_node_rs; }
 
 Int glb_sum_long_vec_mpi(void* ptr, const Long size)
 {
+  // Use the default typed glb_sum (normal C++/MPI signed-integer arithmetic;
+  // no unsigned modulo-wrap emulation).
   const Long n = size / sizeof(Long);
   Vector<Long> data((Long*)ptr, n);
   Qassert(data.data_size() == size);
@@ -1221,6 +1230,8 @@ Int glb_sum_long_vec_mpi(void* ptr, const Long size)
 
 Int glb_sum_int_vec_mpi(void* ptr, const Long size)
 {
+  // Use the default typed glb_sum (normal C++/MPI signed-integer arithmetic;
+  // no unsigned modulo-wrap emulation).
   const Long n = size / sizeof(Int);
   Vector<Int> data((Int*)ptr, n);
   Qassert(data.data_size() == size);
@@ -1253,6 +1264,48 @@ Int bcast_byte_vec_mpi(void* ptr, const Long size, const Int root)
 {
   Vector<Char> data((Char*)ptr, size);
   return bcast(data, root);
+}
+
+Int allgather_byte_vec_mpi(void* recvbuf, const void* sendbuf, const Long size)
+{
+  if (size < 0 or size > (Long)std::numeric_limits<Int>::max()) {
+    return 1;
+  }
+  if (size == 0) {
+    return 0;
+  }
+  return MPI_Allgather(sendbuf, (Int)size, MPI_INT8_T, recvbuf, (Int)size,
+                       MPI_INT8_T, get_comm());
+}
+
+Int allgatherv_byte_vec_mpi(void* recvbuf, const void* sendbuf, const Long size,
+                            const Long* recv_sizes)
+{
+  const Int num_node = get_num_node();
+  if (size < 0 or size > (Long)std::numeric_limits<Int>::max() or
+      recv_sizes == NULL) {
+    return 1;
+  }
+  std::vector<Int> counts((size_t)num_node);
+  std::vector<Int> displs((size_t)num_node);
+  Long offset = 0;
+  for (Int ii = 0; ii < num_node; ++ii) {
+    const Long n = recv_sizes[ii];
+    if (n < 0 or n > (Long)std::numeric_limits<Int>::max() or
+        offset + n > (Long)std::numeric_limits<Int>::max()) {
+      return 1;
+    }
+    counts[(size_t)ii] = (Int)n;
+    displs[(size_t)ii] = (Int)offset;
+    offset += n;
+  }
+  if (offset == 0) {
+    return 0;
+  }
+  static const Char dummy = 0;
+  const void* sb = size > 0 ? sendbuf : (const void*)&dummy;
+  return MPI_Allgatherv(sb, (Int)size, MPI_INT8_T, recvbuf, counts.data(),
+                        displs.data(), MPI_INT8_T, get_comm());
 }
 
 }  // namespace qlat

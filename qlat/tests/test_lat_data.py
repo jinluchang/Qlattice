@@ -1,0 +1,1883 @@
+"""
+Single-class ``LatData`` integration, MPI collectives and selected-points
+adapter tests for :mod:`qlat`.\n
+The suite is rank-aware: every method runs at one rank and at two ranks
+(``mpiexec -n 2 ... python3 -m pytest -n 0 tests``), branching on
+``q.get_num_node()`` instead of skipping.  ``setUpModule`` uses
+:func:`tests.helpers.begin_mpi_once`; there is no ``tearDownModule`` (a
+begin -> end -> begin cycle aborts in the C++ layer).\n
+What is pinned here
+-------------------
+* Generic collectives ``q.bcast_lat_data`` / ``bcast_lat_data_in_place`` and
+  ``q.glb_sum_lat_data`` / ``glb_sum_lat_data_in_place`` / ``q.glb_sum`` /
+  ``q.glb_sum_np`` across all six canonical dtypes and scalar/empty/regular
+  shapes: dtype/shape/metadata preservation, copy vs in-place semantics,
+  non-zero root, root/receiver view guards, root validation (bool/non-int
+  ``TypeError`` locally; out-of-range int ``ValueError`` collectively), exact
+  int64 (not via float), default typed C++/MPI integer sums (no overflow wrap
+  emulation), labels ignored for ``glb_sum`` and mismatch/name-size errors
+  without hang (``RuntimeError``).
+* Collective ``LatData.load`` / ``q.load_lat_data``: old legacy ``.lat``
+  fixtures, dtype conversion, target adoption/replacement, node-0 file reads,
+  missing/corrupt file error propagation on all ranks, target view guard,
+  dtype-request disagreement and illegal conversion.
+* ``PointsSelection.to_lat_data``/``from_lat_data``, ``bcast_via_ld``
+  (including a non-zero root), node-0 ``save_str``/``load_str``, legacy
+  ``.lati`` reads, and clean Python-level validation.
+* The temporary selected-points adapter for every ``ElemType*`` group:
+  the explicit dtype and ``v``-component mapping (``ComplexD``/matrices ->
+  ``complex128``, ``RealD`` -> ``float64``, etc.), round-trips, legacy ``.lat``
+  reads, validation categories, and that ``Int8t``/``Char`` keep no conversion
+  methods.  ``ElemType*``/QType/Field registries themselves are unchanged.
+* ``contract_pion_field`` / ``contract_chvp3_field`` wrap the element-typed C++
+  return in a base ``LatData`` with the correct logical dtype/shape, plus the
+  ``FieldSelection``/``SelProp`` integration path.\n
+* The ``DataType`` re-export, member/numpy order and bridge expectations, v1
+  pickle member-name states (old canonical-string v1 states are rejected), and
+  static guards for DataType-only qlat source and NumPy-interface string policy.
+The deprecated typed Python shim classes, factories and loaders are removed
+from ``qlat_utils``; qlat uses only the single ``LatData`` dtype API.
+"""
+
+import os
+import pickle
+import re
+import unittest
+import zlib
+
+import numpy as np
+import qlat_utils as qu
+
+import qlat as q
+
+from .helpers import (
+    begin_mpi_once,
+    collective_tmp_path,
+    get_total_site,
+    remove_tmp_dir,
+)
+
+### -------------------------------------------------------------------
+
+CANONICAL_DTYPES = (
+    "complex128",
+    "float64",
+    "complex64",
+    "float32",
+    "int32",
+    "int64",
+)
+
+SHAPE_NAMES = ("scalar", "empty", "regular")
+
+# Static guard for the Cython boundary: only the type-erased C++ ``LatData``
+# handle is exposed to qlat Cython.  qlat field/matrix element types such as
+# ``ComplexD`` are a different vocabulary and remain allowed.
+LATDATA_ELEMENT_TYPE_RE = re.compile(
+    r"\bLatData(?:TypedView|ComplexD|RealD|ComplexF|RealF|Long|Int|T)\b"
+)
+LATDATA_TYPED_HELPER_RE = re.compile(
+    r"\blatdata_(?:as_lat_data_[A-Za-z0-9_]+"
+    r"|lat_data_[A-Za-z0-9_]+_ptr"
+    r"|any_from_lat_data_[A-Za-z0-9_]+)"
+)
+QLAT_CYTHON_SUFFIXES = (".pyx", ".pxd", ".pyx.in", ".pxd.in")
+
+# Static guard for the C++ boundary: the six concrete LatData struct names,
+# LatDataTypedView, and the old DataType enum names are removed.  C++ uses
+# ``LatDataT<Element>`` and ``DataType::ComplexD/...`` directly.
+LATDATA_REMOVED_CPP_RE = re.compile(
+    r"\bLatData(?:ComplexD|RealD|ComplexF|RealF|Int|Long|TypedView)\b"
+    r"|\b(?:IsConcreteLatData|ConcreteLatDataFromElement|AlwaysFalse)\b"
+)
+LATDATA_OLD_DATATYPE_RE = re.compile(
+    r"\bDataType::(?:Complex128|Float64|Complex64|Float32|Int32|Int64)\b"
+)
+QLAT_CPP_SUFFIXES = (".h", ".hpp", ".cpp", ".cc", ".cxx")
+
+# Static guard for the DataType-only qlat Python/Cython boundary: no quoted
+# LatData dtype= spellings, no np.dtype ``.dtype.name`` lookups, and no removed
+# DataType member names.
+QLAT_LATDATA_DTYPE_STRING_RE = re.compile(r"\bLatData\(\s*dtype\s*=\s*[rfb]?[\"']")
+QLAT_DTYPE_NAME_ATTR_RE = re.compile(r"\.dtype\.name\b")
+QLAT_DATATYPE_OLD_MEMBER_RE = re.compile(
+    r"\bDataType\.(?:Complex128|Float64|Complex64|Float32|Int32|Int64)\b"
+)
+# Canonical NumPy dtype names are allowed only at the to_numpy()/from_numpy()
+# bridge and NumPy-facing test fixtures; qlat source uses DataType members.
+QLAT_CANONICAL_DTYPE_STRING_RE = re.compile(
+    r"""["'](?:complex128|float64|complex64|float32|int32|int64)["']"""
+)
+QLAT_PYTHON_SOURCE_SUFFIXES = (
+    ".py",
+    ".pyx",
+    ".pxd",
+    ".pyx.in",
+    ".pxd.in",
+)
+
+#: Frozen r5 §7.1 golden bytes (int32, shape (2,), labels t0/t1, values 1,-2).
+LEGACY_R1_BYTES = (
+    b"#!/usr/bin/env lat-io-int-glimpse\n"
+    b"data_size\n8\n"
+    b"ndim: 1\n"
+    b'"t"[2]: "t0" "t1"\n'
+    b"crc32: CF8F9871\n"
+    b"END_HEADER\n"
+    b"\x01\x00\x00\x00\xfe\xff\xff\xff"
+)
+
+#: Frozen r5 §7.1 golden bytes (complex128 shape-() scalar zero).
+LEGACY_D_BYTES = (
+    b"#!/usr/bin/env lat-io-glimpse\n"
+    b"data_size\n16\n"
+    b"ndim: 1\n"
+    b'"re-im"[2]: "re" "im"\n'
+    b"crc32: ECBB4B55\n"
+    b"END_HEADER\n" + b"\x00" * 16
+)
+
+#: Frozen r5 §7.1 golden bytes (float64 empty shape (0,)).
+LEGACY_E_BYTES = (
+    b"#!/usr/bin/env lat-io-glimpse\n"
+    b"data_size\n0\n"
+    b"ndim: 1\n"
+    b'"t"[0]:\n'
+    b"crc32: 00000000\n"
+    b"END_HEADER\n"
+)
+
+#: Selected-points adapter mapping: class-name suffix -> (dtype, v components).
+#: The dtype names are canonical NumPy fixture selectors for the NumPy bridge
+#: and helpers; qlat dtype arguments are converted with ``as_datatype()``.
+SELECTED_POINTS_MAPPING = (
+    ("ColorMatrix", "complex128", 9),
+    ("WilsonMatrix", "complex128", 144),
+    ("NonRelWilsonMatrix", "complex128", 36),
+    ("IsospinMatrix", "complex128", 4),
+    ("SpinMatrix", "complex128", 16),
+    ("WilsonVector", "complex128", 12),
+    ("ComplexD", "complex128", 1),
+    ("ComplexF", "complex64", 1),
+    ("RealD", "float64", 1),
+    ("RealF", "float32", 1),
+    ("Long", "int64", 1),
+    ("Int64t", "int64", 1),
+    ("Int", "int32", 1),
+    ("Int32t", "int32", 1),
+)
+
+UNSUPPORTED_SELECTED_POINTS = ("Int8t", "Char")
+
+### -------------------------------------------------------------------
+
+def setUpModule():
+    begin_mpi_once()
+
+def npdtype(dtype):
+    """Return the NumPy dtype for a DataType or NumPy dtype-like value."""
+    if isinstance(dtype, q.DataType):
+        return dtype.to_numpy()
+    return np.dtype(dtype)
+
+def as_datatype(dtype):
+    """Return a DataType from a DataType or canonical NumPy dtype-like test input."""
+    if isinstance(dtype, q.DataType):
+        return dtype
+    return q.DataType.from_numpy(npdtype(dtype))
+
+def dtype_label(dtype):
+    """Return the DataType member name for subtest labels."""
+    return as_datatype(dtype).to_str()
+
+def is_complex_dtype(dtype):
+    return npdtype(dtype).kind == "c"
+
+def is_integer_dtype(dtype):
+    return npdtype(dtype).kind in ("i", "u")
+
+def case_shape(shape_name):
+    return {
+        "scalar": (),
+        "empty": (0,),
+        "regular": (2, 3),
+    }[shape_name]
+
+def regular_values(dtype):
+    base = np.array([[0.5, -1.0, 2.5], [3.0, -4.5, 6.0]], dtype=np.float64)
+    if is_complex_dtype(dtype):
+        return (base + 1j * (base + 0.25)).astype(npdtype(dtype))
+    if is_integer_dtype(dtype):
+        return np.array([[1, -2, 3], [4, -5, 6]], dtype=npdtype(dtype))
+    return base.astype(npdtype(dtype))
+
+def scalar_value(dtype, rank=0):
+    dt = npdtype(dtype)
+    if is_complex_dtype(dtype):
+        return dt.type(1.5 + 2.5j + (rank + 1) * (1.0 + 1.0j))
+    if is_integer_dtype(dtype):
+        return dt.type(7 * (rank + 1))
+    return dt.type(1.5 * (rank + 1))
+
+def make_lat(dtype, shape_name):
+    """Return a deterministic LatData of ``dtype`` in ``shape_name``."""
+    dt = as_datatype(dtype)
+    if shape_name == "scalar":
+        ld = q.LatData(dtype=dt)
+        ld.from_numpy(np.asarray(scalar_value(dt, 0), dtype=npdtype(dt)))
+        return ld
+    if shape_name == "empty":
+        return q.mk_lat_data([["t", 0]], dtype=dt)
+    if shape_name == "regular":
+        ld = q.mk_lat_data([["t", 2, ["t0", "t1"]], ["p", 3]], dtype=dt)
+        ld.from_numpy(regular_values(dt))
+        return ld
+    raise AssertionError(shape_name)
+
+def make_arbitrary_receiver(dtype, shape_name):
+    """Return a pre-existing object of a different dtype/shape for bcast."""
+    dt = as_datatype(dtype)
+    if shape_name == "scalar":
+        return q.mk_lat_data([["pre", 4, ["x"]]], dtype=q.DataType.RealD)
+    if shape_name == "empty":
+        return q.mk_lat_data([["pre", 2], ["q", 2]], dtype=q.DataType.Int)
+    other = q.DataType.Long if dt is not q.DataType.Long else q.DataType.ComplexF
+    ld = q.mk_lat_data([["u", 3]], dtype=other)
+    ld.from_list([1, 2, 3])
+    return ld
+
+def local_sum_array(dtype, shape_name, rank):
+    """Per-rank contribution used by the glb_sum matrix."""
+    factor = rank + 1
+    if shape_name == "scalar":
+        return np.asarray(scalar_value(dtype, rank), dtype=npdtype(dtype))
+    if shape_name == "empty":
+        return np.zeros((0,), dtype=npdtype(dtype))
+    base = regular_values(dtype)
+    if is_complex_dtype(dtype):
+        return (base * factor).astype(npdtype(dtype))
+    if is_integer_dtype(dtype):
+        return (base * factor).astype(npdtype(dtype))
+    return (base * factor).astype(npdtype(dtype))
+
+def expected_sum_array(dtype, shape_name, num_node):
+    """Expected glb_sum result of local_sum_array over ``num_node`` ranks."""
+    arrs = [local_sum_array(dtype, shape_name, rank) for rank in range(num_node)]
+    shape = case_shape(shape_name)
+    if shape_name == "empty":
+        return np.zeros(shape, dtype=npdtype(dtype))
+    if is_integer_dtype(dtype):
+        stacked = np.stack([np.asarray(a).reshape(-1) for a in arrs])
+        flat = [sum(int(x) for x in stacked[:, i]) for i in range(stacked.shape[1])]
+        return np.asarray(flat, dtype=npdtype(dtype)).reshape(shape)
+    total = sum(
+        np.asarray(a, dtype=np.complex128 if is_complex_dtype(dtype) else np.float64)
+        for a in arrs
+    )
+    return np.asarray(total, dtype=npdtype(dtype)).reshape(shape)
+
+def make_points_selection(total_site=(4, 4, 4, 8), points=None):
+    if points is None:
+        points = [[0, 0, 0, 0], [1, 2, 0, 0], [0, 0, 0, 3]]
+    return q.PointsSelection(q.Coordinate(list(total_site)), points)
+
+def write_on_rank0(path, data):
+    if q.get_id_node() == 0:
+        with open(path, "wb") as fp:
+            fp.write(data)
+    q.get_comm().Barrier()
+
+def legacy_lat_bytes(header_line, dim_lines, payload):
+    crc = zlib.crc32(payload) & 0xFFFFFFFF
+    head = (
+        header_line
+        + f"data_size\n{len(payload)}\n"
+        + f"ndim: {len(dim_lines)}\n"
+        + "".join(dim_lines)
+        + f"crc32: {crc:08X}\nEND_HEADER\n"
+    )
+    return head.encode("utf-8") + payload
+
+def legacy_psel_lati_bytes(total_site, points):
+    rows = [list(total_site)] + [list(p) for p in points]
+    payload = np.asarray(rows, dtype="<i4").tobytes()
+    dims = [
+        f'"idx"[{len(points) + 1}]: "total_site"\n',
+        '"mu"[4]:\n',
+    ]
+    return legacy_lat_bytes("#!/usr/bin/env lat-io-int-glimpse\n", dims, payload)
+
+def legacy_selected_points_bytes(dtype, values):
+    """Build legacy selected-points .lat bytes for a real or complex group."""
+    arr = np.asarray(values)
+    n_points, multiplicity, v = arr.shape
+    dims = [
+        f'"idx"[{n_points}]:\n',
+        f'"m"[{multiplicity}]:\n',
+        f'"v"[{v}]:\n',
+    ]
+    if is_complex_dtype(dtype):
+        dims.append('"re-im"[2]: "re" "im"\n')
+        payload = np.asarray(arr, dtype="<c16").tobytes()
+    else:
+        payload = np.asarray(arr, dtype="<f8").tobytes()
+    return legacy_lat_bytes("#!/usr/bin/env lat-io-glimpse\n", dims, payload)
+
+def assert_lat_equal(test, left, right, eps=0.0):
+    test.assertIsInstance(left, q.LatData)
+    test.assertEqual(left.dtype, right.dtype)
+    test.assertEqual(left.shape, right.shape)
+    test.assertEqual(left.info(), right.info())
+    left_arr = left.to_numpy()
+    right_arr = right.to_numpy()
+    if left_arr.size == 0:
+        test.assertEqual(left_arr.shape, right_arr.shape)
+        return
+    if eps == 0.0:
+        np.testing.assert_array_equal(left_arr, right_arr)
+    else:
+        np.testing.assert_allclose(left_arr, right_arr, rtol=eps, atol=eps)
+
+def fill_selected_points(sp, dtype):
+    arr = np.asarray(sp)
+    base = np.arange(arr.size, dtype=np.float64).reshape(arr.shape)
+    if is_complex_dtype(dtype):
+        vals = (base + 1j * (base + 0.25)).astype(arr.dtype)
+    else:
+        vals = base.astype(arr.dtype)
+    arr[...] = vals
+    return arr.copy()
+
+def set_lat_values(ld, values):
+    """Write ``values`` into ``ld``'s buffer, preserving its shape/dtype."""
+    arr = np.asarray(ld)
+    arr[...] = np.asarray(values, dtype=arr.dtype).reshape(arr.shape)
+
+def expected_scalar_sum(dtype, num_node):
+    """Expected glb_sum of ``scalar_value(dtype, rank)`` over all ranks."""
+    if is_integer_dtype(dtype):
+        return sum(int(scalar_value(dtype, r)) for r in range(num_node))
+    total = sum(scalar_value(dtype, r) for r in range(num_node))
+    return npdtype(dtype).type(total)
+
+### -------------------------------------------------------------------
+
+class TestLatDataExports(unittest.TestCase):
+    """The single-class exports arrive through ``qlat``'s qlat_utils re-export."""
+
+    def test_new_exports_are_visible(self):
+        self.assertIs(q.LatData, qu.LatData)
+        self.assertIs(q.DataType, qu.DataType)
+        for name in (
+            "DataType",
+            "LatData",
+            "DEFAULT_DTYPE",
+            "SUPPORTED_DTYPES",
+            "mk_lat_data",
+            "load_lat_data",
+        ):
+            with self.subTest(name=name):
+                self.assertTrue(hasattr(q, name))
+        self.assertIs(q.DEFAULT_DTYPE, q.DataType.ComplexD)
+        self.assertEqual(
+            q.SUPPORTED_DTYPES,
+            (
+                q.DataType.ComplexD,
+                q.DataType.RealD,
+                q.DataType.ComplexF,
+                q.DataType.RealF,
+                q.DataType.Long,
+                q.DataType.Int,
+            ),
+        )
+        self.assertEqual(
+            tuple(dt.to_str() for dt in q.SUPPORTED_DTYPES),
+            ("ComplexD", "RealD", "ComplexF", "RealF", "Long", "Int"),
+        )
+
+    def test_removed_python_shims_are_absent(self):
+        removed_names = (
+            "LatDataComplexD",
+            "LatDataRealD",
+            "LatDataComplexF",
+            "LatDataRealF",
+            "LatDataInt",
+            "LatDataLong",
+            "mk_lat_data_real_f",
+            "mk_lat_data_int",
+            "mk_lat_data_long",
+            "load_lat_data_real_f",
+            "load_lat_data_int",
+            "load_lat_data_long",
+        )
+        for name in removed_names:
+            with self.subTest(name=name):
+                self.assertFalse(hasattr(q, name))
+                self.assertFalse(hasattr(qu, name))
+
+    def test_no_old_state_api_and_elemtype_is_unchanged(self):
+        ld = q.LatData()
+        for name in ("state", "is_shaped", "unshaped"):
+            with self.subTest(name=name):
+                self.assertFalse(hasattr(ld, name))
+        # ElemType* remain the Field/SelectedField ctype selectors (the
+        # registry/templates/C++ dispatch are unchanged in Phase 1).
+        for name in (
+            "ElemTypeColorMatrix",
+            "ElemTypeWilsonMatrix",
+            "ElemTypeNonRelWilsonMatrix",
+            "ElemTypeIsospinMatrix",
+            "ElemTypeSpinMatrix",
+            "ElemTypeWilsonVector",
+            "ElemTypeComplexD",
+            "ElemTypeComplexF",
+            "ElemTypeRealD",
+            "ElemTypeRealF",
+            "ElemTypeLong",
+            "ElemTypeInt64t",
+            "ElemTypeInt",
+            "ElemTypeInt32t",
+            "ElemTypeInt8t",
+            "ElemTypeChar",
+        ):
+            with self.subTest(name=name):
+                self.assertTrue(hasattr(q, name))
+        # ... but they are not LatData dtype inputs.
+        with self.assertRaises(TypeError):
+            q.LatData(dtype=q.ElemTypeComplexD)
+
+### -------------------------------------------------------------------
+
+class TestBcastLatData(unittest.TestCase):
+    """``q.bcast_lat_data*`` at one and two ranks."""
+
+    def test_bcast_in_place_all_dtypes_and_shapes(self):
+        num_node = q.get_num_node()
+        root = num_node - 1
+        for dtype in CANONICAL_DTYPES:
+            for shape_name in SHAPE_NAMES:
+                with self.subTest(dtype=dtype_label(dtype), shape=shape_name):
+                    expected = make_lat(dtype, shape_name)
+                    if q.get_id_node() == root:
+                        target = make_lat(dtype, shape_name)
+                    else:
+                        target = make_arbitrary_receiver(dtype, shape_name)
+                    returned = q.bcast_lat_data_in_place(target, root)
+                    self.assertIs(returned, target)
+                    assert_lat_equal(self, target, expected)
+
+    def test_bcast_copy_all_dtypes_and_shapes(self):
+        num_node = q.get_num_node()
+        root = num_node - 1
+        for dtype in CANONICAL_DTYPES:
+            for shape_name in SHAPE_NAMES:
+                with self.subTest(dtype=dtype_label(dtype), shape=shape_name):
+                    expected = make_lat(dtype, shape_name)
+                    if q.get_id_node() == root:
+                        local = make_lat(dtype, shape_name)
+                    else:
+                        local = make_arbitrary_receiver(dtype, shape_name)
+                    before = local.copy()
+                    result = q.bcast_lat_data(local, root)
+                    self.assertIsInstance(result, q.LatData)
+                    assert_lat_equal(self, result, expected)
+                    # The caller's object is not modified by the copying form.
+                    assert_lat_equal(self, local, before)
+
+    def test_bcast_root_zero_and_nonzero_roots(self):
+        num_node = q.get_num_node()
+        roots = [0] if num_node == 1 else [0, num_node - 1]
+        for root in roots:
+            with self.subTest(root=root):
+                expected = q.mk_lat_data([["t", 2, ["a", "b"]]], dtype=q.DataType.Int)
+                expected.from_list([11, -22])
+                if q.get_id_node() == root:
+                    target = expected.copy()
+                else:
+                    target = q.mk_lat_data([["other", 1]], dtype=q.DataType.RealD)
+                returned = q.bcast_lat_data_in_place(target, root)
+                self.assertIs(returned, target)
+                assert_lat_equal(self, target, expected)
+                # An integer-like NumPy scalar root is accepted as 0.
+                if root == 0:
+                    data = make_lat("float64", "scalar")
+                    returned = q.bcast_lat_data_in_place(data, np.int64(0))
+                    self.assertIs(returned, data)
+                    assert_lat_equal(self, data, make_lat("float64", "scalar"))
+
+    def test_bcast_root_view_is_allowed(self):
+        root = 0
+        expected = make_lat("complex128", "regular")
+        if q.get_id_node() == root:
+            target = expected.copy()
+            live = np.asarray(target)
+            try:
+                self.assertEqual(target.view_count, 1)
+                returned = q.bcast_lat_data_in_place(target, root)
+                self.assertIs(returned, target)
+                assert_lat_equal(self, target, expected)
+            finally:
+                del live
+            import gc
+            #
+            gc.collect()
+            self.assertEqual(target.view_count, 0)
+        else:
+            target = make_arbitrary_receiver("complex128", "regular")
+            returned = q.bcast_lat_data_in_place(target, root)
+            self.assertIs(returned, target)
+            assert_lat_equal(self, target, expected)
+
+    def test_bcast_receiver_view_guard_raises_on_all_ranks(self):
+        num_node = q.get_num_node()
+        root = 0
+        target = make_lat("int32", "regular")
+        if num_node > 1:
+            receiver = q.get_id_node() != root
+            live = np.asarray(target) if receiver else None
+            try:
+                with self.assertRaises(BufferError):
+                    q.bcast_lat_data_in_place(target, root)
+                if receiver:
+                    self.assertEqual(target.view_count, 1)
+                    assert_lat_equal(self, target, make_lat("int32", "regular"))
+            finally:
+                if live is not None:
+                    del live
+                    import gc
+                    #
+                    gc.collect()
+            self.assertEqual(target.view_count, 0)
+        else:
+            # Single rank: there is no receiver; a root view is allowed.
+            live = np.asarray(target)
+            try:
+                returned = q.bcast_lat_data_in_place(target, root)
+                self.assertIs(returned, target)
+            finally:
+                del live
+            self.assertEqual(target.view_count, 0)
+            assert_lat_equal(self, target, make_lat("int32", "regular"))
+
+    def test_bcast_root_type_validation_is_local(self):
+        num_node = q.get_num_node()
+        ld = make_lat("float64", "regular")
+        before = ld.copy()
+        bad_roots = (
+            True,
+            False,
+            np.bool_(True),
+            1.5,
+            "0",
+            None,
+            [0],
+            (0,),
+            np.array(0),
+            np.array([0]),
+        )
+        for bad in bad_roots:
+            with self.subTest(bad=repr(bad)):
+                with self.assertRaises(TypeError):
+                    q.bcast_lat_data_in_place(ld, bad)
+                with self.assertRaises(TypeError):
+                    q.bcast_lat_data(ld, bad)
+                assert_lat_equal(self, ld, before)
+        # The session is still healthy after local validation failures.
+        root = num_node - 1
+        returned = q.bcast_lat_data_in_place(ld, root)
+        self.assertIs(returned, ld)
+        assert_lat_equal(self, ld, before)
+
+    def test_bcast_out_of_range_roots_raise_collectively(self):
+        num_node = q.get_num_node()
+        ld = make_lat("int32", "regular")
+        before = ld.copy()
+        for bad in (-1, num_node, num_node + 1, 999, 2**31, 2**100, np.int64(-1)):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    q.bcast_lat_data_in_place(ld, bad)
+                assert_lat_equal(self, ld, before)
+        with self.assertRaises(ValueError):
+            q.bcast_lat_data(ld, -1)
+        # Root disagreement across ranks is a collective RuntimeError.
+        if num_node > 1:
+            with self.assertRaises(RuntimeError):
+                q.bcast_lat_data_in_place(ld, q.get_id_node() % num_node)
+            assert_lat_equal(self, ld, before)
+        else:
+            self.assertTrue(ld.is_match(before))
+
+### -------------------------------------------------------------------
+
+class TestGlbSumLatData(unittest.TestCase):
+    """``q.glb_sum_lat_data*``, ``q.glb_sum`` and ``q.glb_sum_np``."""
+
+    def test_glb_sum_in_place_all_dtypes_and_shapes(self):
+        num_node = q.get_num_node()
+        rank = q.get_id_node()
+        for dtype in CANONICAL_DTYPES:
+            for shape_name in SHAPE_NAMES:
+                with self.subTest(dtype=dtype_label(dtype), shape=shape_name):
+                    expected = expected_sum_array(dtype, shape_name, num_node)
+                    local = make_lat(dtype, shape_name)
+                    set_lat_values(local, local_sum_array(dtype, shape_name, rank))
+                    returned = q.glb_sum_lat_data_in_place(local)
+                    self.assertIs(returned, local)
+                    self.assertEqual(local.dtype, as_datatype(dtype))
+                    self.assertEqual(local.shape, case_shape(shape_name))
+                    np.testing.assert_array_equal(local.to_numpy(), expected)
+
+    def test_glb_sum_copy_all_dtypes_and_shapes(self):
+        num_node = q.get_num_node()
+        rank = q.get_id_node()
+        for dtype in CANONICAL_DTYPES:
+            for shape_name in SHAPE_NAMES:
+                with self.subTest(dtype=dtype_label(dtype), shape=shape_name):
+                    local = make_lat(dtype, shape_name)
+                    set_lat_values(local, local_sum_array(dtype, shape_name, rank))
+                    before = local.copy()
+                    result = q.glb_sum_lat_data(local)
+                    self.assertIsInstance(result, q.LatData)
+                    self.assertIsNot(result, local)
+                    expected = expected_sum_array(dtype, shape_name, num_node)
+                    np.testing.assert_array_equal(result.to_numpy(), expected)
+                    # Source is unchanged by the copying form.
+                    assert_lat_equal(self, local, before)
+                    # q.glb_sum dispatches a LatData to .glb_sum().
+                    dispatched = q.glb_sum(local)
+                    self.assertIsInstance(dispatched, q.LatData)
+                    np.testing.assert_array_equal(dispatched.to_numpy(), expected)
+
+    def test_glb_sum_scalar_and_empty_preserve_metadata(self):
+        num_node = q.get_num_node()
+        rank = q.get_id_node()
+        scalar = q.LatData(dtype=q.DataType.ComplexF)
+        scalar.from_numpy(
+            np.asarray(scalar_value("complex64", rank), dtype="complex64")
+        )
+        result = q.glb_sum_lat_data(scalar)
+        expected = np.dtype("complex64").type(
+            sum(scalar_value("complex64", r) for r in range(num_node))
+        )
+        self.assertTrue(result.is_scalar())
+        self.assertEqual(result.info(), [])
+        self.assertEqual(result.dtype, q.DataType.ComplexF)
+        self.assertEqual(result.to_list(), [expected])
+        empty = q.mk_lat_data([["t", 0, []]], dtype=q.DataType.RealD)
+        empty_result = q.glb_sum_lat_data(empty)
+        self.assertTrue(empty_result.is_empty())
+        self.assertEqual(empty_result.info(), [["t", 0, []]])
+        self.assertEqual(empty_result.to_list(), [])
+
+    def test_glb_sum_ignores_labels(self):
+        num_node = q.get_num_node()
+        rank = q.get_id_node()
+        for dtype, shape_name in (
+            ("complex128", "regular"),
+            ("int64", "regular"),
+            ("float64", "scalar"),
+            ("int32", "empty"),
+        ):
+            with self.subTest(dtype=dtype_label(dtype), shape=shape_name):
+                if shape_name == "regular":
+                    info = [["t", 2, ["r0", "r1"]], ["p", 3, ["c%d" % rank]]]
+                elif shape_name == "scalar":
+                    info = []
+                else:
+                    info = [["t", 0, []]]
+                local = q.mk_lat_data(info, dtype=as_datatype(dtype))
+                if shape_name == "regular":
+                    set_lat_values(local, local_sum_array(dtype, shape_name, rank))
+                elif shape_name == "scalar":
+                    local.from_numpy(
+                        np.asarray(
+                            local_sum_array(dtype, shape_name, rank),
+                            dtype=dtype,
+                        )
+                    )
+                expected = expected_sum_array(dtype, shape_name, num_node)
+                result = q.glb_sum_lat_data(local)
+                self.assertEqual(result.dim_names(), local.dim_names())
+                self.assertEqual(result.dim_sizes(), local.dim_sizes())
+                self.assertEqual(result.dtype, as_datatype(dtype))
+                np.testing.assert_array_equal(result.to_numpy(), expected)
+                # In-place keeps this rank's own labels (labels are ignored in
+                # the comparison but are not an error).
+                local_copy = local.copy()
+                q.glb_sum_lat_data_in_place(local_copy)
+                np.testing.assert_array_equal(local_copy.to_numpy(), expected)
+                self.assertEqual(local_copy.dim_names(), local.dim_names())
+                self.assertEqual(local_copy.dim_sizes(), local.dim_sizes())
+
+    def test_glb_sum_int64_is_exact_not_via_float(self):
+        num_node = q.get_num_node()
+        rank = q.get_id_node()
+        base = (1 << 53) + 1
+        # Values around 2^53 whose sums are not representable in float64.
+        local_val = base + rank
+        scalar = q.LatData(dtype=q.DataType.Long)
+        scalar.from_numpy(np.asarray(local_val, dtype="int64"))
+        result = q.glb_sum_lat_data(scalar)
+        expected = sum(base + r for r in range(num_node))
+        self.assertEqual(result.to_list(), [expected])
+        self.assertGreater(abs(expected), 1 << 53)
+        # The same check through the Python dispatch (np.integer -> glb_sum_long)
+        # and through the array helper.
+        self.assertEqual(int(q.glb_sum(np.int64(local_val))), expected)
+        arr = np.asarray([local_val, base + 2 * rank], dtype=np.int64)
+        arr_result = q.glb_sum_np(arr)
+        self.assertEqual(arr_result.dtype, np.dtype("int64"))
+        expected_arr = np.asarray(
+            [
+                sum(base + r for r in range(num_node)),
+                sum(base + 2 * r for r in range(num_node)),
+            ],
+            dtype="int64",
+        )
+        np.testing.assert_array_equal(arr_result, expected_arr)
+
+    def test_glb_sum_np_all_dtypes_shapes_and_layouts(self):
+        num_node = q.get_num_node()
+        rank = q.get_id_node()
+        for dtype in CANONICAL_DTYPES:
+            with self.subTest(dtype=dtype_label(dtype)):
+                base = np.arange(6, dtype=np.float64).reshape(2, 3)
+                if is_complex_dtype(dtype):
+                    base = base + 1j * (base + 0.5)
+                local = (base * (rank + 1)).astype(dtype)
+                before = local.copy()
+                result = q.glb_sum_np(local)
+                self.assertEqual(result.dtype, np.dtype(dtype))
+                self.assertEqual(result.shape, local.shape)
+                assert_expected = base * ((num_node * (num_node + 1)) // 2)
+                if is_integer_dtype(dtype):
+                    flat = [int(x) for x in assert_expected.astype(np.int64).ravel()]
+                    assert_expected = np.asarray(flat, dtype=dtype).reshape(2, 3)
+                else:
+                    assert_expected = assert_expected.astype(dtype)
+                np.testing.assert_array_equal(result, assert_expected)
+                np.testing.assert_array_equal(local, before)
+                # Array dispatch through q.glb_sum has the same result.
+                dispatched = q.glb_sum(local)
+                np.testing.assert_array_equal(dispatched, assert_expected)
+                # 0-d and empty arrays.
+                scalar_arr = np.asarray(scalar_value(dtype, rank), dtype=dtype)
+                scalar_result = q.glb_sum_np(scalar_arr)
+                self.assertEqual(scalar_result.shape, ())
+                self.assertEqual(scalar_result.dtype, np.dtype(dtype))
+                scalar_expected = expected_scalar_sum(dtype, num_node)
+                self.assertEqual(scalar_result.tolist(), scalar_expected)
+                empty_arr = np.zeros((0,), dtype=dtype)
+                empty_result = q.glb_sum_np(empty_arr)
+                self.assertEqual(empty_result.shape, (0,))
+                self.assertEqual(empty_result.dtype, np.dtype(dtype))
+                # Non-contiguous input is accepted and summed correctly.
+                noncontig = local[:, ::2]
+                self.assertFalse(noncontig.flags.c_contiguous)
+                noncontig_result = q.glb_sum_np(noncontig)
+                self.assertEqual(noncontig_result.shape, noncontig.shape)
+                self.assertEqual(noncontig_result.dtype, np.dtype(dtype))
+                noncontig_sum = base[:, ::2] * ((num_node * (num_node + 1)) // 2)
+                if is_integer_dtype(dtype):
+                    flat = [int(x) for x in noncontig_sum.astype(np.int64).ravel()]
+                    noncontig_sum = np.asarray(flat, dtype=dtype).reshape(
+                        noncontig.shape
+                    )
+                else:
+                    noncontig_sum = noncontig_sum.astype(dtype)
+                np.testing.assert_array_equal(noncontig_result, noncontig_sum)
+
+    def test_glb_sum_np_validation(self):
+        for bad in ([1, 2], 1, 1.0, None, "x"):
+            with self.subTest(bad=type(bad).__name__):
+                with self.assertRaises(TypeError):
+                    q.glb_sum_np(bad)
+        for dtype in ("float16", "uint8", "bool"):
+            with self.subTest(dtype=dtype):
+                arr = np.zeros((2,), dtype=dtype)
+                with self.assertRaises(ValueError):
+                    q.glb_sum_np(arr)
+
+    def test_glb_sum_mismatch_errors_without_hang(self):
+        num_node = q.get_num_node()
+        rank = q.get_id_node()
+        cases = [
+            ("dtype", "int32", "int64", [["t", 2]], [["t", 2]]),
+            ("name", "int32", "int32", [["t", 2]], [["u", 2]]),
+            ("size", "int32", "int32", [["t", 2]], [["t", 3]]),
+            ("ndim", "int32", "int32", [["t", 2]], [["t", 2], ["p", 2]]),
+        ]
+        for label, dtype0, dtype1, info0, info1 in cases:
+            with self.subTest(case=label):
+                if num_node > 1:
+                    if rank == 0:
+                        dtype, info = dtype0, info0
+                    else:
+                        dtype, info = dtype1, info1
+                    ld = q.mk_lat_data(info, dtype=as_datatype(dtype))
+                    set_lat_values(
+                        ld,
+                        np.arange(int(np.prod(ld.shape)), dtype=dtype).reshape(
+                            ld.shape
+                        ),
+                    )
+                    with self.assertRaises(RuntimeError):
+                        q.glb_sum_lat_data_in_place(ld)
+                    with self.assertRaises(RuntimeError):
+                        q.glb_sum_lat_data(ld)
+                else:
+                    # Single rank cannot mismatch; verify the matching case
+                    # still works and the collective state is healthy.
+                    ld = q.mk_lat_data([["t", 2]], dtype=q.DataType.Int)
+                    ld.from_list([1, 2])
+                    result = q.glb_sum_lat_data(ld)
+                    self.assertEqual(result.to_list(), [1, 2])
+
+    def test_glb_sum_np_dispatch_integers(self):
+        num_node = q.get_num_node()
+        rank = q.get_id_node()
+        value = (1 << 53) + 3 + rank
+        result = q.glb_sum(np.int64(value))
+        expected64 = ((1 << 53) + 3) * num_node + (num_node * (num_node - 1)) // 2
+        self.assertEqual(result, expected64)
+        self.assertGreater(abs(expected64), 1 << 53)
+        result32 = q.glb_sum(np.int32(7 + rank))
+        self.assertEqual(result32, 7 * num_node + (num_node * (num_node - 1)) // 2)
+
+### -------------------------------------------------------------------
+
+class TestCollectiveLoad(unittest.TestCase):
+    """Collective ``LatData.load`` / ``q.load_lat_data`` at 1 and 2 ranks."""
+
+    def test_collective_load_all_dtypes_and_shapes(self):
+        q.get_num_node()
+        directory, _ = collective_tmp_path("load-matrix")
+        self.addCleanup(remove_tmp_dir, directory)
+        for dtype in CANONICAL_DTYPES:
+            for shape_name in SHAPE_NAMES:
+                with self.subTest(dtype=dtype_label(dtype), shape=shape_name):
+                    src = make_lat(dtype, shape_name)
+                    path = os.path.join(
+                        directory, f"{dtype_label(dtype)}-{shape_name}.lat"
+                    )
+                    write_on_rank0(path, src.save_str())
+                    target = q.mk_lat_data([["old", 2]], dtype=q.DataType.RealD)
+                    returned = target.load(path)
+                    self.assertIs(returned, target)
+                    assert_lat_equal(self, target, src)
+                    module_ld = q.load_lat_data(path)
+                    self.assertIs(type(module_ld), q.LatData)
+                    assert_lat_equal(self, module_ld, src)
+
+    def test_collective_load_legacy_old_format_fixtures(self):
+        directory, _ = collective_tmp_path("load-legacy")
+        self.addCleanup(remove_tmp_dir, directory)
+        cases = [
+            ("D.lat", LEGACY_D_BYTES, "complex128", (), []),
+            ("E.lat", LEGACY_E_BYTES, "float64", (0,), [["t", 0, []]]),
+            (
+                "R1.lat",
+                LEGACY_R1_BYTES,
+                "int32",
+                (2,),
+                [["t", 2, ["t0", "t1"]]],
+            ),
+        ]
+        for name, content, dtype, shape, info in cases:
+            with self.subTest(name=name):
+                path = os.path.join(directory, name)
+                write_on_rank0(path, content)
+                for label, action in (
+                    ("load", lambda p=path: q.LatData().load(p)),
+                    ("load_lat_data", lambda p=path: q.load_lat_data(p)),
+                ):
+                    with self.subTest(method=label):
+                        ld = action()
+                        self.assertEqual(ld.dtype, as_datatype(dtype))
+                        self.assertEqual(ld.shape, shape)
+                        self.assertEqual(ld.info(), info)
+                        if name == "R1.lat":
+                            self.assertEqual(ld.to_list(), [1, -2])
+                        elif name == "D.lat":
+                            self.assertTrue(ld.is_scalar())
+                            self.assertEqual(ld.to_list(), [0j])
+                        else:
+                            self.assertTrue(ld.is_empty())
+                            self.assertEqual(ld.to_list(), [])
+
+    def test_collective_load_explicit_dtype_conversion(self):
+        directory, _ = collective_tmp_path("load-convert")
+        self.addCleanup(remove_tmp_dir, directory)
+        path = os.path.join(directory, "ints.lat")
+        src = q.mk_lat_data([["t", 2, ["a", "b"]]], dtype=q.DataType.Int)
+        src.from_list([5, -7])
+        write_on_rank0(path, src.save_str())
+        # Allowed conversion (Int -> RealD/ComplexD, same_kind).
+        target = q.LatData()
+        target.load(path, dtype=q.DataType.RealD)
+        self.assertEqual(target.dtype, q.DataType.RealD)
+        self.assertEqual(target.to_list(), [5.0, -7.0])
+        self.assertEqual(target.info(), src.info())
+        converted = q.load_lat_data(path, dtype=q.DataType.ComplexD)
+        self.assertEqual(converted.dtype, q.DataType.ComplexD)
+        self.assertEqual(converted.to_list(), [5 + 0j, -7 + 0j])
+        # The source file is untouched.
+        self.assertEqual(q.load_lat_data(path).dtype, q.DataType.Int)
+
+    def test_collective_load_illegal_conversion_and_invalid_dtype(self):
+        directory, _ = collective_tmp_path("load-illegal")
+        self.addCleanup(remove_tmp_dir, directory)
+        complex_src = q.mk_lat_data([["t", 2]], dtype=q.DataType.ComplexD)
+        complex_src.from_list([1 + 1j, 2 - 2j])
+        path = os.path.join(directory, "complex.lat")
+        write_on_rank0(path, complex_src.save_str())
+        target = q.mk_lat_data([["keep", 2]], dtype=q.DataType.RealD)
+        before = target.copy()
+        with self.assertRaises(TypeError):
+            target.load(path, dtype=q.DataType.RealD)
+        assert_lat_equal(self, target, before)
+        with self.assertRaises(TypeError):
+            q.load_lat_data(path, dtype=q.DataType.Int)
+        # A non-DataType dtype input is surfaced as ValueError on all ranks
+        # through the collective status protocol (r5 §7.3); local
+        # load_node/load_str/mk_lat_data raise TypeError.  This divergence is
+        # pinned in the qlat-utils suite and again here for the collective path.
+        for bad in ("complex128", "ComplexD", np.dtype("complex128"), 5):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    target.load(path, dtype=bad)
+                assert_lat_equal(self, target, before)
+                with self.assertRaises(ValueError):
+                    q.load_lat_data(path, dtype=bad)
+        with self.assertRaises(TypeError):
+            q.LatData(dtype="complex128")
+        with self.assertRaises(TypeError):
+            q.mk_lat_data([["t", 2]], dtype=np.dtype("complex128"))
+
+    def test_collective_load_missing_and_corrupt_file_errors(self):
+        directory, _ = collective_tmp_path("load-errors")
+        self.addCleanup(remove_tmp_dir, directory)
+        missing = os.path.join(directory, "missing.lat")
+        with self.assertRaises(FileNotFoundError):
+            q.LatData().load(missing)
+        with self.assertRaises(FileNotFoundError):
+            q.load_lat_data(missing)
+        # Corrupt file: rank 0 writes garbage, every rank gets ValueError.
+        bad_path = os.path.join(directory, "corrupt.lat")
+        write_on_rank0(bad_path, b"not a legacy lat file")
+        target = q.mk_lat_data([["keep", 2]], dtype=q.DataType.RealD)
+        before = target.copy()
+        with self.assertRaises(ValueError):
+            target.load(bad_path)
+        assert_lat_equal(self, target, before)
+        with self.assertRaises(ValueError):
+            q.load_lat_data(bad_path)
+        # Truncated payload is also rejected collectively.
+        trunc_path = os.path.join(directory, "truncated.lat")
+        write_on_rank0(trunc_path, LEGACY_R1_BYTES[:-2])
+        with self.assertRaises(ValueError):
+            q.LatData().load(trunc_path)
+        with self.assertRaises(ValueError):
+            q.load_lat_data(trunc_path)
+        # A successful load afterwards shows the collective state is healthy.
+        good_path = os.path.join(directory, "good.lat")
+        write_on_rank0(good_path, LEGACY_R1_BYTES)
+        good = q.LatData()
+        good.load(good_path)
+        self.assertEqual(good.to_list(), [1, -2])
+
+    def test_collective_load_target_view_guard(self):
+        num_node = q.get_num_node()
+        directory, _ = collective_tmp_path("load-view")
+        self.addCleanup(remove_tmp_dir, directory)
+        path = os.path.join(directory, "r1.lat")
+        write_on_rank0(path, LEGACY_R1_BYTES)
+        target = q.LatData(dtype=q.DataType.Int)
+        target.set_info([["keep", 2]])
+        before = target.copy()
+        # At two ranks only rank 1 has a live view; every rank must still see
+        # the collective BufferError (status 2).
+        has_view = (num_node == 1) or (q.get_id_node() == num_node - 1)
+        live = np.asarray(target) if has_view else None
+        try:
+            with self.assertRaises(BufferError):
+                target.load(path)
+            if has_view:
+                self.assertEqual(target.view_count, 1)
+            assert_lat_equal(self, target, before)
+        finally:
+            if live is not None:
+                del live
+                import gc
+                #
+                gc.collect()
+        self.assertEqual(target.view_count, 0)
+        # Once the view is gone the load succeeds.
+        target.load(path)
+        self.assertEqual(target.to_list(), [1, -2])
+        self.assertEqual(target.info(), [["t", 2, ["t0", "t1"]]])
+
+    def test_collective_load_dtype_request_disagreement(self):
+        num_node = q.get_num_node()
+        directory, _ = collective_tmp_path("load-disagree")
+        self.addCleanup(remove_tmp_dir, directory)
+        path = os.path.join(directory, "ints.lat")
+        src = q.mk_lat_data([["t", 2]], dtype=q.DataType.Int)
+        src.from_list([3, 4])
+        write_on_rank0(path, src.save_str())
+        if num_node > 1:
+            rank = q.get_id_node()
+            target = q.LatData()
+            req = q.DataType.RealD if rank == 0 else q.DataType.ComplexD
+            with self.assertRaises(RuntimeError):
+                target.load(path, dtype=req)
+            # After the disagreement the collective state is still healthy.
+            target.load(path, dtype=q.DataType.RealD)
+            self.assertEqual(target.to_list(), [3.0, 4.0])
+            with self.assertRaises(RuntimeError):
+                q.load_lat_data(path, dtype=req)
+            ok = q.load_lat_data(path, dtype=q.DataType.ComplexD)
+            self.assertEqual(ok.to_list(), [3 + 0j, 4 + 0j])
+        else:
+            target = q.LatData()
+            target.load(path, dtype=q.DataType.RealD)
+            self.assertEqual(target.dtype, q.DataType.RealD)
+            self.assertEqual(target.to_list(), [3.0, 4.0])
+            self.assertEqual(
+                q.load_lat_data(path, dtype=q.DataType.ComplexD).to_list(),
+                [3 + 0j, 4 + 0j],
+            )
+
+    def test_collective_save_is_rank0_only(self):
+        directory, _ = collective_tmp_path("save-rank0")
+        self.addCleanup(remove_tmp_dir, directory)
+        path = os.path.join(directory, "saved.lat")
+        rank = q.get_id_node()
+        local = q.mk_lat_data([["t", 2, ["a", "b"]]], dtype=q.DataType.RealD)
+        local.from_list([10.0 * (rank + 1), -20.0 * (rank + 1)])
+        returned = local.save(path)
+        self.assertIsNone(returned)
+        q.get_comm().Barrier()
+        # All ranks can load the node-0 content.
+        loaded = q.LatData()
+        loaded.load(path)
+        self.assertEqual(loaded.dtype, q.DataType.RealD)
+        self.assertEqual(loaded.to_list(), [10.0, -20.0])
+        self.assertEqual(loaded.info(), [["t", 2, ["a", "b"]]])
+
+### -------------------------------------------------------------------
+
+class TestPointsSelectionAdapter(unittest.TestCase):
+    """``PointsSelection`` selected-points adapter and node-0 contracts."""
+
+    def test_to_lat_data_layout_and_round_trip(self):
+        total_site = (4, 4, 4, 8)
+        points = [[0, 0, 0, 0], [1, 2, 0, 0], [0, 0, 0, 3]]
+        psel = make_points_selection(total_site, points)
+        ld = psel.to_lat_data()
+        self.assertIs(type(ld), q.LatData)
+        self.assertEqual(ld.dtype, q.DataType.Int)
+        self.assertEqual(ld.shape, (4, 4))
+        self.assertEqual(
+            ld.info(),
+            [["idx", 4, ["total_site"]], ["mu", 4, []]],
+        )
+        expected = np.asarray([list(total_site)] + points, dtype=np.int32)
+        np.testing.assert_array_equal(ld.to_numpy(), expected)
+        # The legacy .lat bytes identify the int32 element-kind header.
+        content = ld.save_str()
+        self.assertTrue(content.startswith(b"#!/usr/bin/env lat-io-int-glimpse\n"))
+        loaded = q.LatData().load_str(content)
+        np.testing.assert_array_equal(loaded.to_numpy(), expected)
+        # Round-trip back into a new PointsSelection.
+        psel2 = q.PointsSelection()
+        returned = psel2.from_lat_data(ld)
+        self.assertIsNone(returned)
+        np.testing.assert_array_equal(
+            np.asarray(psel2.xg_arr, dtype=np.int32), np.asarray(points, np.int32)
+        )
+        self.assertEqual(psel2.total_site.to_list(), list(total_site))
+        self.assertEqual(psel2.n_points, 3)
+        self.assertEqual(psel2.points_dist_type, "g")
+        # Round-trip through legacy bytes as well.
+        psel3 = q.PointsSelection()
+        psel3.from_lat_data(loaded)
+        np.testing.assert_array_equal(
+            np.asarray(psel3.xg_arr, dtype=np.int32), np.asarray(points, np.int32)
+        )
+
+    def test_points_selection_bcast_via_ld(self):
+        num_node = q.get_num_node()
+        total_site = (4, 4, 4, 8)
+        points = [[0, 0, 0, 0], [1, 2, 0, 0], [0, 0, 0, 3]]
+        roots = [0] if num_node == 1 else [0, num_node - 1]
+        for root in roots:
+            with self.subTest(root=root):
+                if q.get_id_node() == root:
+                    psel = make_points_selection(total_site, points)
+                else:
+                    psel = q.PointsSelection()
+                returned = psel.bcast_via_ld(root)
+                self.assertIs(returned, psel)
+                if num_node == 1:
+                    # No-op on one node; the object is preserved.
+                    self.assertEqual(psel.n_points, 3)
+                else:
+                    self.assertEqual(psel.n_points, 3)
+                    self.assertEqual(psel.total_site.to_list(), list(total_site))
+                    np.testing.assert_array_equal(
+                        np.asarray(psel.xg_arr, dtype=np.int32),
+                        np.asarray(points, np.int32),
+                    )
+
+    def test_points_selection_save_str_load_str(self):
+        total_site = (4, 4, 4, 8)
+        points = [[0, 0, 0, 0], [1, 2, 0, 0], [0, 0, 0, 3]]
+        psel = make_points_selection(total_site, points)
+        content = psel.save_str()
+        if q.get_id_node() == 0:
+            self.assertIsInstance(content, bytes)
+            self.assertTrue(content.startswith(b"#!/usr/bin/env lat-io-int-glimpse\n"))
+        else:
+            self.assertEqual(content, b"")
+        psel2 = q.PointsSelection()
+        psel2.load_str(content)
+        np.testing.assert_array_equal(
+            np.asarray(psel2.xg_arr, dtype=np.int32),
+            np.asarray(points, np.int32),
+        )
+        self.assertEqual(psel2.total_site.to_list(), list(total_site))
+        # A log-sized legacy stream with the wrong logical shape loads on node
+        # 0, is broadcast, and then fails cleanly on every rank in
+        # from_lat_data (not before the collective).
+        wrong_shape = q.mk_lat_data([["t", 2]], dtype=q.DataType.Int)
+        wrong_shape.from_list([1, -2])
+        bad_content = wrong_shape.save_str()
+        psel3 = q.PointsSelection()
+        with self.assertRaises(ValueError):
+            psel3.load_str(bad_content if q.get_id_node() == 0 else b"")
+
+    def test_points_selection_save_load_lati_and_legacy_read(self):
+        directory, _ = collective_tmp_path("psel-lati")
+        self.addCleanup(remove_tmp_dir, directory)
+        total_site = (4, 4, 4, 8)
+        points = [[0, 0, 0, 0], [1, 2, 0, 0], [0, 0, 0, 3]]
+        psel = make_points_selection(total_site, points)
+        path = os.path.join(directory, "psel.lati")
+        psel.save(path)
+        q.get_comm().Barrier()
+        psel2 = q.PointsSelection()
+        psel2.load(path)
+        np.testing.assert_array_equal(
+            np.asarray(psel2.xg_arr, dtype=np.int32),
+            np.asarray(points, np.int32),
+        )
+        self.assertEqual(psel2.total_site.to_list(), list(total_site))
+        # Independent hand-built legacy .lati bytes are readable by every rank.
+        legacy_path = os.path.join(directory, "legacy.lati")
+        legacy_points = [[0, 0, 0, 1], [2, 0, 0, 0]]
+        write_on_rank0(
+            legacy_path,
+            legacy_psel_lati_bytes(total_site, legacy_points),
+        )
+        psel3 = q.PointsSelection()
+        psel3.load(legacy_path)
+        np.testing.assert_array_equal(
+            np.asarray(psel3.xg_arr, dtype=np.int32),
+            np.asarray(legacy_points, np.int32),
+        )
+        self.assertEqual(psel3.total_site.to_list(), list(total_site))
+        # A malformed legacy .lati dtype/shape is rejected cleanly (the C++
+        # selected-points loader currently surfaces RuntimeError; ValueError is
+        # equally acceptable if it is later converted to Python validation).
+        # This is only exercised at one rank: the current C++ node-0
+        # load_points_selection_info path parses before its bcast and has no
+        # collective error status, so a node-0 parse failure at >1 rank would
+        # leave the other ranks waiting in bcast.  The from_lat_data Python
+        # validation (which happens after the broadcast) is covered at every
+        # rank in test_points_selection_from_lat_data_validation.
+        bad_path = os.path.join(directory, "bad-dtype.lati")
+        bad_bytes = legacy_selected_points_bytes(
+            "float64", np.zeros((2, 1, 1), dtype=np.float64)
+        )
+        write_on_rank0(bad_path, bad_bytes)
+        if q.get_num_node() == 1:
+            with self.assertRaises((ValueError, RuntimeError)):
+                q.PointsSelection().load(bad_path)
+        else:
+            self.assertIsInstance(bad_bytes, bytes)
+
+    def test_points_selection_from_lat_data_validation(self):
+        total_site = (4, 4, 4, 8)
+        psel = make_points_selection(total_site, [[0, 0, 0, 0]])
+        snapshot = np.asarray(psel.xg_arr, dtype=np.int32).copy()
+        bad_inputs = [
+            (None, TypeError),
+            (3, TypeError),
+            ([["idx", 2]], TypeError),
+            (np.zeros((2, 2), dtype=np.int32), TypeError),
+        ]
+        for bad, exc in bad_inputs:
+            with self.subTest(bad=type(bad).__name__):
+                with self.assertRaises(exc):
+                    psel.from_lat_data(bad)
+        wrong_dtype = [
+            q.mk_lat_data(
+                [["idx", 2, ["total_site"]], ["mu", 4]], dtype=q.DataType.RealD
+            ),
+            q.mk_lat_data(
+                [["idx", 2, ["total_site"]], ["mu", 4]], dtype=q.DataType.Long
+            ),
+            q.mk_lat_data(
+                [["idx", 2, ["total_site"]], ["mu", 4]], dtype=q.DataType.ComplexD
+            ),
+        ]
+        for ld in wrong_dtype:
+            with self.subTest(dtype=ld.dtype.to_str()):
+                with self.assertRaises(ValueError):
+                    psel.from_lat_data(ld)
+        malformed = [
+            q.mk_lat_data([["idx", 2, ["total_site"]]], dtype=q.DataType.Int),
+            q.mk_lat_data([["x", 2, ["total_site"]], ["mu", 4]], dtype=q.DataType.Int),
+            q.mk_lat_data([["idx", 2, ["total_site"]], ["x", 4]], dtype=q.DataType.Int),
+            q.mk_lat_data([["idx", 0], ["mu", 4]], dtype=q.DataType.Int),
+            q.mk_lat_data([["idx", 2], ["mu", 3]], dtype=q.DataType.Int),
+            q.mk_lat_data([["idx", 2], ["mu", 4]], dtype=q.DataType.Int),
+            q.mk_lat_data([["idx", 2, ["wrong"]], ["mu", 4]], dtype=q.DataType.Int),
+            q.mk_lat_data(
+                [["idx", 2, ["total_site"]], ["mu", 4], ["v", 2]],
+                dtype=q.DataType.Int,
+            ),
+        ]
+        for ld in malformed:
+            with self.subTest(info=ld.info()):
+                with self.assertRaises(ValueError):
+                    psel.from_lat_data(ld)
+        # Validation happens before any C++ helper call: the target is intact.
+        np.testing.assert_array_equal(np.asarray(psel.xg_arr, dtype=np.int32), snapshot)
+
+### -------------------------------------------------------------------
+
+class TestSelectedPointsAdapter(unittest.TestCase):
+    """Temporary selected-points <-> LatData adapter for every ElemType group."""
+
+    def psel(self):
+        return make_points_selection(
+            (4, 4, 4, 8),
+            [[0, 0, 0, 0], [1, 2, 0, 3]],
+        )
+
+    def test_explicit_dtype_and_elemtype_mapping_all_groups(self):
+        psel = self.psel()
+        multiplicity = 2
+        for name, dtype_name, v in SELECTED_POINTS_MAPPING:
+            with self.subTest(name=name):
+                cls = getattr(q, "SelectedPoints" + name)
+                elem_type = getattr(q, "ElemType" + name)
+                # The ElemType registry/class metadata is unchanged.
+                self.assertIs(cls.ctype, elem_type)
+                sp = cls(psel, multiplicity)
+                data = fill_selected_points(sp, dtype_name)
+                ld = sp.to_lat_data()
+                self.assertIs(type(ld), q.LatData)
+                self.assertEqual(ld.dtype, as_datatype(dtype_name))
+                self.assertEqual(ld.shape, (2, multiplicity, v))
+                self.assertEqual(
+                    ld.info(),
+                    [
+                        ["idx", 2, []],
+                        ["m", multiplicity, []],
+                        ["v", v, []],
+                    ],
+                )
+                self.assertEqual(ld.is_complex(), is_complex_dtype(dtype_name))
+                expected = np.asarray(data).reshape(2, multiplicity, v)
+                if is_complex_dtype(dtype_name) or is_integer_dtype(dtype_name):
+                    np.testing.assert_array_equal(
+                        ld.to_numpy(), expected.astype(dtype_name)
+                    )
+                else:
+                    np.testing.assert_allclose(
+                        ld.to_numpy(), expected.astype(dtype_name), rtol=1e-6
+                    )
+                # Round-trip through from_lat_data.
+                sp2 = cls(psel, multiplicity)
+                returned = sp2.from_lat_data(ld)
+                self.assertIsNone(returned)
+                target = np.asarray(sp2)
+                if is_complex_dtype(dtype_name) or is_integer_dtype(dtype_name):
+                    np.testing.assert_array_equal(target, data)
+                else:
+                    np.testing.assert_allclose(target, data, rtol=1e-6, atol=1e-6)
+
+    def test_unsupported_groups_have_no_conversion_methods(self):
+        for name in UNSUPPORTED_SELECTED_POINTS:
+            with self.subTest(name=name):
+                cls = getattr(q, "SelectedPoints" + name)
+                self.assertIs(cls.ctype, getattr(q, "ElemType" + name))
+                self.assertFalse(hasattr(cls, "to_lat_data"))
+                self.assertFalse(hasattr(cls, "from_lat_data"))
+                with self.assertRaises(AttributeError):
+                    cls.to_lat_data
+
+    def test_from_lat_data_validation_categories_per_group(self):
+        psel = self.psel()
+        multiplicity = 2
+        for name, dtype_name, v in SELECTED_POINTS_MAPPING:
+            with self.subTest(name=name):
+                cls = getattr(q, "SelectedPoints" + name)
+                sp = cls(psel, multiplicity)
+                zeros = np.asarray(sp).copy()
+                # Non-LatData input -> TypeError.
+                for bad in (None, 3, "x", np.zeros((2, 2, v))):
+                    with self.assertRaises(TypeError):
+                        sp.from_lat_data(bad)
+                # Wrong dtype -> ValueError.
+                wrong_dtype = (
+                    q.DataType.Int
+                    if as_datatype(dtype_name) is not q.DataType.Int
+                    else q.DataType.RealD
+                )
+                ld_wrong_dtype = q.mk_lat_data(
+                    [["idx", 2], ["m", multiplicity], ["v", v]],
+                    dtype=wrong_dtype,
+                )
+                with self.assertRaises(ValueError):
+                    sp.from_lat_data(ld_wrong_dtype)
+                # Wrong logical shape / names / v size -> ValueError.
+                bad_lds = [
+                    q.mk_lat_data(
+                        [["idx", 2], ["m", multiplicity], ["v", v + 1]],
+                        dtype=as_datatype(dtype_name),
+                    ),
+                    q.mk_lat_data(
+                        [["idx", 2], ["m", multiplicity]],
+                        dtype=as_datatype(dtype_name),
+                    ),
+                    q.mk_lat_data(
+                        [["x", 2], ["m", multiplicity], ["v", v]],
+                        dtype=as_datatype(dtype_name),
+                    ),
+                    q.mk_lat_data(
+                        [["idx", 2], ["m", multiplicity], ["x", v]],
+                        dtype=as_datatype(dtype_name),
+                    ),
+                ]
+                for ld in bad_lds:
+                    with self.subTest(info=ld.info()):
+                        with self.assertRaises(ValueError):
+                            sp.from_lat_data(ld)
+                # Validation happens before the C++ call: the data is intact.
+                np.testing.assert_array_equal(np.asarray(sp), zeros)
+
+    def test_selected_points_legacy_lat_read(self):
+        psel = self.psel()
+        multiplicity = 2
+        # RealD (float64) legacy bytes, shape (idx=2, m=2, v=1).
+        real_values = np.asarray([[[1.5], [-2.5]], [[3.0], [4.5]]], dtype=np.float64)
+        real_bytes = legacy_selected_points_bytes("float64", real_values)
+        real_ld = q.LatData().load_str(real_bytes)
+        self.assertEqual(real_ld.dtype, q.DataType.RealD)
+        self.assertEqual(real_ld.shape, (2, multiplicity, 1))
+        self.assertEqual(
+            real_ld.info(),
+            [["idx", 2, []], ["m", multiplicity, []], ["v", 1, []]],
+        )
+        sp_real = q.SelectedPointsRealD(psel, multiplicity)
+        sp_real.from_lat_data(real_ld)
+        np.testing.assert_array_equal(np.asarray(sp_real).reshape(2, 2, 1), real_values)
+        # ComplexD (complex128) legacy bytes with hidden re-im dim.
+        complex_values = np.asarray(
+            [[[1.5 + 2.0j], [-3.5 + 4.0j]], [[0.5 - 1.0j], [2.0 + 0.0j]]],
+            dtype=np.complex128,
+        )
+        complex_bytes = legacy_selected_points_bytes("complex128", complex_values)
+        complex_ld = q.LatData().load_str(complex_bytes)
+        self.assertEqual(complex_ld.dtype, q.DataType.ComplexD)
+        self.assertEqual(complex_ld.shape, (2, multiplicity, 1))
+        self.assertEqual(
+            complex_ld.info(),
+            [["idx", 2, []], ["m", multiplicity, []], ["v", 1, []]],
+        )
+        sp_complex = q.SelectedPointsComplexD(psel, multiplicity)
+        sp_complex.from_lat_data(complex_ld)
+        np.testing.assert_array_equal(
+            np.asarray(sp_complex).reshape(2, 2, 1), complex_values
+        )
+
+    def test_selected_points_save_str_load_str_round_trip(self):
+        psel = self.psel()
+        representative = [
+            ("ColorMatrix", "complex128"),
+            ("ComplexD", "complex128"),
+            ("ComplexF", "complex64"),
+            ("RealD", "float64"),
+            ("RealF", "float32"),
+            ("Long", "int64"),
+            ("Int", "int32"),
+            ("Int32t", "int32"),
+        ]
+        for name, dtype_name in representative:
+            with self.subTest(name=name):
+                cls = getattr(q, "SelectedPoints" + name)
+                sp = cls(psel, 2)
+                data = fill_selected_points(sp, dtype_name)
+                content = sp.save_str()
+                sp2 = cls(psel, 2)
+                sp2.load_str(content if q.get_id_node() == 0 else b"")
+                if is_complex_dtype(dtype_name) or is_integer_dtype(dtype_name):
+                    np.testing.assert_array_equal(np.asarray(sp2), data)
+                else:
+                    np.testing.assert_allclose(
+                        np.asarray(sp2), data, rtol=1e-6, atol=1e-6
+                    )
+
+    def test_field_selection_integration(self):
+        total_site = get_total_site()
+        geo = q.Geometry(q.Coordinate(list(total_site)))
+        fsel = q.FieldSelection(geo, 0)
+        psel = q.PointsSelection(fsel)
+        self.assertEqual(psel.total_site.to_list(), list(total_site))
+        self.assertEqual(psel.n_points, geo.local_volume)
+        ld = psel.to_lat_data()
+        self.assertEqual(ld.dtype, q.DataType.Int)
+        self.assertEqual(ld.info()[0], ["idx", psel.n_points + 1, ["total_site"]])
+        psel2 = q.PointsSelection()
+        psel2.from_lat_data(ld)
+        np.testing.assert_array_equal(
+            np.asarray(psel2.xg_arr, dtype=np.int32),
+            np.asarray(psel.xg_arr, dtype=np.int32),
+        )
+        self.assertEqual(psel2.total_site.to_list(), list(total_site))
+
+    def test_contract_field_wrappers_return_base_latdata(self):
+        total_site = get_total_site()
+        lt = int(total_site[3])
+        tslice = 1 % lt
+        geo = q.Geometry(q.Coordinate(list(total_site)))
+        fsel = q.FieldSelection(geo, 0)
+        sprop = q.SelProp(fsel)
+        sprop.set_zero()
+        # SelProp path of contract_pion_field.
+        ld_pion = q.contract_pion_field(sprop, tslice)
+        self.assertIs(type(ld_pion), q.LatData)
+        self.assertEqual(ld_pion.dtype, q.DataType.ComplexD)
+        self.assertTrue(ld_pion.is_complex())
+        self.assertEqual(ld_pion.shape, (lt,))
+        self.assertEqual(ld_pion.info(), [["tsep", lt, []]])
+        np.testing.assert_array_equal(
+            ld_pion.to_numpy(), np.zeros((lt,), dtype=np.complex128)
+        )
+        # Dense Prop path.
+        prop = q.Prop(geo)
+        prop.set_zero()
+        ld_pion_dense = q.contract_pion_field(prop, tslice)
+        self.assertIs(type(ld_pion_dense), q.LatData)
+        self.assertEqual(ld_pion_dense.dtype, q.DataType.ComplexD)
+        self.assertEqual(ld_pion_dense.shape, (lt,))
+        self.assertEqual(ld_pion_dense.info(), [["tsep", lt, []]])
+        np.testing.assert_array_equal(
+            ld_pion_dense.to_numpy(), np.zeros((lt,), dtype=np.complex128)
+        )
+        # contract_chvp3_field: logical shape (tsep, mu=3), complex128.
+        ld_hvp = q.contract_chvp3_field(sprop, sprop, tslice)
+        self.assertIs(type(ld_hvp), q.LatData)
+        self.assertEqual(ld_hvp.dtype, q.DataType.ComplexD)
+        self.assertTrue(ld_hvp.is_complex())
+        self.assertEqual(ld_hvp.shape, (lt, 3))
+        self.assertEqual(ld_hvp.info(), [["tsep", lt, []], ["mu", 3, []]])
+        np.testing.assert_array_equal(
+            ld_hvp.to_numpy(), np.zeros((lt, 3), dtype=np.complex128)
+        )
+
+### -------------------------------------------------------------------
+
+class TestDataTypeApi(unittest.TestCase):
+    """qlat re-exports DataType and ``dtype=`` accepts DataType only."""
+
+    MEMBER_NUMPY = (
+        ("ComplexD", "complex128"),
+        ("RealD", "float64"),
+        ("ComplexF", "complex64"),
+        ("RealF", "float32"),
+        ("Long", "int64"),
+        ("Int", "int32"),
+    )
+
+    def test_reexport_constants_and_conversion_helpers(self):
+        self.assertIs(q.DataType, qu.DataType)
+        self.assertIs(q.c.DataType, q.DataType)
+        self.assertIs(q.DEFAULT_DTYPE, q.DataType.ComplexD)
+        self.assertEqual(
+            q.SUPPORTED_DTYPES,
+            tuple(getattr(q.DataType, name) for name, _ in self.MEMBER_NUMPY),
+        )
+        for old_name in (
+            "Complex128",
+            "Float64",
+            "Complex64",
+            "Float32",
+            "Int32",
+            "Int64",
+        ):
+            with self.subTest(old_name=old_name):
+                self.assertFalse(hasattr(q.DataType, old_name))
+        for name, numpy_name in self.MEMBER_NUMPY:
+            dt = getattr(q.DataType, name)
+            with self.subTest(name=name):
+                self.assertIsInstance(dt, q.DataType)
+                self.assertIs(dt, q.DataType.from_str(name))
+                self.assertIs(dt, q.DataType.from_numpy(np.dtype(numpy_name)))
+                self.assertEqual(dt.to_str(), name)
+                self.assertEqual(str(dt), name)
+                self.assertEqual(repr(dt), "DataType." + name)
+                self.assertEqual(dt.to_numpy(), np.dtype(numpy_name))
+        for bad in ("complex128", "Complex128", "f4", "RealD "):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                q.DataType.from_str(bad)
+
+    def test_latdata_dtype_is_datatype_and_to_numpy_stays_numpy(self):
+        for dtype in CANONICAL_DTYPES:
+            dt = as_datatype(dtype)
+            ld = q.LatData(dtype=dt)
+            with self.subTest(dtype=dtype_label(dtype)):
+                self.assertIs(ld.dtype, dt)
+                self.assertIsInstance(ld.to_numpy().dtype, np.dtype)
+                self.assertEqual(ld.to_numpy().dtype, dt.to_numpy())
+                self.assertIsInstance(np.asarray(ld).dtype, np.dtype)
+                self.assertEqual(np.asarray(ld).dtype, dt.to_numpy())
+                self.assertIn("DataType." + dt.to_str(), repr(ld))
+
+    def test_dtype_argument_accepts_datatype_only(self):
+        bad_values = (
+            "complex128",
+            "int32",
+            "ComplexD",
+            "RealD",
+            "Int",
+            "Long",
+            np.dtype("complex128"),
+            np.complex128,
+            5,
+            True,
+        )
+        for bad in bad_values:
+            with self.subTest(bad=bad):
+                with self.assertRaises(TypeError):
+                    q.LatData(dtype=bad)
+                with self.assertRaises(TypeError):
+                    q.mk_lat_data([["t", 1]], dtype=bad)
+        ld = q.LatData(dtype=q.DataType.Int)
+        arr = np.array([1, 2], dtype=np.int32)
+        with self.assertRaises(TypeError):
+            ld.from_numpy(arr, dtype="int32")
+        with self.assertRaises(TypeError):
+            ld.from_list([1, 2], dtype="int32")
+        with self.assertRaises(TypeError):
+            ld.set_dim_sizes([2], dtype="int32")
+        with self.assertRaises(TypeError):
+            ld.astype("int64")
+        with self.assertRaises(TypeError):
+            ld.astype(None)
+        converted = ld.astype(q.DataType.Long)
+        self.assertIs(converted.dtype, q.DataType.Long)
+        self.assertIs(ld.dtype, q.DataType.Int)
+        self.assertIs(q.LatData(dtype=None).dtype, q.DEFAULT_DTYPE)
+
+    def test_latdata_pickle_uses_member_names_and_rejects_old_canonical_states(self):
+        for name, numpy_name in self.MEMBER_NUMPY:
+            with self.subTest(dtype=name):
+                dt = getattr(q.DataType, name)
+                ld = q.mk_lat_data([["t", 2, ["a", "b"]]], dtype=dt)
+                ld.from_list([1, 2])
+                state = ld.__getstate__()
+                self.assertEqual(state["format"], "qlat.latdata")
+                self.assertEqual(state["version"], 1)
+                self.assertEqual(state["dtype"], name)
+                self.assertNotEqual(state["dtype"], numpy_name)
+                loaded = pickle.loads(pickle.dumps(ld))
+                self.assertIs(type(loaded), q.LatData)
+                self.assertIs(loaded.dtype, dt)
+                self.assertEqual(loaded.info(), ld.info())
+                self.assertEqual(loaded.to_list(), ld.to_list())
+        old_state = q.LatData(dtype=q.DataType.ComplexD).__getstate__()
+        old_state["dtype"] = "complex128"
+        #
+        class _OldCanonicalLatDataState:
+            def __reduce__(self):
+                return (q.LatData, (), old_state)
+        #
+        with self.assertRaisesRegex(ValueError, "invalid pickle dtype"):
+            pickle.loads(pickle.dumps(_OldCanonicalLatDataState()))
+        target = q.LatData(dtype=q.DataType.Int)
+        for old_dtype in (
+            "complex128",
+            "float64",
+            "complex64",
+            "float32",
+            "int64",
+            "int32",
+        ):
+            with self.subTest(old_dtype=old_dtype):
+                old_state["dtype"] = old_dtype
+                before = target.copy()
+                with self.assertRaisesRegex(ValueError, "invalid pickle dtype"):
+                    target.__setstate__(old_state)
+                assert_lat_equal(self, target, before)
+
+### -------------------------------------------------------------------
+
+def _qlat_cython_source_files():
+    package_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    cython_dir = os.path.join(package_root, "qlat")
+    paths = []
+    for root, dirs, files in os.walk(cython_dir):
+        dirs[:] = sorted(d for d in dirs if d != "__pycache__")
+        for name in sorted(files):
+            if name.endswith(QLAT_CYTHON_SUFFIXES):
+                paths.append(os.path.join(root, name))
+    return sorted(paths)
+
+def _qlat_python_source_files():
+    package_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    source_dir = os.path.join(package_root, "qlat")
+    paths = []
+    for root, dirs, files in os.walk(source_dir):
+        dirs[:] = sorted(d for d in dirs if d != "__pycache__")
+        for name in sorted(files):
+            if name.endswith(QLAT_PYTHON_SOURCE_SUFFIXES):
+                paths.append(os.path.join(root, name))
+    return sorted(paths)
+
+class TestDataTypeSourceCleanup(unittest.TestCase):
+    """Static guard for the DataType-only qlat Python/Cython callers."""
+
+    def test_no_quoted_latdata_dtype_strings_or_dtype_name_lookups(self):
+        package_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        paths = _qlat_python_source_files()
+        self.assertIn(os.path.join(package_root, "qlat", "mpi_utils.py"), paths)
+        hits = []
+        for path in paths:
+            rel = os.path.relpath(path, package_root)
+            with open(path, encoding="utf-8") as fp:
+                for lineno, line in enumerate(fp, 1):
+                    for pattern in (
+                        QLAT_LATDATA_DTYPE_STRING_RE,
+                        QLAT_DTYPE_NAME_ATTR_RE,
+                        QLAT_DATATYPE_OLD_MEMBER_RE,
+                    ):
+                        for match in pattern.finditer(line):
+                            hits.append(
+                                f"{rel}:{lineno}: {match.group(0)}: {line.strip()}"
+                            )
+        self.assertEqual(
+            hits,
+            [],
+            "qlat Python/Cython must pass DataType values (not quoted dtype "
+            "strings or np.dtype .dtype.name lookups):\n" + "\n".join(hits),
+        )
+
+    def test_qlat_internal_dtype_callers_use_datatype(self):
+        package_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        checks = (
+            ("qlat/mpi_utils.py", r"DataType\.from_numpy\(x\.dtype\)"),
+            ("qlat/field_selection.pyx", r"LatData\(dtype=DataType\.Int\)"),
+            (
+                "qlat/selected_points_types.pyx.in",
+                r"LatData\(dtype=DataType\.\{\{lat_data_dtype_member_dict\[name\]\}\}\)",
+            ),
+            (
+                "qlat/selected_points_types.pyx.in",
+                r"ld1\.dtype != DataType\.\{\{lat_data_dtype_member_dict\[name\]\}\}",
+            ),
+        )
+        for rel, pattern in checks:
+            with self.subTest(rel=rel, pattern=pattern):
+                path = os.path.join(package_root, rel)
+                with open(path, encoding="utf-8") as fp:
+                    text = fp.read()
+                self.assertRegex(text, pattern)
+
+    def test_no_canonical_numpy_dtype_strings_in_qlat_sources(self):
+        package_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        paths = _qlat_python_source_files() + _qlat_cpp_source_files()
+        hits = []
+        for path in paths:
+            rel = os.path.relpath(path, package_root)
+            with open(path, encoding="utf-8") as fp:
+                for lineno, line in enumerate(fp, 1):
+                    for match in QLAT_CANONICAL_DTYPE_STRING_RE.finditer(line):
+                        hits.append(f"{rel}:{lineno}: {match.group(0)}: {line.strip()}")
+        self.assertEqual(
+            hits,
+            [],
+            "canonical NumPy dtype strings belong to the to_numpy()/from_numpy() "
+            "bridge and NumPy-facing fixtures; qlat source uses DataType member "
+            "names or DataType.from_numpy/to_numpy:\n" + "\n".join(hits),
+        )
+
+def _qlat_utils_include_dir():
+    package_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    repo_root = os.path.dirname(package_root)
+    candidates = (
+        os.path.join(repo_root, "qlat-utils", "qlat_utils", "include"),
+        os.path.join(os.path.dirname(qu.__file__), "include"),
+    )
+    for candidate in candidates:
+        if os.path.isfile(os.path.join(candidate, "qlat-utils", "data-type.h")):
+            return candidate
+    raise AssertionError(
+        "cannot locate installed qlat-utils headers; checked " + ", ".join(candidates)
+    )
+
+class TestDataTypeCppContract(unittest.TestCase):
+    """Static contract with qlat-utils' DataType enum and LatDataPayload."""
+
+    def test_enum_order_underlying_and_latdata_payload_order(self):
+        include_dir = _qlat_utils_include_dir()
+        with open(
+            os.path.join(include_dir, "qlat-utils", "data-type.h"),
+            encoding="utf-8",
+        ) as fp:
+            dtype_header = fp.read()
+        self.assertRegex(
+            dtype_header,
+            r"enum class DataType\s*:\s*std::uint32_t\s*\{\s*"
+            r"ComplexD\s*=\s*1,\s*RealD\s*=\s*2,\s*ComplexF\s*=\s*3,\s*"
+            r"RealF\s*=\s*4,\s*Long\s*=\s*5,\s*Int\s*=\s*6,\s*\};",
+        )
+        self.assertNotIn("Int = 5", dtype_header)
+        self.assertNotIn("Long = 6", dtype_header)
+        self.assertIn(
+            "std::is_same<std::underlying_type<DataType>::type, std::uint32_t>::value",
+            dtype_header,
+        )
+        with open(
+            os.path.join(include_dir, "qlat-utils", "lat-io.h"),
+            encoding="utf-8",
+        ) as fp:
+            lat_io_header = fp.read()
+        self.assertRegex(
+            lat_io_header,
+            r"using LatDataPayload\s*=\s*std::variant<\s*"
+            r"LatDataT<ComplexD>,\s*LatDataT<RealD>,\s*LatDataT<ComplexF>,\s*"
+            r"LatDataT<RealF>,\s*LatDataT<Long>,\s*LatDataT<Int>>;",
+        )
+
+class TestCythonLatDataElementTypeCleanup(unittest.TestCase):
+    """Static guard for the handle-only qlat Cython boundary."""
+
+    def test_no_latdata_element_type_tokens_in_qlat_cython(self):
+        package_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        paths = _qlat_cython_source_files()
+        self.assertIn(
+            os.path.join(package_root, "qlat", "everything.pxd"),
+            paths,
+        )
+        hits = []
+        for path in paths:
+            rel = os.path.relpath(path, package_root)
+            with open(path, encoding="utf-8") as fp:
+                for lineno, line in enumerate(fp, 1):
+                    for pattern in (LATDATA_ELEMENT_TYPE_RE, LATDATA_TYPED_HELPER_RE):
+                        for match in pattern.finditer(line):
+                            hits.append(
+                                f"{rel}:{lineno}: {match.group(0)}: {line.strip()}"
+                            )
+        self.assertEqual(
+            hits,
+            [],
+            "qlat Cython must use only the type-erased LatData handle; found "
+            "LatData element types or typed helpers:\n" + "\n".join(hits),
+        )
+
+    def test_qlat_cython_declares_handle_wrappers(self):
+        package_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        path = os.path.join(package_root, "qlat", "everything.pxd")
+        with open(path, encoding="utf-8") as fp:
+            text = fp.read()
+        patterns = (
+            r"void\s+lat_data_from_points_selection\(LatData&\s+ld,",
+            r"void\s+points_selection_from_lat_data\(PointsSelection&\s+psel,\s+const LatData&\s+ld",
+            r"void\s+lat_data_from_selected_points\[M\]\(LatData&\s+ld,",
+            r"void\s+selected_points_from_lat_data\[M\]\(SelectedPoints\[M\]&\s+sp,\s+const LatData&\s+ld",
+            r"void\s+contract_pion\(LatData&\s+ld,\s+const\s+Prop&",
+            r"void\s+contract_chvp3\(LatData&\s+ld,\s+const\s+SelProp&",
+        )
+        for pattern in patterns:
+            with self.subTest(pattern=pattern):
+                self.assertRegex(text, pattern)
+
+def _qlat_cpp_source_files():
+    package_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    source_dir = os.path.join(package_root, "qlat")
+    paths = []
+    for root, dirs, files in os.walk(source_dir):
+        dirs[:] = sorted(d for d in dirs if d != "__pycache__")
+        for name in sorted(files):
+            if name.endswith(QLAT_CPP_SUFFIXES):
+                paths.append(os.path.join(root, name))
+    return sorted(paths)
+
+class TestCppLatDataTElementCleanup(unittest.TestCase):
+    """Static guard for the qlat C++ LatDataT<Element> boundary."""
+
+    def test_no_removed_latdata_concrete_names_in_qlat_cpp(self):
+        package_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        paths = _qlat_cpp_source_files()
+        self.assertIn(
+            os.path.join(package_root, "qlat", "include", "qlat", "selected-points.h"),
+            paths,
+        )
+        hits = []
+        for path in paths:
+            rel = os.path.relpath(path, package_root)
+            with open(path, encoding="utf-8") as fp:
+                for lineno, line in enumerate(fp, 1):
+                    for pattern in (LATDATA_REMOVED_CPP_RE, LATDATA_OLD_DATATYPE_RE):
+                        for match in pattern.finditer(line):
+                            hits.append(
+                                f"{rel}:{lineno}: {match.group(0)}: {line.strip()}"
+                            )
+        self.assertEqual(
+            hits,
+            [],
+            "qlat C++ must use LatDataT<Element> / DataType::ComplexD/...; "
+            "found removed LatData names:\n" + "\n".join(hits),
+        )
+
+    def test_qlat_cpp_uses_latdata_t_and_element_tags(self):
+        package_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        checks = (
+            ("include/qlat/selected-points.h", r"LatDataT<ComplexD>"),
+            ("include/qlat/selected-points.h", r"ld\.as_typed<ComplexD>\(\)"),
+            ("include/qlat/selected-points.h", r"DataType::ComplexD"),
+            ("include/qlat/contract-pion.h", r"LatDataT<ComplexD>"),
+            ("include/qlat/contract-hvp.h", r"LatDataT<ComplexD>"),
+            ("include/qlat/contract-field.h", r"LatDataT<ComplexD>"),
+            ("include/qlat/hmc-stats.h", r"LatDataT<RealD>"),
+            ("lib/selected-points.cpp", r"ld\.as_typed<Int>\(\)"),
+            (
+                "include/qlat/selected-points.h",
+                r"latdata::dtype_name\(DataType::Long\)",
+            ),
+            (
+                "include/qlat/selected-points.h",
+                r"latdata::dtype_name\(DataType::Int\)",
+            ),
+            (
+                "lib/selected-points.cpp",
+                r"latdata::dtype_name\(DataType::Int\)",
+            ),
+        )
+        for rel, pattern in checks:
+            with self.subTest(rel=rel, pattern=pattern):
+                path = os.path.join(package_root, "qlat", rel)
+                with open(path, encoding="utf-8") as fp:
+                    text = fp.read()
+                self.assertRegex(text, pattern)
+
+### -------------------------------------------------------------------
+
+if __name__ == "__main__":
+    unittest.main()

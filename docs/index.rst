@@ -43,6 +43,8 @@ Qlattice
 
    contents/how_to_analysis.md
 
+   contents/latdata-migration.md
+
 Indices and tables
 ==================
 

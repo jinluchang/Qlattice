@@ -138,12 +138,22 @@ Utilities
 Self-Checks
 -----------
 
-The tests are a standard-library ``unittest`` suite in ``qlat/tests/`` — **4
-test modules, 101 tests** (45 + 16 + 25 + 15), all passing with **0 skipped at
-both one and two ranks** (**209 subtests** at each rank): numerical parity
+The tests are a standard-library ``unittest`` suite in ``qlat/tests/`` — **5
+test modules, 152 tests** (45 + 16 + 25 + 15 + 51); ``test_lat_data.py`` has
+51 tests, including 8 static guard tests / 21 subtests that pass against the
+headers. In the fresh task-88 rebuilt Nix environment the suite reports
+**152 passed** at one rank with **564 subtests**, and **152 passed per rank**
+at two ranks with **566 subtests per rank** (the extra two are rank-dependent
+subtests in ``test_lat_data.py``); 0 skipped at both ranks. The modules cover: numerical parity
 against the pure-NumPy ``qlat_ref`` (``test_ref_parity.py``), interface parity
 (``test_ref_interface_parity.py``), MPI helpers and geometry
-(``test_mpi.py``), and the import guard itself (``test_path_guard.py``).
+(``test_mpi.py``), the import guard itself (``test_path_guard.py``), and
+LatData coverage in ``test_lat_data.py`` (exports and the ``DataType`` API,
+``bcast``/``glb_sum`` collectives, collective load,
+PointsSelection/SelectedPoints adapters, ``contract_*`` wrappers, and the
+Cython/C++ static guards, including enum-order, underlying-type and
+member-name pickle/string-policy checks and the
+member-name-only canonical-string policy).
 These are the cross-checks that used to live in ``qlat-ref/tests/``; ``qlat``
 owns them because it is the package that depends on ``qlat_ref``, now as an
 unconditional check-time dependency.  The suite is part of the source tree and
@@ -195,13 +205,18 @@ or, from the repository root::
 
     python3 -m unittest discover -s qlat/tests -t qlat -v
 
-Measured on this checkout in the rebuilt Nix environment: at one rank
-``unittest discover`` reports **101 run, OK** (~2.4 s reported) and pytest
-reports **101 passed + 209 subtests**; under ``mpiexec -n 2 ... -n 0 tests``
-both ranks report **101 passed + 209 subtests**, and ``tests/test_mpi.py``
-reports **25 passed + 37 subtests** at either rank.  ``python3 -O -m pytest``
-also passes with **101 passed + 209 subtests**.  There are no rank-dependent or
-``qlat_ref``-import skips.  The parity modules import ``qlat_ref``
+Measured in the fresh task-88 rebuilt Nix environment: the install check
+reports **152 passed + 564 subtests** in 5.25 s.  The one-rank default
+``python3 -m pytest`` reports **152 passed** (0 skipped; 5.96 s), and ``-v``
+also reports **564 subtests passed** (5.97 s).  At two ranks, ``pytest``
+reports **152 passed per rank** (4.65/4.65 s; ``-v``: **152 passed + 566
+subtests per rank** in 4.85/4.86 s; 0 skipped at both ranks).
+``unittest discover`` reports **152 run, OK (skipped=0)** in 2.901 s.
+``python3 -O -m pytest -v`` reports **152 passed, 1 warning, 564 subtests**
+(6.16 s); ``tests/test_mpi.py`` reports **25 passed, 37 subtests** at both one
+and two ranks; and the static guard selection reports **8 passed, 21
+subtests** in 3.78 s. There are no rank-dependent or ``qlat_ref``-import skips.
+The parity modules import ``qlat_ref``
 unconditionally, so a missing package is a collection error rather than a skip.
 
 The nix derivation runs the same suite as an install check with

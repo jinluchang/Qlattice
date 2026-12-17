@@ -1,0 +1,7 @@
+#!/usr/bin/env lat-io-long-glimpse
+data_size
+0
+ndim: 1
+"t"[0]:
+crc32: 00000000
+END_HEADER

@@ -50,10 +50,10 @@ REQUIRED_NAMES = (
     "WilsonMatrix",
     "get_gamma_matrix",
     # LatData
+    "DataType",
     "LatData",
-    "LatDataRealF",
-    "LatDataInt",
-    "LatDataLong",
+    "DEFAULT_DTYPE",
+    "SUPPORTED_DTYPES",
     "mk_lat_data",
     "load_lat_data",
     # Files
@@ -281,6 +281,7 @@ class TestPublicSurface(QlatUtilsTestCase):
             "ColorMatrix",
             "SpinMatrix",
             "WilsonMatrix",
+            "DataType",
             "LatData",
             "QFile",
             "QarFile",
@@ -300,6 +301,7 @@ class TestPublicSurface(QlatUtilsTestCase):
             "random_permute",
             "get_gamma_matrix",
             "mk_lat_data",
+            "load_lat_data",
             "open_qfile",
             "open_qar",
             "qcat",
@@ -324,6 +326,71 @@ class TestPublicSurface(QlatUtilsTestCase):
         self.assertIsInstance(qu.default_g_jk_kwargs, dict)
         self.assertIsInstance(qu.default_show_val_kwargs, dict)
         self.assertIsInstance(qu.default_timer_kwargs, dict)
+
+    def test_the_lat_data_single_class_surface(self):
+        # The single-class contract: one concrete LatData, canonical dtype
+        # constants, and no old typed shim classes, factories, loaders or
+        # C++ element-type names.
+        self.assertIsInstance(qu.DataType, type)
+        self.assertIs(qu.DataType.ComplexD, qu.DEFAULT_DTYPE)
+        self.assertEqual(
+            qu.SUPPORTED_DTYPES,
+            (
+                qu.DataType.ComplexD,
+                qu.DataType.RealD,
+                qu.DataType.ComplexF,
+                qu.DataType.RealF,
+                qu.DataType.Long,
+                qu.DataType.Int,
+            ),
+        )
+        for dt in qu.SUPPORTED_DTYPES:
+            with self.subTest(dtype=dt):
+                self.assertIsInstance(dt, qu.DataType)
+                self.assertIsInstance(dt.to_numpy(), np.dtype)
+        for old_member in (
+            "Complex128",
+            "Float64",
+            "Complex64",
+            "Float32",
+            "Int32",
+            "Int64",
+        ):
+            with self.subTest(old_member=old_member):
+                self.assertFalse(hasattr(qu.DataType, old_member))
+        # The DataType class is Python/Cython API now; DataView and the old
+        # internal element-typed C++ LatData names are not part of the Python
+        # surface.
+        for old_name in (
+            "LatDataState",
+            "DataView",
+            "LatDataT",
+            "LatDataTypedView",
+            "LatDataComplexD",
+            "LatDataRealD",
+            "LatDataComplexF",
+            "LatDataRealF",
+            "LatDataInt",
+            "LatDataLong",
+            "mk_lat_data_complex_d",
+            "mk_lat_data_real_d",
+            "mk_lat_data_complex_f",
+            "mk_lat_data_real_f",
+            "mk_lat_data_int",
+            "mk_lat_data_long",
+            "load_lat_data_complex_d",
+            "load_lat_data_real_d",
+            "load_lat_data_complex_f",
+            "load_lat_data_real_f",
+            "load_lat_data_int",
+            "load_lat_data_long",
+        ):
+            with self.subTest(name=old_name):
+                self.assertFalse(hasattr(qu, old_name))
+        for method in ("is_shaped",):
+            with self.subTest(method=method):
+                self.assertFalse(hasattr(qu.LatData, method))
+        self.assertFalse(hasattr(qu.LatData, "state"))
 
     def test_the_surface_is_large(self):
         # A sanity bound: the package re-exports several hundred names, so a

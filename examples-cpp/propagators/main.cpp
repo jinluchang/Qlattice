@@ -67,9 +67,10 @@ inline bool compute_traj_do(const std::string& job_tag, const int traj)
                                          fsel);
   //
   // pion contraction
-  const LatData ld = contract_pion(prop, xg_point_src[3]);
+  const LatDataT<ComplexD> ld = contract_pion(prop, xg_point_src[3]);
   if (0 == get_id_node()) {
-    ld.save(job_path + "/pion-corr.lat");
+    const LatData any = LatData::from_typed(ld);
+    any.save_node(job_path + "/pion-corr.lat");
   }
   qtouch_info(job_path + "/pion-corr.txt", show(ld));
   if (0 == get_id_node()) {

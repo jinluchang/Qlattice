@@ -747,4 +747,9 @@ Int glb_sum_byte_vec_mpi(void* ptr, const Long size);
 
 Int bcast_byte_vec_mpi(void* ptr, const Long size, const Int root);
 
+Int allgather_byte_vec_mpi(void* recvbuf, const void* sendbuf, const Long size);
+
+Int allgatherv_byte_vec_mpi(void* recvbuf, const void* sendbuf, const Long size,
+                            const Long* recv_sizes);
+
 }  // namespace qlat

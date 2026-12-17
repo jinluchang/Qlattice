@@ -23,7 +23,7 @@ import unittest
 
 import numpy as np
 import qlat_utils as qu
-from tests.helpers import DEBUG_ASSERTS, NO_DEBUG_REASON, QlatUtilsTestCase
+from tests.helpers import DEBUG_ASSERTS, QlatUtilsTestCase
 
 ### -------------------------------------------------------------------
 
@@ -195,11 +195,17 @@ class TestCoordinateHelpers(QlatUtilsTestCase):
             sum(qu.sqr(qu.rel_mod(v, 4)) for v in (5, 6, 7)),
         )
 
-    @unittest.skipUnless(DEBUG_ASSERTS, NO_DEBUG_REASON)
     def test_c_rel_mod_requires_matching_lengths(self):
-        # The length check is a bare assert in the library.
-        with self.assertRaises(AssertionError):
-            qu.c_rel_mod([1, 2], [4, 4, 4])
+        # The length check is a bare assert (utils.py:324 for c_rel_mod and :329
+        # for c_rel_mod_sqr).  No skip: under -O the length is taken from
+        # ``size`` and the shorter ``x`` raises IndexError; pin that behaviour
+        # so an explicit-validation fix is caught.
+        if DEBUG_ASSERTS:
+            with self.assertRaises(AssertionError):
+                qu.c_rel_mod([1, 2], [4, 4, 4])
+        else:
+            with self.assertRaises(IndexError):
+                qu.c_rel_mod([1, 2], [4, 4, 4])
 
     def test_phat_sqr_of_the_origin_is_zero(self):
         self.assertEqual(qu.phat_sqr([0, 0, 0, 0], [4, 4, 4, 4]), 0.0)
@@ -317,11 +323,17 @@ class TestRangeHelpers(QlatUtilsTestCase):
         for chunk in got:
             self.assertLessEqual(len(chunk), 2)
 
-    @unittest.skipUnless(DEBUG_ASSERTS, NO_DEBUG_REASON)
     def test_get_chunk_list_requires_a_size_or_a_count(self):
-        # Both "exactly one of them" checks are bare asserts in the library.
-        with self.assertRaises(AssertionError):
-            qu.get_chunk_list([10, 20])
+        # Both "exactly one of them" checks are bare asserts (utils.py:208-209).
+        # No skip: under -O the missing chunk_size/chunk_number falls through to
+        # range(None) and raises TypeError; pin that behaviour so an
+        # explicit-validation fix is caught.
+        if DEBUG_ASSERTS:
+            with self.assertRaises(AssertionError):
+                qu.get_chunk_list([10, 20])
+        else:
+            with self.assertRaises(TypeError):
+                qu.get_chunk_list([10, 20])
 
     def test_get_chunk_list_with_an_rng_state_is_a_partition(self):
         first = qu.get_chunk_list(

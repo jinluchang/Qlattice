@@ -51,14 +51,18 @@ $$
 
 ## ```contraction-pion.h```
 
+The in-memory contraction tables are complex double `LatDataT<ComplexD>` values
+(element-typed C++ storage, no hidden `re-im` dimension); any complex table
+shown below is a `LatDataT<ComplexD>`.  The legacy `.lat` file encoding is
+handled by the codec and is not part of these in-memory tables.
+
 ### pion or kaon correlation function
 
 ```cpp
-inline LatData mk_pion_corr_table(const Coordinate& total_site)
+inline LatDataT<ComplexD> mk_pion_corr_table(const Coordinate& total_site)
 {
-  LatData ld;
+  LatDataT<ComplexD> ld;
   ld.info.push_back(lat_dim_number("tsep", 0, total_site[3] - 1));
-  ld.info.push_back(lat_dim_re_im());
   lat_data_alloc(ld);
   set_zero(ld);
   return ld;
@@ -71,10 +75,10 @@ $$
 $$
 
 ```cpp
-inline LatData contract_pion(const SelProp& prop, const int tslice_src,
+inline LatDataT<ComplexD> contract_pion(const SelProp& prop, const int tslice_src,
                              const FieldSelection& fsel);
 
-inline LatData contract_kaon(const SelProp& prop1, const SelProp& prop2,
+inline LatDataT<ComplexD> contract_kaon(const SelProp& prop1, const SelProp& prop2,
                              const int tslice_src, const FieldSelection& fsel);
 ```
 
@@ -84,10 +88,10 @@ $$
 $$
 
 ```cpp
-inline LatData contract_pion_wall_snk(const SelProp& prop, const int tslice_src,
+inline LatDataT<ComplexD> contract_pion_wall_snk(const SelProp& prop, const int tslice_src,
                                       const FieldSelection& fsel);
 
-inline LatData contract_kaon_wall_snk(const SelProp& prop1,
+inline LatDataT<ComplexD> contract_kaon_wall_snk(const SelProp& prop1,
                                       const SelProp& prop2,
                                       const int tslice_src,
                                       const FieldSelection& fsel);
@@ -101,13 +105,12 @@ $$
 ### two point function
 
 ```cpp
-inline LatData mk_two_point_table(const Coordinate& total_site)
+inline LatDataT<ComplexD> mk_two_point_table(const Coordinate& total_site)
 {
-  LatData ld;
+  LatDataT<ComplexD> ld;
   ld.info.push_back(lat_dim_number("tsep", 0, total_site[3] - 1));
   ld.info.push_back(lat_dim_number("op-src", 0, 15));
   ld.info.push_back(lat_dim_number("op-snk", 0, 15));
-  ld.info.push_back(lat_dim_re_im());
   lat_data_alloc(ld);
   set_zero(ld);
   return ld;
@@ -120,12 +123,12 @@ $$
 $$
 
 ```cpp
-inline LatData contract_two_point_function(const SelProp& prop1,
+inline LatDataT<ComplexD> contract_two_point_function(const SelProp& prop1,
                                            const SelProp& prop2,
                                            const int tslice,
                                            const FieldSelection& fsel);
 
-inline LatData contract_two_point_function(const WallSrcProps& wsp1,
+inline LatDataT<ComplexD> contract_two_point_function(const WallSrcProps& wsp1,
                                            const WallSrcProps& wsp2,
                                            const FieldSelection& fsel);
 ```
@@ -136,19 +139,19 @@ $$
 $$
 
 ```cpp
-inline LatData contract_two_point_wall_snk_function(
+inline LatDataT<ComplexD> contract_two_point_wall_snk_function(
     const std::vector<WilsonMatrix>& prop1,
     const std::vector<WilsonMatrix>& prop2, const int tslice,
     const Coordinate& total_site);
 // need to be sparse corrected
 
-inline LatData contract_two_point_wall_snk_function(const WallSrcProps& wsp1,
+inline LatDataT<ComplexD> contract_two_point_wall_snk_function(const WallSrcProps& wsp1,
                                                     const WallSrcProps& wsp2,
                                                     const FieldSelection& fsel);
 // need to be sparse corrected
 
-inline LatData contract_two_point_wall_snk_function(
-    const LatData& ld_two_point_wall_snk_func, const LatData& ld_two_point_func,
+inline LatDataT<ComplexD> contract_two_point_wall_snk_function(
+    const LatDataT<ComplexD>& ld_two_point_wall_snk_func, const LatDataT<ComplexD>& ld_two_point_func,
     const FieldSelection& fsel);
 // perform sparse correction
 ```
@@ -161,13 +164,12 @@ $$
 ### three point function
 
 ```cpp
-inline LatData mk_three_point_table(const Coordinate& total_site)
+inline LatDataT<ComplexD> mk_three_point_table(const Coordinate& total_site)
 {
-  LatData ld;
+  LatDataT<ComplexD> ld;
   ld.info.push_back(lat_dim_number("tsep", 0, total_site[3] - 1));
   ld.info.push_back(lat_dim_number("top", 0, total_site[3] - 1));
   ld.info.push_back(lat_dim_number("op", 0, 15));
-  ld.info.push_back(lat_dim_re_im());
   lat_data_alloc(ld);
   set_zero(ld);
   return ld;
@@ -180,7 +182,7 @@ $$
 $$
 
 ```cpp
-inline LatData contract_three_point_function(const SelProp& prop_a,
+inline LatDataT<ComplexD> contract_three_point_function(const SelProp& prop_a,
                                              const SelProp& prop_b,
                                              const WilsonMatrix& wm_ab,
                                              const int ta, const int tb,
@@ -194,7 +196,7 @@ inline LatData contract_three_point_function(const SelProp& prop_a,
 // prop_b (type2)
 // wm_ab (type3)
 
-inline LatData contract_three_point_function(
+inline LatDataT<ComplexD> contract_three_point_function(
     const WallSrcProps& wsp1, const WallSrcProps& wsp2,
     const WallSrcProps& wsp3, const FieldSelection& fsel,
     const int yt_measurement_sparsity = 1, const int yt_measurement_start = 0);
@@ -423,7 +425,7 @@ forward_1_2_3_4 *= 0.5;
 ### meson-snk-src
 
 ```cpp
-inline LatData contract_meson(const WallSrcProps& wsp1,
+inline LatDataT<ComplexD> contract_meson(const WallSrcProps& wsp1,
                               const WallSrcProps& wsp2)
 ```
 
@@ -491,7 +493,7 @@ Proper factor is compensated so it can be treated as if ``xg_x`` is contracted f
 
 ```cpp
 inline void contract_meson_chvp_acc(FieldM<Complex, 8 * 8>& mchvp,
-                                    const LatData& ld_meson_snk_src_1_2,
+                                    const LatDataT<ComplexD>& ld_meson_snk_src_1_2,
                                     const FieldM<Complex, 8 * 8>& chvp_3_4,
                                     const int tsep);
 // ld_meson_snk_src_1_2 should already shifted to origin (t_y -> 0)
@@ -565,4 +567,3 @@ $$
 H_\text{1-2-3-4}(x-y)[8\mu+\nu] \texttt{ += } \mathrm{Tr}[ S_1(t_\text{snk};x)\gamma^{\mathrm{va}}_\mu S_2(x;t_\text{src})\gamma_5 S_3(t_\text{src};y) \gamma^{\mathrm{va}}_\nu S_4(y;t_\text{snk})\gamma_5 ]
 \tag{45}
 $$
-

@@ -11,26 +11,26 @@ Documentation: ``docs/qlat/qlat_mpi_utils.md``\n
 
 class q:
     from qlat_utils import (
+        Coordinate,
+        displayln,
+        displayln_info,
+        get_chunk_list,
+        get_id_node,
+        get_num_node,
         timer,
         timer_verbose,
-        get_num_node,
-        get_id_node,
-        Coordinate,
-        get_chunk_list,
-        displayln_info,
-        displayln,
     )
+
     from .mpi import (
-        is_initialized,
-        get_size_node,
-        get_coor_node,
         begin,
         end,
+        get_coor_node,
+        get_size_node,
+        is_initialized,
     )
 
 import numpy as np
-
-from qlat_utils import LatData
+from qlat_utils import DataType, LatData
 
 from .mpi import (
     glb_sum_complex,
@@ -260,8 +260,8 @@ def end_with_mpi(is_preserving_cache=False):
 def show_machine():
     q.displayln(
         f"id_node: {q.get_id_node():4} / {q.get_num_node()}"
-        f" ; coor_node: {str(q.get_coor_node()):9}"
-        f" / {str(q.get_size_node())}"
+        f" ; coor_node: {q.get_coor_node()!s:9}"
+        f" / {q.get_size_node()!s}"
     )
 
 def get_mpi_chunk(total_list, *, rng_state=None):
@@ -286,21 +286,19 @@ def glb_sum_np(x):
     """
     x does NOT change
     """
+    if not isinstance(x, np.ndarray):
+        raise TypeError(
+            f"glb_sum_np: x must be a numpy.ndarray; got {type(x).__name__}"
+        )
     shape = x.shape
-    dtype = x.dtype
-    l = list(x.flatten())
-    ld = LatData()
-    if dtype == np.dtype('float64'):
-        ld.from_list(l, is_complex=False)
-    elif dtype == np.dtype('int64'):
-        ld.from_list(list(map(float, l)), is_complex=False)
-    elif dtype == np.dtype('complex128'):
-        ld.from_list(l, is_complex=True)
-    else:
-        q.displayln(dtype)
-        assert False
+    dtype = DataType.from_numpy(x.dtype)
+    ld = LatData(dtype=dtype)
+    ld.from_numpy(x)
     ld.glb_sum_in_place()
-    return np.array(ld.to_list(), dtype=dtype).reshape(shape)
+    result = ld.to_numpy().reshape(shape)
+    if result.dtype != x.dtype:
+        result = result.astype(x.dtype, copy=False)
+    return result
 
 @q.timer
 def glb_sum(x):
@@ -311,15 +309,14 @@ def glb_sum(x):
         return glb_sum_double(x)
     elif isinstance(x, complex):
         return glb_sum_complex(x)
-    elif isinstance(x, (int, np.int64)):
+    elif isinstance(x, (int, np.integer)):
         return glb_sum_long(x)
     elif isinstance(x, np.ndarray):
         return glb_sum_np(x)
     elif isinstance(x, list):
-        return [ glb_sum(x_i) for x_i in x ]
+        return [glb_sum(x_i) for x_i in x]
     elif isinstance(x, tuple):
         return tuple(glb_sum(x_i) for x_i in x)
     else:
         # possible types: q.LatData
         return x.glb_sum()
-

@@ -86,7 +86,8 @@ void set_psel_full(PointsSelection& psel, const Geometry& geo)
   });
 }
 
-void lat_data_from_points_selection(LatDataInt& ld, const PointsSelection& psel)
+void lat_data_from_points_selection(LatDataT<Int>& ld,
+                                    const PointsSelection& psel)
 {
   TIMER("lat_data_from_points_selection");
   Long n_points = psel.size();
@@ -112,7 +113,8 @@ void lat_data_from_points_selection(LatDataInt& ld, const PointsSelection& psel)
   }
 }
 
-void points_selection_from_lat_data(PointsSelection& psel, const LatDataInt& ld,
+void points_selection_from_lat_data(PointsSelection& psel,
+                                    const LatDataT<Int>& ld,
                                     const PointsDistType points_dist_type)
 {
   TIMER("points_selection_from_lat_data");
@@ -137,6 +139,22 @@ void points_selection_from_lat_data(PointsSelection& psel, const LatDataInt& ld,
       c[mu] = v[mu];
     }
   }
+}
+
+void lat_data_from_points_selection(LatData& ld, const PointsSelection& psel)
+{
+  TIMER("lat_data_from_points_selection(any)");
+  LatDataT<Int> ld_int;
+  lat_data_from_points_selection(ld_int, psel);
+  ld = LatData::from_typed(ld_int);
+}
+
+void points_selection_from_lat_data(PointsSelection& psel, const LatData& ld,
+                                    const PointsDistType points_dist_type)
+{
+  TIMER("points_selection_from_lat_data(any)");
+  const LatDataT<Int>& view = ld.as_typed<Int>();
+  points_selection_from_lat_data(psel, view, points_dist_type);
 }
 
 static void save_points_selection_txt(const PointsSelection& psel,
@@ -170,9 +188,10 @@ void save_points_selection(const PointsSelection& psel, const std::string& path)
   }
   qassert(ends_with(path, ".lati"));
   // save_points_selection_txt(psel, remove_suffix(path, ".lati") + ".txt");
-  LatDataInt ld;
+  LatDataT<Int> ld;
   lat_data_from_points_selection(ld, psel);
-  ld.save(path);
+  const LatData any = LatData::from_typed(ld);
+  any.save_node(path);
 }
 
 void save_points_selection_info(const PointsSelection& psel,
@@ -222,10 +241,17 @@ PointsSelection load_points_selection(const std::string& path)
     return load_points_selection_txt(path);
   }
   qassert(ends_with(path, ".lati"));
-  LatDataInt ld;
-  ld.load(path);
+  LatData any;
+  any.load_node(path);
+  if (any.dtype() != DataType::Int) {
+    throw std::runtime_error(
+        ssprintf("load_points_selection: expected dtype '%s', got '%s'.",
+                 latdata::dtype_name(DataType::Int).c_str(),
+                 latdata::dtype_name(any.dtype()).c_str()));
+  }
+  const LatDataT<Int>& view = any.as_typed<Int>();
   PointsSelection psel;
-  points_selection_from_lat_data(psel, ld);
+  points_selection_from_lat_data(psel, view);
   return psel;
 }
 

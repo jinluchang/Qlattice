@@ -14,10 +14,11 @@ This module computes the conserved-point hadronic vacuum polarization
 (HVP) tensor with all 16 spin-color polarization combinations
 (`mu * 4 + nu`, where `mu, nu ∈ {0,1,2,3}`) at every lattice site.
 
-Unlike `contract_hvp.contract_chvp3_field` which returns a `LatData`
-correlator on a single time slice, `contract_chvp_16` returns a full
-lattice `Field` with 16 complex components per site.  This is useful
-when spatial or point-by-point information is needed.
+Unlike `contract_hvp.contract_chvp3_field` which returns a base `LatData`
+correlator on a single time slice (dtype `DataType.ComplexD` for the complex
+table, backed in C++ by the element-tagged `LatDataT<ComplexD>` container),
+`contract_chvp_16` returns a full lattice `Field` with 16 complex components per site.  This is
+useful when spatial or point-by-point information is needed.
 
 The underlying C++ function implements:
 

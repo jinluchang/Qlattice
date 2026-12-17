@@ -4,6 +4,7 @@ import copy
 import pickle
 
 import numpy as np
+
 import qlat as q
 
 size_node_list = [
@@ -21,22 +22,22 @@ assert ld.ndim() == 2
 assert ld.dim_sizes() == [8, 3]
 q.json_results_append(f"mk_lat_data: ndim={ld.ndim()} dim_sizes={ld.dim_sizes()}")
 
-ld_rf = q.mk_lat_data_real_f([["t", 4], ["x", 2]])
+ld_rf = q.mk_lat_data([["t", 4], ["x", 2]], dtype=q.DataType.ComplexF)
 assert ld_rf.ndim() == 2
-q.json_results_append(f"mk_lat_data_real_f: ndim={ld_rf.ndim()}")
+q.json_results_append(f"mk_lat_data(ComplexF): ndim={ld_rf.ndim()}")
 
-ld_int = q.mk_lat_data_int([["a", 3]])
+ld_int = q.mk_lat_data([["a", 3]], dtype=q.DataType.Int)
 assert ld_int.ndim() == 1
 assert not ld_int.is_complex()
 q.json_results_append(
-    f"mk_lat_data_int: ndim={ld_int.ndim()} is_complex={ld_int.is_complex()}"
+    f"mk_lat_data(Int): ndim={ld_int.ndim()} is_complex={ld_int.is_complex()}"
 )
 
-ld_long = q.mk_lat_data_long([["b", 5]])
+ld_long = q.mk_lat_data([["b", 5]], dtype=q.DataType.Long)
 assert ld_long.ndim() == 1
 assert not ld_long.is_complex()
 q.json_results_append(
-    f"mk_lat_data_long: ndim={ld_long.ndim()} is_complex={ld_long.is_complex()}"
+    f"mk_lat_data(Long): ndim={ld_long.ndim()} is_complex={ld_long.is_complex()}"
 )
 
 q.json_results_append("set_info with dim_indices")
@@ -52,7 +53,9 @@ q.json_results_append(
 
 q.json_results_append("dimension metadata")
 
-ld3 = q.mk_lat_data([["t", 8], ["mom", 3, ["p0", "p1", "p2"]]], is_complex=True)
+ld3 = q.mk_lat_data(
+    [["t", 8], ["mom", 3, ["p0", "p1", "p2"]]], dtype=q.DataType.ComplexD
+)
 assert ld3.ndim() == 2
 assert ld3.dim_name(0) == "t"
 assert ld3.dim_name(1) == "mom"
@@ -92,7 +95,7 @@ q.json_results_append(f"set_dim_name: dim_name(0)={ld3.dim_name(0)}")
 
 q.json_results_append("data access")
 
-ld4 = q.mk_lat_data([["t", 4], ["x", 3]], is_complex=True)
+ld4 = q.mk_lat_data([["t", 4], ["x", 3]], dtype=q.DataType.ComplexD)
 ld4.set_zero()
 ld4[0, 1] = 3.14
 val = ld4[0, 1]
@@ -120,8 +123,8 @@ q.json_results_append(
 )
 
 arr_f = np.array([[1.0, 2.0], [3.0, 4.0]], dtype=np.float64)
-ld5b = q.LatData()
-ld5b.from_numpy(arr_f, dim_names=["x", "y"], is_complex=False)
+ld5b = q.LatData(dtype=q.DataType.RealD)
+ld5b.from_numpy(arr_f, dim_names=["x", "y"])
 assert ld5b.ndim() == 2
 assert ld5b.dim_names() == ["x", "y"]
 assert not ld5b.is_complex()
@@ -305,20 +308,20 @@ ld_cn = -ld_ca
 assert ld_cn[0] == -(1.0 + 2.0j)
 q.json_results_append(f"complex neg: {ld_cn[0]}")
 
-q.json_results_append("LatDataRealF round-trip")
+q.json_results_append("ComplexF round-trip")
 
-ld_rf = q.mk_lat_data_real_f([["t", 4], ["x", 2]])
+ld_rf = q.mk_lat_data([["t", 4], ["x", 2]], dtype=q.DataType.ComplexF)
 assert ld_rf.ndim() == 2
 assert ld_rf.is_complex()
 ld_rf[0, 0] = 1.5
 arr_rf = np.asarray(ld_rf)
 assert arr_rf.dtype == np.complex64
 content_rf = ld_rf.save_str()
-ld_rf2 = q.LatDataRealF()
+ld_rf2 = q.LatData()
 ld_rf2.load_str(content_rf)
 assert np.allclose(np.asarray(ld_rf2), np.asarray(ld_rf))
 q.json_results_append(
-    f"LatDataRealF: dtype={arr_rf.dtype} round_trip={np.allclose(np.asarray(ld_rf2), np.asarray(ld_rf))}"
+    f"ComplexF: dtype={arr_rf.dtype} round_trip={np.allclose(np.asarray(ld_rf2), np.asarray(ld_rf))}"
 )
 
 q.timer_display()

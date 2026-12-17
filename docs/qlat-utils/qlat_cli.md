@@ -33,6 +33,13 @@ The module dispatches to one of several subcommands for inspecting, comparing, a
 managing lattice QCD data files. Each subcommand is implemented in a separate script
 under `qlat_utils/scripts/`.
 
+The `lat-io-glimpse` and `lat-io-diff` tools use the single `LatData` class and
+read the legacy `.lat` format (all four element-kind headers and all six
+`DataType` dtypes); old `.lat` files are accepted, old pickles are **not**
+supported (new v1 pickles store a `DataType` member name in the `dtype`
+field).  See [`qlat_lat_data`](qlat_lat_data.md) and
+[the migration guide](../contents/latdata-migration.md).
+
 ---
 
 ## Usage
@@ -81,10 +88,22 @@ hexadecimal string.
 python3 -m qlat_utils lat-io-glimpse <file1> [file2] ...
 ```
 
-Load and display the contents of one or more `LatData` files (`.lat` format).
+Load and display the contents of one or more `LatData` files (legacy `.lat`
+format) via the generic loader, which auto-detects the dtype from the
+element-kind header and the trailing hidden `re-im` dimension:
 
-Each file is loaded via `q.LatData().load(fn)` and its contents are printed to
-stdout with a header line showing the filename.
+- old `.lat`, `.latf`, `.lati` and `.latl` files of all six `DataType`
+  storage dtypes (`ComplexD`, `RealD`, `ComplexF`, `RealF`, `Long`, `Int`) and
+  scalar/empty/regular shapes are accepted;
+- each file is loaded with the single `LatData` class and its contents are
+  printed to stdout with a `# '<filename>'` header line followed by `show()`
+  for that object's dtype; multiple files may be given (each load replaces the
+  previous object and updates the dtype);
+- a missing, unreadable or malformed file fails with a clear error message and
+  a non-zero exit status instead of printing partial/empty output.
+
+The extension is conventional only; the element-kind header inside the file is
+authoritative.  Old pickles are not handled by this tool.
 
 ### `lat-io-diff`
 
@@ -92,7 +111,8 @@ stdout with a header line showing the filename.
 python3 -m qlat_utils lat-io-diff <file1> <file2>
 ```
 
-Compare two `LatData` files and print the norm of their difference.
+Compare two `LatData` files and print the norm of their difference.  Both files
+are loaded with auto-detected dtype.
 
 **Output (three lines):**
 1. `qnorm(ld1 - ld2)` — squared norm of the difference.
@@ -100,6 +120,24 @@ Compare two `LatData` files and print the norm of their difference.
 3. `qnorm(ld2)` — squared norm of the second file.
 
 Exactly two filenames must be provided.
+
+**Dtype and metadata policy:** the two files must infer the **same dtype** and
+have matching dimension names/sizes (labels are ignored), matching the
+preconditions of `LatData.__sub__`.  If the inferred dtypes differ, the tool
+exits with status 1, writes nothing to stdout, and prints one clean diagnostic
+line to stderr using `DataType` member names:
+
+```text
+lat-io-diff: inferred dtypes differ: '<file1>' is ComplexD, '<file2>' is RealD; convert one file explicitly with astype(dtype) before comparing
+```
+
+where `<file1>` and `<file2>` are the two filenames (the labels are `DataType`
+member names such as `ComplexD` and `RealD`, not canonical NumPy dtype names).
+It tells the user to convert one file explicitly and does **not** implicitly
+cast under `same_kind` (complex→real and float→int are never silently
+converted).  The dtype-mismatch path is covered by
+`qlat-utils/tests/test_cli.py`.  A metadata name/size mismatch and malformed or
+missing files likewise fail cleanly with a non-zero exit status.
 
 ### `pickle-glimpse`
 
@@ -111,6 +149,11 @@ Load and pretty-print the contents of one or more pickle files.
 
 Each file is loaded via `q.load_pickle_obj(fn)` and displayed using
 `pprint.pformat` with a header line showing the filename.
+
+Note that the current `LatData` pickle format is the versioned dictionary
+state whose `dtype` field is a `DataType` member name; old 5-element,
+old typed-class and old canonical-NumPy-string v1 pickles are rejected and
+cannot be inspected with this tool.
 
 ### `qar-glimpse`
 

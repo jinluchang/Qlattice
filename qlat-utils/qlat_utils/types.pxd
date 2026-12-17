@@ -208,3 +208,17 @@ cdef class ElemTypeChar(ElemType):
     cdef cqlat_utils.std_vector[Py_ssize_t] shape()
     @staticmethod
     cdef Py_ssize_t size()
+
+### -------------------------------------------------------------------
+
+cdef class DataType:
+    cdef cqlat_utils.DataType value
+    @staticmethod
+    cdef DataType from_enum(cqlat_utils.DataType value)
+    cdef cqlat_utils.DataType to_enum(self)
+
+cdef inline cqlat_utils.DataType data_type_to_enum(DataType dt):
+    return dt.to_enum()
+
+cdef inline DataType data_type_from_enum(cqlat_utils.DataType value):
+    return DataType.from_enum(value)

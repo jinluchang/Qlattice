@@ -18,7 +18,7 @@ Source: `qlat/qlat/mpi.pyx`
    - [Type-Specific Global Sums](#type-specific-global-sums)
 5. [Broadcast Operations](#broadcast-operations)
    - [`bcast_long`, `bcast_double`, `bcast_complex`](#bcast_long-bcast_double-bcast_complex)
-   - [`bcast_lat_data`](#bcast_lat_data)
+   - [`bcast_lat_data`, `bcast_lat_data_in_place`](#bcast_lat_data)
 6. [IO Shuffle Utilities](#io-shuffle-utilities)
    - [`get_id_node_list_for_shuffle`](#get_id_node_list_for_shuffle)
 7. [Examples](#examples)
@@ -108,7 +108,7 @@ Dispatches by type:
 |---|---|
 | `float` | Calls `glb_sum_double` |
 | `complex` | Calls `glb_sum_complex` |
-| `int` / `np.int64` | Calls `glb_sum_long` |
+| `int` / any `np.integer` scalar | Calls `glb_sum_long` (returns Python `int`) |
 | `np.ndarray` | Calls `glb_sum_np` |
 | `list` | Recursively sums each element |
 | `tuple` | Recursively sums each element |
@@ -131,12 +131,44 @@ Global sum of a complex number. Same caveat about in-place modification.
 
 #### `glb_sum_np(x) -> np.ndarray`
 
-Global sum of a NumPy array of any shape and dtype (`float64`, `int64`, or
-`complex128`). Returns a new array; `x` is **not** modified.
+Global sum of a NumPy array of any shape for the six canonical LatData dtypes:
+`complex128`, `float64`, `complex64`, `float32`, `int64`, and `int32`.  The
+result preserves the **exact input dtype and shape** (including 0-d scalars,
+empty arrays and non-contiguous inputs; non-native byte order is restored), and
+`int64` values are summed as exact integers (never routed through `float`).
+Returns a new array; `x` is **not** modified.  A non-`ndarray` argument raises
+`TypeError` and an unsupported NumPy dtype raises `ValueError`.
 
 #### `glb_sum_lat_data(ld) -> LatData`
 
-Global sum of `LatData`. Returns a copy with the sum applied.
+Global sum of a `LatData` (all six dtypes). Returns a copy with the sum applied;
+`ld` is not modified.  Dtype, shape and metadata are preserved; integer dtypes
+use the generic signed-integer allreduce (ordinary C++/MPI arithmetic;
+overflow is not guaranteed to wrap).  The input must have the same dtype and
+matching logical
+dimension names/sizes on all ranks (labels are ignored); a disagreement is
+detected collectively and raises `RuntimeError` on all ranks without hang or
+partial modification.  The returned copy carries rank 0's labels.  The
+in-place form keeps the calling rank's labels (names and sizes still must
+agree).
+
+#### `glb_sum_lat_data_in_place(ld) -> LatData`
+
+In-place form: calls `ld.glb_sum_in_place()` and returns the same object.
+Views are allowed on the operand.  The dtype/shape/metadata rules are the same
+as for `glb_sum_lat_data`.
+
+In C++ the collectives operate directly on the six element-tagged
+`LatDataT<Element>` containers (`ComplexD`, `RealD`, `ComplexF`, `RealF`,
+`Long`, `Int`) and on the type-erased C++ `LatData` handle; the Python
+methods expose the single
+`LatData` class.  The MPI protocol versions and golden bytes are unchanged, and
+payloads are canonical element-byte images (complex data is stored directly as
+`ComplexD`/`ComplexF` elements; the hidden trailing `re-im` dimension and the
+metadata/`re-im`-split logic exist only in the legacy `.lat` codec).  MPI
+carries the dtype as a `std::uint8_t` enum value, so the wire dtype code for
+`Long`/`Int` follows `Long=5`/`Int=6` (the descriptor version stays 1;
+same-build ranks agree).
 
 ---
 
@@ -157,10 +189,26 @@ Broadcast a scalar value from the `root` process to all processes. The input
 
 ```python
 bcast_lat_data(ld, root=0) -> LatData
+bcast_lat_data_in_place(ld, root=0) -> LatData
 ```
 
-Broadcast a `LatData` object from the `root` process. Returns a copy of `ld`
-with the broadcast applied (the original `ld` is not modified).
+Broadcast a `LatData` object from the `root` process.  Both functions delegate
+to `LatData.bcast(root)` and work for all six dtypes.  `bcast_lat_data` copies
+`ld` first, gets the broadcast applied to the copy, and returns it (the original
+`ld` is not modified); `bcast_lat_data_in_place` broadcasts `ld` in place and
+returns the same object.
+
+Root and receivers may have any scalar/empty/regular shape, dtype and metadata;
+after a successful broadcast every rank adopts the root's dtype, shape,
+metadata and values.  `root` stays untyped so `LatData.bcast` owns all root
+validation:
+
+- a `bool`, non-integer or array `root` raises `TypeError` locally before
+  entering the collective;
+- an out-of-range integer `root` enters the collective and raises `ValueError`
+  on every rank (status 1), so peers do not hang;
+- a live buffer view on the root is allowed; a live view on a receiving
+  target raises `BufferError` collectively.
 
 ---
 
@@ -254,6 +302,28 @@ print(q.get_id_node())       # 0 or 1
 print(q.get_num_node())      # 2
 print(q.get_coor_node())     # Coordinate([0, 0, 0, 0]) or Coordinate([0, 0, 0, 1])
 print(q.get_size_node())     # Coordinate([1, 1, 1, 2])
+
+q.end_with_mpi()
+```
+
+### LatData Broadcast and Global Sum (all dtypes)
+
+```python
+import numpy as np
+import qlat as q
+
+q.begin_with_mpi([[1, 1, 1, 1], [1, 1, 1, 2]])
+
+# Broadcast a shaped table from root 0; every rank adopts its dtype/shape.
+ld = q.mk_lat_data([["t", 4]], dtype=q.DataType.ComplexF)
+ld[0] = 1.0 + 2.0j
+ld = q.bcast_lat_data(ld, root=0)
+
+# Global sum preserves dtype/shape; default C++/MPI integer arithmetic (no wrap guarantee).
+hist = q.mk_lat_data([["i", 4]], dtype=q.DataType.Long)
+hist.glb_sum_in_place()
+
+arr = q.glb_sum(np.array([1, 2], dtype=np.int64))  # exact int64 preserved
 
 q.end_with_mpi()
 ```
