@@ -43,6 +43,33 @@ struct vector_gpu {
     resize(n_set, GPU_set);
   }
 
+  vector_gpu(const vector_gpu<Ty>& vp)
+  {
+#ifndef QLAT_USE_ACC
+    Qassert(false);
+#endif
+    is_copy = true;
+    p = vp.p;
+    n = vp.n;
+    GPU = vp.GPU;
+  }
+
+  vector_gpu(vector_gpu<Ty>&& vp) noexcept
+  {
+    is_copy = vp.is_copy;
+    p = vp.p;
+    n = vp.n;
+    GPU = vp.GPU;
+    vp.is_copy = true;
+  }
+
+  ~vector_gpu()
+  {
+    if (not is_copy) {
+      clean_mem();
+    }
+  }
+
   inline void set_mem_type(MemType mem)
   {
     GPU = -1;
@@ -74,26 +101,6 @@ struct vector_gpu {
       set_zero();
     }
     ////qacc_barrier(dummy);
-  }
-
-  vector_gpu(const vector_gpu<Ty>& vp)
-  {
-#ifndef QLAT_USE_ACC
-    Qassert(false);
-#endif
-    is_copy = true;
-    p = vp.p;
-    n = vp.n;
-    GPU = vp.GPU;
-  }
-
-  vector_gpu(vector_gpu<Ty>&& vp) noexcept
-  {
-    is_copy = vp.is_copy;
-    p = vp.p;
-    n = vp.n;
-    GPU = vp.GPU;
-    vp.is_copy = true;
   }
 
   inline void resize(const size_t n_set)
@@ -158,13 +165,6 @@ struct vector_gpu {
     }
   }
 
-  ~vector_gpu()
-  {
-    if (not is_copy) {
-      clean_mem();
-    }
-  }
-
   // template <class T >
   // vector_gpu<Ty>& operator=(const vector_gpu<T >& vp)
   //{
@@ -196,7 +196,7 @@ struct vector_gpu {
   }
 
   ////
-  template <class T>
+  template <typename T>
   void copy_from(const T* src, size_t Ndata, Int GPU_set = -2, Int GPU_ori = 0)
   {
     // Qassert(GPU_ori == 0 or GPU_ori == 1);
@@ -221,13 +221,13 @@ struct vector_gpu {
     cpy_GPU(p, src, n, GPU, GPU_src, QTRUE);
   }
 
-  template <class T>
+  template <typename T>
   void copy_from(const vector_gpu<T>& vp, Int GPU_set = -2)
   {
     copy_from(vp.p, vp.n, GPU_set, int(vp.GPU));
   }
 
-  template <class T>
+  template <typename T>
   void copy_from(const std::vector<T>& vp, Int GPU_set = -2)
   {
     Int GPU_mem = 0;
@@ -239,7 +239,7 @@ struct vector_gpu {
     copy_from(&vp[0], vp.size(), GPU_mem, 0);
   }
 
-  template <class T>
+  template <typename T>
   void copy_from(qlat::vector<T>& vp, Int GPU_set = -2)
   {
     Int GPU_mem = 0;
@@ -253,7 +253,7 @@ struct vector_gpu {
     copy_from(src, vp.size(), GPU_mem, GPU_ori);
   }
 
-  template <class T>
+  template <typename T>
   void copy_to(T* res, Int GPU_ori = -2)
   {
     ////int mode_cpu = 0;
@@ -269,7 +269,7 @@ struct vector_gpu {
     cpy_GPU(res, p, n, GPU_set, GPU, QTRUE);
   }
 
-  template <class T>
+  template <typename T>
   void copy_to(vector_gpu<T>& vp, Int GPU_set = -2)
   {
     Int tem_GPU = GPU;
@@ -320,7 +320,7 @@ struct vector_gpu {
     qmessage("==norm %s \n", ktem.c_str());
   }
 
-  template <class T>
+  template <typename T>
   void swap(std::vector<T>& vp)
   {
     Qassert(not is_copy);
@@ -340,7 +340,7 @@ struct vector_gpu {
     GPU = GPU_tmp;
   }
 
-  template <class T>
+  template <typename T>
   void copy_to(std::vector<T>& vp)
   {
     vp.resize(n);
@@ -351,7 +351,7 @@ struct vector_gpu {
     cpy_GPU(&vp[0], p, n, 0, GPU, QTRUE);
   }
 
-  template <class T>
+  template <typename T>
   void copy_to(qlat::vector<T>& vp)
   {
     vp.resize(size());
@@ -360,7 +360,7 @@ struct vector_gpu {
     copy_to(res, GPU_ori);
   }
 
-  template <class T>
+  template <typename T>
   const vector_gpu<Ty>& operator+=(const vector_gpu<T>& vp)
   {
     Qassert(GPU == vp.GPU and n == vp.n);
@@ -377,7 +377,7 @@ struct vector_gpu {
     return *this;
   }
 
-  template <class T>
+  template <typename T>
   const vector_gpu<Ty>& operator-=(const vector_gpu<T>& vp)
   {
     Qassert(GPU == vp.GPU and n == vp.n);
@@ -394,7 +394,7 @@ struct vector_gpu {
     return *this;
   }
 
-  template <class T>
+  template <typename T>
   const vector_gpu<Ty>& operator*=(const T& f)
   {
     Ty* data = p;

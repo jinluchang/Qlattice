@@ -129,14 +129,14 @@ qacc void to_from_big_endian(void* str, const size_t len, const bool is_par)
 
 // -------------------
 
-template <class M, QLAT_ENABLE_IF(is_data_value_type<M>())>
+template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>())>
 qacc void to_from_little_endian(Vector<M> v, const bool is_par = false)
 {
   constexpr Int size = element_size_of<M>();
   to_from_little_endian<size>((void*)v.data(), v.data_size(), is_par);
 }
 
-template <class M, QLAT_ENABLE_IF(is_data_value_type<M>())>
+template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>())>
 qacc void to_from_big_endian(Vector<M> v, const bool is_par = false)
 {
   constexpr Int size = element_size_of<M>();

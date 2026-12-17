@@ -18,20 +18,6 @@ struct API FermionAction {
   std::vector<ComplexD> bs;
   std::vector<ComplexD> cs;
   //
-  void init()
-  {
-    initialized = false;
-    mass = 0.01;
-    ls = 16;
-    m5 = 1.8;
-    mobius_scale = 1.0;  // b+c, b-c=1.0
-    is_multiplying_dminus = true;
-    is_using_zmobius = false;
-    cg_diagonal_mee = 2;
-    bs = std::vector<ComplexD>(ls, 0.5 * mobius_scale + 0.5);
-    cs = std::vector<ComplexD>(ls, 0.5 * mobius_scale - 0.5);
-  }
-  //
   FermionAction() { init(); }
   FermionAction(const double mass_, const Int ls_, const double m5_,
                 const double mobius_scale_ = 1.0,
@@ -50,19 +36,26 @@ struct API FermionAction {
     bs = std::vector<ComplexD>(ls, 0.5 * mobius_scale + 0.5);
     cs = std::vector<ComplexD>(ls, 0.5 * mobius_scale - 0.5);
   }
+  //
+  void init()
+  {
+    initialized = false;
+    mass = 0.01;
+    ls = 16;
+    m5 = 1.8;
+    mobius_scale = 1.0;  // b+c, b-c=1.0
+    is_multiplying_dminus = true;
+    is_using_zmobius = false;
+    cg_diagonal_mee = 2;
+    bs = std::vector<ComplexD>(ls, 0.5 * mobius_scale + 0.5);
+    cs = std::vector<ComplexD>(ls, 0.5 * mobius_scale - 0.5);
+  }
 };
 
 struct API FermionActionCloverWilson {
   bool initialized;
   double mass;
   double clover_coef;
-  //
-  void init()
-  {
-    initialized = false;
-    mass = 0.1;
-    clover_coef = 0.1;
-  }
   //
   FermionActionCloverWilson() { init(); }
   FermionActionCloverWilson(const double mass_, const double clover_coef_)
@@ -72,6 +65,13 @@ struct API FermionActionCloverWilson {
     mass = mass_;
     clover_coef = clover_coef_;
   }
+  //
+  void init()
+  {
+    initialized = false;
+    mass = 0.1;
+    clover_coef = 0.1;
+  }
 };
 
 struct API LancArg {
@@ -79,17 +79,6 @@ struct API LancArg {
   double ch_alpha, ch_beta;
   Long ch_ord;
   Long n_use, n_get, n_true_get;
-  //
-  void init()
-  {
-    initialized = false;
-    ch_alpha = 2.5;
-    ch_beta = 0.022;
-    ch_ord = 200;
-    n_use = 2600;
-    n_get = 2100;
-    n_true_get = 2000;
-  }
   //
   LancArg() { init(); }
   LancArg(double ch_alpha_, double ch_beta_, Long ch_ord_, Long n_use_,
@@ -103,6 +92,17 @@ struct API LancArg {
     n_use = n_use_;
     n_get = n_get_;
     n_true_get = n_true_get_;
+  }
+  //
+  void init()
+  {
+    initialized = false;
+    ch_alpha = 2.5;
+    ch_beta = 0.022;
+    ch_ord = 200;
+    n_use = 2600;
+    n_get = 2100;
+    n_true_get = 2000;
   }
 };
 

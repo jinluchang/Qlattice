@@ -4,6 +4,7 @@ namespace qlat
 {
 
 struct QMAction {
+  enum VType { GET_L, GET_M, GET_DTTV };
   bool initialized;
   RealD alpha;
   RealD beta;
@@ -21,31 +22,7 @@ struct QMAction {
   RealD dt;
   bool measure_offset_L;
   bool measure_offset_M;
-
-  enum VType { GET_L, GET_M, GET_DTTV };
   VType vtype;
-
-  qacc void init()
-  {
-    initialized = false;
-    alpha = 1.0;
-    beta = 1.0;
-    // start_TV = 2.0;
-    FV_offset = 0.0;
-    TV_offset = 0.0;
-    center_bar = 1.0;
-    V_FV_min = 0.0;
-    barrier_strength = 1.0;
-    L = 1.0;
-    M = 0.0;
-    epsilon = 0.0;
-    t_FV_out = 10;
-    t_FV_mid = 5;
-    dt = 1.0;
-    measure_offset_L = false;
-    measure_offset_M = false;
-    vtype = GET_L;
-  }
   //
   qacc QMAction() { init(); }
   //
@@ -81,6 +58,28 @@ struct QMAction {
       vtype = GET_M;  // Calculate Q(M_{i+1}) / Q(M_i)
     else
       vtype = GET_L;  // Calculate Q(L_{i+1}) / Q(L_i)
+  }
+
+  qacc void init()
+  {
+    initialized = false;
+    alpha = 1.0;
+    beta = 1.0;
+    // start_TV = 2.0;
+    FV_offset = 0.0;
+    TV_offset = 0.0;
+    center_bar = 1.0;
+    V_FV_min = 0.0;
+    barrier_strength = 1.0;
+    L = 1.0;
+    M = 0.0;
+    epsilon = 0.0;
+    t_FV_out = 10;
+    t_FV_mid = 5;
+    dt = 1.0;
+    measure_offset_L = false;
+    measure_offset_M = false;
+    vtype = GET_L;
   }
 
   inline RealD V(const Vector<RealD>& x, const Long t)

@@ -203,7 +203,7 @@ inline void print_NONE(const char* filename)
 // }
 
 // RealDD copy structures
-template <class T0, class T1>
+template <typename T0, typename T1>
 qacc void Realcopy(T1& res, const T0& src)
 {
   res = src;

@@ -39,7 +39,7 @@ inline void qlat_map_eo_site(qlat::FieldM<int8_t, 1>& eo, const Geometry& geo,
 }
 
 ///////src and res can be the same pointer
-template <class Ty, Int civ>
+template <typename Ty, Int civ>
 void apply_eo_signT(Ty* sP, Ty* rP, qlat::FieldM<int8_t, 1>& eo,
                     const int8_t dir = 1)
 {
@@ -62,7 +62,7 @@ void apply_eo_signT(Ty* sP, Ty* rP, qlat::FieldM<int8_t, 1>& eo,
   });
 }
 
-template <class Ty, Int civ>
+template <typename Ty, Int civ>
 void apply_eo_signT(qlat::vector<Ty*>& sP, qlat::vector<Ty*>& rP,
                     qlat::FieldM<int8_t, 1>& eo, const int8_t dir = 1)
 {
@@ -73,7 +73,7 @@ void apply_eo_signT(qlat::vector<Ty*>& sP, qlat::vector<Ty*>& rP,
 }
 
 /////src and res can be tthe same pointer
-template <class Ty, Int civ>
+template <typename Ty, Int civ>
 void apply_eo_sign(qlat::FieldM<Ty, civ>& src, qlat::FieldM<Ty, civ>& res,
                    qlat::FieldM<int8_t, 1>& eo, const int8_t dir = 1,
                    const int8_t eo_dir = -1)
@@ -93,7 +93,7 @@ void apply_eo_sign(qlat::FieldM<Ty, civ>& src, qlat::FieldM<Ty, civ>& res,
   apply_eo_signT<Ty, civ>(sP, rP, eo, dir);
 }
 
-template <class Ty, Int civ>
+template <typename Ty, Int civ>
 void apply_eo_sign(std::vector<qlat::FieldM<Ty, civ>>& src,
                    std::vector<qlat::FieldM<Ty, civ>>& res,
                    qlat::FieldM<int8_t, 1>& eo, const int8_t dir = 1,
@@ -106,7 +106,7 @@ void apply_eo_sign(std::vector<qlat::FieldM<Ty, civ>>& src,
 }
 
 ///////src and res can be the same pointer
-template <class Ty, Int civ>
+template <typename Ty, Int civ>
 void apply_eo_zeros(Ty* sP, Ty* rP, qlat::FieldM<int8_t, 1>& eo,
                     const int8_t dir = 1)
 {
@@ -132,7 +132,7 @@ void apply_eo_zeros(Ty* sP, Ty* rP, qlat::FieldM<int8_t, 1>& eo,
 }
 
 /////src and res can be the same pointer
-template <class Ty, Int civ>
+template <typename Ty, Int civ>
 void apply_eo_zeros(qlat::FieldM<Ty, civ>& src, qlat::FieldM<Ty, civ>& res,
                     qlat::FieldM<int8_t, 1>& eo, const int8_t dir = 1,
                     const int8_t eo_dir = -1)
@@ -149,7 +149,7 @@ void apply_eo_zeros(qlat::FieldM<Ty, civ>& src, qlat::FieldM<Ty, civ>& res,
   apply_eo_zeros<Ty, civ>(sP, rP, eo, dir);
 }
 
-template <class Ty, Int civ>
+template <typename Ty, Int civ>
 void apply_eo_zeros(std::vector<qlat::FieldM<Ty, civ>>& src,
                     std::vector<qlat::FieldM<Ty, civ>>& res,
                     qlat::FieldM<int8_t, 1>& eo, const int8_t dir = 1)
@@ -160,7 +160,7 @@ void apply_eo_zeros(std::vector<qlat::FieldM<Ty, civ>>& src,
   }
 }
 
-template <class Ty, Int civ, int8_t Real>
+template <typename Ty, Int civ, int8_t Real>
 void reduce_color_Re(qlat::vector_gpu<Ty>& res, qlat::FieldM<Ty, civ>& p0,
                      qlat::FieldM<Ty, civ>& p1, const Int sign)
 {
@@ -193,7 +193,7 @@ void reduce_color_Re(qlat::vector_gpu<Ty>& res, qlat::FieldM<Ty, civ>& p0,
   });
 }
 
-template <class Ty, Int civ>
+template <typename Ty, Int civ>
 void reduce_color(qlat::vector_gpu<Ty>& res, qlat::FieldM<Ty, civ>& p0,
                   qlat::FieldM<Ty, civ>& p1, const Int sign, const int8_t Real)
 {
@@ -208,7 +208,7 @@ void reduce_color(qlat::vector_gpu<Ty>& res, qlat::FieldM<Ty, civ>& p0,
   }
 }
 
-template <class Ty, Int civ>
+template <typename Ty, Int civ>
 void reduce_color(std::vector<qlat::vector_gpu<Ty>>& res,
                   std::vector<qlat::FieldM<Ty, civ>>& p0,
                   std::vector<qlat::FieldM<Ty, civ>>& p1, const Int sign,
@@ -221,7 +221,7 @@ void reduce_color(std::vector<qlat::vector_gpu<Ty>>& res,
   }
 }
 
-template <class Ty>
+template <typename Ty>
 void reduce_color(qlat::vector<Ty>& resC, qlat::vector_gpu<Ty>& p0,
                   qlat::vector_gpu<Ty>& p1, const Int sign, const Int t0,
                   const Int clear, const Geometry& geo)
@@ -297,7 +297,7 @@ inline void get_index_mappings(qlat::vector<Long>& map, const Geometry& geo)
 }
 
 /////GPU order with color to be outside even odd
-template <class T1, class Ty, Int dir>
+template <typename T1, typename Ty, Int dir>
 void qlat_cf_to_quda_cfT(T1* quda_cf, Ty* src, const Int Dim,
                          const Geometry& geo, qlat::vector<Long>& map_)
 {
@@ -327,14 +327,14 @@ void qlat_cf_to_quda_cfT(T1* quda_cf, Ty* src, const Int Dim,
   });
 }
 
-template <class T1, class Ty>
+template <typename T1, typename Ty>
 void qlat_cf_to_quda_cf_pointer(T1* quda_cf, Ty* src, const Int Dim,
                                 const Geometry& geo, qlat::vector<Long>& map)
 {
   qlat_cf_to_quda_cfT<T1, Ty, 1>(quda_cf, src, Dim, geo, map);
 }
 
-template <class T1, class Ty>
+template <typename T1, typename Ty>
 void quda_cf_to_qlat_cf_pointer(Ty* res, T1* quda_cf, const Int Dim,
                                 const Geometry& geo, qlat::vector<Long>& map)
 {

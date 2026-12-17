@@ -60,8 +60,6 @@ struct API RngState {
   Int cacheAvail;
   bool gaussianAvail;
   //
-  inline void init() { reset(*this); }
-  //
   RngState() { init(); }
   RngState(const std::string& seed) { reset(*this, seed); }
   RngState(const Long seed) { reset(*this, seed); }
@@ -75,6 +73,8 @@ struct API RngState {
     memset((void*)this, 0, sizeof(RngState));
     split_rng_state(*this, rs0, sindex);
   }
+  //
+  inline void init() { reset(*this); }
   //
   RngState split(const std::string& sindex) const
   {
@@ -96,7 +96,7 @@ API inline RngState& get_global_rng_state()
   return rs;
 }
 
-template <class M>
+template <typename M>
 void random_permute(std::vector<M>& vec, const RngState& rs_)
 {
   RngState rs = rs_;

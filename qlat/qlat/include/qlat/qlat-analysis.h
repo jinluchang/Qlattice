@@ -12,6 +12,7 @@
 //
 // load_configuration(gf, csi.infos[k])
 
+#include <qlat-utils/utils-io.h>
 #include <qlat/qlat.h>
 
 namespace qlat

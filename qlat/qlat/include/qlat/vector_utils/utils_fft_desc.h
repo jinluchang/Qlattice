@@ -106,6 +106,16 @@ struct fft_desc_basic {
     ////check_mem();
   }
 
+  ~fft_desc_basic()
+  {
+    Pos0.resize(0);
+    mi_list.resize(0);
+    orderN.resize(0);
+    Nv.resize(0);
+    nv.resize(0);
+    mv.resize(0);
+  }
+
   inline void set_variable();
   inline void print_info();
   inline Long get_mi_curr(Int dir = 3);
@@ -137,16 +147,6 @@ struct fft_desc_basic {
     Nsize = noden;
     Nsize = 12 * 12 * Nsize;
     return Nsize;
-  }
-
-  ~fft_desc_basic()
-  {
-    Pos0.resize(0);
-    mi_list.resize(0);
-    orderN.resize(0);
-    Nv.resize(0);
-    nv.resize(0);
-    mv.resize(0);
   }
 };
 

@@ -341,12 +341,12 @@ or, from the repository root::
 
     python3 -m unittest discover -s qlat-utils/tests -t qlat-utils -v
 
-Measured in the fresh task-104 default Nix environment: the full suite
-(``python3 -m pytest -v``) reports **672 passed + 2740 subtests passed** in
-3.74 s, with 0 skipped.  The ``test_cli.py`` CLI regression,
-``test_data_view_cpp.py`` DataView C++ harness and the DataType
-order/uint32/string-policy guards pass in the fresh environment (not skipped);
-the C++ harness and CLI regression targeted run reports 2 passed in 0.67 s.
+Measured in the fresh task-130 default Nix environment: the full suite
+(``python3 -m pytest -v``) reports **672 passed + 2771 subtests passed** in
+4.04 s, with 0 skipped (the 2771 includes the static-guard scan of the two new
+``lat-data-templates`` implementation files).  The ``test_cli.py`` CLI
+regression, ``test_data_view_cpp.py`` DataView C++ harness and the DataType
+order/uint32/string-policy guards pass in the fresh environment (not skipped).
 The fresh Nix build install checks also run this suite and pass.  All 672
 tests run by default; there is no opt-in slow-test gate.
 

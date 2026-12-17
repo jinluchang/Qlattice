@@ -1,3 +1,6 @@
+#include <qlat-utils/lat-data-func.h>
+#include <qlat-utils/qar.h>
+
 #include <limits>
 #include <string>
 #include <utility>
@@ -387,7 +390,7 @@ LatData parse_legacy_stream(QFile& qfile, const std::optional<DataType>& target)
 
 LegacyContent build_legacy_content(const LatData& ld)
 {
-  const DataType dtype = ld.dtype();
+  const DataType dtype = ld.dtype;
   if (not is_valid_dtype(dtype)) {
     throw_invalid(LatDataErrorKind::InvalidDtype, "save: invalid dtype value.");
   }

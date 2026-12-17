@@ -33,8 +33,9 @@ These types serve as metadata bridges between C++ field storage and Python's buf
 > dtype system uses the six `DataType` singletons (`ComplexD`, `RealD`,
 > `ComplexF`, `RealF`, `Long`, `Int`), which mirror the six-value C++ enum
 > `qlat::DataType` in its self-contained installed header
-> `qlat-utils/qlat_utils/include/qlat-utils/data-type.h` (included directly by
-> `lat-data.h` and `data-view.h`). `DataType` is not `ElemType*`: `ElemType*` are not accepted by
+> `qlat-utils/qlat_utils/include/qlat-utils/data-type.h` (independent of
+> LatData; includes `complex.h` and is included directly by `lat-data.h` and
+> `data-view.h`). `DataType` is not `ElemType*`: `ElemType*` are not accepted by
 > `LatData(dtype=...)` and raise `TypeError`. The only current bridge is the
 > selected-points `to_lat_data`/`from_lat_data` mapping; full migration of
 > `ElemType*` to a shared type vocabulary is future work. On the C++ side the
@@ -64,17 +65,26 @@ It is defined in `qlat_utils.types` and exported from `qlat_utils.types`,
 `TypeError`; the six class attributes are the only instances and are not ints.
 C++ defines the enum as `enum class DataType : std::uint32_t` with
 `ComplexD = 1`, `RealD = 2`, `ComplexF = 3`, `RealF = 4`, `Long = 5`,
-`Int = 6`; `Long` maps to `int64` and `Int` maps to `int32`. Its
-self-contained installed `data-type.h` header (only `<cstdint>` and
-`<type_traits>`; included directly by `lat-data.h` and `data-view.h`) statically
-asserts the underlying type and all six values, and the Cython extern enum and
-C++ `LatDataPayload` variant use the same Long-before-Int order. The Cython
-`extern enum` in `everything.pxd` is only a binding declaration.
-`LatDataElementTraits<T>` remains in `lat-data.h` because it maps the element-tag
-aliases from `complex.h`/`show.h` to `DataType`; moving it into `data-type.h`
-would add those dependencies and break the header's self-containment. The
-remaining trait surface and the removed-helper notes are in
-[`qlat_lat_data`](qlat_lat_data.md#c-containers-and-dataview).
+`Int = 6`; `Long` maps to `int64` and `Int` maps to `int32`. Its installed
+`data-type.h` header is independent of LatData, self-contained and
+standalone-compilable: it includes `<qlat-utils/complex.h>` (for the six
+element-tag aliases) plus `<cstdint>`/`<type_traits>`, and is included directly
+by `lat-data.h` and `data-view.h`. Include `data-type.h` directly when only
+the enum or the two functions are needed.
+It statically asserts the underlying type and all six values, and the Cython
+extern enum and C++ `LatDataPayload` variant use the same Long-before-Int
+order. The Cython `extern enum` in `everything.pxd` is only a binding
+declaration. The header defines two independent constexpr function templates
+in namespace `qlat`: `is_supported_element<T>()` (an SFINAE-safe predicate for
+the six tags) and `element_to_data_type<T>()` (maps a supported tag to
+`DataType`; its `static_assert` fires only for an unsupported `T`).
+`LatDataT`'s static_assert, `from_typed`/`as_typed` and the
+`LatDataElementReturn` SFINAE use `is_supported_element<T>()`; `from_typed`
+uses `element_to_data_type<T>()` for the dtype. The former public
+`LatDataElementTraits` struct and its six specializations are removed; there is
+no public replacement trait type. See
+[`qlat_lat_data`](qlat_lat_data.md#c-containers-and-dataview) for the element
+API and removed-helper notes.
 
 | Member | C++ enum value | Canonical `np.dtype` | C++ element tag | Complex |
 |---|---|---|---|---|

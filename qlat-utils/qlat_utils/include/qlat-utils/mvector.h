@@ -7,7 +7,7 @@
 namespace qlat
 {  //
 
-template <Int DIMN, class T>
+template <Int DIMN, typename T>
 qacc MvectorT<DIMN, T> operator+(const MvectorT<DIMN, T>& x,
                                  const MvectorT<DIMN, T>& y)
 {
@@ -18,7 +18,7 @@ qacc MvectorT<DIMN, T> operator+(const MvectorT<DIMN, T>& x,
   return ret;
 }
 
-template <Int DIMN, class T>
+template <Int DIMN, typename T>
 qacc MvectorT<DIMN, T> operator-(const MvectorT<DIMN, T>& x,
                                  const MvectorT<DIMN, T>& y)
 {
@@ -29,7 +29,7 @@ qacc MvectorT<DIMN, T> operator-(const MvectorT<DIMN, T>& x,
   return ret;
 }
 
-template <Int DIMN, class T>
+template <Int DIMN, typename T>
 qacc MvectorT<DIMN, T> operator-(const MvectorT<DIMN, T>& x)
 {
   MvectorT<DIMN, T> ret;
@@ -39,7 +39,7 @@ qacc MvectorT<DIMN, T> operator-(const MvectorT<DIMN, T>& x)
   return ret;
 }
 
-template <Int DIMN, class T>
+template <Int DIMN, typename T>
 qacc MvectorT<DIMN, T> operator*(const T& x, const MvectorT<DIMN, T>& y)
 {
   MvectorT<DIMN, T> ret;
@@ -49,7 +49,7 @@ qacc MvectorT<DIMN, T> operator*(const T& x, const MvectorT<DIMN, T>& y)
   return ret;
 }
 
-template <Int DIMN, class T>
+template <Int DIMN, typename T>
 qacc MvectorT<DIMN, T> operator*(const MvectorT<DIMN, T>& x, const T& y)
 {
   MvectorT<DIMN, T> ret;
@@ -59,7 +59,7 @@ qacc MvectorT<DIMN, T> operator*(const MvectorT<DIMN, T>& x, const T& y)
   return ret;
 }
 
-template <Int DIMN, class T>
+template <Int DIMN, typename T>
 qacc MvectorT<DIMN, T> operator/(const MvectorT<DIMN, T>& x, const T& y)
 {
   MvectorT<DIMN, T> ret;
@@ -69,7 +69,7 @@ qacc MvectorT<DIMN, T> operator/(const MvectorT<DIMN, T>& x, const T& y)
   return ret;
 }
 
-template <Int DIMN, class T>
+template <Int DIMN, typename T>
 qacc ComplexD dot_product(const MvectorT<DIMN, T>& x,
                           const MvectorT<DIMN, T>& y)
 {
@@ -80,13 +80,13 @@ qacc ComplexD dot_product(const MvectorT<DIMN, T>& x,
   return ret;
 }
 
-template <Int DIMN, class T>
+template <Int DIMN, typename T>
 qacc void set_zero(MvectorT<DIMN, T>& m)
 {
   memset((void*)&m, 0, sizeof(MvectorT<DIMN, T>));
 }
 
-template <Int DIMN, class T>
+template <Int DIMN, typename T>
 qacc void set_unit(MvectorT<DIMN, T>& m, const ComplexD& coef = 1.0)
 {
   for (Int i = 0; i < DIMN; ++i) {
@@ -94,7 +94,7 @@ qacc void set_unit(MvectorT<DIMN, T>& m, const ComplexD& coef = 1.0)
   }
 }
 
-template <Int DIMN, class T>
+template <Int DIMN, typename T>
 qacc RealD qnorm(const MvectorT<DIMN, T>& m)
 {
   RealD ret = 0.0;
@@ -104,7 +104,7 @@ qacc RealD qnorm(const MvectorT<DIMN, T>& m)
   return ret;
 }
 
-template <Int DIMN, class T>
+template <Int DIMN, typename T>
 qacc MvectorT<DIMN, T> vector_conjugate(const MvectorT<DIMN, T>& x)
 {
   MvectorT<DIMN, T> ret;
@@ -114,7 +114,7 @@ qacc MvectorT<DIMN, T> vector_conjugate(const MvectorT<DIMN, T>& x)
   return ret;
 }
 
-template <Int DIMN, class T>
+template <Int DIMN, typename T>
 std::string show(const MvectorT<DIMN, T>& m)
 {
   std::ostringstream out;

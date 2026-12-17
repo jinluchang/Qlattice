@@ -71,7 +71,7 @@ inline std::vector<std::string> get_all_caches_info()
   return infos;
 }
 
-template <class K, class M>
+template <typename K, typename M>
 struct API Cache : CacheBase {
   std::map<K, std::pair<Long, M>> m;
   Long idx;

@@ -32,8 +32,9 @@ using ComplexD = quda::complex_t;
 
 #else
 
-static_assert(std::is_same<quda::Complex, std::complex<double>>::value,
-              "This application requires legacy QUDA Complex == std::complex<double>");
+static_assert(
+    std::is_same<quda::Complex, std::complex<double>>::value,
+    "This application requires legacy QUDA Complex == std::complex<double>");
 
 using RealD = double;
 using ComplexD = quda::Complex;
@@ -42,13 +43,14 @@ using ComplexD = quda::Complex;
 
 static_assert(std::is_same<RealD, double>::value,
               "This application supports only double-precision QUDA");
-static_assert(std::is_same<ComplexD, std::complex<double>>::value,
-              "This application requires a host std::complex<double> QUDA type");
+static_assert(
+    std::is_same<ComplexD, std::complex<double>>::value,
+    "This application requires a host std::complex<double> QUDA type");
 
 using Real = RealD;
 using Complex = ComplexD;
 
-} // namespace qudaC
+}  // namespace qudaC
 
 namespace quda
 {
@@ -202,7 +204,8 @@ inline bool read_quda_split_grid(quda::CommKey& grid)
 
 // Check parent topology and the requested qlat_splited_mrh_grid collectively
 // after QUDA initialization. Unset/1 enables the check;
-// qlat_quda_check_geometry=0 skips it after checking settings agree on all ranks.
+// qlat_quda_check_geometry=0 skips it after checking settings agree on all
+// ranks.
 inline void check_quda_startup_geometry()
 {
   const MPI_Comm comm = get_comm();
@@ -270,25 +273,25 @@ inline void check_quda_startup_geometry()
   if (first_bad != size) {
     char detail[768] = {};
     if (rank == first_bad) {
-      std::snprintf(detail, sizeof(detail),
-                    "Qlat initialized=%d node=%d/%d grid=(%d,%d,%d,%d) "
-                    "coords=(%d,%d,%d,%d) MPI=%d/%d; "
-                    "QUDA node=%d/%zu grid=(%d,%d,%d,%d) coords=(%d,%d,%d,%d); "
-                    "MPI comparison=%d (IDENT=%d, CONGRUENT=%d); "
-                    "qlat_splited_mrh_grid='%.96s' parsed=(%d,%d,%d,%d) valid=%d; "
-                    "split min=(%d,%d,%d,%d) max=(%d,%d,%d,%d). "
-                    "Require four positive factors dividing the parent grid, "
-                    "identical on all ranks",
-                    int(geon.initialized), geon.id_node, geon.num_node,
-                    geon.size_node[0], geon.size_node[1], geon.size_node[2],
-                    geon.size_node[3], geon.coor_node[0], geon.coor_node[1],
-                    geon.coor_node[2], geon.coor_node[3], rank, size, quda_rank,
-                    quda_size, dims[0], dims[1], dims[2], dims[3], coords[0],
-                    coords[1], coords[2], coords[3], relation, MPI_IDENT,
-                    MPI_CONGRUENT, split_value ? split_value : "<unset>",
-                    split[0], split[1], split[2], split[3], int(split_valid),
-                    checks[1], checks[2], checks[3], checks[4], -checks[5],
-                    -checks[6], -checks[7], -checks[8]);
+      std::snprintf(
+          detail, sizeof(detail),
+          "Qlat initialized=%d node=%d/%d grid=(%d,%d,%d,%d) "
+          "coords=(%d,%d,%d,%d) MPI=%d/%d; "
+          "QUDA node=%d/%zu grid=(%d,%d,%d,%d) coords=(%d,%d,%d,%d); "
+          "MPI comparison=%d (IDENT=%d, CONGRUENT=%d); "
+          "qlat_splited_mrh_grid='%.96s' parsed=(%d,%d,%d,%d) valid=%d; "
+          "split min=(%d,%d,%d,%d) max=(%d,%d,%d,%d). "
+          "Require four positive factors dividing the parent grid, "
+          "identical on all ranks",
+          int(geon.initialized), geon.id_node, geon.num_node, geon.size_node[0],
+          geon.size_node[1], geon.size_node[2], geon.size_node[3],
+          geon.coor_node[0], geon.coor_node[1], geon.coor_node[2],
+          geon.coor_node[3], rank, size, quda_rank, quda_size, dims[0], dims[1],
+          dims[2], dims[3], coords[0], coords[1], coords[2], coords[3],
+          relation, MPI_IDENT, MPI_CONGRUENT,
+          split_value ? split_value : "<unset>", split[0], split[1], split[2],
+          split[3], int(split_valid), checks[1], checks[2], checks[3],
+          checks[4], -checks[5], -checks[6], -checks[7], -checks[8]);
     }
     MPI_Bcast(detail, sizeof(detail), MPI_CHAR, first_bad, comm);
     if (rank == 0) {
@@ -300,11 +303,12 @@ inline void check_quda_startup_geometry()
     return;
   }
   if (rank == 0) {
-    std::printf("QUDA geometry check PASS: grid=(%d,%d,%d,%d), ranks=%d "
-                "split=(%d,%d,%d,%d) expected_child=(%d,%d,%d,%d)\n",
-                dims[0], dims[1], dims[2], dims[3], size,
-                split[0], split[1], split[2], split[3], dims[0]/split[0],
-                dims[1]/split[1], dims[2]/split[2], dims[3]/split[3]);
+    std::printf(
+        "QUDA geometry check PASS: grid=(%d,%d,%d,%d), ranks=%d "
+        "split=(%d,%d,%d,%d) expected_child=(%d,%d,%d,%d)\n",
+        dims[0], dims[1], dims[2], dims[3], size, split[0], split[1], split[2],
+        split[3], dims[0] / split[0], dims[1] / split[1], dims[2] / split[2],
+        dims[3] / split[3]);
   }
 }
 
@@ -496,7 +500,7 @@ inline void quda_end()
   endQuda();
 }
 
-template <class Ta, class Ty>
+template <typename Ta, typename Ty>
 void quda_convert_gauge(Ta* qgf, Ty* gf, const Geometry& geo, Int dir = 0,
                         Int GPU = 0)
 {
@@ -527,7 +531,7 @@ void quda_convert_gauge(Ta* qgf, Ty* gf, const Geometry& geo, Int dir = 0,
   });
 }
 
-template <class Ta, class Td>
+template <typename Ta, typename Td>
 void quda_convert_gauge(qlat::vector<qlat::ComplexT<Ta>>& qgf,
                         GaugeFieldT<Td>& gf, Int dir = 0, Int GPU = 0)
 {
@@ -894,7 +898,7 @@ void applyGaugeFieldScaling_long(
   }
 }
 
-template <class Td, class T1>
+template <typename Td, typename T1>
 void Ffield4d_to_quda_ff(T1* quda_ff, qlat::FermionField4dT<Td>& ff,
                          Int dir = 1)
 {
@@ -924,13 +928,13 @@ void Ffield4d_to_quda_ff(T1* quda_ff, qlat::FermionField4dT<Td>& ff,
   }
 }
 
-template <class Td, class T1>
+template <typename Td, typename T1>
 void quda_ff_to_Ffield4d(qlat::FermionField4dT<Td>& ff, T1* quda_ff)
 {
   Ffield4d_to_quda_ff(quda_ff, ff, 0);
 }
 
-template <class Ty, class T1>
+template <typename Ty, typename T1>
 void qlat_cf_to_quda_cf_test(T1* quda_cf, Ty* src, const Geometry& geo, Int Dim,
                              Int dir = 1)
 {
@@ -958,14 +962,14 @@ void qlat_cf_to_quda_cf_test(T1* quda_cf, Ty* src, const Geometry& geo, Int Dim,
   });
 }
 
-template <class Ty, class T1>
+template <typename Ty, typename T1>
 void quda_cf_to_qlat_cf_test(Ty* qlat_cf, T1* quda_cf, const Geometry& geo,
                              Int Dim)
 {
   qlat_cf_to_quda_cf_test(quda_cf, qlat_cf, geo, Dim, 0);
 }
 
-template <class Ty, class T1>
+template <typename Ty, typename T1>
 void qlat_cf_to_quda_cf_test(T1* quda_cf, colorFT& qlat_cf, Int dir = 1)
 {
   Qassert(qlat_cf.initialized);
@@ -980,7 +984,7 @@ void qlat_cf_to_quda_cf_test(T1* quda_cf, colorFT& qlat_cf, Int dir = 1)
   qlat_cf_to_quda_cf_test(quda_cf, src, geo, Dim, dir);
 }
 
-template <class Ty, class T1>
+template <typename Ty, typename T1>
 void quda_cf_to_qlat_cf_test(colorFT& qlat_cf, T1* quda_cf)
 {
   qlat_cf_to_quda_cf_test(quda_cf, qlat_cf, 0);
@@ -1087,7 +1091,7 @@ void quda_cf_to_qlat_cf_test(colorFT& qlat_cf, T1* quda_cf)
   Always copy to double precions Quda fields first
   x and src may share the same pointers
 */
-template <class Ty, Int dir>
+template <typename Ty, Int dir>
 void qlat_cf_to_quda_cfT(quda::ColorSpinorField& x, Ty* src,
                          const Geometry& geo, qlat::vector<Long>& map)
 {
@@ -1178,14 +1182,14 @@ void qlat_cf_to_quda_cfT(quda::ColorSpinorField& x, Ty* src,
   }
 }
 
-template <class Ty>
+template <typename Ty>
 void qlat_cf_to_quda_cf(quda::ColorSpinorField& x, Ty* src, const Geometry& geo,
                         qlat::vector<Long>& map)
 {
   qlat_cf_to_quda_cfT<Ty, 1>(x, src, geo, map);
 }
 
-template <class Ty>
+template <typename Ty>
 void quda_cf_to_qlat_cf(Ty* src, quda::ColorSpinorField& x, const Geometry& geo,
                         qlat::vector<Long>& map)
 {

@@ -10,7 +10,7 @@
 namespace qlat
 {  //
 
-template <class M>
+template <typename M>
 struct API Handle {
   mutable M* p;
   //
@@ -52,7 +52,7 @@ struct API Handle {
   }
 };
 
-template <class M>
+template <typename M>
 struct API ConstHandle {
   mutable const M* p;
   //
@@ -78,7 +78,7 @@ struct API ConstHandle {
   }
 };
 
-template <class M>
+template <typename M>
 struct API Vector {
   mutable M* p;
   Long n;
@@ -118,7 +118,7 @@ struct API Vector {
     n = 1;
   }
   //
-  template <class N>
+  template <typename N>
   qacc void set_cast(const Vector<N>& vec)
   {
     if (vec.p == NULL) {
@@ -135,8 +135,9 @@ struct API Vector {
   //
   qacc const M& operator[](const Long i) const
   {
-    qassert_info(0 <= i && i < n,
-                 { std::printf("Vector::operator[]: i=%" PRId64 " n=%" PRId64, i, n); });
+    qassert_info(0 <= i && i < n, {
+      std::printf("Vector::operator[]: i=%" PRId64 " n=%" PRId64, i, n);
+    });
     return p[i];
   }
   qacc M& operator[](const Long i)
@@ -163,7 +164,7 @@ struct API Vector {
   }
 };
 
-template <class M, std::size_t N>
+template <typename M, std::size_t N>
 struct API Array {
   mutable M* p;
   //

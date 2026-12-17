@@ -59,7 +59,7 @@ void make_tree_gauge_transformation(GaugeTransform& gt, const GaugeField& gf,
                                     const Coordinate& dirs = Coordinate(0, 1, 2,
                                                                         3));
 
-template <class Inverter>
+template <typename Inverter>
 struct GaugeTransformInverter
 // gt_inv should be: gt_invert(gt_inv, gt);
 // the result should be the same as invert with gf_fix where
@@ -99,7 +99,7 @@ struct GaugeTransformInverter
   }
 };
 
-template <class Inverter>
+template <typename Inverter>
 inline void invert(FermionField4d& out, const FermionField4d& in,
                    const GaugeTransformInverter<Inverter>& gtinv)
 {
@@ -113,7 +113,7 @@ inline void invert(FermionField4d& out, const FermionField4d& in,
 
 // -------------------------------------------------------------------------
 
-template <class Inverter>
+template <typename Inverter>
 void set_wall_src_propagator(Propagator4d& prop, const Int tslice,
                              const CoordinateD& lmom, const Inverter& inv,
                              const GaugeTransform& gt,

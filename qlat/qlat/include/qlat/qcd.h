@@ -36,7 +36,7 @@ struct U1GaugeTransform : FieldM<ComplexF, 1> {
 // `unitarize(ColorMatrix&)` from matrix-hmc.h.  Two independently compiled
 // copies of the inline routine can contract FP operations differently when
 // FMA is enabled (-march=x86-64-v3) and then differ in the last bits.
-template <class T>
+template <typename T>
 void unitarize(Field<ColorMatrixT<T>>& gf);
 
 void unitarize(Field<ColorMatrix>& gf);
@@ -152,7 +152,7 @@ inline void read_gauge_field_header(GaugeFieldInfo& gfi,
   bcast(gfi.datatype);
 }
 
-template <class T>
+template <typename T>
 Long save_gauge_field(const GaugeFieldT<T>& gf, const std::string& path,
                       const GaugeFieldInfo& gfi_ = GaugeFieldInfo())
 {
@@ -191,7 +191,7 @@ Long save_gauge_field(const GaugeFieldT<T>& gf, const std::string& path,
   return file_size;
 }
 
-template <class T = Real>
+template <typename T = Real>
 Long load_gauge_field(GaugeFieldT<T>& gf, const std::string& path)
 {
   TIMER_VERBOSE_FLOPS("load_gauge_field");
@@ -273,7 +273,7 @@ Long load_gauge_field(GaugeFieldT<T>& gf, const std::string& path)
   return file_size;
 }
 
-template <class T = Real>
+template <typename T = Real>
 inline Long load_gauge_field_cps3x3(GaugeFieldT<T>& gf, const std::string& path)
 // assuming gf already initialized and have correct size;
 {
@@ -302,7 +302,7 @@ inline Long load_gauge_field_cps3x3(GaugeFieldT<T>& gf, const std::string& path)
   return file_size;
 }
 
-template <class T = Real>
+template <typename T = Real>
 inline Long load_gauge_field_milc(GaugeFieldT<T>& gf, const std::string& path,
                                   const bool par_read = false)
 // assuming gf already initialized and have correct size;
@@ -347,7 +347,7 @@ inline Long load_gauge_field_milc(GaugeFieldT<T>& gf, const std::string& path,
   return file_size;
 }
 
-template <class T>
+template <typename T>
 void twist_boundary_at_boundary(GaugeFieldT<T>& gf, double lmom, Int mu)
 {
   TIMER_VERBOSE_FLOPS("twist_boundary_at_boundary");

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <qlat-utils/lat-data-func.h>
+
 #include "compute-meson-snk-src.h"
 #include "compute-utils.h"
 #include "data-load.h"

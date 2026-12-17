@@ -229,14 +229,14 @@ inline Long get_total_flops()
   return flops;
 }
 
-template <class K>
+template <typename K>
 bool has(const std::set<K>& m, const K& key)
 {
   typename std::set<K>::const_iterator it = m.find(key);
   return it != m.end();
 }
 
-template <class K, class M>
+template <typename K, typename M>
 bool has(const std::map<K, M>& m, const K& key)
 {
   typename std::map<K, M>::const_iterator it = m.find(key);
@@ -297,6 +297,24 @@ struct API Timer {
   Long start_flops;
   Long stop_flops;
   Long flops;
+  //
+  Timer() { init(); }
+  Timer(const std::string& fname_str)
+  {
+    init();
+    init(fname_str);
+  }
+  Timer(const std::string& cname_str, const std::string& fname_str)
+  {
+    init();
+    init(cname_str, fname_str);
+  }
+  Timer(const std::string& fname_str, const bool is_using_total_flops_)
+  {
+    init();
+    init(fname_str);
+    is_using_total_flops = is_using_total_flops_;
+  }
   //
   API static std::map<std::string, Long>& get_timer_info_index_map()
   {
@@ -379,24 +397,6 @@ struct API Timer {
   {
     static Long max_len = get_env_long_default("q_timer_max_func_name_len", 75);
     return max_len;
-  }
-  //
-  Timer() { init(); }
-  Timer(const std::string& fname_str)
-  {
-    init();
-    init(fname_str);
-  }
-  Timer(const std::string& cname_str, const std::string& fname_str)
-  {
-    init();
-    init(cname_str, fname_str);
-  }
-  Timer(const std::string& fname_str, const bool is_using_total_flops_)
-  {
-    init();
-    init(fname_str);
-    is_using_total_flops = is_using_total_flops_;
   }
   //
   void init();

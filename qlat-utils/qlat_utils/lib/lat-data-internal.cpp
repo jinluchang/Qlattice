@@ -1,3 +1,6 @@
+#include <qlat-utils/lat-data-func.h>
+#include <qlat-utils/qar.h>
+
 #include <limits>
 #include <string>
 

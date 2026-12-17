@@ -87,13 +87,13 @@ Long idx_from_xg(const Coordinate& xg, const FieldSelection& fsel);
 
 // ---------------------------------------
 
-template <class M>
+template <typename M>
 bool is_initialized(const SelectedField<M>& sf)
 {
   return sf.initialized;
 }
 
-template <class M>
+template <typename M>
 bool is_consistent(const SelectedField<M>& sf, const FieldSelection& fsel)
 {
   return sf.initialized and sf.n_elems == fsel.n_elems and
@@ -103,7 +103,7 @@ bool is_consistent(const SelectedField<M>& sf, const FieldSelection& fsel)
          fsel.f_local_idx.geo().is_only_local;
 }
 
-template <class M>
+template <typename M>
 SelectedField<M>& operator+=(SelectedField<M>& f, const SelectedField<M>& f1)
 {
   TIMER("sel_field_operator+=");
@@ -122,7 +122,7 @@ SelectedField<M>& operator+=(SelectedField<M>& f, const SelectedField<M>& f1)
   return f;
 }
 
-template <class M>
+template <typename M>
 SelectedField<M>& operator-=(SelectedField<M>& f, const SelectedField<M>& f1)
 {
   TIMER("sel_field_operator-=");
@@ -143,7 +143,7 @@ SelectedField<M>& operator-=(SelectedField<M>& f, const SelectedField<M>& f1)
   return f;
 }
 
-template <class M>
+template <typename M>
 SelectedField<M>& operator*=(SelectedField<M>& f, const double factor)
 {
   TIMER("sel_field_operator*=(F,D)");
@@ -155,7 +155,7 @@ SelectedField<M>& operator*=(SelectedField<M>& f, const double factor)
   return f;
 }
 
-template <class M>
+template <typename M>
 SelectedField<M>& operator*=(SelectedField<M>& f, const ComplexD factor)
 {
   TIMER("sel_field_operator*=(F,C)");
@@ -167,7 +167,7 @@ SelectedField<M>& operator*=(SelectedField<M>& f, const ComplexD factor)
   return f;
 }
 
-template <class M>
+template <typename M>
 void only_keep_selected_points(Field<M>& f, const FieldSelection& fsel)
 {
   TIMER("only_keep_selected_points");
@@ -187,7 +187,7 @@ void only_keep_selected_points(Field<M>& f, const FieldSelection& fsel)
   }
 }
 
-template <class M>
+template <typename M>
 RealD qnorm(const SelectedField<M>& sf)
 {
   TIMER("qnorm(sf)");
@@ -196,7 +196,7 @@ RealD qnorm(const SelectedField<M>& sf)
   return s;
 }
 
-template <class M>
+template <typename M>
 void qnorm_field(SelectedField<RealD>& f, const SelectedField<M>& f1)
 {
   TIMER("qnorm_field(f,f1)");
@@ -212,7 +212,7 @@ void set_sqrt_field(SelectedField<RealD>& f, const SelectedField<RealD>& f1);
 
 // -------------------------------------------
 
-template <class M>
+template <typename M>
 void set_selected_field(SelectedField<M>& sf, const Field<M>& f,
                         const FieldSelection& fsel)
 {
@@ -233,7 +233,7 @@ void set_selected_field(SelectedField<M>& sf, const Field<M>& f,
   });
 }
 
-template <class M>
+template <typename M>
 void set_selected_field(SelectedField<M>& sf, const SelectedField<M>& sf0,
                         const FieldSelection& fsel, const FieldSelection& fsel0,
                         const bool is_keeping_data = true)
@@ -275,7 +275,7 @@ void set_selected_field(SelectedField<M>& sf, const SelectedField<M>& sf0,
   });
 }
 
-template <class M>
+template <typename M>
 void set_selected_field(SelectedField<M>& sf, const SelectedPoints<M>& sp,
                         const FieldSelection& fsel, const PointsSelection& psel,
                         const bool is_keeping_data = true)
@@ -310,7 +310,7 @@ void set_selected_field(SelectedField<M>& sf, const SelectedPoints<M>& sp,
   });
 }
 
-template <class M>
+template <typename M>
 void set_selected_points(SelectedPoints<M>& sp, const SelectedField<M>& sf,
                          const PointsSelection& psel,
                          const FieldSelection& fsel,
@@ -389,7 +389,7 @@ void set_selected_points(SelectedPoints<M>& sp, const SelectedField<M>& sf,
   }
 }
 
-template <class M>
+template <typename M>
 void set_field_selected(Field<M>& f, const SelectedField<M>& sf,
                         const FieldSelection& fsel,
                         const bool is_keeping_data = true)
@@ -418,7 +418,7 @@ void set_field_selected(Field<M>& f, const SelectedField<M>& sf,
 
 // -------------------------------------------
 
-template <class M>
+template <typename M>
 bool is_consistent(const SelectedPoints<M>& sp, const SelectedField<M>& sf,
                    const PointsSelection& psel, const FieldSelection& fsel)
 {
@@ -446,7 +446,7 @@ bool is_consistent(const SelectedPoints<M>& sp, const SelectedField<M>& sf,
   return qnorm_diff == 0.0;
 }
 
-template <class M>
+template <typename M>
 void acc_field(Field<M>& f, const SelectedField<M>& sf,
                const FieldSelection& fsel)
 // f can be empty
@@ -471,7 +471,7 @@ void acc_field(Field<M>& f, const SelectedField<M>& sf,
   });
 }
 
-template <class M>
+template <typename M>
 std::vector<M> field_sum_tslice(const SelectedField<M>& sf,
                                 const FieldSelection& fsel, const Int t_dir = 3)
 // length = t_size * multiplicity
@@ -497,7 +497,7 @@ std::vector<M> field_sum_tslice(const SelectedField<M>& sf,
   return vec;
 }
 
-template <class M>
+template <typename M>
 void field_glb_sum_tslice(SelectedPoints<M>& sp, const SelectedField<M>& sf,
                           const FieldSelection& fsel, const Int t_dir = 3)
 {
@@ -512,7 +512,7 @@ void field_glb_sum_tslice(SelectedPoints<M>& sp, const SelectedField<M>& sf,
   sp.points = vec;
 }
 
-template <class M, QLAT_ENABLE_IF(is_data_value_type<M>())>
+template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>())>
 void set_u_rand(SelectedField<M>& sf, const FieldSelection& fsel,
                 const RngState& rs, const RealD lower = -1.0,
                 const RealD upper = 1.0)
@@ -541,7 +541,7 @@ void set_u_rand(SelectedField<M>& sf, const FieldSelection& fsel,
   });
 }
 
-template <class M, QLAT_ENABLE_IF(is_data_value_type<M>())>
+template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>())>
 void set_g_rand(SelectedField<M>& sf, const FieldSelection& fsel,
                 const RngState& rs, const RealD center = 0.0,
                 const RealD sigma = 1.0)
@@ -570,7 +570,7 @@ void set_g_rand(SelectedField<M>& sf, const FieldSelection& fsel,
   });
 }
 
-template <class M, class N>
+template <typename M, typename N>
 void convert_field_float_from_double(SelectedField<N>& ff,
                                      const SelectedField<M>& f)
 // interface_function
@@ -593,7 +593,7 @@ void convert_field_float_from_double(SelectedField<N>& ff,
   qacc_for(i, ffd.size(), { ffd[i] = fd[i]; });
 }
 
-template <class M, class N>
+template <typename M, typename N>
 void convert_field_double_from_float(SelectedField<N>& ff,
                                      const SelectedField<M>& f)
 // interface_function

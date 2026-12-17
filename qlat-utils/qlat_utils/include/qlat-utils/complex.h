@@ -57,13 +57,13 @@ constexpr qlat::Int qlat_aligned_bytes(qlat::Int size)
 namespace qlat
 {  //
 
-template <class M, class N>
+template <typename M, typename N>
 qacc constexpr bool is_same()
 {
   return std::is_same<M, N>::value;
 }
 
-template <class M>
+template <typename M>
 qacc constexpr bool is_real()
 {
   bool ret = false;
@@ -77,25 +77,25 @@ qacc constexpr bool is_real()
   return ret;
 }
 
-template <class T, QLAT_ENABLE_IF(is_real<T>())>
+template <typename T, QLAT_ENABLE_IF(is_real<T>())>
 qacc bool qisnan(const T& x)
 {
   return std::isnan(x);
 }
 
-template <class T, QLAT_ENABLE_IF(is_real<T>())>
+template <typename T, QLAT_ENABLE_IF(is_real<T>())>
 qacc RealD qnorm(const T& x)
 {
   return x * x;
 }
 
-template <class M, class N, QLAT_ENABLE_IF(is_real<M>() and is_real<N>())>
+template <typename M, typename N, QLAT_ENABLE_IF(is_real<M>() and is_real<N>())>
 qacc RealD qnorm(const M& x, const N& y)
 {
   return x * y;
 }
 
-template <class T, QLAT_ENABLE_IF(is_real<T>())>
+template <typename T, QLAT_ENABLE_IF(is_real<T>())>
 qacc T qconj(const T& x)
 {
   return x;
@@ -103,22 +103,22 @@ qacc T qconj(const T& x)
 
 #ifdef QLAT_USE_ACC
 
-template <class T, QLAT_ENABLE_IF(is_real<T>())>
+template <typename T, QLAT_ENABLE_IF(is_real<T>())>
 using ComplexT = thrust::complex<T>;
 
-template <class T>
+template <typename T>
 qacc ComplexT<T> qconj(const ComplexT<T>& x)
 {
   return thrust::conj(x);
 }
 
-template <class T>
+template <typename T>
 qacc RealD qnorm(const ComplexT<T>& x)
 {
   return thrust::norm(x);
 }
 
-template <class T>
+template <typename T>
 qacc ComplexT<T> qpolar(const T& r, const T& theta = T())
 {
   return thrust::polar(r, theta);
@@ -126,22 +126,22 @@ qacc ComplexT<T> qpolar(const T& r, const T& theta = T())
 
 #else
 
-template <class T, QLAT_ENABLE_IF(is_real<T>())>
+template <typename T, QLAT_ENABLE_IF(is_real<T>())>
 using ComplexT = std::complex<T>;
 
-template <class T>
+template <typename T>
 ComplexT<T> qconj(const ComplexT<T>& x)
 {
   return std::conj(x);
 }
 
-template <class T>
+template <typename T>
 RealD qnorm(const ComplexT<T>& x)
 {
   return std::norm(x);
 }
 
-template <class T>
+template <typename T>
 ComplexT<T> qpolar(const T& r, const T& theta = T())
 {
   return std::polar(r, theta);
@@ -149,13 +149,13 @@ ComplexT<T> qpolar(const T& r, const T& theta = T())
 
 #endif
 
-template <class T1, class T2>
+template <typename T1, typename T2>
 qacc RealD qnorm(const ComplexT<T1>& x, const ComplexT<T2>& y)
 {
   return qnorm(x.real(), y.real()) + qnorm(x.imag(), y.imag());
 }
 
-template <class T>
+template <typename T>
 qacc bool qisnan(const ComplexT<T>& arg)
 {
   return qisnan(arg.real()) or qisnan(arg.imag());
@@ -167,7 +167,7 @@ using ComplexF = ComplexT<RealF>;
 
 using Complex = ComplexT<Real>;
 
-template <class M>
+template <typename M>
 qacc constexpr bool is_complex()
 {
   bool ret = false;
@@ -181,7 +181,7 @@ qacc constexpr bool is_complex()
 
 const ComplexD ii(0, 1);
 
-template <class T>
+template <typename T>
 inline std::string show(const ComplexT<T>& x)
 {
   return ssprintf("(%24.17E + %24.17E j)", x.real(), x.imag());
@@ -244,20 +244,20 @@ qacc ComplexT<RealDD> operator*(const ComplexT<RealDD>& b, const RealDD& a)
   return ComplexT<RealDD>(b.real() * a, b.imag() * a);
 }
 
-template <class Ta, class Tb>
+template <typename Ta, typename Tb>
 qacc void copy_complex(ComplexT<Ta>& r, const ComplexT<Tb>& a)
 {
   r = a;
   // r = ComplexT<Ta>(a.real(), a.imag());
 }
 
-template <class Ta>
+template <typename Ta>
 qacc void copy_complex(ComplexT<Ta>& r, const ComplexT<RealDD>& a)
 {
   r = a;
 }
 
-template <class Ta>
+template <typename Ta>
 qacc Ta qfabs(Ta a)
 {
   return std::fabs(a);
@@ -269,7 +269,7 @@ qacc RealDD qfabs(RealDD a)
   return fabsT(a);
 }
 
-template <class Ta>
+template <typename Ta>
 qacc Ta qsqrt(Ta a)
 {
   return std::sqrt(a);
@@ -281,7 +281,7 @@ qacc RealDD qsqrt(RealDD a)
   return sqrtT(a);
 }
 
-template <class Ta>
+template <typename Ta>
 qacc Ta qfmin(Ta a, Ta b)
 {
   return fmin(a, b);
@@ -305,19 +305,19 @@ qacc RealDD qfmin(RealDD a, RealDD b)
   return b;
 }
 
-template <class Ta>
+template <typename Ta>
 qacc Ta qsin(Ta a)
 {
   return sin(a);
 }
 
-template <class Ta>
+template <typename Ta>
 qacc Ta qcos(Ta a)
 {
   return cos(a);
 }
 
-template <class Ta>
+template <typename Ta>
 qacc Ta qacos(Ta a)
 {
   return acos(a);
@@ -422,7 +422,7 @@ qacc RealDD qnorm(const ComplexT<RealDD>& a)
   return sq;
 }
 
-template <class T>
+template <typename T>
 qacc ComplexT<RealDD> qconj(const ComplexT<RealDD>& x)
 {
   // RealDD tmp = minus(x.imag());

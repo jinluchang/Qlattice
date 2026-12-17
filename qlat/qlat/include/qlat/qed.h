@@ -10,15 +10,15 @@
 namespace qlat
 {  //
 
-template <class T = Real>
+template <typename T = Real>
 struct QedGaugeFieldT : FieldM<ComplexT<T>, DIMN> {
 };
 
-template <class T = Real>
+template <typename T = Real>
 struct ComplexScalerFieldT : FieldM<ComplexT<T>, 1> {
 };
 
-template <class T = Real>
+template <typename T = Real>
 struct SpinPropagator4dT : FieldM<SpinMatrixT<T>, 1> {
 };
 
@@ -34,7 +34,7 @@ using SpinProp = SpinPropagator4d;
 
 #endif
 
-template <class T>
+template <typename T>
 inline void take_real_part_and_multiply_sqrt2(Field<T>& f)
 {
   TIMER("take_real_part_and_multiply_sqrt2");
@@ -50,7 +50,7 @@ inline void take_real_part_and_multiply_sqrt2(Field<T>& f)
   }
 }
 
-template <class T>
+template <typename T>
 inline void set_mom_stochastic_qed_field_feynman(Field<T>& f,
                                                  const Geometry& geo,
                                                  const Int multiplicity,
@@ -89,7 +89,7 @@ inline void set_mom_stochastic_qed_field_feynman(Field<T>& f,
   }
 }
 
-template <class T>
+template <typename T>
 inline void set_stochastic_qed_field_feynman(Field<T>& f, const Geometry& geo,
                                              const Int multiplicity,
                                              const RngState& rs)
@@ -100,7 +100,7 @@ inline void set_stochastic_qed_field_feynman(Field<T>& f, const Geometry& geo,
   take_real_part_and_multiply_sqrt2(f);
 }
 
-template <class T>
+template <typename T>
 inline void set_mom_stochastic_qed_field_mass(Field<T>& f, const Geometry& geo,
                                               const Int multiplicity,
                                               const RealD mass,
@@ -133,7 +133,7 @@ inline void set_mom_stochastic_qed_field_mass(Field<T>& f, const Geometry& geo,
   }
 }
 
-template <class T>
+template <typename T>
 inline void set_stochastic_qed_field_mass(Field<T>& f, const Geometry& geo,
                                           const RealD mass, const RngState& rs)
 {
@@ -337,7 +337,7 @@ inline void free_scalar_deriv_mom(Field<ComplexD>& f,
   free_scalar_deriv_mom(f, deriv_order_arr, momtwist, is_even_deriv_central);
 }
 
-template <class T>
+template <typename T>
 void prop_mom_spin_propagator4d(SpinPropagator4dT<T>& sp4d, const RealD mass,
                                 const RealD m5, const CoordinateD& momtwist)
 // DWF infinite L_s
@@ -388,7 +388,7 @@ void prop_mom_spin_propagator4d(SpinPropagator4dT<T>& sp4d, const RealD mass,
   });
 }
 
-template <class T>
+template <typename T>
 void prop_spin_propagator4d(SpinPropagator4dT<T>& sp4d, const RealD mass,
                             const RealD m5, const CoordinateD& momtwist)
 {
@@ -411,7 +411,7 @@ inline void set_point_source_plusm(QedGaugeField& f, const ComplexD& coef,
   }
 }
 
-template <class T>
+template <typename T>
 void set_box_source_plusm(SpinPropagator4dT<T>& f, const ComplexD& coef,
                           const Coordinate& xg1, const Coordinate& xg2)
 // 0 <= xg1 <= xg2 <= total_site
@@ -431,7 +431,7 @@ void set_box_source_plusm(SpinPropagator4dT<T>& f, const ComplexD& coef,
   }
 }
 
-template <class T>
+template <typename T>
 void set_wall_source_plusm(SpinPropagator4dT<T>& f, const ComplexD& coef,
                            const Int t)
 {
@@ -444,7 +444,7 @@ void set_wall_source_plusm(SpinPropagator4dT<T>& f, const ComplexD& coef,
   set_box_source_plusm(f, coef, xg1, xg2);
 }
 
-template <class T>
+template <typename T>
 void sequential_photon_spin_propagator_plusm(SpinPropagator4dT<T>& src,
                                              const ComplexD coef,
                                              const QedGaugeField& egf,
@@ -468,7 +468,7 @@ void sequential_photon_spin_propagator_plusm(SpinPropagator4dT<T>& src,
   }
 }
 
-template <class T>
+template <typename T>
 SpinMatrixT<T> contract_spin_propagator4d(const SpinPropagator4dT<T>& snk,
                                           const SpinPropagator4dT<T>& src)
 {

@@ -16,7 +16,7 @@
 namespace qlat
 {
 
-template <class Ta>
+template <typename Ta>
 inline void free_vector_8(std::vector<Ta*>& RES)
 {
   for (unsigned int i = 0; i < RES.size(); i++) {
@@ -29,7 +29,7 @@ inline void free_vector_8(std::vector<Ta*>& RES)
   RES.resize(0);
 }
 
-template <class Ta>
+template <typename Ta>
 inline void init_vector_8(std::vector<Ta*>& RES, const Int size = 8)
 {
   if (int(RES.size()) != size) {
@@ -101,10 +101,6 @@ struct shift_vec {
   bool Conj;
   bool src_gauge;
   Int do_copy_asyn;
-  //
-  inline void init(fft_desc_basic& fds, bool GPU_set = true);
-  inline void init(const Geometry& geo, bool GPU_set);
-  inline void init(const Coordinate& site, bool GPU_set);
 
   shift_vec()
   {
@@ -121,8 +117,6 @@ struct shift_vec {
   {
     init(site, GPU_set);
   }
-
-  inline void print_info();
   ~shift_vec()
   {
     initialized = false;
@@ -158,6 +152,12 @@ struct shift_vec {
     free_vector_8(sendbufP);
     free_vector_8(recvbufP);
   }
+  //
+  inline void init(fft_desc_basic& fds, bool GPU_set = true);
+  inline void init(const Geometry& geo, bool GPU_set);
+  inline void init(const Coordinate& site, bool GPU_set);
+
+  inline void print_info();
 
   inline void shift_set();
 
@@ -328,8 +328,8 @@ inline void shift_vec::init(fft_desc_basic& fds, bool GPU_set)
   src_gauge = false;
   initialized = true;
   // hack for AMD machines
-  do_copy_asyn = qlat::get_env_long_default(
-    std::string("qlat_field_shift_asyn"), 1);
+  do_copy_asyn =
+      qlat::get_env_long_default(std::string("qlat_field_shift_asyn"), 1);
   Qassert(do_copy_asyn == 0 or do_copy_asyn == 1);
 }
 
@@ -903,13 +903,13 @@ void shift_vec::call_MPI(Ty* src, Ty* res, Int dir_or)
     MPI_Irecv(r_tem, MPI_size[dir_cur] * MPI_off, MPI_curr, rank_sr[dir_cur][1],
               tagr, get_comm(), &recv_req);
     //
-    if(do_copy_asyn == 1){
+    if (do_copy_asyn == 1) {
       write_send_recv<Ty, 2>(src, res);  // Write same node
     }
     //
     MPI_Wait(&recv_req, MPI_STATUS_IGNORE);
     MPI_Wait(&send_req, MPI_STATUS_IGNORE);
-    if(do_copy_asyn == 0){
+    if (do_copy_asyn == 0) {
       write_send_recv<Ty, 2>(src, res);  // Write same node
     }
     ////qmessage("SIZE! MPI_off %d, MPI_size %d \n", int(MPI_off), int(M_size));
@@ -1091,7 +1091,8 @@ void shift_vec::shift_vecs(std::vector<Ty*>& src, std::vector<Ty*>& res,
       for (Int si = 0; si < dir_numl[di]; si++) {
         call_MPI((Ty*)&vec_s[0], (Ty*)&vec_r[0], dir_curl[di]);
         /// memcpy(&vec_s[0],&vec_r[0],sizeof(Ty)*(biva*Ng*civ));
-        //cpy_data_thread(&vec_s[0], &vec_r[0], (biva * Ng * civ), GPU, QFALSE);
+        // cpy_data_thread(&vec_s[0], &vec_r[0], (biva * Ng * civ), GPU,
+        // QFALSE);
         cpy_data_thread(&vec_s[0], &vec_r[0], (biva * Ng * civ), GPU, QTRUE);
       }
     }
@@ -1346,7 +1347,7 @@ inline shift_vec& get_shift_vec_plan(const Coordinate& total_site)
 }
 // ========
 
-template <class Ty, Int civ>
+template <typename Ty, Int civ>
 void shift_fieldM(shift_vec& svec, std::vector<qlat::FieldM<Ty, civ>>& src,
                   std::vector<qlat::FieldM<Ty, civ>>& res,
                   std::vector<Int>& iDir)
@@ -1366,7 +1367,7 @@ void shift_fieldM(shift_vec& svec, std::vector<qlat::FieldM<Ty, civ>>& src,
   svec.shift_vecs(srcP, resP, iDir, civ);
 }
 
-template <class Ty>
+template <typename Ty>
 void shift_fields(shift_vec& svec, Ty* src, Ty* res, std::vector<Int>& iDir,
                   const Int biva, const Int civ)
 {
@@ -1382,7 +1383,7 @@ void shift_fields(shift_vec& svec, Ty* src, Ty* res, std::vector<Int>& iDir,
   svec.shift_vecs(srcP, resP, iDir, civ);
 }
 
-template <class Td>
+template <typename Td>
 void shift_fieldM(shift_vec& svec, std::vector<Propagator4dT<Td>*>& src,
                   std::vector<Propagator4dT<Td>*>& res, std::vector<Int>& iDir)
 {
@@ -1400,7 +1401,7 @@ void shift_fieldM(shift_vec& svec, std::vector<Propagator4dT<Td>*>& src,
   svec.shift_vecs(srcP, resP, iDir, 12 * 12);
 }
 
-template <class Td>
+template <typename Td>
 void shift_fieldM(shift_vec& svec, Propagator4dT<Td>& src,
                   Propagator4dT<Td>& res, std::vector<Int>& iDir)
 {
@@ -1411,7 +1412,7 @@ void shift_fieldM(shift_vec& svec, Propagator4dT<Td>& src,
   shift_fieldM(svec, srcP, resP, iDir);
 }
 
-template <class Td>
+template <typename Td>
 void shift_fieldM(shift_vec& svec, std::vector<Propagator4dT<Td>>& src,
                   std::vector<Propagator4dT<Td>>& res, std::vector<Int>& iDir)
 {
@@ -1428,7 +1429,7 @@ void shift_fieldM(shift_vec& svec, std::vector<Propagator4dT<Td>>& src,
   shift_fieldM(svec, srcP, resP, iDir);
 }
 
-template <class Td>
+template <typename Td>
 void symmetric_shift(shift_vec& svec, std::vector<Propagator4dT<Td>>& src,
                      std::vector<Propagator4dT<Td>>& res,
                      std::vector<Propagator4dT<Td>>& buf, Int idir)
@@ -1565,8 +1566,8 @@ void shift_vecs_cov_fieldG(std::vector<std::vector<FieldG<Ty>>>& res,
     // r = 0.5 * (b0 - b1)
     {
       TIMER("shift_vecs_cov combine");
-      fields_operations(res[1 + nu], buf[0], buf[1], Ty(0.0, 0.0),
-                        Ty(0.5, 0.0), Ty(-0.5, 0.0));
+      fields_operations(res[1 + nu], buf[0], buf[1], Ty(0.0, 0.0), Ty(0.5, 0.0),
+                        Ty(-0.5, 0.0));
     }
   }
   //
@@ -1583,7 +1584,7 @@ void shift_vecs_cov_fieldG(std::vector<std::vector<FieldG<Ty>>>& res,
   }
 }
 
-template <class Ty, class Ta>
+template <typename Ty, typename Ta>
 void shift_fields_qlat(Ty* src, Ta* res, const std::vector<Int>& iDir,
                        const Int Nvec, const Geometry& geo,
                        const Int move_in = 1)
@@ -1632,7 +1633,7 @@ void shift_fields_qlat(Ty* src, Ta* res, const std::vector<Int>& iDir,
     d = 16:  L/8 shift, residual 0 -> done.
     d = 15:  L/8 shift, residual 3; L/2 shift, residual 1; L shift.
 */
-template <class Ty>
+template <typename Ty>
 void shift_fields_gridPT(Ty** src, Ty** res, const std::vector<Int>& iDir,
                          const Int biva, const Int civ, const Geometry& geo,
                          const Int mode = 1)
@@ -1825,7 +1826,7 @@ void shift_fields_gridPT(Ty** src, Ty** res, const std::vector<Int>& iDir,
 }
 
 // default shift using grids
-template <class Ty>
+template <typename Ty>
 void shift_fields_gridP(Ty** src, Ty** res, const std::vector<Int>& iDir,
                         const Int biva, const Int civ, const Geometry& geo,
                         const Int mode = 1, const Int max_group = -1)
@@ -1843,7 +1844,7 @@ void shift_fields_gridP(Ty** src, Ty** res, const std::vector<Int>& iDir,
   }
 }
 
-template <class Ty>
+template <typename Ty>
 void shift_fields_grid(Ty* src, Ty* res, const std::vector<Int>& iDir,
                        const Int biva, const Int civ, const Geometry& geo,
                        const Int mode = 0, const Int max_group = -1)
@@ -1867,7 +1868,7 @@ void shift_fields_grid(Ty* src, Ty* res, const std::vector<Int>& iDir,
     QLAT_DEFAULT civ = multiplicity
     sign = -1, shift to origin
 */
-template <class Ty>
+template <typename Ty>
 void shift_fields_grid(std::vector<FieldG<Ty>>& src,
                        std::vector<FieldG<Ty>>& res, const Coordinate& sp,
                        const Int sign = 1, const Int mode = 0,
@@ -1894,37 +1895,37 @@ void shift_fields_grid(std::vector<FieldG<Ty>>& src,
   {
     TIMERB("shift_fields_grid field pointer setup");
     for (Long si = 0; si < Nsrc; si++) {
-    Qassert(src[si].initialized);
-    Qassert(res[si].initialized);
-    Ty* stmp = (Ty*)get_data(src[si]).data();
-    Ty* rtmp = (Ty*)get_data(res[si]).data();
-    if (src[si].mem_order == QLAT_OUTTER) {
-      if (civ != 0) {
-        Qassert(civ == 1 and biva == Nsrc * src[si].multiplicity);
-      } else {
-        civ = 1;
-        biva = Nsrc * src[si].multiplicity;
-        sP.resize(biva);
-        rP.resize(biva);
+      Qassert(src[si].initialized);
+      Qassert(res[si].initialized);
+      Ty* stmp = (Ty*)get_data(src[si]).data();
+      Ty* rtmp = (Ty*)get_data(res[si]).data();
+      if (src[si].mem_order == QLAT_OUTTER) {
+        if (civ != 0) {
+          Qassert(civ == 1 and biva == Nsrc * src[si].multiplicity);
+        } else {
+          civ = 1;
+          biva = Nsrc * src[si].multiplicity;
+          sP.resize(biva);
+          rP.resize(biva);
+        }
+        for (Int ci = 0; ci < src[si].multiplicity; ci++) {
+          const Int bi = si * src[si].multiplicity + ci;
+          sP[bi] = &stmp[ci * V];
+          rP[bi] = &rtmp[ci * V];
+        }
       }
-      for (Int ci = 0; ci < src[si].multiplicity; ci++) {
-        const Int bi = si * src[si].multiplicity + ci;
-        sP[bi] = &stmp[ci * V];
-        rP[bi] = &rtmp[ci * V];
+      if (src[si].mem_order == QLAT_DEFAULT) {
+        if (civ != 0) {
+          Qassert(civ == src[si].multiplicity and biva == Nsrc);
+        } else {
+          civ = src[si].multiplicity;
+          biva = Nsrc;
+          sP.resize(biva);
+          rP.resize(biva);
+        }
+        sP[si] = &stmp[0];
+        rP[si] = &rtmp[0];
       }
-    }
-    if (src[si].mem_order == QLAT_DEFAULT) {
-      if (civ != 0) {
-        Qassert(civ == src[si].multiplicity and biva == Nsrc);
-      } else {
-        civ = src[si].multiplicity;
-        biva = Nsrc;
-        sP.resize(biva);
-        rP.resize(biva);
-      }
-      sP[si] = &stmp[0];
-      rP[si] = &rtmp[0];
-    }
     }
   }
   shift_fields_gridP(sP.data(), rP.data(), iDir, biva, civ, geo, mode,

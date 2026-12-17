@@ -80,7 +80,7 @@ static qacc RealD clf_topology_density(const CloverLeafField& clf,
 
 // ------------------------------------
 
-template <class T>
+template <typename T>
 qacc RealD gf_plaq_no_comm(const Vector<ColorMatrixT<T>>& v,
                            const array<Vector<ColorMatrixT<T>>, DIMN>& vms,
                            const Int m1, const Int m2)
@@ -90,7 +90,7 @@ qacc RealD gf_plaq_no_comm(const Vector<ColorMatrixT<T>>& v,
   return matrix_trace(cm).real() / NUM_COLOR;
 }
 
-template <class T>
+template <typename T>
 static RealD gf_avg_plaq_no_comm(const GaugeFieldT<T>& gf)
 // assume proper communication is done
 {
@@ -129,7 +129,7 @@ static RealD gf_avg_plaq_no_comm(const GaugeFieldT<T>& gf)
   return sum;
 }
 
-template <class T>
+template <typename T>
 static RealD gf_avg_plaq(const GaugeFieldT<T>& gf)
 {
   TIMER("gf_avg_plaq");
@@ -141,7 +141,7 @@ static RealD gf_avg_plaq(const GaugeFieldT<T>& gf)
   return gf_avg_plaq_no_comm(gf1);
 }
 
-template <class T>
+template <typename T>
 static RealD gf_avg_spatial_plaq_no_comm(const GaugeFieldT<T>& gf)
 // assume proper communication is done
 {
@@ -187,7 +187,7 @@ static RealD gf_avg_spatial_plaq_no_comm(const GaugeFieldT<T>& gf)
   return sum;
 }
 
-template <class T>
+template <typename T>
 static RealD gf_avg_spatial_plaq(const GaugeFieldT<T>& gf)
 {
   TIMER("gf_avg_spatial_plaq(gf)");
@@ -199,7 +199,7 @@ static RealD gf_avg_spatial_plaq(const GaugeFieldT<T>& gf)
   return gf_avg_spatial_plaq_no_comm(gf1);
 }
 
-template <class T>
+template <typename T>
 static RealD gf_avg_link_trace(const GaugeFieldT<T>& gf)
 {
   TIMER("gf_avg_link_trace");
@@ -295,7 +295,7 @@ RealD gf_local_avg_plaq(const GaugeField& gf, const Coordinate& block_site)
 
 // ------------------------------------
 
-template <class T>
+template <typename T>
 static void gf_plaq_field_no_comm(Field<RealD>& f_plaq,
                                   const GaugeFieldT<T>& gf)
 // assume proper communication is done
@@ -323,7 +323,7 @@ static void gf_plaq_field_no_comm(Field<RealD>& f_plaq,
   });
 }
 
-template <class T>
+template <typename T>
 static void gf_plaq_field(Field<RealD>& f_plaq, const GaugeFieldT<T>& gf)
 {
   TIMER("gf_plaq_field");
@@ -346,7 +346,7 @@ void gf_plaq_field(Field<RealD>& f_plaq, const GaugeField& gf)
 // by the non-template overload below and by load_gauge_field<RealD> (and any
 // other caller), so results compared bit-for-bit always come from the same
 // compiled code.  See the declaration in qcd.h for the full story.
-template <class T>
+template <typename T>
 void unitarize(Field<ColorMatrixT<T>>& gf)
 {
   TIMER("unitarize(gf)");

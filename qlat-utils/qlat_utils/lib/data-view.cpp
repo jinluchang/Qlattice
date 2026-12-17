@@ -1,9 +1,12 @@
-#include <qlat-utils/lat-data.h>
+#include <qlat-utils/data-view.h>
+#include <qlat-utils/lat-data-func.h>
 
 #include <limits>
 #include <stdexcept>
 #include <string>
 #include <vector>
+
+#include "lat-data-internal.h"
 
 namespace qlat
 {  //
@@ -146,7 +149,7 @@ DataView LatData::view()
 {
   std::vector<Long> shape;
   const LatInfo& info =
-      std::visit([](const auto& x) -> const LatInfo& { return x.info; }, data_);
+      std::visit([](const auto& x) -> const LatInfo& { return x.info; }, data);
   shape.reserve(info.size());
   for (const LatDim& dim : info) {
     shape.push_back(dim.size);
@@ -155,15 +158,15 @@ DataView LatData::view()
       [](auto& x) -> void* {
         return x.res.empty() ? nullptr : static_cast<void*>(x.res.data());
       },
-      data_);
-  return DataView(p, dtype_, shape);
+      data);
+  return DataView(p, dtype, shape);
 }
 
 DataView LatData::view() const
 {
   std::vector<Long> shape;
   const LatInfo& info =
-      std::visit([](const auto& x) -> const LatInfo& { return x.info; }, data_);
+      std::visit([](const auto& x) -> const LatInfo& { return x.info; }, data);
   shape.reserve(info.size());
   for (const LatDim& dim : info) {
     shape.push_back(dim.size);
@@ -172,20 +175,20 @@ DataView LatData::view() const
       [](const auto& x) -> const void* {
         return x.res.empty() ? nullptr : static_cast<const void*>(x.res.data());
       },
-      data_);
-  return DataView(p, dtype_, shape);
+      data);
+  return DataView(p, dtype, shape);
 }
 
 void LatData::set_info_in_place(const LatInfo& info)
 {
   std::string error_message;
-  if (not latdata::check_logical_metadata(info, dtype_, &error_message)) {
+  if (not latdata::check_logical_metadata(info, dtype, &error_message)) {
     throw LatDataRuntimeError(
         LatDataErrorKind::InvalidMetadata,
         "LatData::set_info_in_place: invalid metadata: " + error_message + ".");
   }
   const LatInfo& old_info =
-      std::visit([](const auto& x) -> const LatInfo& { return x.info; }, data_);
+      std::visit([](const auto& x) -> const LatInfo& { return x.info; }, data);
   if (old_info.size() != info.size()) {
     throw LatDataRuntimeError(
         LatDataErrorKind::InvalidMetadata,
@@ -206,14 +209,14 @@ void LatData::set_info_in_place(const LatInfo& info)
       [](const auto& x) -> std::uint64_t {
         return static_cast<std::uint64_t>(x.res.size());
       },
-      data_);
+      data);
   if (expected != actual) {
     throw LatDataRuntimeError(
         LatDataErrorKind::InvalidState,
         "LatData::set_info_in_place: metadata element count does not match "
         "the payload.");
   }
-  std::visit([&info](auto& x) { x.info = info; }, data_);
+  std::visit([&info](auto& x) { x.info = info; }, data);
 }
 
 }  // namespace qlat

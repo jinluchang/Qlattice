@@ -45,18 +45,22 @@ six-value C++ enum `qlat::DataType`:
   elements directly; the hidden trailing `re-im` dimension and the
   re/im-splitting logic exist **only** inside the legacy `.lat` codec.
 - **C++ side naming:** the six-value C++ enum is `qlat::DataType`, defined in
-  its own self-contained installed header
-  `qlat-utils/qlat_utils/include/qlat-utils/data-type.h` (only `<cstdint>`/
-  `<type_traits>`; included directly by `lat-data.h` and `data-view.h`),
+  its own self-contained installed, LatData-independent header
+  `qlat-utils/qlat_utils/include/qlat-utils/data-type.h` (standalone-compilable;
+  includes `<qlat-utils/complex.h>` for the tag aliases plus
+  `<cstdint>`/`<type_traits>`; included directly by `lat-data.h` and
+  `data-view.h`),
   declared `enum class DataType : std::uint32_t`. Its member
   values are `ComplexD = 1`, `RealD = 2`, `ComplexF = 3`, `RealF = 4`,
   `Long = 5`, `Int = 6`; `Long` maps to `int64` and `Int` to `int32`.
   `data-type.h` statically asserts the underlying type and all six values, and
   the Cython extern enum and C++ `LatDataPayload` variant use the same
   Long-before-Int order. The Cython `extern enum` in `everything.pxd` is a
-  binding declaration only. `LatDataElementTraits` stays in `lat-data.h` because
-  it maps the element-tag aliases from `complex.h`/`show.h` to `DataType`;
-  moving it into `data-type.h` would break that header's self-containment. The old
+  binding declaration only. `data-type.h` defines the independent constexpr
+  function templates `is_supported_element<T>()` (SFINAE-safe predicate) and
+  `element_to_data_type<T>()` (tag-to-`DataType` mapping; `static_assert` only
+  for unsupported `T`). The former public `LatDataElementTraits` struct and
+  six specializations are removed. The old
   `Complex128`/`Float64`/`Complex64`/`Float32`/`Int32`/`Int64` names are gone.
   The generic name `DataType` is intentional: it is the seed for a future
   qlat-wide type system, which is a later step, not part of this release.
@@ -302,10 +306,19 @@ names and inputs are removed:
 - The C++ concrete container structs `LatDataComplexD`, `LatDataRealD`,
   `LatDataComplexF`, `LatDataRealF`, `LatDataInt`, `LatDataLong`, and the
   removed C++ `LatDataTypedView` wrapper.
+- The unused C++ `LatDataCastMode` enum; the former nested `RawTag` tag and
+  its tagged raw constructor; the trivial accessors `LatData::dtype()`,
+  `LatDataInvalidArgument`/`LatDataRuntimeError::kind()` and
+  `LatDataCollectiveError::status()`; and the trailing-underscore fields
+  `data_`, `dtype_`, `kind_`, `status_`, `set_`, `value_`. Use the public
+  fields `data`/`dtype`, exception `kind`/`status`, and `MSCGOptionalBool`
+  `set`/`value`; the untagged `LatData(LatDataPayload&&, DataType)`
+  constructor is the validated payload constructor.
 - The old `lat-io` header path under
-  `qlat-utils/qlat_utils/include/qlat-utils/` (renamed to `lat-data.h`);
-  `lat-io.cpp` and the `lat-io-*` CLI/example names
-  are unchanged.
+  `qlat-utils/qlat_utils/include/qlat-utils/` (renamed to `lat-data.h`;
+  helper/function declarations now live in `lat-data-func.h`, and internal
+  limits/MPI declarations in non-installed `lib/lat-data-internal.h`);
+  `lat-io.cpp` and the `lat-io-*` CLI/example names are unchanged.
 
 There is no deprecation window or implicit fallback for these names: callers
 must update to `DataType` + the single `LatData` class. Legacy `.lat` support
@@ -425,7 +438,7 @@ file-layout details.
 
 ## C++ migration
 
-### `LatDataT<Element>`, the `LatData` handle, and traits
+### `LatDataT<Element>`, the `LatData` handle, and element helpers
 
 C++ **in-memory storage** is element-tagged: `LatDataT<Element>` is the only
 container template, with the six element tags `ComplexD`, `RealD`,
@@ -442,35 +455,79 @@ and no aliases for the removed names.
 | `DataType.Int` | `Int` | `int32` | `LatDataT<Int>` |
 
 - Free arithmetic on `LatDataT<T>` returns `LatDataT<T>` (not a handle).
-- Element-trait helpers live in namespace `qlat::latdata`:
-  `LatDataElementTraits<T>` remains, with both `::value` and `::dtype` required
-  (used by `from_typed`/`as_typed`); `IsLatDataElement<T>` and
+- Element-type helpers live in namespace `qlat`: `is_supported_element<T>()`
+  (SFINAE-safe supported predicate) and `element_to_data_type<T>()`
+  (tag-to-`DataType` mapping; `static_assert` only for an unsupported `T`) are
+  independent constexpr function templates in `data-type.h`.
+  `LatDataT`'s static_assert, `from_typed`/`as_typed` and
+  `LatDataElementReturn` use `is_supported_element<T>()`; `from_typed` uses
+  `element_to_data_type<T>()` for the dtype. The former public
+  `LatDataElementTraits` struct/specializations are removed. `IsLatDataElement<T>` and
   `is_lat_data_element_v<T>` were removed. The old `IsConcreteLatData`,
   `ConcreteLatDataFromElement` and `AlwaysFalse` helpers are removed. Generic
   `IsDataVectorType`/`IsDataValueType`/`IsGetDataType` infrastructure remains,
   but the unused `IsDataVectorType<LatDataT<T>>` specialization was removed;
-  `LatDataT<T>` operations use the dedicated `lat-data.h` overloads. External
+  `LatDataT<T>` operations use the dedicated `lat-data-func.h` overloads (see
+  the header/instantiation bullet below). External
   generic code relying on `is_data_vector_type<LatDataT<T>>()` or
   `is_get_data_type<LatDataT<T>>()` (or generic data-vector SFINAE helpers)
   needs those dedicated overloads; this is a header-level source break, not a
   library ABI change.
+- **Headers and explicit instantiation:** the minimal installed
+  `qlat-utils/qlat_utils/include/qlat-utils/lat-data.h` includes only the
+  prerequisites needed to define `LatData` (`LatDim`/`LatInfo`, `LatDataT`'s
+  definition, `LatDataPayload` and `DataType` via `data-type.h`) and
+  forward-declares `DataView` and `QFile`; include `data-view.h`/`qar.h`
+  explicitly when using `view()`/QFile methods. The installed
+  `lat-data-func.h` includes `lat-data.h` and holds the `LatDataT` member
+  definitions, public constants, `LatDataMpiStatus`,
+  `LatDataErrorKind`, the exception structs, `qnorm`/free helpers,
+  `from_typed`/`as_typed` definitions and the free `LatData` collectives. The
+  non-installed `qlat-utils/qlat_utils/lib/lat-data-internal.h` holds the
+  metadata/shape limits, MPI descriptor and `latdata::is_valid_utf8`; there is
+  no compatibility shim, so callers include `lat-data-func.h` explicitly.
+  Fourteen element-helper function-template families are declared with
+  `extern template` declarations for the six types (`ComplexD`, `RealD`,
+  `ComplexF`, `RealF`, `Long`, `Int`) in `lat-data-func.h` and defined in
+  `lib/lat-data-templates.cpp` through the private
+  `lat-data-templates-impl.h` (84 explicit symbols); `LatDataT`
+  class/member definitions, `from_typed`/`as_typed`, open-`VecS`
+  templates and tiny helpers remain header templates, and the complex-factor
+  operators stay in the header with `static_assert(is_complex<T>())`.
+  `LatDataT<T>` has an in-class `static_assert` using
+  `is_supported_element<T>()`, and all free element-helper templates use
+  return-type SFINAE (`latdata::LatDataElementReturn<T, R>`, based on
+  `is_supported_element<T>()`) so unrelated explicit template calls cannot
+  instantiate `LatDataT`; unsupported element types fail with a
+  `static_assert`. Moving the templates changed their mangled names, and the
+  final trait-to-constexpr change is another full-rebuild change, keeping the
+  source API, parameter lists/arity, calling conventions and data layout.
 - **`LatData` is the type-erased handle.** `LatData()` is a shape-`()`
   `DataType.ComplexD` scalar zero; `LatData(dtype)` constructs a scalar of that
-  dtype. The handle stores a `std::variant` over the six `LatDataT<T>`
-  containers plus the authoritative full `DataType`.
+  dtype. It is `struct API LatData` with public fields `LatDataPayload data`
+  and `DataType dtype`; the public, non-explicit
+  `LatData(LatDataPayload&& payload, const DataType dtype_arg)` constructor
+  validates and adopts a caller-built payload (the former nested `RawTag` tag
+  and its tagged constructor are removed, and `from_typed` uses this untagged
+  constructor). The handle stores a `std::variant` over the six
+  `LatDataT<T>` containers in `data` plus the authoritative full `DataType` in
+  `dtype`.
 - `LatData::from_typed<T>(const LatDataT<T>&)` wraps an element-tagged
   container; the template argument may be deduced
   (`LatData::from_typed(ld)`). It takes no dtype argument: the dtype is derived
   from `T` and validated. `LatData::as_typed<T>()` returns a direct
   `LatDataT<T>&` (or `const LatDataT<T>&` on a const handle); a mismatched
   request throws `LatDataRuntimeError` with
-  `LatDataErrorKind::WrongElementKind`. There is no `LatDataTypedView`.
-- The handle exposes `dtype()`, `is_scalar()`, `is_empty()`, `is_complex()`,
+  `LatDataErrorKind::WrongElementKind`. There is no `LatDataTypedView`. The
+  former `dtype()` accessor is removed (read `ld.dtype`; the Python
+  `LatData.dtype` property remains).
+- The handle exposes `is_scalar()`, `is_empty()`, `is_complex()`,
   logical-only `info()`, `view()`/`view() const`, and `set_info_in_place(const
   LatInfo&)`. The public metadata has no hidden `re-im` dimension.
 - **DataView (C++ public-field struct):** `LatData::view()` returns a
   `DataView` declared in `qlat-utils/qlat_utils/include/qlat-utils/data-view.h`
-  (included by `lat-data.h`). `DataView` is a `struct API DataView` with seven
+  (a separate public header; `lat-data.h` only forward-declares `DataView`).
+  `DataView` is a `struct API DataView` with seven
   public fields: `DataType dtype`, `const void* data`, `void* data_mut`,
   `std::size_t element_count`, `std::size_t itemsize`,
   `std::vector<Long> shape` and `std::vector<Long> strides`. It is a
@@ -497,9 +554,22 @@ and no aliases for the removed names.
   pointer when constructing a raw view with a null data pointer, since an
   untyped `nullptr` is ambiguous between the const and mutable pointer
   overloads.)
+- **Struct style and field renames:** all qlat C++ record types are plain
+  `struct`s with public members and no redundant `public:` (or member
+  `private:`/`protected:`) labels. Member order is: support declarations
+  required by a non-static data field, then the data members in their original
+  order, remaining nested types/enums/aliases/static constants/`static_assert`s,
+  constructors/destructor, methods, and friends. Dependency exceptions keep
+  required declarations before their data field (for example static
+  constants/aliases/nested types before a field) and keep `QFileBase`'s
+  virtual destructor in its ABI-required position; non-static data-member
+  order is unchanged. `LatData` uses fields `data`/`dtype`, the exception
+  structs use `kind`/`status`, and `MSCGOptionalBool` uses `set`/`value`; the
+  old `dtype()`/`kind()`/`status()` accessors and trailing-underscore field
+  names are removed. Cython `cdef class`/`cdef cppclass` syntax is unchanged.
 - **C++ `LatDataT<T>` arithmetic/set_zero:** free arithmetic on `LatDataT<T>`
-  and `set_zero(LatDataT<T>&)` remain in `lat-data.h` and are independent of
-  `DataView`. The generic C++ `set_zero` does not accept `DataView`.
+  and `set_zero(LatDataT<T>&)` remain in `lat-data-func.h` and are independent
+  of `DataView`. The generic C++ `set_zero` does not accept `DataView`.
 - **Canonical payload helpers:** `encode_payload(const LatData&)` and
   `from_payload(const LatInfo&, DataType, const std::string&)` convert between a
   C++ `LatData` handle and the canonical little-endian element-byte image
@@ -509,9 +579,12 @@ and no aliases for the removed names.
   golden bytes are unchanged.
 - Serialization and collectives: `save(path)` (node-0 only, no-op elsewhere),
   `save_node(path)` (local), `save_str()`, collective `load(path)`, local
-  `load_node(path)`/`load_str`/`load(QFile&)`, `bcast(Int root)`,
-  `glb_sum_in_place()`, `glb_sum()`. Node helpers `lat_data_save_info(path,
-  const LatData&)` and `lat_data_load_sync_node(...)` use the handle.
+  `load_node(path)`/`load_str`/`load(QFile&)`, and the free functions
+  `bcast(LatData&, Int)`, `glb_sum_in_place(LatData&)` and
+  `glb_sum(const LatData&)` declared in `lat-data-func.h`. The Python
+  `LatData.bcast`/`glb_sum_in_place`/`glb_sum` methods remain wrappers. Node
+  helpers `lat_data_save_info(path, const LatData&)` and
+  `lat_data_load_sync_node(...)` use the handle.
 - **C++17 baseline:** the headers use `std::variant`/`std::visit` and require
   C++17 (`cpp_std=c++17`); C++14/tagged-union copies are not supported.
 
@@ -545,7 +618,9 @@ and no aliases for the removed names.
   not guaranteed there either. Cast/`astype` conversion, payload byte layout,
   shape/stride guards and exact `qnorm()` are unchanged.
 - **Enums/state:** the four-way `ElementKind` is replaced by the six-way
-  `DataType` enum in its self-contained `data-type.h` header
+  `DataType` enum in its LatData-independent, self-contained `data-type.h`
+  header (includes `complex.h` for tag visibility; defines
+  `is_supported_element<T>()`/`element_to_data_type<T>()`)
   (`enum class DataType : std::uint32_t`, with `ComplexD=1, RealD=2,
   ComplexF=3, RealF=4, Long=5, Int=6`); the old enum member names are removed.
   `LatDataState` is removed (no unshaped state). Helpers `is_valid_dtype`,
@@ -574,8 +649,13 @@ and no aliases for the removed names.
 | `is_lat_info_complex`/`lat_data_cget`/`lat_data_cget_const` | removed; use element-tagged values directly |
 | `LatDataAny::from_typed(ld, dtype)` (old handle name) | `LatData::from_typed(ld)` (dtype derived from `LatDataT<T>`) |
 | `ld.as_typed<LatDataInt>()` | `ld.as_typed<Int>()` (returns `LatDataT<Int>&`) |
-| `const LatDataTypedView<const LatDataInt> view = ...; *view.ld` | `const LatDataT<Int>& view = ld.as_typed<Int>()`; use `view` directly and `ld.dtype()`/`ld.is_complex()` for handle metadata |
-| `latdata::IsConcreteLatData<T>` / `ConcreteLatDataFromElement<E>::type` | `latdata::LatDataElementTraits<T>::value` / `LatDataT<E>` |
+| `const LatDataTypedView<const LatDataInt> view = ...; *view.ld` | `const LatDataT<Int>& view = ld.as_typed<Int>()`; use `view` directly and `ld.dtype`/`ld.is_complex()` for handle metadata |
+| `ld.dtype()` / exception `kind()`/`status()` | public fields `ld.dtype`, `e.kind`, `e.status` (Python `LatData.dtype` remains a property) |
+| `LatData(RawTag{}, std::move(payload), dtype)` | `LatData(std::move(payload), dtype)` (public non-explicit validated constructor) |
+| `ld.bcast(root)` / `ld.glb_sum_in_place()` / `ld.glb_sum()` | free functions `bcast(ld, root)` / `glb_sum_in_place(ld)` / `glb_sum(ld)` from `lat-data-func.h` |
+| including only `lat-data.h` for helpers/collectives | include `lat-data-func.h` explicitly (it includes `lat-data.h`; no shim) |
+| `latdata::IsConcreteLatData<T>` / `ConcreteLatDataFromElement<E>::type` | `qlat::is_supported_element<T>()` / `LatDataT<E>` |
+| `LatDataElementTraits<T>::value` / `::dtype` | `qlat::is_supported_element<T>()` / `qlat::element_to_data_type<T>()` |
 | `latdata::int32_wrap_*` / `int64_wrap_*` helpers | removed; use ordinary C++ `Int`/`Long` operators (overflow is not wrapped or guaranteed) |
 | `LatDataType::Complex128`/`Float64`/... | `DataType::ComplexD`/`RealD`/`ComplexF`/`RealF`/`Long`/`Int` |
 | old typed save/load (`LatDataT<T>::save/load`, typed `lat_data_*` helpers) | C++ `LatData` handle `save`/`save_node`/`save_str`/`load`/`load_node`/`load_str` and node helpers |
@@ -649,12 +729,15 @@ semantics explicitly:
   emitting a `lat-io-diff: metadata does not match: ... labels are ignored`
   diagnostic on metadata mismatch; matching/different values keep the 3-line
   output and exit semantics.
-- The C++ public header is now `qlat-utils/qlat_utils/include/qlat-utils/lat-data.h`
-  (renamed from the legacy `lat-io` header path); `lat-io.cpp` and the `lat-io-*` CLI/example names
-  are unchanged. The DataView accessor/mutator and Python arithmetic/set_zero
-  removal also removed the `qlat_utils.data` wrapper class and its five
-  `TestDataWrapper` tests, leaving the module's helper functions and the
-  qlat-utils suite at 672 tests / 2740 subtests.
+- The C++ public headers are now the minimal
+  `qlat-utils/qlat_utils/include/qlat-utils/lat-data.h` plus the installed
+  `lat-data-func.h` (renamed/split from the legacy `lat-io` header path);
+  `lat-io.cpp` and the `lat-io-*` CLI/example names are unchanged. The
+  DataView accessor/mutator and Python arithmetic/set_zero removal also
+  removed the `qlat_utils.data` wrapper class and its five `TestDataWrapper`
+  tests, leaving the module's helper functions and the qlat-utils suite at
+  672 tests / 2771 subtests (the 2771 includes the static-guard scan of the
+  two new `lat-data-templates` implementation files).
 - The old Python shim names, C++ concrete names, Cython helper families and
   integer wrap helpers have no remaining references in source, tests or
   examples (apart from historical notes and negative tests in this guide/docs).
@@ -688,10 +771,20 @@ semantics explicitly:
    arithmetic tests around `np.asarray(ld)`. Replace C++ integer-modulo-wrap
    tests with in-range expected values (the default C++ arithmetic has no
    wraparound guarantee).
-9. Move C++ code from `LatDataX` to `LatDataT<X>`; use `from_typed`/`as_typed<T>()`
-   and the `lat-data.h` header; update enum names to `DataType::ComplexD`/`RealD`/`ComplexF`/
-   `RealF`/`Long`/`Int`. Replace `IsLatDataElement<T>`/`is_lat_data_element_v<T>`
-   with `LatDataElementTraits<T>::value`, and use the dedicated `LatDataT`
+9. Move C++ code from `LatDataX` to `LatDataT<X>`; use
+   `from_typed`/`as_typed<T>()`. Include the minimal `lat-data.h` for the
+  types and `lat-data-func.h` for element helpers, exceptions and
+   collectives (it includes `lat-data.h`; there is no shim); include
+   `data-view.h`/`qar.h` explicitly when using `view()`/QFile methods. Use
+   `ld.data`/`ld.dtype` and the public untagged validated
+   `LatData(LatDataPayload&&, DataType)` constructor instead of the removed
+   accessors/`RawTag`; call free `bcast(ld, root)`, `glb_sum_in_place(ld)` and
+   `glb_sum(ld)` instead of the removed member collectives. Update enum names
+   to `DataType::ComplexD`/`RealD`/`ComplexF`/`RealF`/`Long`/`Int`. Replace
+   `IsLatDataElement<T>`/`is_lat_data_element_v<T>` with
+   `is_supported_element<T>()`, replace `LatDataElementTraits<T>::value`/
+   `::dtype` with `is_supported_element<T>()`/`element_to_data_type<T>()`,
+   and use the dedicated `LatDataT`
    overloads instead of the removed `IsDataVectorType<LatDataT<T>>`
    specialization. Use ordinary C++ `Int`/`Long` operators rather than the
    removed `int32_wrap_*`/`int64_wrap_*` helpers; overflow is not wrapped or

@@ -85,102 +85,102 @@ bool IsTypeComplex()
   }
 }
 
-template <class M>
+template <typename M>
 struct GetBasicDataType {
-  static const std::string get_type_name() { return "unknown_type"; }
   using ElementaryType = M;
+  static const std::string get_type_name() { return "unknown_type"; }
 };
 
 template <typename N>
 struct GetBasicDataType<SelectedField<N>> {
+  using ElementaryType = typename IsBasicDataType<N>::ElementaryType;
   static const std::string get_type_name()
   {
     return IsBasicDataType<N>::get_type_name();
   }
-  using ElementaryType = typename IsBasicDataType<N>::ElementaryType;
 };
 
 template <typename N>
 struct GetBasicDataType<SelectedFieldG<N>> {
+  using ElementaryType = typename IsBasicDataType<N>::ElementaryType;
   static const std::string get_type_name()
   {
     return IsBasicDataType<N>::get_type_name();
   }
-  using ElementaryType = typename IsBasicDataType<N>::ElementaryType;
 };
 
 template <typename N>
 struct GetBasicDataType<Field<N>> {
+  using ElementaryType = typename IsBasicDataType<N>::ElementaryType;
   static const std::string get_type_name()
   {
     return IsBasicDataType<N>::get_type_name();
   }
-  using ElementaryType = typename IsBasicDataType<N>::ElementaryType;
 };
 
 template <typename N>
 struct GetBasicDataType<FieldG<N>> {
+  using ElementaryType = typename IsBasicDataType<N>::ElementaryType;
   static const std::string get_type_name()
   {
     return IsBasicDataType<N>::get_type_name();
   }
-  using ElementaryType = typename IsBasicDataType<N>::ElementaryType;
 };
 
 template <typename N, Int civ>
 struct GetBasicDataType<FieldM<N, civ>> {
+  using ElementaryType = typename IsBasicDataType<N>::ElementaryType;
   static const std::string get_type_name()
   {
     return IsBasicDataType<N>::get_type_name();
   }
-  using ElementaryType = typename IsBasicDataType<N>::ElementaryType;
 };
 
 template <typename D>
 struct GetBasicDataType<GaugeFieldT<D>> {
+  using ElementaryType =
+      typename IsBasicDataType<ColorMatrixT<D>>::ElementaryType;
   static const std::string get_type_name()
   {
     return IsBasicDataType<ColorMatrixT<D>>::get_type_name();
   }
-  using ElementaryType =
-      typename IsBasicDataType<ColorMatrixT<D>>::ElementaryType;
 };
 
 template <typename D>
 struct GetBasicDataType<Propagator4dT<D>> {
+  using ElementaryType =
+      typename IsBasicDataType<WilsonMatrixT<D>>::ElementaryType;
   static const std::string get_type_name()
   {
     return IsBasicDataType<WilsonMatrixT<D>>::get_type_name();
   }
-  using ElementaryType =
-      typename IsBasicDataType<WilsonMatrixT<D>>::ElementaryType;
 };
 
 template <typename N>
 struct GetBasicDataType<vector<N>> {
+  using ElementaryType = typename IsBasicDataType<N>::ElementaryType;
   static const std::string get_type_name()
   {
     return IsBasicDataType<N>::get_type_name();
   }
-  using ElementaryType = typename IsBasicDataType<N>::ElementaryType;
 };
 
 template <typename N>
 struct GetBasicDataType<vector_gpu<N>> {
+  using ElementaryType = typename IsBasicDataType<N>::ElementaryType;
   static const std::string get_type_name()
   {
     return IsBasicDataType<N>::get_type_name();
   }
-  using ElementaryType = typename IsBasicDataType<N>::ElementaryType;
 };
 
-template <class M>
+template <typename M>
 qacc Long GetFieldSize(const Field<M>& f)
 {
   return f.field.size() * sizeof(M);
 }
 
-template <class M>
+template <typename M>
 qacc Long GetFieldSize(const SelectedField<M>& f)
 {
   return f.field.size() * sizeof(M);
@@ -214,7 +214,7 @@ qacc Long GetFieldSize(const SelectedField<M>& f)
 // get_MPI_Type<RealDD >{ static MPI_Datatype c=MPI_DOUBLE  ; static constexpr
 // Int size = 2;};
 
-template <class M>
+template <typename M>
 Int set_mpi_type(MPI_Datatype& mpi_type)
 // set mpi_type and return size
 {
@@ -311,7 +311,7 @@ inline Int set_mpi_type<char>(MPI_Datatype& mpi_type)
   return 1;
 }
 
-template <class M>
+template <typename M>
 unsigned int get_mpi_type(MPI_Datatype& curr)
 {
   using D = typename IsBasicDataType<M>::ElementaryType;
@@ -868,7 +868,7 @@ inline Int get_mpi_id_node_close()
   return id_node_local;
 }
 
-template <class Ty>
+template <typename Ty>
 void sum_all_mpi(Ty* src, const Long size, const MPI_Comm* commp = NULL)
 {
   sum_all_size(src, size, MemType::Uvm, commp);

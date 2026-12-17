@@ -35,7 +35,9 @@ struct WallSrcProps {
   Int num_exact;                // number of random choices (include duplicates)
   double sloppy_exact_ratio_1;  // inverse prob of one prop has exact version
   double sloppy_exact_ratio_11;  // inverse prob of two different props have
-                                 // exact version
+  //
+  WallSrcProps() { init(); }
+  // exact version
   //
   void init()
   {
@@ -48,8 +50,6 @@ struct WallSrcProps {
     clear(exact_wall_snk);
     clear(exact_tslice_mask);
   }
-  //
-  WallSrcProps() { init(); }
 };
 
 inline bool is_initialized(const WallSrcProps& wsp) { return wsp.initialized; }

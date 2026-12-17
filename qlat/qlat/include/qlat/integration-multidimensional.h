@@ -24,7 +24,7 @@ inline bool has_cuba()
 #endif
 }
 
-template <class F>
+template <typename F>
 inline Int cubaFunction(const Int* ndim, const RealD x[], const Int* ncomp,
                         RealD f[], void* userdata)
 {
@@ -37,7 +37,7 @@ inline Int cubaFunction(const Int* ndim, const RealD x[], const Int* ncomp,
   return 0;
 }
 
-template <class F>
+template <typename F>
 void integrateDivonne(
     std::vector<RealD>& integral, std::vector<RealD>& error,
     std::vector<RealD>& prob, Int& nregions, long long& neval, Int& fail,
@@ -104,7 +104,7 @@ void integrateDivonne(
 #endif
 }
 
-template <class F>
+template <typename F>
 void integrateCuhre(std::vector<RealD>& integral, std::vector<RealD>& error,
                     std::vector<RealD>& prob, Int& nregions, long long& neval,
                     Int& fail, const Int ndim, const Int ncomp, const F& f,

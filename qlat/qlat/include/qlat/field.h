@@ -27,13 +27,13 @@ void set_phase_field(FieldM<ComplexD, 1>& f, const CoordinateD& lmom);
 
 // --------------------
 
-template <class M>
+template <typename M>
 bool is_initialized(const Field<M>& f)
 {
   return f.initialized;
 }
 
-template <class M>
+template <typename M>
 const Field<M>& operator+=(Field<M>& f, const Field<M>& f1)
 {
   TIMER("field_operator+=");
@@ -55,7 +55,7 @@ const Field<M>& operator+=(Field<M>& f, const Field<M>& f1)
   return f;
 }
 
-template <class M>
+template <typename M>
 const Field<M>& operator-=(Field<M>& f, const Field<M>& f1)
 {
   TIMER("field_operator-=");
@@ -82,7 +82,7 @@ const Field<M>& operator-=(Field<M>& f, const Field<M>& f1)
   return f;
 }
 
-template <class M>
+template <typename M>
 const Field<M>& operator*=(Field<M>& f, const Field<RealD>& f_factor)
 {
   TIMER("field_operator*=(F,FD)");
@@ -109,7 +109,7 @@ const Field<M>& operator*=(Field<M>& f, const Field<RealD>& f_factor)
   return f;
 }
 
-template <class M>
+template <typename M>
 const Field<M>& operator*=(Field<M>& f, const Field<ComplexD>& f_factor)
 {
   TIMER("field_operator*=(F,FC)");
@@ -136,7 +136,7 @@ const Field<M>& operator*=(Field<M>& f, const Field<ComplexD>& f_factor)
   return f;
 }
 
-template <class M>
+template <typename M>
 const Field<M>& operator*=(Field<M>& f, const RealD factor)
 {
   TIMER("field_operator*=(F,D)");
@@ -151,7 +151,7 @@ const Field<M>& operator*=(Field<M>& f, const RealD factor)
   return f;
 }
 
-template <class M>
+template <typename M>
 const Field<M>& operator*=(Field<M>& f, const ComplexD& factor)
 {
   TIMER("field_operator*=(F,C)");
@@ -166,7 +166,7 @@ const Field<M>& operator*=(Field<M>& f, const ComplexD& factor)
   return f;
 }
 
-template <class M>
+template <typename M>
 RealD qnorm(const Field<M>& f)
 {
   TIMER("qnorm(f)");
@@ -194,7 +194,7 @@ RealD qnorm(const Field<M>& f)
   return sum;
 }
 
-template <class M>
+template <typename M>
 void qnorm_field(Field<RealD>& f, const Field<M>& f1)
 {
   TIMER("qnorm_field(f,f1)");
@@ -206,7 +206,7 @@ void qnorm_field(Field<RealD>& f, const Field<M>& f1)
   });
 }
 
-template <class M>
+template <typename M>
 RealD qnorm_double(const Field<M>& f1, const Field<M>& f2)
 {
   const Geometry& geo = f1.geo();
@@ -217,7 +217,7 @@ RealD qnorm_double(const Field<M>& f1, const Field<M>& f2)
   return sum;
 }
 
-template <class M>
+template <typename M>
 qacc Long get_data_size(const Field<M>& f)
 // NOT including the expended parts, only local volume data size
 // only size on one node
@@ -229,7 +229,7 @@ void set_sqrt_field(Field<RealD>& f, const Field<RealD>& f1);
 
 // --------------------
 
-template <class M, class N>
+template <typename M, typename N>
 void assign(Field<N>& f, const Field<M>& f1)
 {
   const Geometry& geo = f1.geo();
@@ -244,7 +244,7 @@ void assign(Field<N>& f, const Field<M>& f1)
   });
 }
 
-template <class M>
+template <typename M>
 std::vector<M> field_sum(const Field<M>& f)
 // length = multiplicity
 {
@@ -277,7 +277,7 @@ std::vector<M> field_sum(const Field<M>& f)
   return vec;
 }
 
-template <class M>
+template <typename M>
 std::vector<M> field_sum_tslice(const Field<M>& f, const Int t_dir = 3)
 // length = t_size * multiplicity
 {
@@ -319,7 +319,7 @@ std::vector<M> field_sum_tslice(const Field<M>& f, const Int t_dir = 3)
   return vec;
 }
 
-template <class M>
+template <typename M>
 std::vector<M> field_glb_sum(const Field<M>& f)
 {
   TIMER("field_glb_sum");
@@ -328,7 +328,7 @@ std::vector<M> field_glb_sum(const Field<M>& f)
   return vec;
 }
 
-template <class M>
+template <typename M>
 std::vector<M> field_glb_sum_tslice(const Field<M>& f, const Int t_dir = 3)
 // length = t_size * multiplicity
 {
@@ -338,7 +338,7 @@ std::vector<M> field_glb_sum_tslice(const Field<M>& f, const Int t_dir = 3)
   return vec;
 }
 
-template <class M>
+template <typename M>
 std::vector<M> field_max(const Field<M>& f)
 // length = multiplicity
 {
@@ -371,7 +371,7 @@ std::vector<M> field_max(const Field<M>& f)
   return vec;
 }
 
-template <class M>
+template <typename M>
 std::vector<M> field_glb_max(const Field<M>& f)
 {
   TIMER("field_glb_max");
@@ -382,7 +382,7 @@ std::vector<M> field_glb_max(const Field<M>& f)
   return vec;
 }
 
-template <class M>
+template <typename M>
 std::vector<M> field_min(const Field<M>& f)
 // length = multiplicity
 {
@@ -415,7 +415,7 @@ std::vector<M> field_min(const Field<M>& f)
   return vec;
 }
 
-template <class M>
+template <typename M>
 std::vector<M> field_glb_min(const Field<M>& f)
 {
   TIMER("field_glb_min");
@@ -426,7 +426,7 @@ std::vector<M> field_glb_min(const Field<M>& f)
   return vec;
 }
 
-template <class M>
+template <typename M>
 std::vector<M> field_project_mom(const Field<M>& f, const CoordinateD& mom)
 // mom is in lattice unit (1/a)
 // project to component with momentum 'mom'
@@ -455,7 +455,7 @@ std::vector<M> field_project_mom(const Field<M>& f, const CoordinateD& mom)
   return ret;
 }
 
-template <class M>
+template <typename M>
 std::vector<M> field_get_elems(const Field<M>& f, const Coordinate& xg)
 // xg is same on all the nodes
 {
@@ -472,7 +472,7 @@ std::vector<M> field_get_elems(const Field<M>& f, const Coordinate& xg)
   return ret;
 }
 
-template <class M>
+template <typename M>
 M field_get_elem(const Field<M>& f, const Coordinate& xg, const Int m)
 // xg is same on all the nodes
 {
@@ -489,7 +489,7 @@ M field_get_elem(const Field<M>& f, const Coordinate& xg, const Int m)
   return ret;
 }
 
-template <class M>
+template <typename M>
 M field_get_elem(const Field<M>& f, const Coordinate& xg)
 // xg is same on all the nodes
 {
@@ -497,7 +497,7 @@ M field_get_elem(const Field<M>& f, const Coordinate& xg)
   return field_get_elem(f, xg, 0);
 }
 
-template <class M>
+template <typename M>
 void field_set_elems(Field<M>& f, const Coordinate& xg, const Vector<M> val)
 // xg do not need to be the same on all the nodes
 {
@@ -509,7 +509,7 @@ void field_set_elems(Field<M>& f, const Coordinate& xg, const Vector<M> val)
   }
 }
 
-template <class M>
+template <typename M>
 void field_set_elem(Field<M>& f, const Coordinate& xg, const Int m,
                     const M& val)
 // xg do not need to be the same on all the nodes
@@ -522,7 +522,7 @@ void field_set_elem(Field<M>& f, const Coordinate& xg, const Int m,
   }
 }
 
-template <class M>
+template <typename M>
 void field_set_elem(Field<M>& f, const Coordinate& xg, const M& val)
 // xg do not need to be the same on all the nodes
 {
@@ -534,7 +534,7 @@ void field_set_elem(Field<M>& f, const Coordinate& xg, const M& val)
   }
 }
 
-template <class M>
+template <typename M>
 void split_fields(std::vector<Handle<Field<M>>>& vec, const Field<M>& f)
 // fields in vector will be reinitialized to have the same geo and multiplicity
 {
@@ -562,7 +562,7 @@ void split_fields(std::vector<Handle<Field<M>>>& vec, const Field<M>& f)
   }
 }
 
-template <class M>
+template <typename M>
 void merge_fields(Field<M>& f, const std::vector<ConstHandle<Field<M>>>& vec)
 // fields in vector should have the same geo and multiplicity
 {
@@ -593,7 +593,7 @@ void merge_fields(Field<M>& f, const std::vector<ConstHandle<Field<M>>>& vec)
   }
 }
 
-template <class M>
+template <typename M>
 void merge_fields_ms(Field<M>& f, const std::vector<ConstHandle<Field<M>>>& vec,
                      const std::vector<Int>& m_vec)
 // f.get_elem(x, m) = vec[m].get_elem(x, m_vec[m])
@@ -622,7 +622,7 @@ void merge_fields_ms(Field<M>& f, const std::vector<ConstHandle<Field<M>>>& vec,
   });
 }
 
-template <class M>
+template <typename M>
 void field_shift_dir(Field<M>& f, const Field<M>& f1, const Int dir,
                      const Int shift)
 // shift f1 in 'dir' direction for 'shift' steps
@@ -663,7 +663,7 @@ void field_shift_dir(Field<M>& f, const Field<M>& f1, const Int dir,
   }
 }
 
-template <class M>
+template <typename M>
 void field_shift_steps(Field<M>& f, const Field<M>& f1, const Coordinate& shift)
 // shift f1 with 'shift'
 {
@@ -687,7 +687,7 @@ void vector_field_cast(std::vector<M1>& res, const std::vector<M2>& src)
   qfor(id_field, num_field, { res[id_field].set_view_cast(src[id_field]); });
 }
 
-template <class M>
+template <typename M>
 void vector_to_acc(vector<M>& res, const std::vector<M>& src)
 {
   res.resize(0);
@@ -700,7 +700,7 @@ void vector_to_acc(vector<M>& res, const std::vector<M>& src)
   res.set_mem_type(src[0].get_mem_type());
 }
 
-template <class M>
+template <typename M>
 void field_shift_local(Field<M>& fr, const Field<M>& fs,
                        const Coordinate& shift)
 // fr and fs must be different
@@ -725,7 +725,7 @@ void field_shift_local(Field<M>& fr, const Field<M>& fs,
   })
 }
 
-template <class M>
+template <typename M>
 void field_shift_directT(std::vector<Field<M>>& fr,
                          const std::vector<Field<M>>& fs,
                          const Coordinate& shift,
@@ -948,7 +948,7 @@ void field_shift_directT(std::vector<Field<M>>& fr,
   }
 }
 
-template <class M>
+template <typename M>
 void field_shift_direct(std::vector<Field<M>>& fr,
                         const std::vector<Field<M>>& fs,
                         const Coordinate& shift,
@@ -973,7 +973,7 @@ void field_shift_direct(std::vector<Field<M>>& fr,
   }
 }
 
-template <class M>
+template <typename M>
 void field_shift_direct(Field<M>& fr, const Field<M>& fs,
                         const Coordinate& shift)
 {
@@ -990,7 +990,7 @@ void field_shift_direct(Field<M>& fr, const Field<M>& fs,
   field_shift_direct(frL, fsL, shift, to_bufL);
 }
 
-template <class M>
+template <typename M>
 void field_shift(Field<M>& f, const Field<M>& f1, const Coordinate& shift)
 {
   // field_shift_steps(f, f1, shift);

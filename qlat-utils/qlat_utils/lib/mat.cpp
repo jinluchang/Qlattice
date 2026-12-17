@@ -12,7 +12,7 @@ const SpinMatrixT<RealD>& get_gamma_matrix(const Int mu)
   return SpinMatrixConstantsT<>::get_cps_gamma(mu);
 }
 
-template <class M>
+template <typename M>
 void set_rand_complex_mat(M& m, RngState& rs)
 {
   TIMER("set_rand_complex_mat")

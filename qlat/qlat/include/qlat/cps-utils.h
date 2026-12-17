@@ -4,7 +4,7 @@ CPS_START_NAMESPACE
 
 const std::complex<RealD> ii(0.0, 1.0);
 
-template <class M>
+template <typename M>
 bool isInitialized(const GridComm<M>& gc)
 {
   return isInitialized(gc.getGeometry());
@@ -12,7 +12,7 @@ bool isInitialized(const GridComm<M>& gc)
 
 bool isInitialized(const Geometry& geo) { return geo.initialized; }
 
-template <class T>
+template <typename T>
 inline void setZeroN(T xs[], const Int xn)
 {
   for (Int i = 0; i < xn; i++) {
@@ -20,7 +20,7 @@ inline void setZeroN(T xs[], const Int xn)
   }
 }
 
-template <class M, Int N>
+template <typename M, Int N>
 struct Array {
   M data[N];
   //
@@ -44,7 +44,7 @@ struct Array {
   Int size() const { return N; }
 };
 
-template <class M, Int N>
+template <typename M, Int N>
 const Array<M, N>& operator+=(Array<M, N>& v, const Array<M, N>& v1)
 {
   for (Int i = 0; i < N; ++i) {
@@ -53,7 +53,7 @@ const Array<M, N>& operator+=(Array<M, N>& v, const Array<M, N>& v1)
   return v;
 }
 
-template <class M, Int N>
+template <typename M, Int N>
 const Array<M, N>& operator-=(Array<M, N>& v, const Array<M, N>& v1)
 {
   for (Int i = 0; i < N; ++i) {
@@ -62,7 +62,7 @@ const Array<M, N>& operator-=(Array<M, N>& v, const Array<M, N>& v1)
   return v;
 }
 
-template <class M, Int N>
+template <typename M, Int N>
 const Array<M, N>& operator*=(Array<M, N>& v, RealD factor)
 {
   for (Int i = 0; i < N; ++i) {
@@ -71,7 +71,7 @@ const Array<M, N>& operator*=(Array<M, N>& v, RealD factor)
   return v;
 }
 
-template <class M, Int N>
+template <typename M, Int N>
 const Array<M, N>& operator*=(Array<M, N>& v, ComplexD factor)
 {
   for (Int i = 0; i < N; ++i) {
@@ -80,7 +80,7 @@ const Array<M, N>& operator*=(Array<M, N>& v, ComplexD factor)
   return v;
 }
 
-template <class M, Int N>
+template <typename M, Int N>
 Array<M, N> operator+(const Array<M, N>& v1, const Array<M, N>& v2)
 {
   Array<M, N> v;
@@ -90,7 +90,7 @@ Array<M, N> operator+(const Array<M, N>& v1, const Array<M, N>& v2)
   return v;
 }
 
-template <class M, Int N>
+template <typename M, Int N>
 Array<M, N> operator-(const Array<M, N>& v1, const Array<M, N>& v2)
 {
   Array<M, N> v;
@@ -100,7 +100,7 @@ Array<M, N> operator-(const Array<M, N>& v1, const Array<M, N>& v2)
   return v;
 }
 
-template <class M, Int N>
+template <typename M, Int N>
 Array<M, N> operator*(const Array<M, N>& v1, RealD factor)
 {
   Array<M, N> v;
@@ -110,7 +110,7 @@ Array<M, N> operator*(const Array<M, N>& v1, RealD factor)
   return v;
 }
 
-template <class M, Int N>
+template <typename M, Int N>
 Array<M, N> operator*(const Array<M, N>& v1, ComplexD factor)
 {
   Array<M, N> v;
@@ -120,7 +120,7 @@ Array<M, N> operator*(const Array<M, N>& v1, ComplexD factor)
   return v;
 }
 
-template <class M, Int N>
+template <typename M, Int N>
 Array<M, N> operator*(RealD factor, const Array<M, N>& v1)
 {
   Array<M, N> v;
@@ -130,7 +130,7 @@ Array<M, N> operator*(RealD factor, const Array<M, N>& v1)
   return v;
 }
 
-template <class M, Int N>
+template <typename M, Int N>
 Array<M, N> operator*(ComplexD factor, const Array<M, N>& v1)
 {
   Array<M, N> v;
@@ -140,13 +140,13 @@ Array<M, N> operator*(ComplexD factor, const Array<M, N>& v1)
   return v;
 }
 
-template <class M, Int N>
+template <typename M, Int N>
 void setZero(Array<M, N>& v)
 {
   memset(v.data, 0, N * sizeof(M));
 }
 
-template <class M>
+template <typename M>
 void setZero(std::vector<M>& v)
 {
   memset(v.data(), 0, v.size() * sizeof(M));
@@ -154,7 +154,7 @@ void setZero(std::vector<M>& v)
 
 void print(const ComplexD& v) { printf("%.16E:+%.16E", v.real(), v.imag()); }
 
-template <class M, Int N>
+template <typename M, Int N>
 void print(const Array<M, N>& v)
 {
   printf("Array:");
@@ -175,7 +175,7 @@ inline bool notnan(const ComplexD& x)
   return notnan(x.real()) && notnan(x.imag());
 }
 
-template <class M>
+template <typename M>
 inline bool notnanDoubles(const M& x)
 {
   const RealD* v = (const RealD*)&x;
@@ -189,7 +189,7 @@ inline bool notnanDoubles(const M& x)
 
 inline bool notnan(const SpinorMatrix& x) { return notnanDoubles(x); }
 
-template <class M>
+template <typename M>
 inline bool notnan(const GridComm<M>& gc)
 {
   const Geometry& geo = gc.getGeometry();
@@ -206,7 +206,6 @@ inline bool notnan(const GridComm<M>& gc)
 }
 
 struct Coordinate {
- public:
   Int x[4];
   //
   Coordinate() { memset(x, 0, 4 * sizeof(int)); }
@@ -467,7 +466,7 @@ inline Int sumArray(RealD* recv, const RealD* send, const Long n_elem)
 #endif
 }
 
-template <class M>
+template <typename M>
 Int sumArray(M* vs, const Long n_elem)
 {
   // M can be double or long
@@ -514,6 +513,14 @@ struct GeometryNode {
   // 0 <= idNode < numNode
   Int sizeNode[4];
   Int coorNode[4];
+  //
+  GeometryNode(const bool initialize = false)
+  {
+    memset(this, 0, sizeof(GeometryNode));
+    if (initialize) {
+      init();
+    }
+  }
   // 0 <= coorNode[i] < sizeNode[i]
   //
   void init()
@@ -541,14 +548,6 @@ struct GeometryNode {
 #endif
   }
   //
-  GeometryNode(const bool initialize = false)
-  {
-    memset(this, 0, sizeof(GeometryNode));
-    if (initialize) {
-      init();
-    }
-  }
-  //
   const GeometryNode& operator=(const GeometryNode& geon)
   {
     memcpy(this, &geon, sizeof(GeometryNode));
@@ -568,6 +567,8 @@ inline Int getIdNode() { return getGeometryNode().idNode; }
 
 struct GeometryNodeNeighbor {
   Int dest[2][4];
+  //
+  GeometryNodeNeighbor() { init(); }
   // dest[dir][mu]
   // dir = 0, 1 for Plus dir or Minus dir
   // 0 <= mu < 4 for different directions
@@ -588,8 +589,6 @@ struct GeometryNodeNeighbor {
       dest[1][mu] = indexFromCoordinate(coor, sizeNode);
     }
   }
-  //
-  GeometryNodeNeighbor() { init(); }
 };
 
 API inline Int getDataDirMu(void* recv, void* send, const Long size,
@@ -628,7 +627,7 @@ inline Int getDataMinusMu(void* recv, void* send, const Long size, const Int mu)
 
 inline std::string emptyString() { return ""; }
 
-template <class T>
+template <typename T>
 std::string show(const T& x)
 {
   std::ostringstream out;

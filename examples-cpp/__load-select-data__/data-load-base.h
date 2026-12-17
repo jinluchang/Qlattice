@@ -1,5 +1,6 @@
 #pragma once
 
+#include <qlat-utils/lat-data-func.h>
 #include <qlat/qlat.h>
 
 #include "configs.h"

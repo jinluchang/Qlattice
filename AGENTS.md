@@ -227,10 +227,10 @@ The suite is **423 qlat-free tests in 16 test modules**, all run by default
 (0 skipped, 0 xfailed; 226 subtests), and needs only `numpy`.  The 18 former
 slow multi-trajectory tests now run in the default suite with reduced
 trajectory counts, and `TestPackaging` fails hard if `meson.build` is missing
-next to the tests (source-relative lookup) instead of skipping.  In the rebuilt
-environment the default xdist run reports **55.58 s** (~57.04 s wall); serial
-(`python3 -m pytest -n 0` or `unittest discover`) reports **105.01 s**
-(~106.1 s wall).  `python -O` is also supported.
+next to the tests (source-relative lookup) instead of skipping.  In the fresh
+task-130 default Nix environment the default xdist run reports **41.74 s**;
+serial mode (`python3 -m pytest -n 0` or `unittest discover`) remains
+supported.  `python -O` is also supported.
 
 The live-`qlat` parity tests **moved out of this package**: they are now
 `qlat/tests/test_ref_parity.py` (numerical parity) and
@@ -261,7 +261,8 @@ test modules, **672 tests** (all run by default; 0 skipped, 0 xfailed,
 including the multi-chunk `LatData` encoding round trip, the `DataView` C++
 public-field/constructor contract test, the `lat-io-diff` CLI regression test,
 the DataType
-order/underlying-type/string-policy checks, the member-name pickle tests and
+order/underlying-type/string-policy checks, the LatData header-split/
+explicit-instantiation static guards, the member-name pickle tests and
 the 4096-resample deterministic randomized-jackknife convergence stress test) —
 not
 log-comparison tests, so they are not run by `run-one-example-*.py`.  Like
@@ -332,12 +333,12 @@ python3 -m unittest discover -s qlat-utils/tests -t qlat-utils -v
 
 `python3 -m pytest qlat-utils/tests` works from the repository root too.
 
-Measured in the fresh task-104 default Nix environment: the full suite
-(`python3 -m pytest -v`) reports **672 passed + 2740 subtests passed** in
-3.74 s, with 0 skipped.  The `test_cli.py` CLI regression, the
-`test_data_view_cpp.py` DataView C++ harness and the DataType
-order/uint32/string-policy guards pass in the fresh environment (not skipped);
-the C++ harness and CLI regression targeted run reports 2 passed in 0.67 s.
+Measured in the fresh task-130 default Nix environment: the full suite
+(`python3 -m pytest -v`) reports **672 passed + 2771 subtests passed** in
+4.04 s, with 0 skipped (the 2771 includes the static-guard scan of the two new
+`lat-data-templates` implementation files).  The `test_cli.py` CLI regression,
+the `test_data_view_cpp.py` DataView C++ harness and the DataType
+order/uint32/string-policy guards pass in the fresh environment (not skipped).
 The fresh Nix build install checks also run this suite and pass.  All 672
 tests run by default; there is no opt-in slow-test gate.
 
@@ -368,7 +369,7 @@ configured prefix.
 a **standard-library `unittest` suite** in `qlat/tests/` — **5 test modules,
 152 tests** (45 + 16 + 25 + 15 + 51); `test_lat_data.py` has 51 tests,
 including 8 static guard tests / 21 subtests that pass against the headers.
-In the fresh task-104 default Nix environment the suite reports **152
+In the fresh task-130 default Nix environment the suite reports **152
 passed** at one rank with **564 subtests**, and **152 passed per rank** at two
 ranks with **566 subtests per rank** (the extra two are rank-dependent
 subtests in `test_lat_data.py`); 0 skipped at both ranks. The modules are: 45 numerical parity tests in
@@ -461,11 +462,10 @@ decomposition, which a fixed `total_site` would violate).  `tests/test_mpi.py`
 branches on `q.get_num_node()` instead of skipping, so its 25 tests run at one
 rank as well as at two.
 
-Measured in the fresh task-104 default Nix environment: the one-rank default
-`python3 -m pytest` reports **152 passed** (0 skipped; 5.59 s), and `-v` reports
-**152 passed + 564 subtests** (5.54 s).  At two ranks, `-v` reports **152
-passed per rank** and **566 subtests per rank** in 4.24 s (0 skipped at both
-ranks).
+Measured in the fresh task-130 default Nix environment: the one-rank run
+reports **152 passed + 564 subtests** (0 skipped; 5.59 s); the two-rank run
+reports **152 passed per rank** and **566 subtests per rank** (0 skipped at
+both ranks; 4.36 s and 4.35 s for the two rank outputs).
 The fresh Nix build install checks also run this suite and pass.
 `tests/test_mpi.py` reports **25 passed, 37 subtests** at both one and two
 ranks; and the static guard selection reports **8 passed, 21 subtests**.
@@ -535,17 +535,50 @@ Configuration: `.clang-format` (Google base, Linux braces, left pointers).
 - **Standard**: C++17 (`cpp_std=c++17` in meson.build)
 
 ### Naming
-- Classes/structs: `PascalCase` — e.g., `GeometryNode`, `Field`, `SelectedField`
+- Structs: `PascalCase` — e.g., `GeometryNode`, `Field`, `SelectedField`
 - Functions: `snake_case` — e.g., `get_elem`, `coordinate_from_index`
-- Variables: `snake_case`; private members end with trailing underscore
+- Variables: `snake_case`; data members use plain names with no trailing underscore
 - Constants: `UPPER_CASE` or `PascalCase` for enum values
-- Template params: `PascalCase` — e.g., `template <class M>`
+- Template params: `PascalCase` — e.g., `template <typename M>`
 - Type aliases: `using` with `PascalCase` — e.g., `using GaugeField = GaugeFieldT<>;`
+
+### Structs and Members
+- Use `struct` (never `class`) for every qlat C++ record type; members are
+  public. Do not write `private:`/`protected:` member labels and do not add
+  redundant `public:` labels inside structs. `enum class` remains the
+  scoped-enum exception; existing `enum struct` declarations stay as-is.
+- Order struct elements as: support declarations required by a non-static data
+  field (dependency exceptions), non-static data members (preserve their
+  relative order), remaining nested types/enums/aliases/static
+  constants/`static_assert`s, constructors/destructor, methods (including
+  static methods and operators), and friend functions. Preserve required
+  dependency exceptions (for example static constants, aliases or nested types
+  before the data that uses them) and `QFileBase`'s virtual-destructor
+  position for vtable/ABI; never reorder non-static data members (layout/ABI).
+- Do not use trailing-underscore data-member names; use plain `snake_case`
+  (for example `data`, `dtype`, `kind`, `status`, `set`, `value`). Use the
+  public fields directly rather than trivial accessors.
+- Cython `cdef class`/`cdef cppclass` syntax is unchanged and is not part of
+  the C++ `struct` rule; embedded C++ template parameters still use
+  `typename`.
 
 ### Includes & Headers
 - `#pragma once` for include guards (no `#ifndef` guards)
 - Project headers first, then system headers
 - All code in `namespace qlat { ... }`
+- LatData C++ headers are split: `<qlat-utils/lat-data.h>` is the minimal type
+  header (`LatDim`/`LatInfo`, `LatDataT`, `LatDataPayload`, `LatData`, and
+  `DataType` via `data-type.h`; it forward-declares `DataView`/`QFile`), while
+  installed `<qlat-utils/lat-data-func.h>` includes it and provides `LatDataT`
+  member definitions, exceptions, helpers and free collectives. There
+  is no shim: include `lat-data-func.h` explicitly for functions, and include
+  `data-view.h`/`qar.h` explicitly for `view()`/QFile methods. Internal
+  limits, the MPI descriptor and `is_valid_utf8` live in non-installed
+  `qlat-utils/qlat_utils/lib/lat-data-internal.h`.
+  `data-type.h` is independent of LatData and self-contained; it includes
+  `complex.h` for the six tag aliases and defines
+  `is_supported_element<T>()` and `element_to_data_type<T>()`; it is
+  standalone-compilable and can be included directly.
 
 ### Error Handling
 - Use project macros: `qassert(cond)`, `Qassert(cond)`, `qerr(msg)`, `Qassert_info(cond, {...})`
@@ -673,6 +706,9 @@ conversion — convert explicitly at the boundary with the inline helpers in
 ### Conventions
 - `cimport` for C++ declarations, `import` for Python
 - `snake_case` methods, `PascalCase` classes
+- Cython `cdef class`/`cdef cppclass` syntax is unchanged and is not part of
+  the C++ `struct` rule; C++ snippets embedded in Cython use `typename`
+  template parameters.
 - Section separators: `### -------------------------------------------------------------------`
 - Error context: `fname = q.get_fname()` for error messages
 
@@ -719,23 +755,45 @@ single-class `LatData` plus `DataType` selector, documents the removed Python
 shims/alias strings, the legacy `.lat` compatibility and old-pickle rejection
 policy, the element-tagged C++ `LatDataT<Element>` container (the old concrete
 `LatData*` structs and `LatDataTypedView` are removed), the type-erased C++
-`LatData` handle (not a mixed-storage container), the public-field C++
+`LatData` handle (not a mixed-storage container; `struct API LatData` with
+public fields `data`/`dtype` and the untagged validated
+`LatData(LatDataPayload&&, DataType)` constructor; all qlat C++ record types
+are public-member structs with no redundant `public:` labels, no
+trailing-underscore fields and `typename` template parameters), the
+public-field C++
 `DataView` struct (seven public fields; no accessors or mutators/kernels;
 constructor validation only; `data_mut` null for const-only/default views),
+the split of the C++ public headers into minimal installed `lat-data.h` and
+installed `lat-data-func.h` (helpers, exceptions and free collectives
+in the latter; internal limits/MPI descriptor/`is_valid_utf8` in
+non-installed `lib/lat-data-internal.h`; no shim), the public C++ collectives
+`bcast(LatData&, Int)`, `glb_sum_in_place(LatData&)` and
+`glb_sum(const LatData&)` (Python methods remain wrappers), the removed
+`LatDataCastMode`, exception `kind`/`status` and `MSCGOptionalBool`
+`set`/`value` fields, and the explicit-instantiation split (14 element-helper
+families + `extern template` for six types in `lat-data-func.h`, definitions
+in `lat-data-templates-impl.h`/`lat-data-templates.cpp` via 84 symbols;
+`LatDataT` static_assert and return-type SFINAE `LatDataElementReturn` based
+on `is_supported_element<T>()`; header templates retained; moved template
+mangled names require a full rebuild, and the final trait-to-constexpr change
+is another full-rebuild change),
 the removed Python `LatData` arithmetic/`set_zero` and `qlat_utils.data`
 wrapper class with the writable `np.asarray(ld)` view replacement (and the
 generic `q.set_zero` helper no longer handling LatData), the hidden trailing
 `re-im` (only inside the legacy `.lat` codec), and the generic
-`qlat::DataType` enum in its own self-contained installed `data-type.h` header
-(`enum class DataType : std::uint32_t`; `ComplexD=1`, `RealD=2`, `ComplexF=3`,
-`RealF=4`, `Long=5`, `Int=6`; `Long` maps to `int64`, `Int` to `int32`; Cython
-extern binding only; seed for a future qlat-wide type system), with
-`LatDataElementTraits` kept in `lat-data.h` (it maps the element-tag aliases;
-the `IsLatDataElement`/`is_lat_data_element_v` helpers and unused
+`qlat::DataType` enum in its own self-contained installed, LatData-independent
+`data-type.h` header (includes `complex.h` for tag visibility and defines
+`is_supported_element<T>()`/`element_to_data_type<T>()`; `enum class DataType :
+std::uint32_t`; `ComplexD=1`, `RealD=2`, `ComplexF=3`, `RealF=4`, `Long=5`,
+`Int=6`; `Long` maps to `int64`, `Int` to `int32`; Cython extern binding only;
+seed for a future qlat-wide type system), with the former public
+`LatDataElementTraits` struct and its six specializations removed (use
+`is_supported_element<T>()`/`element_to_data_type<T>()`); the
+`IsLatDataElement`/`is_lat_data_element_v` helpers and unused
 `IsDataVectorType<LatDataT<T>>` specialization are removed, generic
 `IsDataVectorType`/`IsDataValueType`/`IsGetDataType` infrastructure remains,
 and external code must use dedicated `LatDataT` overloads), C++ `LatDataT<T>`
-free arithmetic/`set_zero` and generic signed allreduce for integer `glb_sum`
+free arithmetic/`set_zero` (in `lat-data-func.h`) and generic signed allreduce for integer `glb_sum`
 (removed `int32_wrap_*`/`int64_wrap_*` helpers and Cython declarations; no
 `DataView` arithmetic kernels, removed Python scalar-factor rules/arithmetic
 replaced by NumPy views, no overflow guarantee), the member-name string policy for pickles, CLI diagnostics, C++
@@ -744,8 +802,9 @@ strings stay at the `from_numpy`/`to_numpy`/NumPy boundary), the examples
 C++/Python source updates, the label-only `.log.json` updates and the `latio`
 reference-log line-25 update from the arithmetic cleanup (34 CHECK lines; no
 other reference log line changed), plus the migrated Python examples (four
-pass with zero reference diffs) and the header rename to `lat-data.h`
-(`lat-io.cpp`/CLI names unchanged), with C++17 migration and the `ElemType*`
+pass with zero reference diffs) and the header split/rename to minimal
+`lat-data.h` plus `lat-data-func.h` (`lat-io.cpp`/CLI names unchanged), with
+C++17 migration and the `ElemType*`
 scope boundary (they remain Field/Selected type selectors, not `DataType`
 values). Keep the guide and `docs/qlat-utils/qlat_lat_data.md` in sync when
 the LatData API changes.

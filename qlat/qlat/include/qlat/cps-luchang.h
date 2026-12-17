@@ -104,14 +104,14 @@ inline Geometry geo_convert(const cps::Geometry& cgeo)
   return geo;
 }
 
-template <class M, class N>
+template <typename M, typename N>
 inline void value_convert(M& x, const N& y)
 {
   qassert(sizeof(M) == sizeof(N));
   std::memcpy(&x, &y, sizeof(M));
 }
 
-template <class M, class N>
+template <typename M, typename N>
 inline void field_convert(cps::GridComm<M>& gc, const Field<N>& f)
 {
   TIMER_VERBOSE("field_convert");
@@ -130,7 +130,7 @@ inline void field_convert(cps::GridComm<M>& gc, const Field<N>& f)
   }
 }
 
-template <class M, class N>
+template <typename M, typename N>
 inline void field_convert(Field<N>& f, const cps::GridComm<M>& gc)
 {
   TIMER_VERBOSE("field_convert");
@@ -263,6 +263,8 @@ struct LowModesCPS {
   Geometry geo;
   cps::LanczosDefault lanc;
   //
+  LowModesCPS() { init(); }
+  //
   void init()
   {
     initialized = false;
@@ -277,8 +279,6 @@ struct LowModesCPS {
     geo = geo_;
     lanc.init(geo_convert(geo), fa_convert(fa));
   }
-  //
-  LowModesCPS() { init(); }
 };
 
 inline void run_lanc(LowModesCPS& lm, const GaugeField& gf,

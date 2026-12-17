@@ -48,13 +48,13 @@ inline crc32_t crc32_shift(const crc32_t initial, const Long offset)
   return crc32_combine(initial, 0, offset);
 }
 
-template <class M>
+template <typename M>
 crc32_t crc32(const crc32_t initial, const Vector<M> v)
 {
   return crc32(initial, v.data(), v.data_size());
 }
 
-template <class M>
+template <typename M>
 crc32_t crc32(const Vector<M> v)
 {
   return crc32(0, v.data(), v.data_size());
@@ -84,13 +84,13 @@ inline crc32_t crc32_par(const void* smessage, const Long nBytes)
   return ret;
 }
 
-template <class M>
+template <typename M>
 crc32_t crc32_par(const Vector<M> v)
 {
   return crc32_par(v.data(), v.data_size());
 }
 
-template <class M>
+template <typename M>
 crc32_t crc32_par(const crc32_t initial, const Vector<M> v)
 {
   return crc32_shift(initial, v.data_size()) ^ crc32_par(v);

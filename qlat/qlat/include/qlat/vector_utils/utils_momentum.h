@@ -209,6 +209,121 @@ struct momentum_dat {
 
   Int nvec_copy;
 
+  /////mom_cut should be consistent with your production indicated in the saving
+  /// file
+  momentum_dat(
+      const Geometry& geo_, const Int mom_cut_,
+      const std::vector<Coordinate>& mom_off = std::vector<Coordinate>(0))
+  {
+    TIMERA("momentum_dat");
+    geo = geo_;
+    mom_cut = mom_cut_;
+    //
+    qlat::vector<Int> Nv, mv;
+    geo_to_nv(geo, nv, Nv, mv);
+    ////nt = nv[3];
+    ////Nvol = geo.local_volume();
+    //
+    get_mom_single_nodeA(mapA, geo, mom_cut, mom_off);
+    const Long Mvol = mapA.size();
+    mapB_size = -1;
+    //
+    /// Mvol = mapA.size();
+    ////const Int mc = mom_cut*2 + 1;
+    // Mvol = nt * mc*mc*mc;
+    ////read_field_selection(fsel, nameQF, -1);
+    //
+    ////TODO
+    // const Int Nmpi = qlat::get_num_node();
+    // const Int rank  = qlat::get_id_node();
+    // std::vector<Int > pconf_vec;
+    // pconf_vec.resize(Nmpi * Mvol * 4);
+    // qthread_for(ai , Mvol , {
+    //   const Long isp = mapA[ai];
+    //   const Coordinate xl  = geo.coordinate_from_index(isp);
+    //   const Coordinate xg  = geo.coordinate_g_from_l(xl);
+    //   Int* res = &pconf_vec[(rank * Mvol + ai) * 4 + 0];
+    //   for(unsigned int i = 0; i < 4 ; i++){res[i] = xg[i];}
+    // });
+    // sum_all_size(pconf_vec.data(), pconf_vec.size(), 0);
+    //
+    // PointSelection pconf;
+    // pconf.resize(Nmpi * Mvol);
+    // qthread_for(ai , Nmpi * Mvol , {
+    //   Int* src = &pconf_vec[ai * 4 + 0];
+    //   for(unsigned int i = 0; i < 4 ; i++){pconf[ai][i] = src[i];}
+    // });
+    //
+    PointsSelection pconf;
+    pconf.init(geo.total_site(), Mvol);
+    if (Mvol != 0)
+      qthread_for(ai, Mvol, {
+        const Long isp = mapA[ai];
+        const Coordinate xl = geo.coordinate_from_index(isp);
+        const Coordinate xg = geo.coordinate_g_from_l(xl);
+        pconf[ai] = xg;
+      });
+    //
+    ////TODO
+    Coordinate total_site = Coordinate(nv[0], nv[1], nv[2], nv[3]);
+    Long n_per_tslice = 0;
+    qlat::RngState rs(321);
+    {
+      TIMERA("qlat::set_field_selection");
+      qlat::set_field_selection(fsel, total_site, n_per_tslice, rs, pconf);
+    }
+    //
+    // fsel.init();fsel.f_rank.init(geo);
+    // add_field_selection(fsel.f_rank, pconf);
+    ////////update_field_selection(fsel);
+    // update_field_selection(fsel, 0);
+    //
+    fsel_map.resize(Mvol);
+    if (Mvol != 0)
+      qthread_for(isp, Mvol, {
+        Long i0 = mapA[isp];
+        // Long si = fsel.f_local_idx.get_elems_const(i0)[0];
+        const Long si = fsel.f_local_idx.get_elem_offset(i0);
+        // Qassert(si != -1);
+        fsel_map[isp] = si;
+      });
+    //
+    Int ionum = 16;
+    std::string val = get_env(std::string("q_io_sparse_vec_ionum"));
+    if (val == "") {
+      ionum = 16;
+    } else {
+      Int tem = stringtonum(val);
+      if (tem <= 8) {
+        ionum = 8;
+      }
+      if (tem > 8 and tem <= 16) {
+        ionum = 16;
+      }
+      if (tem > 16) {
+        ionum = 32;
+      }
+    }
+    Qassert(ionum == 8 or ionum == 16 or ionum == 32);
+    //
+    if (ionum == 8) {
+      new_size_node = Coordinate(1, 2, 2, 2);
+    }
+    if (ionum == 16) {
+      new_size_node = Coordinate(1, 2, 2, 4);
+    }
+    if (ionum == 32) {
+      new_size_node = Coordinate(2, 2, 2, 4);
+    }
+    //
+    sbs = mk_shuffled_bitset(fsel, new_size_node);
+    //
+    cur_pos = Coordinate(0, 0, 0, 0);
+    nvec_copy = 0;
+    //
+    file_name = "NONE";
+  }
+
   template <typename Ty>
   void pick_mom_from_vecs(qlat::vector_gpu<Ty>& resF,
                           qlat::vector_gpu<Ty>& resV)
@@ -506,121 +621,6 @@ struct momentum_dat {
       mom_off_buf = mom_off;
       mapB_size = mapB_buf.size();
     }
-  }
-
-  /////mom_cut should be consistent with your production indicated in the saving
-  /// file
-  momentum_dat(
-      const Geometry& geo_, const Int mom_cut_,
-      const std::vector<Coordinate>& mom_off = std::vector<Coordinate>(0))
-  {
-    TIMERA("momentum_dat");
-    geo = geo_;
-    mom_cut = mom_cut_;
-    //
-    qlat::vector<Int> Nv, mv;
-    geo_to_nv(geo, nv, Nv, mv);
-    ////nt = nv[3];
-    ////Nvol = geo.local_volume();
-    //
-    get_mom_single_nodeA(mapA, geo, mom_cut, mom_off);
-    const Long Mvol = mapA.size();
-    mapB_size = -1;
-    //
-    /// Mvol = mapA.size();
-    ////const Int mc = mom_cut*2 + 1;
-    // Mvol = nt * mc*mc*mc;
-    ////read_field_selection(fsel, nameQF, -1);
-    //
-    ////TODO
-    // const Int Nmpi = qlat::get_num_node();
-    // const Int rank  = qlat::get_id_node();
-    // std::vector<Int > pconf_vec;
-    // pconf_vec.resize(Nmpi * Mvol * 4);
-    // qthread_for(ai , Mvol , {
-    //   const Long isp = mapA[ai];
-    //   const Coordinate xl  = geo.coordinate_from_index(isp);
-    //   const Coordinate xg  = geo.coordinate_g_from_l(xl);
-    //   Int* res = &pconf_vec[(rank * Mvol + ai) * 4 + 0];
-    //   for(unsigned int i = 0; i < 4 ; i++){res[i] = xg[i];}
-    // });
-    // sum_all_size(pconf_vec.data(), pconf_vec.size(), 0);
-    //
-    // PointSelection pconf;
-    // pconf.resize(Nmpi * Mvol);
-    // qthread_for(ai , Nmpi * Mvol , {
-    //   Int* src = &pconf_vec[ai * 4 + 0];
-    //   for(unsigned int i = 0; i < 4 ; i++){pconf[ai][i] = src[i];}
-    // });
-    //
-    PointsSelection pconf;
-    pconf.init(geo.total_site(), Mvol);
-    if (Mvol != 0)
-      qthread_for(ai, Mvol, {
-        const Long isp = mapA[ai];
-        const Coordinate xl = geo.coordinate_from_index(isp);
-        const Coordinate xg = geo.coordinate_g_from_l(xl);
-        pconf[ai] = xg;
-      });
-    //
-    ////TODO
-    Coordinate total_site = Coordinate(nv[0], nv[1], nv[2], nv[3]);
-    Long n_per_tslice = 0;
-    qlat::RngState rs(321);
-    {
-      TIMERA("qlat::set_field_selection");
-      qlat::set_field_selection(fsel, total_site, n_per_tslice, rs, pconf);
-    }
-    //
-    // fsel.init();fsel.f_rank.init(geo);
-    // add_field_selection(fsel.f_rank, pconf);
-    ////////update_field_selection(fsel);
-    // update_field_selection(fsel, 0);
-    //
-    fsel_map.resize(Mvol);
-    if (Mvol != 0)
-      qthread_for(isp, Mvol, {
-        Long i0 = mapA[isp];
-        // Long si = fsel.f_local_idx.get_elems_const(i0)[0];
-        const Long si = fsel.f_local_idx.get_elem_offset(i0);
-        // Qassert(si != -1);
-        fsel_map[isp] = si;
-      });
-    //
-    Int ionum = 16;
-    std::string val = get_env(std::string("q_io_sparse_vec_ionum"));
-    if (val == "") {
-      ionum = 16;
-    } else {
-      Int tem = stringtonum(val);
-      if (tem <= 8) {
-        ionum = 8;
-      }
-      if (tem > 8 and tem <= 16) {
-        ionum = 16;
-      }
-      if (tem > 16) {
-        ionum = 32;
-      }
-    }
-    Qassert(ionum == 8 or ionum == 16 or ionum == 32);
-    //
-    if (ionum == 8) {
-      new_size_node = Coordinate(1, 2, 2, 2);
-    }
-    if (ionum == 16) {
-      new_size_node = Coordinate(1, 2, 2, 4);
-    }
-    if (ionum == 32) {
-      new_size_node = Coordinate(2, 2, 2, 4);
-    }
-    //
-    sbs = mk_shuffled_bitset(fsel, new_size_node);
-    //
-    cur_pos = Coordinate(0, 0, 0, 0);
-    nvec_copy = 0;
-    //
-    file_name = "NONE";
   }
 
   inline void get_mom_pos(const std::vector<Coordinate>& mom_pick,

@@ -10,7 +10,7 @@
 namespace qlat
 {  //
 
-template <class M>
+template <typename M>
 void fetch_expanded(Field<M>& field_comm)
 {
   // tested for expansion = 2 case.
@@ -113,19 +113,15 @@ void fetch_expanded(Field<M>& field_comm)
   }
 }
 
-template <class M>
-class Chart : public std::map<Coordinate, std::vector<Coordinate>>
-{
- public:
+template <typename M>
+struct Chart : public std::map<Coordinate, std::vector<Coordinate>> {
   Coordinate expansion_left, expansion_right;
   Geometry geo;
   std::map<Coordinate, std::vector<M>> send_map;
 };
 
 enum GAUGE_TYPE { WILSON, IWASAKI };
-class Gauge
-{
- public:
+struct Gauge {
   GAUGE_TYPE type;
   double c1;
   Gauge()
@@ -135,7 +131,7 @@ class Gauge
   }
 };
 
-template <class M>
+template <typename M>
 void produce_chart_envelope(Chart<M>& chart, const Geometry geometry,
                             const Gauge& gauge)
 {
@@ -279,7 +275,7 @@ void produce_chart_envelope(Chart<M>& chart, const Geometry geometry,
 //	}
 //}
 
-template <class M>
+template <typename M>
 void produce_chart_geo(Chart<M>& chart, const Geometry geometry)
 {
   Coordinate pos;  // coordinate position of a site relative to this node
@@ -315,7 +311,7 @@ void produce_chart_geo(Chart<M>& chart, const Geometry geometry)
   }
 }
 
-template <class M>
+template <typename M>
 void fetch_expanded_chart(Field<M>& field_comm, Chart<M>& send_chart)
 {
   TIMER("fetch_expanded_chart");

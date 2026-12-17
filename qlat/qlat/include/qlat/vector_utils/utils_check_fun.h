@@ -12,7 +12,7 @@
 namespace qlat
 {
 
-template <class Ta, class Tb>
+template <typename Ta, typename Tb>
 double diff_gauge_extended(GaugeFieldT<Ta>& g0, GaugeFieldT<Tb>& g1)
 {
   TIMER("diff_gauge_extended");
@@ -39,7 +39,7 @@ double diff_gauge_extended(GaugeFieldT<Ta>& g0, GaugeFieldT<Tb>& g1)
   return double(diff);
 }
 
-template <class Ta, class Tb>
+template <typename Ta, typename Tb>
 double diff_gauge(GaugeFieldT<Ta>& g0, GaugeFieldT<Tb>& g1, double err = 1e-6)
 {
   TIMER("diff_gauge");
@@ -72,7 +72,7 @@ double diff_gauge(GaugeFieldT<Ta>& g0, GaugeFieldT<Tb>& g1, double err = 1e-6)
   return diff;
 }
 
-template <class Ta, class Tb>
+template <typename Ta, typename Tb>
 double diff_gauge_GPU(GaugeFieldT<Ta>& g0, GaugeFieldT<Tb>& g1)
 {
   TIMER("diff_gauge");
@@ -98,7 +98,7 @@ double diff_gauge_GPU(GaugeFieldT<Ta>& g0, GaugeFieldT<Tb>& g1)
   return double(diff);
 }
 
-template <class Ta, class Tb>
+template <typename Ta, typename Tb>
 double diff_fields(Field<Ta>& p0, Field<Tb>& p1)
 {
   Qassert(p0.geo() == p1.geo());
@@ -121,7 +121,7 @@ double diff_fields(Field<Ta>& p0, Field<Tb>& p1)
   return diff;
 }
 
-template <class Ta, class Tb>
+template <typename Ta, typename Tb>
 void diff_prop(Propagator4dT<Ta>& p0, Propagator4dT<Tb>& p1, double err = 1e-15)
 {
   Int rank = qlat::get_id_node();
@@ -177,7 +177,7 @@ void diff_prop(Propagator4dT<Ta>& p0, Propagator4dT<Tb>& p1, double err = 1e-15)
   fflush(stdout);
 }
 
-template <class Ty, Int civ>
+template <typename Ty, Int civ>
 void print_norm2(qlat::FieldM<Ty, civ>& p0)
 {
   const Long V = p0.geo().local_volume() * civ;
@@ -187,7 +187,7 @@ void print_norm2(qlat::FieldM<Ty, civ>& p0)
   buf.print_norm2();
 }
 
-template <class Ty>
+template <typename Ty>
 double get_norm2(qlat::FieldG<Ty>& p0)
 {
   const Long V = p0.geo().local_volume() * p0.multiplicity;
@@ -198,7 +198,7 @@ double get_norm2(qlat::FieldG<Ty>& p0)
   return tmp.real();
 }
 
-template <class Ty, Int civ>
+template <typename Ty, Int civ>
 bool check_field_nan(qlat::FieldM<Ty, civ>& p0)
 {
   TIMERA("check_field_nan");
@@ -236,7 +236,7 @@ bool check_field_nan(qlat::FieldM<Ty, civ>& p0)
   // Qassert(!is_nan);
 }
 
-template <class Ty, Int civ>
+template <typename Ty, Int civ>
 void diff_propT(qlat::FieldM<Ty, civ>& p0, qlat::FieldM<Ty, civ>& p1,
                 double err = 1e-15, Long MAX_COUNT = 64)
 {
@@ -292,7 +292,7 @@ void diff_propT(qlat::FieldM<Ty, civ>& p0, qlat::FieldM<Ty, civ>& p1,
   fflush(stdout);
 }
 
-template <class T, Int bfac>
+template <typename T, Int bfac>
 void print_src(qlat::FieldM<T, bfac>& noi)
 {
   for (Long index = 0; index < noi.geo().local_volume(); ++index) {
@@ -312,7 +312,7 @@ void print_src(qlat::FieldM<T, bfac>& noi)
   }
 }
 
-template <class T>
+template <typename T>
 void diff_EigenM(qlat::vector<T>& a, qlat::vector<T>& b, std::string lab)
 {
   double diff = 0.0;
@@ -332,7 +332,7 @@ void diff_EigenM(qlat::vector<T>& a, qlat::vector<T>& b, std::string lab)
            int(a.size()), diff / a.size());
 }
 
-template <class T>
+template <typename T>
 void random_point_src(Propagator4dT<T>& prop, Int seed = 0)
 {
   set_zero(prop);
@@ -537,7 +537,7 @@ double check_sum_prop(qpropT& p0)
   return check_sum;
 }
 
-template <class T, Int civ>
+template <typename T, Int civ>
 double diff_FieldM(qlat::FieldM<T, civ>& prop0, qlat::FieldM<T, civ>& prop1,
                    double err = 1e-15)
 {

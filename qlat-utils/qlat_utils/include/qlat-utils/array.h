@@ -8,7 +8,7 @@
 namespace qlat
 {  //
 
-template <class M, std::size_t N>
+template <typename M, std::size_t N>
 struct API array {
   M v[N];
   //
@@ -36,7 +36,7 @@ struct API array {
   };
 };
 
-template <class M>
+template <typename M>
 struct API array<M, 0> {
   qacc std::size_t size() const { return 0; }
   //
@@ -61,7 +61,7 @@ struct API array<M, 0> {
   };
 };
 
-template <class M, std::size_t N>
+template <typename M, std::size_t N>
 qacc bool operator<(const array<M, N>& a1, const array<M, N>& a2)
 {
   for (std::size_t i = 0; i < N; ++i) {
@@ -74,7 +74,7 @@ qacc bool operator<(const array<M, N>& a1, const array<M, N>& a2)
   return false;
 }
 
-template <class M, std::size_t N>
+template <typename M, std::size_t N>
 qacc bool operator<=(const array<M, N>& a1, const array<M, N>& a2)
 {
   for (std::size_t i = 0; i < N; ++i) {

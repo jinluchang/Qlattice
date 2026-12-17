@@ -1,14 +1,42 @@
 #pragma once
 
-#include <qlat-utils/lat-data.h>
+#include <qlat-utils/lat-data-func.h>
 
+#include <cstdint>
 #include <string>
 
 namespace qlat
 {  //
 
+// MPI collective wire protocol (design r5 §7.3).
+inline constexpr std::uint32_t LATDATA_MPI_DESCRIPTOR_VERSION = 1;
+
+struct LatDataMpiDescriptor {
+  std::uint32_t descriptor_version;
+  std::uint32_t status;
+  std::uint32_t error_msg_len;
+  std::uint8_t dtype;
+  std::uint32_t ndim;
+  std::uint32_t root;
+  std::uint8_t target_dtype;
+  std::uint64_t payload_len;
+  std::uint32_t metadata_len;
+  std::uint32_t metadata_crc;
+};
+
+// Shared metadata/shape limits (design r5 §5.4).
+inline constexpr Long LATDATA_MAX_NDIM = 32;
+inline constexpr Long LATDATA_MAX_DIM_NAME_BYTES = 1024;
+inline constexpr Long LATDATA_MAX_LABEL_BYTES = 1024;
+inline constexpr Long LATDATA_MAX_LABELS_PER_DIM = 1000000;
+inline constexpr Long LATDATA_MAX_TOTAL_LABELS = 4000000;
+inline constexpr Long LATDATA_MAX_DIM_SIZE = 2147483647;
+inline constexpr Long LATDATA_MAX_HEADER_BYTES = 64 * 1024 * 1024;
+
 namespace latdata
 {  //
+
+bool is_valid_utf8(const std::string& str) noexcept;
 
 namespace detail
 {  //

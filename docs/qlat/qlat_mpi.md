@@ -160,8 +160,10 @@ as for `glb_sum_lat_data`.
 
 In C++ the collectives operate directly on the six element-tagged
 `LatDataT<Element>` containers (`ComplexD`, `RealD`, `ComplexF`, `RealF`,
-`Long`, `Int`) and on the type-erased C++ `LatData` handle; the Python
-methods expose the single
+`Long`, `Int`) and on the type-erased C++ `LatData` handle through the free
+functions `bcast(LatData&, Int)`, `glb_sum_in_place(LatData&)` and
+`glb_sum(const LatData&)` (declared in `lat-data-func.h`); the Python methods
+expose the single
 `LatData` class.  The MPI protocol versions and golden bytes are unchanged, and
 payloads are canonical element-byte images (complex data is stored directly as
 `ComplexD`/`ComplexF` elements; the hidden trailing `re-im` dimension and the

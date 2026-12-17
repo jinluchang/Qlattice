@@ -342,8 +342,9 @@ The HMC tests are split by concern:
 | `tests/test_hmc_slow.py` | multi-trajectory statistics (reduced trajectory counts; runs by default) |
 
 The full suite (423 tests, 0 skipped, 226 subtests) needs only `numpy` and takes
-about 56 s with the default pytest-xdist run (~105 s serial).  The former slow
-module now runs by default with reduced trajectory counts; run it alone with:
+41.74 s with the default pytest-xdist run in the fresh task-130 default Nix
+environment; serial mode remains supported.  The former slow module now runs
+by default with reduced trajectory counts; run it alone with:
 
 ```bash
 cd qlat-ref

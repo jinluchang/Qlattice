@@ -452,7 +452,7 @@ qacc bool is_matching_geo_included(const Geometry& geo1, const Geometry& geo2)
 
 // --------------------
 
-template <class M>
+template <typename M>
 struct API SelectedPoints;
 
 enum struct PointsDistType : Int {
@@ -474,14 +474,6 @@ struct API PointsSelection {
   Coordinate total_site;
   vector<Coordinate> xgs;
   //
-  void init();
-  void init(const Coordinate& total_site_, const Long n_points_,
-            const PointsDistType points_dist_type_ = PointsDistType::Global);
-  void init(const Coordinate& total_site_, const std::vector<Coordinate>& xgs_);
-  void init(const Coordinate& total_site_, const vector<Coordinate>& xgs_);
-  void init(const Coordinate& total_site_,
-            const SelectedPoints<Coordinate>& spx);
-  //
   PointsSelection() { init(); }
   PointsSelection(const PointsSelection&) = default;
   PointsSelection(PointsSelection&&) noexcept = default;
@@ -496,6 +488,14 @@ struct API PointsSelection {
   {
     init(total_site_, xgs_);
   }
+  //
+  void init();
+  void init(const Coordinate& total_site_, const Long n_points_,
+            const PointsDistType points_dist_type_ = PointsDistType::Global);
+  void init(const Coordinate& total_site_, const std::vector<Coordinate>& xgs_);
+  void init(const Coordinate& total_site_, const vector<Coordinate>& xgs_);
+  void init(const Coordinate& total_site_,
+            const SelectedPoints<Coordinate>& spx);
   //
   PointsSelection& operator=(const PointsSelection& psel) = default;
   PointsSelection& operator=(PointsSelection&& psel) noexcept = default;
@@ -529,7 +529,7 @@ bool operator!=(const PointsSelection& psel1, const PointsSelection& psel2);
 
 // --------------------
 
-template <class M>
+template <typename M>
 struct API SelectedPoints {
   // Avoid copy constructor when possible
   // (it is likely not what you think it is)
@@ -540,7 +540,11 @@ struct API SelectedPoints {
   Int multiplicity;
   Long n_points;
   vector<M> points;  // global quantity, same on each node if points_dist_type
-                     // == PointsDistType::Global
+  //
+  SelectedPoints() { init(); }
+  SelectedPoints(const SelectedPoints<M>&) = default;
+  SelectedPoints(SelectedPoints<M>&&) noexcept = default;
+  // == PointsDistType::Global
   // points.size() == n_points * multiplicity if initialized = true
   //
   void init();
@@ -551,10 +555,6 @@ struct API SelectedPoints {
   void init_zero(const Long n_points_, const Int multiplicity_,
                  const PointsDistType points_dist_type_);
   void init_zero(const PointsSelection& psel, const Int multiplicity);
-  //
-  SelectedPoints() { init(); }
-  SelectedPoints(const SelectedPoints<M>&) = default;
-  SelectedPoints(SelectedPoints<M>&&) noexcept = default;
   //
   SelectedPoints<M>& operator=(const SelectedPoints<M>&) = default;
   SelectedPoints<M>& operator=(SelectedPoints<M>&&) noexcept = default;
@@ -575,7 +575,7 @@ struct API SelectedPoints {
     points.set_view(sp.points);
   }
   //
-  template <class N>
+  template <typename N>
   void set_view_cast(const SelectedPoints<N>& sp)
   {
     TIMER("SelectedPoints::set_view_cast");
@@ -641,7 +641,7 @@ struct API SelectedPoints {
   }
 };
 
-template <class M>
+template <typename M>
 void SelectedPoints<M>::init()
 {
   initialized = false;
@@ -651,7 +651,7 @@ void SelectedPoints<M>::init()
   points.init();
 }
 
-template <class M>
+template <typename M>
 void SelectedPoints<M>::init(const Long n_points_, const Int multiplicity_,
                              const PointsDistType points_dist_type_)
 {
@@ -678,14 +678,14 @@ void SelectedPoints<M>::init(const Long n_points_, const Int multiplicity_,
   }
 }
 
-template <class M>
+template <typename M>
 void SelectedPoints<M>::init(const PointsSelection& psel,
                              const Int multiplicity)
 {
   init(psel.size(), multiplicity, psel.points_dist_type);
 }
 
-template <class M>
+template <typename M>
 void SelectedPoints<M>::init_zero(const Long n_points_, const Int multiplicity_,
                                   const PointsDistType points_dist_type_)
 {
@@ -706,27 +706,27 @@ void SelectedPoints<M>::init_zero(const Long n_points_, const Int multiplicity_,
   }
 }
 
-template <class M>
+template <typename M>
 void SelectedPoints<M>::init_zero(const PointsSelection& psel,
                                   const Int multiplicity)
 {
   init_zero(psel.size(), multiplicity, psel.points_dist_type);
 }
 
-template <class M>
+template <typename M>
 Vector<M> get_data(const SelectedPoints<M>& sp)
 {
   return get_data(sp.points);
 }
 
-template <class M>
+template <typename M>
 void set_zero(SelectedPoints<M>& sp)
 {
   TIMER("set_zero(SelectedPoints)");
   set_zero(sp.points);
 }
 
-template <class M>
+template <typename M>
 void qswap(SelectedPoints<M>& f1, SelectedPoints<M>& f2)
 {
   if (&f1 == &f2) {
@@ -739,7 +739,7 @@ void qswap(SelectedPoints<M>& f1, SelectedPoints<M>& f2)
   qswap(f1.points, f2.points);
 }
 
-template <class M, class N>
+template <typename M, typename N>
 void qswap_cast(SelectedPoints<M>& f1, SelectedPoints<N>& f2)
 {
   std::swap(f1.initialized, f2.initialized);
@@ -754,7 +754,7 @@ void qswap_cast(SelectedPoints<M>& f1, SelectedPoints<N>& f2)
   qswap_cast(f1.points, f2.points);
 }
 
-template <class M>
+template <typename M>
 void qswap_cast(PointsSelection& f1, SelectedPoints<M>& f2,
                 Coordinate& total_site2)
 {
@@ -777,7 +777,7 @@ enum struct MemOrder : Int {
   MTZYX,
 };
 
-template <class M>
+template <typename M>
 struct API Field {
   // Avoid copy constructor when possible
   // (it is likely not what you think it is)
@@ -788,15 +788,15 @@ struct API Field {
   box<Geometry> geo;
   vector<M> field;
   //
+  Field() { init(); }
+  Field(const Field<M>&) = default;
+  Field(Field<M>&&) noexcept = default;
+  //
   void init();
   void init(const Geometry& geo_, const Int multiplicity_);
   void init(const Field<M>& f);
   //
   void init_zero(const Geometry& geo_, const Int multiplicity_);
-  //
-  Field() { init(); }
-  Field(const Field<M>&) = default;
-  Field(Field<M>&&) noexcept = default;
   //
   Field<M>& operator=(const Field<M>& f);
   Field<M>& operator=(Field<M>&&) noexcept = default;
@@ -819,7 +819,7 @@ struct API Field {
     field.set_view(f.field);
   }
   //
-  template <class N>
+  template <typename N>
   void set_view_cast(const Field<N>& f)
   {
     TIMER("Field::set_view_cast");
@@ -967,8 +967,12 @@ struct API Field {
   }
 };
 
-template <class M, Int multiplicity>
+template <typename M, Int multiplicity>
 struct API FieldM : Field<M> {
+  //
+  FieldM() { init(); }
+  FieldM(const FieldM<M, multiplicity>&) = default;
+  FieldM(FieldM<M, multiplicity>&&) noexcept = default;
   void init() { Field<M>::init(); }
   void init(const Geometry& geo_) { Field<M>::init(geo_, multiplicity); }
   void init(const Geometry& geo_, const Int multiplicity_)
@@ -981,10 +985,6 @@ struct API FieldM : Field<M> {
     Qassert(multiplicity == f.multiplicity);
     Field<M>::init(f);
   }
-  //
-  FieldM() { init(); }
-  FieldM(const FieldM<M, multiplicity>&) = default;
-  FieldM(FieldM<M, multiplicity>&&) noexcept = default;
   FieldM<M, multiplicity>& operator=(FieldM<M, multiplicity>&&) noexcept =
       default;
   //
@@ -996,7 +996,7 @@ struct API FieldM : Field<M> {
   }
 };
 
-template <class M>
+template <typename M>
 void Field<M>::init()
 {
   initialized = false;
@@ -1006,7 +1006,7 @@ void Field<M>::init()
   field.init();
 }
 
-template <class M>
+template <typename M>
 void Field<M>::init(const Geometry& geo_, const Int multiplicity_)
 // only initialize if uninitialized
 // if initialized already, then check for matching geo (including
@@ -1043,7 +1043,7 @@ void Field<M>::init(const Geometry& geo_, const Int multiplicity_)
   }
 }
 
-template <class M>
+template <typename M>
 void Field<M>::init(const Field<M>& f)
 // initialize to be identical to f if uninitilized
 // otherwise use assignment operator
@@ -1060,7 +1060,7 @@ void Field<M>::init(const Field<M>& f)
   }
 }
 
-template <class M>
+template <typename M>
 void Field<M>::init_zero(const Geometry& geo_, const Int multiplicity_)
 // only initialize and zero the field if uninitialized
 // if initialized already, then check for matching geo (including
@@ -1089,7 +1089,7 @@ void Field<M>::init_zero(const Geometry& geo_, const Int multiplicity_)
   }
 }
 
-template <class M>
+template <typename M>
 Field<M>& Field<M>::operator=(const Field<M>& f)
 // skip if same object
 // otherwise:
@@ -1118,14 +1118,14 @@ Field<M>& Field<M>::operator=(const Field<M>& f)
   return *this;
 }
 
-template <class M>
+template <typename M>
 void set_zero(Field<M>& f)
 {
   TIMER("set_zero(Field)");
   set_zero(f.field);
 }
 
-template <class M>
+template <typename M>
 void set_unit(Field<M>& f, const ComplexD& coef = 1.0)
 {
   TIMER("set_unit(Field)");
@@ -1133,13 +1133,13 @@ void set_unit(Field<M>& f, const ComplexD& coef = 1.0)
   qmem_for(idx, xx.size(), xx.mem_type, { set_unit(xx[idx], coef); });
 }
 
-template <class M>
+template <typename M>
 qacc Vector<M> get_data(const Field<M>& f)
 {
   return get_data(f.field);
 }
 
-template <class M>
+template <typename M>
 void qswap(Field<M>& f1, Field<M>& f2)
 {
   if (&f1 == &f2) {
@@ -1152,7 +1152,7 @@ void qswap(Field<M>& f1, Field<M>& f2)
   qswap(f1.field, f2.field);
 }
 
-template <class M, class N>
+template <typename M, typename N>
 void qswap_cast(Field<M>& f1, Field<N>& f2)
 {
   std::swap(f1.initialized, f2.initialized);
@@ -1168,7 +1168,7 @@ void qswap_cast(Field<M>& f1, Field<N>& f2)
   qswap_cast(f1.field, f2.field);
 }
 
-template <class M>
+template <typename M>
 void set_field_from_pointer(Field<M>& f, Vector<M> field, const Geometry& geo,
                             const Int multiplicity, const MemType mem_type,
                             const MemOrder mem_order = MemOrder::TZYXM,
@@ -1196,7 +1196,7 @@ void set_field_from_pointer(Field<M>& f, Vector<M> field, const Geometry& geo,
 void set_field_m(Field<Char>& f, const Field<Char>& f1, const Int m,
                  const Int m1, const Int sizeof_m);
 
-template <class M>
+template <typename M>
 void set_field_m(Field<M>& f, const Field<M>& f1, const Int m, const Int m1)
 {
   const Int sizeof_m = sizeof(M);
@@ -1211,23 +1211,23 @@ void set_field_m(Field<M>& f, const Field<M>& f1, const Int m, const Int m1)
 
 // --------------------
 
-template <class T = Real>
+template <typename T = Real>
 struct API GaugeFieldT : FieldM<ColorMatrixT<T>, 4> {
 };
 
-template <class T = Real>
+template <typename T = Real>
 struct API GaugeTransformT : FieldM<ColorMatrixT<T>, 1> {
 };
 
-template <class T = Real>
+template <typename T = Real>
 struct API Propagator4dT : FieldM<WilsonMatrixT<T>, 1> {
 };
 
-template <class T = Real>
+template <typename T = Real>
 struct API FermionField4dT : FieldM<WilsonVectorT<T>, 1> {
 };
 
-template <class T = Real>
+template <typename T = Real>
 struct API FermionField5dT : Field<WilsonVectorT<T>> {
 };
 
@@ -1270,9 +1270,9 @@ struct API FieldSelection {
   vector<Long>
       indices;  // local indices of selected points. `indices.size() == n_elems`
   //
-  void init();
-  //
   FieldSelection() { init(); }
+  //
+  void init();
   //
   qacc Geometry get_geo() const { return f_rank.geo.get(); }
   //
@@ -1292,7 +1292,7 @@ void set_geo_from_psel(Geometry& geo, const PointsSelection& psel);
 
 // --------------------
 
-template <class M>
+template <typename M>
 struct API SelectedField {
   // Avoid copy constructor when possible
   // (it is likely not what you think it is)
@@ -1303,6 +1303,10 @@ struct API SelectedField {
   box<Geometry> geo;
   vector<M> field;  // field.size() == n_elems * multiplicity
   //
+  SelectedField() { init(); }
+  SelectedField(const SelectedField<M>&) = default;
+  SelectedField(SelectedField<M>&&) noexcept = default;
+  //
   void init();
   void init(const Geometry& geo_, const Long n_elems_, const Int multiplicity_);
   void init(const FieldSelection& fsel, const Int multiplicity_);
@@ -1310,10 +1314,6 @@ struct API SelectedField {
   void init_zero(const Geometry& geo_, const Long n_elems_,
                  const Int multiplicity_);
   void init_zero(const FieldSelection& fsel, const Int multiplicity_);
-  //
-  SelectedField() { init(); }
-  SelectedField(const SelectedField<M>&) = default;
-  SelectedField(SelectedField<M>&&) noexcept = default;
   //
   SelectedField<M>& operator=(const SelectedField<M>&) = default;
   SelectedField<M>& operator=(SelectedField<M>&&) noexcept = default;
@@ -1335,7 +1335,7 @@ struct API SelectedField {
     field.set_view(sf.field);
   }
   //
-  template <class N>
+  template <typename N>
   void set_view_cast(const SelectedField<N>& sf)
   {
     TIMER("SelectedField::set_view_cast");
@@ -1395,7 +1395,7 @@ struct API SelectedField {
   }
 };
 
-template <class M>
+template <typename M>
 void SelectedField<M>::init()
 {
   initialized = false;
@@ -1403,7 +1403,7 @@ void SelectedField<M>::init()
   field.init();
 }
 
-template <class M>
+template <typename M>
 void SelectedField<M>::init(const Geometry& geo_, const Long n_elems_,
                             const Int multiplicity_)
 {
@@ -1434,13 +1434,13 @@ void SelectedField<M>::init(const Geometry& geo_, const Long n_elems_,
   }
 }
 
-template <class M>
+template <typename M>
 void SelectedField<M>::init(const FieldSelection& fsel, const Int multiplicity_)
 {
   init(fsel.f_rank.geo.get(), fsel.n_elems, multiplicity_);
 }
 
-template <class M>
+template <typename M>
 void SelectedField<M>::init_zero(const Geometry& geo_, const Long n_elems_,
                                  const Int multiplicity_)
 {
@@ -1462,27 +1462,27 @@ void SelectedField<M>::init_zero(const Geometry& geo_, const Long n_elems_,
   }
 }
 
-template <class M>
+template <typename M>
 void SelectedField<M>::init_zero(const FieldSelection& fsel,
                                  const Int multiplicity_)
 {
   init_zero(fsel.f_rank.geo.get(), fsel.n_elems, multiplicity_);
 }
 
-template <class M>
+template <typename M>
 Vector<M> get_data(const SelectedField<M>& sf)
 {
   return get_data(sf.field);
 }
 
-template <class M>
+template <typename M>
 void set_zero(SelectedField<M>& sf)
 {
   TIMER("set_zero(SelectedField)");
   set_zero(sf.field);
 }
 
-template <class M>
+template <typename M>
 void qswap(SelectedField<M>& f1, SelectedField<M>& f2)
 {
   if (&f1 == &f2) {
@@ -1495,7 +1495,7 @@ void qswap(SelectedField<M>& f1, SelectedField<M>& f2)
   qswap(f1.field, f2.field);
 }
 
-template <class M, class N>
+template <typename M, typename N>
 void qswap_cast(SelectedField<M>& f1, SelectedField<N>& f2)
 {
   std::swap(f1.initialized, f2.initialized);
@@ -1512,7 +1512,7 @@ void qswap_cast(SelectedField<M>& f1, SelectedField<N>& f2)
 
 // --------------------
 
-template <class M, class N>
+template <typename M, typename N>
 void qswap_cast(Field<M>& f1, SelectedPoints<N>& f2, box<Geometry>& geo2)
 {
   if (f1.initialized) {
@@ -1541,7 +1541,7 @@ void qswap_cast(Field<M>& f1, SelectedPoints<N>& f2, box<Geometry>& geo2)
   }
 }
 
-template <class M, class N>
+template <typename M, typename N>
 void qswap_cast(Field<M>& f1, SelectedPoints<N>& f2, Geometry& geo2)
 {
   box<Geometry> bgeo2;
@@ -1557,7 +1557,7 @@ void qswap_cast(Field<M>& f1, SelectedPoints<N>& f2, Geometry& geo2)
   }
 }
 
-template <class M, class N>
+template <typename M, typename N>
 void qswap_cast(SelectedField<M>& f1, SelectedPoints<N>& f2,
                 box<Geometry>& geo2)
 {
@@ -1583,7 +1583,7 @@ void qswap_cast(SelectedField<M>& f1, SelectedPoints<N>& f2,
   }
 }
 
-template <class M, class N>
+template <typename M, typename N>
 void qswap_cast(SelectedField<M>& f1, SelectedPoints<N>& f2, Geometry& geo2)
 {
   box<Geometry> bgeo2;
@@ -1609,7 +1609,7 @@ using PselProp = SelectedPoints<WilsonMatrix>;
 
 // --------------------
 
-template <class M,
+template <typename M,
           QLAT_ENABLE_IF(is_data_value_type<M>() and is_composed_of_real<M>())>
 void set_u_rand(Field<M>& f, const RngState& rs, const RealD lower = -1.0,
                 const RealD upper = 1.0)
@@ -1630,8 +1630,8 @@ void set_u_rand(Field<M>& f, const RngState& rs, const RealD lower = -1.0,
   });
 }
 
-template <class M, QLAT_ENABLE_IF(is_data_value_type<M>() and
-                                  (not is_composed_of_real<M>()))>
+template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>() and
+                                     (not is_composed_of_real<M>()))>
 void set_u_rand(Field<M>& f, const RngState& rs, const RealD lower = -1.0,
                 const RealD upper = 1.0)
 {
@@ -1642,7 +1642,7 @@ void set_u_rand(Field<M>& f, const RngState& rs, const RealD lower = -1.0,
   set_zero(f);
 }
 
-template <class M,
+template <typename M,
           QLAT_ENABLE_IF(is_data_value_type<M>() and is_composed_of_real<M>())>
 void set_g_rand(Field<M>& f, const RngState& rs, const RealD center = 0.0,
                 const RealD sigma = 1.0)
@@ -1667,8 +1667,8 @@ void set_g_rand(Field<M>& f, const RngState& rs, const RealD center = 0.0,
   });
 }
 
-template <class M, QLAT_ENABLE_IF(is_data_value_type<M>() and
-                                  (not is_composed_of_real<M>()))>
+template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>() and
+                                     (not is_composed_of_real<M>()))>
 void set_g_rand(Field<M>& f, const RngState& rs, const RealD center = 0.0,
                 const RealD sigma = 1.0)
 {

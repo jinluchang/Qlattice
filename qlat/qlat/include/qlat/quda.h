@@ -65,7 +65,7 @@ inline void quda_end()
   endQuda();
 }
 
-template <class T>
+template <typename T>
 void quda_convert_gauge(std::vector<T>& qgf, const GaugeField& gf)
 {
   TIMER("quda_convert_gauge(qgf,gf)");
@@ -85,7 +85,7 @@ void quda_convert_gauge(std::vector<T>& qgf, const GaugeField& gf)
   }
 }
 
-template <class T>
+template <typename T>
 void quda_convert_fermion(FermionField5d& ff, const std::vector<T>& qff)
 {
   TIMER("quda_convert_fermion(ff,qff)");
@@ -109,7 +109,7 @@ void quda_convert_fermion(FermionField5d& ff, const std::vector<T>& qff)
   }
 }
 
-template <class T>
+template <typename T>
 void quda_convert_fermion(std::vector<T>& qff, const FermionField5d& ff)
 {
   TIMER("quda_convert_fermion(qff,ff)");
@@ -424,7 +424,6 @@ struct InverterDomainWallQuda : InverterDomainWall {
     }
   }
 
- private:
   QudaEigParam* get_df_param()
   {
     // Ugly trick to have a static object in a header only library.

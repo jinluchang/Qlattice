@@ -11,14 +11,6 @@ struct ScalarAction {
   RealD lmbd;
   RealD alpha;
   //
-  qacc void init()
-  {
-    initialized = false;
-    m_sq = 1.0;
-    lmbd = 1.0;
-    alpha = 0.0;
-  }
-  //
   qacc ScalarAction() { init(); }
   qacc ScalarAction(const RealD m_sq_, const RealD lmbd_, const RealD alpha_)
   {
@@ -27,6 +19,14 @@ struct ScalarAction {
     m_sq = m_sq_;
     lmbd = lmbd_;
     alpha = alpha_;
+  }
+  //
+  qacc void init()
+  {
+    initialized = false;
+    m_sq = 1.0;
+    lmbd = 1.0;
+    alpha = 0.0;
   }
 
   qacc RealD action_point(const Field<RealD>& sf, const Int multiplicity,

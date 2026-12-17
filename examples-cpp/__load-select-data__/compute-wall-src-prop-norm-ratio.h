@@ -1,5 +1,7 @@
 #pragma once
 
+#include <qlat-utils/lat-data-func.h>
+
 #include "data-load.h"
 
 namespace qlat

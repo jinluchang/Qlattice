@@ -12,7 +12,7 @@
 namespace qlat
 {  //
 
-template <class F>
+template <typename F>
 Int integrate(RealD& result, RealD& abserr, const F& f, const RealD a,
               const RealD b, const RealD epsabs, const RealD epsrel)
 {
@@ -26,7 +26,7 @@ Int integrate(RealD& result, RealD& abserr, const F& f, const RealD a,
   return ret;
 }
 
-template <class F>
+template <typename F>
 RealD integrate(const F& f, const RealD a, const RealD b,
                 const RealD epsabs = 0.0, const RealD epsrel = 1.0e-8)
 {

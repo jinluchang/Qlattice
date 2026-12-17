@@ -23,6 +23,8 @@ struct CorrFuncs {
   double c2_t1, c2_t2;
   double c4_t1, c4_t2;
   //
+  CorrFuncs() { init(); }
+  //
   void init()
   {
     phi2 = 0.0;
@@ -32,8 +34,6 @@ struct CorrFuncs {
     c4_t1 = 0.0;
     c4_t2 = 0.0;
   }
-  //
-  CorrFuncs() { init(); }
   //
   const CorrFuncs& operator+=(const CorrFuncs& cf)
   {
@@ -61,14 +61,14 @@ struct CorrFuncs {
 struct Observables {
   double phi2, m_eff, v_eff;
   //
+  Observables() { init(); }
+  //
   void init()
   {
     phi2 = 0.0;
     m_eff = 0.0;
     v_eff = 0.0;
   }
-  //
-  Observables() { init(); }
   //
   const Observables& operator+=(const Observables& obs)
   {

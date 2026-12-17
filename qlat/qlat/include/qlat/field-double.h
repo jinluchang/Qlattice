@@ -5,7 +5,7 @@
 namespace qlat
 {  //
 
-template <class M>
+template <typename M>
 void set_checkers_double(Field<M>& f)
 {
   TIMER("set_checkers");
@@ -25,7 +25,7 @@ void set_checkers_double(Field<M>& f)
   }
 }
 
-template <class M>
+template <typename M>
 void set_complex_from_double(Field<M>& cf, const Field<RealD>& sf)
 {
   TIMER("set_complex_from_double");
@@ -44,7 +44,7 @@ void set_complex_from_double(Field<M>& cf, const Field<RealD>& sf)
   });
 }
 
-template <class M>
+template <typename M>
 void set_double_from_complex(Field<M>& sf, const Field<ComplexD>& cf)
 {
   TIMER("set_double_from_complex");
@@ -62,7 +62,7 @@ void set_double_from_complex(Field<M>& sf, const Field<ComplexD>& cf)
   });
 }
 
-template <class M>
+template <typename M>
 void set_abs_from_complex(Field<M>& sf, const Field<ComplexD>& cf)
 {
   TIMER("set_mod_sq_from_complex");
@@ -82,7 +82,7 @@ void set_abs_from_complex(Field<M>& sf, const Field<ComplexD>& cf)
   });
 }
 
-template <class M>
+template <typename M>
 void set_ratio_double(Field<M>& sf, const Field<RealD>& sf1,
                       const Field<RealD>& sf2)
 {
@@ -101,7 +101,7 @@ void set_ratio_double(Field<M>& sf, const Field<RealD>& sf1,
   });
 }
 
-template <class M>
+template <typename M>
 void less_than_double(Field<M>& sf1, const Field<RealD>& sf2,
                       Field<RealD>& mask)
 {
@@ -121,7 +121,7 @@ void less_than_double(Field<M>& sf1, const Field<RealD>& sf2,
   });
 }
 
-template <class M>
+template <typename M>
 void invert_double(Field<M>& sf)
 {
   TIMER("invert");
@@ -137,7 +137,7 @@ void invert_double(Field<M>& sf)
   });
 }
 
-template <class M>
+template <typename M>
 void multiply_double(Field<M>& sf, const Field<RealD>& factor)
 {
   TIMER("invert");

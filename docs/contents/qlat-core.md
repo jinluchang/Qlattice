@@ -41,13 +41,17 @@ struct Geometry {
 ### Field
 
 ```c++
-template <class M>
+template <typename M>
 struct Field {
   // Avoid copy constructor when possible
   // (it is likely not be what you think it is)
   bool initialized;
   box_acc<Geometry> geo;
   vector_acc<M> field;
+  //
+  Field() { init(); }
+  Field(const Field<M>&) = default;
+  Field(Field<M>&&) noexcept = default;
   //
   void init();
   void init(const Geometry& geo_);
@@ -63,10 +67,6 @@ struct Field {
   void init(const Field<M>& f);
   // initialize to be identical to f if uninitilized
   // otherwise use assignment operator
-  //
-  Field() { init(); }
-  Field(const Field<M>&) = default;
-  Field(Field<M>&&) noexcept = default;
   //
   const Field<M>& operator=(const Field<M>& f);
   // skip if same object
@@ -101,9 +101,12 @@ struct Field {
 ### FieldM
 
 ```c++
-template <class M, int multiplicity>
+template <typename M, int multiplicity>
 struct FieldM : Field<M> {
   using Field<M>::init;
+  //
+  FieldM<M, multiplicity>() { init(); }
+  //
   void init(const Geometry& geo_)
   {
     Field<M>::init(geo_, multiplicity);
@@ -118,8 +121,6 @@ struct FieldM : Field<M> {
     qassert(multiplicity == f.geo().multiplicity);
     Field<M>::init(f);
   }
-  //
-  FieldM<M, multiplicity>() { init(); }
 };
 ```
 
@@ -141,16 +142,16 @@ struct FieldSelection {
   vector_acc<int64_t> ranks;  // rank of the selected points
   vector_acc<long> indices;   // local indices of selected points
   //
-  void init();
-  //
   FieldSelection() { init(); }
+  //
+  void init();
 };
 ```
 
 ### SelectedField
 
 ```c++
-template <class M>
+template <typename M>
 struct SelectedField {
   // Avoid copy constructor when possible
   // (it is likely not be what you think it is)
@@ -160,11 +161,11 @@ struct SelectedField {
   box_acc<Geometry> geo;
   vector_acc<M> field;  // field.size() == n_elems * multiplicity
   //
+  SelectedField() { init(); }
+  //
   void init();
   void init(const Geometry& geo_, const long n_elems_, const int multiplicity);
   void init(const FieldSelection& fsel, const int multiplicity);
-  //
-  SelectedField() { init(); }
   //
   qacc M& get_elem(const long& idx);
   qacc const M& get_elem(const long& idx) const;
@@ -181,17 +182,17 @@ struct SelectedField {
 ### Get data
 
 ```c++
-template <class M>
+template <typename M>
 qacc Vector<M> get_data(const Field<M>& f);
 
-template <class M>
+template <typename M>
 Vector<M> get_data(const SelectedField<M>& sf);
 ```
 
 ### Set zero
 
 ```c++
-template <class M>
+template <typename M>
 void set_zero(SelectedField<M>& sf);
 ```
 
@@ -202,34 +203,34 @@ Usually should return the sum of element-wise square as a single double precisio
 If two arguments are given, will view the two arguments as vector of real numbers and return the inner product of two arguments as a single double precision number.
 
 ```c++
-template <class M>
+template <typename M>
 double qnorm(const Field<M>& f);
 
-template <class M>
+template <typename M>
 double qnorm(const SelectedField<M>& sf);
 ```
 
 `qnorm_double` should type cast to interpret the data as double precision numbers.
 
 ```c++
-template <class M>
+template <typename M>
 double qnorm_double(const Field<M>& f1, const Field<M>& f2);
 ```
 
 `qnorm_field(f, f1)` should set the field `f` to be the qnorm of each site of the field `f1`.
 
 ```c++
-template <class M>
+template <typename M>
 void qnorm_field(FieldM<double, 1>& f, const Field<M>& f1)
 ```
 
 ### Qswap
 
 ```c++
-template <class M>
+template <typename M>
 void qswap(Field<M>& f1, Field<M>& f2);
 
-template <class M>
+template <typename M>
 void qswap(SelectedField<M>& f1, SelectedField<M>& f2);
 ```
 
@@ -313,54 +314,54 @@ inline PointSelection psel_from_fsel(const FieldSelection& fsel);
 ### Selected Field
 
 ```c++
-template <class M>
+template <typename M>
 bool is_consistent(const SelectedField<M>& sf, const FieldSelection& fsel);
 
 inline void set_selected_gindex(SelectedField<long>& sfgi,
                                 const FieldSelection& fsel);
 
-template <class M>
+template <typename M>
 void only_keep_selected_points(Field<M>& f, const FieldSelection& fsel);
 
-template <class M>
+template <typename M>
 void set_selected_field(SelectedField<M>& sf, const Field<M>& f,
                         const FieldSelection& fsel);
 
-template <class M>
+template <typename M>
 void set_selected_field(SelectedField<M>& sf, const SelectedField<M>& sf0,
                         const FieldSelection& fsel, const FieldSelection& fsel0);
 // Does not clear sf's original value if not assigned
 
-template <class M>
+template <typename M>
 void set_selected_points(SelectedPoints<M>& sp, const SelectedField<M>& sf,
                          const PointSelection& psel, const FieldSelection& fsel);
 
-template <class M>
+template <typename M>
 void set_field_selected(Field<M>& f, const SelectedField<M>& sf,
                         const FieldSelection& fsel,
                         const bool is_keeping_data = false);
 
-template <class M>
+template <typename M>
 void acc_field(Field<M>& f, const Complex& coef, const SelectedField<M>& sf,
                const FieldSelection& fsel);
 // f can be empty
 
-template <class M>
+template <typename M>
 void acc_field(Field<M>& f, const SelectedField<M>& sf,
                const FieldSelection& fsel)
 // f can be empty
 
-template <class M>
+template <typename M>
 std::vector<M> field_sum_tslice(const SelectedField<M>& sf,
                                 const FieldSelection& fsel);
 // length = t_size * multiplicity
 
-template <class M>
+template <typename M>
 void field_glb_sum_tslice_double(SelectedPoints<M>& sp,
                                  const SelectedField<M>& sf,
                                  const FieldSelection& fsel);
 
-template <class M>
+template <typename M>
 void field_glb_sum_tslice_long(SelectedPoints<M>& sp,
                                const SelectedField<M>& sf,
                                const FieldSelection& fsel);
@@ -369,7 +370,7 @@ void field_glb_sum_tslice_long(SelectedPoints<M>& sp,
 ### SelectedPoints
 
 ```c++
-template <class M>
+template <typename M>
 void acc_field(Field<M>& f, const SelectedPoints<M>& sp, const Geometry& geo_,
                const PointSelection& psel)
 ```
@@ -405,59 +406,59 @@ struct ShuffledFieldsReader {
 ```
 
 ```c++
-template <class M>
+template <typename M>
 long write(ShuffledFieldsWriter& sfw, const std::string& fn,
            const Field<M>& field);
 
-template <class M>
+template <typename M>
 long write(ShuffledFieldsWriter& sfw, const std::string& fn,
            const SelectedField<M>& sf, const ShuffledBitSet& sbs);
 
-template <class M>
+template <typename M>
 long read(ShuffledFieldsReader& sfr, const std::string& fn, Field<M>& field);
 
-template <class M>
+template <typename M>
 long read(ShuffledFieldsReader& sfr, const std::string& fn,
           SelectedField<M>& sf, FieldSelection& fsel);
 
-template <class M>
+template <typename M>
 long read(ShuffledFieldsReader& sfr, const std::string& fn,
           const ShuffledBitSet& sbs, SelectedField<M>& sf);
 // interface function
 // sbs must match the actual data
 // (code will verify & will fail if not match)
 
-template <class M>
+template <typename M>
 long read_field(Field<M>& field, const std::string& path, const std::string& fn);
 
-template <class M>
+template <typename M>
 long read_field(SelectedField<M>& sf, const std::string& path, const std::string& fn, const ShuffledBitSet& sbs);
 
-template <class M>
+template <typename M>
 long write_float_from_double(ShuffledFieldsWriter& sfw, const std::string& fn,
                              const Field<M>& field);
 
-template <class M>
+template <typename M>
 long write_float_from_double(ShuffledFieldsWriter& sfw, const std::string& fn,
                              const SelectedField<M>& sf, const ShuffledBitSet& sbs);
 
-template <class M>
+template <typename M>
 long read_double_from_float(ShuffledFieldsReader& sfr, const std::string& fn,
                             Field<M>& field);
 
-template <class M>
+template <typename M>
 long read_double_from_float(ShuffledFieldsReader& sfr, const std::string& fn,
                             SelectedField<M>& sf, FieldSelection& fsel);
 
-template <class M>
+template <typename M>
 long read_double_from_float(ShuffledFieldsReader& sfr, const std::string& fn,
                             const ShuffledBitSet& sbs, SelectedField<M>& sf);
 
-template <class M>
+template <typename M>
 long read_field_double_from_float(Field<M>& field, const std::string& path,
                                   const std::string& fn);
 
-template <class M>
+template <typename M>
 long read_field_double_from_float(SelectedField<M>& sf,
                                   const std::string& path,
                                   const std::string& fn,
@@ -488,11 +489,11 @@ inline std::vector<std::string> properly_truncate_fields_sync_node(
 ### Field shuffle
 
 ```c++
-template <class M>
+template <typename M>
 void shuffle_field(std::vector<Field<M> >& fs, const Field<M>& f,
                    const Coordinate& new_size_node);
 
-template <class M>
+template <typename M>
 void shuffle_field_back(Field<M>& f, const std::vector<Field<M> >& fs,
                         const Coordinate& new_size_node);
 ```
@@ -504,43 +505,43 @@ inline ShufflePlan make_shuffle_plan(std::vector<FieldSelection>& fsels,
 ```
 
 ```c++
-template <class M>
+template <typename M>
 void shuffle_field(std::vector<Field<M> >& fs, const Field<M>& f,
                    const ShufflePlan& sp);
 
-template <class M>
+template <typename M>
 void shuffle_field_back(Field<M>& f, const std::vector<Field<M> >& fs,
                         const ShufflePlan& sp);
 // f needs to have correct size
 
-template <class M>
+template <typename M>
 void shuffle_field(std::vector<SelectedField<M> >& fs,
                    const SelectedField<M>& f, const ShufflePlan& sp);
 
-template <class M>
+template <typename M>
 void shuffle_field_back(SelectedField<M>& f,
                         const std::vector<SelectedField<M> >& fs,
                         const ShufflePlan& sp);
 // f needs to have correct size
 
-template <class M>
+template <typename M>
 void shuffle_field(SelectedField<M>& sf, const SelectedField<M>& sf0,
                    const ShufflePlan& sp)
 
-template <class M>
+template <typename M>
 void shuffle_field_back(SelectedField<M>& sf, const SelectedField<M>& sf0,
                         const ShufflePlan& sp)
 // sf can be empty
 ```
 
 ```c++
-template <class M>
+template <typename M>
 void reflect_field(Field<M>& f)
 
-template <class M>
+template <typename M>
 void field_shift(Field<M>& f, const Field<M>& f1, const Coordinate& shift)
 
-template <class M>
+template <typename M>
 void field_shift(SelectedField<M>& sf, FieldSelection& fsel,
                  const SelectedField<M>& sf0, const FieldSelection& fsel0,
                  const Coordinate& shift, const bool is_reflect = false)
@@ -553,7 +554,7 @@ void field_shift(SelectedField<M>& sf, FieldSelection& fsel,
 ## PyConvert
 
 ```c++
-template <class T>
+template <typename T>
 T py_convert_data(PyObject* in)
 // interface
 // examples:
@@ -567,7 +568,7 @@ T py_convert_data(PyObject* in)
 // py_convert_data<CoordinateD>(in)
 // py_convert_data<std::vector<M> >(in)
 
-template <class T>
+template <typename T>
 T py_convert_data(PyObject* in, const std::string& attr)
 // interface
 // py_convert_data<std::string>(in, "ctype")

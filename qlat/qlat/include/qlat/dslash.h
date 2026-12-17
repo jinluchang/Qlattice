@@ -119,6 +119,8 @@ struct InverterParams {
   Int higher_precision;
   Int lower_precision;
   //
+  InverterParams() { init(); }
+  //
   void init()
   {
     stop_rsd = 1.0e-8;
@@ -128,8 +130,6 @@ struct InverterParams {
     higher_precision = 8;
     lower_precision = 8;
   }
-  //
-  InverterParams() { init(); }
 };
 
 struct InverterDomainWall {
@@ -196,19 +196,19 @@ struct InverterDomainWall {
   }
 };
 
-template <class Inv>
+template <typename Inv>
 void setup_inverter(Inv& inv)
 {
   inv.setup();
 }
 
-template <class Inv>
+template <typename Inv>
 void setup_inverter(Inv& inv, const GaugeField& gf, const FermionAction& fa)
 {
   inv.setup(gf, fa);
 }
 
-template <class Inv>
+template <typename Inv>
 void setup_inverter(Inv& inv, const GaugeField& gf, const FermionAction& fa,
                     LowModes& lm)
 {
@@ -328,7 +328,7 @@ void multiply_m_with_prec_sym2(FermionField5d& out, const FermionField5d& in,
 
 ComplexD dot_product(const FermionField5d& ff1, const FermionField5d& ff2);
 
-template <class Inv>
+template <typename Inv>
 inline Long cg_with_f(
     FermionField5d& out, const FermionField5d& in, const Inv& inv,
     void f(FermionField5d&, const FermionField5d&, const Inv&),
@@ -398,7 +398,7 @@ inline Long cg_with_f(
   return max_num_iter + 1;
 }
 
-template <class Inv>
+template <typename Inv>
 void set_odd_prec_field_sym2(FermionField5d& in_o_p, FermionField5d& out_e_p,
                              const FermionField5d& in, const Inv& inv)
 {
@@ -416,7 +416,7 @@ void set_odd_prec_field_sym2(FermionField5d& in_o_p, FermionField5d& out_e_p,
   multiply_mpcdag_sym2(in_o_p, in_o_p, inv);
 }
 
-template <class Inv>
+template <typename Inv>
 void restore_field_from_odd_prec_sym2(FermionField5d& out,
                                       const FermionField5d& out_o_p,
                                       const FermionField5d& out_e_p,
@@ -437,7 +437,7 @@ void restore_field_from_odd_prec_sym2(FermionField5d& out,
   set_half_fermion(out, out_o, 1);
 }
 
-template <class Inv>
+template <typename Inv>
 Long invert_with_cg(FermionField5d& out, const FermionField5d& in,
                     const Inv& inv,
                     Long cg(FermionField5d&, const FermionField5d&, const Inv&,
@@ -529,7 +529,7 @@ Long invert_with_cg(FermionField5d& out, const FermionField5d& in,
   return total_iter;
 }
 
-template <class Inv>
+template <typename Inv>
 Long invert_with_cg_with_guess(FermionField5d& out, const FermionField5d& in,
                                const Inv& inv,
                                Long cg(FermionField5d&, const FermionField5d&,

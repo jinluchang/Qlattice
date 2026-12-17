@@ -106,29 +106,6 @@ struct quda_clover_inverter {
   bool split_setup;
   bool split_comm_buff;
   Int num_sub_partition;
-  inline void rotate_quda_split(const bool swap_gauge = true);
-  inline void rotate_to_quda_split()
-  {
-    if (split_comm_buff == true) {
-      return;
-    } else {
-      rotate_quda_split(true);
-    }
-  }
-  inline void rotate_from_quda_split()
-  {
-    if (split_comm_buff == false) {
-      return;
-    } else {
-      rotate_quda_split(true);
-    }
-  }
-  inline void copy_to_buf_split(std::vector<quda::ColorSpinorField>& src,
-                                const Int i);
-  inline void copy_from_buf_split(std::vector<quda::ColorSpinorField>& res,
-                                  const Int i);
-  inline void set_quda_split(const std::vector<Int>& grid, const Int num_src);
-  inline void free_quda_split();
   //===
 
   // quda::ColorSpinorParam cs_copy;
@@ -159,6 +136,31 @@ struct quda_clover_inverter {
 
   quda_clover_inverter(const Geometry& geo_, QudaTboundary t_boundary,
                        Int num_src_ = 1);
+
+  ~quda_clover_inverter();
+  inline void rotate_quda_split(const bool swap_gauge = true);
+  inline void rotate_to_quda_split()
+  {
+    if (split_comm_buff == true) {
+      return;
+    } else {
+      rotate_quda_split(true);
+    }
+  }
+  inline void rotate_from_quda_split()
+  {
+    if (split_comm_buff == false) {
+      return;
+    } else {
+      rotate_quda_split(true);
+    }
+  }
+  inline void copy_to_buf_split(std::vector<quda::ColorSpinorField>& src,
+                                const Int i);
+  inline void copy_from_buf_split(std::vector<quda::ColorSpinorField>& res,
+                                  const Int i);
+  inline void set_quda_split(const std::vector<Int>& grid, const Int num_src);
+  inline void free_quda_split();
 
   inline void free_mem();
   inline void setup_link_p(qlat::ComplexD* quda_gf);
@@ -202,8 +204,6 @@ struct quda_clover_inverter {
   inline void random_src(const Int seed);
 
   inline void save_prop(const void* srcP, const char* filename);
-
-  ~quda_clover_inverter();
 };
 
 inline void quda_clover_inverter::setup_gauge_param(QudaTboundary t_boundary)

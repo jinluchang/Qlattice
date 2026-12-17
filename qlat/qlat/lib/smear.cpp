@@ -507,7 +507,7 @@ void gf_hyp_smear(GaugeField& gf, const GaugeField& gf0, const double alpha1,
   }
 }
 
-template <class T>
+template <typename T>
 static void prop_smear(Propagator4dT<T>& prop, const GaugeFieldT<T>& gf1,
                        const double coef, const Int num_step,
                        const CoordinateD& mom = CoordinateD(),

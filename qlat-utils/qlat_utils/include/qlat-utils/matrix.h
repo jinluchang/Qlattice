@@ -9,7 +9,7 @@
 namespace qlat
 {  //
 
-template <Int DIMN, class T>
+template <Int DIMN, typename T>
 qacc MatrixT<DIMN, T> operator+(const MatrixT<DIMN, T>& x,
                                 const MatrixT<DIMN, T>& y)
 {
@@ -20,7 +20,7 @@ qacc MatrixT<DIMN, T> operator+(const MatrixT<DIMN, T>& x,
   return ret;
 }
 
-template <Int DIMN, class T>
+template <Int DIMN, typename T>
 qacc MatrixT<DIMN, T> operator-(const MatrixT<DIMN, T>& x,
                                 const MatrixT<DIMN, T>& y)
 {
@@ -31,7 +31,7 @@ qacc MatrixT<DIMN, T> operator-(const MatrixT<DIMN, T>& x,
   return ret;
 }
 
-template <Int DIMN, class T>
+template <Int DIMN, typename T>
 qacc MatrixT<DIMN, T> operator-(const MatrixT<DIMN, T>& x)
 {
   MatrixT<DIMN, T> ret;
@@ -41,7 +41,7 @@ qacc MatrixT<DIMN, T> operator-(const MatrixT<DIMN, T>& x)
   return ret;
 }
 
-template <Int DIMN, class T>
+template <Int DIMN, typename T>
 qacc MatrixT<DIMN, T> operator*(const MatrixT<DIMN, T>& x,
                                 const MatrixT<DIMN, T>& y)
 {
@@ -61,7 +61,7 @@ qacc MatrixT<DIMN, T> operator*(const MatrixT<DIMN, T>& x,
   return ret;
 }
 
-template <Int DIMN, class T>
+template <Int DIMN, typename T>
 qacc MatrixT<DIMN, T> operator*(const RealD x, const MatrixT<DIMN, T>& y)
 {
   MatrixT<DIMN, T> ret;
@@ -71,7 +71,7 @@ qacc MatrixT<DIMN, T> operator*(const RealD x, const MatrixT<DIMN, T>& y)
   return ret;
 }
 
-template <Int DIMN, class T>
+template <Int DIMN, typename T>
 qacc MatrixT<DIMN, T> operator*(const MatrixT<DIMN, T>& x, const RealD y)
 {
   MatrixT<DIMN, T> ret;
@@ -81,7 +81,7 @@ qacc MatrixT<DIMN, T> operator*(const MatrixT<DIMN, T>& x, const RealD y)
   return ret;
 }
 
-template <Int DIMN, class T>
+template <Int DIMN, typename T>
 qacc MatrixT<DIMN, T> operator*(const ComplexD& x, const MatrixT<DIMN, T>& y)
 {
   MatrixT<DIMN, T> ret;
@@ -91,7 +91,7 @@ qacc MatrixT<DIMN, T> operator*(const ComplexD& x, const MatrixT<DIMN, T>& y)
   return ret;
 }
 
-template <Int DIMN, class T>
+template <Int DIMN, typename T>
 qacc MatrixT<DIMN, T> operator*(const MatrixT<DIMN, T>& x, const ComplexD& y)
 {
   MatrixT<DIMN, T> ret;
@@ -101,7 +101,7 @@ qacc MatrixT<DIMN, T> operator*(const MatrixT<DIMN, T>& x, const ComplexD& y)
   return ret;
 }
 
-template <Int DIMN, class T>
+template <Int DIMN, typename T>
 qacc MatrixT<DIMN, T> operator/(const MatrixT<DIMN, T>& x, const T& y)
 {
   MatrixT<DIMN, T> ret;
@@ -111,7 +111,7 @@ qacc MatrixT<DIMN, T> operator/(const MatrixT<DIMN, T>& x, const T& y)
   return ret;
 }
 
-template <Int DIMN, class T>
+template <Int DIMN, typename T>
 qacc MvectorT<DIMN, T> operator*(const MatrixT<DIMN, T>& x,
                                  const MvectorT<DIMN, T>& y)
 {
@@ -127,7 +127,7 @@ qacc MvectorT<DIMN, T> operator*(const MatrixT<DIMN, T>& x,
   return ret;
 }
 
-template <class T>
+template <typename T>
 qacc void vec_plusm(Vector<T> res, const T& coef, const Vector<T> y)
 // res[i] += coef * y[i]
 {
@@ -138,7 +138,7 @@ qacc void vec_plusm(Vector<T> res, const T& coef, const Vector<T> y)
   }
 }
 
-template <Int DIMN, class T>
+template <Int DIMN, typename T>
 qacc void mat_mul_multi_vec_plusm(Vector<T> res, const T& coef,
                                   const MatrixT<DIMN, T>& x, const Vector<T> y)
 // res[k*d+i] += coef * x[i*d+j] * y[k*d + j]
@@ -163,7 +163,7 @@ qacc void mat_mul_multi_vec_plusm(Vector<T> res, const T& coef,
   }
 }
 
-template <Int DIMN, class T>
+template <Int DIMN, typename T>
 qacc void set_zero(MatrixT<DIMN, T>& m)
 {
   memset((void*)&m, 0, sizeof(MatrixT<DIMN, T>));
@@ -187,7 +187,7 @@ qacc void set_unit(MatrixT<DIMN, RealD>& m, const ComplexD& coef = 1.0)
   }
 }
 
-template <Int DIMN, class T>
+template <Int DIMN, typename T>
 qacc void set_unit(MatrixT<DIMN, T>& m, const ComplexD& coef = 1.0)
 {
   set_zero(m);
@@ -196,7 +196,7 @@ qacc void set_unit(MatrixT<DIMN, T>& m, const ComplexD& coef = 1.0)
   }
 }
 
-template <Int DIMN, class T>
+template <Int DIMN, typename T>
 qacc RealD qnorm(const MatrixT<DIMN, T>& m)
 {
   RealD s = 0.0;
@@ -206,7 +206,7 @@ qacc RealD qnorm(const MatrixT<DIMN, T>& m)
   return s;
 }
 
-template <Int DIMN, class T>
+template <Int DIMN, typename T>
 qacc RealD qnorm(const MatrixT<DIMN, T>& m1, const MatrixT<DIMN, T>& m2)
 {
   RealD s = 0.0;
@@ -216,7 +216,7 @@ qacc RealD qnorm(const MatrixT<DIMN, T>& m1, const MatrixT<DIMN, T>& m2)
   return s;
 }
 
-template <Int DIMN, class T>
+template <Int DIMN, typename T>
 qacc ComplexD matrix_trace(const MatrixT<DIMN, T>& x)
 {
   ComplexD s = 0.0;
@@ -226,7 +226,7 @@ qacc ComplexD matrix_trace(const MatrixT<DIMN, T>& x)
   return s;
 }
 
-template <Int DIMN, class T>
+template <Int DIMN, typename T>
 qacc ComplexD matrix_trace(const MatrixT<DIMN, T>& x, const MatrixT<DIMN, T>& y)
 {
   MatrixT<DIMN, T> yt = matrix_transpose(y);
@@ -240,7 +240,7 @@ qacc ComplexD matrix_trace(const MatrixT<DIMN, T>& x, const MatrixT<DIMN, T>& y)
   return s;
 }
 
-template <Int DIMN, class T>
+template <Int DIMN, typename T>
 qacc MatrixT<DIMN, T> matrix_adjoint(const MatrixT<DIMN, T>& x)
 {
   MatrixT<DIMN, T> ret;
@@ -254,7 +254,7 @@ qacc MatrixT<DIMN, T> matrix_adjoint(const MatrixT<DIMN, T>& x)
   return ret;
 }
 
-template <Int DIMN, class T>
+template <Int DIMN, typename T>
 qacc MatrixT<DIMN, T> matrix_transpose(const MatrixT<DIMN, T>& x)
 {
   MatrixT<DIMN, T> ret;
@@ -268,7 +268,7 @@ qacc MatrixT<DIMN, T> matrix_transpose(const MatrixT<DIMN, T>& x)
   return ret;
 }
 
-template <Int DIMN, class T>
+template <Int DIMN, typename T>
 qacc MatrixT<DIMN, T> matrix_conjugate(const MatrixT<DIMN, T>& x)
 {
   MatrixT<DIMN, T> ret;
@@ -278,7 +278,7 @@ qacc MatrixT<DIMN, T> matrix_conjugate(const MatrixT<DIMN, T>& x)
   return ret;
 }
 
-template <Int DIMN, class T>
+template <Int DIMN, typename T>
 qacc void matrix_ludcmp(MatrixT<DIMN, T>& a, array<Int, (uint64_t)DIMN>& indx,
                         T& d)
 // https://www.astro.umd.edu/~ricotti/NEWWEB/teaching/ASTR415/InClassExamples/NR3/legacy/nr2/C_211/progs.htm
@@ -348,7 +348,7 @@ qacc void matrix_ludcmp(MatrixT<DIMN, T>& a, array<Int, (uint64_t)DIMN>& indx,
   }
 }
 
-template <Int DIMN, class T>
+template <Int DIMN, typename T>
 qacc void matrix_lubksb(MvectorT<DIMN, T>& b, const MatrixT<DIMN, T>& a,
                         const array<Int, (uint64_t)DIMN>& indx)
 // https://www.astro.umd.edu/~ricotti/NEWWEB/teaching/ASTR415/InClassExamples/NR3/legacy/nr2/C_211/progs.htm
@@ -379,7 +379,7 @@ qacc void matrix_lubksb(MvectorT<DIMN, T>& b, const MatrixT<DIMN, T>& a,
   }
 }
 
-template <Int DIMN, class T>
+template <Int DIMN, typename T>
 qacc MatrixT<DIMN, T> matrix_inverse(const MatrixT<DIMN, T>& x)
 {
   MatrixT<DIMN, T> ret;
@@ -399,7 +399,7 @@ qacc MatrixT<DIMN, T> matrix_inverse(const MatrixT<DIMN, T>& x)
   return ret;
 }
 
-template <Int DIMN, class T>
+template <Int DIMN, typename T>
 qacc T matrix_determinant(const MatrixT<DIMN, T>& x)
 {
   MatrixT<DIMN, T> a = x;
@@ -412,7 +412,7 @@ qacc T matrix_determinant(const MatrixT<DIMN, T>& x)
   return d;
 }
 
-template <class T = Real>
+template <typename T = Real>
 struct API SpinMatrixConstantsT {
   SpinMatrixT<T> unit;
   array<SpinMatrixT<T>, 4>
@@ -579,7 +579,7 @@ inline const box<SpinMatrixConstantsT<>>& get_spin_matrix_constants()
   return SpinMatrixConstantsT<>::get_instance_box();
 }
 
-template <class T>
+template <typename T>
 qacc WilsonMatrixT<T> operator*(const ColorMatrixT<T>& cm,
                                 const WilsonMatrixT<T>& m)
 {
@@ -603,7 +603,7 @@ qacc WilsonMatrixT<T> operator*(const ColorMatrixT<T>& cm,
   return ret;
 }
 
-template <class T>
+template <typename T>
 qacc WilsonMatrixT<T> operator*(const WilsonMatrixT<T>& m,
                                 const ColorMatrixT<T>& cm)
 {
@@ -626,7 +626,7 @@ qacc WilsonMatrixT<T> operator*(const WilsonMatrixT<T>& m,
   return ret;
 }
 
-template <class T>
+template <typename T>
 qacc WilsonMatrixT<T> operator*(const SpinMatrixT<T>& sm,
                                 const WilsonMatrixT<T>& m)
 {
@@ -654,7 +654,7 @@ qacc WilsonMatrixT<T> operator*(const SpinMatrixT<T>& sm,
   return ret;
 }
 
-template <class T>
+template <typename T>
 qacc WilsonMatrixT<T> operator*(const WilsonMatrixT<T>& m,
                                 const SpinMatrixT<T>& sm)
 {
@@ -682,7 +682,7 @@ qacc WilsonMatrixT<T> operator*(const WilsonMatrixT<T>& m,
   return ret;
 }
 
-template <class T>
+template <typename T>
 qacc ComplexD matrix_trace(const SpinMatrixT<T>& sm, const WilsonMatrixT<T>& m)
 {
   ComplexD ret = 0;
@@ -701,13 +701,13 @@ qacc ComplexD matrix_trace(const SpinMatrixT<T>& sm, const WilsonMatrixT<T>& m)
   return ret;
 }
 
-template <class T>
+template <typename T>
 qacc ComplexD matrix_trace(const WilsonMatrixT<T>& m, const SpinMatrixT<T>& sm)
 {
   return matrix_trace(sm, m);
 }
 
-template <class T>
+template <typename T>
 qacc ComplexD matrix_trace(const ColorMatrixT<T>& cm, const WilsonMatrixT<T>& m)
 {
   ComplexD ret = 0;
@@ -727,13 +727,13 @@ qacc ComplexD matrix_trace(const ColorMatrixT<T>& cm, const WilsonMatrixT<T>& m)
   return ret;
 }
 
-template <class T>
+template <typename T>
 qacc ComplexD matrix_trace(const WilsonMatrixT<T>& m, const ColorMatrixT<T>& cm)
 {
   return matrix_trace(cm, m);
 }
 
-template <class T>
+template <typename T>
 qacc WilsonVectorT<T> operator*(const ColorMatrixT<T>& cm,
                                 const WilsonVectorT<T>& m)
 {
@@ -750,7 +750,7 @@ qacc WilsonVectorT<T> operator*(const ColorMatrixT<T>& cm,
   return ret;
 }
 
-template <class T>
+template <typename T>
 qacc WilsonVectorT<T> operator*(const SpinMatrixT<T>& sm,
                                 const WilsonVectorT<T>& m)
 {
@@ -771,7 +771,7 @@ qacc WilsonVectorT<T> operator*(const SpinMatrixT<T>& sm,
   return ret;
 }
 
-template <class T>
+template <typename T>
 qacc void convert_mspincolor_from_wm(WilsonMatrixT<T>& msc,
                                      const WilsonMatrixT<T>& wm)
 {
@@ -787,7 +787,7 @@ qacc void convert_mspincolor_from_wm(WilsonMatrixT<T>& msc,
   }
 }
 
-template <class T>
+template <typename T>
 qacc void convert_wm_from_mspincolor(WilsonMatrixT<T>& wm,
                                      const WilsonMatrixT<T>& msc)
 {
@@ -804,7 +804,7 @@ qacc void convert_wm_from_mspincolor(WilsonMatrixT<T>& wm,
   }
 }
 
-template <class T>
+template <typename T>
 qacc ComplexT<T> epsilon_contraction(const Int v_s1, const Int b_s1,
                                      const Int v_s2, const Int b_s2,
                                      const Int v_s3, const Int b_s3,
@@ -857,7 +857,7 @@ typedef SpinMatrixConstantsT<> SpinMatrixConstants;
 
 #endif
 
-template <Int DIMN, class T>
+template <Int DIMN, typename T>
 std::string show(const MatrixT<DIMN, T>& m)
 {
   std::ostringstream out;

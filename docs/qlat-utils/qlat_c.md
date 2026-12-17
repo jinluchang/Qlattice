@@ -97,13 +97,16 @@ bridge is the selected-points `to_lat_data`/`from_lat_data` mapping. The
 Python-visible dtype selector is the `DataType` class (in `qlat_utils.types`,
 re-exported here); on the C++ side the six-value enum `qlat::DataType` lives in
 its self-contained installed header
-`qlat-utils/qlat_utils/include/qlat-utils/data-type.h` (only `<cstdint>`/
-`<type_traits>`; included directly by `lat-data.h` and `data-view.h`) with
+`qlat-utils/qlat_utils/include/qlat-utils/data-type.h` (independent of LatData
+and standalone-compilable; includes `complex.h` for the tag aliases, plus
+`<cstdint>`/`<type_traits>`; included directly by `lat-data.h` and
+`data-view.h`) with
 members `ComplexD`, `RealD`, `ComplexF`, `RealF`,
 `Long`, `Int` (`enum class DataType : std::uint32_t`; `Long=5`, `Int=6`).
-`everything.pxd` carries only the Cython extern binding, and
-`LatDataElementTraits<T>` remains in `lat-data.h` because it maps the
-element-tag aliases from `complex.h`/`show.h` to `DataType`. The
+`everything.pxd` carries only the Cython extern binding. The header provides
+the independent constexpr function templates `is_supported_element<T>()`
+(SFINAE-safe) and `element_to_data_type<T>()` (tag-to-`DataType` mapping); the
+former public `LatDataElementTraits` struct/specializations are removed. The
 C++ storage is the element-tagged `LatDataT<T>` container;
 the old concrete `LatData*` structs are removed. Its generic name is
 intentionally a seed for the future qlat-wide type system (a later step). See

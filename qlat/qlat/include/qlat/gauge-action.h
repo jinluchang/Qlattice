@@ -10,13 +10,6 @@ struct API GaugeAction {
   RealD beta;
   RealD c1;
   //
-  qacc void init()
-  {
-    initialized = false;
-    beta = 5.5;
-    c1 = -0.331;
-  }
-  //
   qacc GaugeAction() { init(); }
   qacc GaugeAction(const RealD beta_, const RealD c1_ = 0.0)
   {
@@ -24,6 +17,13 @@ struct API GaugeAction {
     initialized = true;
     beta = beta_;
     c1 = c1_;
+  }
+  //
+  qacc void init()
+  {
+    initialized = false;
+    beta = 5.5;
+    c1 = -0.331;
   }
 };
 

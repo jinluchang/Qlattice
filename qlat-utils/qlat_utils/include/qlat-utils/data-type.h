@@ -1,13 +1,16 @@
 #pragma once
 
+#include <qlat-utils/complex.h>
+
 #include <cstdint>
 #include <type_traits>
 
 namespace qlat
 {  //
 
-// General element/data type selector.  This header deliberately depends on no
-// other qlat header: it is the seed for a future qlat-wide type system.
+// General element/data type selector and the independent element-to-DataType
+// mapping.  This header is independent of LatData and self-contained; it
+// includes complex.h so the six element-tag aliases are visible.
 enum class DataType : std::uint32_t {
   ComplexD = 1,
   RealD = 2,
@@ -28,5 +31,36 @@ static_assert(static_cast<std::uint32_t>(DataType::ComplexD) == 1 &&
                   static_cast<std::uint32_t>(DataType::Long) == 5 &&
                   static_cast<std::uint32_t>(DataType::Int) == 6,
               "DataType member values must stay stable.");
+
+template <typename T>
+constexpr bool is_supported_element() noexcept
+{
+  return std::is_same_v<T, ComplexD> || std::is_same_v<T, RealD> ||
+         std::is_same_v<T, ComplexF> || std::is_same_v<T, RealF> ||
+         std::is_same_v<T, Long> || std::is_same_v<T, Int>;
+}
+
+template <typename T>
+constexpr DataType element_to_data_type() noexcept
+{
+  if constexpr (std::is_same_v<T, ComplexD>) {
+    return DataType::ComplexD;
+  } else if constexpr (std::is_same_v<T, RealD>) {
+    return DataType::RealD;
+  } else if constexpr (std::is_same_v<T, ComplexF>) {
+    return DataType::ComplexF;
+  } else if constexpr (std::is_same_v<T, RealF>) {
+    return DataType::RealF;
+  } else if constexpr (std::is_same_v<T, Long>) {
+    return DataType::Long;
+  } else if constexpr (std::is_same_v<T, Int>) {
+    return DataType::Int;
+  } else {
+    static_assert(is_supported_element<T>(),
+                  "element_to_data_type<T> requires T to be ComplexD, RealD, "
+                  "ComplexF, RealF, Long, or Int");
+    return DataType::ComplexD;
+  }
+}
 
 }  // namespace qlat

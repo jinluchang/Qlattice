@@ -7,6 +7,13 @@ namespace qlat
 
 struct RngField : FieldM<RngState, 1> {
   using FieldM<RngState, 1>::init;
+  //
+  RngField() { FieldM<RngState, 1>::init(); }
+  RngField(const RngField& rf)
+  {
+    (void)rf;
+    qassert(false);
+  }
   void init(const Geometry& geo_, const RngState& rs)
   {
     FieldM<RngState, 1>::init(geo_);
@@ -18,13 +25,6 @@ struct RngField : FieldM<RngState, 1> {
       Long gindex = index_from_coordinate(xg, total_site);
       split_rng_state(get_elem(x), rs, gindex);
     }
-  }
-  //
-  RngField() { FieldM<RngState, 1>::init(); }
-  RngField(const RngField& rf)
-  {
-    (void)rf;
-    qassert(false);
   }
 };
 

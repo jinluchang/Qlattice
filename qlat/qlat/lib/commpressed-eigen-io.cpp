@@ -3,7 +3,7 @@
 namespace qlat
 {  //
 
-template <class T>
+template <typename T>
 static void caxpy_single(ComplexT<T>* res, const ComplexT<T>& ca,
                          const ComplexT<T>* x, const ComplexT<T>* y,
                          const Int c_size)

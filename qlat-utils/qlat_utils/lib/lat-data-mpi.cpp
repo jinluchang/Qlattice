@@ -1,3 +1,5 @@
+#include <qlat-utils/lat-data-func.h>
+
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -423,7 +425,7 @@ SelectedLocalError select_local_errors(
 
 void reduce_payload_in_work(LatData& work)
 {
-  const DataType dtype = work.dtype();
+  const DataType dtype = work.dtype;
   Int rc = 0;
   switch (dtype) {
     case DataType::ComplexD: {
@@ -493,7 +495,7 @@ GlbSumResult collective_glb_sum_core(const LatData& ld,
   LocalError local_error;
   LatDataMpiDescriptor desc{};
   desc.descriptor_version = LATDATA_MPI_DESCRIPTOR_VERSION;
-  const DataType dtype = ld.dtype();
+  const DataType dtype = ld.dtype;
   LatInfo local_info;
   std::string local_metadata;
   std::string local_payload;
@@ -633,23 +635,23 @@ GlbSumResult collective_glb_sum_core(const LatData& ld,
 
 // ----------------------------
 
-void LatData::bcast(const Int root)
+void bcast(LatData& ld, const Int root)
 {
-  latdata::bcast_with_local_status(*this, root, 0, std::string());
+  latdata::bcast_with_local_status(ld, root, 0, std::string());
 }
 
-LatData LatData::glb_sum() const
+LatData glb_sum(const LatData& ld)
 {
-  const GlbSumResult result = collective_glb_sum_core(*this, false);
+  const GlbSumResult result = collective_glb_sum_core(ld, false);
   return latdata::from_payload(result.info, result.dtype, result.payload);
 }
 
-void LatData::glb_sum_in_place()
+void glb_sum_in_place(LatData& ld)
 {
-  const GlbSumResult result = collective_glb_sum_core(*this, true);
+  const GlbSumResult result = collective_glb_sum_core(ld, true);
   LatData decoded =
       latdata::from_payload(result.info, result.dtype, result.payload);
-  if (data_.index() != decoded.data_.index()) {
+  if (ld.data.index() != decoded.data.index()) {
     latdata::detail::throw_runtime(
         LatDataErrorKind::InvalidState,
         "glb_sum_in_place: reduced dtype changed unexpectedly.");
@@ -657,7 +659,7 @@ void LatData::glb_sum_in_place()
   std::visit(
       [&](auto& dst) {
         using D = typename std::decay<decltype(dst)>::type;
-        const D& src = std::get<D>(decoded.data_);
+        const D& src = std::get<D>(decoded.data);
         if (dst.res.size() != src.res.size()) {
           latdata::detail::throw_runtime(
               LatDataErrorKind::InvalidState,
@@ -665,7 +667,7 @@ void LatData::glb_sum_in_place()
         }
         std::copy(src.res.begin(), src.res.end(), dst.res.begin());
       },
-      data_);
+      ld.data);
 }
 
 void LatData::load(const std::string& path,
@@ -702,11 +704,10 @@ void latdata::load_with_local_status(LatData& ld, const std::string& path,
       source.load_node(path, std::nullopt);
       have_source = true;
     } catch (const LatDataRuntimeError& e) {
-      const std::uint32_t status =
-          (e.kind() == LatDataErrorKind::FileNotFound or
-           e.kind() == LatDataErrorKind::IoError)
-              ? 4
-              : 3;
+      const std::uint32_t status = (e.kind == LatDataErrorKind::FileNotFound or
+                                    e.kind == LatDataErrorKind::IoError)
+                                       ? 4
+                                       : 3;
       set_local_error(local_error, status, e.what());
     } catch (const LatDataInvalidArgument& e) {
       set_local_error(local_error, 3, e.what());
@@ -717,7 +718,7 @@ void latdata::load_with_local_status(LatData& ld, const std::string& path,
     }
     if (have_source) {
       try {
-        const DataType dtype = source.dtype();
+        const DataType dtype = source.dtype;
         const LatInfo info = source.info();
         source_metadata = encode_metadata_blob(info, dtype);
         source_payload = latdata::encode_payload(source);
@@ -749,7 +750,7 @@ void latdata::load_with_local_status(LatData& ld, const std::string& path,
     }
   } else {
     try {
-      const DataType dtype = ld.dtype();
+      const DataType dtype = ld.dtype;
       const LatInfo info = ld.info();
       const std::string metadata = encode_metadata_blob(info, dtype);
       if (metadata.size() >
@@ -888,7 +889,7 @@ void latdata::bcast_with_local_status(LatData& ld, const Int root,
   desc.descriptor_version = LATDATA_MPI_DESCRIPTOR_VERSION;
   desc.root = root_valid ? (std::uint32_t)root : 0u;
   desc.target_dtype = 0;
-  const DataType dtype = ld.dtype();
+  const DataType dtype = ld.dtype;
   LatInfo info;
   std::string metadata;
   std::uint64_t expected = 0;

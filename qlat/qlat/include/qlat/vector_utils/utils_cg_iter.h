@@ -6,10 +6,11 @@
 #define UTILS_CG_ITER_H
 
 #pragma once
-#include "utils_float_type.h"
-#include "utils_cg_precision.h"
 #include <limits>
 #include <stdexcept>
+
+#include "utils_cg_precision.h"
+#include "utils_float_type.h"
 
 namespace qlat
 {
@@ -20,7 +21,7 @@ namespace qlat
   precision as Ty
 */
 
-template <class M, typename Tv>
+template <typename M, typename Tv>
 inline double check_residue(Tv& res, Tv& src, M& mat, const Int ir = 0,
                             const Int is = 0)
 {
@@ -52,15 +53,20 @@ enum class TypedCGStop {
 inline const char* typed_cg_stop_name(TypedCGStop reason)
 {
   switch (reason) {
-  case TypedCGStop::converged: return "tolerance";
-  case TypedCGStop::zero_source: return "zero_source";
-  case TypedCGStop::iteration_limit: return "iteration_limit";
-  case TypedCGStop::numerical_breakdown: return "numerical_breakdown";
+    case TypedCGStop::converged:
+      return "tolerance";
+    case TypedCGStop::zero_source:
+      return "zero_source";
+    case TypedCGStop::iteration_limit:
+      return "iteration_limit";
+    case TypedCGStop::numerical_breakdown:
+      return "numerical_breakdown";
   }
   return "numerical_breakdown";
 }
 
-template<class Real> struct TypedCGResult {
+template <typename Real>
+struct TypedCGResult {
   Int iterations = 0;
   Int matrix_calls = 0;
   double vector_flops = 0;
@@ -70,7 +76,8 @@ template<class Real> struct TypedCGResult {
 
   bool converged() const
   {
-    return reason == TypedCGStop::converged || reason == TypedCGStop::zero_source;
+    return reason == TypedCGStop::converged ||
+           reason == TypedCGStop::zero_source;
   }
   double relative_residual() const
   {
@@ -82,7 +89,7 @@ template<class Real> struct TypedCGResult {
   }
 };
 
-template <class M>
+template <typename M>
 struct cg_iter {
   // double resid;
   // Int niter;
@@ -122,17 +129,17 @@ struct cg_iter {
   // original_source_nonzero must describe the public source before conversion:
   // a nonzero double source which becomes zero (or has a zero norm) in float is
   // numerical breakdown, not successful zero-source convergence.
-  template<class Real>
+  template <typename Real>
   inline TypedCGResult<Real> solve_typed(
-      ComplexT<Real>* x, const ComplexT<Real>* source,
-      ComplexT<Real>* r, ComplexT<Real>* p, ComplexT<Real>* ap,
-      Long length, Int max_iterations, double relative_tolerance,
-      bool original_source_nonzero = false,
+      ComplexT<Real>* x, const ComplexT<Real>* source, ComplexT<Real>* r,
+      ComplexT<Real>* p, ComplexT<Real>* ap, Long length, Int max_iterations,
+      double relative_tolerance, bool original_source_nonzero = false,
       CGTypedReduction<Real>* prepared_reduction = nullptr)
   {
     if (length < 0 || max_iterations < 0 ||
         !std::isfinite(relative_tolerance) || relative_tolerance < 0.0)
-      throw std::invalid_argument("typed CG requires nonnegative length, cap, and finite tolerance");
+      throw std::invalid_argument(
+          "typed CG requires nonnegative length, cap, and finite tolerance");
     Qassert(matP != nullptr);
     Qassert(x != source && r != source && p != source && ap != source);
     Qassert(x != r && x != p && x != ap && r != p && r != ap && p != ap);
@@ -142,8 +149,8 @@ struct cg_iter {
     resid = relative_tolerance;
     it_res = 0.0;
     CGTypedReduction<Real> local_reduction;
-    CGTypedReduction<Real>& reduction = prepared_reduction ?
-      *prepared_reduction : local_reduction;
+    CGTypedReduction<Real>& reduction =
+        prepared_reduction ? *prepared_reduction : local_reduction;
     if (!prepared_reduction) reduction.prepare(length);
     qacc_for(i, length, {
       x[i] = ComplexT<Real>(Real(0.0), Real(0.0));
@@ -157,12 +164,12 @@ struct cg_iter {
     const Real tolerance = Real(relative_tolerance);
     const Real threshold = cg_real_mul(cg_real_mul(tolerance, tolerance), rho);
     stats.vector_flops += 2.0;
-    if (!cg_real_finite(rho) || rho < Real(0.0) ||
-        !cg_real_finite(tolerance) || !cg_real_finite(threshold)) {
+    if (!cg_real_finite(rho) || rho < Real(0.0) || !cg_real_finite(tolerance) ||
+        !cg_real_finite(threshold)) {
       stats.reason = TypedCGStop::numerical_breakdown;
     } else if (cg_real_zero(rho)) {
-      stats.reason = original_source_nonzero ? TypedCGStop::numerical_breakdown :
-                                              TypedCGStop::zero_source;
+      stats.reason = original_source_nonzero ? TypedCGStop::numerical_breakdown
+                                             : TypedCGStop::zero_source;
     } else if (cg_real_leq(rho, threshold)) {
       stats.reason = TypedCGStop::converged;
     } else {
@@ -182,13 +189,14 @@ struct cg_iter {
           break;
         }
         qacc_for(i, length, {
-          const ComplexT<Real> next_x = cg_complex_add(x[i], cg_complex_scale(alpha, p[i]));
+          const ComplexT<Real> next_x =
+              cg_complex_add(x[i], cg_complex_scale(alpha, p[i]));
           x[i] = next_x;
           // An overflowing solution must not appear converged merely because
           // the recurrence residual cancels. Propagate it into the norm pass.
-          r[i] = cg_complex_finite(next_x) ?
-            cg_complex_sub(r[i], cg_complex_scale(alpha, ap[i])) :
-            ComplexT<Real>(Real(NAN), Real(0.0));
+          r[i] = cg_complex_finite(next_x)
+                     ? cg_complex_sub(r[i], cg_complex_scale(alpha, ap[i]))
+                     : ComplexT<Real>(Real(NAN), Real(0.0));
         });
         ++stats.iterations;
         stats.vector_flops += 8.0 * length;

@@ -115,7 +115,7 @@ def latdata_declaration_blocks(text):
     """Return the LatData-related Cython extern blocks from everything.pxd."""
     pattern = re.compile(
         r'(?ms)^cdef extern from "qlat-utils/'
-        r'(?:data-type|data-view|lat-data)\.h"[^\n]*:\n'
+        r'(?:data-type|data-view|lat-data-func|lat-data)\.h"[^\n]*:\n'
         r"(?:(?:[ \t][^\n]*)?\n)*"
     )
     return pattern.findall(text)
@@ -443,12 +443,19 @@ class TestStaticConformance(QlatUtilsTestCase):
         )
         self.assertRegex(lat_data, r"LatDataT<T>& as_typed\(\);")
         self.assertRegex(lat_data, r"const LatDataT<T>& as_typed\(\) const;")
-        # The minimal element-trait surface is LatDataElementTraits; the
-        # unused IsLatDataElement/is_lat_data_element_v aliases and the old
-        # IsDataVectorType<LatDataT<T>> specialization are removed.
-        self.assertIn("struct LatDataElementTraits", lat_data)
-        self.assertIn("LatDataElementTraits<T>::value", lat_data)
-        self.assertIn("LatDataElementTraits<T>::dtype", lat_data)
+        # The element-to-DataType mapping is an independent constexpr function
+        # pair in data-type.h; the old LatDataElementTraits surface and the
+        # unused IsLatDataElement/is_lat_data_element_v aliases are removed.
+        lat_data_func = self.read_source("include/qlat-utils/lat-data-func.h")
+        dtype_header = self.read_source("include/qlat-utils/data-type.h")
+        self.assertIn("#include <qlat-utils/complex.h>", dtype_header)
+        self.assertIn("constexpr bool is_supported_element()", dtype_header)
+        self.assertIn("constexpr DataType element_to_data_type()", dtype_header)
+        self.assertNotIn("LatDataElementTraits", dtype_header)
+        self.assertNotIn("LatDataElementTraits", lat_data_func)
+        self.assertIn("is_supported_element<T>()", lat_data_func)
+        self.assertIn("element_to_data_type<T>()", lat_data_func)
+        self.assertIn("is_supported_element<T>()", lat_data)
         for removed in (
             "IsLatDataElement",
             "is_lat_data_element_v",
@@ -457,7 +464,6 @@ class TestStaticConformance(QlatUtilsTestCase):
             self.assertNotIn(removed, lat_data)
         # DataType enum names/values stay stable for the new Python/Cython
         # DataType class work.
-        dtype_header = self.read_source("include/qlat-utils/data-type.h")
         self.assertIn("enum class DataType : std::uint32_t", dtype_header)
         for line in (
             "ComplexD = 1",
@@ -713,6 +719,7 @@ class TestStaticConformance(QlatUtilsTestCase):
             "scripts/lat_io_diff.py",
             "scripts/lat_io_glimpse.py",
             "include/qlat-utils/lat-data.h",
+            "include/qlat-utils/lat-data-func.h",
             "include/qlat-utils/data-view.h",
             "lib/lat-data-internal.cpp",
             "lib/lat-data-metadata.cpp",

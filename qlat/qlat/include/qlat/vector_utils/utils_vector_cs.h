@@ -7,6 +7,7 @@
 
 #pragma once
 #include <qlat/qcd.h>
+
 #include <cinttypes>
 #include <type_traits>
 
@@ -83,6 +84,15 @@ struct vector_cs {
   Int work_f;
   bool single_node_vecs;
   //
+  vector_cs() { initialize_para(); }
+  //
+  vector_cs(Int nvec_, LInt nsum_, QMEM GPU_ = QMGPU, Int b_size_ = -1,
+            Int bfac_group_ = -1)
+  {
+    resize(nvec_, nsum_, GPU_, b_size_, bfac_group_);
+  }
+  ~vector_cs() { clean_mem(); }
+  //
   inline void initialize_para()
   {
     nsum = 0;         ////sites to be summed
@@ -104,15 +114,7 @@ struct vector_cs {
     single_node_vecs = false;
     clean_mem();
   }
-  //
-  vector_cs() { initialize_para(); }
   void set_single_node_vecs(bool tag = true) { single_node_vecs = tag; }
-  //
-  vector_cs(Int nvec_, LInt nsum_, QMEM GPU_ = QMGPU, Int b_size_ = -1,
-            Int bfac_group_ = -1)
-  {
-    resize(nvec_, nsum_, GPU_, b_size_, bfac_group_);
-  }
   //
   // inline void resize(Int nvec_, Int nsum_)
   //{
@@ -142,7 +144,7 @@ struct vector_cs {
   }
   //
   /////==added
-  template <class Ta>
+  template <typename Ta>
   inline void resize(Int nvec_, vector_cs<Ta>& ref)
   {
     resize(nvec_, ref.nsum, ref.GPU, ref.b_size, ref.bfac_group);
@@ -150,7 +152,7 @@ struct vector_cs {
   }
   //
   /////==added
-  template <class Ta>
+  template <typename Ta>
   inline void resize(Int nvec_, QMEM GPU, vector_cs<Ta>& ref)
   {
     resize(nvec_, ref.nsum, GPU, ref.b_size, ref.bfac_group);
@@ -402,11 +404,12 @@ struct vector_cs {
     double memvec = double(b_size) * sizeof(Ty) / (1024.0 * 1024.0 * 1024.0);
     double total = nvec * bfac * memvec;
     // #if PRINT_TIMER>5
-    qmessage(
-        "nvec %5" PRId64 ", nsum %lu, bfac %" PRId64 ", b_size %" PRId64
-        ", bfac_group %" PRId64 ", %.8e GB, "
-        "GPU %+1d \n",
-        nvec, nsum, bfac, b_size, bfac_group, nvec * bfac * memvec, int(GPU));
+    qmessage("nvec %5" PRId64 ", nsum %lu, bfac %" PRId64 ", b_size %" PRId64
+             ", bfac_group %" PRId64
+             ", %.8e GB, "
+             "GPU %+1d \n",
+             nvec, nsum, bfac, b_size, bfac_group, nvec * bfac * memvec,
+             int(GPU));
     // #endif
     return total;
   }
@@ -421,10 +424,9 @@ struct vector_cs {
   }
   //
   inline void clear() { clean_mem(); }
-  ~vector_cs() { clean_mem(); }
   //
   ////copy from a continous memory?
-  template <class Ta>
+  template <typename Ta>
   void copy_from(Ta* src, Int ncur, bool data_GPU_ = true, QBOOL dummy = QTRUE,
                  const Int dir = 1)
   {
@@ -525,13 +527,13 @@ struct vector_cs {
     flops_copy += flops;
   }
 
-  template <class Ta>
+  template <typename Ta>
   void copy_to(Ta* src, Int ncur, bool data_GPU = true, QBOOL dummy = QTRUE)
   {
     copy_from(src, ncur, data_GPU, dummy, 0);
   }
 
-  template <class Ta>
+  template <typename Ta>
   void copy_to_group(Ta* src, const Int ncur, const Int mrh,
                      bool data_GPU = true, QBOOL dummy = QTRUE)
   {
@@ -544,7 +546,7 @@ struct vector_cs {
     }
   }
 
-  template <class Ta>
+  template <typename Ta>
   void copy_from_group(Ta* src, const Int ncur, const Int mrh,
                        bool data_GPU = true, QBOOL dummy = QTRUE)
   {
@@ -558,7 +560,7 @@ struct vector_cs {
   }
 
   ////nsrc the ni's copy from the src, nres the destination ni's
-  template <class Ta>
+  template <typename Ta>
   void copy_from(vector_cs<Ta>& src, std::vector<Int>& nres,
                  std::vector<Int>& nsrc, QBOOL dummy = QTRUE,
                  QBOOL continus = QFALSE, const Int dir = 1)
@@ -709,7 +711,7 @@ struct vector_cs {
     flops_copy += flops;
   }
 
-  template <class Ta>
+  template <typename Ta>
   void copy_to(vector_cs<Ta>& res, std::vector<Int>& nsrc,
                std::vector<Int>& nres, QBOOL dummy = QTRUE,
                QBOOL continus = QFALSE)
@@ -717,7 +719,7 @@ struct vector_cs {
     copy_from(res, nsrc, nres, dummy, continus, 0);
   }
 
-  template <class Ta>
+  template <typename Ta>
   void copy_from_group_same(vector_cs<Ta>& src, std::vector<Int>& nA,
                             std::vector<Int>& nB, QBOOL dummy = QTRUE,
                             Int dir = 1)
@@ -740,7 +742,7 @@ struct vector_cs {
     a0, a1 index for self
     b0, b1 index for src
   */
-  template <class Ta>
+  template <typename Ta>
   void copy_from_group(vector_cs<Ta>& src, Int a0, Int a1, Int b0, Int b1,
                        QBOOL dummy = QTRUE, Int dir = 1)
   {
@@ -826,7 +828,7 @@ struct vector_cs {
   }
 
   ////===added, -1 for copy all vecs,
-  template <class Ta>
+  template <typename Ta>
   inline void copy_from(vector_cs<Ta>& src, Int ir = -1, Int is = -1,
                         QBOOL dummy = QTRUE, Int dir = 1)
   {
@@ -887,7 +889,7 @@ struct vector_cs {
     copy_from(src, ar, as, dummy, continus, dir);
   }
 
-  template <class Ta>
+  template <typename Ta>
   void copy_to(vector_cs<Ta>& res, Int ia = -1, Int is = -1,
                QBOOL dummy = QTRUE)
   {
@@ -1176,7 +1178,7 @@ struct vector_cs {
     copy_from_FieldM(src, ncur, data_GPU, dummy, 0);
   }
 
-  template <class T>
+  template <typename T>
   vector_cs<Ty>& operator=(const vector_cs<T>& vp)
   {
     (void)vp;
@@ -1186,7 +1188,7 @@ struct vector_cs {
   }
 
   ////===added
-  template <class T>
+  template <typename T>
   void operator_vec(const T alpha_, Int ia = -1)
   {
     TIMERA("vector_cs operator_vec");
@@ -1911,11 +1913,11 @@ struct vector_cs {
 
 template <typename N>
 struct GetBasicDataType<vector_cs<N>> {
+  using ElementaryType = typename IsBasicDataType<N>::ElementaryType;
   static const std::string get_type_name()
   {
     return IsBasicDataType<N>::get_type_name();
   }
-  using ElementaryType = typename IsBasicDataType<N>::ElementaryType;
 };
 
 template <typename Ty>
@@ -2038,8 +2040,10 @@ template <typename Ty>
 void vector_cs_resize(vector_cs<Ty>& A, const Int nadd)
 {
   TIMER("vector_cs_resize");
-  if(nadd == 0){return ;}
-  if(nadd > 0){
+  if (nadd == 0) {
+    return;
+  }
+  if (nadd > 0) {
     vector_cs<Ty> B;
     B.resize(nadd, A);
     const Int GPU = A.GPU == QMGPU ? 1 : 0;
@@ -2056,6 +2060,7 @@ struct vector_cs_mat {
   Int ncount;
   double mass2_neg;
   double dslash_flops;
+  Int flops;
 
   vector_cs_mat()
   {
@@ -2065,7 +2070,6 @@ struct vector_cs_mat {
     mass2_neg = 0.0;
     dslash_flops = 0.0;
   }
-  Int flops;
 
   inline Long get_vsize() { return vsize; }
 
@@ -2215,9 +2219,7 @@ struct vector_cs_mat {
   simple wrapper for gpu matrix (nvec X nvec) multiplications
 */
 template <typename Ty>
-class vector_cs_small_eig
-{
- protected:
+struct vector_cs_small_eig {
   Int count;
   Int mrh;
   Long Vsize;
@@ -2227,7 +2229,6 @@ class vector_cs_small_eig
   qlat::vector<Ty*> fmat_src;
   QMEM data_GPU;
 
- public:
   vector_cs<Ty> mat;
   vector_gpu<Ty> buf;
   vector_cs<Ty> vbuf;  // vector_cs buffer
@@ -2241,6 +2242,18 @@ class vector_cs_small_eig
     mrh = 1;
     dslash_flops = 0.0;
     data_GPU = data_GPU_;
+  }
+
+  template <typename Ts>
+  vector_cs_small_eig(Ts* src, const Long num, const bool single_node = true)
+  {
+    const Long nvec = std::sqrt(num * 1.0);
+    Qassert(num * num == nvec);
+    mat.resize(nvec, nvec);
+    for (int ni = 0; ni < nvec; ni++) {
+      mat.copy_from(&src[ni * nvec], ni);
+    }
+    initial_buf(single_node);
   }
 
   inline void set_mem(const QMEM data_GPU_) { data_GPU = data_GPU_; }
@@ -2316,18 +2329,6 @@ class vector_cs_small_eig
     }
     Vsize = nvec;
     dslash_flops = 6 * nvec * nvec;
-  }
-
-  template <typename Ts>
-  vector_cs_small_eig(Ts* src, const Long num, const bool single_node = true)
-  {
-    const Long nvec = std::sqrt(num * 1.0);
-    Qassert(num * num == nvec);
-    mat.resize(nvec, nvec);
-    for (int ni = 0; ni < nvec; ni++) {
-      mat.copy_from(&src[ni * nvec], ni);
-    }
-    initial_buf(single_node);
   }
 
   template <typename Ts>

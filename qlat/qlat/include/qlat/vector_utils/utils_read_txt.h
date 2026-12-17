@@ -1337,17 +1337,6 @@ struct corr_dat {
   qlat::vector<char> buf;
   inputpara in_buf;
 
-  inline const Ty& operator[](const Long i) const
-  {
-    Qassert(i < total);
-    return dat[i];
-  }
-  inline Ty& operator[](const Long i)
-  {
-    Qassert(i < total);
-    return dat[i];
-  }
-
   // corr_dat<Ty >(bool null){
   //   std::string dimN = "NONE";
   //   std::string key("");
@@ -1374,6 +1363,17 @@ struct corr_dat {
     dat.resize(0);
     key_T.resize(0);
     dim_name.resize(0);
+  }
+
+  inline const Ty& operator[](const Long i) const
+  {
+    Qassert(i < total);
+    return dat[i];
+  }
+  inline Ty& operator[](const Long i)
+  {
+    Qassert(i < total);
+    return dat[i];
   }
 
   ////inilize the head with all information

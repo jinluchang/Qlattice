@@ -11,7 +11,7 @@ namespace qlat
 
 // -------------------
 
-template <class M>
+template <typename M>
 struct IsDataVectorType {
   using DataType = typename IsDataValueType<M>::DataType;
   using BasicDataType = typename IsDataValueType<DataType>::BasicDataType;
@@ -19,7 +19,7 @@ struct IsDataVectorType {
   static constexpr bool value = is_data_value_type<DataType>();
 };
 
-template <class M>
+template <typename M>
 struct IsDataVectorType<Vector<M>> {
   using DataType = M;
   using BasicDataType = typename IsDataValueType<DataType>::BasicDataType;
@@ -27,7 +27,7 @@ struct IsDataVectorType<Vector<M>> {
   static constexpr bool value = is_data_value_type<DataType>();
 };
 
-template <class M>
+template <typename M>
 struct IsDataVectorType<std::vector<M>> {
   using DataType = M;
   using BasicDataType = typename IsDataValueType<DataType>::BasicDataType;
@@ -35,7 +35,7 @@ struct IsDataVectorType<std::vector<M>> {
   static constexpr bool value = is_data_value_type<DataType>();
 };
 
-template <class M, std::size_t N>
+template <typename M, std::size_t N>
 struct IsDataVectorType<Array<M, N>> {
   using DataType = M;
   using BasicDataType = typename IsDataValueType<DataType>::BasicDataType;
@@ -43,7 +43,7 @@ struct IsDataVectorType<Array<M, N>> {
   static constexpr bool value = is_data_value_type<DataType>();
 };
 
-template <class M>
+template <typename M>
 struct IsDataVectorType<Handle<M>> {
   using DataType = M;
   using BasicDataType = typename IsDataValueType<DataType>::BasicDataType;
@@ -51,7 +51,7 @@ struct IsDataVectorType<Handle<M>> {
   static constexpr bool value = is_data_value_type<DataType>();
 };
 
-template <class M>
+template <typename M>
 struct IsDataVectorType<ConstHandle<M>> {
   using DataType = M;
   using BasicDataType = typename IsDataValueType<DataType>::BasicDataType;
@@ -69,7 +69,7 @@ struct IsDataVectorType<std::string> {
 
 // -------------------
 
-template <class M>
+template <typename M>
 qacc constexpr bool is_data_vector_type()
 // data vector types
 // data value types + all kinds of vector of data value types
@@ -79,7 +79,7 @@ qacc constexpr bool is_data_vector_type()
 
 // -------------------
 
-template <class M>
+template <typename M>
 struct IsGetDataType {
   using DataType = typename IsDataVectorType<M>::DataType;
   using BasicDataType = typename IsDataValueType<DataType>::BasicDataType;
@@ -89,7 +89,7 @@ struct IsGetDataType {
 
 // -------------------
 
-template <class M>
+template <typename M>
 qacc constexpr bool is_get_data_type()
 // get data types
 // basically data vector types
@@ -100,55 +100,55 @@ qacc constexpr bool is_get_data_type()
 
 // -------------------
 
-template <class M, QLAT_ENABLE_IF(is_basic_data_type<M>())>
+template <typename M, QLAT_ENABLE_IF(is_basic_data_type<M>())>
 qacc Vector<M> get_data(const M& x)
 {
   return Vector<M>(&x, 1);
 }
 
-template <class M, std::size_t N, QLAT_ENABLE_IF(is_data_value_type<M>())>
+template <typename M, std::size_t N, QLAT_ENABLE_IF(is_data_value_type<M>())>
 qacc Vector<M> get_data(const array<M, N>& arr)
 {
   return Vector<M>(arr.data(), arr.size());
 }
 
-template <class M, std::size_t N, QLAT_ENABLE_IF(is_data_value_type<M>())>
+template <typename M, std::size_t N, QLAT_ENABLE_IF(is_data_value_type<M>())>
 qacc Vector<M> get_data(const std::array<M, N>& arr)
 {
   return Vector<M>(arr.data(), arr.size());
 }
 
-template <class M, QLAT_ENABLE_IF(is_data_value_type<M>())>
+template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>())>
 qacc Vector<M> get_data(Vector<M> vec)
 {
   return vec;
 }
 
-template <class M, std::size_t N, QLAT_ENABLE_IF(is_data_value_type<M>())>
+template <typename M, std::size_t N, QLAT_ENABLE_IF(is_data_value_type<M>())>
 qacc Vector<M> get_data(Array<M, N> arr)
 {
   return Vector<M>(arr.data(), arr.size());
 }
 
-template <class M, QLAT_ENABLE_IF(is_data_value_type<M>())>
+template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>())>
 qacc Vector<M> get_data(const std::vector<M>& vec)
 {
   return Vector<M>(vec.data(), vec.size());
 }
 
-template <class M, QLAT_ENABLE_IF(is_data_value_type<M>())>
+template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>())>
 qacc Vector<M> get_data(Handle<M> h)
 {
   return Vector<M>(h.p, 1);
 }
 
-template <class M, QLAT_ENABLE_IF(is_data_value_type<M>())>
+template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>())>
 qacc Vector<M> get_data(ConstHandle<M> h)
 {
   return Vector<M>(h.p, 1);
 }
 
-template <class M, QLAT_ENABLE_IF(is_data_value_type<M>())>
+template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>())>
 qacc Vector<M> get_data(Vector<M> vec, const Long size)
 // only get a portion of the vec
 // vec should be at least size Long
@@ -161,7 +161,7 @@ Vector<char> get_data(const std::string& str);
 
 // -------------------
 
-template <class M>
+template <typename M>
 qacc Long get_data_size(const M& x)
 {
   return get_data(x).data_size();
@@ -169,7 +169,7 @@ qacc Long get_data_size(const M& x)
 
 // -------------------
 
-template <class T, QLAT_ENABLE_IF(is_get_data_type<T>())>
+template <typename T, QLAT_ENABLE_IF(is_get_data_type<T>())>
 qacc Vector<Char> get_data_char(const T& xx)
 {
   using M = typename IsGetDataType<T>::DataType;
@@ -179,9 +179,9 @@ qacc Vector<Char> get_data_char(const T& xx)
   return v1;
 }
 
-template <class N, class T,
-          class E1 = typename IsGetDataType<N>::ElementaryType,
-          class E2 = typename IsGetDataType<T>::ElementaryType,
+template <typename N, typename T,
+          typename E1 = typename IsGetDataType<N>::ElementaryType,
+          typename E2 = typename IsGetDataType<T>::ElementaryType,
           QLAT_ENABLE_IF(is_get_data_type<T>())>
 qacc Vector<N> get_data_as(const T& xx)
 {
@@ -196,25 +196,28 @@ qacc Vector<N> get_data_as(const T& xx)
   return v1;
 }
 
-template <class T, QLAT_ENABLE_IF(is_get_data_type<T>() and
-                                  is_composed_of_real_d<
-                                      typename IsGetDataType<T>::DataType>())>
+template <typename T,
+          QLAT_ENABLE_IF(
+              is_get_data_type<T>() and
+              is_composed_of_real_d<typename IsGetDataType<T>::DataType>())>
 qacc Vector<RealD> get_data_real_d(const T& xx)
 {
   return get_data_as<RealD>(xx);
 }
 
-template <class T, QLAT_ENABLE_IF(is_get_data_type<T>() and
-                                  is_composed_of_complex_d<
-                                      typename IsGetDataType<T>::DataType>())>
+template <typename T,
+          QLAT_ENABLE_IF(
+              is_get_data_type<T>() and
+              is_composed_of_complex_d<typename IsGetDataType<T>::DataType>())>
 qacc Vector<ComplexD> get_data_complex_d(const T& xx)
 {
   return get_data_as<ComplexD>(xx);
 }
 
-template <class T, QLAT_ENABLE_IF(is_get_data_type<T>() and
-                                  is_composed_of_long<
-                                      typename IsGetDataType<T>::DataType>())>
+template <
+    typename T,
+    QLAT_ENABLE_IF(is_get_data_type<T>() and
+                   is_composed_of_long<typename IsGetDataType<T>::DataType>())>
 qacc Vector<Long> get_data_long(const T& xx)
 {
   return get_data_as<Long>(xx);
@@ -222,20 +225,20 @@ qacc Vector<Long> get_data_long(const T& xx)
 
 // -------------------
 
-template <class M>
+template <typename M>
 qacc Vector<M> get_data_one_elem(const M& x)
 {
   return Vector<M>(&x, 1);
 }
 
-template <class M>
+template <typename M>
 qacc Vector<Char> get_data_char(const Vector<M> v)
 {
   Vector<Char> v1((Char*)v.data(), v.data_size());
   return v1;
 }
 
-template <class N, class M>
+template <typename N, typename M>
 qacc Vector<N> get_data_as(const Vector<M> v)
 {
   const Long n = v.data_size() / sizeof(N);
@@ -244,19 +247,19 @@ qacc Vector<N> get_data_as(const Vector<M> v)
   return v1;
 }
 
-template <class M>
+template <typename M>
 qacc Vector<RealD> get_data_real_d(const Vector<M> v)
 {
   return get_data_as<RealD>(v);
 }
 
-template <class M>
+template <typename M>
 qacc Vector<ComplexD> get_data_complex_d(const Vector<M> v)
 {
   return get_data_as<ComplexD>(v);
 }
 
-template <class M>
+template <typename M>
 qacc Vector<Long> get_data_long(const Vector<M> v)
 {
   return get_data_as<Long>(v);
@@ -264,7 +267,7 @@ qacc Vector<Long> get_data_long(const Vector<M> v)
 
 // -------------------
 
-template <class T, class E = typename IsGetDataType<T>::ElementaryType,
+template <typename T, typename E = typename IsGetDataType<T>::ElementaryType,
           QLAT_ENABLE_IF(is_get_data_type<T>())>
 qacc Vector<E> get_data_in_elementary_type(const T& xx)
 {
@@ -277,21 +280,21 @@ qacc Vector<E> get_data_in_elementary_type(const T& xx)
 
 // -------------------
 
-template <class T, QLAT_ENABLE_IF(is_get_data_type<T>())>
+template <typename T, QLAT_ENABLE_IF(is_get_data_type<T>())>
 qacc void set_zero(T& xx)
 {
   Vector<Char> vec = get_data_char(xx);
   memset(vec.data(), 0, vec.size());
 }
 
-template <class M>
+template <typename M>
 qacc void set_zero(Vector<M> xx)
 {
   Vector<Char> vec = get_data_char(xx);
   memset(vec.data(), 0, vec.size());
 }
 
-template <class M, std::size_t N>
+template <typename M, std::size_t N>
 qacc void set_zero(Array<M, N> xx)
 {
   Vector<Char> vec = get_data_char(xx);
@@ -315,7 +318,7 @@ qacc void assign(Vector<Char> xx, const Vector<Char>& yy)
     const Long num = n / sizeof(Long);
     const Long offset = num * sizeof(Long);
     // possible issues ?
-    //const Long rem = n - offset;
+    // const Long rem = n - offset;
     Long* lpx = (Long*)px;
     const Long* lpy = (Long*)py;
     for (Long i = 0; i < num; ++i) {
@@ -347,9 +350,9 @@ qacc void assign(Vector<Long> xx, const Vector<Long>& yy)
 #endif
 }
 
-template <class T1, class T2,
-          class E1 = typename IsGetDataType<T1>::ElementaryType,
-          class E2 = typename IsGetDataType<T2>::ElementaryType,
+template <typename T1, typename T2,
+          typename E1 = typename IsGetDataType<T1>::ElementaryType,
+          typename E2 = typename IsGetDataType<T2>::ElementaryType,
           QLAT_ENABLE_IF(is_get_data_type<T1>() and is_get_data_type<T2>())>
 qacc void assign(T1& xx, const T2& yy)
 {
@@ -365,9 +368,9 @@ qacc void assign(T1& xx, const T2& yy)
   assign(vx, vy);
 }
 
-template <class M1, class T2,
-          class E1 = typename IsGetDataType<M1>::ElementaryType,
-          class E2 = typename IsGetDataType<T2>::ElementaryType,
+template <typename M1, typename T2,
+          typename E1 = typename IsGetDataType<M1>::ElementaryType,
+          typename E2 = typename IsGetDataType<T2>::ElementaryType,
           QLAT_ENABLE_IF((is_data_value_type<M1>() and is_get_data_type<T2>()))>
 qacc void assign(Vector<M1> xx, const T2& yy)
 {
@@ -376,25 +379,25 @@ qacc void assign(Vector<M1> xx, const T2& yy)
 
 // -------------------
 
-template <class M, QLAT_ENABLE_IF(is_number<M>())>
+template <typename M, QLAT_ENABLE_IF(is_number<M>())>
 qacc void set_unit(M& x, const Long& coef = 1)
 {
   x = coef;
 }
 
-template <class M, QLAT_ENABLE_IF(is_number<M>())>
+template <typename M, QLAT_ENABLE_IF(is_number<M>())>
 qacc void set_unit(M& x, const RealD& coef = 1.0)
 {
   x = coef;
 }
 
-template <class M, QLAT_ENABLE_IF(is_complex<M>())>
+template <typename M, QLAT_ENABLE_IF(is_complex<M>())>
 qacc void set_unit(M& x, const ComplexD& coef = 1.0)
 {
   x = coef;
 }
 
-template <class M, QLAT_ENABLE_IF(is_integer<M>() or is_real<M>())>
+template <typename M, QLAT_ENABLE_IF(is_integer<M>() or is_real<M>())>
 qacc void set_unit(M& x, const ComplexD& coef = 1.0)
 {
   x = coef.real();
@@ -402,13 +405,13 @@ qacc void set_unit(M& x, const ComplexD& coef = 1.0)
 
 // -------------------
 
-template <class M, QLAT_ENABLE_IF(is_integer<M>())>
+template <typename M, QLAT_ENABLE_IF(is_integer<M>())>
 qacc RealD qnorm(const M& x)
 {
   return x * x;
 }
 
-template <class T,
+template <typename T,
           QLAT_ENABLE_IF(is_get_data_type<T>() and not is_basic_data_type<T>())>
 qacc RealD qnorm(const T& xx)
 {
@@ -423,7 +426,7 @@ qacc RealD qnorm(const T& xx)
 
 // -------------------
 
-template <class M>
+template <typename M>
 void clear(std::vector<M>& vec)
 {
   std::vector<M> empty;
@@ -432,7 +435,7 @@ void clear(std::vector<M>& vec)
 
 // -------------------
 
-template <class T,
+template <typename T,
           QLAT_ENABLE_IF(is_get_data_type<T>() and (not is_number<T>()))>
 qacc bool operator==(const T& x1, const T& x2)
 {
@@ -445,7 +448,7 @@ qacc bool operator==(const T& x1, const T& x2)
   return cmp == 0;
 }
 
-template <class T,
+template <typename T,
           QLAT_ENABLE_IF(is_get_data_type<T>() and (not is_number<T>()))>
 qacc bool operator!=(const T& x1, const T& x2)
 {

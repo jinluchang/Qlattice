@@ -359,7 +359,7 @@ inline void displayln_malloc_stats()
 
 // --------------------
 
-template <class M>
+template <typename M>
 struct API vector {
   // Avoid copy constructor when possible
   // (it is likely not what you think it is)
@@ -482,7 +482,7 @@ struct API vector {
     v = vec.v;
   }
   //
-  template <class N>
+  template <typename N>
   void set_view_cast(const Vector<N>& vec)
   // does not change mem_type
   {
@@ -490,7 +490,7 @@ struct API vector {
     is_copy = true;
     v.set_cast(vec.v);
   }
-  template <class N>
+  template <typename N>
   void set_view_cast(const vector<N>& vec)
   {
     init();
@@ -579,13 +579,13 @@ struct API vector {
   qacc const M* data() const { return v.data(); }
 };
 
-template <class M>
+template <typename M>
 void clear(vector<M>& v)
 {
   v.clear();
 }
 
-template <class M>
+template <typename M>
 qacc void qswap(vector<M>& v1, vector<M>& v2)
 {
   qassert(not v1.is_copy);
@@ -594,7 +594,7 @@ qacc void qswap(vector<M>& v1, vector<M>& v2)
   std::swap(v1.v, v2.v);
 }
 
-template <class M, class N>
+template <typename M, typename N>
 qacc void qswap_cast(vector<M>& v1, vector<N>& v2)
 {
   qassert(not v1.is_copy);
@@ -615,7 +615,7 @@ qacc void qswap_cast(vector<M>& v1, vector<N>& v2)
 
 // --------------------
 
-template <class M>
+template <typename M>
 qacc bool operator==(const vector<M>& v1, const vector<M>& v2)
 {
   if (v1.size() != v2.size()) {
@@ -625,7 +625,7 @@ qacc bool operator==(const vector<M>& v1, const vector<M>& v2)
   return cmp == 0;
 }
 
-template <class M>
+template <typename M>
 qacc bool operator!=(const vector<M>& v1, const vector<M>& v2)
 {
   return not(v1 == v2);
@@ -633,7 +633,7 @@ qacc bool operator!=(const vector<M>& v1, const vector<M>& v2)
 
 // --------------------
 
-template <class M>
+template <typename M>
 struct IsDataVectorType<vector<M>> {
   using DataType = M;
   using BasicDataType = typename IsDataValueType<DataType>::BasicDataType;
@@ -641,20 +641,20 @@ struct IsDataVectorType<vector<M>> {
   static constexpr bool value = is_data_value_type<DataType>();
 };
 
-template <class M>
+template <typename M>
 qacc Vector<M> get_data(const vector<M>& v)
 {
   return v.v;
 }
 
-template <class M>
+template <typename M>
 qacc Vector<Char> get_data_char(const vector<M>& v)
 {
   Vector<Char> vc((Char*)v.v.p, v.v.data_size());
   return vc;
 }
 
-template <class M>
+template <typename M>
 qacc void set_zero(vector<M>& xx)
 {
   Vector<Char> vec = get_data_char(xx);
@@ -665,13 +665,13 @@ qacc void set_zero(vector<M>& xx)
 #endif
 }
 
-template <class M>
+template <typename M>
 void set_unit_no_acc(vector<M>& xx, const ComplexD& coef = 1.0)
 {
   qmem_for(idx, xx.size(), xx.mem_type, { set_unit(xx[idx], coef); });
 }
 
-template <class M>
+template <typename M>
 qacc void set_unit(vector<M>& xx, const ComplexD& coef = 1.0)
 {
 #ifdef QLAT_IN_ACC
@@ -683,7 +683,7 @@ qacc void set_unit(vector<M>& xx, const ComplexD& coef = 1.0)
 
 // --------------------
 
-template <class M>
+template <typename M>
 struct API box {
   //
   // like a one element vector
@@ -863,13 +863,13 @@ struct API box {
   qacc bool null() const { return v.null(); }
 };
 
-template <class M>
+template <typename M>
 void clear(box<M>& v)
 {
   v.clear();
 }
 
-template <class M>
+template <typename M>
 qacc void qswap(box<M>& v1, box<M>& v2)
 {
   qassert(not v1.is_copy);
@@ -880,7 +880,7 @@ qacc void qswap(box<M>& v1, box<M>& v2)
 
 // --------------------
 
-template <class M>
+template <typename M>
 struct IsDataVectorType<box<M>> {
   using DataType = M;
   using BasicDataType = typename IsDataValueType<DataType>::BasicDataType;
@@ -888,7 +888,7 @@ struct IsDataVectorType<box<M>> {
   static constexpr bool value = is_data_value_type<DataType>();
 };
 
-template <class M>
+template <typename M>
 qacc Vector<M> get_data(const box<M>& v)
 {
   if (not v.null()) {

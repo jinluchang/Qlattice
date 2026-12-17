@@ -7,13 +7,13 @@
 namespace qlat
 {  //
 
-template <class F>
+template <typename F>
 inline double gsl_util_function(double x, void* params)
 {
   return (*((const F*)params))(x);
 }
 
-template <class F>
+template <typename F>
 inline gsl_function make_gsl_function(const F& f)
 {
   gsl_function gf;

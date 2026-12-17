@@ -175,7 +175,7 @@ inline Int qfclose_info(FILE*& file)
   return qfclose(file);
 }
 
-template <class M>
+template <typename M>
 Long qwrite_data(const Vector<M>& v, FILE* fp)
 {
   TIMER_FLOPS("qwrite_data");
@@ -183,7 +183,7 @@ Long qwrite_data(const Vector<M>& v, FILE* fp)
   return sizeof(M) * std::fwrite((void*)v.p, sizeof(M), v.n, fp);
 }
 
-template <class M>
+template <typename M>
 Long qread_data(const Vector<M>& v, FILE* fp)
 {
   TIMER_FLOPS("qread_data");

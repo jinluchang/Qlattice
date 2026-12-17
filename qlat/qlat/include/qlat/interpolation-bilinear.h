@@ -21,7 +21,7 @@ struct InterpolationDim {
   RealD xlow;
 };
 
-template <class C, class I>
+template <typename C, typename I>
 struct InterpolationNd {
   //
   std::vector<C> data;
@@ -180,7 +180,7 @@ struct InterpolationNd {
   }
 };
 
-template <class C>
+template <typename C>
 struct SimpleInterpolator {
   typedef InterpolationNd<C, SimpleInterpolator<C>> IP;
   //
@@ -196,7 +196,7 @@ struct SimpleInterpolator {
   }
 };
 
-template <class C>
+template <typename C>
 struct BilinearInterpolator {
   typedef InterpolationNd<C, BilinearInterpolator<C>> IP;
   //
@@ -239,7 +239,7 @@ struct BilinearInterpolator {
   }
 };
 
-template <class C>
+template <typename C>
 struct InterpolationBilinearNd
     : public InterpolationNd<C, BilinearInterpolator<C>> {
 };

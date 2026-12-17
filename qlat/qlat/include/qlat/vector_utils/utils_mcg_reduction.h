@@ -8,27 +8,31 @@
 //   qlat_mcg_color_sum=0: component sums; =1: scalar color-first site sums.
 // Both accept only 0/1. Defaults retain the ordinary double reduction path;
 // optional buffers are allocated lazily. Enabling these changes arithmetic
-// and cost: RealDD expands operations/MPI work. Results enter the existing recurrence as
-// double. No setting promotes vectors or the QUDA operator. Generic solver
-// callers use the default path unless their matrix opts into these controls.
-// See utils_staggered_multishift_mcg.h for the full flag/benchmark reference.
+// and cost: RealDD expands operations/MPI work. Results enter the existing
+// recurrence as double. No setting promotes vectors or the QUDA operator.
+// Generic solver callers use the default path unless their matrix opts into
+// these controls. See utils_staggered_multishift_mcg.h for the full
+// flag/benchmark reference.
+
+#include <algorithm>
+#include <stdexcept>
+#include <type_traits>
 
 #include "general_funs.h"
 #include "utils_mcg_split.h"
 #include "utils_mcg_storage.h"
-#include <algorithm>
-#include <stdexcept>
-#include <type_traits>
-namespace qlat {
+namespace qlat
+{
 // Storage stays at the original RHS width. Only execution uses selected IDs.
 // count=-1 is the established dense path; explicit selections are ordered.
 struct MSCGActiveRHS {
-  const Int* host=nullptr;
-  const Int* device=nullptr;
-  Int count=-1;
-  Int size(Int total)const{return count<0?total:count;}
-  const Int* indices(Int total)const {
-    if(count<0||count==total)return nullptr;
+  const Int* host = nullptr;
+  const Int* device = nullptr;
+  Int count = -1;
+  Int size(Int total) const { return count < 0 ? total : count; }
+  const Int* indices(Int total) const
+  {
+    if (count < 0 || count == total) return nullptr;
 #ifdef QLAT_USE_ACC
     return device;
 #else
@@ -36,33 +40,54 @@ struct MSCGActiveRHS {
 #endif
   }
 };
-inline void mscg_trace_selection(const char* phase,const MSCGActiveRHS& active,Int total) {
+inline void mscg_trace_selection(const char* phase, const MSCGActiveRHS& active,
+                                 Int total)
+{
 #ifdef QLAT_MCG_RHS_SELECTION_TEST_HOOK
-  if(active.count>=0)QLAT_MCG_RHS_SELECTION_TEST_HOOK(phase,active,total);
+  if (active.count >= 0) QLAT_MCG_RHS_SELECTION_TEST_HOOK(phase, active, total);
 #else
-  (void)phase;(void)active;(void)total;
+  (void)phase;
+  (void)active;
+  (void)total;
 #endif
 }
-enum class MSCGRHSWork {dot,residual,reduction,paired,shift,precise_input,precise_output,correction};
+enum class MSCGRHSWork {
+  dot,
+  residual,
+  reduction,
+  paired,
+  shift,
+  precise_input,
+  precise_output,
+  correction
+};
 #if defined(QLAT_MCG_RHS_WORK_TESTING) && defined(QLAT_USE_ACC)
-static __device__ unsigned int* mscg_rhs_work_counter=nullptr;
-inline void mscg_set_rhs_work_counter(unsigned int* pointer) {
+static __device__ unsigned int* mscg_rhs_work_counter = nullptr;
+inline void mscg_set_rhs_work_counter(unsigned int* pointer)
+{
 #ifdef __HIPCC__
-  qacc_Errchk(qacc_MemcpyToSymbol(HIP_SYMBOL(mscg_rhs_work_counter),&pointer,sizeof(pointer),0,qacc_MemcpyHostToDevice));
+  qacc_Errchk(qacc_MemcpyToSymbol(HIP_SYMBOL(mscg_rhs_work_counter), &pointer,
+                                  sizeof(pointer), 0, qacc_MemcpyHostToDevice));
 #else
-  qacc_Errchk(qacc_MemcpyToSymbol(mscg_rhs_work_counter,&pointer,sizeof(pointer),0,qacc_MemcpyHostToDevice));
+  qacc_Errchk(qacc_MemcpyToSymbol(mscg_rhs_work_counter, &pointer,
+                                  sizeof(pointer), 0, qacc_MemcpyHostToDevice));
 #endif
 }
 #endif
-qacc void mscg_trace_rhs_work(MSCGRHSWork phase,Int rhs) {
-#if defined(QLAT_MCG_RHS_WORK_TESTING) && (defined(__CUDA_ARCH__) || defined(__HIP_DEVICE_COMPILE__))
-  if(mscg_rhs_work_counter&&rhs<64)atomicAdd(mscg_rhs_work_counter+Int(phase)*64+rhs,1u);
+qacc void mscg_trace_rhs_work(MSCGRHSWork phase, Int rhs)
+{
+#if defined(QLAT_MCG_RHS_WORK_TESTING) && \
+    (defined(__CUDA_ARCH__) || defined(__HIP_DEVICE_COMPILE__))
+  if (mscg_rhs_work_counter && rhs < 64)
+    atomicAdd(mscg_rhs_work_counter + Int(phase) * 64 + rhs, 1u);
 #else
-  (void)phase;(void)rhs;
+  (void)phase;
+  (void)rhs;
 #endif
 }
-qacc Int mscg_selected_row(const Int* ids,Int row,Int active,Int stride) {
-  return ids?(row/active)*stride+ids[row%active]:row;
+qacc Int mscg_selected_row(const Int* ids, Int row, Int active, Int stride)
+{
+  return ids ? (row / active) * stride + ids[row % active] : row;
 }
 inline Long mscg_base_threads()
 {
@@ -70,18 +95,21 @@ inline Long mscg_base_threads()
   return threads;
 }
 
-template <class T> inline Int mscg_threads()
+template <typename T>
+inline Int mscg_threads()
 {
   const Long base = mscg_base_threads();
   using Value = std::decay_t<T>;
-  constexpr Int scale = std::is_same_v<Value, ComplexF> || std::is_same_v<Value, float> ? 2 : 1;
+  constexpr Int scale =
+      std::is_same_v<Value, ComplexF> || std::is_same_v<Value, float> ? 2 : 1;
   Qassert(base > 0 && base <= 1024 / scale);
   return scale * base;
 }
 
 inline Long mscg_reduction_blocks(Long length, Int threads)
 {
-  static const Long factor = get_env_long_default("qlat_mcg_reduction_items_per_thread", 64);
+  static const Long factor =
+      get_env_long_default("qlat_mcg_reduction_items_per_thread", 64);
   Qassert(factor > 0 && length > 0);
   return 1 + (length - 1) / threads / factor;
 }
@@ -95,13 +123,17 @@ struct MSCGReductionConfig {
   bool color_sum = false;
 };
 
-inline const MSCGReductionConfig& get_mscg_reduction_config() {
+inline const MSCGReductionConfig& get_mscg_reduction_config()
+{
   static const MSCGReductionConfig config = [] {
     MSCGReductionConfig value;
-    const Long precision = qlat::get_env_long_default(std::string("qlat_mcg_reduction_precision"), 0);
-    const Long color = qlat::get_env_long_default(std::string("qlat_mcg_color_sum"), 0);
+    const Long precision = qlat::get_env_long_default(
+        std::string("qlat_mcg_reduction_precision"), 0);
+    const Long color =
+        qlat::get_env_long_default(std::string("qlat_mcg_color_sum"), 0);
     if (precision < 0 || precision > 1)
-      throw std::invalid_argument("qlat_mcg_reduction_precision must be 0 (double) or 1 (RealDD)");
+      throw std::invalid_argument(
+          "qlat_mcg_reduction_precision must be 0 (double) or 1 (RealDD)");
     if (color < 0 || color > 1)
       throw std::invalid_argument("qlat_mcg_color_sum must be 0 or 1");
     value.precision = Int(precision);
@@ -112,20 +144,20 @@ inline const MSCGReductionConfig& get_mscg_reduction_config() {
 }
 
 // Accumulator arithmetic; preserve product and summation precision
-qacc double mscg_acc_add(double a, double b) {
-  return a + b;
-}
+qacc double mscg_acc_add(double a, double b) { return a + b; }
 
 // Keep both components normalized at each reduction node, on host and device.
 // Use an explicit TwoSum rather than relying on host/device-specific RealDD
 // operator+= implementations in the external Qlattice installation.
-qacc void mscg_two_sum(double a, double b, double& sum, double& error) {
+qacc void mscg_two_sum(double a, double b, double& sum, double& error)
+{
   sum = a + b;
   const double delta = sum - a;
   error = (a - (sum - delta)) + (b - delta);
 }
 
-qacc RealDD mscg_acc_add(const RealDD& a, const RealDD& b) {
+qacc RealDD mscg_acc_add(const RealDD& a, const RealDD& b)
+{
   double high, low, tail, tail_error;
   mscg_two_sum(a.Y(), b.Y(), high, low);
   mscg_two_sum(a.X(), b.X(), tail, tail_error);
@@ -137,7 +169,9 @@ qacc RealDD mscg_acc_add(const RealDD& a, const RealDD& b) {
   return result;
 }
 
-template <class Acc, class T> qacc Acc mscg_dot_term(const T& a, const T& b) {
+template <typename Acc, typename T>
+qacc Acc mscg_dot_term(const T& a, const T& b)
+{
   const Acc ar = Acc(a.real());
   const Acc ai = Acc(a.imag());
   const Acc br = Acc(b.real());
@@ -145,21 +179,26 @@ template <class Acc, class T> qacc Acc mscg_dot_term(const T& a, const T& b) {
   return mscg_acc_add(ar * br, ai * bi);
 }
 
-template <class Acc, class T> qacc Acc mscg_norm_term(const T& a) {
+template <typename Acc, typename T>
+qacc Acc mscg_norm_term(const T& a)
+{
   const Acc ar = Acc(a.real());
   const Acc ai = Acc(a.imag());
   return mscg_acc_add(ar * ar, ai * ai);
 }
 
-inline Int mscg_source_norm_group(Long length) {
+inline Int mscg_source_norm_group(Long length)
+{
   for (Int group : {64, 32, 16, 11, 8, 7, 5, 3, 2}) {
     if (length % group == 0) return group;
   }
   return 1;
 }
 
-template <class T, class Acc>
-void mscg_source_norm_groups(const T* source, Acc* terms, Long length, Long stride, Int rhs, Int gpu) {
+template <typename T, typename Acc>
+void mscg_source_norm_groups(const T* source, Acc* terms, Long length,
+                             Long stride, Int rhs, Int gpu)
+{
   qGPU_for(i, stride * rhs, gpu, {
     const Long h = i / stride;
     const Long base = h * length;
@@ -174,8 +213,10 @@ void mscg_source_norm_groups(const T* source, Acc* terms, Long length, Long stri
 
 // QUDA's axpyCGNorm uses the difference of the two rounded residuals,
 // not -alpha*Ap. Subtract in vector precision before promoting the products.
-template <class Acc, class T, class Real>
-qacc void mscg_cg_residual_term(T& residual, const T& ap, Real alpha, Acc& norm, Acc& projection) {
+template <typename Acc, typename T, typename Real>
+qacc void mscg_cg_residual_term(T& residual, const T& ap, Real alpha, Acc& norm,
+                                Acc& projection)
+{
   const T old = residual;
   const T next = old - alpha * ap;
   const T delta = next - old;
@@ -185,38 +226,50 @@ qacc void mscg_cg_residual_term(T& residual, const T& ap, Real alpha, Acc& norm,
 }
 
 // Each operation updates its register accumulator at one flat field index.
-template <class T> struct MSCGDotTerm {
+template <typename T>
+struct MSCGDotTerm {
   const T *a, *b;
-  template <class Acc> qacc void operator()(Long i, Int h, Acc& sum, Acc&) const {
+  template <typename Acc>
+  qacc void operator()(Long i, Int h, Acc& sum, Acc&) const
+  {
     mscg_trace_rhs_work(MSCGRHSWork::dot, h);
     sum = mscg_acc_add(sum, mscg_dot_term<Acc>(a[i], b[i]));
   }
 };
 
-template <class T> struct MSCGNormTerm {
+template <typename T>
+struct MSCGNormTerm {
   const T* field;
-  template <class Acc> qacc void operator()(Long i, Int h, Acc& sum, Acc&) const {
+  template <typename Acc>
+  qacc void operator()(Long i, Int h, Acc& sum, Acc&) const
+  {
     mscg_trace_rhs_work(MSCGRHSWork::dot, h);
     sum = mscg_acc_add(sum, mscg_norm_term<Acc>(field[i]));
   }
 };
 
-template <class T, class Real> struct MSCGResidualTerm {
+template <typename T, class Real>
+struct MSCGResidualTerm {
   T* residual;
   const T* ap;
   const double* alpha;
-  template <class Acc> qacc void operator()(Long i, Int h, Acc& sum, Acc&) const {
+  template <typename Acc>
+  qacc void operator()(Long i, Int h, Acc& sum, Acc&) const
+  {
     mscg_trace_rhs_work(MSCGRHSWork::residual, h);
     residual[i] -= Real(alpha[h]) * ap[i];
     sum = mscg_acc_add(sum, mscg_norm_term<Acc>(residual[i]));
   }
 };
 
-template <class T, class Real> struct MSCGPairedTerm {
+template <typename T, class Real>
+struct MSCGPairedTerm {
   T* residual;
   const T* ap;
   const double* alpha;
-  template <class Acc> qacc void operator()(Long i, Int h, Acc& norm, Acc& projection) const {
+  template <typename Acc>
+  qacc void operator()(Long i, Int h, Acc& norm, Acc& projection) const
+  {
     Acc n, p;
     mscg_trace_rhs_work(MSCGRHSWork::paired, h);
     mscg_cg_residual_term<Acc>(residual[i], ap[i], Real(alpha[h]), n, p);
@@ -225,16 +278,20 @@ template <class T, class Real> struct MSCGPairedTerm {
   }
 };
 
-template <class T, class Layout, class Term> struct MSCGColorTerms {
+template <typename T, class Layout, class Term>
+struct MSCGColorTerms {
   Layout layout;
   Term term;
   Long sites;
   bool public_vectors;
-  qacc Long index(Long site, Int color) const {
+  qacc Long index(Long site, Int color) const
+  {
     return public_vectors ? layout.template public_index<T>(site, color, sites)
                           : layout.storage_index(site, color, sites);
   }
-  template <class Acc> qacc void operator()(Long i, Int h, Acc& sum, Acc& second) const {
+  template <typename Acc>
+  qacc void operator()(Long i, Int h, Acc& sum, Acc& second) const
+  {
     const Long base = Long(h) * 3 * sites, site = i - Long(h) * sites;
     Acc site_sum = Acc(0.0), site_second = Acc(0.0);
     term(base + index(site, 0), h, site_sum, site_second);
@@ -247,14 +304,16 @@ template <class T, class Layout, class Term> struct MSCGColorTerms {
 
 #ifdef QLAT_USE_ACC
 template <Int channels = 1, class Acc>
-__device__ void mscg_block_sum(Acc* sums, Acc value, Acc second = Acc(0.0)) {
+__device__ void mscg_block_sum(Acc* sums, Acc value, Acc second = Acc(0.0))
+{
   sums[threadIdx.x] = value;
   if constexpr (channels == 2) sums[threadIdx.x + blockDim.x] = second;
   __syncthreads();
   for (Int count = blockDim.x; count > 1; count = (count + 1) / 2) {
     const Int half = (count + 1) / 2;
     if (threadIdx.x < count - half) {
-      sums[threadIdx.x] = mscg_acc_add(sums[threadIdx.x], sums[threadIdx.x + half]);
+      sums[threadIdx.x] =
+          mscg_acc_add(sums[threadIdx.x], sums[threadIdx.x + half]);
       if constexpr (channels == 2) {
         const Int lane = threadIdx.x + blockDim.x;
         sums[lane] = mscg_acc_add(sums[lane], sums[lane + half]);
@@ -265,8 +324,9 @@ __device__ void mscg_block_sum(Acc* sums, Acc value, Acc second = Acc(0.0)) {
 }
 
 template <Int channels, class Acc, class Term>
-__device__ void mscg_accumulate_blocks(Acc* partial, Acc* shared, Long length, Int rhs,
-                                       const Int* ids, Term term) {
+__device__ void mscg_accumulate_blocks(Acc* partial, Acc* shared, Long length,
+                                       Int rhs, const Int* ids, Term term)
+{
   const Int h = ids ? ids[blockIdx.y] : blockIdx.y;
   const Long base = Long(h) * length;
   Acc sum = Acc(0.0), second = Acc(0.0);
@@ -285,34 +345,46 @@ __device__ void mscg_accumulate_blocks(Acc* partial, Acc* shared, Long length, I
 // Large blocks need a lower register budget. Dispatch the compiler's launch
 // bound independently of the exact width selected by Qlattice.
 template <Int usual_bound = 512, class Launch>
-inline void mscg_launch_bound(Int threads, Launch launch) {
-  if (threads > 512) launch(std::integral_constant<Int, 1024>{});
-  else if (threads > usual_bound) launch(std::integral_constant<Int, 512>{});
-  else launch(std::integral_constant<Int, usual_bound>{});
+inline void mscg_launch_bound(Int threads, Launch launch)
+{
+  if (threads > 512)
+    launch(std::integral_constant<Int, 1024>{});
+  else if (threads > usual_bound)
+    launch(std::integral_constant<Int, 512>{});
+  else
+    launch(std::integral_constant<Int, usual_bound>{});
 }
 
 template <Int channels, Int max_threads = 512, class Acc, class Term>
 __global__ void __launch_bounds__(max_threads)
-mscg_reduce_terms(Acc* partial, Long length, Int rhs, const Int* ids, Term term) {
+    mscg_reduce_terms(Acc* partial, Long length, Int rhs, const Int* ids,
+                      Term term)
+{
   extern __shared__ double reduction_shared[];
-  mscg_accumulate_blocks<channels>(partial, reinterpret_cast<Acc*>(reduction_shared), length, rhs, ids, term);
+  mscg_accumulate_blocks<channels>(partial,
+                                   reinterpret_cast<Acc*>(reduction_shared),
+                                   length, rhs, ids, term);
 }
 
 template <Int channels, class Acc, class Term>
-inline void mscg_launch_terms(Acc* partial, Long length, Int rhs, Long blocks, Int threads,
-                              const MSCGActiveRHS& active, Term term) {
+inline void mscg_launch_terms(Acc* partial, Long length, Int rhs, Long blocks,
+                              Int threads, const MSCGActiveRHS& active,
+                              Term term)
+{
   const dim3 grid(blocks, active.size(rhs));
   const size_t shared = channels * threads * sizeof(Acc);
   mscg_launch_bound(threads, [&](auto bound) {
-    mscg_reduce_terms<channels, decltype(bound)::value><<<grid, threads, shared>>>(
-        partial, length, rhs, active.indices(rhs), term);
+    mscg_reduce_terms<channels, decltype(bound)::value>
+        <<<grid, threads, shared>>>(partial, length, rhs, active.indices(rhs),
+                                    term);
   });
   qacc_Errchk(qacc_GetLastError());
 }
 
-template <class Acc>
-__device__ void mscg_finish_row(const Acc* input, Acc* result, Acc* shared, Long length,
-                                Int h, Int trace_rhs) {
+template <typename Acc>
+__device__ void mscg_finish_row(const Acc* input, Acc* result, Acc* shared,
+                                Long length, Int h, Int trace_rhs)
+{
   Acc sum = Acc(0.0);
   for (Long i = threadIdx.x; i < length; i += blockDim.x) {
     mscg_trace_rhs_work(MSCGRHSWork::reduction, trace_rhs);
@@ -322,20 +394,25 @@ __device__ void mscg_finish_row(const Acc* input, Acc* result, Acc* shared, Long
   if (threadIdx.x == 0) result[h] = shared[0];
 }
 
-template <class Acc>
+template <typename Acc>
 __global__ void mscg_sum_partial(const Acc* input, Acc* result, Long length,
-                                 const Int* ids, Int active, Int rhs) {
+                                 const Int* ids, Int active, Int rhs)
+{
   extern __shared__ double reduction_shared[];
   const Int h = mscg_selected_row(ids, blockIdx.x, active, rhs);
-  mscg_finish_row(input, result, reinterpret_cast<Acc*>(reduction_shared), length, h, h % rhs);
+  mscg_finish_row(input, result, reinterpret_cast<Acc*>(reduction_shared),
+                  length, h, h % rhs);
 }
 
 template <Int channels, class Acc>
-inline void mscg_finish_block_terms(const Acc* partial, Acc* result, Long blocks,
-                                    Int rhs, const MSCGActiveRHS& active, Int threads) {
+inline void mscg_finish_block_terms(const Acc* partial, Acc* result,
+                                    Long blocks, Int rhs,
+                                    const MSCGActiveRHS& active, Int threads)
+{
   const Int n = active.size(rhs);
   if (n != rhs)
-    qacc_Errchk(qacc_MemsetAsync(result, 0, size_t(rhs) * channels * sizeof(Acc), nullptr));
+    qacc_Errchk(qacc_MemsetAsync(
+        result, 0, size_t(rhs) * channels * sizeof(Acc), nullptr));
   if (n) {
     mscg_sum_partial<<<channels * n, threads, threads * sizeof(Acc)>>>(
         partial, result, blocks, active.indices(rhs), n, rhs);
@@ -345,14 +422,17 @@ inline void mscg_finish_block_terms(const Acc* partial, Acc* result, Long blocks
 #endif
 
 template <Int channels, class Acc, class Term>
-inline void mscg_reduce_host(Acc* result, Long length, Int rhs, const MSCGActiveRHS& active, Term term) {
+inline void mscg_reduce_host(Acc* result, Long length, Int rhs,
+                             const MSCGActiveRHS& active, Term term)
+{
   std::fill_n(result, channels * rhs, Acc(0.0));
   const Int n = active.size(rhs);
   const Int* ids = n == rhs ? nullptr : active.host;
   for (Int row = 0; row < n; ++row) {
     const Int h = ids ? ids[row] : row;
     Acc sum = Acc(0.0), second = Acc(0.0);
-    for (Long i = 0; i < length; ++i) term(Long(h) * length + i, h, sum, second);
+    for (Long i = 0; i < length; ++i)
+      term(Long(h) * length + i, h, sum, second);
     result[h] = sum;
     if constexpr (channels == 2) result[rhs + h] = second;
   }
@@ -363,8 +443,8 @@ inline void mscg_reduce_host(Acc* result, Long length, Int rhs, const MSCGActive
 // their arithmetic and launch order. Only the final globally summed value is
 // narrowed to double for the existing host recurrence.
 // Lazy reusable reduction storage and host-facing double results
-template <class Acc> struct MSCGTypedReduction {
-  static_assert(std::is_same<Acc, double>::value || std::is_same<Acc, RealDD>::value, "Unsupported solver precision");
+template <typename Acc>
+struct MSCGTypedReduction {
   MCGBuffer<Acc> partial, result, host;
   MCGBuffer<double> output;
 #ifdef QLAT_USE_ACC
@@ -376,16 +456,22 @@ template <class Acc> struct MSCGTypedReduction {
   Int mrh = 0;
   Long allocations = 0;
   MPI_Comm reduction_comm = MPI_COMM_NULL;
+  static_assert(std::is_same<Acc, double>::value ||
+                    std::is_same<Acc, RealDD>::value,
+                "Unsupported solver precision");
 
-  template <class V> void resize_one(V& v, Long n, Int memory, const char* name) {
+  template <typename V>
+  void resize_one(V& v, Long n, Int memory, const char* name)
+  {
     if (v.size() < size_t(n) || v.GPU != memory) {
       v.resize(n, memory);
-      MCG_TEST_NAME(v,name);
+      MCG_TEST_NAME(v, name);
       ++allocations;
     }
   }
 
-  void prepare(Long nblocks, Int rhs) {
+  void prepare(Long nblocks, Int rhs)
+  {
     blocks = nblocks;
     mrh = rhs;
 #ifdef QLAT_USE_ACC
@@ -403,17 +489,19 @@ template <class Acc> struct MSCGTypedReduction {
   }
 
   template <Int channels>
-  const double* finish(const MSCGActiveRHS& active, Int threads) {
+  const double* finish(const MSCGActiveRHS& active, Int threads)
+  {
     TIMERB("mcg reduction");
     const Int storage_rhs = mrh / channels;
-    mscg_trace_selection("reduction_finish",active,storage_rhs);
+    mscg_trace_selection("reduction_finish", active, storage_rhs);
     Acc* values = host.data();
 
 #ifdef QLAT_USE_ACC
     {
       TIMERC("mcg reduction local completion");
       {
-        mscg_finish_block_terms<channels>(partial.data(), result.data(), blocks, storage_rhs, active, threads);
+        mscg_finish_block_terms<channels>(partial.data(), result.data(), blocks,
+                                          storage_rhs, active, threads);
       }
       {
         qacc_Errchk(qacc_StreamSynchronize(nullptr));
@@ -423,12 +511,14 @@ template <class Acc> struct MSCGTypedReduction {
 #ifdef __NO_GPU_DIRECT__
     // RealDD uses gather and broadcast, so give the shared sum a host buffer.
     if constexpr (std::is_same_v<Acc, RealDD>) {
-      copy_mem(host.data(), MemType::Cpu, values, MemType::Acc, Long(mrh) * sizeof(Acc));
+      copy_mem(host.data(), MemType::Cpu, values, MemType::Acc,
+               Long(mrh) * sizeof(Acc));
       values = host.data();
     }
 #endif
 #endif
-    const MPI_Comm* comm = reduction_comm == MPI_COMM_NULL ? nullptr : &reduction_comm;
+    const MPI_Comm* comm =
+        reduction_comm == MPI_COMM_NULL ? nullptr : &reduction_comm;
     {
       TIMERC("mcg reduction MPI");
       if constexpr (std::is_same_v<Acc, double>)
@@ -439,7 +529,8 @@ template <class Acc> struct MSCGTypedReduction {
 #ifdef QLAT_USE_ACC
     if (values != host.data()) {
       TIMERC("mcg reduction readback");
-      copy_mem(host.data(), MemType::Uvm, values, MemType::Acc, Long(mrh) * sizeof(Acc));
+      copy_mem(host.data(), MemType::Uvm, values, MemType::Acc,
+               Long(mrh) * sizeof(Acc));
     }
 #endif
     if constexpr (std::is_same_v<Acc, double>) {
@@ -451,25 +542,31 @@ template <class Acc> struct MSCGTypedReduction {
   }
 
   template <Int channels, class Term>
-  void launch(Long length, Int rhs, const MSCGActiveRHS& active, Int threads, Term term) {
+  void launch(Long length, Int rhs, const MSCGActiveRHS& active, Int threads,
+              Term term)
+  {
 #ifdef QLAT_USE_ACC
     if (!active.size(rhs)) return;
-    mscg_launch_terms<channels>(partial.data(), length, rhs, blocks, threads, active, term);
+    mscg_launch_terms<channels>(partial.data(), length, rhs, blocks, threads,
+                                active, term);
 #else
     mscg_reduce_host<channels>(host.data(), length, rhs, active, term);
 #endif
   }
 
-  template <class T, Int channels = 1, class Layout, class Term>
-  const double* fused(Long length, Int rhs, bool color_sum, const Layout& layout,
-                      bool public_vectors, const MSCGActiveRHS& active, const char* phase, Term term) {
+  template <typename T, Int channels = 1, class Layout, class Term>
+  const double* fused(Long length, Int rhs, bool color_sum,
+                      const Layout& layout, bool public_vectors,
+                      const MSCGActiveRHS& active, const char* phase, Term term)
+  {
     const Int threads = mscg_threads<T>();
     const Long entries = color_sum ? length / 3 : length;
     Qassert(!color_sum || length % 3 == 0);
     prepare(mscg_reduction_blocks(entries, threads), channels * rhs);
     mscg_trace_selection(phase, active, rhs);
     if (color_sum) {
-      const MSCGColorTerms<T, Layout, Term> color_terms{layout, term, entries, public_vectors};
+      const MSCGColorTerms<T, Layout, Term> color_terms{layout, term, entries,
+                                                        public_vectors};
       launch<channels>(entries, rhs, active, threads, color_terms);
     } else {
       launch<channels>(entries, rhs, active, threads, term);
@@ -477,27 +574,39 @@ template <class Acc> struct MSCGTypedReduction {
     return finish<channels>(active, threads);
   }
 
-  template <class T, class Layout>
-  const double* dot(const T* a, const T* b, Long length, Int rhs, bool color_sum, const Layout& layout,
-                    bool public_vectors = false, const MSCGActiveRHS& active = {}) {
-    return fused<T>(length, rhs, color_sum, layout, public_vectors, active, "dot", MSCGDotTerm<T>{a, b});
+  template <typename T, class Layout>
+  const double* dot(const T* a, const T* b, Long length, Int rhs,
+                    bool color_sum, const Layout& layout,
+                    bool public_vectors = false,
+                    const MSCGActiveRHS& active = {})
+  {
+    return fused<T>(length, rhs, color_sum, layout, public_vectors, active,
+                    "dot", MSCGDotTerm<T>{a, b});
   }
 
-  template <class T, class Real, class Layout>
-  const double* residual_norm(T* residual, const T* ap, const double* alpha, Long length, Int rhs,
-                              bool color_sum, const Layout& layout, const MSCGActiveRHS& active = {}) {
+  template <typename T, typename Real, typename Layout>
+  const double* residual_norm(T* residual, const T* ap, const double* alpha,
+                              Long length, Int rhs, bool color_sum,
+                              const Layout& layout,
+                              const MSCGActiveRHS& active = {})
+  {
     return fused<T>(length, rhs, color_sum, layout, false, active, "residual",
                     MSCGResidualTerm<T, Real>{residual, ap, alpha});
   }
 };
 
-template <class Acc> struct MSCGPairedReduction : MSCGTypedReduction<Acc> {
-  template <class T, class Real, class Layout>
-  const double* residual_cg_norm(T* residual, const T* ap, const double* alpha, Long length, Int rhs,
-                                 bool color_sum, const Layout& layout, const MSCGActiveRHS& active = {}) {
-    return this->template fused<T, 2>(length, rhs, color_sum, layout, false, active, "paired",
-                                     MSCGPairedTerm<T, Real>{residual, ap, alpha});
+template <typename Acc>
+struct MSCGPairedReduction : MSCGTypedReduction<Acc> {
+  template <typename T, typename Real, typename Layout>
+  const double* residual_cg_norm(T* residual, const T* ap, const double* alpha,
+                                 Long length, Int rhs, bool color_sum,
+                                 const Layout& layout,
+                                 const MSCGActiveRHS& active = {})
+  {
+    return this->template fused<T, 2>(
+        length, rhs, color_sum, layout, false, active, "paired",
+        MSCGPairedTerm<T, Real>{residual, ap, alpha});
   }
 };
-} // namespace qlat
+}  // namespace qlat
 #endif

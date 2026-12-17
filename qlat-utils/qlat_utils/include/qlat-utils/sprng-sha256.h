@@ -47,7 +47,7 @@ struct SprngSha256 {
   static constexpr result_type max() { return UINT64_MAX; }
   //
   void seed(result_type val = default_seed) { reset(rs, (Long)val); }
-  template <class Sseq>
+  template <typename Sseq>
   typename std::enable_if<std::is_class<Sseq>::value>::type seed(Sseq& q)
   {
     std::array<uint32_t, 8> seq;

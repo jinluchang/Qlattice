@@ -165,6 +165,7 @@ __global__ void move_index_global(Ty* src, Ty* res, Long sizeF, Int civ,
 
 ////TODO change into Ty*
 struct move_index {
+  ~move_index() { free_mem(); }
   // bool GPU;
 
   // qlat::vector_gpu<int8_t > buf;
@@ -330,8 +331,6 @@ struct move_index {
     safe_free_vector_gpu_plan<int8_t>(gkey1, false);
     // buf.resize(0);
   }
-
-  ~move_index() { free_mem(); }
 };
 
 template <typename Ty>
@@ -873,7 +872,7 @@ inline void random_FieldM(qlat::FieldM<Ty, civ>& a, Int GPU = 0, Int seed = 0)
   random_Ty(buf, geo.local_volume() * civ, GPU, seed);
 }
 
-template <class Fieldy>
+template <typename Fieldy>
 inline void random_FieldG(Fieldy& a, Int GPU = 0, Int seed = 0)
 {
   Qassert(a.initialized);
@@ -938,7 +937,7 @@ inline Ty norm_FieldM(qlat::FieldM<Ty, civ>& a)
   // qmessage("norm %.3e %.3e \n", norm.real(), norm.imag());
 }
 
-template <class Td>
+template <typename Td>
 void random_prop(Propagator4dT<Td>& prop, Int seed = -1)
 {
   Qassert(prop.initialized);
@@ -969,7 +968,7 @@ void random_prop(Propagator4dT<Td>& prop, Int seed = -1)
   });
 }
 
-template <class Td>
+template <typename Td>
 void random_link(GaugeFieldT<Td>& gf, const Int seed = -1)
 {
   if (seed == -1) {
@@ -1503,7 +1502,7 @@ qlat::vector<Ty*> EigenM_to_pointers(std::vector<qlat::vector<Ty>>& src)
 }
 
 /////Ty should have size(), resize(), and data()
-template <class Ty>
+template <typename Ty>
 Ty sum_local_to_global_vector(Ty src, MPI_Comm* commp = NULL)
 {
   ////int Nt = geo.node_site[3];

@@ -34,11 +34,6 @@ struct ga_M {
       ind[i] = 0;
     }
   };
-
-  ////ga_M(const ga_M&) = default;
-  ////const ga_M(const ga_M&) = default;
-
-  inline void print();
   // void print()
   //{
   //   for(Int i=0;i<4;i++)
@@ -94,6 +89,11 @@ struct ga_M {
   //}
 
   ga_M(const ga_M& vp) { *this = vp; }
+
+  ////ga_M(const ga_M&) = default;
+  ////const ga_M(const ga_M&) = default;
+
+  inline void print();
 
   const ga_M& operator=(const ga_M& vp)
   {
@@ -191,9 +191,7 @@ void set_GAM(GAM& GA)
       }
 }
 
-class ga_matrices_PS
-{
- public:
+struct ga_matrices_PS {
   ga_M unit;
   ga_M ga_i[5];
   ga_M ga_5i[4];
@@ -222,9 +220,7 @@ class ga_matrices_PS
   }
 };
 
-class ga_matrices_milc
-{
- public:
+struct ga_matrices_milc {
   ga_M unit;
   ga_M ga_i[5];
   ga_M ga_5i[4];
@@ -253,9 +249,7 @@ class ga_matrices_milc
   }
 };
 
-class ga_matrices_cps
-{
- public:
+struct ga_matrices_cps {
   ga_M unit;
   ga_M ga_i[5];
   ga_M ga_5i[4];

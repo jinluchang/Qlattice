@@ -26,11 +26,16 @@ namespace qlat
   View the field to field_gpu
   field is always is_copy
 */
-template <class M>
+template <typename M>
 struct API FieldG : Field<M> {
   // vector<M > field; need to be copy
   vector_gpu<M> field_gpu;
   QMEM_ORDER mem_order;
+
+  //
+  FieldG() { init(); }
+  FieldG(const FieldG<M>&) = default;
+  FieldG(FieldG<M>&&) noexcept = default;
 
   void set_ghost_field_zero()
   {
@@ -220,11 +225,6 @@ struct API FieldG : Field<M> {
   }
 
   void set_zero() { field_gpu.set_zero(); }
-
-  //
-  FieldG() { init(); }
-  FieldG(const FieldG<M>&) = default;
-  FieldG(FieldG<M>&&) noexcept = default;
   FieldG<M>& operator=(FieldG<M>&&) noexcept = default;
   //
 };
@@ -233,11 +233,16 @@ struct API FieldG : Field<M> {
   View the field to field_gpu
   field is always is_copy
 */
-template <class M>
+template <typename M>
 struct API SelectedFieldG : SelectedField<M> {
   // vector<M > field; need to be copy
   vector_gpu<M> field_gpu;
   QMEM_ORDER mem_order;
+
+  //
+  SelectedFieldG() { init(); }
+  SelectedFieldG(const SelectedFieldG<M>&) = default;
+  SelectedFieldG(SelectedFieldG<M>&&) noexcept = default;
 
   void set_ghost_field_zero()
   {
@@ -389,11 +394,6 @@ struct API SelectedFieldG : SelectedField<M> {
   }
 
   void set_zero() { field_gpu.set_zero(); }
-
-  //
-  SelectedFieldG() { init(); }
-  SelectedFieldG(const SelectedFieldG<M>&) = default;
-  SelectedFieldG(SelectedFieldG<M>&&) noexcept = default;
   SelectedFieldG<M>& operator=(SelectedFieldG<M>&&) noexcept = default;
   //
 };
@@ -429,7 +429,7 @@ inline QMEM_ORDER get_mem_order(Field<M>& f)
   return QLAT_DEFAULT;
 }
 
-template <class M>
+template <typename M>
 inline void set_field(Field<M>& res, M* src, const Long n, const Geometry& geo,
                       const MemType& type = MemType::Acc,
                       const MemOrder& order = MemOrder::TZYXM)

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <qlat-utils/lat-data-func.h>
+#include <qlat-utils/qar.h>
 #include <qlat/field.h>
 
 namespace qlat
@@ -41,20 +43,20 @@ crc32_t crc32_par(const PointsSelection& psel);
 
 // -----------------------
 
-template <class M>
+template <typename M>
 bool is_initialized(const SelectedPoints<M>& sp)
 {
   return sp.initialized;
 }
 
-template <class M>
+template <typename M>
 bool is_consistent(const SelectedPoints<M>& sp, const PointsSelection& psel)
 {
   return sp.initialized and sp.n_points == (Long)psel.size() and
          sp.points_dist_type == psel.points_dist_type;
 }
 
-template <class M>
+template <typename M>
 SelectedPoints<M>& operator+=(SelectedPoints<M>& f, const SelectedPoints<M>& f1)
 {
   TIMER("sel_points_operator+=");
@@ -70,7 +72,7 @@ SelectedPoints<M>& operator+=(SelectedPoints<M>& f, const SelectedPoints<M>& f1)
   return f;
 }
 
-template <class M>
+template <typename M>
 SelectedPoints<M>& operator-=(SelectedPoints<M>& f, const SelectedPoints<M>& f1)
 {
   TIMER("sel_points_operator-=");
@@ -88,7 +90,7 @@ SelectedPoints<M>& operator-=(SelectedPoints<M>& f, const SelectedPoints<M>& f1)
   return f;
 }
 
-template <class M>
+template <typename M>
 SelectedPoints<M>& operator*=(SelectedPoints<M>& f, const double factor)
 {
   TIMER("sel_points_operator*=(F,D)");
@@ -97,7 +99,7 @@ SelectedPoints<M>& operator*=(SelectedPoints<M>& f, const double factor)
   return f;
 }
 
-template <class M>
+template <typename M>
 SelectedPoints<M>& operator*=(SelectedPoints<M>& f, const ComplexD factor)
 {
   TIMER("sel_points_operator*=(F,C)");
@@ -106,7 +108,7 @@ SelectedPoints<M>& operator*=(SelectedPoints<M>& f, const ComplexD factor)
   return f;
 }
 
-template <class M>
+template <typename M>
 void only_keep_selected_points(Field<M>& f, const PointsSelection& psel)
 {
   TIMER("only_keep_selected_points");
@@ -130,14 +132,14 @@ void only_keep_selected_points(Field<M>& f, const PointsSelection& psel)
   qswap(f, f1);
 }
 
-template <class M>
+template <typename M>
 RealD qnorm(const SelectedPoints<M>& sp)
 {
   TIMER("qnorm(sp)");
   return qnorm(sp.points);
 }
 
-template <class M>
+template <typename M>
 void qnorm_field(SelectedPoints<RealD>& sp, const SelectedPoints<M>& sp1)
 {
   TIMER("qnorm_field(sp,sp1)");
@@ -151,7 +153,7 @@ void set_sqrt_field(SelectedPoints<RealD>& sp,
 
 // -------------------------------------------
 
-template <class M>
+template <typename M>
 void set_selected_points(SelectedPoints<M>& sp, const Field<M>& f,
                          const PointsSelection& psel)
 {
@@ -181,7 +183,7 @@ void set_selected_points(SelectedPoints<M>& sp, const Field<M>& f,
   }
 }
 
-template <class M>
+template <typename M>
 void set_selected_points(SelectedPoints<M>& sp, const Field<M>& f,
                          const PointsSelection& psel, const Int m)
 {
@@ -207,7 +209,7 @@ void set_selected_points(SelectedPoints<M>& sp, const Field<M>& f,
   }
 }
 
-template <class M>
+template <typename M>
 void set_selected_points(SelectedPoints<M>& sp, const SelectedPoints<M>& sp0,
                          const PointsSelection& psel,
                          const PointsSelection& psel0,
@@ -269,7 +271,7 @@ void set_selected_points(SelectedPoints<M>& sp, const SelectedPoints<M>& sp0,
   });
 }
 
-template <class M>
+template <typename M>
 void set_field_selected(Field<M>& f, const SelectedPoints<M>& sp,
                         const Geometry& geo, const PointsSelection& psel,
                         const bool is_keeping_data = true)
@@ -297,7 +299,7 @@ void set_field_selected(Field<M>& f, const SelectedPoints<M>& sp,
   });
 }
 
-template <class M>
+template <typename M>
 void set_field_selected(Field<M>& f, const SelectedPoints<M>& sp,
                         const Geometry& geo, const PointsSelection& psel,
                         const Int multiplicity, const Int m,
@@ -326,7 +328,7 @@ void set_field_selected(Field<M>& f, const SelectedPoints<M>& sp,
 
 // -------------------------------------------
 
-template <class M>
+template <typename M>
 void acc_field(Field<M>& f, const SelectedPoints<M>& sp, const Geometry& geo,
                const PointsSelection& psel)
 {
@@ -352,7 +354,7 @@ void acc_field(Field<M>& f, const SelectedPoints<M>& sp, const Geometry& geo,
   });
 }
 
-template <class M>
+template <typename M>
 void field_glb_sum(SelectedPoints<M>& sp, const Field<M>& f)
 {
   TIMER("field_glb_sum(sp,f)");
@@ -363,7 +365,7 @@ void field_glb_sum(SelectedPoints<M>& sp, const Field<M>& f)
   sp.points = vec;
 }
 
-template <class M>
+template <typename M>
 void field_glb_sum_tslice(SelectedPoints<M>& sp, const Field<M>& f,
                           const Int t_dir = 3)
 {
@@ -377,7 +379,7 @@ void field_glb_sum_tslice(SelectedPoints<M>& sp, const Field<M>& f,
   sp.points = vec;
 }
 
-template <class M>
+template <typename M>
 void field_glb_max(SelectedPoints<M>& sp, const Field<M>& f)
 {
   TIMER("field_glb_max(sp,f)");
@@ -388,7 +390,7 @@ void field_glb_max(SelectedPoints<M>& sp, const Field<M>& f)
   sp.points = vec;
 }
 
-template <class M>
+template <typename M>
 void field_glb_min(SelectedPoints<M>& sp, const Field<M>& f)
 {
   TIMER("field_glb_min(sp,f)");
@@ -399,7 +401,7 @@ void field_glb_min(SelectedPoints<M>& sp, const Field<M>& f)
   sp.points = vec;
 }
 
-template <class M, QLAT_ENABLE_IF(is_data_value_type<M>())>
+template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>())>
 void set_u_rand(SelectedPoints<M>& sp, const PointsSelection& psel,
                 const RngState& rs, const RealD lower = -1.0,
                 const RealD upper = 1.0)
@@ -427,7 +429,7 @@ void set_u_rand(SelectedPoints<M>& sp, const PointsSelection& psel,
   });
 }
 
-template <class M, QLAT_ENABLE_IF(is_data_value_type<M>())>
+template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>())>
 void set_g_rand(SelectedPoints<M>& sp, const PointsSelection& psel,
                 const RngState& rs, const RealD center = 0.0,
                 const RealD sigma = 1.0)
@@ -457,7 +459,7 @@ void set_g_rand(SelectedPoints<M>& sp, const PointsSelection& psel,
 
 // -------------------------------------------
 
-template <class M>
+template <typename M>
 void lat_data_from_selected_points(LatDataT<ComplexD>& ld,
                                    const SelectedPoints<M>& sp)
 {
@@ -473,7 +475,7 @@ void lat_data_from_selected_points(LatDataT<ComplexD>& ld,
   assign(get_data(ld.res), get_data(sp.points));
 }
 
-template <class M>
+template <typename M>
 void selected_points_from_lat_data(SelectedPoints<M>& sp,
                                    const LatDataT<ComplexD>& ld)
 {
@@ -491,7 +493,7 @@ void selected_points_from_lat_data(SelectedPoints<M>& sp,
   assign(get_data(sp.points), get_data(ld.res));
 }
 
-template <class M>
+template <typename M>
 void lat_data_from_selected_points(LatDataT<RealD>& ld,
                                    const SelectedPoints<M>& sp)
 {
@@ -508,7 +510,7 @@ void lat_data_from_selected_points(LatDataT<RealD>& ld,
   assign(get_data(ld.res), get_data(sp.points));
 }
 
-template <class M>
+template <typename M>
 void selected_points_from_lat_data(SelectedPoints<M>& sp,
                                    const LatDataT<RealD>& ld)
 {
@@ -527,7 +529,7 @@ void selected_points_from_lat_data(SelectedPoints<M>& sp,
   assign(get_data(sp.points), get_data(ld.res));
 }
 
-template <class M>
+template <typename M>
 void lat_data_from_selected_points(LatDataT<ComplexF>& ld,
                                    const SelectedPoints<M>& sp)
 {
@@ -543,7 +545,7 @@ void lat_data_from_selected_points(LatDataT<ComplexF>& ld,
   assign(get_data(ld.res), get_data(sp.points));
 }
 
-template <class M>
+template <typename M>
 void selected_points_from_lat_data(SelectedPoints<M>& sp,
                                    const LatDataT<ComplexF>& ld)
 {
@@ -561,7 +563,7 @@ void selected_points_from_lat_data(SelectedPoints<M>& sp,
   assign(get_data(sp.points), get_data(ld.res));
 }
 
-template <class M>
+template <typename M>
 void lat_data_from_selected_points(LatDataT<RealF>& ld,
                                    const SelectedPoints<M>& sp)
 {
@@ -578,7 +580,7 @@ void lat_data_from_selected_points(LatDataT<RealF>& ld,
   assign(get_data(ld.res), get_data(sp.points));
 }
 
-template <class M>
+template <typename M>
 void selected_points_from_lat_data(SelectedPoints<M>& sp,
                                    const LatDataT<RealF>& ld)
 {
@@ -597,7 +599,7 @@ void selected_points_from_lat_data(SelectedPoints<M>& sp,
   assign(get_data(sp.points), get_data(ld.res));
 }
 
-template <class M>
+template <typename M>
 void lat_data_from_selected_points(LatDataT<Long>& ld,
                                    const SelectedPoints<M>& sp)
 {
@@ -613,7 +615,7 @@ void lat_data_from_selected_points(LatDataT<Long>& ld,
   assign(get_data(ld.res), get_data(sp.points));
 }
 
-template <class M>
+template <typename M>
 void selected_points_from_lat_data(SelectedPoints<M>& sp,
                                    const LatDataT<Long>& ld)
 {
@@ -631,7 +633,7 @@ void selected_points_from_lat_data(SelectedPoints<M>& sp,
   assign(get_data(sp.points), get_data(ld.res));
 }
 
-template <class M>
+template <typename M>
 void lat_data_from_selected_points(LatDataT<Int>& ld,
                                    const SelectedPoints<M>& sp)
 {
@@ -647,7 +649,7 @@ void lat_data_from_selected_points(LatDataT<Int>& ld,
   assign(get_data(ld.res), get_data(sp.points));
 }
 
-template <class M>
+template <typename M>
 void selected_points_from_lat_data(SelectedPoints<M>& sp,
                                    const LatDataT<Int>& ld)
 {
@@ -669,7 +671,7 @@ void selected_points_from_lat_data(SelectedPoints<M>& sp,
 // Type-erased handle bridges.  The concrete element-typed overloads above
 // remain the storage layer; these overloads expose only qlat::LatData.
 
-template <class M>
+template <typename M>
 void lat_data_from_selected_points(LatData& ld, const SelectedPoints<M>& sp)
 {
   if (is_composed_of_complex_d<M>()) {
@@ -701,7 +703,7 @@ void lat_data_from_selected_points(LatData& ld, const SelectedPoints<M>& sp)
   }
 }
 
-template <class M>
+template <typename M>
 void selected_points_from_lat_data(SelectedPoints<M>& sp, const LatData& ld)
 {
   if (is_composed_of_complex_d<M>()) {
@@ -729,7 +731,7 @@ void selected_points_from_lat_data(SelectedPoints<M>& sp, const LatData& ld)
 
 // -------------------------------------------
 
-template <class M>
+template <typename M>
 void save_selected_points(const SelectedPoints<M>& sp, QFile& qfile,
                           const bool is_sync_node)
 {
@@ -776,7 +778,7 @@ void save_selected_points(const SelectedPoints<M>& sp, QFile& qfile,
   }
 }
 
-template <class M>
+template <typename M>
 void load_selected_points(SelectedPoints<M>& sp, QFile& qfile,
                           const bool is_sync_node)
 {
@@ -786,66 +788,66 @@ void load_selected_points(SelectedPoints<M>& sp, QFile& qfile,
     if (is_composed_of_complex_d<M>()) {
       LatData any;
       any.load(qfile);
-      if (any.dtype() != DataType::ComplexD) {
+      if (any.dtype != DataType::ComplexD) {
         throw std::runtime_error(
             ssprintf("load_selected_points: expected dtype '%s', got '%s'.",
                      latdata::dtype_name(DataType::ComplexD).c_str(),
-                     latdata::dtype_name(any.dtype()).c_str()));
+                     latdata::dtype_name(any.dtype).c_str()));
       }
       const LatDataT<ComplexD>& view = any.as_typed<ComplexD>();
       selected_points_from_lat_data(sp, view);
     } else if (is_composed_of_real_d<M>()) {
       LatData any;
       any.load(qfile);
-      if (any.dtype() != DataType::RealD) {
+      if (any.dtype != DataType::RealD) {
         throw std::runtime_error(
             ssprintf("load_selected_points: expected dtype '%s', got '%s'.",
                      latdata::dtype_name(DataType::RealD).c_str(),
-                     latdata::dtype_name(any.dtype()).c_str()));
+                     latdata::dtype_name(any.dtype).c_str()));
       }
       const LatDataT<RealD>& view = any.as_typed<RealD>();
       selected_points_from_lat_data(sp, view);
     } else if (is_composed_of_complex_f<M>()) {
       LatData any;
       any.load(qfile);
-      if (any.dtype() != DataType::ComplexF) {
+      if (any.dtype != DataType::ComplexF) {
         throw std::runtime_error(
             ssprintf("load_selected_points: expected dtype '%s', got '%s'.",
                      latdata::dtype_name(DataType::ComplexF).c_str(),
-                     latdata::dtype_name(any.dtype()).c_str()));
+                     latdata::dtype_name(any.dtype).c_str()));
       }
       const LatDataT<ComplexF>& view = any.as_typed<ComplexF>();
       selected_points_from_lat_data(sp, view);
     } else if (is_composed_of_real_f<M>()) {
       LatData any;
       any.load(qfile);
-      if (any.dtype() != DataType::RealF) {
+      if (any.dtype != DataType::RealF) {
         throw std::runtime_error(
             ssprintf("load_selected_points: expected dtype '%s', got '%s'.",
                      latdata::dtype_name(DataType::RealF).c_str(),
-                     latdata::dtype_name(any.dtype()).c_str()));
+                     latdata::dtype_name(any.dtype).c_str()));
       }
       const LatDataT<RealF>& view = any.as_typed<RealF>();
       selected_points_from_lat_data(sp, view);
     } else if (is_composed_of_long<M>()) {
       LatData any;
       any.load(qfile);
-      if (any.dtype() != DataType::Long) {
+      if (any.dtype != DataType::Long) {
         throw std::runtime_error(
             ssprintf("load_selected_points: expected dtype '%s', got '%s'.",
                      latdata::dtype_name(DataType::Long).c_str(),
-                     latdata::dtype_name(any.dtype()).c_str()));
+                     latdata::dtype_name(any.dtype).c_str()));
       }
       const LatDataT<Long>& view = any.as_typed<Long>();
       selected_points_from_lat_data(sp, view);
     } else if (is_composed_of_int<M>()) {
       LatData any;
       any.load(qfile);
-      if (any.dtype() != DataType::Int) {
+      if (any.dtype != DataType::Int) {
         throw std::runtime_error(
             ssprintf("load_selected_points: expected dtype '%s', got '%s'.",
                      latdata::dtype_name(DataType::Int).c_str(),
-                     latdata::dtype_name(any.dtype()).c_str()));
+                     latdata::dtype_name(any.dtype).c_str()));
       }
       const LatDataT<Int>& view = any.as_typed<Int>();
       selected_points_from_lat_data(sp, view);
@@ -858,7 +860,7 @@ void load_selected_points(SelectedPoints<M>& sp, QFile& qfile,
   }
 }
 
-template <class M>
+template <typename M>
 void save_selected_points(const SelectedPoints<M>& sp, const std::string& fn,
                           const bool is_sync_node)
 {
@@ -876,7 +878,7 @@ void save_selected_points(const SelectedPoints<M>& sp, const std::string& fn,
   }
 }
 
-template <class M>
+template <typename M>
 void load_selected_points(SelectedPoints<M>& sp, const std::string& fn,
                           const bool is_sync_node)
 {
@@ -893,7 +895,7 @@ void load_selected_points(SelectedPoints<M>& sp, const std::string& fn,
   }
 }
 
-template <class M>
+template <typename M>
 std::string save_selected_points_str(const SelectedPoints<M>& sp,
                                      const bool is_sync_node)
 // Right now only return content at node root.
@@ -917,7 +919,7 @@ std::string save_selected_points_str(const SelectedPoints<M>& sp,
   return ret;
 }
 
-template <class M>
+template <typename M>
 void load_selected_points_str(SelectedPoints<M>& sp, std::string& content,
                               const bool is_sync_node)
 // Allow to destroy `content` to be more efficient.

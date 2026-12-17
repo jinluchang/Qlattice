@@ -12,7 +12,7 @@
 namespace qlat
 {  //
 
-template <class F>
+template <typename F>
 void rootFSolver(double& result, double& abserr, const F& f, const double x0,
                  const double a, const double b, const double epsabs,
                  const double epsrel)
@@ -33,7 +33,7 @@ void rootFSolver(double& result, double& abserr, const F& f, const double x0,
   abserr = std::abs(high - low);
 }
 
-template <class F>
+template <typename F>
 double rootFSolver(const F& f, const double x0, const double a, const double b,
                    const double epsabs = 0.0, const double epsrel = 1.0e-8)
 {

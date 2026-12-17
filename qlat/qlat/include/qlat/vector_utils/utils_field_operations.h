@@ -12,7 +12,7 @@
 namespace qlat
 {
 
-template <class Fieldy>
+template <typename Fieldy>
 void clear_fields(Fieldy& pr, Int GPU = 1)
 {
   TIMER("clear_fields");
@@ -24,7 +24,7 @@ void clear_fields(Fieldy& pr, Int GPU = 1)
   qGPU_for(isp, Ndata, GPU, { r0[isp] = 0.0; });
 }
 
-template <class Fieldy>
+template <typename Fieldy>
 inline bool is_field_local(Fieldy& field)
 {
   Qassert(field.initialized);
@@ -37,7 +37,7 @@ inline bool is_field_local(Fieldy& field)
   return false;
 }
 
-template <class Fieldy>
+template <typename Fieldy>
 void init_fields(std::vector<Fieldy>& res, Fieldy& src, const unsigned int size)
 {
   Qassert(src.initialized);
@@ -46,13 +46,14 @@ void init_fields(std::vector<Fieldy>& res, Fieldy& src, const unsigned int size)
     res.resize(size);
   }
   for (unsigned int i = 0; i < res.size(); i++) {
-    if (!res[i].initialized or res[i].geo() != src.geo() or res[i].multiplicity != src.multiplicity) {
+    if (!res[i].initialized or res[i].geo() != src.geo() or
+        res[i].multiplicity != src.multiplicity) {
       res[i].init(src.geo(), src.multiplicity);
     }
   }
 }
 
-template <class Fieldy>
+template <typename Fieldy>
 void init_fieldsG(std::vector<Fieldy>& res, Fieldy& src,
                   const unsigned int size)
 {
@@ -62,7 +63,7 @@ void init_fieldsG(std::vector<Fieldy>& res, Fieldy& src,
   }
 }
 
-template <class Fieldy>
+template <typename Fieldy>
 void init_fieldsG(Fieldy& res, Fieldy& src)
 {
   Qassert(src.initialized);
@@ -73,7 +74,7 @@ void init_fieldsG(Fieldy& res, Fieldy& src)
 }
 
 // can be expanded ones, but only double and float without expanded parts
-template <class T1, class T2>
+template <typename T1, typename T2>
 void copy_fields(T1* pr, const T2* p0, const Int civ, const Geometry& geor,
                  const Geometry& geo0)
 {
@@ -102,7 +103,7 @@ void copy_fields(T1* pr, const T2* p0, const Int civ, const Geometry& geor,
   });
 }
 
-template <class T1, class T2>
+template <typename T1, typename T2>
 void copy_fields(qlat::Field<T1>& pr, const qlat::Field<T2>& p0)
 {
   Qassert(p0.initialized);
@@ -117,7 +118,7 @@ void copy_fields(qlat::Field<T1>& pr, const qlat::Field<T2>& p0)
   copy_fields<T1, T2>(res, src, civ, pr.geo(), p0.geo());
 }
 
-template <class T1, class T2, int c>
+template <typename T1, typename T2, int c>
 void copy_field_vec(std::vector<qlat::FieldM<T1, c>>& pr,
                     const std::vector<qlat::FieldM<T2, c>>& p0)
 {
@@ -130,7 +131,7 @@ void copy_field_vec(std::vector<qlat::FieldM<T1, c>>& pr,
   }
 }
 
-template <class T1, class T2>
+template <typename T1, typename T2>
 void copy_fields(std::vector<qlat::Field<T1>>& pr,
                  const std::vector<qlat::Field<T2>>& p0)
 {
@@ -143,14 +144,14 @@ void copy_fields(std::vector<qlat::Field<T1>>& pr,
   }
 }
 
-template <class T1, class T2>
+template <typename T1, typename T2>
 void copy_fieldsG(qlat::FieldG<T1>& pr, const qlat::FieldG<T2>& p0)
 {
   copy_fields(pr, p0);
   pr.mem_order = p0.mem_order;
 }
 
-template <class T1, class T2>
+template <typename T1, typename T2>
 void copy_fieldsG(std::vector<qlat::FieldG<T1>>& pr,
                   const std::vector<qlat::FieldG<T2>>& p0)
 {
@@ -166,7 +167,7 @@ void copy_fieldsG(std::vector<qlat::FieldG<T1>>& pr,
   }
 }
 
-template <class T1, class T2>
+template <typename T1, typename T2>
 void copy_fieldsG(SelectedFieldG<T1>& pr, const SelectedFieldG<T2>& p0)
 {
   Qassert(p0.initialized);
@@ -183,7 +184,7 @@ void copy_fieldsG(SelectedFieldG<T1>& pr, const SelectedFieldG<T2>& p0)
 }
 
 // norm2 = f^\dagger f
-template <class Fieldy>
+template <typename Fieldy>
 double fields_quick_checksum(Fieldy& fs, const Long block = 128,
                              const bool log = true)
 {
@@ -209,7 +210,7 @@ double fields_quick_checksum(Fieldy& fs, const Long block = 128,
   return res.real();
 }
 
-template <class T1, class T2, class T3>
+template <typename T1, typename T2, typename T3>
 void fields_operationsGT(std::vector<FieldG<T1>>& pr,
                          std::vector<FieldG<T2>>& p0,
                          std::vector<FieldG<T3>>& p1,
@@ -320,7 +321,7 @@ void fields_operationsGT(std::vector<FieldG<T1>>& pr,
 //   });
 // }
 
-template <class T1, class T2, class T3>
+template <typename T1, typename T2, typename T3>
 void fields_operations(std::vector<FieldG<T1>>& pr, std::vector<FieldG<T2>>& p0,
                        std::vector<FieldG<T3>>& p1, const T1 f0 = T1(1.0, 0.0),
                        const T1 f1 = T1(1.0, 0.0), const T1 f2 = T1(1.0, 0.0))
@@ -328,7 +329,7 @@ void fields_operations(std::vector<FieldG<T1>>& pr, std::vector<FieldG<T2>>& p0,
   fields_operationsGT(pr, p0, p1, f0, f1, f2);
 }
 
-template <class T1, class T2, class T3, Int civ>
+template <typename T1, typename T2, typename T3, Int civ>
 void fields_operations(std::vector<qlat::FieldM<T1, civ>>& pr,
                        std::vector<qlat::FieldM<T2, civ>>& p0,
                        std::vector<qlat::FieldM<T3, civ>>& p1,
@@ -350,7 +351,7 @@ void fields_operations(std::vector<qlat::FieldM<T1, civ>>& pr,
   fields_operationsGT(prG, p0G, p1G, f0, f1, f2);
 }
 
-template <class T1, class T2, class T3>
+template <typename T1, typename T2, typename T3>
 void fields_operations(FieldG<T1>& pr, FieldG<T2>& p0, FieldG<T3>& p1,
                        const T1 f0 = T1(1.0, 0.0), const T1 f1 = T1(1.0, 0.0),
                        const T1 f2 = T1(1.0, 0.0))
@@ -367,7 +368,7 @@ void fields_operations(FieldG<T1>& pr, FieldG<T2>& p0, FieldG<T3>& p1,
   fields_operationsGT(prG, p0G, p1G, f0, f1, f2);
 }
 
-template <class T1, class T2, class T3, Int civ>
+template <typename T1, typename T2, typename T3, Int civ>
 void fields_operations(FieldM<T1, civ>& pr, FieldM<T2, civ>& p0,
                        FieldM<T3, civ>& p1, const T1 f0 = T1(1.0, 0.0),
                        const T1 f1 = T1(1.0, 0.0), const T1 f2 = T1(1.0, 0.0))
@@ -414,7 +415,7 @@ void fields_operations(FieldM<T1, civ>& pr, FieldM<T2, civ>& p0,
 //   }
 // }
 
-template <class T1, class T2, class T3, Int civ>
+template <typename T1, typename T2, typename T3, Int civ>
 void fields_additions(std::vector<qlat::FieldM<T1, civ>>& pr,
                       std::vector<qlat::FieldM<T2, civ>>& p0,
                       std::vector<qlat::FieldM<T3, civ>>& p1)
@@ -422,7 +423,7 @@ void fields_additions(std::vector<qlat::FieldM<T1, civ>>& pr,
   fields_operations(pr, p0, p1, T1(0.0, 0.0), T1(1.0, 0.0), T1(1.0, 0.0));
 }
 
-template <class T1, class T2, class T3, Int civ>
+template <typename T1, typename T2, typename T3, Int civ>
 void fields_subtractions(std::vector<qlat::FieldM<T1, civ>>& pr,
                          std::vector<qlat::FieldM<T2, civ>>& p0,
                          std::vector<qlat::FieldM<T3, civ>>& p1)
@@ -430,14 +431,14 @@ void fields_subtractions(std::vector<qlat::FieldM<T1, civ>>& pr,
   fields_operations(pr, p0, p1, T1(0.0, 0.0), T1(1.0, 0.0), T1(-1.0, 0.0));
 }
 
-template <class T1, class T2, class T3>
+template <typename T1, typename T2, typename T3>
 void fields_additionsG(std::vector<FieldG<T1>>& pr, std::vector<FieldG<T2>>& p0,
                        std::vector<FieldG<T3>>& p1)
 {
   fields_operationsGT(pr, p0, p1, T1(0.0, 0.0), T1(1.0, 0.0), T1(1.0, 0.0));
 }
 
-template <class T1, class T2, class T3>
+template <typename T1, typename T2, typename T3>
 void fields_subtractionsG(std::vector<FieldG<T1>>& pr,
                           std::vector<FieldG<T2>>& p0,
                           std::vector<FieldG<T3>>& p1)
@@ -461,14 +462,14 @@ void fields_subtractionsG(std::vector<FieldG<T1>>& pr,
 //   fields_operations(pr, p0, p1, Ty(0.0, 0.0), Ty( 1.0, 0.0), Ty(-1.0, 0.0));
 // }
 
-template <class T1, class T2, Int civ>
+template <typename T1, typename T2, Int civ>
 void fields_equal(std::vector<qlat::FieldM<T1, civ>>& pr,
                   std::vector<qlat::FieldM<T2, civ>>& ps)
 {
   fields_operations(pr, ps, ps, T1(0.0, 0.0), T1(1.0, 0.0), T1(0.0, 0.0));
 }
 
-template <class T1>
+template <typename T1>
 void fields_conj(T1** src, const Int nvec, const Int civ, const Geometry& geo)
 {
   TIMER("fields_conj");
@@ -492,7 +493,7 @@ void fields_conj(T1** src, const Int nvec, const Int civ, const Geometry& geo)
   }
 }
 
-template <class T1>
+template <typename T1>
 void fields_conj(qlat::FieldG<T1>& pr)
 {
   Qassert(pr.initialized);
@@ -503,7 +504,7 @@ void fields_conj(qlat::FieldG<T1>& pr)
   fields_conj(src.data(), 1, civ, pr.geo());
 }
 
-template <class T1>
+template <typename T1>
 void fields_conj(qlat::Field<T1>& pr)
 {
   Qassert(pr.initialized);
@@ -514,7 +515,7 @@ void fields_conj(qlat::Field<T1>& pr)
   fields_conj(src.data(), 1, civ, pr.geo());
 }
 
-template <class T1, Int civ>
+template <typename T1, Int civ>
 void fields_conj(std::vector<qlat::FieldM<T1, civ>>& pr)
 {
   const Int nvec = pr.size();
@@ -530,7 +531,7 @@ void fields_conj(std::vector<qlat::FieldM<T1, civ>>& pr)
   fields_conj(src.data(), nvec, civ, pr[0].geo());
 }
 
-template <class M>
+template <typename M>
 void switch_orders(M& f, const QMEM_ORDER order_)
 {
   if (f.mem_order == order_) {
@@ -557,7 +558,7 @@ void switch_orders(M& f, const QMEM_ORDER order_)
 }
 
 // TODO change it into extended fields
-template <class T1, class T2, class Ty>
+template <typename T1, typename T2, typename Ty>
 void fields_operations_localG(std::vector<qlat::FieldG<T1>>& pr,
                               std::vector<qlat::FieldG<T2>>& ps,
                               const Ty f0 = Ty(1.0, 0.0))

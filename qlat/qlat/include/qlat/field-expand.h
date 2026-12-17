@@ -17,7 +17,7 @@ struct API CommMarks : Field<int8_t> {
 typedef void (*SetMarksField)(CommMarks& marks, const Geometry& geo,
                               const Int multiplicity, const std::string& tag);
 
-template <class Vec>
+template <typename Vec>
 qacc void set_marks_field_path(CommMarks& marks, const Coordinate xl,
                                const Vec& path)
 {
@@ -112,7 +112,7 @@ const CommPlan& get_comm_plan(const SetMarksField& set_marks_field,
                               const std::string& tag, const Geometry& geo,
                               const Int multiplicity);
 
-template <class M>
+template <typename M>
 void refresh_expanded(Field<M>& f, const CommPlan& plan)
 {
   const Long total_bytes =
@@ -161,7 +161,7 @@ void refresh_expanded(Field<M>& f, const CommPlan& plan)
   }
 }
 
-template <class M>
+template <typename M>
 void refresh_expanded(
     Field<M>& f, const SetMarksField& set_marks_field = set_marks_field_all,
     const std::string& tag = "")
@@ -173,7 +173,7 @@ void refresh_expanded(
   refresh_expanded(f, plan);
 }
 
-template <class M>
+template <typename M>
 void refresh_expanded_1(Field<M>& f)
 {
   QLAT_PUSH_DIAGNOSTIC_DISABLE_DANGLING_REF;

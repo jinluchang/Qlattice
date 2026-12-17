@@ -300,7 +300,7 @@ cdef cc.LatData _any_from_info_and_payload(cc.LatInfo info,
 cdef cc.DataType _resolve_initializer_dtype(cc.LatData& any,
                                                object dtype,
                                                object method_name="from_numpy/from_list") except *:
-    cdef cc.DataType current = any.dtype()
+    cdef cc.DataType current = any.dtype
     cdef cc.DataType target
     if dtype is None:
         return current
@@ -398,7 +398,7 @@ cdef class LatData:
 
     @property
     def dtype(self):
-        return _dtype_from_enum(self.xx.dtype())
+        return _dtype_from_enum(self.xx.dtype)
 
     @property
     def shape(self):
@@ -629,7 +629,7 @@ cdef class LatData:
         if not isinstance(other, LatData):
             raise TypeError("is_match: other must be a LatData")
         other_ld = <LatData>other
-        if self.xx.dtype() != other_ld.xx.dtype():
+        if self.xx.dtype != other_ld.xx.dtype:
             return False
         self_info = self.xx.info()
         other_info = other_ld.xx.info()
@@ -752,17 +752,17 @@ cdef class LatData:
         return self
 
     def glb_sum_in_place(self):
-        self.xx.glb_sum_in_place()
+        cc.glb_sum_in_place(self.xx)
         return self
 
     def glb_sum(self):
         cdef cc.LatData result
-        result = self.xx.glb_sum()
+        result = cc.glb_sum(self.xx)
         return latdata_lat_data_from_any(result)
 
     def qnorm(self):
         cdef std_string decimal
-        if cc.dtype_is_integer(self.xx.dtype()):
+        if cc.dtype_is_integer(self.xx.dtype):
             decimal = cc.qnorm_int_decimal(self.xx)
             return int(cc.as_str_std(decimal))
         return float(cc.qnorm_double(self.xx))
@@ -772,7 +772,7 @@ cdef class LatData:
         cdef Py_ssize_t ndim = len(info)
         cdef Py_ssize_t a
         cdef bint is_complex = bool(self.xx.is_complex())
-        cdef object dtype_name = _dtype_member_name_from_enum(self.xx.dtype())
+        cdef object dtype_name = _dtype_member_name_from_enum(self.xx.dtype)
         cdef bint is_integer = (dtype_name == "Int" or dtype_name == "Long")
         cdef object header = "# "
         cdef object arr
@@ -835,7 +835,7 @@ cdef class LatData:
         payload = cc.as_bytes_std(payload_std)
         state["format"] = _PICKLE_FORMAT
         state["version"] = _PICKLE_VERSION
-        state["dtype"] = _dtype_member_name_from_enum(self.xx.dtype())
+        state["dtype"] = _dtype_member_name_from_enum(self.xx.dtype)
         state["dims"] = self.info()
         state["payload"] = payload
         state["payload_len"] = len(payload)
@@ -995,7 +995,7 @@ cdef class LatData:
         dim_i = _dim_index(int(info.size()), dim)
         if not isinstance(name, str):
             raise ValueError("dimension name must be a str")
-        dt = self.xx.dtype()
+        dt = self.xx.dtype
         try:
             info[dim_i].name = cc.as_bytes(name)
         except UnicodeEncodeError:

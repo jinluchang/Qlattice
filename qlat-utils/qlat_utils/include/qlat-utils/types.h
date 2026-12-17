@@ -16,7 +16,7 @@ using crc32_t = uint32_t;
 
 // -------------------------------------------------------------------------
 
-template <class M, std::size_t N>
+template <typename M, std::size_t N>
 qacc bool qisnan(const array<M, N>& arr)
 {
   for (Int i = 0; i < (Int)N; ++i) {
@@ -27,7 +27,7 @@ qacc bool qisnan(const array<M, N>& arr)
   return false;
 }
 
-template <class M>
+template <typename M>
 bool qisnan(const std::vector<M>& arr)
 {
   for (std::size_t i = 0; i < arr.size(); ++i) {
@@ -84,319 +84,319 @@ struct API CoordinateD : public array<RealD, DIMN> {
 
 // -------------------------------------------------------------------------
 
-template <class M>
+template <typename M>
 struct IsBasicDataType {
   static constexpr bool value = false;
   static constexpr bool is_complex = false;
-  static const std::string get_type_name() { return "unknown_type"; }
   using ElementaryType = M;
+  static const std::string get_type_name() { return "unknown_type"; }
 };
 
 template <>
 struct IsBasicDataType<char> {
   static constexpr bool value = true;
   static constexpr bool is_complex = false;
-  static const std::string get_type_name() { return "Char"; }
   using ElementaryType = Char;
+  static const std::string get_type_name() { return "Char"; }
 };
 
 template <>
 struct IsBasicDataType<int8_t> {
   static constexpr bool value = true;
   static constexpr bool is_complex = false;
-  static const std::string get_type_name() { return "Int8t"; }
   using ElementaryType = int8_t;
+  static const std::string get_type_name() { return "Int8t"; }
 };
 
 template <>
 struct IsBasicDataType<int16_t> {
   static constexpr bool value = true;
   static constexpr bool is_complex = false;
-  static const std::string get_type_name() { return "Int16t"; }
   using ElementaryType = int16_t;
+  static const std::string get_type_name() { return "Int16t"; }
 };
 
 template <>
 struct IsBasicDataType<int32_t> {
   static constexpr bool value = true;
   static constexpr bool is_complex = false;
-  static const std::string get_type_name() { return "Int32t"; }
   using ElementaryType = int32_t;
+  static const std::string get_type_name() { return "Int32t"; }
 };
 
 template <>
 struct IsBasicDataType<int64_t> {
   static constexpr bool value = true;
   static constexpr bool is_complex = false;
-  static const std::string get_type_name() { return "Int64t"; }
   using ElementaryType = int64_t;
+  static const std::string get_type_name() { return "Int64t"; }
 };
 
 template <>
 struct IsBasicDataType<uint8_t> {
   static constexpr bool value = true;
   static constexpr bool is_complex = false;
-  static const std::string get_type_name() { return "UInt8t"; }
   using ElementaryType = uint8_t;
+  static const std::string get_type_name() { return "UInt8t"; }
 };
 
 template <>
 struct IsBasicDataType<uint16_t> {
   static constexpr bool value = true;
   static constexpr bool is_complex = false;
-  static const std::string get_type_name() { return "UInt16t"; }
   using ElementaryType = uint16_t;
+  static const std::string get_type_name() { return "UInt16t"; }
 };
 
 template <>
 struct IsBasicDataType<uint32_t> {
   static constexpr bool value = true;
   static constexpr bool is_complex = false;
-  static const std::string get_type_name() { return "UInt32t"; }
   using ElementaryType = uint32_t;
+  static const std::string get_type_name() { return "UInt32t"; }
 };
 
 template <>
 struct IsBasicDataType<uint64_t> {
   static constexpr bool value = true;
   static constexpr bool is_complex = false;
-  static const std::string get_type_name() { return "UInt64t"; }
   using ElementaryType = uint64_t;
+  static const std::string get_type_name() { return "UInt64t"; }
 };
 
 template <>
 struct IsBasicDataType<RealF> {
   static constexpr bool value = true;
   static constexpr bool is_complex = false;
-  static const std::string get_type_name() { return "RealF"; }
   using ElementaryType = RealF;
+  static const std::string get_type_name() { return "RealF"; }
 };
 
 template <>
 struct IsBasicDataType<RealD> {
   static constexpr bool value = true;
   static constexpr bool is_complex = false;
-  static const std::string get_type_name() { return "RealD"; }
   using ElementaryType = RealD;
+  static const std::string get_type_name() { return "RealD"; }
 };
 
 template <>
 struct IsBasicDataType<RealDD> {
   static constexpr bool value = true;
   static constexpr bool is_complex = false;
-  static const std::string get_type_name() { return "RealDD"; }
   using ElementaryType = RealDD;
+  static const std::string get_type_name() { return "RealDD"; }
 };
 
 template <>
 struct IsBasicDataType<ComplexF> {
   static constexpr bool value = true;
   static constexpr bool is_complex = true;
-  static const std::string get_type_name() { return "ComplexF"; }
   using ElementaryType = RealF;
+  static const std::string get_type_name() { return "ComplexF"; }
 };
 
 template <>
 struct IsBasicDataType<ComplexD> {
   static constexpr bool value = true;
   static constexpr bool is_complex = true;
-  static const std::string get_type_name() { return "ComplexD"; }
   using ElementaryType = RealD;
+  static const std::string get_type_name() { return "ComplexD"; }
 };
 
 template <>
 struct IsBasicDataType<ComplexT<RealDD>> {
   static constexpr bool value = true;
   static constexpr bool is_complex = true;
-  static const std::string get_type_name() { return "ComplexDD"; }
   using ElementaryType = RealDD;
+  static const std::string get_type_name() { return "ComplexDD"; }
 };
 
-template <Int DIMN, class T>
+template <Int DIMN, typename T>
 struct IsBasicDataType<MatrixT<DIMN, T>> {
   static constexpr bool value = IsBasicDataType<T>::value;
   static constexpr bool is_complex = IsBasicDataType<T>::is_complex;
+  using ElementaryType = typename IsBasicDataType<T>::ElementaryType;
   static const std::string get_type_name()
   {
     return "MatrixT_" + IsBasicDataType<T>::get_type_name();
   }
-  using ElementaryType = typename IsBasicDataType<T>::ElementaryType;
 };
 
-template <Int DIMN, class T>
+template <Int DIMN, typename T>
 struct IsBasicDataType<MvectorT<DIMN, T>> {
   static constexpr bool value = IsBasicDataType<T>::value;
   static constexpr bool is_complex = IsBasicDataType<T>::is_complex;
+  using ElementaryType = typename IsBasicDataType<T>::ElementaryType;
   static const std::string get_type_name()
   {
     return "MvectorT_" + IsBasicDataType<T>::get_type_name();
   }
-  using ElementaryType = typename IsBasicDataType<T>::ElementaryType;
 };
 
 template <>
 struct IsBasicDataType<ColorMatrixT<RealDD>> {
   static constexpr bool value = true;
   static constexpr bool is_complex = true;
-  static const std::string get_type_name() { return "ColorMatrixDD"; }
   using ElementaryType = RealDD;
+  static const std::string get_type_name() { return "ColorMatrixDD"; }
 };
 
 template <>
 struct IsBasicDataType<ColorMatrixD> {
   static constexpr bool value = true;
   static constexpr bool is_complex = true;
-  static const std::string get_type_name() { return "ColorMatrixD"; }
   using ElementaryType = RealD;
+  static const std::string get_type_name() { return "ColorMatrixD"; }
 };
 
 template <>
 struct IsBasicDataType<ColorMatrixF> {
   static constexpr bool value = true;
   static constexpr bool is_complex = true;
-  static const std::string get_type_name() { return "ColorMatrixF"; }
   using ElementaryType = RealF;
+  static const std::string get_type_name() { return "ColorMatrixF"; }
 };
 
 template <>
 struct IsBasicDataType<WilsonMatrixD> {
   static constexpr bool value = true;
   static constexpr bool is_complex = true;
-  static const std::string get_type_name() { return "WilsonMatrixD"; }
   using ElementaryType = RealD;
+  static const std::string get_type_name() { return "WilsonMatrixD"; }
 };
 
 template <>
 struct IsBasicDataType<WilsonMatrixF> {
   static constexpr bool value = true;
   static constexpr bool is_complex = true;
-  static const std::string get_type_name() { return "WilsonMatrixF"; }
   using ElementaryType = RealF;
+  static const std::string get_type_name() { return "WilsonMatrixF"; }
 };
 
 template <>
 struct IsBasicDataType<SpinMatrixD> {
   static constexpr bool value = true;
   static constexpr bool is_complex = true;
-  static const std::string get_type_name() { return "SpinMatrixD"; }
   using ElementaryType = RealD;
+  static const std::string get_type_name() { return "SpinMatrixD"; }
 };
 
 template <>
 struct IsBasicDataType<SpinMatrixF> {
   static constexpr bool value = true;
   static constexpr bool is_complex = true;
-  static const std::string get_type_name() { return "SpinMatrixF"; }
   using ElementaryType = RealF;
+  static const std::string get_type_name() { return "SpinMatrixF"; }
 };
 
 template <>
 struct IsBasicDataType<NonRelWilsonMatrixD> {
   static constexpr bool value = true;
   static constexpr bool is_complex = true;
-  static const std::string get_type_name() { return "NonRelWilsonMatrixD"; }
   using ElementaryType = RealD;
+  static const std::string get_type_name() { return "NonRelWilsonMatrixD"; }
 };
 
 template <>
 struct IsBasicDataType<NonRelWilsonMatrixF> {
   static constexpr bool value = true;
   static constexpr bool is_complex = true;
-  static const std::string get_type_name() { return "NonRelWilsonMatrixF"; }
   using ElementaryType = RealF;
+  static const std::string get_type_name() { return "NonRelWilsonMatrixF"; }
 };
 
 template <>
 struct IsBasicDataType<IsospinMatrixD> {
   static constexpr bool value = true;
   static constexpr bool is_complex = true;
-  static const std::string get_type_name() { return "IsospinMatrixD"; }
   using ElementaryType = RealD;
+  static const std::string get_type_name() { return "IsospinMatrixD"; }
 };
 
 template <>
 struct IsBasicDataType<IsospinMatrixF> {
   static constexpr bool value = true;
   static constexpr bool is_complex = true;
-  static const std::string get_type_name() { return "IsospinMatrixF"; }
   using ElementaryType = RealF;
+  static const std::string get_type_name() { return "IsospinMatrixF"; }
 };
 
 template <>
 struct IsBasicDataType<AdjointColorMatrixD> {
   static constexpr bool value = true;
   static constexpr bool is_complex = false;
-  static const std::string get_type_name() { return "AdjointColorMatrixD"; }
   using ElementaryType = RealD;
+  static const std::string get_type_name() { return "AdjointColorMatrixD"; }
 };
 
 template <>
 struct IsBasicDataType<AdjointColorMatrixF> {
   static constexpr bool value = true;
   static constexpr bool is_complex = false;
-  static const std::string get_type_name() { return "AdjointColorMatrixF"; }
   using ElementaryType = RealF;
+  static const std::string get_type_name() { return "AdjointColorMatrixF"; }
 };
 
 template <>
 struct IsBasicDataType<WilsonVectorD> {
   static constexpr bool value = true;
   static constexpr bool is_complex = true;
-  static const std::string get_type_name() { return "WilsonVectorD"; }
   using ElementaryType = RealD;
+  static const std::string get_type_name() { return "WilsonVectorD"; }
 };
 
 template <>
 struct IsBasicDataType<WilsonVectorF> {
   static constexpr bool value = true;
   static constexpr bool is_complex = true;
-  static const std::string get_type_name() { return "WilsonVectorF"; }
   using ElementaryType = RealF;
+  static const std::string get_type_name() { return "WilsonVectorF"; }
 };
 
 template <>
 struct IsBasicDataType<SpinVectorD> {
   static constexpr bool value = true;
   static constexpr bool is_complex = true;
-  static const std::string get_type_name() { return "SpinVectorD"; }
   using ElementaryType = RealD;
+  static const std::string get_type_name() { return "SpinVectorD"; }
 };
 
 template <>
 struct IsBasicDataType<SpinVectorF> {
   static constexpr bool value = true;
   static constexpr bool is_complex = true;
-  static const std::string get_type_name() { return "SpinVectorF"; }
   using ElementaryType = RealF;
+  static const std::string get_type_name() { return "SpinVectorF"; }
 };
 
 template <>
 struct IsBasicDataType<Coordinate> {
   static constexpr bool value = true;
   static constexpr bool is_complex = false;
-  static const std::string get_type_name() { return "Coordinate"; }
   using ElementaryType = Int;
+  static const std::string get_type_name() { return "Coordinate"; }
 };
 
 template <>
 struct IsBasicDataType<CoordinateD> {
   static constexpr bool value = true;
   static constexpr bool is_complex = false;
-  static const std::string get_type_name() { return "CoordinateD"; }
   using ElementaryType = RealD;
+  static const std::string get_type_name() { return "CoordinateD"; }
 };
 
 template <>
 struct IsBasicDataType<RngState> {
   static constexpr bool value = true;
   static constexpr bool is_complex = false;
-  static const std::string get_type_name() { return "RngState"; }
   using ElementaryType = Char;
+  static const std::string get_type_name() { return "RngState"; }
 };
 
 // -------------------------------------------------------------------------
 
-template <class M>
+template <typename M>
 qacc constexpr bool is_basic_data_type()
 // basic data types
 // Long, RealD, ComplexD, ColorMatrixD, etc
@@ -404,13 +404,13 @@ qacc constexpr bool is_basic_data_type()
   return IsBasicDataType<M>::value;
 }
 
-template <class M>
+template <typename M>
 std::string get_type_name()
 {
   return IsBasicDataType<M>::get_type_name();
 }
 
-template <class M>
+template <typename M>
 qacc constexpr bool is_elementary_type()
 // elementary types
 // Long, RealD, etc
@@ -420,7 +420,7 @@ qacc constexpr bool is_elementary_type()
 
 // -------------------------------------------------------------------------
 
-template <class M>
+template <typename M>
 struct IsDataValueType {
   using DataType = M;
   using BasicDataType = DataType;
@@ -430,7 +430,7 @@ struct IsDataValueType {
   static constexpr bool is_complex = IsBasicDataType<BasicDataType>::is_complex;
 };
 
-template <class M, std::size_t N>
+template <typename M, std::size_t N>
 struct IsDataValueType<array<M, N>> {
   using DataType = M;
   using BasicDataType = typename IsDataValueType<DataType>::BasicDataType;
@@ -439,7 +439,7 @@ struct IsDataValueType<array<M, N>> {
   static constexpr bool is_complex = IsDataValueType<DataType>::is_complex;
 };
 
-template <class M, std::size_t N>
+template <typename M, std::size_t N>
 struct IsDataValueType<std::array<M, N>> {
   using DataType = M;
   using BasicDataType = typename IsDataValueType<DataType>::BasicDataType;
@@ -450,7 +450,7 @@ struct IsDataValueType<std::array<M, N>> {
 
 // -------------------------------------------------------------------------
 
-template <class M>
+template <typename M>
 qacc constexpr bool is_signed_integer()
 {
   bool ret = false;
@@ -466,7 +466,7 @@ qacc constexpr bool is_signed_integer()
   return ret;
 }
 
-template <class M>
+template <typename M>
 qacc constexpr bool is_unsigned_integer()
 {
   bool ret = false;
@@ -482,19 +482,19 @@ qacc constexpr bool is_unsigned_integer()
   return ret;
 }
 
-template <class M>
+template <typename M>
 qacc constexpr bool is_integer()
 {
   return is_signed_integer<M>() or is_unsigned_integer<M>();
 }
 
-template <class M>
+template <typename M>
 qacc constexpr bool is_number()
 {
   return is_integer<M>() or is_real<M>() or is_complex<M>();
 }
 
-template <class M>
+template <typename M>
 qacc constexpr bool is_char()
 {
   bool ret = false;
@@ -506,19 +506,19 @@ qacc constexpr bool is_char()
 
 // -------------------------------------------------------------------------
 
-template <class M>
+template <typename M>
 qacc constexpr bool is_composed_of_real()
 {
   return is_real<typename IsDataValueType<M>::ElementaryType>();
 }
 
-template <class M>
+template <typename M>
 qacc constexpr bool is_composed_of_complex()
 {
   return IsDataValueType<M>::is_complex and is_composed_of_real<M>();
 }
 
-template <class M>
+template <typename M>
 qacc constexpr bool is_composed_of_integer()
 {
   return is_integer<typename IsDataValueType<M>::ElementaryType>();
@@ -526,43 +526,43 @@ qacc constexpr bool is_composed_of_integer()
 
 // -------------------------------------------------------------------------
 
-template <class M>
+template <typename M>
 qacc constexpr bool is_composed_of_real_d()
 {
   return is_same<typename IsDataValueType<M>::ElementaryType, RealD>();
 }
 
-template <class M>
+template <typename M>
 qacc constexpr bool is_composed_of_real_f()
 {
   return is_same<typename IsDataValueType<M>::ElementaryType, RealF>();
 }
 
-template <class M>
+template <typename M>
 qacc constexpr bool is_composed_of_complex_d()
 {
   return IsDataValueType<M>::is_complex and is_composed_of_real_d<M>();
 }
 
-template <class M>
+template <typename M>
 qacc constexpr bool is_composed_of_complex_f()
 {
   return IsDataValueType<M>::is_complex and is_composed_of_real_f<M>();
 }
 
-template <class M>
+template <typename M>
 qacc constexpr bool is_composed_of_long()
 {
   return is_same<typename IsDataValueType<M>::ElementaryType, Long>();
 }
 
-template <class M>
+template <typename M>
 qacc constexpr bool is_composed_of_int()
 {
   return is_same<typename IsDataValueType<M>::ElementaryType, Int>();
 }
 
-template <class M>
+template <typename M>
 qacc constexpr bool is_composed_of_char()
 {
   return is_same<typename IsDataValueType<M>::ElementaryType, Char>();
@@ -570,7 +570,7 @@ qacc constexpr bool is_composed_of_char()
 
 // -------------------------------------------------------------------------
 
-template <class M>
+template <typename M>
 qacc constexpr Int element_size_of()
 // for example: size for convert endianness
 {
@@ -579,7 +579,7 @@ qacc constexpr Int element_size_of()
 
 // -------------------------------------------------------------------------
 
-template <class M>
+template <typename M>
 qacc constexpr bool is_data_value_type()
 // data value types
 // basic data types + qlat::array of basic data types + RngState + etc
@@ -635,7 +635,7 @@ enum DATA_TYPE {
   INVALID_TYPE = 9999999
 };
 
-template <class M>
+template <typename M>
 qacc DATA_TYPE get_data_type()
 {
   return INVALID_TYPE;
@@ -767,7 +767,7 @@ qacc DATA_TYPE get_data_type<NonRelWilsonMatrixT<float>>()
   return NonRelWilsonMatrixF_TYPE;
 }
 
-template <class M>
+template <typename M>
 qacc Int get_data_type_is_Double()
 {
   return -1;
@@ -791,7 +791,7 @@ qacc Int get_data_type_is_Double<RealDD>()
   return 2;
 }
 
-template <class M>
+template <typename M>
 qacc Int Is_data_double()
 {
   using D = typename IsBasicDataType<M>::ElementaryType;
@@ -800,7 +800,7 @@ qacc Int Is_data_double()
   return type;
 }
 
-template <class M>
+template <typename M>
 qacc bool get_data_type_is_double()
 {
   DATA_TYPE cur = get_data_type<M>();

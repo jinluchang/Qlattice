@@ -70,7 +70,7 @@ void Fermion_to_prop4d(Propagator4dT<Td>& prop,
 }
 
 /////V -- 12a x 12b   to   12b x 12a -- V
-template <class Ty, typename Td>
+template <typename Ty, typename Td>
 void prop4d_to_qprop(qpropT& res, Propagator4dT<Td>& src, Int dir = 1)
 {
   TIMERA("prop4d_to_qprop");
@@ -135,7 +135,7 @@ void qprop_to_prop4d(Propagator4dT<Td>& res, qpropT& src)
 }
 
 /////V -- 12a x 12b   to   12b x 12a -- V
-template <class Ty, typename Td>
+template <typename Ty, typename Td>
 void prop4d_to_fieldG(FieldG<Ty>& res, Propagator4dT<Td>& src, Int dir = 1)
 {
   TIMERA("prop4d_to_fieldG");
@@ -232,7 +232,7 @@ void qprop_to_prop_gpu(qlat::vector_gpu<Ty>& res, qlat::Field<Td>& src)
   assumed civ == n*12 with n the source indices, 12 the sink indices
   c_add : 0 clear res, 1 add, -1 subtract
 */
-template <typename Ty, class Fieldy, Int c_add>
+template <typename Ty, typename Fieldy, Int c_add>
 void copy_bsize_prop_to_FieldP(std::vector<Fieldy>& res, Ty* src, const LInt nV,
                                LInt b_size, qlat::fft_desc_basic& fd,
                                Int GPU = 1, bool rotate = false, Int dir = 0)
@@ -396,7 +396,7 @@ void copy_bsize_prop_to_FieldP(std::vector<Fieldy>& res, Ty* src, const LInt nV,
 }
 
 //  assumed civ == n*12 with n the source indices, 12 the sink indices
-template <typename Ty, class Fieldy>
+template <typename Ty, typename Fieldy>
 void copy_bsize_prop_to_FieldM(std::vector<Fieldy>& res,
                                qlat::vector_gpu<Ty>& src, LInt b_size,
                                qlat::fft_desc_basic& fd, Int GPU = 1,
@@ -421,7 +421,7 @@ void copy_bsize_prop_to_FieldM(std::vector<Fieldy>& res,
                                            rotate, dir);
 }
 
-template <typename Ty, class Fieldy>
+template <typename Ty, typename Fieldy>
 void copy_FieldM_to_bsize_prop(qlat::vector_gpu<Ty>& res,
                                std::vector<Fieldy>& src, LInt b_size,
                                qlat::fft_desc_basic& fd, Int GPU = 1,
@@ -672,7 +672,7 @@ void FieldG_src_to_FieldG_prop(qlat::FieldG<Ty>& src, qlat::FieldG<Ty>& res)
   qacc_barrier(dummy);
 }
 
-template <class Ty>
+template <typename Ty>
 void copy_color_prop(qlat::vector_gpu<Ty>& res, std::vector<colorFT>& src,
                      Int dir = 1)
 {
@@ -707,7 +707,7 @@ void copy_color_prop(qlat::vector_gpu<Ty>& res, std::vector<colorFT>& src,
     });
   }
 }
-template <class Ty>
+template <typename Ty>
 void copy_to_color_prop(std::vector<colorFT>& res, qlat::vector_gpu<Ty>& src)
 {
   copy_color_prop(src, res, 0);

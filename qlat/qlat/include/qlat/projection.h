@@ -11,7 +11,7 @@
 namespace qlat
 {  //
 
-template <class T, std::size_t N>
+template <typename T, std::size_t N>
 inline std::string show(const array<T, N>& mm)
 {
   if (0 == N) {
@@ -28,7 +28,7 @@ inline std::string show(const array<T, N>& mm)
   }
 }
 
-template <class T>
+template <typename T>
 inline std::string show(const std::vector<T>& mm)
 {
   if (0 == mm.size()) {

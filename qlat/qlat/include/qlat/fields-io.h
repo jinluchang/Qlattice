@@ -101,14 +101,14 @@ struct API BitSet {
   //
   void decompress(const void* src, void* dst, size_t block_size) const;
   //
-  template <class M>
+  template <typename M>
   std::vector<char> compress(const Vector<M>& src) const;
   //
-  template <class M>
+  template <typename M>
   std::vector<char> compress_selected(const Vector<M>& src) const;
 };
 
-template <class M>
+template <typename M>
 std::vector<char> BitSet::compress(const Vector<M>& src) const
 {
   qassert(src.size() % N == 0);
@@ -120,7 +120,7 @@ std::vector<char> BitSet::compress(const Vector<M>& src) const
   return dst;
 }
 
-template <class M>
+template <typename M>
 std::vector<char> BitSet::compress_selected(const Vector<M>& src) const
 {
   size_t sz_compressed = src.size() * sizeof(M);
@@ -147,6 +147,13 @@ struct API FieldsSegmentInfo {
   Long offset_stop;
   bool is_sparse_field;
   //
+  FieldsSegmentInfo() { init(); }
+  FieldsSegmentInfo(const Long offset_start_, const Long offset_stop_,
+                    const bool is_sparse_field_)
+  {
+    init(offset_start_, offset_stop_, is_sparse_field_);
+  }
+  //
   void init()
   {
     offset_start = 0;
@@ -159,13 +166,6 @@ struct API FieldsSegmentInfo {
     offset_start = offset_start_;
     offset_stop = offset_stop_;
     is_sparse_field = is_sparse_field_;
-  }
-  //
-  FieldsSegmentInfo() { init(); }
-  FieldsSegmentInfo(const Long offset_start_, const Long offset_stop_,
-                    const bool is_sparse_field_)
-  {
-    init(offset_start_, offset_stop_, is_sparse_field_);
   }
 };
 
@@ -225,7 +225,7 @@ void mkfile(FieldsReader& fr);
 
 std::string get_file_path(FieldsReader& fr);
 
-template <class M>
+template <typename M>
 void convert_endian(Vector<M> data, const bool is_little_endian)
 {
   if (is_little_endian) {
@@ -273,7 +273,7 @@ Int flush(FieldsWriter& fw);
 
 // -----------------
 
-template <class M>
+template <typename M>
 Long write(FieldsWriter& fw, const std::string& fn, const Field<M>& field)
 // field already have endianess converted correctly
 {
@@ -286,7 +286,7 @@ Long write(FieldsWriter& fw, const std::string& fn, const Field<M>& field)
   return total_bytes;
 }
 
-template <class M>
+template <typename M>
 Long write(FieldsWriter& fw, const std::string& fn, const SelectedField<M>& sf,
            const BitSet& bs)
 // field already have endianness converted correctly
@@ -299,7 +299,7 @@ Long write(FieldsWriter& fw, const std::string& fn, const SelectedField<M>& sf,
   return total_bytes;
 }
 
-template <class M>
+template <typename M>
 void set_field_from_data(Field<M>& field, const GeometryNode& geon,
                          const Coordinate& total_site,
                          const std::vector<char>& data,
@@ -331,7 +331,7 @@ void set_field_from_data(Field<M>& field, const GeometryNode& geon,
   memcpy(fv.data(), hdata().data(), fv.data_size());
 }
 
-template <class M>
+template <typename M>
 void set_field_from_data(SelectedField<M>& sf, FieldRank& f_rank,
                          const std::vector<char>& data)
 // obtain f_rank from data
@@ -360,7 +360,7 @@ void set_field_from_data(SelectedField<M>& sf, FieldRank& f_rank,
   assign(get_data(sf), fdata);
 }
 
-template <class M>
+template <typename M>
 void set_field_from_data(SelectedField<M>& sf, const std::vector<char>& data,
                          const FieldSelection& fsel)
 // fsel must be a subset of the actual data
@@ -380,7 +380,7 @@ void set_field_from_data(SelectedField<M>& sf, const std::vector<char>& data,
   }
 }
 
-template <class M>
+template <typename M>
 Long read(FieldsReader& fr, const std::string& fn, Field<M>& field)
 // field endianess not converted at all
 {
@@ -397,7 +397,7 @@ Long read(FieldsReader& fr, const std::string& fn, Field<M>& field)
   return total_bytes;
 }
 
-template <class M>
+template <typename M>
 Long read(FieldsReader& fr, const std::string& fn, SelectedField<M>& sf,
           FieldRank& f_rank)
 // field endianess not converted at all
@@ -423,7 +423,7 @@ Long read(FieldsReader& fr, const std::string& fn, SelectedField<M>& sf,
   return total_bytes;
 }
 
-template <class M>
+template <typename M>
 Long read(FieldsReader& fr, const std::string& fn, const FieldSelection& fsel,
           SelectedField<M>& sf)
 // field endianess not converted at all
@@ -691,7 +691,7 @@ void fields_build_index(const std::string& path);
 
 // -----------------
 
-template <class M>
+template <typename M>
 Long write(ShuffledFieldsWriter& sfw, const std::string& fn,
            const Field<M>& field)
 // interface function
@@ -721,7 +721,7 @@ Long write(ShuffledFieldsWriter& sfw, const std::string& fn,
   return total_bytes;
 }
 
-template <class M>
+template <typename M>
 Long write(ShuffledFieldsWriter& sfw, const std::string& fn,
            const ShuffledBitSet& sbs, const SelectedField<M>& sf)
 // interface function
@@ -754,7 +754,7 @@ Long write(ShuffledFieldsWriter& sfw, const std::string& fn,
   return total_bytes;
 }
 
-template <class M>
+template <typename M>
 void set_field_info_from_fields(Coordinate& total_site, Int& multiplicity,
                                 std::vector<Field<M>>& fs,
                                 const ShuffledFieldsReader& sfr)
@@ -802,7 +802,7 @@ void set_field_info_from_fields(Coordinate& total_site, Int& multiplicity,
   }
 }
 
-template <class M>
+template <typename M>
 void set_field_info_from_fields(Coordinate& total_site, Int& multiplicity,
                                 std::vector<SelectedField<M>>& sfs,
                                 const ShuffledFieldsReader& sfr)
@@ -851,7 +851,7 @@ void set_field_info_from_fields(Coordinate& total_site, Int& multiplicity,
   }
 }
 
-template <class M>
+template <typename M>
 Long read(ShuffledFieldsReader& sfr, const std::string& fn, Field<M>& field)
 // interface function
 {
@@ -899,7 +899,7 @@ Long read(ShuffledFieldsReader& sfr, const std::string& fn, Field<M>& field)
   return total_bytes;
 }
 
-template <class M>
+template <typename M>
 Long read(ShuffledFieldsReader& sfr, const std::string& fn,
           SelectedField<M>& sf, FieldSelection& fsel)
 // interface function
@@ -952,7 +952,7 @@ Long read(ShuffledFieldsReader& sfr, const std::string& fn,
   return total_bytes;
 }
 
-template <class M>
+template <typename M>
 Long read(ShuffledFieldsReader& sfr, const std::string& fn,
           const ShuffledBitSet& sbs, SelectedField<M>& sf)
 // interface function
@@ -1006,7 +1006,7 @@ Long read(ShuffledFieldsReader& sfr, const std::string& fn,
   return total_bytes;
 }
 
-template <class M>
+template <typename M>
 Long write_float_from_double(ShuffledFieldsWriter& sfw, const std::string& fn,
                              const Field<M>& field)
 // interface function
@@ -1020,7 +1020,7 @@ Long write_float_from_double(ShuffledFieldsWriter& sfw, const std::string& fn,
   return total_bytes;
 }
 
-template <class M>
+template <typename M>
 Long write_float_from_double(ShuffledFieldsWriter& sfw, const std::string& fn,
                              const ShuffledBitSet& sbs,
                              const SelectedField<M>& sf)
@@ -1036,7 +1036,7 @@ Long write_float_from_double(ShuffledFieldsWriter& sfw, const std::string& fn,
   return total_bytes;
 }
 
-template <class M>
+template <typename M>
 Long read_double_from_float(ShuffledFieldsReader& sfr, const std::string& fn,
                             Field<M>& field)
 // interface function
@@ -1054,7 +1054,7 @@ Long read_double_from_float(ShuffledFieldsReader& sfr, const std::string& fn,
   }
 }
 
-template <class M>
+template <typename M>
 Long read_double_from_float(ShuffledFieldsReader& sfr, const std::string& fn,
                             SelectedField<M>& sf, FieldSelection& fsel)
 // interface function
@@ -1073,7 +1073,7 @@ Long read_double_from_float(ShuffledFieldsReader& sfr, const std::string& fn,
   }
 }
 
-template <class M>
+template <typename M>
 Long read_double_from_float(ShuffledFieldsReader& sfr, const std::string& fn,
                             const ShuffledBitSet& sbs, SelectedField<M>& sf)
 // interface function
@@ -1095,7 +1095,7 @@ Long read_double_from_float(ShuffledFieldsReader& sfr, const std::string& fn,
 
 // -----------------
 
-template <class M>
+template <typename M>
 Long read_field(Field<M>& field, const std::string& path, const std::string& fn)
 // interface function
 {
@@ -1104,7 +1104,7 @@ Long read_field(Field<M>& field, const std::string& path, const std::string& fn)
   return read(sfr, fn, field);
 }
 
-template <class M>
+template <typename M>
 Long read(SelectedField<M>& sf, FieldSelection& fsel, const std::string& path,
           const std::string& fn)
 // interface function
@@ -1114,7 +1114,7 @@ Long read(SelectedField<M>& sf, FieldSelection& fsel, const std::string& path,
   return read(sfr, fn, sf, fsel);
 }
 
-template <class M>
+template <typename M>
 Long read_field(SelectedField<M>& sf, const std::string& path,
                 const std::string& fn, const ShuffledBitSet& sbs)
 // interface function
@@ -1126,7 +1126,7 @@ Long read_field(SelectedField<M>& sf, const std::string& path,
   return read(sfr, fn, sbs, sf);
 }
 
-template <class M>
+template <typename M>
 Long read_field_double_from_float(Field<M>& field, const std::string& path,
                                   const std::string& fn)
 // interface function
@@ -1136,7 +1136,7 @@ Long read_field_double_from_float(Field<M>& field, const std::string& path,
   return read_double_from_float(sfr, fn, field);
 }
 
-template <class M>
+template <typename M>
 Long read_field_double_from_float(SelectedField<M>& sf, const std::string& path,
                                   const std::string& fn,
                                   const ShuffledBitSet& sbs)
@@ -1148,7 +1148,7 @@ Long read_field_double_from_float(SelectedField<M>& sf, const std::string& path,
   return read_double_from_float(sfr, fn, sbs, sf);
 }
 
-template <class M>
+template <typename M>
 Long write_field(const Field<M>& field, const std::string& path,
                  const std::string& fn)
 // interface function
@@ -1160,7 +1160,7 @@ Long write_field(const Field<M>& field, const std::string& path,
   return total_bytes;
 }
 
-template <class M>
+template <typename M>
 Long write_field(const SelectedField<M>& sf, const ShuffledBitSet& sbs,
                  const std::string& path, const std::string& fn)
 // interface function
@@ -1172,7 +1172,7 @@ Long write_field(const SelectedField<M>& sf, const ShuffledBitSet& sbs,
   return total_bytes;
 }
 
-template <class M>
+template <typename M>
 Long write_field_float_from_double(const Field<M>& field,
                                    const std::string& path,
                                    const std::string& fn)
@@ -1185,7 +1185,7 @@ Long write_field_float_from_double(const Field<M>& field,
   return total_bytes;
 }
 
-template <class M>
+template <typename M>
 Long write_field_float_from_double(const SelectedField<M>& sf,
                                    const ShuffledBitSet& sbs,
                                    const std::string& path,

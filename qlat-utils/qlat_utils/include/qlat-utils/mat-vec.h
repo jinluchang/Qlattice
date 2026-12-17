@@ -29,7 +29,7 @@
 namespace qlat
 {
 
-template <class T>
+template <typename T>
 struct CommaLoader {
   Vector<T> m;
   Int i;
@@ -49,7 +49,7 @@ struct CommaLoader {
 
 // --------------------
 
-template <Int DIMN, class T>
+template <Int DIMN, typename T>
 struct API QLAT_ALIGN(sizeof(T) * DIMN * DIMN) MatrixT {
   T p[DIMN * DIMN];
   //
@@ -111,7 +111,7 @@ struct API QLAT_ALIGN(sizeof(T) * DIMN * DIMN) MatrixT {
   }
 };
 
-template <class T>
+template <typename T>
 struct API ColorMatrixT : MatrixT<NUM_COLOR, ComplexT<T>> {
   qacc ColorMatrixT() {}
   qacc ColorMatrixT(const MatrixT<NUM_COLOR, ComplexT<T>>& m) { *this = m; }
@@ -123,7 +123,7 @@ struct API ColorMatrixT : MatrixT<NUM_COLOR, ComplexT<T>> {
   }
 };
 
-template <class T>
+template <typename T>
 struct API WilsonMatrixT : MatrixT<4 * NUM_COLOR, ComplexT<T>> {
   qacc WilsonMatrixT() {}
   qacc WilsonMatrixT(const MatrixT<4 * NUM_COLOR, ComplexT<T>>& m)
@@ -138,7 +138,7 @@ struct API WilsonMatrixT : MatrixT<4 * NUM_COLOR, ComplexT<T>> {
   }
 };
 
-template <class T>
+template <typename T>
 struct API SpinMatrixT : MatrixT<4, ComplexT<T>> {
   qacc SpinMatrixT() {}
   qacc SpinMatrixT(const MatrixT<4, ComplexT<T>>& m) { *this = m; }
@@ -150,7 +150,7 @@ struct API SpinMatrixT : MatrixT<4, ComplexT<T>> {
   }
 };
 
-template <class T>
+template <typename T>
 struct API NonRelWilsonMatrixT : MatrixT<2 * NUM_COLOR, ComplexT<T>> {
   qacc NonRelWilsonMatrixT() {}
   qacc NonRelWilsonMatrixT(const MatrixT<2 * NUM_COLOR, ComplexT<T>>& m)
@@ -166,7 +166,7 @@ struct API NonRelWilsonMatrixT : MatrixT<2 * NUM_COLOR, ComplexT<T>> {
   }
 };
 
-template <class T>
+template <typename T>
 struct API IsospinMatrixT : MatrixT<2, ComplexT<T>> {
   qacc IsospinMatrixT() {}
   qacc IsospinMatrixT(const MatrixT<2, ComplexT<T>>& m) { *this = m; }
@@ -178,7 +178,7 @@ struct API IsospinMatrixT : MatrixT<2, ComplexT<T>> {
   }
 };
 
-template <class T, QLAT_ENABLE_IF(is_real<T>())>
+template <typename T, QLAT_ENABLE_IF(is_real<T>())>
 struct API AdjointColorMatrixT : MatrixT<8, T> {
   qacc AdjointColorMatrixT() {}
   qacc AdjointColorMatrixT(const MatrixT<8, T>& m) { *this = m; }
@@ -228,7 +228,7 @@ using AdjointColorMatrixF = AdjointColorMatrixT<RealF>;
 
 // --------------------
 
-template <Int DIMN, class T>
+template <Int DIMN, typename T>
 struct API QLAT_ALIGN(sizeof(T) * DIMN) MvectorT {
   T p[DIMN];
   //
@@ -282,7 +282,7 @@ struct API QLAT_ALIGN(sizeof(T) * DIMN) MvectorT {
   }
 };
 
-template <class T>
+template <typename T>
 struct API WilsonVectorT : MvectorT<4 * NUM_COLOR, ComplexT<T>> {
   qacc WilsonVectorT() {}
   qacc WilsonVectorT(const MvectorT<4 * NUM_COLOR, ComplexT<T>>& m)
@@ -297,7 +297,7 @@ struct API WilsonVectorT : MvectorT<4 * NUM_COLOR, ComplexT<T>> {
   }
 };
 
-template <class T>
+template <typename T>
 struct API SpinVectorT : MvectorT<4, ComplexT<T>> {
   qacc SpinVectorT() {}
   qacc SpinVectorT(const MvectorT<4, ComplexT<T>>& m) { *this = m; }

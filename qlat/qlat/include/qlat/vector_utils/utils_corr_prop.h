@@ -263,7 +263,7 @@ void Gprop_sink_gamma(EigenTy& prop, ga_M& ga, bool conj = false)
 }
 
 // can be expanded fields and selected fields
-template <class Fieldy>
+template <typename Fieldy>
 void fieldG_src_gamma(Fieldy& prop, ga_M& ga, bool conj = false,
                       const bool srcG = true)
 {
@@ -292,13 +292,13 @@ void fieldG_src_gamma(Fieldy& prop, ga_M& ga, bool conj = false,
   }
 }
 
-template <class Fieldy>
+template <typename Fieldy>
 void fieldG_sink_gamma(Fieldy& prop, ga_M& ga, bool conj = false)
 {
   fieldG_src_gamma(prop, ga, conj, false);
 }
 
-template <class Ty>
+template <typename Ty>
 void fieldG_src_gammaG(std::vector<FieldG<Ty>>& prop, ga_M& ga,
                        bool conj = false)
 {
@@ -307,7 +307,7 @@ void fieldG_src_gammaG(std::vector<FieldG<Ty>>& prop, ga_M& ga,
   }
 }
 
-template <class Ty>
+template <typename Ty>
 void fieldG_sink_gammaG(std::vector<FieldG<Ty>>& prop, ga_M& ga,
                         bool conj = false)
 {
@@ -979,7 +979,7 @@ void get_phases(vector_gpu<Ty>& phases, const Coordinate& mom,
   phases.copy_from(phaseL[0]);
 }
 
-template <class Ty, Int civ>
+template <typename Ty, Int civ>
 void apply_phases(qlat::FieldM<Ty, civ>& src, qlat::FieldM<Ty, civ>* res,
                   vector_gpu<Ty>* phases, const unsigned int Nmom)
 {
@@ -1023,7 +1023,7 @@ void apply_phases(qlat::FieldM<Ty, civ>& src, qlat::FieldM<Ty, civ>* res,
   });
 }
 
-template <class Ty, Int civ>
+template <typename Ty, Int civ>
 void apply_phases(qlat::FieldM<Ty, civ>& src,
                   std::vector<qlat::FieldM<Ty, civ>>& res,
                   std::vector<vector_gpu<Ty>>& phases)
@@ -1042,7 +1042,7 @@ void apply_phases(qlat::FieldM<Ty, civ>& src,
   apply_phases(src, &res[0], &phases[0], Nmom);
 }
 
-template <class Ty, Int civ>
+template <typename Ty, Int civ>
 void apply_phases(qlat::FieldM<Ty, civ>& src, qlat::FieldM<Ty, civ>& res,
                   vector_gpu<Ty>& phases)
 {
@@ -1051,7 +1051,7 @@ void apply_phases(qlat::FieldM<Ty, civ>& src, qlat::FieldM<Ty, civ>& res,
   apply_phases(src, &res, &phases, 1);
 }
 
-template <class Ty, class Td>
+template <typename Ty, typename Td>
 void apply_phases(Propagator4dT<Td>& src, Propagator4dT<Td>& res,
                   qlat::vector_gpu<Ty>& phases)
 {
@@ -1116,7 +1116,7 @@ void apply_phases(Propagator4dT<Td>& src, Propagator4dT<Td>& res,
 //   });
 // }
 
-template <class Ty, Int civ>
+template <typename Ty, Int civ>
 void multi_factor(qlat::FieldM<Ty, civ>& src, qlat::FieldM<Ty, civ>& res,
                   const Ty& phases)
 {
@@ -1231,7 +1231,7 @@ void noise_to_propT(qpropT& prop, qnoiT& noi)
   qacc_barrier(dummy);
 }
 
-template <class Td>
+template <typename Td>
 void prop4D_factor(Propagator4dT<Td>& prop, const qlat::ComplexT<Td>& factor)
 {
   const size_t Nvol = size_t(prop.geo().local_volume()) * 12 * 12;
@@ -1241,7 +1241,7 @@ void prop4D_factor(Propagator4dT<Td>& prop, const qlat::ComplexT<Td>& factor)
   /// Nvol, 1, true, factor);} /else{;}
 }
 
-template <class Ty, Int civ>
+template <typename Ty, Int civ>
 void copy_FieldM(std::vector<qlat::FieldM<Ty, civ>>& res,
                  const std::vector<qlat::FieldM<Ty, civ>>& src)
 {

@@ -14,14 +14,14 @@
 // #include <unitarization_links.h>
 #include <gauge_tools.h>
 
-#include <cstdlib>
 #include <array>
 #include <cmath>
+#include <cstdlib>
 #include <functional>
 #include <limits>
 #include <sstream>
-#include <utility>
 #include <stdexcept>
+#include <utility>
 
 #include "general_funs.h"
 #include "quda_para.h"
@@ -33,7 +33,10 @@
 
 // See quda_para.h for the MPI-enabled QUDA requirement and why the direct
 // Makefile build needs a local declaration of this accessor.
-namespace quda { MPI_Comm get_mpi_handle(); }
+namespace quda
+{
+MPI_Comm get_mpi_handle();
+}
 
 // static quda::TimeProfile profileEigensolve("eigensolveQuda");
 // static quda::TimeProfile profileInvertC("prefilesolveQudaC");
@@ -45,88 +48,10 @@ namespace qlat
 // #define DIMCG_DOUBLE 5
 
 struct quda_inverter {
-  // Metadata for QUDA's process-global resident links, not another gauge cache.
-  // Existing loading/solve interfaces maintain this record automatically.
-  struct ResidentGaugeState {
-    const quda_inverter* owner = nullptr;
-    QudaGaugeParam gauge = {};
-    QBOOL twisted = QFALSE;
-    unsigned long long generation = 0, loads = 0;
-    std::uint64_t hash = 0;
-  };
-  static ResidentGaugeState& resident_gauge_state() {
-    static ResidentGaugeState state;
-    return state;
-  }
-  static void invalidate_resident_gauge() {
-    auto& state = resident_gauge_state();
-    state.owner = nullptr;
-    ++state.generation;
-  }
-  // Native solves may replace sloppy links without updating gauge_param.
-  struct ResidentGaugeMutation {
-    ResidentGaugeMutation() {
-      if (auto* owner = legacy_split_owner(); owner && owner->split_mcg_gauge)
-        owner->reset_quda_split();
-      invalidate_resident_gauge();
-    }
-    ~ResidentGaugeMutation() { invalidate_resident_gauge(); }
-  };
-  void record_resident_gauge() const {
-    auto& state = resident_gauge_state();
-    state.owner = this;
-    state.gauge = gauge_param;
-    state.twisted = qinv_twist_link;
-    state.hash = parent_gauge_hash;
-    ++state.generation;
-    ++state.loads;
-  }
-  bool resident_gauge_matches() const {
-    const auto& state = resident_gauge_state();
-    const auto& g = state.gauge;
-    return state.owner == this && state.twisted == qinv_twist_link && state.hash == parent_gauge_hash &&
-      g.cuda_prec == inv_param.cuda_prec && g.cuda_prec_sloppy == inv_param.cuda_prec_sloppy &&
-      g.type == gauge_param.type && g.reconstruct == gauge_param.reconstruct &&
-      g.reconstruct_sloppy == gauge_param.reconstruct_sloppy &&
-      g.cuda_prec_precondition == gauge_param.cuda_prec_precondition &&
-      g.cuda_prec_eigensolver == gauge_param.cuda_prec_eigensolver &&
-      g.cuda_prec_refinement_sloppy == gauge_param.cuda_prec_refinement_sloppy &&
-      g.reconstruct_precondition == gauge_param.reconstruct_precondition &&
-      g.reconstruct_eigensolver == gauge_param.reconstruct_eigensolver &&
-      g.reconstruct_refinement_sloppy == gauge_param.reconstruct_refinement_sloppy &&
-      g.t_boundary == gauge_param.t_boundary;
-  }
-  static quda_inverter*& legacy_split_owner() {
-    static quda_inverter* owner = nullptr;
-    return owner;
-  }
   unsigned long long split_gauge_generation = 0;
   std::uint64_t parent_gauge_hash = 0, split_gauge_hash = 0;
   bool split_mcg_gauge = false;
   QudaGaugeParam split_gauge_layout = {};
-  bool split_gauge_current() const {
-    return legacy_split_owner() == this && split_setup &&
-      split_gauge_generation == resident_gauge_state().generation && split_gauge_hash == parent_gauge_hash;
-  }
-  bool split_gauge_layout_matches() const {
-    if (!split_mcg_gauge || legacy_split_owner() != this || !split_setup
-        || !resident_gauge_matches() || !gauge_param.use_split_gauge_bkup
-        || split_param.dslash_type != inv_param.dslash_type || inv_param.overlap)
-      return false;
-    const auto& a = split_gauge_layout;
-    const auto& b = resident_gauge_state().gauge;
-    return std::equal(a.X, a.X + 4, b.X)
-      && a.type == b.type && a.cuda_prec == b.cuda_prec && a.cuda_prec_sloppy == b.cuda_prec_sloppy
-      && a.cuda_prec_precondition == b.cuda_prec_precondition && a.cuda_prec_eigensolver == b.cuda_prec_eigensolver
-      && a.cuda_prec_refinement_sloppy == b.cuda_prec_refinement_sloppy
-      && a.reconstruct == b.reconstruct && a.reconstruct_sloppy == b.reconstruct_sloppy
-      && a.reconstruct_precondition == b.reconstruct_precondition && a.reconstruct_eigensolver == b.reconstruct_eigensolver
-      && a.reconstruct_refinement_sloppy == b.reconstruct_refinement_sloppy
-      && a.t_boundary == b.t_boundary && a.staggered_phase_type == b.staggered_phase_type
-      && a.staggered_phase_applied == b.staggered_phase_applied
-      && a.ga_pad == b.ga_pad && a.gauge_fix == b.gauge_fix && a.anisotropy == b.anisotropy
-      && a.tadpole_coeff == b.tadpole_coeff && a.scale == b.scale && !b.overlap;
-  }
   Long V;
   Int X[4];
   QudaGaugeParam gauge_param;
@@ -214,7 +139,8 @@ struct quda_inverter {
   Int spinor_site_size;
   Int max_src_qinv;
   // 0: custom multi-shift CG (default); 1: QUDA multi-shift CG;
-  // 2: independent QUDA CG; 3/4: fixed non-CG probes; 5: standalone DD/D/F CG; 6: standalone DD/D/F multishift CG (single GPU).
+  // 2: independent QUDA CG; 3/4: fixed non-CG probes; 5: standalone DD/D/F CG;
+  // 6: standalone DD/D/F multishift CG (single GPU).
   Int mcg_type = qlat::get_env_long_default("qlat_quda_mcg_type", 0);
   // Read once per inverter, including default construction before init().
   // Preserve invalid input as NaN for collective rejection by MCG dispatch.
@@ -224,7 +150,8 @@ struct quda_inverter {
     std::istringstream input(text);
     double value;
     std::string extra;
-    if (!(input >> value) || (input >> extra) || !std::isfinite(value) || value < 0)
+    if (!(input >> value) || (input >> extra) || !std::isfinite(value) ||
+        value < 0)
       return std::numeric_limits<double>::quiet_NaN();
     return value;
   }();
@@ -279,43 +206,9 @@ struct quda_inverter {
   bool split_comm_buff;
   bool split_prec_double;
   Int num_sub_partition;
-  inline void rotate_quda_split(const bool swap_gauge = true);
-  inline void rotate_to_quda_split()
-  {
-    if (split_comm_buff == true) {
-      return;
-    } else {
-      rotate_quda_split(true);
-    }
-  }
-  inline void rotate_from_quda_split()
-  {
-    if (split_comm_buff == false) {
-      return;
-    } else {
-      rotate_quda_split(true);
-    }
-  }
-  inline void copy_to_buf_split(std::vector<quda::ColorSpinorField>& src,
-                                const Int i);
-  inline void copy_from_buf_split(std::vector<quda::ColorSpinorField>& res,
-                                  const Int i);
-  inline void set_quda_split(const std::vector<Int>& grid, const Int num_src,
-                             const bool split_prec_double_ = true,
-                             const bool external_fields = false,
-                             const bool staged_fields = true);
   // Active lengths are independent of the grow-only storage capacity.
   size_t split_field_length = 0, split_field_bytes = 0, split_stage_words = 0;
   size_t split_storage_allocations = 0;
-  size_t split_vector_length() const { return split_field_length * split_param.num_src_per_sub_partition; }
-  inline quda::Dirac& split_staggered_dslash(bool precise = true);
-  template<class T> inline std::vector<std::vector<quda::ColorSpinorField>>&
-    split_staggered_fields(const std::array<T*,3>& buffers, Int rhs);
-  inline void free_quda_split();
-  inline void reset_quda_split();
-  inline void clear_split_field_views();
-  inline void ensure_split_field_views();
-  inline void set_dirac_mrh(const Int mrh);
   //===
   //
   bool io_rotate_bfac;
@@ -350,17 +243,155 @@ struct quda_inverter {
   //
   Int check_residue;
   bool clover_alloc;
+  // Metadata for QUDA's process-global resident links, not another gauge cache.
+  // Existing loading/solve interfaces maintain this record automatically.
+  struct ResidentGaugeState {
+    const quda_inverter* owner = nullptr;
+    QudaGaugeParam gauge = {};
+    QBOOL twisted = QFALSE;
+    unsigned long long generation = 0, loads = 0;
+    std::uint64_t hash = 0;
+  };
+  // Native solves may replace sloppy links without updating gauge_param.
+  struct ResidentGaugeMutation {
+    ResidentGaugeMutation()
+    {
+      if (auto* owner = legacy_split_owner(); owner && owner->split_mcg_gauge)
+        owner->reset_quda_split();
+      invalidate_resident_gauge();
+    }
+    ~ResidentGaugeMutation() { invalidate_resident_gauge(); }
+  };
   //
   // int Nshift;
   // int shift_masses;
   // std::vector<quda::ColorSpinorField> out_multishift_gpu;
   //
   quda_inverter();
-  inline void init(const Geometry& geo_, QudaTboundary t_boundary);
   quda_inverter(const Geometry& geo_, QudaTboundary t_boundary)
   {
     init(geo_, t_boundary);
   };
+  //
+  ~quda_inverter();
+  static ResidentGaugeState& resident_gauge_state()
+  {
+    static ResidentGaugeState state;
+    return state;
+  }
+  static void invalidate_resident_gauge()
+  {
+    auto& state = resident_gauge_state();
+    state.owner = nullptr;
+    ++state.generation;
+  }
+  void record_resident_gauge() const
+  {
+    auto& state = resident_gauge_state();
+    state.owner = this;
+    state.gauge = gauge_param;
+    state.twisted = qinv_twist_link;
+    state.hash = parent_gauge_hash;
+    ++state.generation;
+    ++state.loads;
+  }
+  bool resident_gauge_matches() const
+  {
+    const auto& state = resident_gauge_state();
+    const auto& g = state.gauge;
+    return state.owner == this && state.twisted == qinv_twist_link &&
+           state.hash == parent_gauge_hash &&
+           g.cuda_prec == inv_param.cuda_prec &&
+           g.cuda_prec_sloppy == inv_param.cuda_prec_sloppy &&
+           g.type == gauge_param.type &&
+           g.reconstruct == gauge_param.reconstruct &&
+           g.reconstruct_sloppy == gauge_param.reconstruct_sloppy &&
+           g.cuda_prec_precondition == gauge_param.cuda_prec_precondition &&
+           g.cuda_prec_eigensolver == gauge_param.cuda_prec_eigensolver &&
+           g.cuda_prec_refinement_sloppy ==
+               gauge_param.cuda_prec_refinement_sloppy &&
+           g.reconstruct_precondition == gauge_param.reconstruct_precondition &&
+           g.reconstruct_eigensolver == gauge_param.reconstruct_eigensolver &&
+           g.reconstruct_refinement_sloppy ==
+               gauge_param.reconstruct_refinement_sloppy &&
+           g.t_boundary == gauge_param.t_boundary;
+  }
+  static quda_inverter*& legacy_split_owner()
+  {
+    static quda_inverter* owner = nullptr;
+    return owner;
+  }
+  bool split_gauge_current() const
+  {
+    return legacy_split_owner() == this && split_setup &&
+           split_gauge_generation == resident_gauge_state().generation &&
+           split_gauge_hash == parent_gauge_hash;
+  }
+  bool split_gauge_layout_matches() const
+  {
+    if (!split_mcg_gauge || legacy_split_owner() != this || !split_setup ||
+        !resident_gauge_matches() || !gauge_param.use_split_gauge_bkup ||
+        split_param.dslash_type != inv_param.dslash_type || inv_param.overlap)
+      return false;
+    const auto& a = split_gauge_layout;
+    const auto& b = resident_gauge_state().gauge;
+    return std::equal(a.X, a.X + 4, b.X) && a.type == b.type &&
+           a.cuda_prec == b.cuda_prec &&
+           a.cuda_prec_sloppy == b.cuda_prec_sloppy &&
+           a.cuda_prec_precondition == b.cuda_prec_precondition &&
+           a.cuda_prec_eigensolver == b.cuda_prec_eigensolver &&
+           a.cuda_prec_refinement_sloppy == b.cuda_prec_refinement_sloppy &&
+           a.reconstruct == b.reconstruct &&
+           a.reconstruct_sloppy == b.reconstruct_sloppy &&
+           a.reconstruct_precondition == b.reconstruct_precondition &&
+           a.reconstruct_eigensolver == b.reconstruct_eigensolver &&
+           a.reconstruct_refinement_sloppy == b.reconstruct_refinement_sloppy &&
+           a.t_boundary == b.t_boundary &&
+           a.staggered_phase_type == b.staggered_phase_type &&
+           a.staggered_phase_applied == b.staggered_phase_applied &&
+           a.ga_pad == b.ga_pad && a.gauge_fix == b.gauge_fix &&
+           a.anisotropy == b.anisotropy && a.tadpole_coeff == b.tadpole_coeff &&
+           a.scale == b.scale && !b.overlap;
+  }
+  inline void rotate_quda_split(const bool swap_gauge = true);
+  inline void rotate_to_quda_split()
+  {
+    if (split_comm_buff == true) {
+      return;
+    } else {
+      rotate_quda_split(true);
+    }
+  }
+  inline void rotate_from_quda_split()
+  {
+    if (split_comm_buff == false) {
+      return;
+    } else {
+      rotate_quda_split(true);
+    }
+  }
+  inline void copy_to_buf_split(std::vector<quda::ColorSpinorField>& src,
+                                const Int i);
+  inline void copy_from_buf_split(std::vector<quda::ColorSpinorField>& res,
+                                  const Int i);
+  inline void set_quda_split(const std::vector<Int>& grid, const Int num_src,
+                             const bool split_prec_double_ = true,
+                             const bool external_fields = false,
+                             const bool staged_fields = true);
+  size_t split_vector_length() const
+  {
+    return split_field_length * split_param.num_src_per_sub_partition;
+  }
+  inline quda::Dirac& split_staggered_dslash(bool precise = true);
+  template <typename T>
+  inline std::vector<std::vector<quda::ColorSpinorField>>&
+  split_staggered_fields(const std::array<T*, 3>& buffers, Int rhs);
+  inline void free_quda_split();
+  inline void reset_quda_split();
+  inline void clear_split_field_views();
+  inline void ensure_split_field_views();
+  inline void set_dirac_mrh(const Int mrh);
+  inline void init(const Geometry& geo_, QudaTboundary t_boundary);
   //
   inline void free_mem();
   // control of links, twist, eigens
@@ -523,7 +554,7 @@ struct quda_inverter {
     param.create = QUDA_REFERENCE_FIELD_CREATE;
   }
   //
-  template <class Ty>
+  template <typename Ty>
   inline void qlat_cf_to_quda_cf_P(void* res, Ty* src, qlat::vector<Long>& map,
                                    quda::ColorSpinorParam& param)
   {
@@ -534,7 +565,7 @@ struct quda_inverter {
     delete Qvec;
   }
   //
-  template <class Ty>
+  template <typename Ty>
   inline void quda_cf_to_qlat_cf_cf_P(Ty* res, void* src,
                                       qlat::vector<Long>& map,
                                       quda::ColorSpinorParam& param)
@@ -603,8 +634,6 @@ struct quda_inverter {
   {
     quda_to_single_order(src, prec, 1);
   }
-  //
-  ~quda_inverter();
 };
 
 quda_inverter::quda_inverter()
@@ -677,8 +706,7 @@ quda_inverter::quda_inverter()
 inline void quda_inverter::init(const Geometry& geo_, QudaTboundary t_boundary)
 {
   TIMER("quda_inverter_constuctor");
-  if (resident_gauge_state().owner == this)
-    invalidate_resident_gauge();
+  if (resident_gauge_state().owner == this) invalidate_resident_gauge();
   // set up gauge parameters
   geo.set_mem_type(MemType::Uvm);
   geo.set(geo_);
@@ -940,8 +968,10 @@ inline void quda_inverter::setup_link_p(qlat::ComplexD* quda_gf,
   TIMER("setup_link");
   /////load gauge to quda GPU default position
   if (auto* owner = legacy_split_owner(); owner && owner->split_mcg_gauge) {
-    if (owner != this) owner->reset_quda_split();
-    else rotate_from_quda_split();
+    if (owner != this)
+      owner->reset_quda_split();
+    else
+      rotate_from_quda_split();
   }
   invalidate_resident_gauge();
   freeGaugeQuda();
@@ -1639,8 +1669,7 @@ inline void quda_inverter::alloc_csfield_initial()
 inline void quda_inverter::free_mem()
 {
   TIMER("quda free_mem");
-  if (resident_gauge_state().owner == this)
-    invalidate_resident_gauge();
+  if (resident_gauge_state().owner == this) invalidate_resident_gauge();
   if (staggered_mcg_cache_cleanup) {
     auto cleanup = std::move(staggered_mcg_cache_cleanup);
     staggered_mcg_cache_cleanup = {};
@@ -2070,12 +2099,15 @@ inline void quda_inverter::prepare_staggered_dslash()
     TIMER("restore_staggered_links");
     // Derive the mode from the requested pair: prec_type_check can be stale
     // after a caller restores inv_param following a native measurement.
-    const Int mode = inv_param.cuda_prec == QUDA_DOUBLE_PRECISION
-      ? (inv_param.cuda_prec_sloppy == QUDA_DOUBLE_PRECISION ? 10 : 0) : 11;
-    Qassert((mode == 10 && inv_param.cuda_prec_sloppy == QUDA_DOUBLE_PRECISION) ||
-            (mode == 0 && inv_param.cuda_prec_sloppy == QUDA_SINGLE_PRECISION) ||
-            (mode == 11 && inv_param.cuda_prec == QUDA_SINGLE_PRECISION &&
-             inv_param.cuda_prec_sloppy == QUDA_SINGLE_PRECISION));
+    const Int mode =
+        inv_param.cuda_prec == QUDA_DOUBLE_PRECISION
+            ? (inv_param.cuda_prec_sloppy == QUDA_DOUBLE_PRECISION ? 10 : 0)
+            : 11;
+    Qassert(
+        (mode == 10 && inv_param.cuda_prec_sloppy == QUDA_DOUBLE_PRECISION) ||
+        (mode == 0 && inv_param.cuda_prec_sloppy == QUDA_SINGLE_PRECISION) ||
+        (mode == 11 && inv_param.cuda_prec == QUDA_SINGLE_PRECISION &&
+         inv_param.cuda_prec_sloppy == QUDA_SINGLE_PRECISION));
     const auto saved_inv = inv_param;
     const auto saved_gauge = gauge_param;
     const Int saved_prec = prec_type_check;
@@ -2121,8 +2153,7 @@ inline void quda_inverter::prepare_staggered_dslash()
   }
   // Keep the inverter's other existing precise operators usable after a gauge
   // reload too. Their DiracMatrix wrappers continue referring to these objects.
-  if (dirac)
-    bind(dirac, false, false);
+  if (dirac) bind(dirac, false, false);
   if (dirac_pc_odd) {
     param.matpc_type = QUDA_MATPC_ODD_ODD;
     bind(dirac_pc_odd, false);
@@ -2132,7 +2163,8 @@ inline void quda_inverter::prepare_staggered_dslash()
 inline quda::Dirac& quda_inverter::staggered_dslash(bool precise)
 {
   quda::Dirac* op = precise || inv_param.cuda_prec_sloppy == inv_param.cuda_prec
-      ? dirac_pc : dirac_pc_sloppy;
+                        ? dirac_pc
+                        : dirac_pc_sloppy;
   Qassert(op != nullptr);
   return *op;
 }
@@ -3308,8 +3340,8 @@ inline void quda_inverter::callMultiSrcQuda(qlat::vector<void*>& res,
       jobA[(njobs - 1) * 2 + 0] -= 2;
     }
     //
-    double total_secs=0, total_gflops=0;
-    Int total_iter=0;
+    double total_secs = 0, total_gflops = 0;
+    Int total_iter = 0;
     std::vector<void*> res_new;
     std::vector<void*> src_new;
     for (LInt jobi = 0; jobi < jobA.size() / 2; jobi++) {
@@ -3325,10 +3357,13 @@ inline void quda_inverter::callMultiSrcQuda(qlat::vector<void*>& res,
       // int(num_src));
       inv_param.num_src = bcut;
       invertMultiSrcQuda(res_new.data(), src_new.data(), &inv_param);
-      total_secs += inv_param.secs; total_gflops += inv_param.gflops;
+      total_secs += inv_param.secs;
+      total_gflops += inv_param.gflops;
       total_iter += inv_param.iter;
     }
-    inv_param.secs=total_secs; inv_param.gflops=total_gflops; inv_param.iter=total_iter;
+    inv_param.secs = total_secs;
+    inv_param.gflops = total_gflops;
+    inv_param.iter = total_iter;
   }
   //
   timer.flops += inv_param.gflops * 1024 * 1024 * 1024 / qlat::get_num_node();
@@ -3941,7 +3976,8 @@ inline void quda_inverter::clear_split_field_views()
 
 inline void quda_inverter::ensure_split_field_views()
 {
-  if (split_external_fields) return; // Views are bound to application arrays on use.
+  if (split_external_fields)
+    return;  // Views are bound to application arrays on use.
   Qassert(split_setup && split_comm_buff && split_fields_buffer.size() == 6);
   if (!split_fields.empty()) return;
   const Int local_rhs = split_param.num_src_per_sub_partition;
@@ -3950,10 +3986,12 @@ inline void quda_inverter::ensure_split_field_views()
     split_fields[j].reserve(local_rhs);
     for (Int h = 0; h < local_rhs; ++h) {
       auto p = cs_param_split;
-      p.v = reinterpret_cast<char*>(split_fields_buffer[j].data()) + size_t(h) * split_field_bytes;
+      p.v = reinterpret_cast<char*>(split_fields_buffer[j].data()) +
+            size_t(h) * split_field_bytes;
       split_fields[j].emplace_back(p);
       Qassert(split_fields[j].back().Bytes() == split_field_bytes);
-      Qassert(size_t(h + 1) * split_field_bytes <= split_fields_buffer[j].size() * sizeof(ComplexD));
+      Qassert(size_t(h + 1) * split_field_bytes <=
+              split_fields_buffer[j].size() * sizeof(ComplexD));
     }
   }
 }
@@ -3965,7 +4003,7 @@ inline void quda_inverter::reset_quda_split()
   const bool owner = legacy_split_owner() == this;
   if (split_comm_buff) {
     const bool current = owner && split_gauge_current();
-    rotate_from_quda_split(); // destroys child field views before switching
+    rotate_from_quda_split();  // destroys child field views before switching
     if (current) record_resident_gauge();
   }
   clear_split_field_views();
@@ -4031,7 +4069,8 @@ inline void quda_inverter::set_quda_split(const std::vector<Int>& grid,
                                           const bool staged_fields)
 {
   TIMER("set_quda_split");
-  if (legacy_split_owner() && legacy_split_owner() != this) legacy_split_owner()->reset_quda_split();
+  if (legacy_split_owner() && legacy_split_owner() != this)
+    legacy_split_owner()->reset_quda_split();
   reset_quda_split();
   split_grid = grid;
   split_mrh = num_src;
@@ -4048,13 +4087,15 @@ inline void quda_inverter::set_quda_split(const std::vector<Int>& grid,
   Qassert(num_src >= num_sub_partition && num_src % num_sub_partition == 0);
   split_param.num_src = num_src;
   split_param.num_src_per_sub_partition = num_src / num_sub_partition;
-  UpdateSplitGauge(&split_param, inv_param.dslash_type == QUDA_ASQTAD_DSLASH, false, split_param.split_grid);
+  UpdateSplitGauge(&split_param, inv_param.dslash_type == QUDA_ASQTAD_DSLASH,
+                   false, split_param.split_grid);
   quda::comm_barrier();
-
+  //
   split_prec_double = split_prec_double_;
   split_external_fields = external_fields;
   cs_param_split = split_prec_double ? cs_gpuD : cs_gpuF;
-  cs_param_split.setPrecision(split_param.cuda_prec, split_param.cuda_prec, true);
+  cs_param_split.setPrecision(split_param.cuda_prec, split_param.cuda_prec,
+                              true);
   cs_param_split.location = QUDA_CUDA_FIELD_LOCATION;
   cs_param_split.create = QUDA_REFERENCE_FIELD_CREATE;
   split_field_length = geo().local_volume() * 3 / 2;
@@ -4065,8 +4106,14 @@ inline void quda_inverter::set_quda_split(const std::vector<Int>& grid,
   // A null reference describes the native field size without allocating site
   // storage.  Bytes() includes QUDA's required alignment and norm storage.
   cs_param_split.v = nullptr;
-  { quda::ColorSpinorField shape(cs_param_split); split_field_bytes = shape.Bytes(); }
-  const size_t required = (split_field_bytes * split_param.num_src_per_sub_partition + sizeof(ComplexD)-1) / sizeof(ComplexD);
+  {
+    quda::ColorSpinorField shape(cs_param_split);
+    split_field_bytes = shape.Bytes();
+  }
+  const size_t required =
+      (split_field_bytes * split_param.num_src_per_sub_partition +
+       sizeof(ComplexD) - 1) /
+      sizeof(ComplexD);
   if (!split_external_fields) {
     split_fields_buffer.resize(6);
     for (auto& buffer : split_fields_buffer) {
@@ -4076,21 +4123,27 @@ inline void quda_inverter::set_quda_split(const std::vector<Int>& grid,
       }
     }
   }
-
+  //
   if (!external_fields && staged_fields) {
     devbuf_param = split_prec_double ? cs_gpuD : cs_gpuF;
     devbuf_param.location = QUDA_CUDA_FIELD_LOCATION;
-    devbuf_param.setPrecision(split_param.cuda_prec, split_param.cuda_prec, true);
+    devbuf_param.setPrecision(split_param.cuda_prec, split_param.cuda_prec,
+                              true);
     devbuf_param.create = QUDA_REFERENCE_FIELD_CREATE;
     devbuf_param.v = nullptr;
-    { quda::ColorSpinorField shape(devbuf_param); split_stage_words = (shape.Bytes() + sizeof(ComplexD)-1) / sizeof(ComplexD); }
-    const size_t staging_required = size_t(num_sub_partition) * split_stage_words;
+    {
+      quda::ColorSpinorField shape(devbuf_param);
+      split_stage_words =
+          (shape.Bytes() + sizeof(ComplexD) - 1) / sizeof(ComplexD);
+    }
+    const size_t staging_required =
+        size_t(num_sub_partition) * split_stage_words;
     if (split_dev_buf_storage.size() < staging_required) {
       split_dev_buf_storage.resizeL(staging_required);
       ++split_storage_allocations;
     }
   }
-
+  //
   rotate_quda_split(false);
   split_param_copy = split_param;
   split_param_copy.input_location = cs_param_split.location;
@@ -4127,17 +4180,20 @@ inline quda::Dirac& quda_inverter::split_staggered_dslash(bool precise)
 // Reference views over caller-owned raw arrays. qinv destroys these in the
 // child communicator through rotate_from_quda_split(), exactly like eigen's
 // split fields. The application retains and may reuse the site allocations.
-template<class T> inline std::vector<std::vector<quda::ColorSpinorField>>&
-quda_inverter::split_staggered_fields(const std::array<T*,3>& buffers, Int rhs)
+template <typename T>
+inline std::vector<std::vector<quda::ColorSpinorField>>&
+quda_inverter::split_staggered_fields(const std::array<T*, 3>& buffers, Int rhs)
 {
   Qassert(split_setup && split_comm_buff && rhs > 0);
-  const QudaPrecision precision = sizeof(T) == sizeof(ComplexD) ? QUDA_DOUBLE_PRECISION : QUDA_SINGLE_PRECISION;
+  const QudaPrecision precision = sizeof(T) == sizeof(ComplexD)
+                                      ? QUDA_DOUBLE_PRECISION
+                                      : QUDA_SINGLE_PRECISION;
   const size_t length = split_field_length;
   bool matches = split_fields.size() == buffers.size();
   for (size_t j = 0; matches && j < buffers.size(); ++j) {
     matches = split_fields[j].size() == size_t(rhs);
     for (Int h = 0; matches && h < rhs; ++h)
-      matches = split_fields[j][h].data() == buffers[j]+size_t(h)*length &&
+      matches = split_fields[j][h].data() == buffers[j] + size_t(h) * length &&
                 split_fields[j][h].Precision() == precision;
   }
   if (matches) return split_fields;
@@ -4148,9 +4204,9 @@ quda_inverter::split_staggered_fields(const std::array<T*,3>& buffers, Int rhs)
   for (size_t j = 0; j < buffers.size(); ++j) {
     split_fields[j].reserve(rhs);
     for (Int h = 0; h < rhs; ++h) {
-      param.v = buffers[j]+size_t(h)*length;
+      param.v = buffers[j] + size_t(h) * length;
       split_fields[j].emplace_back(param);
-      Qassert(split_fields[j].back().Bytes() == length*sizeof(T));
+      Qassert(split_fields[j].back().Bytes() == length * sizeof(T));
     }
   }
   return split_fields;
@@ -4162,7 +4218,8 @@ inline void quda_inverter::copy_to_buf_split(
   TIMER("copy_to_buf_split");
   Qassert(split_stage_words > 0);
   rotate_from_quda_split();
-  Qassert(src.size() == size_t(split_param.num_src_per_sub_partition * num_sub_partition));
+  Qassert(src.size() ==
+          size_t(split_param.num_src_per_sub_partition * num_sub_partition));
   Qassert(i >= 0 && size_t(i) < split_fields_buffer.size());
   {
     std::vector<quda::ColorSpinorField> staging;
@@ -4174,12 +4231,15 @@ inline void quda_inverter::copy_to_buf_split(
     }
     for (int n = 0; n < split_param.num_src_per_sub_partition; ++n) {
       auto p = cs_param_split;
-      p.v = reinterpret_cast<char*>(split_fields_buffer[i].data()) + size_t(n)*split_field_bytes;
+      p.v = reinterpret_cast<char*>(split_fields_buffer[i].data()) +
+            size_t(n) * split_field_bytes;
       quda::ColorSpinorField collected(p);
-      for (int j = 0; j < num_sub_partition; ++j) staging[j].copy(src[n*num_sub_partition+j]);
-      quda::split_field_device(collected, {staging.begin(), staging.end()}, split_key, QUDA_4D_PC);
+      for (int j = 0; j < num_sub_partition; ++j)
+        staging[j].copy(src[n * num_sub_partition + j]);
+      quda::split_field_device(collected, {staging.begin(), staging.end()},
+                               split_key, QUDA_4D_PC);
     }
-  } // parent transfer views die before the communicator switch
+  }  // parent transfer views die before the communicator switch
   rotate_to_quda_split();
 }
 
@@ -4188,8 +4248,9 @@ inline void quda_inverter::copy_from_buf_split(
 {
   TIMER("copy_from_buf_split");
   Qassert(split_stage_words > 0);
-  rotate_from_quda_split(); // clears Dslash views, preserves their data
-  Qassert(res.size() == size_t(split_param.num_src_per_sub_partition * num_sub_partition));
+  rotate_from_quda_split();  // clears Dslash views, preserves their data
+  Qassert(res.size() ==
+          size_t(split_param.num_src_per_sub_partition * num_sub_partition));
   Qassert(i >= 0 && size_t(i) < split_fields_buffer.size());
   std::vector<quda::ColorSpinorField> staging;
   staging.reserve(num_sub_partition);
@@ -4200,10 +4261,13 @@ inline void quda_inverter::copy_from_buf_split(
   }
   for (int n = 0; n < split_param.num_src_per_sub_partition; ++n) {
     auto p = cs_param_split;
-    p.v = reinterpret_cast<char*>(split_fields_buffer[i].data()) + size_t(n)*split_field_bytes;
+    p.v = reinterpret_cast<char*>(split_fields_buffer[i].data()) +
+          size_t(n) * split_field_bytes;
     quda::ColorSpinorField collected(p);
-    quda::join_field_device({staging.begin(), staging.end()}, collected, split_key, QUDA_4D_PC);
-    for (int j = 0; j < num_sub_partition; ++j) res[n*num_sub_partition+j].copy(staging[j]);
+    quda::join_field_device({staging.begin(), staging.end()}, collected,
+                            split_key, QUDA_4D_PC);
+    for (int j = 0; j < num_sub_partition; ++j)
+      res[n * num_sub_partition + j].copy(staging[j]);
   }
 }
 
@@ -4879,10 +4943,10 @@ inline double get_stagger_even_flops(const Geometry& geo)
 */
 template <typename Ty>
 void get_staggered_multishift_v0(quda_inverter& qinv,
-                              std::vector<qlat::FieldM<Ty, 3>>& res,
-                              std::vector<qlat::FieldM<Ty, 3>>& src,
-                              const std::vector<double>& masses2,
-                              const double err, const Int niter)
+                                 std::vector<qlat::FieldM<Ty, 3>>& res,
+                                 std::vector<qlat::FieldM<Ty, 3>>& src,
+                                 const std::vector<double>& masses2,
+                                 const double err, const Int niter)
 {
   TIMER("get_staggered_multishift");
   quda_inverter::ResidentGaugeMutation resident_mutation;
@@ -5031,7 +5095,7 @@ void get_staggered_multishift_v0(quda_inverter& qinv,
   //
   ////restore default inv_param
   // inv_param = inv_param_copy;
-  { // Completion summaries are essential output at every verbosity level.
+  {  // Completion summaries are essential output at every verbosity level.
     qmessage(
         "Done multishift: %8d iter / %.6f secs = %.3f Gflops %.3f Gflops/GPU, "
         "Cost %.3f Gflops \n",
@@ -5049,24 +5113,32 @@ void get_staggered_multishift_v0(quda_inverter& qinv,
 // Shared QUDA multiple-RHS CG correction, defined by the custom adapter below.
 // Mixed double-I/O/single-Dslash solution accumulation: 0 backend default,
 // 1 single (QUDA partial accumulator), 2 double. Stable for this process.
-inline Int get_mcg_mixed_accumulation() {
+inline Int get_mcg_mixed_accumulation()
+{
   static const Int choice = [] {
-    const Long value = qlat::get_env_long_default("qlat_mcg_mixed_accumulation", 0);
+    const Long value =
+        qlat::get_env_long_default("qlat_mcg_mixed_accumulation", 0);
     if (value < 0 || value > 2)
-      throw std::invalid_argument("qlat_mcg_mixed_accumulation must be 0 (backend default), 1 (single), or 2 (double)");
+      throw std::invalid_argument(
+          "qlat_mcg_mixed_accumulation must be 0 (backend default), 1 "
+          "(single), or 2 (double)");
     return Int(value);
   }();
   return choice;
 }
 
 template <typename Ty>
-void staggered_multishift_cg_correction(quda_inverter&, const std::vector<Ty*>&, const std::vector<Ty*>&,
+void staggered_multishift_cg_correction(quda_inverter&, const std::vector<Ty*>&,
+                                        const std::vector<Ty*>&,
                                         const std::vector<double>&, double);
 
 template <typename Ty>
-void get_staggered_multishift_even_quda(quda_inverter& qinv, std::vector<Ty*> res, std::vector<Ty*> src,
-                                        const std::vector<double>& masses2, const double err,
-                                        const Int niter) {
+void get_staggered_multishift_even_quda(quda_inverter& qinv,
+                                        std::vector<Ty*> res,
+                                        std::vector<Ty*> src,
+                                        const std::vector<double>& masses2,
+                                        const double err, const Int niter)
+{
   TIMER_FLOPS("get_staggered_multishift_even");
   quda_inverter::ResidentGaugeMutation resident_mutation;
   Qassert(src.size() != 0);
@@ -5085,7 +5157,8 @@ void get_staggered_multishift_even_quda(quda_inverter& qinv, std::vector<Ty*> re
   QudaInvertParam inv_param_bak = qinv.inv_param;
   QudaInvertParam& inv_param = qinv.inv_param;
   const Int accumulation = get_mcg_mixed_accumulation();
-  if (inv_param.cuda_prec == QUDA_DOUBLE_PRECISION && inv_param.cuda_prec_sloppy == QUDA_SINGLE_PRECISION)
+  if (inv_param.cuda_prec == QUDA_DOUBLE_PRECISION &&
+      inv_param.cuda_prec_sloppy == QUDA_SINGLE_PRECISION)
     inv_param.use_sloppy_partial_accumulator = accumulation == 1;
   inv_param.use_init_guess = QUDA_USE_INIT_GUESS_NO;
   Long tot_iterations = 0;
@@ -5097,7 +5170,8 @@ void get_staggered_multishift_even_quda(quda_inverter& qinv, std::vector<Ty*> re
   inv_param.tol = err;
   // Retain the legacy base-solve settings, using the caller's iteration limit.
   inv_param.maxiter = niter;
-  const Int qlat_multi_refine = qlat::get_env_long_default(std::string("qlat_multi_refine"), 0);
+  const Int qlat_multi_refine =
+      qlat::get_env_long_default(std::string("qlat_multi_refine"), 0);
   if (qlat_multi_refine < 0 || qlat_multi_refine > 2) {
     qinv.inv_param = inv_param_bak;
     throw std::invalid_argument("qlat_multi_refine must be 0, 1, or 2");
@@ -5130,7 +5204,8 @@ void get_staggered_multishift_even_quda(quda_inverter& qinv, std::vector<Ty*> re
     }
     for (Int i = 0; i < multishift; i++) {
       inv_param.offset[i] = masses2[i];
-      inv_param.tol_hq_offset[i] = 5e-8; /// donot check heavy quark, tol_hq, not used currently
+      inv_param.tol_hq_offset[i] =
+          5e-8;  /// donot check heavy quark, tol_hq, not used currently
       inv_param.tol_offset[i] = std::pow(10, Etol - gap * i);
     }
   }
@@ -5151,8 +5226,8 @@ void get_staggered_multishift_even_quda(quda_inverter& qinv, std::vector<Ty*> re
     }
     qinv.callMultiSrcQuda(resP, srcP);
     if (qinv.quda_verbos >= 2)
-      qmessage("QUDA_MSCG_BATCH_ITER,%d,%d,%d,%.12e,%.12e\n", Nsrc, multishift, inv_param.iter,
-               inv_param.secs, inv_param.gflops);
+      qmessage("QUDA_MSCG_BATCH_ITER,%d,%d,%d,%.12e,%.12e\n", Nsrc, multishift,
+               inv_param.iter, inv_param.secs, inv_param.gflops);
     tot_iterations += inv_param.iter;
     tot_gflops += inv_param.gflops;
     tot_secs += inv_param.secs;
@@ -5163,8 +5238,8 @@ void get_staggered_multishift_even_quda(quda_inverter& qinv, std::vector<Ty*> re
       }
       invertMultiShiftQuda(_hp_multi_x.data(), src[srci], &inv_param);
       if (qinv.quda_verbos >= 2)
-        qmessage("QUDA_MSCG_SOURCE_ITER,%d,%d,%d,%.12e,%.12e\n", srci, multishift, inv_param.iter,
-                 inv_param.secs, inv_param.gflops);
+        qmessage("QUDA_MSCG_SOURCE_ITER,%d,%d,%d,%.12e,%.12e\n", srci,
+                 multishift, inv_param.iter, inv_param.secs, inv_param.gflops);
       tot_iterations += inv_param.iter;
       tot_gflops += inv_param.gflops;
       tot_secs += inv_param.secs;
@@ -5181,13 +5256,16 @@ void get_staggered_multishift_even_quda(quda_inverter& qinv, std::vector<Ty*> re
   inv_param.gflops = tot_gflops;
   inv_param.secs = tot_secs;
   inv_param.iter = tot_iterations;
-  { // Completion summaries are essential output at every verbosity level.
-    qmessage("Done multishift: %8d iter / %.6f secs = %.3f Gflops %.3f Gflops/GPU, "
-             "Cost %.3f Gflops \n",
-             inv_param.iter, inv_param.secs, inv_param.gflops / inv_param.secs,
-             inv_param.gflops / (inv_param.secs * qlat::get_num_node()), inv_param.gflops);
+  {  // Completion summaries are essential output at every verbosity level.
+    qmessage(
+        "Done multishift: %8d iter / %.6f secs = %.3f Gflops %.3f Gflops/GPU, "
+        "Cost %.3f Gflops \n",
+        inv_param.iter, inv_param.secs, inv_param.gflops / inv_param.secs,
+        inv_param.gflops / (inv_param.secs * qlat::get_num_node()),
+        inv_param.gflops);
   }
-  const double measured_secs = inv_param.secs, measured_gflops = inv_param.gflops;
+  const double measured_secs = inv_param.secs,
+               measured_gflops = inv_param.gflops;
   const Int measured_iter = inv_param.iter;
   qinv.inv_param = inv_param_bak;
   qinv.inv_param.secs = measured_secs;
@@ -5306,7 +5384,8 @@ inline void quda_inverter::gauge_fix(qlat::ComplexD* quda_gf, Int gf_gauge_dir,
 
 }  // namespace qlat
 
-// Preserve the six-argument public interface for callers including only this header.
+// Preserve the six-argument public interface for callers including only this
+// header.
 #include "utils_staggered_multishift_mcg.h"
 
 #endif

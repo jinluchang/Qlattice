@@ -1,5 +1,6 @@
 #pragma once
 
+#include <qlat-utils/lat-data-func.h>
 #include <qlat/hmc.h>
 #include <qlat/wilson-flow.h>
 

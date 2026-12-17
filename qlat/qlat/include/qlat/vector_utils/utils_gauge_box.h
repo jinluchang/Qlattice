@@ -19,7 +19,7 @@ namespace qlat
 enum struct Su3 : Int { u9, u6, uA };
 
 // referece from some pointers
-template <class Ty, Su3 type>
+template <typename Ty, Su3 type>
 struct API FieldBoxT {
   // Avoid copy constructor when possible
   // (it is likely not what you think it is)
@@ -37,8 +37,34 @@ struct API FieldBoxT {
     // type = Su3::u9;
     Multiplicity = 9;
   }
+  //
+  template <typename M, Int civ>
+  FieldBoxT(FieldM<M, civ>& fr)
+  {
+    init(fr);
+  }
+  //
+  FieldBoxT(Ty* p, const Geometry& geo_, int8_t Multiplicity_ = 1)
+  {
+    init(p, geo_, Multiplicity_);
+  }
 
-  template <class M, Int civ>
+  FieldBoxT(const FieldBoxT<Ty, type>& vp)
+  {
+    v = vp.v;
+    geo.set_view(vp.geo());
+    Multiplicity = vp.Multiplicity;
+  }
+
+  FieldBoxT(FieldBoxT<Ty, type>&& vp) noexcept
+  {
+    v = vp.v;
+    geo.set_view(vp.geo());
+    Multiplicity = vp.Multiplicity;
+  }
+  ~FieldBoxT() { clear(); }
+
+  template <typename M, Int civ>
   void init(FieldM<M, civ>& fr)
   {
     Qassert(Is_data_double<Ty>() == Is_data_double<M>());
@@ -58,17 +84,6 @@ struct API FieldBoxT {
     if (type == Su3::uA) {
       Qassert(Multiplicity % 6 == 0);
     }
-  }
-  //
-  template <class M, Int civ>
-  FieldBoxT(FieldM<M, civ>& fr)
-  {
-    init(fr);
-  }
-  //
-  FieldBoxT(Ty* p, const Geometry& geo_, int8_t Multiplicity_ = 1)
-  {
-    init(p, geo_, Multiplicity_);
   }
   // will check whether geo is good to use
   void init(Ty* p, const Geometry& geo_, int8_t Multiplicity_ = 1)
@@ -92,21 +107,6 @@ struct API FieldBoxT {
       Qassert(Multiplicity % 6 == 0);
     }
   }
-
-  FieldBoxT(const FieldBoxT<Ty, type>& vp)
-  {
-    v = vp.v;
-    geo.set_view(vp.geo());
-    Multiplicity = vp.Multiplicity;
-  }
-
-  FieldBoxT(FieldBoxT<Ty, type>&& vp) noexcept
-  {
-    v = vp.v;
-    geo.set_view(vp.geo());
-    Multiplicity = vp.Multiplicity;
-  }
-  ~FieldBoxT() { clear(); }
   //
   void init() { clear(); }
   //
@@ -193,12 +193,12 @@ struct API FieldBoxT {
   {
     const Long V = geo().local_volume();
     const Long V_ex = geo().local_volume_expanded();
-    qmessage("FieldM %2d, nc %2d, V %10" PRId64 ", Vex %10" PRId64 ", ", Multiplicity, nc(), V,
-             V_ex);
+    qmessage("FieldM %2d, nc %2d, V %10" PRId64 ", Vex %10" PRId64 ", ",
+             Multiplicity, nc(), V, V_ex);
     display_mem_type(v.p);
   }
 
-  template <class Tb>
+  template <typename Tb>
   qacc void construct(Tb* r, const Coordinate& xl, const Long mu = 0)
   {
     const Ty* s = data(xl, mu);
@@ -238,7 +238,7 @@ struct API FieldBoxT {
     }
   }
 
-  template <class Tb>
+  template <typename Tb>
   qacc void copy_from(const Tb* s, const Coordinate& xl, const Long mu = 0)
   {
     Ty* r = data(xl, mu);
@@ -276,7 +276,7 @@ struct API FieldBoxT {
     }
   }
 
-  template <class Tb>
+  template <typename Tb>
   qacc void add_from(const Tb* s, const Coordinate& xl, const Long mu = 0)
   {
     Ty* r = data(xl, mu);
@@ -320,7 +320,7 @@ struct API FieldBoxT {
   }
 };
 
-template <class Ty, Su3 ta, class Tf, Su3 tb>
+template <typename Ty, Su3 ta, typename Tf, Su3 tb>
 void copy_ux(FieldBoxT<Ty, ta>& fr, FieldBoxT<Tf, tb>& fs)
 {
   // Qassert(fs.geo() == fr.geo());
@@ -342,7 +342,7 @@ void copy_ux(FieldBoxT<Ty, ta>& fr, FieldBoxT<Tf, tb>& fs)
   });
 }
 
-template <class Ty, Su3 ta, class Tf, Su3 tb>
+template <typename Ty, Su3 ta, typename Tf, Su3 tb>
 void copy_uf(FieldBoxT<Ty, ta>& fr, FieldBoxT<Tf, tb>& fs, Int dr, Int ds)
 {
   // Qassert(fs.geo() == fr.geo());
@@ -360,7 +360,7 @@ void copy_uf(FieldBoxT<Ty, ta>& fr, FieldBoxT<Tf, tb>& fs, Int dr, Int ds)
   });
 }
 
-template <class Ty, class Tf, Su3 ta>
+template <typename Ty, typename Tf, Su3 ta>
 void copy_fields(FieldBoxT<Ty, ta>& fr, FieldBoxT<Tf, ta>& fs)
 {
   if (fr.data() != fs.data()) {
@@ -369,14 +369,14 @@ void copy_fields(FieldBoxT<Ty, ta>& fr, FieldBoxT<Tf, ta>& fs)
   }
 }
 
-template <class Ty, Su3 type>
+template <typename Ty, Su3 type>
 void refresh_expanded_GPU(FieldBoxT<Ty, type>& g, const std::string& tag = "",
                           const Int GPU = 1, const QBOOL dummy = QTRUE)
 {
   refresh_expanded_GPU(g.data(), g.geo(), g.Multiplicity, tag, GPU, dummy);
 }
 
-template <class Ty, Su3 type>
+template <typename Ty, Su3 type>
 void refresh_expanded_GPU(FieldBoxT<Ty, type>& g, const Int dir,
                           const Int GPU = 1, const QBOOL dummy = QTRUE)
 {

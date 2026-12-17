@@ -29,7 +29,7 @@ namespace qlat
 // zero-initialised semantics), and destroy() before the containing object
 // goes away.  T must be trivially destructible.
 
-template <class T>
+template <typename T>
 struct QlatAlignedStorage {
   static constexpr std::size_t max_align = alignof(std::max_align_t);
   static constexpr std::size_t align = alignof(T);
@@ -37,13 +37,13 @@ struct QlatAlignedStorage {
       align > max_align ? align - max_align : 0;
   static constexpr std::size_t size = sizeof(T) + slack;
   //
+  alignas(max_align) char data[size];
+  //
   static_assert(align <= max_align || align % max_align == 0,
                 "alignment must be a multiple of alignof(std::max_align_t)");
   static_assert(size >= sizeof(T), "storage must be large enough for T");
   static_assert(std::is_trivially_destructible<T>::value,
                 "T must be trivially destructible to live in raw storage");
-  //
-  alignas(max_align) char data[size];
   //
   char* base() noexcept { return data; }
   //

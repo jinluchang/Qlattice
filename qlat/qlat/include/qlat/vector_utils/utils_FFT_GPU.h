@@ -116,16 +116,6 @@ struct FFT_Vecs {
   MPI_Comm fft_comm;
   std::vector<size_t> MPI_para;
   size_t MPI_datasize;
-  ////MPI fft paras
-
-  template <typename Ty>
-  void set_plan(std::vector<Int>& nv_set, Int civ_set = 2,
-                std::vector<size_t> MPI_para_set = std::vector<size_t>());
-
-  inline void clear_plan();
-
-  template <typename Ty>
-  void do_fft(Ty* inputD, bool fftdir = true, bool dummy = true);
 
   ////only one mode (cpu/gpu) per FFT struct
   FFT_Vecs(bool GPU_set = true)
@@ -163,6 +153,16 @@ struct FFT_Vecs {
     // fftw_mpi_cleanup();
     delete[] nrank;
   }
+  ////MPI fft paras
+
+  template <typename Ty>
+  void set_plan(std::vector<Int>& nv_set, Int civ_set = 2,
+                std::vector<size_t> MPI_para_set = std::vector<size_t>());
+
+  inline void clear_plan();
+
+  template <typename Ty>
+  void do_fft(Ty* inputD, bool fftdir = true, bool dummy = true);
 };
 
 template <typename Ty>
@@ -614,6 +614,8 @@ struct fft_schedule {
     bsize = -1;
   }
 
+  ~fft_schedule() { clear_mem(); }
+
   ////-1 auto choose MPI and civ
   ////-2, nvec, civ with MPI, -3 nvec, civ without MPI
   template <typename Ty>
@@ -997,11 +999,9 @@ struct fft_schedule {
     flag_mem_set = false;
     NEED_COPY = 1;
   }
-
-  ~fft_schedule() { clear_mem(); }
 };
 
-template <class Ty, Int civ>
+template <typename Ty, Int civ>
 void fft_fieldM_test(std::vector<qlat::FieldM<Ty, civ>>& src,
                      bool fftdir = true, bool GPU = true, bool fft4D = false)
 {
@@ -1044,7 +1044,7 @@ void fft_fieldM_test(std::vector<qlat::FieldM<Ty, civ>>& src,
   fft.dojob(data, fftdir);
 }
 
-template <class Ty, Int civ>
+template <typename Ty, Int civ>
 void fft_fieldM(fft_schedule& fft, std::vector<qlat::FieldM<Ty, civ>>& src,
                 bool fftdir = true)
 {
@@ -1108,6 +1108,8 @@ struct fft_gpu_copy {
     fft.is_copy = true;
   }
 
+  ~fft_gpu_copy() { clear(); }
+
   inline void swap(fft_gpu_copy& x)
   {
     Qassert(not is_copy);
@@ -1155,8 +1157,6 @@ struct fft_gpu_copy {
       fftP = NULL;
     }
   }
-
-  ~fft_gpu_copy() { clear(); }
 };
 
 inline bool operator<(const FFTGPUPlanKey& x, const FFTGPUPlanKey& y)
@@ -1320,7 +1320,7 @@ inline bool check_fft_mode(const Int nfft, const Geometry& geo,
   return use_qlat;
 }
 
-template <class Ty>
+template <typename Ty>
 void fft_fieldM(std::vector<Ty*>& data, Int civ, const Geometry& geo,
                 bool fftdir = true, bool fft4d = false)
 {
@@ -1352,7 +1352,7 @@ void fft_fieldM(std::vector<Ty*>& data, Int civ, const Geometry& geo,
   get_fft_gpu_plan(fkey).fftP->dojob(data, fftdir);
 }
 
-template <class Ty>
+template <typename Ty>
 void fft_fieldM(Ty* src, Int nvec, Int civ, const Geometry& geo,
                 bool fftdir = true, bool fft4d = false)
 {
@@ -1365,7 +1365,7 @@ void fft_fieldM(Ty* src, Int nvec, Int civ, const Geometry& geo,
   fft_fieldM<Ty>(data, civ, geo, fftdir, fft4d);
 }
 
-template <class Ty, Int civ>
+template <typename Ty, Int civ>
 void fft_fieldM(std::vector<qlat::FieldM<Ty, civ>>& src, bool fftdir = true,
                 bool fft4d = false)
 {
@@ -1400,7 +1400,7 @@ void fft_fieldM(std::vector<qlat::FieldM<Ty, civ>>& src, bool fftdir = true,
   }
 }
 
-template <class M>
+template <typename M>
 void fft_fieldM(std::vector<Handle<qlat::Field<M>>>& src, bool fftdir = true,
                 bool fft4d = false)
 {
@@ -1495,7 +1495,7 @@ void FFT_vecs_corr(qlat::vector_gpu<Ty>& src,
   }
 }
 
-template <class Ty>
+template <typename Ty>
 void fft_fieldG(std::vector<qlat::FieldG<Ty>>& src, bool fftdir = true,
                 bool fft4d = false, const bool check_qlat = true)
 {

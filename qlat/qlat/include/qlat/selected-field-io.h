@@ -17,7 +17,7 @@ bool is_selected_field(const std::string& path);
 
 // ---------------------------------------
 
-template <class M>
+template <typename M>
 crc32_t field_crc32(const SelectedField<M>& sf, const FieldSelection& fsel,
                     const Coordinate& new_size_node_ = Coordinate())
 {
@@ -50,7 +50,7 @@ crc32_t field_crc32(const SelectedField<M>& sf, const FieldSelection& fsel,
   return crc;
 }
 
-template <class M>
+template <typename M>
 Long write_selected_field(const SelectedField<M>& sf, const std::string& path,
                           const FieldSelection& fsel,
                           const Coordinate& new_size_node_ = Coordinate())
@@ -141,7 +141,7 @@ Long write_selected_field(const SelectedField<M>& sf, const std::string& path,
   return total_bytes;
 }
 
-template <class M>
+template <typename M>
 Long read_selected_field(SelectedField<M>& sf, const std::string& path,
                          const FieldSelection& fsel,
                          const Coordinate& new_size_node_ = Coordinate())
@@ -230,7 +230,7 @@ Long read_selected_field(SelectedField<M>& sf, const std::string& path,
   return total_bytes;
 }
 
-template <class M>
+template <typename M>
 Long write_selected_field_64(const SelectedField<M>& f, const std::string& path,
                              const FieldSelection& fsel,
                              const Coordinate& new_size_node_ = Coordinate())
@@ -244,7 +244,7 @@ Long write_selected_field_64(const SelectedField<M>& f, const std::string& path,
   return total_bytes;
 }
 
-template <class M>
+template <typename M>
 Long read_selected_field_64(SelectedField<M>& sf, const std::string& path,
                             const FieldSelection& fsel,
                             const Coordinate& new_size_node_ = Coordinate())
@@ -260,7 +260,7 @@ Long read_selected_field_64(SelectedField<M>& sf, const std::string& path,
   }
 }
 
-template <class M>
+template <typename M>
 Long write_selected_field_double(
     const SelectedField<M>& f, const std::string& path,
     const FieldSelection& fsel, const Coordinate& new_size_node_ = Coordinate())
@@ -274,7 +274,7 @@ Long write_selected_field_double(
   return total_bytes;
 }
 
-template <class M>
+template <typename M>
 Long read_selected_field_double(SelectedField<M>& sf, const std::string& path,
                                 const FieldSelection& fsel,
                                 const Coordinate& new_size_node_ = Coordinate())
@@ -290,7 +290,7 @@ Long read_selected_field_double(SelectedField<M>& sf, const std::string& path,
   }
 }
 
-template <class M>
+template <typename M>
 Long write_selected_field_float_from_double(
     const SelectedField<M>& f, const std::string& path,
     const FieldSelection& fsel, const Coordinate& new_size_node_ = Coordinate())
@@ -304,7 +304,7 @@ Long write_selected_field_float_from_double(
   return total_bytes;
 }
 
-template <class M>
+template <typename M>
 Long read_selected_field_double_from_float(
     SelectedField<M>& f, const std::string& path, const FieldSelection& fsel,
     const Coordinate& new_size_node_ = Coordinate())
@@ -322,7 +322,7 @@ Long read_selected_field_double_from_float(
   }
 }
 
-template <class M>
+template <typename M>
 Long write_selected_field(const Field<M>& f, const std::string& path,
                           const FieldSelection& fsel,
                           const Coordinate& new_size_node_ = Coordinate())
@@ -333,7 +333,7 @@ Long write_selected_field(const Field<M>& f, const std::string& path,
   return write_selected_field(sf, path, fsel, new_size_node_);
 }
 
-template <class M>
+template <typename M>
 Long write_selected_field_64(const Field<M>& f, const std::string& path,
                              const FieldSelection& fsel,
                              const Coordinate& new_size_node_ = Coordinate())
@@ -344,7 +344,7 @@ Long write_selected_field_64(const Field<M>& f, const std::string& path,
   return write_selected_field_64(sf, path, fsel, new_size_node_);
 }
 
-template <class M>
+template <typename M>
 Long write_selected_field_double(
     const Field<M>& f, const std::string& path, const FieldSelection& fsel,
     const Coordinate& new_size_node_ = Coordinate())
@@ -355,7 +355,7 @@ Long write_selected_field_double(
   return write_selected_field_double(sf, path, fsel, new_size_node_);
 }
 
-template <class M>
+template <typename M>
 Long write_selected_field_float_from_double(
     const Field<M>& f, const std::string& path, const FieldSelection& fsel,
     const Coordinate& new_size_node_ = Coordinate())
@@ -366,7 +366,7 @@ Long write_selected_field_float_from_double(
   return write_selected_field_float_from_double(sf, path, fsel, new_size_node_);
 }
 
-template <class M>
+template <typename M>
 Long read_selected_field(Field<M>& f, const std::string& path,
                          const FieldSelection& fsel,
                          const Coordinate& new_size_node_ = Coordinate())
@@ -380,7 +380,7 @@ Long read_selected_field(Field<M>& f, const std::string& path,
   return total_bytes;
 }
 
-template <class M>
+template <typename M>
 Long read_selected_field_64(Field<M>& f, const std::string& path,
                             const FieldSelection& fsel,
                             const Coordinate& new_size_node_ = Coordinate())
@@ -395,7 +395,7 @@ Long read_selected_field_64(Field<M>& f, const std::string& path,
   return total_bytes;
 }
 
-template <class M>
+template <typename M>
 Long read_selected_field_double(Field<M>& f, const std::string& path,
                                 const FieldSelection& fsel,
                                 const Coordinate& new_size_node_ = Coordinate())
@@ -410,7 +410,7 @@ Long read_selected_field_double(Field<M>& f, const std::string& path,
   return total_bytes;
 }
 
-template <class M>
+template <typename M>
 Long read_selected_field_double_from_float(
     Field<M>& f, const std::string& path, const FieldSelection& fsel,
     const Coordinate& new_size_node_ = Coordinate())

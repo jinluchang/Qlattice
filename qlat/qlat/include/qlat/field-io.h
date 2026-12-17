@@ -7,7 +7,7 @@
 namespace qlat
 {  //
 
-template <class M>
+template <typename M>
 crc32_t field_simple_checksum(const Field<M>& f)
 // call with data endianness native to the machine
 {
@@ -25,7 +25,7 @@ crc32_t field_simple_checksum(const Field<M>& f)
   return ret;
 }
 
-template <class M>
+template <typename M>
 crc32_t field_crc32_shuffle(const Field<M>& f)
 {
   TIMER_VERBOSE_FLOPS("field_crc32_shuffle");
@@ -46,7 +46,7 @@ crc32_t field_crc32_shuffle(const Field<M>& f)
   return ret;
 }
 
-template <class M>
+template <typename M>
 crc32_t field_crc32_sites(const Field<M>& f)
 {
   TIMER_VERBOSE_FLOPS("field_crc32_sites");
@@ -80,7 +80,7 @@ crc32_t field_crc32_sites(const Field<M>& f)
   return ret;
 }
 
-template <class M>
+template <typename M>
 crc32_t field_crc32(const Field<M>& f)
 {
   return field_crc32_shuffle(f);
@@ -88,7 +88,7 @@ crc32_t field_crc32(const Field<M>& f)
 
 // ----------------------
 
-template <class M>
+template <typename M>
 Long dist_write_field(const Field<M>& f, const Coordinate& new_size_node,
                       const std::string& path)
 // interface_function
@@ -102,7 +102,7 @@ Long dist_write_field(const Field<M>& f, const Coordinate& new_size_node,
   return total_bytes;
 }
 
-template <class M>
+template <typename M>
 Long dist_read_field(Field<M>& f, const std::string& path)
 // interface_function
 {
@@ -126,7 +126,7 @@ Long dist_read_field(Field<M>& f, const std::string& path)
   }
 }
 
-template <class M, class N>
+template <typename M, typename N>
 void convert_field_float_from_double(Field<N>& ff, const Field<M>& f)
 // interface_function
 {
@@ -147,7 +147,7 @@ void convert_field_float_from_double(Field<N>& ff, const Field<M>& f)
   qacc_for(i, ffd.size(), { ffd[i] = fd[i]; });
 }
 
-template <class M, class N>
+template <typename M, typename N>
 void convert_field_double_from_float(Field<N>& ff, const Field<M>& f)
 // interface_function
 {
@@ -169,7 +169,7 @@ void convert_field_double_from_float(Field<N>& ff, const Field<M>& f)
   qacc_for(i, ffd.size(), { ffd[i] = fd[i]; });
 }
 
-template <class M>
+template <typename M>
 Long dist_write_field_float_from_double(const Field<M>& f,
                                         const std::string& path)
 // interface_function
@@ -183,7 +183,7 @@ Long dist_write_field_float_from_double(const Field<M>& f,
   return total_bytes;
 }
 
-template <class M>
+template <typename M>
 Long dist_write_field_float_from_double(const Field<M>& f,
                                         const Coordinate& new_size_node,
                                         const std::string& path)
@@ -198,7 +198,7 @@ Long dist_write_field_float_from_double(const Field<M>& f,
   return total_bytes;
 }
 
-template <class M>
+template <typename M>
 Long dist_read_field_double_from_float(Field<M>& f, const std::string& path)
 // interface_function
 {
@@ -215,7 +215,7 @@ Long dist_read_field_double_from_float(Field<M>& f, const std::string& path)
   }
 }
 
-template <class M>
+template <typename M>
 Long dist_write_field_double(const Field<M>& f, const std::string& path)
 // interface_function
 {
@@ -228,7 +228,7 @@ Long dist_write_field_double(const Field<M>& f, const std::string& path)
   return total_bytes;
 }
 
-template <class M>
+template <typename M>
 Long dist_write_field_double(const Field<M>& f, const Coordinate& new_size_node,
                              const std::string& path)
 // interface_function
@@ -242,7 +242,7 @@ Long dist_write_field_double(const Field<M>& f, const Coordinate& new_size_node,
   return total_bytes;
 }
 
-template <class M>
+template <typename M>
 Long dist_read_field_double(Field<M>& f, const std::string& path)
 // interface_function
 {
@@ -313,7 +313,7 @@ inline void read_geo_info(Coordinate& total_site, Int& multiplicity,
   bcast(Vector<crc32_t>(&crc, 1));
 }
 
-template <class M>
+template <typename M>
 Long write_field(const Field<M>& f, const std::string& path,
                  const Coordinate& new_size_node = Coordinate())
 // if new_size_node != Coordinate() then use dist_write_field
@@ -345,7 +345,7 @@ Long write_field(const Field<M>& f, const std::string& path,
   return file_size;
 }
 
-template <class M>
+template <typename M>
 Long read_field(Field<M>& f, const std::string& path,
                 const Coordinate& new_size_node_ = Coordinate())
 // assume new_size_node is properly choosen so that concatenate the new fields
@@ -407,7 +407,7 @@ Long read_field(Field<M>& f, const std::string& path,
   return file_size;
 }
 
-template <class M>
+template <typename M>
 Long write_field_float_from_double(
     const Field<M>& f, const std::string& path,
     const Coordinate& new_size_node = Coordinate())
@@ -422,7 +422,7 @@ Long write_field_float_from_double(
   return total_bytes;
 }
 
-template <class M>
+template <typename M>
 Long read_field_double_from_float(
     Field<M>& f, const std::string& path,
     const Coordinate& new_size_node = Coordinate())
@@ -441,7 +441,7 @@ Long read_field_double_from_float(
   }
 }
 
-template <class M>
+template <typename M>
 Long write_field_64(const Field<M>& f, const std::string& path,
                     const Coordinate& new_size_node = Coordinate())
 // interface_function
@@ -455,7 +455,7 @@ Long write_field_64(const Field<M>& f, const std::string& path,
   return total_bytes;
 }
 
-template <class M>
+template <typename M>
 Long read_field_64(Field<M>& f, const std::string& path,
                    const Coordinate& new_size_node = Coordinate())
 // interface_function
@@ -471,7 +471,7 @@ Long read_field_64(Field<M>& f, const std::string& path,
   }
 }
 
-template <class M>
+template <typename M>
 Long write_field_double(const Field<M>& f, const std::string& path,
                         const Coordinate& new_size_node = Coordinate())
 // interface_function
@@ -485,7 +485,7 @@ Long write_field_double(const Field<M>& f, const std::string& path,
   return total_bytes;
 }
 
-template <class M>
+template <typename M>
 Long read_field_double(Field<M>& f, const std::string& path,
                        const Coordinate& new_size_node = Coordinate())
 // interface_function

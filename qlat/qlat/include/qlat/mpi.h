@@ -2,6 +2,7 @@
 
 #include <qlat-utils/cache.h>
 #include <qlat-utils/lat-data.h>
+#include <qlat-utils/mpi-auto.h>
 #include <qlat/core.h>
 #include <qlat/utils-coordinate.h>
 
@@ -14,68 +15,68 @@
 namespace qlat
 {  //
 
-template <class M>
+template <typename M>
 struct IsMpiDataType {
   static constexpr bool value = false;
   static constexpr bool is_complex = false;
+  using ElementaryType = M;
   static const std::string get_type_name() { return "unknown_type"; }
   static MPI_Datatype get_mpi_datatype() { return MPI_BYTE; }
-  using ElementaryType = M;
 };
 
 template <>
 struct IsMpiDataType<int8_t> {
   static constexpr bool value = true;
   static constexpr bool is_complex = false;
+  using ElementaryType = int8_t;
   static const std::string get_type_name() { return "Int8t"; }
   static MPI_Datatype get_mpi_datatype() { return MPI_INT8_T; }
-  using ElementaryType = int8_t;
 };
 
 template <>
 struct IsMpiDataType<int32_t> {
   static constexpr bool value = true;
   static constexpr bool is_complex = false;
+  using ElementaryType = int32_t;
   static const std::string get_type_name() { return "Int32t"; }
   static MPI_Datatype get_mpi_datatype() { return MPI_INT32_T; }
-  using ElementaryType = int32_t;
 };
 
 template <>
 struct IsMpiDataType<int64_t> {
   static constexpr bool value = true;
   static constexpr bool is_complex = false;
+  using ElementaryType = int64_t;
   static const std::string get_type_name() { return "Int64t"; }
   static MPI_Datatype get_mpi_datatype() { return MPI_INT64_T; }
-  using ElementaryType = int64_t;
 };
 
 template <>
 struct IsMpiDataType<RealF> {
   static constexpr bool value = true;
   static constexpr bool is_complex = false;
+  using ElementaryType = RealF;
   static const std::string get_type_name() { return "RealF"; }
   static MPI_Datatype get_mpi_datatype() { return MPI_FLOAT; }
-  using ElementaryType = RealF;
 };
 
 template <>
 struct IsMpiDataType<RealD> {
   static constexpr bool value = true;
   static constexpr bool is_complex = false;
+  using ElementaryType = RealD;
   static const std::string get_type_name() { return "RealD"; }
   static MPI_Datatype get_mpi_datatype() { return MPI_DOUBLE; }
-  using ElementaryType = RealD;
 };
 
-template <class M>
+template <typename M>
 qacc constexpr bool is_mpi_datatype()
 // Char, Int, Long, RealF, RealD
 {
   return IsMpiDataType<M>::value;
 }
 
-template <class M, QLAT_ENABLE_IF(is_mpi_datatype<M>())>
+template <typename M, QLAT_ENABLE_IF(is_mpi_datatype<M>())>
 MPI_Datatype get_mpi_datatype()
 {
   return IsMpiDataType<M>::get_mpi_datatype();
@@ -158,6 +159,14 @@ inline const Coordinate& get_coor_node()
 
 struct API GeometryNodeNeighbor {
   Int dest[2][DIMN];
+  //
+  GeometryNodeNeighbor() {}
+  GeometryNodeNeighbor(bool initialize)
+  {
+    if (initialize) {
+      init();
+    }
+  }
   // dest[dir][mu]
   // dir = 0, 1 for Plus dir or Minus dir
   // 0 <= mu < 4 for different directions
@@ -176,14 +185,6 @@ struct API GeometryNodeNeighbor {
       --coor[mu];
       regularize_coordinate(coor, size_node);
       dest[1][mu] = id_node_from_coor_node(coor);
-    }
-  }
-  //
-  GeometryNodeNeighbor() {}
-  GeometryNodeNeighbor(bool initialize)
-  {
-    if (initialize) {
-      init();
     }
   }
 };
@@ -259,7 +260,7 @@ Int mpi_bcast(void* buffer, const Long count, MPI_Datatype datatype,
 Int mpi_allreduce(const void* sendbuf, void* recvbuf, const Long count,
                   MPI_Datatype datatype, MPI_Op op, MPI_Comm comm);
 
-template <class M, QLAT_ENABLE_IF(is_mpi_datatype<M>())>
+template <typename M, QLAT_ENABLE_IF(is_mpi_datatype<M>())>
 Int mpi_allreduce(const Vector<M>& sendbuf, Vector<M> recvbuf, MPI_Op op,
                   MPI_Comm comm)
 {
@@ -269,7 +270,7 @@ Int mpi_allreduce(const Vector<M>& sendbuf, Vector<M> recvbuf, MPI_Op op,
                        op, comm);
 }
 
-template <class M, QLAT_ENABLE_IF(is_mpi_datatype<M>())>
+template <typename M, QLAT_ENABLE_IF(is_mpi_datatype<M>())>
 Int glb_sum(Vector<M> recvbuf, const Vector<M>& sendbuf)
 {
   if (is_same<M, Char>()) {
@@ -278,19 +279,19 @@ Int glb_sum(Vector<M> recvbuf, const Vector<M>& sendbuf)
   return mpi_allreduce(sendbuf, recvbuf, MPI_SUM, get_comm());
 }
 
-template <class M, QLAT_ENABLE_IF(is_mpi_datatype<M>())>
+template <typename M, QLAT_ENABLE_IF(is_mpi_datatype<M>())>
 Int glb_max(Vector<M> recvbuf, const Vector<M>& sendbuf)
 {
   return mpi_allreduce(sendbuf, recvbuf, MPI_MAX, get_comm());
 }
 
-template <class M, QLAT_ENABLE_IF(is_mpi_datatype<M>())>
+template <typename M, QLAT_ENABLE_IF(is_mpi_datatype<M>())>
 Int glb_min(Vector<M> recvbuf, const Vector<M>& sendbuf)
 {
   return mpi_allreduce(sendbuf, recvbuf, MPI_MIN, get_comm());
 }
 
-template <class T, QLAT_ENABLE_IF(is_get_data_type<T>())>
+template <typename T, QLAT_ENABLE_IF(is_get_data_type<T>())>
 Int glb_sum(T& xx)
 {
   TIMER("glb_sum(T&xx)");
@@ -304,14 +305,14 @@ Int glb_sum(T& xx)
   return ret;
 }
 
-template <class M, QLAT_ENABLE_IF(is_data_value_type<M>())>
+template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>())>
 Int glb_sum(Vector<M> xx)
 // so that xx don't have to be a reference
 {
   return glb_sum<Vector<M>>(xx);
 }
 
-template <class M, QLAT_ENABLE_IF(is_data_value_type<M>())>
+template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>())>
 M f_glb_sum(const M& xx)
 // so that xx don't have to be a reference
 {
@@ -321,7 +322,7 @@ M f_glb_sum(const M& xx)
   return v;
 }
 
-template <class T, QLAT_ENABLE_IF(is_get_data_type<T>())>
+template <typename T, QLAT_ENABLE_IF(is_get_data_type<T>())>
 Int glb_max(T& xx)
 // Both send and recv buffer will be copied to and from memory of type
 // MemType::Comm.
@@ -337,14 +338,14 @@ Int glb_max(T& xx)
   return ret;
 }
 
-template <class M, QLAT_ENABLE_IF(is_data_value_type<M>())>
+template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>())>
 Int glb_max(Vector<M> xx)
 // so that xx don't have to be a reference
 {
   return glb_max<Vector<M>>(xx);
 }
 
-template <class M, QLAT_ENABLE_IF(is_data_value_type<M>())>
+template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>())>
 M f_glb_max(const M& xx)
 // so that xx don't have to be a reference
 {
@@ -354,7 +355,7 @@ M f_glb_max(const M& xx)
   return v;
 }
 
-template <class T, QLAT_ENABLE_IF(is_get_data_type<T>())>
+template <typename T, QLAT_ENABLE_IF(is_get_data_type<T>())>
 Int glb_min(T& xx)
 {
   TIMER("glb_min(T&xx)");
@@ -368,14 +369,14 @@ Int glb_min(T& xx)
   return ret;
 }
 
-template <class M, QLAT_ENABLE_IF(is_data_value_type<M>())>
+template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>())>
 Int glb_min(Vector<M> xx)
 // so that xx don't have to be a reference
 {
   return glb_min<Vector<M>>(xx);
 }
 
-template <class M, QLAT_ENABLE_IF(is_data_value_type<M>())>
+template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>())>
 M f_glb_min(const M& xx)
 // so that xx don't have to be a reference
 {
@@ -391,21 +392,21 @@ bool glb_all(const bool b);
 
 Int bcast(Vector<Char> recv, const Int root = 0);
 
-template <class T, QLAT_ENABLE_IF(is_get_data_type<T>())>
+template <typename T, QLAT_ENABLE_IF(is_get_data_type<T>())>
 Int bcast(T& xx, const Int root = 0)
 {
   Vector<Char> vec = get_data_char(xx);
   return bcast(vec, root);
 }
 
-template <class M, QLAT_ENABLE_IF(is_data_value_type<M>())>
+template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>())>
 Int bcast(Vector<M> xx, const Int root = 0)
 // so that xx don't have to be a reference
 {
   return bcast<Vector<M>>(xx, root);
 }
 
-template <class M, QLAT_ENABLE_IF(is_data_value_type<M>())>
+template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>())>
 Int bcast(std::vector<M>& recv, const Int root = 0)
 {
   if (1 == get_num_node()) {
@@ -419,7 +420,7 @@ Int bcast(std::vector<M>& recv, const Int root = 0)
   return ret;
 }
 
-template <class M, QLAT_ENABLE_IF(is_data_value_type<M>())>
+template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>())>
 Int bcast(vector<M>& recv, const Int root = 0)
 {
   if (1 == get_num_node()) {
@@ -439,7 +440,7 @@ Int bcast(vector<M>& recv, const Int root = 0)
   return ret;
 }
 
-template <class M, QLAT_ENABLE_IF(is_data_value_type<M>())>
+template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>())>
 Int bcast(std::vector<std::vector<M>>& datatable, const Int root = 0)
 {
   if (1 == get_num_node()) {
@@ -475,7 +476,7 @@ Int bcast(std::vector<std::string>& recv, const Int root = 0);
 
 Int bcast(PointsSelection& psel, const Int root = 0);
 
-template <class M>
+template <typename M>
 Int bcast(SelectedPoints<M>& sp, const Int root = 0)
 {
   TIMER("bcast(SelectedPoints&)");
@@ -498,7 +499,7 @@ Int bcast(SelectedPoints<M>& sp, const Int root = 0)
 
 Int bcast_any(Vector<Char> xx, const bool b);
 
-template <class T, QLAT_ENABLE_IF(is_get_data_type<T>())>
+template <typename T, QLAT_ENABLE_IF(is_get_data_type<T>())>
 Int bcast_any(T& xx, const bool b)
 // bcast to all nodes from any node if `b == true`.
 // `glb_any(b)` should be `true`, otherwise will return `-1`.
@@ -506,7 +507,7 @@ Int bcast_any(T& xx, const bool b)
   return bcast_any(get_data_char(xx), b);
 }
 
-template <class M, QLAT_ENABLE_IF(is_data_value_type<M>())>
+template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>())>
 M f_bcast(const M& xx, const Int root = 0)
 {
   M v = xx;
@@ -515,7 +516,7 @@ M f_bcast(const M& xx, const Int root = 0)
   return v;
 }
 
-template <class M, QLAT_ENABLE_IF(is_data_value_type<M>())>
+template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>())>
 M f_bcast_any(const M& xx, const bool b)
 {
   M v = xx;
@@ -527,9 +528,9 @@ M f_bcast_any(const M& xx, const bool b)
 
 Int all_gather(Vector<Char> recv, const Vector<Char> send);
 
-template <class T1, class T2,
-          class E1 = typename IsDataVectorType<T1>::ElementaryType,
-          class E2 = typename IsDataVectorType<T2>::ElementaryType,
+template <typename T1, typename T2,
+          typename E1 = typename IsDataVectorType<T1>::ElementaryType,
+          typename E2 = typename IsDataVectorType<T2>::ElementaryType,
           QLAT_ENABLE_IF(is_data_vector_type<T1>() and
                          is_data_vector_type<T2>() and (is_same<E1, E2>()))>
 Int all_gather(T1& recv, const T2& send)
@@ -539,9 +540,9 @@ Int all_gather(T1& recv, const T2& send)
   return all_gather(vec_recv, vec_send);
 }
 
-template <class M1, class T2,
-          class E1 = typename IsDataValueType<M1>::ElementaryType,
-          class E2 = typename IsDataVectorType<T2>::ElementaryType,
+template <typename M1, typename T2,
+          typename E1 = typename IsDataValueType<M1>::ElementaryType,
+          typename E2 = typename IsDataVectorType<T2>::ElementaryType,
           QLAT_ENABLE_IF(is_data_value_type<M1>() and
                          is_data_vector_type<T2>() and (is_same<E1, E2>()))>
 Int all_gather(Vector<M1> recv, const T2& send)
@@ -616,7 +617,7 @@ void end(const bool is_preserving_cache = false);
 
 // ----------------------------------
 
-template <class M>
+template <typename M>
 std::vector<char> pad_flag_data(const int64_t flag, const M& data)
 {
   std::vector<char> fdata(8 + sizeof(M), (char)0);
@@ -625,7 +626,7 @@ std::vector<char> pad_flag_data(const int64_t flag, const M& data)
   return fdata;
 }
 
-template <class M>
+template <typename M>
 void extract_flag_data(int64_t& flag, M& data, const std::vector<char>& fdata)
 {
   flag = fdata[0];
@@ -633,7 +634,7 @@ void extract_flag_data(int64_t& flag, M& data, const std::vector<char>& fdata)
   std::memcpy(&data, &fdata[8], sizeof(M));
 }
 
-template <class N>
+template <typename N>
 Int receive_job(int64_t& flag, N& data, const Int root = 0)
 {
   const Int mpi_tag = 3;
@@ -644,7 +645,7 @@ Int receive_job(int64_t& flag, N& data, const Int root = 0)
   return ret;
 }
 
-template <class M>
+template <typename M>
 Int send_result(const int64_t flag, const M& data, const Int root = 0)
 {
   const Int mpi_tag = 2;
@@ -653,7 +654,7 @@ Int send_result(const int64_t flag, const M& data, const Int root = 0)
                   get_comm());
 }
 
-template <class N>
+template <typename N>
 Int send_job(const int64_t flag, const N& data, const Int dest)
 {
   const Int mpi_tag = 3;
@@ -662,7 +663,7 @@ Int send_job(const int64_t flag, const N& data, const Int dest)
                   get_comm());
 }
 
-template <class M>
+template <typename M>
 Int receive_result(Int& source, int64_t& flag, M& result)
 {
   const Int mpi_tag = 2;
@@ -676,7 +677,7 @@ Int receive_result(Int& source, int64_t& flag, M& result)
   return ret;
 }
 
-template <class M>
+template <typename M>
 Int get_data_dir(Vector<M> recv, const Vector<M>& send, const Int dir)
 // dir = 0, 1 for Plus dir or Minus dir
 {
@@ -697,7 +698,7 @@ Int get_data_dir(Vector<M> recv, const Vector<M>& send, const Int dir)
   return ret;
 }
 
-template <class M>
+template <typename M>
 Int get_data_dir_mu(Vector<M> recv, const Vector<M>& send, const Int dir,
                     const Int mu)
 // dir = 0, 1 for Plus dir or Minus dir
@@ -719,13 +720,13 @@ Int get_data_dir_mu(Vector<M> recv, const Vector<M>& send, const Int dir,
   return ret;
 }
 
-template <class M>
+template <typename M>
 Int get_data_plus_mu(Vector<M> recv, const Vector<M>& send, const Int mu)
 {
   return get_data_dir_mu(recv, send, 0, mu);
 }
 
-template <class M>
+template <typename M>
 Int get_data_minus_mu(Vector<M> recv, const Vector<M>& send, const Int mu)
 {
   return get_data_dir_mu(recv, send, 1, mu);

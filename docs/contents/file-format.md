@@ -28,34 +28,34 @@ data[t][z][y][x][index_of_elem_on_this_site]
 Can read or write data in this format via:
 
 ```c++
-template <class M>
+template <typename M>
 long write_field(const Field<M>& f, const std::string& path,
                  const Coordinate& new_size_node = Coordinate());
 ```
 ```c++
-template <class M>
+template <typename M>
 long read_field(Field<M>& f, const std::string& path,
                 const Coordinate& new_size_node_ = Coordinate());
 ```
 ```c++
-template <class M>
+template <typename M>
 long write_field_float_from_double(
     const Field<M>& f, const std::string& path,
     const Coordinate& new_size_node = Coordinate());
 ```
 ```c++
-template <class M>
+template <typename M>
 long write_field_double(const Field<M>& f, const std::string& path,
                         const Coordinate& new_size_node = Coordinate());
 ```
 ```c++
-template <class M>
+template <typename M>
 long read_field_double_from_float(
     Field<M>& f, const std::string& path,
     const Coordinate& new_size_node = Coordinate());
 ```
 ```c++
-template <class M>
+template <typename M>
 long read_field_double(Field<M>& f, const std::string& path,
                        const Coordinate& new_size_node = Coordinate());
 ```

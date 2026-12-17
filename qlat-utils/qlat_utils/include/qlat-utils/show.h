@@ -93,7 +93,7 @@ inline std::string show(const std::string& x)
 
 inline std::string show_crc32(const uint32_t& x) { return ssprintf("%08X", x); }
 
-template <class T>
+template <typename T>
 std::string show_list(const std::vector<T>& vec)
 {
   std::ostringstream out;
@@ -103,7 +103,7 @@ std::string show_list(const std::vector<T>& vec)
   return out.str();
 }
 
-template <class T>
+template <typename T>
 std::string shows(const T& x)
 {
   std::ostringstream out;
@@ -111,7 +111,7 @@ std::string shows(const T& x)
   return out.str();
 }
 
-template <class T>
+template <typename T>
 T& reads(T& x, const std::string& str)
 {
   std::istringstream in(str);

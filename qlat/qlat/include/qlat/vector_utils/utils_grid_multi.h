@@ -18,7 +18,7 @@ namespace qlat
   geo1 new      geometry
   src to res : with civ to original geoA
 */
-template <class Ty>
+template <typename Ty>
 void grid_memory_reshape(qlat::vector<Ty*>& res, qlat::vector<Ty*>& src,
                          const Int civ, const Geometry& geo1,
                          const Geometry& geo0, const Geometry& geoA)
@@ -124,7 +124,7 @@ void grid_memory_reshape(qlat::vector<Ty*>& res, qlat::vector<Ty*>& src,
   }
 }
 
-template <class Ty>
+template <typename Ty>
 void grid_memory_reshape(qlat::vector<Ty*>& res, qlat::vector<Ty*>& src,
                          const Int civ, const Coordinate& n1,
                          const Coordinate& n0, const Coordinate& nA)

@@ -1,5 +1,10 @@
 # Structure of C++ code
 
+All qlat C++ record types are plain `struct`s with public members and no
+redundant `public:` labels. Members are ordered with data first, then the
+remaining support declarations, constructors, methods and friends (required
+dependency exceptions are documented in the C++ style section of `AGENTS.md`).
+
 ```c++
 const int DIMN = 4;
 struct Coordinate : public array<int, DIMN> {};
@@ -34,33 +39,33 @@ struct Geometry {
 ## vector and box
 
 ```c++
-template <class M>
+template <typename M>
 struct vector {
   bool is_copy;  // do not free memory if is_copy=true
   bool is_acc; // if place data on cudaMallocManaged memory (default false)
   Vector<M> v;
 };
-template <class M>
+template <typename M>
 struct vector_acc : vector<M> {
   // default is_acc = true
 };
 ```
 
 ```c++
-template <class M>
+template <typename M>
 struct box {
   bool is_copy;  // do not free memory if is_copy=true
   bool is_acc; // if place data on cudaMallocManaged memory (default false)
   Handle<M> v;
 };
-template <class M>
+template <typename M>
 struct box_acc : box<M> {
   // default is_acc = true
 };
 ```
 
 ```c++
-template <class M>
+template <typename M>
 struct API Vector {
   M* p;
   Long n;
@@ -68,7 +73,7 @@ struct API Vector {
 ```
 
 ```c++
-template <class M>
+template <typename M>
 struct API Handle {
 	M* p;
 };
@@ -77,7 +82,7 @@ struct API Handle {
 ## Field
 
 ```c++
-template <class M>
+template <typename M>
 struct Field {
   bool initialized;
   int multiplicity;
@@ -89,7 +94,7 @@ struct Field {
 ## FieldM
 
 ```c++
-template <class M, int multiplicity>
+template <typename M, int multiplicity>
 struct FieldM : Field<M> {};
 ```
 
@@ -113,7 +118,7 @@ struct API PointsSelection {
 ```
 
 ```c++
-template <class M>
+template <typename M>
 struct SelectedPoints {
   bool initialized;
   PointsDistType points_dist_type;  // default PointsDistType::Global (all node has the same data)
@@ -127,7 +132,7 @@ struct SelectedPoints {
 ## SelectedField
 
 ```c++
-template <class M>
+template <typename M>
 struct SelectedField {
   bool initialized;
   long n_elems;

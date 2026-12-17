@@ -136,7 +136,7 @@ inline void set_meson_vv_meson_old(FieldM<ComplexD, 8 * 8>& meson_vv_meson,
   rescale_field_with_psel_fsel_distribution(meson_vv_meson, pfdist);
 }
 
-template <class M>
+template <typename M>
 void set_field_range(Field<M>& f, const Long dis_sq_range)
 {
   TIMER_VERBOSE("set_field_range");

@@ -40,7 +40,7 @@ inline Coordinate get_default_serial_new_size_node(const Geometry& geo,
   return new_size_node;
 }
 
-template <class M>
+template <typename M>
 Long serial_write_field(const Field<M>& f, const std::string& path,
                         const Coordinate& new_size_node)
 // will append to the file
@@ -84,7 +84,7 @@ Long serial_write_field(const Field<M>& f, const std::string& path,
   return file_size;
 }
 
-template <class M>
+template <typename M>
 Long serial_read_field(Field<M>& f, const std::string& path,
                        const Coordinate& new_size_node, const Long offset = 0,
                        const Int whence = SEEK_SET)
@@ -142,7 +142,7 @@ Long serial_read_field(Field<M>& f, const std::string& path,
   return file_size;
 }
 
-template <class M>
+template <typename M>
 Long serial_read_field_par(Field<M>& f, const std::string& path,
                            const Coordinate& new_size_node,
                            const Long offset = 0, const Int whence = SEEK_SET)
@@ -184,7 +184,7 @@ Long serial_read_field_par(Field<M>& f, const std::string& path,
   return file_size;
 }
 
-template <class M>
+template <typename M>
 Long serial_write_field(const Field<M>& f, const std::string& path)
 // interface_function
 {
@@ -193,7 +193,7 @@ Long serial_write_field(const Field<M>& f, const std::string& path)
       get_default_serial_new_size_node(f.geo(), dist_write_par_limit()));
 }
 
-template <class M>
+template <typename M>
 Long serial_read_field(Field<M>& f, const std::string& path,
                        const Long offset = 0, const Int whence = SEEK_SET)
 // interface_function
@@ -203,7 +203,7 @@ Long serial_read_field(Field<M>& f, const std::string& path,
       offset, whence);
 }
 
-template <class M>
+template <typename M>
 Long serial_read_field_par(Field<M>& f, const std::string& path,
                            const Long offset = 0, const Int whence = SEEK_SET)
 // interface_function

@@ -49,24 +49,9 @@ struct Vec_redistribute {
 
   /////May need to change?
   qlat::vector<Int> secT;
-
-  inline void set_mem(Int b0_or, Int civa_or);
   Int flag_set_mem;
 
-  template <typename Ty>
-  void call_MPI(Int flag);
-
   bool copy_same_node;
-
-  template <typename Ty>
-  void re_order_recv(Int flag);
-
-  template <typename Ty>
-  void reorder(Ty* sendbuf, Ty* recvbuf, Int b0_or, Int civa_or, Int flag = 0);
-  ////void reorder(Ftype *sendbuf,Ftype *recvbuf,Int b0_or,Int
-  /// civa_or,qlat::vector<Int > secT_or,Int flag= 0);
-
-  inline void print_send_size();
 
   qlat::vector<Int> map_mpi_vec;
 
@@ -81,6 +66,21 @@ struct Vec_redistribute {
 
   Vec_redistribute(fft_desc_basic& fds, bool GPU_set = true);
   ~Vec_redistribute();
+
+  inline void set_mem(Int b0_or, Int civa_or);
+
+  template <typename Ty>
+  void call_MPI(Int flag);
+
+  template <typename Ty>
+  void re_order_recv(Int flag);
+
+  template <typename Ty>
+  void reorder(Ty* sendbuf, Ty* recvbuf, Int b0_or, Int civa_or, Int flag = 0);
+  ////void reorder(Ftype *sendbuf,Ftype *recvbuf,Int b0_or,Int
+  /// civa_or,qlat::vector<Int > secT_or,Int flag= 0);
+
+  inline void print_send_size();
 };
 
 inline Vec_redistribute::Vec_redistribute(fft_desc_basic& fds, bool GPU_set)
@@ -517,6 +517,8 @@ struct Rotate_vecs {
     flag_mem_set = false;
   }
 
+  ~Rotate_vecs() { clear_mem(); }
+
   void check_Bsize(size_t srcB)
   {
     if (Bsize == 0 or srcB != Bsize) {
@@ -741,8 +743,6 @@ struct Rotate_vecs {
     //
     s0 = NULL;
   }
-
-  ~Rotate_vecs() { clear_mem(); }
 };
 
 }  // namespace qlat

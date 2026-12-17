@@ -1,11 +1,12 @@
 #pragma once
 
+#include <qlat-utils/lat-data-func.h>
 #include <qlat/contract-wall-src-prop.h>
 
 namespace qlat
 {  //
 
-template <class M>
+template <typename M>
 void acc_field(Field<M>& f, const SelectedField<M>& sf,
                const ShiftShufflePlan& ssp)
 {
@@ -34,7 +35,7 @@ inline void contract_psel_fsel_distribution_acc(FieldM<ComplexD, 1>& pos,
   acc_field(pos, s_pos, ssp);
 }
 
-template <class M>
+template <typename M>
 void rescale_field_with_psel_fsel_distribution(
     Field<M>& f, const FieldM<ComplexD, 1>& pfdist)
 {

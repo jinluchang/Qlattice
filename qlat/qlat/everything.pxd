@@ -224,7 +224,7 @@ cdef extern from "qlat/field-expand.h" namespace "qlat":
 cdef extern from *:
     """
     #include <qlat/field-expand.h>
-    template <class M>
+    template <typename M>
     inline void py_refresh_expanded_field(qlat::Field<M>& f)
     { qlat::refresh_expanded(f); }
     inline qlat::CommPlan py_make_comm_plan(const qlat::Field<int8_t>& marks)
@@ -1178,7 +1178,7 @@ cdef extern from "qlat/vector_utils/utils_read_txt.h" namespace "qlat":
 cdef extern from *:
     """
     #include <qlat/field-fft.h>
-    template <class M>
+    template <typename M>
     inline void py_fft_complex_fields(
         std::vector<qlat::Handle<qlat::Field<M>>>& vec,
         const std::vector<int>& fft_dirs,
@@ -1190,34 +1190,34 @@ cdef extern from *:
       }
       qlat::fft_complex_fields(vec, fft_dirs, forwards, mode_fft);
     }
-    template <class M>
+    template <typename M>
     inline void py_field_iadd(qlat::Field<M>& f0, const qlat::Field<M>& f1)
     { f0 += f1; }
-    template <class M>
+    template <typename M>
     inline void py_field_isub(qlat::Field<M>& f0, const qlat::Field<M>& f1)
     { f0 -= f1; }
-    template <class M>
+    template <typename M>
     inline void py_field_imul_double(qlat::Field<M>& f, const qlat::RealD factor)
     { f *= factor; }
-    template <class M>
+    template <typename M>
     inline void py_field_imul_complex(qlat::Field<M>& f, const qlat::ComplexD& factor)
     { f *= factor; }
-    template <class M>
+    template <typename M>
     inline void py_field_imul_real_field(qlat::Field<M>& f, const qlat::Field<qlat::RealD>& f1)
     { f *= f1; }
-    template <class M>
+    template <typename M>
     inline void py_field_imul_complex_field(qlat::Field<M>& f, const qlat::Field<qlat::ComplexD>& f1)
     { f *= f1; }
-    template <class M>
+    template <typename M>
     inline void py_sfield_isub(qlat::SelectedField<M>& f0, const qlat::SelectedField<M>& f1)
     { f0 -= f1; }
-    template <class M>
+    template <typename M>
     inline void py_sfield_iadd(qlat::SelectedField<M>& f0, const qlat::SelectedField<M>& f1)
     { f0 += f1; }
-    template <class M>
+    template <typename M>
     inline void py_sfield_imul_double(qlat::SelectedField<M>& f, const qlat::RealD factor)
     { f *= factor; }
-    template <class M>
+    template <typename M>
     inline void py_set_phase_field(qlat::Field<M>& f, const qlat::CoordinateD& lmom)
     { qlat::set_phase_field(*(qlat::FieldM<M, 1>*)&f, lmom); }
     """

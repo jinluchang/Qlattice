@@ -1,4 +1,5 @@
 #include <qlat/qlat.h>
+#include <qlat-utils/lat-data-func.h>
 
 #include <complex>
 #include <iostream>
@@ -10,7 +11,7 @@ using namespace std;
 
 inline std::string show_lat_data_any(const LatData& any)
 {
-  switch (any.dtype()) {
+  switch (any.dtype) {
     case DataType::ComplexD: {
       const LatDataT<ComplexD>& view = any.as_typed<ComplexD>();
       return show(view);

@@ -7,7 +7,7 @@
 namespace qlat
 {  //
 
-template <class T, std::size_t N>
+template <typename T, std::size_t N>
 qacc void normalize_array_real(Array<T, N> p)
 //------------------------------------------------------------------
 // Few routines that are needed by the Unitarize routine
@@ -25,7 +25,7 @@ qacc void normalize_array_real(Array<T, N> p)
   }
 }
 
-template <class T, std::size_t N>
+template <typename T, std::size_t N>
 qacc void normalize_array_complex(Array<ComplexT<T>, N> p)
 //------------------------------------------------------------------
 // Few routines that are needed by the Unitarize routine
@@ -35,7 +35,7 @@ qacc void normalize_array_complex(Array<ComplexT<T>, N> p)
   normalize_array_real(p_r);
 }
 
-template <class T, std::size_t N>
+template <typename T, std::size_t N>
 qacc void orthogonalize_array_complex(Array<T, N> p2, const Array<T, N> p1)
 //	v2' = v2 - v1 * (v1^*, v2)
 // 	then	(v1^*, v2') = 0
@@ -51,7 +51,7 @@ qacc void orthogonalize_array_complex(Array<T, N> p2, const Array<T, N> p1)
   }
 }
 
-template <class T>
+template <typename T>
 qacc void cross_product_conj(Array<T, 3> v3, const Array<T, 3> v1,
                              const Array<T, 3> v2)
 // v3 = ( v1 x v2 )^*
@@ -61,7 +61,7 @@ qacc void cross_product_conj(Array<T, 3> v3, const Array<T, 3> v1,
   v3[2] = qconj(v1[0] * v2[1] - v1[1] * v2[0]);
 }
 
-template <class T>
+template <typename T>
 qacc void unitarize(ColorMatrixT<T>& cm)
 {
   Array<ComplexT<T>, 3> p1(cm.data());
@@ -151,7 +151,7 @@ qacc RealD neg_half_tr_square(const ColorMatrix& m)
          sqr(p[17]) * 0.75;  // 0.75 = (sqrt(3)/2)^2
 }
 
-template <class M>
+template <typename M>
 qacc M make_matrix_exp(const M& a, const Int max_order = 20)
 {
   M unit;
@@ -166,7 +166,7 @@ qacc M make_matrix_exp(const M& a, const Int max_order = 20)
   return t3;
 }
 
-template <class T>
+template <typename T>
 qacc ColorMatrixT<T> make_color_matrix_exp(const ColorMatrixT<T>& a,
                                            const Int max_order = 20)
 {
@@ -175,7 +175,7 @@ qacc ColorMatrixT<T> make_color_matrix_exp(const ColorMatrixT<T>& a,
   return ret;
 }
 
-template <class T>
+template <typename T>
 qacc ColorMatrixT<T> matrix_evolve(const ColorMatrixT<T>& gf_cm,
                                    const ColorMatrixT<T>& gm_cm,
                                    const RealD step_size)
@@ -187,7 +187,7 @@ qacc ColorMatrixT<T> matrix_evolve(const ColorMatrixT<T>& gf_cm,
   return t;
 }
 
-template <class T>
+template <typename T>
 qacc ColorMatrixT<T> matrix_evolve_dual(const ColorMatrixT<T>& gf_cm,
                                         const ColorMatrixT<T>& gm_cm,
                                         const RealD step_size)

@@ -61,6 +61,148 @@ struct io_vec {
 
   //////each noden has the memory order to t,z,y,x
   std::vector<std::vector<LInt>> map_Nitoi;
+
+  io_vec()
+  {
+    /////x,y,z,t
+    threadio = IO_THREAD;
+    MPI_size_c = 0;  ////tmp = NULL;
+    do_checksum = 0;
+    end_of_file = 0;
+    //
+    nx = 0;
+    ny = 0;
+    nz = 0;
+    nt = 0;
+    Nx = 0;
+    Ny = 0;
+    Nz = 0;
+    Nt = 0;
+    //
+    vol = 0;
+    noden = 0;
+    //
+    Nmpi = qlat::get_num_node();
+    rank = qlat::get_id_node();
+    //
+    ////buf = NULL;size_buf = 0;
+  }
+
+  ////fd = &fds;
+  io_vec(const Geometry& geo, Int ionum_or, Int threadio_set = IO_THREAD,
+         bool do_checksum_set = false)
+  {
+    TIMERA("Create io_vec");
+    /////x,y,z,t
+    threadio = threadio_set;
+    MPI_size_c = 0;  ////tmp = NULL;
+    do_checksum = do_checksum_set;
+    end_of_file = 0;
+    //
+    // int Nv = omp_get_max_threads();
+    // if(threadio < 1 or threadio > Nv){threadio = Nv;}
+    //
+    nv.resize(4);
+    Nv.resize(4);
+    for (Int i = 0; i < 4; i++) {
+      Nv[i] = geo.node_site[i];
+      nv[i] = geo.node_site[i] * geo.geon.size_node[i];
+    }
+    nx = nv[0];
+    ny = nv[1];
+    nz = nv[2];
+    nt = nv[3];
+    Nx = Nv[0];
+    Ny = Nv[1];
+    Nz = Nv[2];
+    Nt = Nv[3];
+    //
+    // set mapping to global geometry
+    geoB.set_view(get_geo_cache(geo));
+    //
+    vol = nx * ny * nz * nt;
+    noden = Nx * Ny * Nz * Nt;
+    //
+    Nmpi = qlat::get_num_node();
+    rank = qlat::get_id_node();
+    //
+    // for(Int ri=0;ri<Nmpi;ri++)MPI_Bcast(&map_Nitoi[ri][0],
+    // (noden/Nx)*sizeof(LInt), MPI_CHAR, ri, get_comm());
+    // if(node_ioL[rank]==0){map_Nitoi[rank].resize(0);}
+    //
+    node_ioL.resize(Nmpi);
+    if (ionum_or > 0 and ionum_or < Nmpi) {
+      ionum = ionum_or;
+    } else {
+      std::string val = get_env(std::string("q_io_vec_ionum"));
+      if (val == "") {
+        ionum = 32;
+      } else {
+        ionum = stringtonum(val);
+      }
+      if (ionum < 0 or ionum > Nmpi) {
+        ionum = Nmpi;
+      }
+      ////qmessage("==io number %d \n", ionum);
+    }
+    //
+    for (Int ni = 0; ni < Nmpi; ni++) {
+      node_ioL[ni] = -1;
+    }
+    /////distribute ranks out nodes
+    {
+      /////sorted id according to nodes
+      std::vector<Int> id_to_node = qlat::get_id_node_in_shuffle_list();
+      // int off = Nmpi/ionum;
+      Int countN = 0;
+      for (Int ni = 0; ni < Nmpi; ni++) {
+        // if(ni%off==0 and countN < ionum)
+        if (countN < ionum) {
+          /// node_ioL[ni]=countN;
+          node_ioL[id_to_node[ni]] = countN;
+          countN++;
+        }
+      }
+    }
+//
+////fd = fft_desc_basic(geo); ///new ways
+#ifndef __IO_SMALL_MEM__
+    const fft_desc_basic& fd = get_fft_desc_basic_plan(geo);
+    if (node_ioL[rank] >= 0) {
+      map_Nitoi.resize(Nmpi);
+      for (Int ri = 0; ri < Nmpi; ri++) {
+        map_Nitoi[ri].resize(noden / Nx);
+//
+#pragma omp parallel for
+        for (size_t isp = 0; isp < size_t(noden / Nx); isp++) {
+          // qlat::Coordinate ts = geo.coordinate_from_index(isp * Nx);
+          // qlat::Coordinate gs = geo.coordinate_g_from_l(ts);
+          // LInt offv = ((gs[3]*nz+gs[2])*ny+gs[1])*nx+gs[0];
+          size_t offv = fd.index_g_from_local(isp * Nx + 0, ri);
+          map_Nitoi[ri][isp] = offv;
+        }
+      }
+    }
+#endif
+    //
+    /// io_crc.resize(ionum);
+    ini_crc(true);
+    //
+    ////buf = NULL;size_buf = 0;
+  }
+
+  ~io_vec()
+  {
+    // if(node_ioL[rank]>=0){if(tmp != NULL){delete []tmp;tmp=NULL;}}
+    // if(node_ioL[rank]>=0){if(tmp != NULL){free(tmp);tmp=NULL;}}
+    map_Nitoi.resize(0);
+    node_ioL.resize(0);
+    currsend.resize(0);
+    currrecv.resize(0);
+    currspls.resize(0);
+    currrpls.resize(0);
+    io_crc.resize(0);
+  }
   ////fft_desc_basic fd;
   /// void get_pos(Int i);
   // FILE* io_read(const char *filename,const char* mode);
@@ -203,153 +345,11 @@ struct io_vec {
     return full_crc;
   }
 
-  io_vec()
-  {
-    /////x,y,z,t
-    threadio = IO_THREAD;
-    MPI_size_c = 0;  ////tmp = NULL;
-    do_checksum = 0;
-    end_of_file = 0;
-    //
-    nx = 0;
-    ny = 0;
-    nz = 0;
-    nt = 0;
-    Nx = 0;
-    Ny = 0;
-    Nz = 0;
-    Nt = 0;
-    //
-    vol = 0;
-    noden = 0;
-    //
-    Nmpi = qlat::get_num_node();
-    rank = qlat::get_id_node();
-    //
-    ////buf = NULL;size_buf = 0;
-  }
-
-  ////fd = &fds;
-  io_vec(const Geometry& geo, Int ionum_or, Int threadio_set = IO_THREAD,
-         bool do_checksum_set = false)
-  {
-    TIMERA("Create io_vec");
-    /////x,y,z,t
-    threadio = threadio_set;
-    MPI_size_c = 0;  ////tmp = NULL;
-    do_checksum = do_checksum_set;
-    end_of_file = 0;
-    //
-    // int Nv = omp_get_max_threads();
-    // if(threadio < 1 or threadio > Nv){threadio = Nv;}
-    //
-    nv.resize(4);
-    Nv.resize(4);
-    for (Int i = 0; i < 4; i++) {
-      Nv[i] = geo.node_site[i];
-      nv[i] = geo.node_site[i] * geo.geon.size_node[i];
-    }
-    nx = nv[0];
-    ny = nv[1];
-    nz = nv[2];
-    nt = nv[3];
-    Nx = Nv[0];
-    Ny = Nv[1];
-    Nz = Nv[2];
-    Nt = Nv[3];
-    //
-    // set mapping to global geometry
-    geoB.set_view(get_geo_cache(geo));
-    //
-    vol = nx * ny * nz * nt;
-    noden = Nx * Ny * Nz * Nt;
-    //
-    Nmpi = qlat::get_num_node();
-    rank = qlat::get_id_node();
-    //
-    // for(Int ri=0;ri<Nmpi;ri++)MPI_Bcast(&map_Nitoi[ri][0],
-    // (noden/Nx)*sizeof(LInt), MPI_CHAR, ri, get_comm());
-    // if(node_ioL[rank]==0){map_Nitoi[rank].resize(0);}
-    //
-    node_ioL.resize(Nmpi);
-    if (ionum_or > 0 and ionum_or < Nmpi) {
-      ionum = ionum_or;
-    } else {
-      std::string val = get_env(std::string("q_io_vec_ionum"));
-      if (val == "") {
-        ionum = 32;
-      } else {
-        ionum = stringtonum(val);
-      }
-      if (ionum < 0 or ionum > Nmpi) {
-        ionum = Nmpi;
-      }
-      ////qmessage("==io number %d \n", ionum);
-    }
-    //
-    for (Int ni = 0; ni < Nmpi; ni++) {
-      node_ioL[ni] = -1;
-    }
-    /////distribute ranks out nodes
-    {
-      /////sorted id according to nodes
-      std::vector<Int> id_to_node = qlat::get_id_node_in_shuffle_list();
-      // int off = Nmpi/ionum;
-      Int countN = 0;
-      for (Int ni = 0; ni < Nmpi; ni++) {
-        // if(ni%off==0 and countN < ionum)
-        if (countN < ionum) {
-          /// node_ioL[ni]=countN;
-          node_ioL[id_to_node[ni]] = countN;
-          countN++;
-        }
-      }
-    }
-//
-////fd = fft_desc_basic(geo); ///new ways
-#ifndef __IO_SMALL_MEM__
-    const fft_desc_basic& fd = get_fft_desc_basic_plan(geo);
-    if (node_ioL[rank] >= 0) {
-      map_Nitoi.resize(Nmpi);
-      for (Int ri = 0; ri < Nmpi; ri++) {
-        map_Nitoi[ri].resize(noden / Nx);
-//
-#pragma omp parallel for
-        for (size_t isp = 0; isp < size_t(noden / Nx); isp++) {
-          // qlat::Coordinate ts = geo.coordinate_from_index(isp * Nx);
-          // qlat::Coordinate gs = geo.coordinate_g_from_l(ts);
-          // LInt offv = ((gs[3]*nz+gs[2])*ny+gs[1])*nx+gs[0];
-          size_t offv = fd.index_g_from_local(isp * Nx + 0, ri);
-          map_Nitoi[ri][isp] = offv;
-        }
-      }
-    }
-#endif
-    //
-    /// io_crc.resize(ionum);
-    ini_crc(true);
-    //
-    ////buf = NULL;size_buf = 0;
-  }
-
   inline void clear_buf()
   {
     res.resize(0);  ////ionum*noden*gN*dsize, each nodes
     tmp.resize(0);  ////gN*dsize * vol, each io's
     buf.resize(0);  ////gN*dsize * vol, each io's
-  }
-
-  ~io_vec()
-  {
-    // if(node_ioL[rank]>=0){if(tmp != NULL){delete []tmp;tmp=NULL;}}
-    // if(node_ioL[rank]>=0){if(tmp != NULL){free(tmp);tmp=NULL;}}
-    map_Nitoi.resize(0);
-    node_ioL.resize(0);
-    currsend.resize(0);
-    currrecv.resize(0);
-    currspls.resize(0);
-    currrpls.resize(0);
-    io_crc.resize(0);
   }
 };
 
@@ -358,13 +358,6 @@ struct IOvecKey {
   Coordinate total_site;
   Int ionum;
   bool do_checksum_set;
-  void init(const Coordinate& total_site_, Int ionum_ = 0,
-            bool do_checksum_set_ = false)
-  {
-    total_site = total_site_;
-    ionum = ionum_;
-    do_checksum_set = do_checksum_set_;
-  }
 
   IOvecKey(const Coordinate& total_site_, Int ionum_ = 0,
            bool do_checksum_set_ = false)
@@ -375,6 +368,13 @@ struct IOvecKey {
   IOvecKey(const Geometry& geo, Int ionum_ = 0, bool do_checksum_set_ = false)
   {
     init(geo.total_site(), ionum_, do_checksum_set_);
+  }
+  void init(const Coordinate& total_site_, Int ionum_ = 0,
+            bool do_checksum_set_ = false)
+  {
+    total_site = total_site_;
+    ionum = ionum_;
+    do_checksum_set = do_checksum_set_;
   }
 };
 
@@ -1775,13 +1775,13 @@ void load_gwu_link(const char* filename, GaugeFieldT<Td>& gf, bool read = true)
     }
 }
 
-template <class Td>
+template <typename Td>
 void save_gwu_link(const char* filename, GaugeFieldT<Td>& gf)
 {
   load_gwu_link(filename, gf, false);
 }
 
-template <class Td>
+template <typename Td>
 void load_gwu_link(std::string& filename, GaugeFieldT<Td>& gf)
 {
   // char tem[500];
@@ -1872,7 +1872,7 @@ void save_gwu_noies(const char* filename, std::vector<qlat::FieldM<Ty, 1>>& noi)
   load_gwu_noies(filename, noi, false);
 }
 
-template <class Fieldy>
+template <typename Fieldy>
 void load_gwu_noiP(const char* filename, Fieldy& noi, bool read = true,
                    bool GPU = false)
 {
@@ -2047,7 +2047,7 @@ void load_gwu_noiP(std::string& filename, Propagator4dT<Td>& prop)
 /////================END of NO checksum read/write
 
 //////Assume memory allocated already
-template <class T, typename Ty>
+template <typename T, typename Ty>
 void copy_noise_to_vec(T* noiP, Ty* buf, const Geometry& geo, const Long bfac,
                        const Int dir = 1, const QMEM Gmem = QMCPU)
 {
@@ -2214,7 +2214,7 @@ inline void close_file_qlat_noisesT(FILE* file, io_vec& io_use, inputpara& in)
   }
 }
 
-template <class Ty>
+template <typename Ty>
 void load_qlat_noisesT_core(FILE* file, std::vector<Ty*>& noises,
                             const Int bfac, const QMEM Gmem,
                             const Geometry& geo, io_vec& io_use, inputpara& in,
@@ -2345,7 +2345,7 @@ void load_qlat_noisesT_core(FILE* file, std::vector<Ty*>& noises,
   // free(buf);
 }
 
-template <class Ty>
+template <typename Ty>
 void initialize_Field(std::vector<qlat::FieldG<Ty>>& noises, const Int bfac,
                       const Int nread, inputpara& in)
 {
@@ -2366,7 +2366,7 @@ void initialize_Field(std::vector<qlat::FieldG<Ty>>& noises, const Int bfac,
   setup bufP from noises
   return n1 --> end of files or noises size
 */
-template <class Ty, Int bfac>
+template <typename Ty, Int bfac>
 inline Int load_qlat_noisesT_ini(std::vector<Ty*>& bufP,
                                  std::vector<qlat::FieldM<Ty, bfac>>& noises,
                                  const Int bc, inputpara& in, Int n0,
@@ -2427,7 +2427,7 @@ inline Int load_qlat_noisesT_ini(std::vector<Ty*>& bufP,
   Copy of the same function for FieldG for initialization
   May try to initialize fields on seperate functions ?
 */
-template <class Ty>
+template <typename Ty>
 inline Int load_qlat_noisesT_ini(std::vector<Ty*>& bufP,
                                  std::vector<qlat::FieldG<Ty>>& noises,
                                  const Int bfac, inputpara& in, Int n0,
@@ -2491,7 +2491,7 @@ inline Int load_qlat_noisesT_ini(std::vector<Ty*>& bufP,
 /*
   inputpara in should be initialized
 */
-template <class Ty, Int bfac>
+template <typename Ty, Int bfac>
 void load_qlat_noisesT(FILE* file, std::vector<qlat::FieldM<Ty, bfac>>& noises,
                        io_vec& io_use, inputpara& in, Int n0 = 0, Int n1 = -1)
 {
@@ -2502,7 +2502,7 @@ void load_qlat_noisesT(FILE* file, std::vector<qlat::FieldM<Ty, bfac>>& noises,
 }
 
 ////initialize the instruct and end of file
-template <class Ty>
+template <typename Ty>
 Geometry load_qlat_noisesT_file_ini(
     const char* filename, const Int N_noi, const Int bfac, inputpara& in,
     const Geometry& geo, bool read = true, bool single_file = true,
@@ -2530,7 +2530,7 @@ Geometry load_qlat_noisesT_file_ini(
   return geo_copy;
 }
 
-template <class Ty>
+template <typename Ty>
 void load_qlat_noisesT(const char* filename, std::vector<Ty*>& noises,
                        const Int bfac, inputpara& in, const Geometry& geo,
                        bool read = true, bool single_file = true,
@@ -2580,7 +2580,7 @@ void load_qlat_noisesT(const char* filename, std::vector<Ty*>& noises,
   close_file_qlat_noisesT(file, io_use, in);
 }
 
-template <class Ty, Int bfac>
+template <typename Ty, Int bfac>
 void load_qlat_noisesT(const char* filename,
                        std::vector<qlat::FieldM<Ty, bfac>>& noises,
                        bool read = true, bool single_file = true,
@@ -2623,7 +2623,7 @@ void load_qlat_noisesT(const char* filename,
   need bfac
   QMGPU by default
 */
-template <class Ty>
+template <typename Ty>
 void load_qlat_noisesG(const char* filename,
                        std::vector<qlat::FieldG<Ty>>& noises, const Int bfac,
                        bool read = true, bool single_file = true,
@@ -2662,7 +2662,7 @@ void load_qlat_noisesG(const char* filename,
   close_file_qlat_noisesT(file, io_use, in);
 }
 
-template <class T, Int civ>
+template <typename T, Int civ>
 void load_qlat_eigen(const char* filename,
                      std::vector<qlat::FieldM<T, civ>>& noises, bool read,
                      bool single_file = true,
@@ -2683,7 +2683,7 @@ void load_qlat_eigen(const char* filename,
                     n0, n1);
 }
 
-template <class T, Int civ>
+template <typename T, Int civ>
 void load_qlat_eigen(const char* filename,
                      std::vector<qlat::FieldM<T, civ>>& noises, Int n0 = 0,
                      Int n1 = -1, std::string info = "NONE")
@@ -2694,7 +2694,7 @@ void load_qlat_eigen(const char* filename,
   load_qlat_eigen(filename, noises, read, single_file, INFO_LIST, n0, n1, info);
 }
 
-template <class T, Int civ>
+template <typename T, Int civ>
 void save_qlat_eigen(const char* filename,
                      std::vector<qlat::FieldM<T, civ>>& noises,
                      bool single_file = true,
@@ -2776,7 +2776,7 @@ inline Int check_qlat_eigen_file_type(const char* filename, io_vec& io_use,
 }
 ////===Check eigen system type
 
-template <class T, Int bfac>
+template <typename T, Int bfac>
 void load_qlat_noises(const char* filename,
                       std::vector<qlat::FieldM<T, bfac>>& noises,
                       bool read = true, bool single_file = true,
@@ -2789,7 +2789,7 @@ void load_qlat_noises(const char* filename,
                     n0, n1);
 }
 
-template <class T, Int bfac>
+template <typename T, Int bfac>
 void save_qlat_noises(const char* filename,
                       std::vector<qlat::FieldM<T, bfac>>& noises,
                       bool single_file = true,
@@ -2798,7 +2798,7 @@ void save_qlat_noises(const char* filename,
   load_qlat_noises(filename, noises, false, single_file, INFO_LIST);
 }
 
-template <class T, Int bfac>
+template <typename T, Int bfac>
 void save_qlat_noises(const std::string& filename,
                       std::vector<qlat::FieldM<T, bfac>>& noises,
                       bool single_file = true,
@@ -2807,7 +2807,7 @@ void save_qlat_noises(const std::string& filename,
   load_qlat_noises(filename.c_str(), noises, false, single_file, INFO_LIST);
 }
 
-template <class T, Int bfac>
+template <typename T, Int bfac>
 void load_qlat_noise(const char* filename, qlat::FieldM<T, bfac>& noise,
                      bool read = true, bool single_file = true,
                      const std::string& INFO_LIST = std::string("NONE"))
@@ -2824,7 +2824,7 @@ void load_qlat_noise(const char* filename, qlat::FieldM<T, bfac>& noise,
   }
 }
 
-template <class T, Int bfac>
+template <typename T, Int bfac>
 void save_qlat_noise(const char* filename, qlat::FieldM<T, bfac>& noise,
                      bool single_file = true,
                      const std::string& INFO_LIST = std::string("NONE"))
@@ -2837,7 +2837,7 @@ void save_qlat_noise(const char* filename, qlat::FieldM<T, bfac>& noise,
   Need sort the code for more general purpose
   FieldG default bfac = 1
 */
-template <class T>
+template <typename T>
 void load_qlat_noises(const char* filename,
                       std::vector<qlat::FieldG<T>>& noises, bool read = true,
                       bool single_file = true,
@@ -2850,7 +2850,7 @@ void load_qlat_noises(const char* filename,
                     INFO_LIST, n0, n1);
 }
 
-template <class T>
+template <typename T>
 void save_qlat_noises(const char* filename,
                       std::vector<qlat::FieldG<T>>& noises,
                       bool single_file = true,
@@ -2861,7 +2861,7 @@ void save_qlat_noises(const char* filename,
                    bfac);
 }
 
-template <class T>
+template <typename T>
 void save_qlat_noises(const std::string& filename,
                       std::vector<qlat::FieldG<T>>& noises,
                       bool single_file = true,
@@ -2873,7 +2873,7 @@ void save_qlat_noises(const std::string& filename,
 }
 
 //////Assume memory allocated already
-template <class T, typename Td>
+template <typename T, typename Td>
 void copy_noise_to_prop(qlat::FieldM<T, 12 * 12>& noise,
                         Propagator4dT<Td>& prop, Int dir = 1)
 {
@@ -2907,7 +2907,7 @@ void copy_noise_to_prop(qlat::FieldM<T, 12 * 12>& noise,
 }
 
 //////Assume memory allocated already
-template <class T, typename Td>
+template <typename T, typename Td>
 void copy_noises_to_prop(std::vector<qlat::FieldM<T, 12 * 12>>& noises,
                          Propagator4dT<Td>& prop, Int dir = 1)
 {
@@ -3127,7 +3127,7 @@ inline FILE* open_eigensystem_file(const char* filename, Int nini, Int nvec,
   return file;
 }
 
-template <class Ty>
+template <typename Ty>
 void load_eigensystem_vecs(FILE* file,
                            std::vector<qlat::FieldM<Ty, 12>>& noises,
                            io_vec& io_use, inputpara& in, Int n0 = 0,
@@ -3190,7 +3190,7 @@ inline void close_eigensystem_file(FILE* file, io_vec& io_use, inputpara& in)
   }
 }
 
-template <class Td>
+template <typename Td>
 void load_qlat_vecs(const char* filename, Td* prop, const Int nvec,
                     io_vec& io_use, const bool single = false,
                     bool Rendian = false)

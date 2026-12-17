@@ -1,3 +1,5 @@
+#include <qlat-utils/lat-data-func.h>
+
 #include <cmath>
 #include <cstring>
 #include <limits>
@@ -108,7 +110,7 @@ inline Long trunc_double_to_int64(const double value) noexcept
 
 // Canonical little-endian element bytes: complex elements are written as a
 // real component followed by an imaginary component (no padding, no type tag).
-template <class Elem>
+template <typename Elem>
 void append_element_le(std::string& out, const Elem& value)
 {
   if constexpr (std::is_same<Elem, ComplexD>::value) {
@@ -130,7 +132,7 @@ void append_element_le(std::string& out, const Elem& value)
   }
 }
 
-template <class Elem>
+template <typename Elem>
 Elem read_element_le(const std::string& in, const size_t pos)
 {
   if constexpr (std::is_same<Elem, ComplexD>::value) {
@@ -158,7 +160,7 @@ Elem read_element_le(const std::string& in, const size_t pos)
   }
 }
 
-template <class Elem>
+template <typename Elem>
 std::string encode_typed_payload(const LatDataT<Elem>& obj)
 {
   std::string out;
@@ -169,7 +171,7 @@ std::string encode_typed_payload(const LatDataT<Elem>& obj)
   return out;
 }
 
-template <class Elem>
+template <typename Elem>
 LatDataT<Elem> decode_typed_payload(const LatInfo& info,
                                     const std::string& payload,
                                     const size_t count)
@@ -185,7 +187,7 @@ LatDataT<Elem> decode_typed_payload(const LatInfo& info,
   return raw;
 }
 
-template <class SElem>
+template <typename SElem>
 std::string encode_cast_payload(const LatDataT<SElem>& obj, const DataType to,
                                 const size_t count)
 {
@@ -245,7 +247,7 @@ std::string encode_cast_payload(const LatDataT<SElem>& obj, const DataType to,
   return out;
 }
 
-template <class Elem>
+template <typename Elem>
 double qnorm_double_typed(const LatDataT<Elem>& obj)
 {
   double sum = 0.0;
@@ -343,61 +345,62 @@ std::string limbs_to_decimal(std::vector<std::uint32_t> limbs)
 
 }  // namespace latdata
 
-void LatData::validate_payload(const LatDataPayload& data, const DataType dtype)
+void LatData::validate_payload(const LatDataPayload& payload,
+                               const DataType dtype_arg)
 {
-  if (not latdata::is_valid_dtype(dtype)) {
+  if (not latdata::is_valid_dtype(dtype_arg)) {
     latdata::detail::throw_invalid(LatDataErrorKind::InvalidDtype,
                                    "LatData: invalid dtype value.");
   }
   bool active_ok = false;
-  switch (dtype) {
+  switch (dtype_arg) {
     case DataType::ComplexD:
-      active_ok = std::get_if<LatDataT<ComplexD>>(&data) != nullptr;
+      active_ok = std::get_if<LatDataT<ComplexD>>(&payload) != nullptr;
       break;
     case DataType::RealD:
-      active_ok = std::get_if<LatDataT<RealD>>(&data) != nullptr;
+      active_ok = std::get_if<LatDataT<RealD>>(&payload) != nullptr;
       break;
     case DataType::ComplexF:
-      active_ok = std::get_if<LatDataT<ComplexF>>(&data) != nullptr;
+      active_ok = std::get_if<LatDataT<ComplexF>>(&payload) != nullptr;
       break;
     case DataType::RealF:
-      active_ok = std::get_if<LatDataT<RealF>>(&data) != nullptr;
+      active_ok = std::get_if<LatDataT<RealF>>(&payload) != nullptr;
       break;
     case DataType::Int:
-      active_ok = std::get_if<LatDataT<Int>>(&data) != nullptr;
+      active_ok = std::get_if<LatDataT<Int>>(&payload) != nullptr;
       break;
     case DataType::Long:
-      active_ok = std::get_if<LatDataT<Long>>(&data) != nullptr;
+      active_ok = std::get_if<LatDataT<Long>>(&payload) != nullptr;
       break;
   }
   if (not active_ok) {
     latdata::detail::throw_invalid(
         LatDataErrorKind::InvalidMetadata,
         "LatData: active element kind does not match dtype '" +
-            latdata::dtype_name(dtype) + "'.");
+            latdata::dtype_name(dtype_arg) + "'.");
   }
-  const LatInfo& info = latdata::detail::payload_info(data);
+  const LatInfo& info = latdata::detail::payload_info(payload);
   std::string error_message;
-  if (not latdata::check_logical_metadata(info, dtype, &error_message)) {
+  if (not latdata::check_logical_metadata(info, dtype_arg, &error_message)) {
     latdata::detail::throw_invalid(
         LatDataErrorKind::InvalidMetadata,
         "LatData: invalid metadata: " + error_message + ".");
   }
   const std::uint64_t expected = (std::uint64_t)lat_info_size(info);
-  if (latdata::detail::payload_res_size(data) != expected) {
+  if (latdata::detail::payload_res_size(payload) != expected) {
     latdata::detail::throw_invalid(
         LatDataErrorKind::InvalidMetadata,
         "LatData: payload res size does not match the shape.");
   }
 }
 
-LatDataPayload LatData::make_scalar_payload(const DataType dtype)
+LatDataPayload LatData::make_scalar_payload(const DataType dtype_arg)
 {
-  if (not latdata::is_valid_dtype(dtype)) {
+  if (not latdata::is_valid_dtype(dtype_arg)) {
     latdata::detail::throw_invalid(LatDataErrorKind::InvalidDtype,
                                    "LatData: invalid dtype value.");
   }
-  switch (dtype) {
+  switch (dtype_arg) {
     case DataType::ComplexD:
       return LatDataPayload(LatDataT<ComplexD>());
     case DataType::RealD:
@@ -415,26 +418,23 @@ LatDataPayload LatData::make_scalar_payload(const DataType dtype)
                                  "LatData: invalid dtype value.");
 }
 
-LatData::LatData(const RawTag&, LatDataPayload&& data, const DataType dtype)
-    : data_(std::move(data)), dtype_(dtype)
+LatData::LatData(LatDataPayload&& payload, const DataType dtype_arg)
+    : data(std::move(payload)), dtype(dtype_arg)
 {
-  validate_payload(data_, dtype_);
+  validate_payload(data, dtype);
 }
 
 LatData::LatData() : LatData(DataType::ComplexD) {}
 
-LatData::LatData(const DataType dtype)
-    : data_(make_scalar_payload(dtype)), dtype_(dtype)
+LatData::LatData(const DataType dtype_arg)
+    : data(make_scalar_payload(dtype_arg)), dtype(dtype_arg)
 {
 }
 
-LatData::LatData(const LatData& other)
-    : data_(other.data_), dtype_(other.dtype_)
-{
-}
+LatData::LatData(const LatData& other) : data(other.data), dtype(other.dtype) {}
 
 LatData::LatData(LatData&& other) noexcept
-    : data_(std::move(other.data_)), dtype_(other.dtype_)
+    : data(std::move(other.data)), dtype(other.dtype)
 {
 }
 
@@ -442,8 +442,8 @@ LatData& LatData::operator=(const LatData& other)
 {
   if (this != &other) {
     LatData tmp(other);
-    std::swap(data_, tmp.data_);
-    std::swap(dtype_, tmp.dtype_);
+    std::swap(data, tmp.data);
+    std::swap(dtype, tmp.dtype);
   }
   return *this;
 }
@@ -451,13 +451,11 @@ LatData& LatData::operator=(const LatData& other)
 LatData& LatData::operator=(LatData&& other) noexcept
 {
   if (this != &other) {
-    data_ = std::move(other.data_);
-    dtype_ = other.dtype_;
+    data = std::move(other.data);
+    dtype = other.dtype;
   }
   return *this;
 }
-
-DataType LatData::dtype() const { return dtype_; }
 
 bool LatData::is_scalar() const
 {
@@ -467,7 +465,7 @@ bool LatData::is_scalar() const
 
 bool LatData::is_empty() const
 {
-  const LatInfo& info = latdata::detail::payload_info(data_);
+  const LatInfo& info = latdata::detail::payload_info(data);
   for (Long ii = 0; ii < (Long)info.size(); ++ii) {
     if (info[ii].size == 0) {
       return true;
@@ -476,13 +474,13 @@ bool LatData::is_empty() const
   return false;
 }
 
-bool LatData::is_complex() const { return latdata::dtype_is_complex(dtype_); }
+bool LatData::is_complex() const { return latdata::dtype_is_complex(dtype); }
 
 LatInfo LatData::info() const
 {
-  const LatInfo& info = latdata::detail::payload_info(data_);
+  const LatInfo& info = latdata::detail::payload_info(data);
   std::string error_message;
-  if (not latdata::check_logical_metadata(info, dtype_, &error_message)) {
+  if (not latdata::check_logical_metadata(info, dtype, &error_message)) {
     latdata::detail::throw_invalid(
         LatDataErrorKind::InvalidMetadata,
         "LatData: invalid metadata: " + error_message + ".");
@@ -513,7 +511,7 @@ bool can_cast(const DataType from, const DataType to,
 namespace
 {  //
 
-template <class Elem>
+template <typename Elem>
 LatData cast_typed(const LatData& ld, const LatInfo& logical, const DataType to)
 {
   const std::uint64_t count = (std::uint64_t)lat_info_size(logical);
@@ -531,7 +529,7 @@ LatData cast_typed(const LatData& ld, const LatInfo& logical, const DataType to)
 
 LatData cast(const LatData& ld, const DataType to, const bool is_unsafe)
 {
-  const DataType from = ld.dtype();
+  const DataType from = ld.dtype;
   if (not latdata::is_valid_dtype(from)) {
     detail::throw_invalid(LatDataErrorKind::InvalidDtype,
                           "cast: invalid source dtype value.");
@@ -566,7 +564,7 @@ LatData cast(const LatData& ld, const DataType to, const bool is_unsafe)
                         "cast: invalid source dtype value.");
 }
 
-template <class Elem>
+template <typename Elem>
 std::string encode_payload_checked(const LatData& ld, const LatInfo& logical)
 {
   const std::uint64_t count = (std::uint64_t)lat_info_size(logical);
@@ -580,7 +578,7 @@ std::string encode_payload_checked(const LatData& ld, const LatInfo& logical)
 
 std::string encode_payload(const LatData& ld)
 {
-  const DataType dtype = ld.dtype();
+  const DataType dtype = ld.dtype;
   if (not latdata::is_valid_dtype(dtype)) {
     detail::throw_invalid(LatDataErrorKind::InvalidDtype,
                           "encode_payload: invalid dtype value.");
@@ -650,7 +648,7 @@ LatData from_payload(const LatInfo& info, const DataType dtype,
 
 double qnorm_double(const LatData& ld)
 {
-  const DataType dtype = ld.dtype();
+  const DataType dtype = ld.dtype;
   if (not latdata::is_valid_dtype(dtype)) {
     detail::throw_invalid(LatDataErrorKind::InvalidDtype,
                           "qnorm_double: invalid dtype value.");
@@ -712,7 +710,7 @@ double qnorm_double(const LatData& ld)
 
 std::vector<std::uint32_t> qnorm_int_limbs(const LatData& ld)
 {
-  const DataType dtype = ld.dtype();
+  const DataType dtype = ld.dtype;
   if (not latdata::dtype_is_integer(dtype)) {
     detail::throw_invalid(LatDataErrorKind::InvalidDtype,
                           "qnorm_int_limbs: expected Long or Int dtype, got '" +

@@ -311,7 +311,7 @@ Int bcast_val(std::vector<std::string>& data, const Int root)
   return 0;
 }
 
-template <class T>
+template <typename T>
 Int bcast_val_tt(std::vector<T>& data, const Int root)
 {
   if (get_num_node() == 1) {

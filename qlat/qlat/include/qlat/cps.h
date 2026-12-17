@@ -98,7 +98,7 @@ inline void cps_end(const bool is_preserving_cache = false)
   cps::QMPSCU::destroy_qmp();
 }
 
-template <class M, class N>
+template <typename M, typename N>
 inline void value_convert(M& x, const N& y)
 {
   qassert(sizeof(M) == sizeof(N));

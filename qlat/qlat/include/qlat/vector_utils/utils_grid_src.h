@@ -7,13 +7,13 @@
 
 #pragma once
 
+#include <cinttypes>
+
 #include "utils_fft_desc.h"
 #include "utils_field_gpu.h"
 #include "utils_float_type.h"
 #include "utils_gammas.h"
 #include "utils_momentum.h"
-
-#include <cinttypes>
 
 namespace qlat
 {
@@ -276,7 +276,7 @@ qacc RealD check_zn(const Ty& value, const Int Zn = 3)
   Get all noise positions
   need_copy data Fieldy on GPU or not, need change into mem_type checks
 */
-template <class Fieldy>
+template <typename Fieldy>
 void get_noise_pos(Fieldy& noise, std::vector<Coordinate>& grids,
                    std::vector<RealD>& Zlist, const Int Zn = 3,
                    const Int printS = 0, const bool need_copy = false)
@@ -421,7 +421,7 @@ void get_noise_pos(Fieldy& noise, std::vector<Coordinate>& grids,
   }
 }
 
-template <class Fieldy>
+template <typename Fieldy>
 void get_noise_posG(Fieldy& noise, std::vector<Coordinate>& grids,
                     std::vector<RealD>& Zlist, const Int Zn,
                     const Int printS = 0, const bool need_copy = false)
@@ -430,7 +430,7 @@ void get_noise_posG(Fieldy& noise, std::vector<Coordinate>& grids,
   get_noise_pos(noise, grids, Zlist, Zn, printS, true);
 }
 
-template <class Fieldy>
+template <typename Fieldy>
 void check_noise_high(Fieldy& noise, std::vector<Int>& sinkt, Long& npoints,
                       const bool need_copy = false)
 {
@@ -881,11 +881,12 @@ void get_noises_Coordinate(const qlat::FieldM<Ty, 1>& noise,
   }
   //
   if (printv >= 1) {
-    printf("rank %d, number of non-zeros %" PRId64 " \n", qlat::get_id_node(), total);
+    printf("rank %d, number of non-zeros %" PRId64 " \n", qlat::get_id_node(),
+           total);
   }
 }
 
-template <class Ty, Int civ>
+template <typename Ty, Int civ>
 void get_mix_color_src(qlat::FieldM<Ty, civ>& src, const Coordinate& sp,
                        const std::vector<double>& phases,
                        const FieldSelection& fsel, const Int type_src = 0,
@@ -1087,7 +1088,7 @@ void get_mix_color_src(qlat::FieldM<Ty, civ>& src, const Coordinate& sp,
   }
 }
 
-template <class Ty>
+template <typename Ty>
 void vec_apply_cut(qlat::vector_gpu<Ty>& res, const Coordinate& sp,
                    const double rmax, const Geometry& geo)
 {
@@ -1124,7 +1125,7 @@ void vec_apply_cut(qlat::vector_gpu<Ty>& res, const Coordinate& sp,
   });
 }
 
-template <class Tr, class Ty, Int civ>
+template <typename Tr, typename Ty, Int civ>
 void get_point_color_src(std::vector<qlat::FieldM<Tr, civ>>& srcL,
                          const std::vector<Coordinate>& grids,
                          const std::vector<Ty>& phases)
@@ -1156,7 +1157,7 @@ void get_point_color_src(std::vector<qlat::FieldM<Tr, civ>>& srcL,
   }
 }
 
-template <class Tr, Int civ>
+template <typename Tr, Int civ>
 void get_wall_color_src(std::vector<qlat::FieldM<Tr, civ>>& srcL,
                         const Coordinate& ps, const Int src_eo = -1)
 {
@@ -1191,7 +1192,7 @@ void get_wall_color_src(std::vector<qlat::FieldM<Tr, civ>>& srcL,
   });
 }
 
-template <class T>
+template <typename T>
 void make_point_prop(Propagator4dT<T>& prop,
                      const Coordinate& sp = Coordinate(0, 0, 0, 0))
 {
@@ -1216,7 +1217,7 @@ void make_point_prop(Propagator4dT<T>& prop,
   }
 }
 
-template <class Td>
+template <typename Td>
 void make_grid_src(Propagator4dT<Td>& src, const Coordinate& sp,
                    const Coordinate& offG = Coordinate(1, 1, 1, 1),
                    Int seed = 0)
@@ -1272,7 +1273,7 @@ void make_grid_src(Propagator4dT<Td>& src, const Coordinate& sp,
 }
 
 // seed to be -1 for all 1 wall src
-template <class Td>
+template <typename Td>
 void make_volume_src(Propagator4dT<Td>& src, Int seed = 0, Int mix_color = 0,
                      Int mix_spin = 0, Int tini = -1)
 {

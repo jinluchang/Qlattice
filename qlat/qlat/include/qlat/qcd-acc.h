@@ -19,7 +19,7 @@ qacc ColorMatrix gf_get_link(const GaugeField& gf, const Coordinate& xl,
   }
 }
 
-template <class Vec>
+template <typename Vec>
 qacc ColorMatrix gf_wilson_line_no_comm(const GaugeField& gf,
                                         const Coordinate& xl, const Vec& path)
 {
@@ -40,7 +40,7 @@ qacc ColorMatrix gf_wilson_line_no_comm(const GaugeField& gf,
   return ret;
 }
 
-template <class Vec>
+template <typename Vec>
 qacc ColorMatrix gf_wilson_line_no_comm(const GaugeField& gf,
                                         const Coordinate& xl, const Vec& path,
                                         const Vec& path_n)

@@ -14,6 +14,12 @@ struct DataSizeNmemb {
   Long size;
   Long nmemb;
   //
+  DataSizeNmemb() { init(); }
+  DataSizeNmemb(void* data_, const Long size_, const Long nmemb_)
+  {
+    init(data_, size_, nmemb_);
+  }
+  //
   void init()
   {
     data = NULL;
@@ -25,12 +31,6 @@ struct DataSizeNmemb {
     data = data_;
     size = size_;
     nmemb = nmemb_;
-  }
-  //
-  DataSizeNmemb() { init(); }
-  DataSizeNmemb(void* data_, const Long size_, const Long nmemb_)
-  {
-    init(data_, size_, nmemb_);
   }
 };
 
@@ -65,7 +65,7 @@ inline qlat::crc32_t dataCRC32(qlat::crc32_t* chksums, const void* data,
   return dataCRC32(chksums, dsns);
 }
 
-template <class M>
+template <typename M>
 qlat::crc32_t gcCRC32(qlat::crc32_t* chksums, const GridComm<M>& gc)
 {
   // Length of chksums should be getNumNode()
@@ -77,7 +77,7 @@ qlat::crc32_t gcCRC32(qlat::crc32_t* chksums, const GridComm<M>& gc)
                    geo.localVolume());
 }
 
-template <class M>
+template <typename M>
 void gcWriteInfo(const GridComm<M>& gc, const std::string& path)
 {
   TIMER("gcWriteInfo");
@@ -244,7 +244,7 @@ inline Long dataWriteParNode(const void* data, const Long size,
   return dataWriteParNode(dsns, path, mode);
 }
 
-template <class M>
+template <typename M>
 Long gcWriteParNode(const GridComm<M>& gc, const std::string& path,
                     const mode_t mode = defaultDirMode())
 {
@@ -320,7 +320,7 @@ inline Long dataReadParNode(void* data, const Long size, const Long nmemb,
   return dataReadParNode(dsns, path);
 }
 
-template <class M>
+template <typename M>
 Long gcReadParNode(GridComm<M>& gc, const std::string& path)
 {
   TIMER_VERBOSE_FLOPS("gcReadParNode");
@@ -332,7 +332,7 @@ Long gcReadParNode(GridComm<M>& gc, const std::string& path)
   return total_bytes;
 }
 
-template <class M, class N>
+template <typename M, typename N>
 void gcFloatFromDouble(GridComm<N>& gcf, const GridComm<M>& gcd)
 {
   // gcf can be uninitialized
@@ -357,7 +357,7 @@ void gcFloatFromDouble(GridComm<N>& gcf, const GridComm<M>& gcd)
   }
 }
 
-template <class M, class N>
+template <typename M, typename N>
 void gcDoubleFromFloat(GridComm<M>& gcd, const GridComm<N>& gcf)
 {
   // gcd can be uninitialized
@@ -381,7 +381,7 @@ void gcDoubleFromFloat(GridComm<M>& gcd, const GridComm<N>& gcf)
   }
 }
 
-template <class M>
+template <typename M>
 Long gcReadParNodeDoubleFromFloat(GridComm<M>& gc, const std::string& path)
 {
   GridComm<RealF> gcf;
@@ -393,7 +393,7 @@ Long gcReadParNodeDoubleFromFloat(GridComm<M>& gc, const std::string& path)
   return total_bytes;
 }
 
-template <class M>
+template <typename M>
 Long gcWriteParNodeFloatFromDouble(const GridComm<M>& gc,
                                    const std::string& path,
                                    const mode_t mode = defaultDirMode())

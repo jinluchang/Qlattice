@@ -27,14 +27,9 @@ namespace qlat
 {
 
 // y to double, x remaining stuff
-class API RealDD
-{
- public:
-  qacc double& X() { return x; }
-  qacc double& Y() { return y; }
-
-  qacc const double& X() const { return x; }
-  qacc const double& Y() const { return y; }
+struct API RealDD {
+  double y;
+  double x;
 
   qacc RealDD() = default;
   // qacc RealDD(){x = 0;y = 0;}
@@ -67,6 +62,11 @@ class API RealDD
     x = retx;
   }
 #endif
+  qacc double& X() { return x; }
+  qacc double& Y() { return y; }
+
+  qacc const double& X() const { return x; }
+  qacc const double& Y() const { return y; }
 
   qacc const RealDD& operator=(const RealDD& a)
   {
@@ -132,10 +132,6 @@ class API RealDD
   qacc operator float() const { return Y() + X(); }
   // qacc operator double() const { return Y(); }
   // qacc operator  float() const { return Y(); }
-
- private:
-  double y;
-  double x;
 };
 
 #if !defined(__QLAT_NO_FLOAT128__)

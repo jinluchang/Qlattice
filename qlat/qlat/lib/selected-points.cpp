@@ -1,5 +1,6 @@
 #define QLAT_INSTANTIATE_SELECTED_POINTS
 
+#include <qlat-utils/lat-data-func.h>
 #include <qlat/selected-points.h>
 
 namespace qlat
@@ -243,11 +244,11 @@ PointsSelection load_points_selection(const std::string& path)
   qassert(ends_with(path, ".lati"));
   LatData any;
   any.load_node(path);
-  if (any.dtype() != DataType::Int) {
+  if (any.dtype != DataType::Int) {
     throw std::runtime_error(
         ssprintf("load_points_selection: expected dtype '%s', got '%s'.",
                  latdata::dtype_name(DataType::Int).c_str(),
-                 latdata::dtype_name(any.dtype()).c_str()));
+                 latdata::dtype_name(any.dtype).c_str()));
   }
   const LatDataT<Int>& view = any.as_typed<Int>();
   PointsSelection psel;

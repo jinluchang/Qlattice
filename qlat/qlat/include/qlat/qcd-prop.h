@@ -8,7 +8,7 @@
 namespace qlat
 {  //
 
-template <class T>
+template <typename T>
 WilsonMatrixT<T> make_wilson_matrix_from_vectors(
     const array<ConstHandle<WilsonVectorT<T>>, 4 * NUM_COLOR>& cols)
 {
@@ -21,7 +21,7 @@ WilsonMatrixT<T> make_wilson_matrix_from_vectors(
   return ret;
 }
 
-template <class T>
+template <typename T>
 void set_propagator_from_fermion_fields(
     Propagator4dT<T>& prop, const Array<FermionField4dT<T>, 4 * NUM_COLOR> ffs)
 {
@@ -43,7 +43,7 @@ void set_propagator_from_fermion_fields(
   }
 }
 
-template <class T>
+template <typename T>
 qacc void set_wilson_matrix_col_from_vector(WilsonMatrixT<T>& wm, const Int idx,
                                             const WilsonVectorT<T>& col)
 {
@@ -52,7 +52,7 @@ qacc void set_wilson_matrix_col_from_vector(WilsonMatrixT<T>& wm, const Int idx,
   }
 }
 
-template <class T>
+template <typename T>
 void set_propagator_col_from_fermion_field(Propagator4dT<T>& prop,
                                            const Int idx,
                                            const FermionField4dT<T>& ff)
@@ -67,7 +67,7 @@ void set_propagator_col_from_fermion_field(Propagator4dT<T>& prop,
   }
 }
 
-template <class T>
+template <typename T>
 qacc void set_wilson_vector_from_matrix_col(WilsonVectorT<T>& col,
                                             const WilsonMatrixT<T>& wm,
                                             const Int idx)
@@ -77,7 +77,7 @@ qacc void set_wilson_vector_from_matrix_col(WilsonVectorT<T>& col,
   }
 }
 
-template <class T>
+template <typename T>
 void set_fermion_field_from_propagator_col(FermionField4dT<T>& ff,
                                            const Propagator4dT<T>& prop,
                                            const Int idx)
@@ -93,7 +93,7 @@ void set_fermion_field_from_propagator_col(FermionField4dT<T>& ff,
   }
 }
 
-template <class T>
+template <typename T>
 void fermion_field_5d_from_4d(FermionField5dT<T>& ff5d,
                               const FermionField4dT<T>& ff4d, const Int upper,
                               const Int lower)
@@ -115,7 +115,7 @@ void fermion_field_5d_from_4d(FermionField5dT<T>& ff5d,
   }
 }
 
-template <class T>
+template <typename T>
 void fermion_field_4d_from_5d(FermionField4dT<T>& ff4d,
                               const FermionField5dT<T>& ff5d, const Int upper,
                               const Int lower)
@@ -143,7 +143,7 @@ void set_ff_vec_from_prop(std::vector<FermionField4d>& ff_vec,
 void set_prop_from_ff_vec(Propagator4d& prop,
                           const std::vector<FermionField4d>& ff_vec);
 
-template <class Inverter, class T>
+template <typename Inverter, typename T>
 Long invert_dwf(FermionField4dT<T>& sol, const FermionField4dT<T>& src,
                 const Inverter& inv, const Int ls_ = 0)
 // sol do not need to be initialized
@@ -166,7 +166,7 @@ Long invert_dwf(FermionField4dT<T>& sol, const FermionField4dT<T>& src,
   return iter;
 }
 
-template <class Inverter, class T>
+template <typename Inverter, typename T>
 void invert(Propagator4dT<T>& sol, const Propagator4dT<T>& src,
             const Inverter& inv)
 // sol do not need to be initialized
@@ -199,7 +199,7 @@ void set_point_src(Propagator4dT<RealD>& prop, const Geometry& geo_input,
 void set_point_src(Propagator4dT<RealF>& prop, const Geometry& geo_input,
                    const Coordinate& xg, const ComplexD& value = 1.0);
 
-template <class Inverter, class T>
+template <typename Inverter, typename T>
 void set_point_src_propagator(Propagator4dT<T>& prop, const Inverter& inv,
                               const Coordinate& xg, const ComplexD& value = 1.0)
 {
@@ -223,7 +223,7 @@ void set_wall_src_fermion_field(FermionField4d& ff, const Int tslice,
 void set_wall_src(Propagator4d& prop, const Geometry& geo_input,
                   const Int tslice, const CoordinateD& lmom = CoordinateD());
 
-template <class Inverter>
+template <typename Inverter>
 void set_wall_src_propagator(Propagator4d& prop, const Inverter& inv,
                              const Int tslice,
                              const CoordinateD& lmom = CoordinateD())
@@ -270,7 +270,7 @@ void set_mom_src_fermion_field(FermionField4d& ff, const CoordinateD& lmom,
 void set_mom_src(Propagator4d& prop, const Geometry& geo_input,
                  const CoordinateD& lmom);
 
-template <class Inverter>
+template <typename Inverter>
 void set_mom_src_propagator(Propagator4d& prop, Inverter& inv,
                             const CoordinateD& lmom)
 {
@@ -289,7 +289,7 @@ void set_mom_src_propagator(Propagator4d& prop, Inverter& inv,
   }
 }
 
-template <class T>
+template <typename T>
 void free_mom_invert(Propagator4dT<T>& sol, const Propagator4dT<T>& src,
                      const RealD mass, const RealD m5 = 1.0,
                      const CoordinateD& momtwist = CoordinateD())
@@ -344,7 +344,7 @@ void free_mom_invert(Propagator4dT<T>& sol, const Propagator4dT<T>& src,
   }
 }
 
-template <class T>
+template <typename T>
 void free_invert(Propagator4dT<T>& sol, const Propagator4dT<T>& src,
                  const RealD mass, const RealD m5 = 1.0,
                  const CoordinateD& momtwist = CoordinateD())
@@ -407,7 +407,7 @@ void set_tslice_mom_src_fermion_field(FermionField4d& ff, const Int tslice,
 void set_tslice_mom_src(Propagator4d& prop, const Geometry& geo_input,
                         const Int tslice, const CoordinateD& lmom);
 
-template <class Inverter>
+template <typename Inverter>
 void set_tslice_mom_src_propagator(Propagator4d& prop, const Int tslice,
                                    const CoordinateD& lmom, Inverter& inverter)
 {
@@ -432,7 +432,7 @@ void set_volume_src_fermion_field(FermionField4d& ff, const CoordinateD& lmom,
 void set_volume_src(Propagator4d& prop, const Geometry& geo_input,
                     const CoordinateD& lmom = CoordinateD());
 
-template <class Inverter>
+template <typename Inverter>
 void set_volume_src_propagator(Propagator4d& prop, const Inverter& inv,
                                const CoordinateD& lmom = CoordinateD())
 {

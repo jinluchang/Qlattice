@@ -18,7 +18,7 @@ struct Interpolation {
   gsl_spline* spline;
   //
   Interpolation() { init(); }
-  template <class F>
+  template <typename F>
   Interpolation(const F& f, const RealD high, const RealD low, const Int size)
   {
     init();
@@ -27,7 +27,7 @@ struct Interpolation {
   ~Interpolation() { free(); }
   //
   void init() { spline = NULL; }
-  template <class F>
+  template <typename F>
   void init(const F& f, const RealD high, const RealD low, const Int size)
   {
     free();
@@ -63,7 +63,7 @@ struct Interpolation2d {
   gsl_spline2d* spline;
   //
   Interpolation2d() { init(); }
-  template <class F>
+  template <typename F>
   Interpolation2d(const F& f, const RealD xhigh, const RealD xlow,
                   const Long xsize, const RealD yhigh, const RealD ylow,
                   const Long ysize)
@@ -74,7 +74,7 @@ struct Interpolation2d {
   ~Interpolation2d() { free(); }
   //
   void init() { spline = NULL; }
-  template <class F>
+  template <typename F>
   void init(const F& f, const RealD xhigh, const RealD xlow, const Long xsize,
             const RealD yhigh, const RealD ylow, const Long ysize)
   {

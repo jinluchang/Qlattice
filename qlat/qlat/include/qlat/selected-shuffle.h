@@ -97,7 +97,7 @@ void shuffle_points_selection_back(PointsSelection& psel,
                                    const PointsSelection& psel0,
                                    const SelectedShufflePlan& ssp);
 
-template <class M>
+template <typename M>
 void shuffle_selected_points(std::vector<SelectedPoints<M>>& sp_vec,
                              const std::vector<SelectedPoints<M>>& sp0_vec,
                              const SelectedShufflePlan& ssp)
@@ -123,7 +123,7 @@ void shuffle_selected_points(std::vector<SelectedPoints<M>>& sp_vec,
   }
 }
 
-template <class M>
+template <typename M>
 void shuffle_selected_points_back(std::vector<SelectedPoints<M>>& sp_vec,
                                   const std::vector<SelectedPoints<M>>& sp0_vec,
                                   const SelectedShufflePlan& ssp)
@@ -148,7 +148,7 @@ void shuffle_selected_points_back(std::vector<SelectedPoints<M>>& sp_vec,
   }
 }
 
-template <class M>
+template <typename M>
 void shuffle_selected_points(SelectedPoints<M>& sp,
                              const SelectedPoints<M>& sp0,
                              const SelectedShufflePlan& ssp)
@@ -163,7 +163,7 @@ void shuffle_selected_points(SelectedPoints<M>& sp,
   qswap_cast(sp, spc);
 }
 
-template <class M>
+template <typename M>
 void shuffle_selected_points_back(SelectedPoints<M>& sp,
                                   const SelectedPoints<M>& sp0,
                                   const SelectedShufflePlan& ssp)
@@ -290,7 +290,7 @@ void set_selected_shuffle_plan_dist_t_slice_from_l(SelectedShufflePlan& ssp,
 void shuffle_field_selection(PointsSelection& psel, const FieldSelection& fsel0,
                              const SelectedShufflePlan& ssp);
 
-template <class M>
+template <typename M>
 void shuffle_selected_field(SelectedPoints<M>& sp, const SelectedField<M>& sf0,
                             const SelectedShufflePlan& ssp)
 {

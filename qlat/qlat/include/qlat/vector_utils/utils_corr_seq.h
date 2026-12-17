@@ -22,7 +22,7 @@ namespace qlat
 {
 
 ////simple sequential sources
-template <class Ty, Int civ>
+template <typename Ty, Int civ>
 void local_sequential_source(qlat::FieldM<Ty, civ>& src,
                              const qlat::vector<Int>& tseq,
                              const Int order_data = 0)
@@ -72,7 +72,7 @@ void local_sequential_source(qlat::FieldM<Ty, civ>& src,
   });
 }
 
-template <class Ty, Int civ>
+template <typename Ty, Int civ>
 void local_sequential_source(qlat::FieldM<Ty, civ>& src, const Int tseq,
                              const Int order_data = 0)
 {
@@ -82,7 +82,7 @@ void local_sequential_source(qlat::FieldM<Ty, civ>& src, const Int tseq,
   local_sequential_source(src, tL, order_data);
 }
 
-template <class Td>
+template <typename Td>
 void local_sequential_source(Propagator4dT<Td>& res, Propagator4dT<Td>& src,
                              const qlat::vector<Int>& tseq,
                              const Int gammai = -1)

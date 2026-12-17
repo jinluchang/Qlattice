@@ -8,7 +8,7 @@
 namespace qlat
 {  //
 
-template <class M>
+template <typename M>
 bool check_ctype_name(const std::string& ctype)
 {
   (void)ctype;
@@ -118,7 +118,7 @@ inline void py_convert(std::string& s, PyObject* in)
   }
 }
 
-template <class M>
+template <typename M>
 void py_convert(std::vector<M>& out, PyObject* in)
 {
   if (PyList_Check(in)) {
@@ -158,7 +158,7 @@ inline void py_convert<bool>(std::vector<bool>& out, PyObject* in)
   }
 }
 
-template <class M>
+template <typename M>
 void py_convert(Vector<M> out, PyObject* in)
 {
   if (PyList_Check(in)) {
@@ -176,7 +176,7 @@ void py_convert(Vector<M> out, PyObject* in)
   }
 }
 
-template <class M, std::size_t N>
+template <typename M, std::size_t N>
 void py_convert(array<M, N>& out, PyObject* in)
 {
   if (PyList_Check(in)) {
@@ -194,7 +194,7 @@ void py_convert(array<M, N>& out, PyObject* in)
   }
 }
 
-template <class T>
+template <typename T>
 T py_convert_data(PyObject* in)
 // interface
 // examples:
@@ -233,7 +233,7 @@ inline PyObject* py_convert_get_attr(PyObject* in, const std::string& attr)
   return p_obj;
 }
 
-template <class T>
+template <typename T>
 T py_convert_data(PyObject* in, const std::string& attr)
 // interface
 // py_convert_data<std::string>(in, "ctype")
@@ -244,7 +244,7 @@ T py_convert_data(PyObject* in, const std::string& attr)
   return x;
 }
 
-template <class T>
+template <typename T>
 T py_convert_data(PyObject* in, const std::string& attr,
                   const std::string& attr1)
 // interface
@@ -303,7 +303,7 @@ inline PyObject* py_convert(const std::string& x)
   return PyUnicode_FromStringAndSize(x.c_str(), x.size());
 }
 
-template <class M>
+template <typename M>
 PyObject* py_convert(const std::vector<M>& vec)
 {
   PyObject* ret = PyList_New(vec.size());
@@ -313,7 +313,7 @@ PyObject* py_convert(const std::vector<M>& vec)
   return ret;
 }
 
-template <class M>
+template <typename M>
 PyObject* py_convert(const Vector<M>& vec)
 {
   PyObject* ret = PyList_New(vec.size());
@@ -329,7 +329,7 @@ inline PyObject* py_convert(const Vector<char>& vec)
   return PyBytes_FromStringAndSize(vec.data(), vec.size());
 }
 
-template <class M>
+template <typename M>
 PyObject* py_convert_mview(const Vector<M>& x)
 {
   return PyMemoryView_FromMemory((char*)x.data(), x.data_size(), PyBUF_WRITE);

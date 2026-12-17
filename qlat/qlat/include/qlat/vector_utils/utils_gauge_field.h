@@ -115,7 +115,7 @@ qacc void su3_dagger(Ty* res, Ty* src)
     }
 }
 
-template <class Ty, Long N>
+template <typename Ty, Long N>
 qacc void normalize_array_c(Ty* src)
 {
   Ty norm = Ty(0.0, 0.0);
@@ -128,7 +128,7 @@ qacc void normalize_array_c(Ty* src)
   }
 }
 
-template <class Ty, Long N>
+template <typename Ty, Long N>
 qacc void orthogonalize_array_c(Ty* p2, Ty* p1)
 {
   Ty c = Ty(0.0, 0.0);
@@ -145,7 +145,7 @@ qacc void orthogonalize_array_c(Ty* p2, Ty* p1)
   }
 }
 
-template <class Ty>
+template <typename Ty>
 qacc void cross_product_conj_c(Ty* v3, Ty* v1, Ty* v2)
 // v3 = ( v1 x v2 )^*
 {
@@ -349,7 +349,7 @@ qacc void su3_reconstruct_col(qlat::ComplexT<Tf>* r, qlat::ComplexT<Td>* s)
   su3_reconstruct_col(r);
 }
 
-template <class Td>
+template <typename Td>
 void set_rand_link(GaugeFieldT<Td>& gf, const Int seed = -1)
 {
   if (seed == -1) {
@@ -376,7 +376,7 @@ void set_rand_link(GaugeFieldT<Td>& gf, const Int seed = -1)
   }
 }
 
-template <class Ta, class Td>
+template <typename Ta, typename Td>
 void copy_gf(GaugeFieldT<Ta>& g1, GaugeFieldT<Td>& g0)
 {
   TIMER("copy_gf");
@@ -405,7 +405,7 @@ void copy_gf(GaugeFieldT<Ta>& g1, GaugeFieldT<Td>& g0)
   });
 }
 
-template <class Td>
+template <typename Td>
 void Gauge_antihermition(GaugeFieldT<Td>& gf)
 {
   const Geometry& geo = gf.geo();
@@ -420,7 +420,7 @@ void Gauge_antihermition(GaugeFieldT<Td>& gf)
   });
 }
 
-template <class Td>
+template <typename Td>
 void Gauge_reconstruct_col(GaugeFieldT<Td>& gf)
 {
   const Geometry& geo = gf.geo();
@@ -435,7 +435,7 @@ void Gauge_reconstruct_col(GaugeFieldT<Td>& gf)
   });
 }
 
-template <class T>
+template <typename T>
 void twist_boundary(GaugeFieldT<T>& gf, const CoordinateD& lmom)
 {
   TIMER_VERBOSE_FLOPS("twist_boundary");

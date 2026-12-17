@@ -90,19 +90,19 @@ inline QFile dist_open(const std::string& path, const Int id_node,
 
 inline void dist_close(QFile& fp) { qfclose(fp); }
 
-template <class M>
+template <typename M>
 struct DistData {
   Int id_node;
   Vector<M> data;
 };
 
-template <class M>
+template <typename M>
 Vector<M> get_data(const DistData<M>& dd)
 {
   return dd.data;
 }
 
-template <class M>
+template <typename M>
 std::vector<crc32_t> dist_crc32s(const std::vector<DistData<M>>& dds,
                                  const Int num_node)
 {
@@ -129,13 +129,13 @@ inline crc32_t dist_crc32(const std::vector<crc32_t>& crcs)
   return crc32(get_data(d));
 }
 
-template <class M>
+template <typename M>
 crc32_t dist_crc32(const std::vector<DistData<M>>& dds, const Int num_node)
 {
   return dist_crc32(dist_crc32s(dds, num_node));
 }
 
-template <class M>
+template <typename M>
 crc32_t field_dist_crc32(const Field<M>& f)
 {
   std::vector<DistData<M>> dds(1);
@@ -234,7 +234,7 @@ inline void dist_read_geo_info(Geometry& geo, Int& multiplicity, Int& sizeof_M,
   new_size_node = size_node;
 }
 
-template <class M>
+template <typename M>
 Long dist_write_dist_data(const std::vector<DistData<M>>& dds,
                           const Int num_node, const std::string& path)
 // interface_function
@@ -306,7 +306,7 @@ Long dist_write_dist_data(const std::vector<DistData<M>>& dds,
   return total_bytes;
 }
 
-template <class M>
+template <typename M>
 Long dist_write_fields(const std::vector<ConstHandle<Field<M>>>& fs,
                        const Int num_node, const std::string& path)
 {
@@ -340,7 +340,7 @@ Long dist_write_fields(const std::vector<ConstHandle<Field<M>>>& fs,
   return total_bytes;
 }
 
-template <class M>
+template <typename M>
 Long dist_write_fields(const std::vector<Field<M>>& fs, const Int num_node,
                        const std::string& path)
 {
@@ -351,7 +351,7 @@ Long dist_write_fields(const std::vector<Field<M>>& fs, const Int num_node,
   return dist_write_fields(fhs, num_node, path);
 }
 
-template <class M>
+template <typename M>
 Long dist_write_field(const Field<M>& f, const std::string& path)
 // interface_function
 {
@@ -362,7 +362,7 @@ Long dist_write_field(const Field<M>& f, const std::string& path)
   return dist_write_fields(fs, get_num_node(), path);
 }
 
-template <class M>
+template <typename M>
 Long dist_read_dist_data(const std::vector<DistData<M>>& dds,
                          const Int num_node, const std::string& path)
 // interface_function
@@ -457,7 +457,7 @@ Long dist_read_dist_data(const std::vector<DistData<M>>& dds,
   return total_bytes;
 }
 
-template <class M>
+template <typename M>
 Long dist_read_fields(std::vector<Field<M>>& fs, Geometry& geo,
                       Int& multiplicity, Coordinate& new_size_node,
                       const std::string& path)

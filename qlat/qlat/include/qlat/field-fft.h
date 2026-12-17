@@ -39,7 +39,7 @@ API inline Cache<std::string, FftComplexFieldPlan>& get_fft_plan_cache()
 FftComplexFieldPlan& get_fft_plan(const Geometry& geo, const Int mc,
                                   const Int dir, const bool is_forward);
 
-template <class M>
+template <typename M>
 void fft_complex_field_dir(Field<M>& field1, const Field<M>& field,
                            const Int dir, const bool is_forward)
 {
@@ -89,14 +89,14 @@ void fft_complex_field_dir(Field<M>& field1, const Field<M>& field,
   shuffle_field_back(field1, fft_fields, sp);
 }
 
-template <class M>
+template <typename M>
 void fft_complex_field_dir(Field<M>& field, const Int dir,
                            const bool is_forward)
 {
   fft_complex_field_dir(field, field, dir, is_forward);
 }
 
-template <class M>
+template <typename M>
 void fft_complex_field(Field<M>& field, const bool is_forward = true)
 {
   TIMER_FLOPS("fft_complex_field");
@@ -110,7 +110,7 @@ void fft_complex_field(Field<M>& field, const bool is_forward = true)
   }
 }
 
-template <class M>
+template <typename M>
 void fft_complex_field_spatial(Field<M>& field, const bool is_forward = true)
 {
   TIMER_FLOPS("fft_complex_field_spatial");
@@ -124,7 +124,7 @@ void fft_complex_field_spatial(Field<M>& field, const bool is_forward = true)
   }
 }
 
-template <class M>
+template <typename M>
 void fft_complex_fields(std::vector<Handle<Field<M>>>& vec,
                         const std::vector<Int>& fft_dirs,
                         const std::vector<bool>& fft_is_forwards,

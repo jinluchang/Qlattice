@@ -73,7 +73,7 @@ struct stag_inv_buf {
 };
 
 ////tr[cf cf^\dagger]
-template <class Ty>
+template <typename Ty>
 void cf_simple_pion(std::vector<colorFT>& cf0, std::vector<colorFT>& cf1,
                     EigenV& corr, qlat::fft_desc_basic& fd, Int clear = 1,
                     bool print = false, double factor = 1.0)

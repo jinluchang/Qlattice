@@ -1,3 +1,4 @@
+#include <qlat-utils/lat-data-func.h>
 #include <qlat-utils/lat-data.h>
 
 namespace qlat

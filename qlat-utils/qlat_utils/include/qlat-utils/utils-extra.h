@@ -57,7 +57,7 @@ qacc char& operator*=(char& x, const ComplexD& factor)
   return x;
 }
 
-template <class M>
+template <typename M>
 Int get_type_precision()
 // 0: Complex
 // 1: RealD
@@ -88,7 +88,7 @@ inline Int get_type_precision<float>()
   return 3;
 }
 
-template <class Vec>
+template <typename Vec>
 bool is_equal_vec(const Vec& v1, const Vec& v2)
 {
   const bool b = v1.size() == v2.size();
@@ -105,13 +105,13 @@ bool is_equal_vec(const Vec& v1, const Vec& v2)
   }
 }
 
-template <class M>
+template <typename M>
 qacc bool operator==(const std::vector<M>& v1, const std::vector<M>& v2)
 {
   return is_equal_vec(v1, v2);
 }
 
-template <class M, std::size_t N>
+template <typename M, std::size_t N>
 bool operator==(const array<M, N>& v1, const array<M, N>& v2)
 {
   return is_equal_vec(v1, v2);

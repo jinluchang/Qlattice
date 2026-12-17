@@ -136,8 +136,8 @@ CompressedEigenSystemInfo resize_compressed_eigen_system_info(
     const CompressedEigenSystemInfo& cesi, const Coordinate& new_size_node);
 
 struct HalfVector : Field<ComplexF> {
-  static const Int c_size = 12;  // number of complex number per wilson vector
   Int ls;
+  static const Int c_size = 12;  // number of complex number per wilson vector
   // geo.multiplicity = ls * c_size;
 };
 
@@ -271,7 +271,7 @@ VFile vopen(const std::string& fn, const std::string& mode);
 
 void vclose(VFile& fp);
 
-template <class M>
+template <typename M>
 Long vread_data(const Vector<M>& v, VFile& fp)
 {
   qassert(fp.mode == "r");
@@ -282,7 +282,7 @@ Long vread_data(const Vector<M>& v, VFile& fp)
   return dv.size();
 }
 
-template <class M>
+template <typename M>
 Long vwrite_data(const Vector<M>& v, VFile& fp)
 {
   qassert(fp.mode == "w");

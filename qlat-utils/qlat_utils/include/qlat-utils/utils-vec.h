@@ -6,14 +6,14 @@
 namespace qlat
 {  //
 
-template <class M>
+template <typename M>
 qacc array<M, 0> make_array()
 {
   array<M, 0> arr;
   return arr;
 }
 
-template <class M>
+template <typename M>
 qacc array<M, 1> make_array(const M& x)
 {
   array<M, 1> arr;
@@ -21,7 +21,7 @@ qacc array<M, 1> make_array(const M& x)
   return arr;
 }
 
-template <class M>
+template <typename M>
 qacc array<M, 2> make_array(const M& x, const M& x1)
 {
   array<M, 2> arr;
@@ -30,7 +30,7 @@ qacc array<M, 2> make_array(const M& x, const M& x1)
   return arr;
 }
 
-template <class M>
+template <typename M>
 qacc array<M, 3> make_array(const M& x, const M& x1, const M& x2)
 {
   array<M, 3> arr;
@@ -40,7 +40,7 @@ qacc array<M, 3> make_array(const M& x, const M& x1, const M& x2)
   return arr;
 }
 
-template <class M>
+template <typename M>
 qacc array<M, 4> make_array(const M& x, const M& x1, const M& x2, const M& x3)
 {
   array<M, 4> arr;
@@ -51,7 +51,7 @@ qacc array<M, 4> make_array(const M& x, const M& x1, const M& x2, const M& x3)
   return arr;
 }
 
-template <class M>
+template <typename M>
 qacc array<M, 5> make_array(const M& x, const M& x1, const M& x2, const M& x3,
                             const M& x4)
 {
@@ -64,7 +64,7 @@ qacc array<M, 5> make_array(const M& x, const M& x1, const M& x2, const M& x3,
   return arr;
 }
 
-template <class M>
+template <typename M>
 qacc array<M, 6> make_array(const M& x, const M& x1, const M& x2, const M& x3,
                             const M& x4, const M& x5)
 {
@@ -78,7 +78,7 @@ qacc array<M, 6> make_array(const M& x, const M& x1, const M& x2, const M& x3,
   return arr;
 }
 
-template <class M>
+template <typename M>
 qacc array<M, 7> make_array(const M& x, const M& x1, const M& x2, const M& x3,
                             const M& x4, const M& x5, const M& x6)
 {
@@ -93,7 +93,7 @@ qacc array<M, 7> make_array(const M& x, const M& x1, const M& x2, const M& x3,
   return arr;
 }
 
-template <class M>
+template <typename M>
 qacc array<M, 8> make_array(const M& x, const M& x1, const M& x2, const M& x3,
                             const M& x4, const M& x5, const M& x6, const M& x7)
 {
@@ -109,7 +109,7 @@ qacc array<M, 8> make_array(const M& x, const M& x1, const M& x2, const M& x3,
   return arr;
 }
 
-template <class M>
+template <typename M>
 qacc array<M, 9> make_array(const M& x, const M& x1, const M& x2, const M& x3,
                             const M& x4, const M& x5, const M& x6, const M& x7,
                             const M& x8)
@@ -127,7 +127,7 @@ qacc array<M, 9> make_array(const M& x, const M& x1, const M& x2, const M& x3,
   return arr;
 }
 
-template <class M>
+template <typename M>
 qacc array<M, 10> make_array(const M& x, const M& x1, const M& x2, const M& x3,
                              const M& x4, const M& x5, const M& x6, const M& x7,
                              const M& x8, const M& x9)
@@ -157,7 +157,7 @@ qacc array<M, 10> make_array(const M& x, const M& x1, const M& x2, const M& x3,
 //   return sum;
 // }
 
-template <class T>
+template <typename T>
 qacc RealD qnorm(const Vector<T>& m1, const Vector<T>& m2)
 {
   RealD sum = 0.0;
@@ -169,7 +169,7 @@ qacc RealD qnorm(const Vector<T>& m1, const Vector<T>& m2)
   return sum;
 }
 
-template <class T>
+template <typename T>
 qacc RealD qnorm_double(const Vector<T>& m1, const Vector<T>& m2)
 {
   const Vector<RealD> dm1((RealD*)m1.data(), m1.data_size() / sizeof(RealD));
@@ -177,31 +177,31 @@ qacc RealD qnorm_double(const Vector<T>& m1, const Vector<T>& m2)
   return qnorm(dm1, dm2);
 }
 
-template <class M, class N>
+template <typename M, typename N>
 qacc void assign_direct(M& x, const N& y)
 {
   x = y;
 }
 
-template <class M, class N>
+template <typename M, typename N>
 qacc void iadd_direct(M& x, const N& y)
 {
   x += y;
 }
 
-template <class M, class N>
+template <typename M, typename N>
 qacc void isub_direct(M& x, const N& y)
 {
   x -= y;
 }
 
-template <class M, class N>
+template <typename M, typename N>
 qacc void imul_direct(M& x, const N& y)
 {
   x *= y;
 }
 
-template <class M, class N>
+template <typename M, typename N>
 qacc void assign_truncate(M& x, const N& y)
 {
   if (sizeof(M) <= sizeof(N)) {
@@ -218,7 +218,7 @@ qacc bool is_integer(const RealD& x)
   return 1e-6 > diff || diff > 1 - 1e-6;
 }
 
-template <class M>
+template <typename M>
 qacc bool is_integer(const std::vector<M>& v)
 {
   for (Int i = 0; i < (Int)v.size(); ++i) {
@@ -229,7 +229,7 @@ qacc bool is_integer(const std::vector<M>& v)
   return true;
 }
 
-template <class M, std::size_t N>
+template <typename M, std::size_t N>
 qacc bool is_integer(const array<M, N>& v)
 {
   for (Int i = 0; i < (Int)N; ++i) {
@@ -240,7 +240,7 @@ qacc bool is_integer(const array<M, N>& v)
   return true;
 }
 
-template <class M, std::size_t N>
+template <typename M, std::size_t N>
 qacc Array<M, N> operator+=(Array<M, N> v, const Array<M, N> v1)
 {
   for (Int i = 0; i < (Int)N; ++i) {
@@ -249,7 +249,7 @@ qacc Array<M, N> operator+=(Array<M, N> v, const Array<M, N> v1)
   return v;
 }
 
-template <class M, std::size_t N>
+template <typename M, std::size_t N>
 qacc Array<M, N> operator-=(Array<M, N> v, const Array<M, N> v1)
 {
   for (Int i = 0; i < (Int)N; ++i) {
@@ -258,7 +258,7 @@ qacc Array<M, N> operator-=(Array<M, N> v, const Array<M, N> v1)
   return v;
 }
 
-template <class M, std::size_t N>
+template <typename M, std::size_t N>
 qacc Array<M, N> operator*=(Array<M, N> v, const RealD factor)
 {
   for (Int i = 0; i < (Int)N; ++i) {
@@ -267,7 +267,7 @@ qacc Array<M, N> operator*=(Array<M, N> v, const RealD factor)
   return v;
 }
 
-template <class M, std::size_t N>
+template <typename M, std::size_t N>
 qacc Array<M, N> operator*=(Array<M, N> v, const ComplexD factor)
 {
   for (Int i = 0; i < (Int)N; ++i) {
@@ -276,7 +276,7 @@ qacc Array<M, N> operator*=(Array<M, N> v, const ComplexD factor)
   return v;
 }
 
-template <class M>
+template <typename M>
 qacc Vector<M> operator+=(Vector<M> v, const Vector<M> v1)
 {
   qassert(v.size() == v1.size());
@@ -286,7 +286,7 @@ qacc Vector<M> operator+=(Vector<M> v, const Vector<M> v1)
   return v;
 }
 
-template <class M>
+template <typename M>
 qacc Vector<M> operator-=(Vector<M> v, const Vector<M> v1)
 {
   qassert(v.size() == v1.size());
@@ -296,7 +296,7 @@ qacc Vector<M> operator-=(Vector<M> v, const Vector<M> v1)
   return v;
 }
 
-template <class M>
+template <typename M>
 qacc Vector<M> operator*=(Vector<M> v, const RealD factor)
 {
   for (Long i = 0; i < v.size(); ++i) {
@@ -305,7 +305,7 @@ qacc Vector<M> operator*=(Vector<M> v, const RealD factor)
   return v;
 }
 
-template <class M>
+template <typename M>
 qacc Vector<M> operator*=(Vector<M> v, const ComplexD factor)
 {
   for (Long i = 0; i < v.size(); ++i) {
@@ -314,7 +314,7 @@ qacc Vector<M> operator*=(Vector<M> v, const ComplexD factor)
   return v;
 }
 
-template <class M, std::size_t N>
+template <typename M, std::size_t N>
 qacc array<M, N> operator+(const array<M, N>& v1, const array<M, N>& v2)
 {
   array<M, N> ret;
@@ -324,7 +324,7 @@ qacc array<M, N> operator+(const array<M, N>& v1, const array<M, N>& v2)
   return ret;
 }
 
-template <class M, std::size_t N>
+template <typename M, std::size_t N>
 qacc array<M, N> operator-(const array<M, N>& v1, const array<M, N>& v2)
 {
   array<M, N> ret;
@@ -334,7 +334,7 @@ qacc array<M, N> operator-(const array<M, N>& v1, const array<M, N>& v2)
   return ret;
 }
 
-template <class M>
+template <typename M>
 void set_u_rand(Vector<M> v, const RngState& rs, const RealD lower = -1.0,
                 const RealD upper = 1.0)
 {
@@ -350,7 +350,7 @@ void set_u_rand(Vector<M> v, const RngState& rs, const RealD lower = -1.0,
   }
 }
 
-template <class M>
+template <typename M>
 bool does_vec_have(const std::vector<M>& vec, const M& val)
 {
   for (Long i = 0; i < (Long)vec.size(); ++i) {
@@ -367,13 +367,13 @@ inline bool does_string_have_tag(const std::string& str, const std::string& tag)
   return does_vec_have(tags, tag);
 }
 
-template <class M>
+template <typename M>
 void vector_append(std::vector<M>& v, const std::vector<M>& v1)
 {
   v.insert(v.end(), v1.begin(), v1.end());
 }
 
-template <class M>
+template <typename M>
 std::vector<Long> vector_map_size(const std::vector<std::vector<M>>& datatable)
 {
   std::vector<Long> row_sizes(datatable.size());
@@ -384,7 +384,7 @@ std::vector<Long> vector_map_size(const std::vector<std::vector<M>>& datatable)
   return row_sizes;
 }
 
-template <class M>
+template <typename M>
 std::vector<M> vector_concat(const std::vector<std::vector<M>>& datatable)
 {
   size_t total_size = 0;
@@ -404,7 +404,7 @@ std::vector<M> vector_concat(const std::vector<std::vector<M>>& datatable)
   return data;
 }
 
-template <class M>
+template <typename M>
 std::vector<std::vector<M>> vector_split(const vector<M>& data,
                                          const vector<Long>& row_sizes)
 {

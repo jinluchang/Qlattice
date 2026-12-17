@@ -137,13 +137,29 @@ container, and its ``view()`` returns the non-owning runtime-typed public-field
 ``data_mut``, ``element_count``, ``itemsize``, ``shape`` and ``strides``; its
 accessors and in-place mutator/kernel methods are removed, ``data_mut`` is null
 for a const-only/default view, and ``LatDataT<T>`` free arithmetic/``set_zero``
-remain. The C++ enum is ``qlat::DataType`` (``enum class DataType :
+remain in installed ``lat-data-func.h``. The minimal installed
+``lat-data.h`` holds the types and forward-declares ``DataView``/``QFile``;
+``lat-data-func.h`` includes it and provides ``LatDataT`` member definitions,
+exceptions, ``qnorm``/helpers and the free collectives; internal
+limits/MPI declarations live in the non-installed
+``qlat_utils/lib/lat-data-internal.h``. There is no shim, so include
+``lat-data-func.h`` for helpers/collectives and ``data-view.h``/``qar.h``
+explicitly for ``view()``/QFile methods. ``LatData`` is a public-field struct
+with fields ``data`` and ``dtype``; the C++ collectives are free functions
+``bcast(LatData&, Int)``, ``glb_sum_in_place(LatData&)`` and
+``glb_sum(const LatData&)`` while the Python ``LatData`` methods remain
+wrappers. The C++ enum is ``qlat::DataType`` (``enum class DataType :
 std::uint32_t``) with members
 ``ComplexD``/``RealD``/``ComplexF``/``RealF``/``Long``/``Int``; complex values
 are stored directly as ``ComplexD``/``ComplexF`` elements. The hidden
 trailing ``re-im`` dimension and re/im-splitting logic exist only in the
 legacy ``.lat`` codec below, not in memory, ``info()``, NumPy buffers, pickle
 payloads or MPI payloads.
+The enum lives in the self-contained, LatData-independent ``data-type.h``
+header (includes ``complex.h`` for the tag aliases and is included by
+``lat-data.h``/``data-view.h``); it defines the constexpr function templates
+``is_supported_element<T>()`` and ``element_to_data_type<T>()``, replacing the
+removed ``LatDataElementTraits`` struct/specializations.
 
 The file format is the legacy unversioned ``.lat`` format, unchanged: the
 element-kind header line identifies the storage family (RealD, RealF, Int,
@@ -234,7 +250,9 @@ C++ example: ``examples-cpp/latio/main.cpp``
 
 .. literalinclude:: ../examples-cpp/latio/main.cpp
 
-C++ code: ``qlat-utils/include/qlat-utils/lat-data.h``
+C++ code: ``qlat-utils/include/qlat-utils/lat-data.h`` (minimal types) and
+``qlat-utils/include/qlat-utils/lat-data-func.h`` (helpers/collectives; includes
+the base header)
 
 See the source code in the repository for details.
 

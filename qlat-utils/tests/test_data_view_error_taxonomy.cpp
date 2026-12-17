@@ -39,7 +39,7 @@ void expect(const std::string& name, const bool condition,
   }
 }
 
-template <class Exception, class Function>
+template <typename Exception, typename Function>
 void expect_throw(const std::string& name, Function function)
 {
   try {

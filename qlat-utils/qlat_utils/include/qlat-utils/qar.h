@@ -95,11 +95,11 @@ struct QFileObjCFile : QFileBase {
   Long file_size;
   //
   QFileObjCFile(const std::string& path_, const QFileMode mode_);
-  void init(const std::string& path_, const QFileMode mode_);
   //
   QFileObjCFile();
   ~QFileObjCFile();
   QFileObjCFile(const QFileObjCFile&) = delete;
+  void init(const std::string& path_, const QFileMode mode_);
   QFileObjCFile& operator=(const QFileObjCFile&) = delete;
   //
   void init();
@@ -133,13 +133,13 @@ struct QFileObjString : QFileBase {
   QFileObjString(const std::string& path_, const QFileMode mode_);
   QFileObjString(const std::string& path_, const QFileMode mode_,
                  std::string& content_);
-  void init(const std::string& path_, const QFileMode mode_);
-  void init(const std::string& path_, const QFileMode mode_,
-            std::string& content_);
   //
   QFileObjString();
   ~QFileObjString();
   QFileObjString(const QFileObjString&) = delete;
+  void init(const std::string& path_, const QFileMode mode_);
+  void init(const std::string& path_, const QFileMode mode_,
+            std::string& content_);
   QFileObjString& operator=(const QFileObjString&) = delete;
   //
   void init();
@@ -191,18 +191,18 @@ struct QFileObj : QFileBase {
            const QFileMode mode_, std::string& content_);
   QFileObj(const std::shared_ptr<QFileObj>& qfile, const Long q_offset_start,
            const Long q_offset_end);
-  void init(const QFileType ftype_, const std::string& path_,
-            const QFileMode mode_);
-  void init(const QFileType ftype_, const std::string& path_,
-            const QFileMode mode_, std::string& content_);
-  void init(const std::shared_ptr<QFileObj>& qfile, const Long q_offset_start,
-            const Long q_offset_end);
   //
   QFileObj(QFileObj&& qfile) noexcept;
   //
   QFileObj();
   ~QFileObj();
   QFileObj(const QFileObj&) = delete;
+  void init(const QFileType ftype_, const std::string& path_,
+            const QFileMode mode_);
+  void init(const QFileType ftype_, const std::string& path_,
+            const QFileMode mode_, std::string& content_);
+  void init(const std::shared_ptr<QFileObj>& qfile, const Long q_offset_start,
+            const Long q_offset_end);
   QFileObj& operator=(const QFileObj&) = delete;
   //
   void init();
@@ -246,6 +246,8 @@ struct API QFile : QFileBase {
         std::string& content);
   QFile(const QFile& qfile, const Long q_offset_start, const Long q_offset_end);
   //
+  QFile();
+  //
   void init(const std::weak_ptr<QFileObj>& wp);
   void init(const std::string& path, const QFileMode mode);
   void init(const QFileType ftype, const std::string& path,
@@ -254,8 +256,6 @@ struct API QFile : QFileBase {
             const QFileMode mode, std::string& content);
   void init(const QFile& qfile, const Long q_offset_start,
             const Long q_offset_end);
-  //
-  QFile();
   //
   void init();
   void close();
@@ -333,7 +333,7 @@ std::string qgetline(QFile& qfile);
 
 std::vector<std::string> qgetlines(QFile& qfile);
 
-template <class M>
+template <typename M>
 Long qwrite_data(const Vector<M>& v, QFile& qfile)
 {
   return qwrite_data(get_data_char(v), qfile);
@@ -345,7 +345,7 @@ Long qwrite_data(const std::string& v, QFile& qfile);
 
 Long qwrite_data(const std::vector<std::string>& v, QFile& qfile);
 
-template <class M>
+template <typename M>
 Long qread_data(const Vector<M>& v, QFile& qfile)
 // interface function
 {
@@ -354,7 +354,7 @@ Long qread_data(const Vector<M>& v, QFile& qfile)
 
 Long qread_data(const Vector<Char>& v, QFile& qfile);
 
-template <class M>
+template <typename M>
 Long qread_data_all(std::vector<M>& v, QFile& qfile)
 // interface function
 // Read all the remaining data.

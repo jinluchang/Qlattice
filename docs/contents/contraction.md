@@ -232,7 +232,7 @@ inline void contract_psel_fsel_distribution_acc(FieldM<Complex, 1>& pos,
                                                 const ShiftShufflePlan& ssp);
 // ssp = make_shift_shuffle_plan(fsel, -xg_y);
 
-template <class M>
+template <typename M>
 void rescale_field_with_psel_fsel_distribution(Field<M>& f,
                                                const FieldM<Complex, 1>& pfdist);
 ```
@@ -245,7 +245,7 @@ $$
 ### utils
 
 ```cpp
-template <class M>
+template <typename M>
 void reflect_field(Field<M>& f);
 ```
 

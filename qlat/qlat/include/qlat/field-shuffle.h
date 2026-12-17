@@ -74,7 +74,7 @@ inline bool is_initialized(const ShufflePlan& sp)
   return is_initialized(sp.geo_send) or is_no_shuffle(sp);
 }
 
-template <class M>
+template <typename M>
 void shuffle_field_comm(Vector<M> recv_buffer, const Vector<M> send_buffer,
                         const ShuffleCommPlan& scp, const Int multiplicity)
 {
@@ -105,7 +105,7 @@ void shuffle_field_comm(Vector<M> recv_buffer, const Vector<M> send_buffer,
   SYNC_NODE();
 }
 
-template <class M>
+template <typename M>
 void shuffle_field_comm_back(Vector<M> send_buffer, const Vector<M> recv_buffer,
                              const ShuffleCommPlan& scp, const Int multiplicity)
 // name is reversed
@@ -135,7 +135,7 @@ void shuffle_field_comm_back(Vector<M> send_buffer, const Vector<M> recv_buffer,
   SYNC_NODE();
 }
 
-template <class M>
+template <typename M>
 void shuffle_field_pack_send(
     Vector<M> send_buffer, const Vector<M> fdata,
     const std::vector<ShufflePlanSendPackInfo>& send_pack_infos,
@@ -151,7 +151,7 @@ void shuffle_field_pack_send(
   }
 }
 
-template <class M>
+template <typename M>
 void shuffle_field_unpack_send(
     Vector<M> fdata, const Vector<M> send_buffer,
     const std::vector<ShufflePlanSendPackInfo>& send_pack_infos,
@@ -167,7 +167,7 @@ void shuffle_field_unpack_send(
   }
 }
 
-template <class M>
+template <typename M>
 void shuffle_field_unpack_recv(
     vector<Vector<M>>& fsdata, const Vector<M> recv_buffer,
     const std::vector<ShufflePlanRecvPackInfo>& recv_pack_infos,
@@ -184,7 +184,7 @@ void shuffle_field_unpack_recv(
   }
 }
 
-template <class M>
+template <typename M>
 void shuffle_field_pack_recv(
     Vector<M> recv_buffer, const vector<Vector<M>>& fsdata,
     const std::vector<ShufflePlanRecvPackInfo>& recv_pack_infos,
@@ -204,7 +204,7 @@ void shuffle_field_pack_recv(
   }
 }
 
-template <class M>
+template <typename M>
 void shuffle_field(std::vector<Field<M>>& fs, const Field<M>& f,
                    const ShufflePlan& sp)
 {
@@ -254,7 +254,7 @@ void shuffle_field(std::vector<Field<M>>& fs, const Field<M>& f,
   SYNC_NODE();
 }
 
-template <class M>
+template <typename M>
 void shuffle_field_back(Field<M>& f, const std::vector<Field<M>>& fs,
                         const ShufflePlan& sp)
 // f needs to have correct size
@@ -301,7 +301,7 @@ void shuffle_field_back(Field<M>& f, const std::vector<Field<M>>& fs,
   SYNC_NODE();
 }
 
-template <class M>
+template <typename M>
 void shuffle_field(std::vector<SelectedField<M>>& fs, const SelectedField<M>& f,
                    const ShufflePlan& sp)
 {
@@ -350,7 +350,7 @@ void shuffle_field(std::vector<SelectedField<M>>& fs, const SelectedField<M>& f,
   SYNC_NODE();
 }
 
-template <class M>
+template <typename M>
 void shuffle_field_back(SelectedField<M>& f,
                         const std::vector<SelectedField<M>>& fs,
                         const ShufflePlan& sp)
@@ -396,7 +396,7 @@ void shuffle_field_back(SelectedField<M>& f,
   SYNC_NODE();
 }
 
-template <class M>
+template <typename M>
 void shuffle_field(SelectedField<M>& sf, const SelectedField<M>& sf0,
                    const ShufflePlan& sp)
 {
@@ -416,7 +416,7 @@ void shuffle_field(SelectedField<M>& sf, const SelectedField<M>& sf0,
   qswap(sf, sfs[0]);
 }
 
-template <class M>
+template <typename M>
 void shuffle_field_back(SelectedField<M>& sf, const SelectedField<M>& sf0,
                         const ShufflePlan& sp)
 // sf can be empty
@@ -484,7 +484,7 @@ inline Int get_id_node_from_new_id_node(const Int new_id_node,
       new_num_node, num_node);
 }
 
-template <class Func>
+template <typename Func>
 ShufflePlan make_shuffle_plan_generic(std::vector<FieldSelection>& fsels,
                                       const FieldSelection& fsel,
                                       const Coordinate& new_size_node,
@@ -820,7 +820,7 @@ inline const ShufflePlan& get_shuffle_plan(const Coordinate& total_site,
   return get_shuffle_plan(spk);
 }
 
-template <class M>
+template <typename M>
 void shuffle_field(std::vector<Field<M>>& fs, const Field<M>& f,
                    const Coordinate& new_size_node)
 {
@@ -837,7 +837,7 @@ void shuffle_field(std::vector<Field<M>>& fs, const Field<M>& f,
   timer.flops += total_bytes;
 }
 
-template <class M>
+template <typename M>
 void shuffle_field_back(Field<M>& f, const std::vector<Field<M>>& fs,
                         const Coordinate& new_size_node)
 // f needs to have correct size
@@ -854,7 +854,7 @@ void shuffle_field_back(Field<M>& f, const std::vector<Field<M>>& fs,
 
 // sparse field dist write shuffle
 
-template <class M>
+template <typename M>
 void shuffle_field(std::vector<SelectedField<M>>& fs,
                    std::vector<FieldSelection>& fsels,
                    const SelectedField<M>& f, const Coordinate& new_size_node,
@@ -870,7 +870,7 @@ void shuffle_field(std::vector<SelectedField<M>>& fs,
   timer.flops += total_bytes;
 }
 
-template <class M>
+template <typename M>
 void shuffle_field_back(SelectedField<M>& f,
                         const std::vector<SelectedField<M>>& fs,
                         const Coordinate& new_size_node,
@@ -953,7 +953,7 @@ struct API ShuffleReflectGIndexMap {
   }
 };
 
-template <class M>
+template <typename M>
 void reflect_field(Field<M>& f)
 {
   TIMER_VERBOSE_FLOPS("reflect_field");
@@ -989,7 +989,7 @@ struct API ShuffleShiftGIndexMap {
   }
 };
 
-template <class M>
+template <typename M>
 void field_shift_shuffle(Field<M>& f, const Field<M>& f0,
                          const Coordinate& shift, const bool is_reflect = false)
 {
@@ -1037,7 +1037,7 @@ inline ShiftShufflePlan make_shift_shuffle_plan(const FieldSelection& fsel,
   return ssp;
 }
 
-template <class M>
+template <typename M>
 void field_shift(SelectedField<M>& sf, const SelectedField<M>& sf0,
                  const ShiftShufflePlan& ssp)
 // sf{gindex_s} = sf0{gindex}
@@ -1048,7 +1048,7 @@ void field_shift(SelectedField<M>& sf, const SelectedField<M>& sf0,
   shuffle_field(sf, sf0, ssp.sp);
 }
 
-template <class M>
+template <typename M>
 void field_shift(SelectedField<M>& sf, FieldSelection& fsel,
                  const SelectedField<M>& sf0, const FieldSelection& fsel0,
                  const Coordinate& shift, const bool is_reflect = false)

@@ -130,7 +130,7 @@ void set_local_current_from_props(SelectedPoints<WilsonMatrix>& scf,
                                   const PointsSelection& psel_d,
                                   const Geometry& geo);
 
-template <class M>
+template <typename M>
 struct CurrentMoments {
   vector<array<M, 3 * 3>> d;
   // moment = 0.5 * epsilon_tensor(i, j, k) * smod_sym(xg[j] - ref[j],
@@ -145,7 +145,7 @@ struct CurrentMoments {
   }
 };
 
-template <class M>
+template <typename M>
 qacc array<M, 3> simple_moment(const CurrentMoments<M>& cm,
                                const CoordinateD& ref,
                                const Coordinate& total_site)
@@ -174,7 +174,7 @@ qacc array<M, 3> simple_moment(const CurrentMoments<M>& cm,
   return ret;
 }
 
-template <class M>
+template <typename M>
 qacc array<M, 3> simple_moment_with_contact_subtract(
     const CurrentMoments<M>& cm, const CoordinateD& ref,
     const Coordinate& total_site, const SelectedPoints<M>& current,

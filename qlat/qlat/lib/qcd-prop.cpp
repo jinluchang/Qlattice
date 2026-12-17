@@ -58,7 +58,7 @@ void set_prop_from_ff_vec(Propagator4d& prop,
   });
 }
 
-template <class T>
+template <typename T>
 static void set_point_src_fermion_field(FermionField4dT<T>& ff,
                                         const Coordinate& xg, const Int cs,
                                         const ComplexD& value = 1.0)
@@ -73,7 +73,7 @@ static void set_point_src_fermion_field(FermionField4dT<T>& ff,
   }
 }
 
-template <class T>
+template <typename T>
 static void set_point_src(Propagator4dT<T>& prop, const Geometry& geo_input,
                           const Coordinate& xg, const ComplexD& value = 1.0)
 {

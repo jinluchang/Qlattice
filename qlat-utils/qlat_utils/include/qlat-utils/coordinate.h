@@ -450,7 +450,7 @@ inline Coordinate coordinate_shifts(const Coordinate& x,
   return ret;
 }
 
-template <class CharT, class Traits>
+template <typename CharT, typename Traits>
 std::basic_ostream<CharT, Traits>& operator<<(
     std::basic_ostream<CharT, Traits>& os, const Coordinate& coor)
 {

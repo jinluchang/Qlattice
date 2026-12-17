@@ -1,5 +1,6 @@
 #pragma once
 
+#include <qlat-utils/lat-data-func.h>
 #include <qlat/contract-wall-src-prop.h>
 
 namespace qlat

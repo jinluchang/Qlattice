@@ -141,7 +141,7 @@ Self-Checks
 The tests are a standard-library ``unittest`` suite in ``qlat/tests/`` — **5
 test modules, 152 tests** (45 + 16 + 25 + 15 + 51); ``test_lat_data.py`` has
 51 tests, including 8 static guard tests / 21 subtests that pass against the
-headers. In the fresh task-104 default Nix environment the suite reports
+headers. In the fresh task-130 default Nix environment the suite reports
 **152 passed** at one rank with **564 subtests**, and **152 passed per rank**
 at two ranks with **566 subtests per rank** (the extra two are rank-dependent
 subtests in ``test_lat_data.py``); 0 skipped at both ranks. The modules cover: numerical parity
@@ -205,11 +205,11 @@ or, from the repository root::
 
     python3 -m unittest discover -s qlat/tests -t qlat -v
 
-Measured in the fresh task-104 default Nix environment: the one-rank default
-``python3 -m pytest`` reports **152 passed** (0 skipped; 5.59 s), and ``-v``
-reports **152 passed + 564 subtests** (5.54 s).  At two ranks, ``-v`` reports
-**152 passed per rank** and **566 subtests per rank** in 4.24 s (0 skipped at
-both ranks).  The fresh Nix build install checks also run this suite and pass.
+Measured in the fresh task-130 default Nix environment: the one-rank run
+reports **152 passed + 564 subtests** (0 skipped; 5.59 s); the two-rank run
+reports **152 passed per rank** and **566 subtests per rank** (0 skipped at
+both ranks; 4.36 s and 4.35 s for the two rank outputs).  The fresh Nix build
+install checks also run this suite and pass.
 ``tests/test_mpi.py`` reports **25 passed, 37 subtests** at both one and two
 ranks; and the static guard selection reports **8 passed, 21 subtests**.
 There are no rank-dependent or ``qlat_ref``-import skips.

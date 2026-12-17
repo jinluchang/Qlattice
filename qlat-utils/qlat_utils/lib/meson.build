@@ -15,6 +15,7 @@ cppsources = files(
   'lat-data-legacy.cpp',
   'lat-data-mpi.cpp',
   'lat-data-metadata.cpp',
+  'lat-data-templates.cpp',
   'data-view.cpp',
   'mat.cpp',
   'matrix-hmc.cpp',

@@ -15,14 +15,12 @@ namespace qlat
 typedef array<ComplexD, 6> MatrixTruncatedSU3;
 typedef array<ComplexD, 9> MatrixSU3;
 
-class rePort
-{
- public:
+struct rePort {
   std::ostream* os;
   rePort() { os = &std::cout; }
 };
 
-template <class T>
+template <typename T>
 const rePort& operator<<(const rePort& p, const T& data)
 {
   if (get_id_node() == 0) *(p.os) << data;
@@ -94,14 +92,14 @@ inline bool Is_not_null(FILE* pFile)
   }
 }
 
-template <class M, class N>
+template <typename M, typename N>
 void castTruncated(M& x, const N& y)
 {
   Qassert(sizeof(M) <= sizeof(N));
   memcpy(&x, &y, sizeof(M));
 }
 
-template <class M, class N>
+template <typename M, typename N>
 void fieldCastTruncated(Field<M>& dest, const Field<N>& src)
 {
   TIMER("fieldCastTruncated");
@@ -119,7 +117,7 @@ void fieldCastTruncated(Field<M>& dest, const Field<N>& src)
   }
 }
 
-template <class M>
+template <typename M>
 uint32_t fieldChecksumSum32(const Field<M>& f)
 {
   TIMER("fieldChecksumSum32");
@@ -141,7 +139,7 @@ uint32_t fieldChecksumSum32(const Field<M>& f)
   return cs;
 }
 
-template <class M>
+template <typename M>
 std::string field_hash_crc32(const qlat::Field<M>& origin)
 {
   // somehow this checksum function does not agree with CPS's one.
@@ -168,7 +166,7 @@ inline void timer_fwrite(char* ptr, Long size, FILE* outputFile)
   fwrite(ptr, size, 1, outputFile);
 }
 
-template <class M>
+template <typename M>
 void sophisticated_make_to_order(Field<M>& result, const Field<M>& origin)
 {
   TIMER("sophisticated_make_to_order");
@@ -222,7 +220,7 @@ void sophisticated_make_to_order(Field<M>& result, const Field<M>& origin)
   result = field_rslt;
 }
 
-template <class M>
+template <typename M>
 void sophisticated_serial_write(const qlat::Field<M>& origin,
                                 const std::string& write_addr,
                                 const bool is_append = false)
@@ -283,7 +281,7 @@ inline void timer_fread(char* ptr, Long size, FILE* inputFile)
   Qassert(size_read == 1);
 }
 
-template <class M>
+template <typename M>
 void sophisticated_serial_read(qlat::Field<M>& destination,
                                const std::string& import, Int pos,
                                const Int num_of_reading_threads = 0)
