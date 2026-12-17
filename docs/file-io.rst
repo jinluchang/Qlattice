@@ -137,14 +137,27 @@ container, and its ``view()`` returns the non-owning runtime-typed public-field
 ``data_mut``, ``element_count``, ``itemsize``, ``shape`` and ``strides``; its
 accessors and in-place mutator/kernel methods are removed, ``data_mut`` is null
 for a const-only/default view, and ``LatDataT<T>`` free arithmetic/``set_zero``
-remain in installed ``lat-data-func.h``. The minimal installed
-``lat-data.h`` holds the types and forward-declares ``DataView``/``QFile``;
-``lat-data-func.h`` includes it and provides ``LatDataT`` member definitions,
-exceptions, ``qnorm``/helpers and the free collectives; internal
-limits/MPI declarations live in the non-installed
-``qlat_utils/lib/lat-data-internal.h``. There is no shim, so include
-``lat-data-func.h`` for helpers/collectives and ``data-view.h``/``qar.h``
-explicitly for ``view()``/QFile methods. The raw-byte
+are declared in installed ``lat-data-func.h`` (definitions in the private
+``lib/lat-data-templates-impl.h``, explicitly instantiated). The minimal
+installed ``lat-data.h`` includes ``complex.h``, ``data-type.h`` and
+``type-traits.h`` directly, holds the types and forward-declares
+``DataView``/``QFile``; ``lat-data-func.h`` includes it and holds the
+declarations, the 5 open-``VecS``/3 complex-factor header templates, 4
+constants, 2 enums, 3 exception structs and the free collective declarations.
+The 9 closed
+helper definitions, 5 ``LatDataT`` member definitions and 3
+``LatData::as_typed``/``from_typed`` definitions live in the private
+non-installed ``lib/lat-data-templates-impl.h`` with explicit instantiations
+in ``lib/lat-data-templates.cpp`` (102 new targeted symbols: 54 helper + 30
+class-member + 18 ``as_typed``/``from_typed``; the existing 14 families/84
+symbols are unchanged); the 5 non-template ``LatDim`` helpers
+(``lat_info_size``, ``lat_dim_idx(Long)``, ``idx_name``, ``operator==``,
+``operator!=``) are ``API`` definitions in ``lib/lat-io.cpp``. The header has
+0 ``inline `` definitions, 0 ``LatDataT<T, B>::`` definitions and 0
+``QLAT_ENABLE_IF_ND`` occurrences; internal limits/MPI declarations live in
+the non-installed ``qlat_utils/lib/lat-data-internal.h``. There is no shim,
+so include ``lat-data-func.h`` for helpers/collectives and
+``data-view.h``/``qar.h`` explicitly for ``view()``/QFile methods. The raw-byte
 ``get_data(const DataView&)`` overload is declared in
 ``qlat_utils/include/qlat-utils/utils.h`` (which includes ``data-view.h``) and
 defined out-of-line in ``qlat_utils/lib/utils.cpp`` next to
@@ -166,10 +179,23 @@ trailing ``re-im`` dimension and re/im-splitting logic exist only in the
 legacy ``.lat`` codec below, not in memory, ``info()``, NumPy buffers, pickle
 payloads or MPI payloads.
 The enum lives in the self-contained, LatData-independent ``data-type.h``
-header (includes ``complex.h`` for the tag aliases and is included by
-``lat-data.h``/``data-view.h``); it defines the constexpr function templates
+header (includes ``complex.h`` for the tag aliases and ``type-traits.h`` for
+``qlat::is_same``; included by ``lat-data.h``/``data-view.h``); it defines the
+constexpr function templates
 ``is_supported_element_by_lat_data<T>()`` and ``element_to_data_type<T>()``, replacing the
 removed ``LatDataElementTraits`` struct/specializations.
+The installed self-contained ``type-traits.h`` (``qacc.h`` + ``<type_traits>``)
+owns the defaulted ``QLAT_ENABLE_IF`` macro, its no-default
+``QLAT_ENABLE_IF_ND`` companion and ``qlat::is_same``; ``complex.h`` includes
+it for compatibility, and only ``QLAT_ENABLE_IF`` and ``qlat::is_same`` moved
+out of ``complex.h`` (``QLAT_ENABLE_IF_ND`` is new). ``LatDataT`` is guarded
+at its class head with
+``QLAT_ENABLE_IF(is_supported_element_by_lat_data<T>())`` (second defaulted
+bool class parameter; in-class ``static_assert`` retained; layout unchanged);
+the 29 element helpers and 14 split definitions are unguarded plain templates;
+the five out-of-line member definitions use
+``QLAT_ENABLE_IF_ND(is_supported_element_by_lat_data<T>()) B`` in the impl (0
+in the header).
 
 The file format is the legacy unversioned ``.lat`` format, unchanged: the
 element-kind header line identifies the storage family (RealD, RealF, Int,
@@ -260,11 +286,18 @@ C++ example: ``examples-cpp/latio/main.cpp``
 
 .. literalinclude:: ../examples-cpp/latio/main.cpp
 
-C++ code: ``qlat-utils/include/qlat-utils/lat-data.h`` (minimal types) and
-``qlat-utils/include/qlat-utils/lat-data-func.h`` (helpers/collectives; includes
-the base header). DataView raw-byte access is
+C++ code: ``qlat-utils/include/qlat-utils/lat-data.h`` (minimal types;
+includes complex.h/data-type.h/type-traits.h directly) and
+``qlat-utils/include/qlat-utils/lat-data-func.h`` (declarations/templates/
+collectives; includes the base header; moved definitions in
+``lib/lat-data-templates-impl.h``/``lib/lat-data-templates.cpp`` and the 5
+non-template ``LatDim`` helpers in ``lib/lat-io.cpp``). DataView raw-byte
+access is
 ``qlat-utils/include/qlat-utils/utils.h`` (``get_data(const DataView&)``;
-includes ``data-view.h``).
+includes ``data-view.h``). Generic traits live in
+``qlat-utils/include/qlat-utils/type-traits.h`` (installed and self-contained;
+``QLAT_ENABLE_IF``, ``QLAT_ENABLE_IF_ND`` and ``qlat::is_same``; ``complex.h``
+includes it for compatibility).
 
 See the source code in the repository for details.
 

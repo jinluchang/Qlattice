@@ -95,6 +95,45 @@ Long lat_dim_idx(const LatDim& dim, const std::string& idx)
   }
 }
 
+API Long lat_info_size(const LatInfo& info, const Int level)
+{
+  Long total = 1;
+  for (Int i = level; i < (Int)info.size(); ++i) {
+    total *= info[i].size;
+  }
+  return total;
+}
+
+API Long lat_dim_idx(const LatDim& dim, const Long& idx)
+{
+  Qassert((Long)dim.indices.size() <= dim.size);
+  Qassert(0 <= idx and idx < dim.size);
+  return idx;
+}
+
+API std::string idx_name(const LatDim& dim, const Long idx)
+{
+  if (0 == (Long)dim.indices.size()) {
+    return show(idx);
+  } else if (idx < (Long)dim.indices.size()) {
+    return dim.indices[idx];
+  } else {
+    return show(-idx - 1);
+  }
+}
+
+API bool operator==(const LatDim& d1, const LatDim& d2)
+{
+  // return d1.name == d2.name and d1.size == d2.size and d1.indices ==
+  // d2.indices;
+  return d1.name == d2.name and d1.size == d2.size;
+}
+
+API bool operator!=(const LatDim& d1, const LatDim& d2)
+{
+  return not(d1 == d2);
+}
+
 LatDim lat_dim_number(const std::string& name, const Long start, const Long end,
                       const Long inc)
 {

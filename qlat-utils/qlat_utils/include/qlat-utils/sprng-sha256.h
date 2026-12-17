@@ -19,6 +19,7 @@
 #pragma once
 
 #include <qlat-utils/rng-state.h>
+#include <qlat-utils/type-traits.h>
 
 #include <cstring>
 #include <istream>
@@ -35,8 +36,8 @@ struct SprngSha256 {
   static constexpr result_type default_seed = 0;
   //
   explicit SprngSha256(result_type val = default_seed) { seed(val); }
-  template <typename Sseq, typename = typename std::enable_if<
-                               !std::is_same<Sseq, SprngSha256>::value>::type>
+  template <typename Sseq,
+            QLAT_ENABLE_IF((!qlat::is_same<Sseq, SprngSha256>()))>
   explicit SprngSha256(Sseq& q)
   {
     seed(q);
@@ -47,8 +48,8 @@ struct SprngSha256 {
   static constexpr result_type max() { return UINT64_MAX; }
   //
   void seed(result_type val = default_seed) { reset(rs, (Long)val); }
-  template <typename Sseq>
-  typename std::enable_if<std::is_class<Sseq>::value>::type seed(Sseq& q)
+  template <typename Sseq, QLAT_ENABLE_IF(std::is_class<Sseq>::value)>
+  void seed(Sseq& q)
   {
     std::array<uint32_t, 8> seq;
     q.generate(seq.begin(), seq.end());

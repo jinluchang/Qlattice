@@ -98,8 +98,9 @@ Python-visible dtype selector is the `DataType` class (in `qlat_utils.types`,
 re-exported here); on the C++ side the six-value enum `qlat::DataType` lives in
 its self-contained installed header
 `qlat-utils/qlat_utils/include/qlat-utils/data-type.h` (independent of LatData
-and standalone-compilable; includes `complex.h` for the tag aliases, plus
-`<cstdint>`/`<type_traits>`; included directly by `lat-data.h` and
+and standalone-compilable; includes `complex.h` for the tag aliases and
+`type-traits.h` for `qlat::is_same`, plus `<cstdint>`/`<type_traits>`;
+included directly by `lat-data.h` and
 `data-view.h`) with
 members `ComplexD`, `RealD`, `ComplexF`, `RealF`,
 `Long`, `Int` (`enum class DataType : std::uint32_t`; `Long=5`, `Int=6`).
@@ -107,8 +108,25 @@ members `ComplexD`, `RealD`, `ComplexF`, `RealF`,
 the independent constexpr function templates `is_supported_element_by_lat_data<T>()`
 (SFINAE-safe) and `element_to_data_type<T>()` (tag-to-`DataType` mapping); the
 former public `LatDataElementTraits` struct/specializations are removed. The
-C++ storage is the element-tagged `LatDataT<T>` container;
-the old concrete `LatData*` structs are removed. Its generic name is
+installed self-contained `type-traits.h` owns the defaulted
+`QLAT_ENABLE_IF` macro, its no-default `QLAT_ENABLE_IF_ND` companion, and
+`qlat::is_same`; `complex.h` includes it for compatibility (only
+`QLAT_ENABLE_IF` and `qlat::is_same` moved from `complex.h`; `QLAT_ENABLE_IF_ND`
+is new). The C++ storage is the element-tagged `LatDataT<T>` container,
+guarded at its class head with
+`QLAT_ENABLE_IF(is_supported_element_by_lat_data<T>())` (second defaulted bool
+class parameter; in-class `static_assert` retained; layout unchanged); the 29
+element helpers and 14 split definitions are unguarded plain templates, and
+the 9 closed helper, 5 `LatDataT` member and 3 `LatData::as_typed`/`from_typed`
+definitions are in private `lib/lat-data-templates-impl.h` with explicit
+instantiations in `lib/lat-data-templates.cpp` (102 new targeted symbols: 54
+helper + 30 class-member + 18 `as_typed`/`from_typed`; the existing 14
+families/84 symbols are unchanged). The 5 non-template `LatDim` helpers are
+`API` definitions in `lib/lat-io.cpp`; `lat-data-func.h` keeps the 5
+open-`VecS` and 3 complex-factor header templates, 4 constants, 2 enums and 3
+exception structs (0 `inline ` definitions, 0 member definitions, 0
+`QLAT_ENABLE_IF_ND`). The old concrete `LatData*` structs are removed. Its
+generic name is
 intentionally a seed for the future qlat-wide type system (a later step). See
 [the migration guide](../contents/latdata-migration.md).
 

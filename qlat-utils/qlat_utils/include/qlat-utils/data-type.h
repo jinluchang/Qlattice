@@ -1,6 +1,7 @@
 #pragma once
 
 #include <qlat-utils/complex.h>
+#include <qlat-utils/type-traits.h>
 
 #include <cstdint>
 #include <type_traits>
@@ -21,7 +22,7 @@ enum class DataType : std::uint32_t {
 };
 
 static_assert(
-    std::is_same<std::underlying_type<DataType>::type, std::uint32_t>::value,
+    qlat::is_same<std::underlying_type<DataType>::type, std::uint32_t>(),
     "DataType must have std::uint32_t as its underlying type.");
 
 static_assert(static_cast<std::uint32_t>(DataType::ComplexD) == 1 &&

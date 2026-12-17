@@ -6,6 +6,7 @@
 #define UTILS_GAUGE_FIELD_H
 #pragma once
 
+#include <qlat-utils/type-traits.h>
 #include <qlat/qcd-topology.h>
 
 #include "general_funs.h"

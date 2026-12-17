@@ -3,6 +3,7 @@
 #pragma once
 
 #include <comm_quda.h>
+#include <qlat-utils/type-traits.h>
 
 #include <stdexcept>
 
@@ -69,9 +70,8 @@ struct StaggeredSimpleOperator {
   vector_gpu<Complex> cg_buffers;
   Real shift = Real(0.0);
   double effective_shift = 0;
-  static_assert(std::is_same<Real, float>::value ||
-                    std::is_same<Real, double>::value ||
-                    std::is_same<Real, RealDD>::value,
+  static_assert(qlat::is_same<Real, float>() || qlat::is_same<Real, double>() ||
+                    qlat::is_same<Real, RealDD>(),
                 "Unsupported solver precision");
   using real_type = Real;
 

@@ -8,6 +8,7 @@
 
 #include <qlat-utils/handle.h>
 #include <qlat-utils/qacc-func.h>
+#include <qlat-utils/type-traits.h>
 #include <qlat-utils/types.h>
 
 namespace qlat

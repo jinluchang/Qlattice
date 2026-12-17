@@ -302,6 +302,26 @@ class TestStaticConformance(QlatUtilsTestCase):
         with open(os.path.join(PACKAGE_DIR, rel_path), encoding="utf-8") as fp:
             return fp.read()
 
+    def test_type_traits_header_contract(self):
+        header = self.read_source("include/qlat-utils/type-traits.h")
+        complex_header = self.read_source("include/qlat-utils/complex.h")
+        self.assertIn("#pragma once", header)
+        self.assertIn("#include <qlat-utils/qacc.h>", header)
+        self.assertIn("#include <type_traits>", header)
+        self.assertIn(
+            "#define QLAT_ENABLE_IF(X) std::enable_if_t<(X), bool> = true",
+            header,
+        )
+        self.assertIn(
+            "#define QLAT_ENABLE_IF_ND(X) std::enable_if_t<(X), bool>",
+            header,
+        )
+        self.assertIn("qacc constexpr bool is_same()", header)
+        self.assertIn("std::is_same<M, N>::value", header)
+        self.assertIn("#include <qlat-utils/type-traits.h>", complex_header)
+        self.assertNotIn("#define QLAT_ENABLE_IF", complex_header)
+        self.assertNotIn("qacc constexpr bool is_same()", complex_header)
+
     def test_removed_state_and_unshaped_identifiers_are_absent(self):
         removed = ("LatDataState", "is_shaped", "unshaped", "Unshaped")
         files = [
@@ -390,6 +410,7 @@ class TestStaticConformance(QlatUtilsTestCase):
             "IsConcreteLatData",
             "ConcreteLatDataFromElement",
             "AlwaysFalse",
+            "LatDataElementReturn",
         )
         cpp_suffixes = (".h", ".hpp", ".cpp", ".cc", ".cxx")
         scanned = []
@@ -444,18 +465,145 @@ class TestStaticConformance(QlatUtilsTestCase):
         self.assertRegex(lat_data, r"LatDataT<T>& as_typed\(\);")
         self.assertRegex(lat_data, r"const LatDataT<T>& as_typed\(\) const;")
         # The element-to-DataType mapping is an independent constexpr function
-        # pair in data-type.h; the old LatDataElementTraits surface and the
+        # pair in data-type.h; the old LatDataElementTraits surface, the
+        # LatDataElementReturn alias and the
         # unused IsLatDataElement/is_lat_data_element_v aliases are removed.
         lat_data_func = self.read_source("include/qlat-utils/lat-data-func.h")
+        lat_data_impl = self.read_source("lib/lat-data-templates-impl.h")
+        lat_data_cpp = self.read_source("lib/lat-data-templates.cpp")
+        lat_io = self.read_source("lib/lat-io.cpp")
         dtype_header = self.read_source("include/qlat-utils/data-type.h")
+        self.assertEqual(
+            lat_data.count(
+                "template <typename T, QLAT_ENABLE_IF(is_supported_element_by_lat_data<T>())>"
+            ),
+            1,
+        )
+        self.assertIn("struct API LatDataT {", lat_data)
+        self.assertIn("static_assert(is_supported_element_by_lat_data<T>(),", lat_data)
+        self.assertIn("#include <qlat-utils/type-traits.h>", lat_data)
         self.assertIn("#include <qlat-utils/complex.h>", dtype_header)
+        self.assertIn("#include <qlat-utils/type-traits.h>", dtype_header)
+        self.assertIn("#include <qlat-utils/type-traits.h>", lat_data_func)
         self.assertIn("constexpr bool is_supported_element_by_lat_data()", dtype_header)
         self.assertIn("constexpr DataType element_to_data_type()", dtype_header)
         self.assertNotIn("LatDataElementTraits", dtype_header)
         self.assertNotIn("LatDataElementTraits", lat_data_func)
-        self.assertIn("is_supported_element_by_lat_data<T>()", lat_data_func)
-        self.assertIn("element_to_data_type<T>()", lat_data_func)
+        self.assertNotIn("LatDataElementReturn", lat_data_func)
+        self.assertNotIn("LatDataElementReturn", lat_data_impl)
+        self.assertEqual(lat_data_func.count("QLAT_ENABLE_IF("), 0)
+        self.assertEqual(lat_data_impl.count("QLAT_ENABLE_IF("), 0)
+        self.assertEqual(lat_data_func.count("QLAT_ENABLE_IF_ND("), 0)
+        self.assertEqual(
+            lat_data_impl.count(
+                "QLAT_ENABLE_IF_ND(is_supported_element_by_lat_data<T>()) B"
+            ),
+            5,
+        )
+        self.assertNotIn("std::enable_if_t", lat_data_impl)
+        self.assertIn("is_supported_element_by_lat_data<T>()", lat_data_impl)
+        self.assertIn("element_to_data_type<T>()", lat_data_impl)
+        self.assertNotIn("element_to_data_type<T>()", lat_data_func)
         self.assertIn("is_supported_element_by_lat_data<T>()", lat_data)
+        for declaration in (
+            "bool is_initialized(const LatDataT<T>& ld);",
+            "void clear(LatDataT<T>& ld);",
+            "Long lat_data_size(const LatDataT<T>& ld, const Int level = 0);",
+            "bool is_zero(const LatDataT<T>& ld);",
+            "Vector<T> get_data(const LatDataT<T>& ld);",
+            "void set_zero(LatDataT<T>& ld);",
+            "bool is_matching(const LatDataT<T>& ld1, const LatDataT<T>& ld2);",
+            "Vector<T> lat_data_get(LatDataT<T>& ld);",
+            "Vector<T> lat_data_get_const(const LatDataT<T>& ld);",
+        ):
+            with self.subTest(declaration=declaration):
+                self.assertIn(declaration, lat_data_func)
+        for definition in (
+            "LatDataT<T, B>::LatDataT()",
+            "void LatDataT<T, B>::init()",
+            "Int LatDataT<T, B>::ndim() const",
+            "T* LatDataT<T, B>::data()",
+            "const T* LatDataT<T, B>::data() const",
+            "bool is_initialized(const LatDataT<T>& ld)",
+            "void clear(LatDataT<T>& ld)",
+            "Long lat_data_size(const LatDataT<T>& ld, const Int level)",
+            "bool is_zero(const LatDataT<T>& ld)",
+            "Vector<T> get_data(const LatDataT<T>& ld)",
+            "void set_zero(LatDataT<T>& ld)",
+            "bool is_matching(const LatDataT<T>& ld1, const LatDataT<T>& ld2)",
+            "Vector<T> lat_data_get(LatDataT<T>& ld)",
+            "Vector<T> lat_data_get_const(const LatDataT<T>& ld)",
+            "LatDataT<T>& LatData::as_typed()",
+            "const LatDataT<T>& LatData::as_typed() const",
+            "LatData LatData::from_typed(const LatDataT<T>& ld)",
+        ):
+            with self.subTest(definition=definition):
+                self.assertIn(definition, lat_data_impl)
+        self.assertNotIn("LatDataT<T, B>::", lat_data_func)
+        self.assertNotIn("LatDataT<T>& LatData::as_typed()", lat_data_func)
+        self.assertNotIn("const LatDataT<T>& LatData::as_typed() const", lat_data_func)
+        self.assertNotIn(
+            "LatData LatData::from_typed(const LatDataT<T>& ld)", lat_data_func
+        )
+        self.assertIn("template class LatDataT<T>;", lat_data_cpp)
+        self.assertIn("LatData::as_typed<T>", lat_data_cpp)
+        self.assertIn("LatData::from_typed<T>", lat_data_cpp)
+        self.assertIn("QLAT_LAT_DATA_MOVED_EXTERN_TEMPLATE", lat_data_func)
+        self.assertEqual(lat_data_func.count("QLAT_LAT_DATA_MOVED_EXTERN_TEMPLATE("), 7)
+        self.assertEqual(lat_data_cpp.count("QLAT_LAT_DATA_MOVED_INSTANTIATE("), 7)
+        for declaration in (
+            "API Long lat_info_size(const LatInfo& info, const Int level = 0);",
+            "API Long lat_dim_idx(const LatDim& dim, const Long& idx);",
+            "API std::string idx_name(const LatDim& dim, const Long idx);",
+            "API bool operator==(const LatDim& d1, const LatDim& d2);",
+            "API bool operator!=(const LatDim& d1, const LatDim& d2);",
+        ):
+            with self.subTest(declaration=declaration):
+                self.assertIn(declaration, lat_data_func)
+        for definition in (
+            "API Long lat_info_size(const LatInfo& info, const Int level)",
+            "API Long lat_dim_idx(const LatDim& dim, const Long& idx)",
+            "API std::string idx_name(const LatDim& dim, const Long idx)",
+            "API bool operator==(const LatDim& d1, const LatDim& d2)",
+            "API bool operator!=(const LatDim& d1, const LatDim& d2)",
+        ):
+            with self.subTest(definition=definition):
+                self.assertIn(definition, lat_io)
+        self.assertNotIn("inline ", lat_data_func)
+        self.assertIn(
+            "LatDim lat_dim_string(const std::string& name, const VecS& indices)",
+            lat_data_func,
+        )
+        self.assertIn(
+            "Long lat_info_offset(const LatInfo& info, const VecS& idx)",
+            lat_data_func,
+        )
+        self.assertIn(
+            "Long lat_data_offset(const LatDataT<T>& ld, const VecS& idx)",
+            lat_data_func,
+        )
+        self.assertIn(
+            "Vector<T> lat_data_get(LatDataT<T>& ld, const VecS& idx)",
+            lat_data_func,
+        )
+        self.assertIn(
+            "Vector<T> lat_data_get_const(const LatDataT<T>& ld, const VecS& idx)",
+            lat_data_func,
+        )
+        self.assertIn(
+            "const LatDataT<T>& operator*=(LatDataT<T>& ld, const ComplexD& factor)",
+            lat_data_func,
+        )
+        self.assertIn(
+            "LatDataT<T> operator*(const LatDataT<T>& ld, const ComplexD& factor)",
+            lat_data_func,
+        )
+        self.assertIn(
+            "LatDataT<T> operator*(const ComplexD& factor, const LatDataT<T>& ld)",
+            lat_data_func,
+        )
+        self.assertNotIn("array<Int, 0> idx;", lat_data_func)
+        self.assertEqual(lat_data_impl.count("array<Int, 0> idx;"), 2)
         for removed in (
             "IsLatDataElement",
             "is_lat_data_element_v",

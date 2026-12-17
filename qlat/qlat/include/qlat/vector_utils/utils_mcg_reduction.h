@@ -3,6 +3,8 @@
 #define UTILS_MCG_REDUCTION_H
 #pragma once
 
+#include <qlat-utils/type-traits.h>
+
 // Custom-backend environment controls, both read/validated once per process:
 //   qlat_mcg_reduction_precision=0: double; =1: RealDD products and sums.
 //   qlat_mcg_color_sum=0: component sums; =1: scalar color-first site sums.
@@ -456,8 +458,7 @@ struct MSCGTypedReduction {
   Int mrh = 0;
   Long allocations = 0;
   MPI_Comm reduction_comm = MPI_COMM_NULL;
-  static_assert(std::is_same<Acc, double>::value ||
-                    std::is_same<Acc, RealDD>::value,
+  static_assert(qlat::is_same<Acc, double>() || qlat::is_same<Acc, RealDD>(),
                 "Unsupported solver precision");
 
   template <typename V>

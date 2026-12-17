@@ -1,6 +1,7 @@
 #pragma once
 
 #include <qlat-utils/data-view.h>
+#include <qlat-utils/type-traits.h>
 #include <qlat-utils/types.h>
 
 #include <map>

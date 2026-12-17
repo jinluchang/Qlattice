@@ -81,6 +81,7 @@ header_files = files(
   'sprng-sha256.h',
   'timer.h',
   'types.h',
+  'type-traits.h',
   'vector.h',
   'version.h',
   'warning.h',

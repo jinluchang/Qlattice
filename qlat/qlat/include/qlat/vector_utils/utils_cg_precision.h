@@ -3,6 +3,8 @@
 #define UTILS_CG_PRECISION_H
 #pragma once
 
+#include <qlat-utils/type-traits.h>
+
 #include <algorithm>
 #include <cmath>
 #include <type_traits>
@@ -201,9 +203,8 @@ template <typename Real>
 struct CGTypedReduction {
   vector_gpu<Real> partial, result;
   Int blocks = 0;
-  static_assert(std::is_same<Real, float>::value ||
-                    std::is_same<Real, double>::value ||
-                    std::is_same<Real, RealDD>::value,
+  static_assert(qlat::is_same<Real, float>() || qlat::is_same<Real, double>() ||
+                    qlat::is_same<Real, RealDD>(),
                 "Unsupported solver precision");
 
   void prepare(Long length)
@@ -291,9 +292,8 @@ template <typename Real>
 struct CGTypedBatchReduction {
   vector_gpu<Real> partial, result;
   Int blocks = 0, batch_rhs = 0;
-  static_assert(std::is_same<Real, float>::value ||
-                    std::is_same<Real, double>::value ||
-                    std::is_same<Real, RealDD>::value,
+  static_assert(qlat::is_same<Real, float>() || qlat::is_same<Real, double>() ||
+                    qlat::is_same<Real, RealDD>(),
                 "Unsupported solver precision");
 
   void prepare(Long length, Int rhs)

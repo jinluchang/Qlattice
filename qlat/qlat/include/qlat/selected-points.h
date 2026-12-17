@@ -2,6 +2,7 @@
 
 #include <qlat-utils/lat-data-func.h>
 #include <qlat-utils/qar.h>
+#include <qlat-utils/type-traits.h>
 #include <qlat/field.h>
 
 namespace qlat

@@ -34,7 +34,8 @@ These types serve as metadata bridges between C++ field storage and Python's buf
 > `ComplexF`, `RealF`, `Long`, `Int`), which mirror the six-value C++ enum
 > `qlat::DataType` in its self-contained installed header
 > `qlat-utils/qlat_utils/include/qlat-utils/data-type.h` (independent of
-> LatData; includes `complex.h` and is included directly by `lat-data.h` and
+> LatData; includes `complex.h` and `type-traits.h` and is included directly
+> by `lat-data.h` and
 > `data-view.h`). `DataType` is not `ElemType*`: `ElemType*` are not accepted by
 > `LatData(dtype=...)` and raise `TypeError`. The only current bridge is the
 > selected-points `to_lat_data`/`from_lat_data` mapping; full migration of
@@ -72,19 +73,49 @@ C++ defines the enum as `enum class DataType : std::uint32_t` with
 `Int = 6`; `Long` maps to `int64` and `Int` maps to `int32`. Its installed
 `data-type.h` header is independent of LatData, self-contained and
 standalone-compilable: it includes `<qlat-utils/complex.h>` (for the six
-element-tag aliases) plus `<cstdint>`/`<type_traits>`, and is included directly
+element-tag aliases) and `<qlat-utils/type-traits.h>` (for `qlat::is_same`),
+plus `<cstdint>`/`<type_traits>`, and is included directly
 by `lat-data.h` and `data-view.h`. Include `data-type.h` directly when only
 the enum or the two functions are needed.
-It statically asserts the underlying type and all six values, and the Cython
+The installed self-contained `type-traits.h` (`qacc.h` + `<type_traits>`)
+owns the defaulted `QLAT_ENABLE_IF` macro, its no-default `QLAT_ENABLE_IF_ND`
+companion, and `qlat::is_same`; `complex.h` includes it for compatibility, and
+only `QLAT_ENABLE_IF` and `qlat::is_same` moved from `complex.h`
+(`QLAT_ENABLE_IF_ND` is new; the `is_real`/`is_complex` domain traits stay).
+There is no `qlat::is_same_v`; 13 direct `std::is_same_v` uses remain
+intentional exceptions, and the sole direct `std::is_same` is the wrapper in
+`type-traits.h`.
+The minimal `lat-data.h` includes `complex.h`, `data-type.h` and
+`type-traits.h` directly. `LatDataT` has the direct class-head
+`QLAT_ENABLE_IF(is_supported_element_by_lat_data<T>())` guard (second
+defaulted bool class parameter; in-class `static_assert` retained; layout
+unchanged); the 29 element helpers and 14 split definitions are unguarded
+plain templates, and the 5 out-of-line `LatDataT` member definitions use
+`QLAT_ENABLE_IF_ND(is_supported_element_by_lat_data<T>()) B` in the private
+`lib/lat-data-templates-impl.h` (all 5 `QLAT_ENABLE_IF_ND` uses are in the
+impl). The 9 closed helper definitions (`is_initialized`, `clear`,
+`lat_data_size`, `is_zero`, `get_data`, `set_zero`, `is_matching`, no-`VecS`
+`lat_data_get`/`lat_data_get_const`), the 5 member definitions and the 3
+`LatData::as_typed`/`from_typed` definitions live in that impl with explicit
+instantiations in `lib/lat-data-templates.cpp` (102 new targeted symbols: 54
+helper + 30 class-member + 18 `as_typed`/`from_typed`; existing 14
+families/84 symbols unchanged); the 5 non-template `LatDim` helpers
+(`lat_info_size`, `lat_dim_idx(Long)`, `idx_name`, `operator==`, `operator!=`)
+are `API` definitions in `lib/lat-io.cpp`. `lat-data-func.h` keeps the 5
+open-`VecS`/3 complex-factor header templates, 4 constants, 2 enums and 3
+exception structs (0 `inline ` definitions, 0 member definitions, 0
+`QLAT_ENABLE_IF_ND`); `lat_info_size` and `lat_data_size` keep their defaults
+only in the header declarations.
+`data-type.h` statically asserts the underlying type and all six values, and the Cython
 extern enum and C++ `LatDataPayload` variant use the same Long-before-Int
 order. The Cython `extern enum` in `everything.pxd` is only a binding
 declaration. The header defines two independent constexpr function templates
 in namespace `qlat`: `is_supported_element_by_lat_data<T>()` (an SFINAE-safe predicate for
 the six tags) and `element_to_data_type<T>()` (maps a supported tag to
 `DataType`; its `static_assert` fires only for an unsupported `T`).
-`LatDataT`'s static_assert, `from_typed`/`as_typed` and the
-`LatDataElementReturn` SFINAE use `is_supported_element_by_lat_data<T>()`; `from_typed`
-uses `element_to_data_type<T>()` for the dtype. The former public
+`from_typed`/`as_typed` and the unguarded free element helpers use
+`is_supported_element_by_lat_data<T>()`; `from_typed` uses
+`element_to_data_type<T>()` for the dtype. The former public
 `LatDataElementTraits` struct and its six specializations are removed; there is
 no public replacement trait type. See
 [`qlat_lat_data`](qlat_lat_data.md#c-containers-and-dataview) for the element

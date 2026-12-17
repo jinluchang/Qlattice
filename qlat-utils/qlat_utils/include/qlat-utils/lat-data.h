@@ -2,6 +2,7 @@
 
 #include <qlat-utils/complex.h>
 #include <qlat-utils/data-type.h>
+#include <qlat-utils/type-traits.h>
 
 #include <optional>
 #include <string>
@@ -33,7 +34,7 @@ typedef std::vector<LatDim> LatInfo;
 
 // ------------------------------------------
 
-template <typename T>
+template <typename T, QLAT_ENABLE_IF(is_supported_element_by_lat_data<T>())>
 struct API LatDataT {
   LatInfo info;
   std::vector<T> res;

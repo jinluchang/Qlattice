@@ -12,25 +12,129 @@
 #include <sstream>
 #include <string>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace qlat
 {  //
 
+template <typename T,
+          QLAT_ENABLE_IF_ND(is_supported_element_by_lat_data<T>()) B>
+LatDataT<T, B>::LatDataT()
+{
+  init();
+}
+
+template <typename T,
+          QLAT_ENABLE_IF_ND(is_supported_element_by_lat_data<T>()) B>
+void LatDataT<T, B>::init()
+{
+  clear(info);
+  clear(res);
+  res.resize(1);
+  res[0] = T(0);
+}
+
+template <typename T,
+          QLAT_ENABLE_IF_ND(is_supported_element_by_lat_data<T>()) B>
+Int LatDataT<T, B>::ndim() const
+{
+  return info.size();
+}
+
+template <typename T,
+          QLAT_ENABLE_IF_ND(is_supported_element_by_lat_data<T>()) B>
+T* LatDataT<T, B>::data()
+{
+  return res.data();
+}
+
+template <typename T,
+          QLAT_ENABLE_IF_ND(is_supported_element_by_lat_data<T>()) B>
+const T* LatDataT<T, B>::data() const
+{
+  return res.data();
+}
+
 template <typename T>
-latdata::LatDataElementReturn<T, void> lat_data_alloc(LatDataT<T>& ld)
+bool is_initialized(const LatDataT<T>& ld)
+{
+  return ld.res.size() > 0;
+}
+
+template <typename T>
+void clear(LatDataT<T>& ld)
+{
+  ld.init();
+}
+
+template <typename T>
+Long lat_data_size(const LatDataT<T>& ld, const Int level)
+{
+  return lat_info_size(ld.info, level);
+}
+
+template <typename T>
+bool is_zero(const LatDataT<T>& ld)
+{
+  if (ld.info.size() > 0) {
+    return false;
+  }
+  if (ld.res.size() > 1) {
+    return false;
+  }
+  Qassert(ld.res.size() == 1);
+  return ld.res[0] == T(0);
+}
+
+template <typename T>
+Vector<T> get_data(const LatDataT<T>& ld)
+{
+  return get_data(ld.res);
+}
+
+template <typename T>
+void set_zero(LatDataT<T>& ld)
+{
+  memset(ld.res.data(), 0, ld.res.size() * sizeof(T));
+}
+
+template <typename T>
+bool is_matching(const LatDataT<T>& ld1, const LatDataT<T>& ld2)
+{
+  return ld1.res.size() == ld2.res.size() and ld1.info == ld2.info;
+}
+
+template <typename T>
+Vector<T> lat_data_get(LatDataT<T>& ld)
+{
+  array<Int, 0> idx;
+  return lat_data_get(ld, idx);
+}
+
+template <typename T>
+Vector<T> lat_data_get_const(const LatDataT<T>& ld)
+// Be cautious about the const property
+// 改不改靠自觉
+{
+  array<Int, 0> idx;
+  return lat_data_get_const(ld, idx);
+}
+
+template <typename T>
+void lat_data_alloc(LatDataT<T>& ld)
 {
   ld.res.resize(lat_data_size(ld));
 }
 
 template <typename T>
-latdata::LatDataElementReturn<T, Int> glb_sum(LatDataT<T>& ld)
+Int glb_sum(LatDataT<T>& ld)
 {
   return glb_sum_vec(get_data(ld.res));
 }
 
 template <typename T>
-latdata::LatDataElementReturn<T, Int> bcast(LatDataT<T>& ld, const Int root)
+Int bcast(LatDataT<T>& ld, const Int root)
 {
   TIMER("bcast(ld,root)");
   if (1 == get_num_node()) {
@@ -56,7 +160,7 @@ latdata::LatDataElementReturn<T, Int> bcast(LatDataT<T>& ld, const Int root)
 }
 
 template <typename T>
-latdata::LatDataElementReturn<T, std::string> show(const LatDataT<T>& ld)
+std::string show(const LatDataT<T>& ld)
 {
   std::ostringstream out;
   const LatInfo& info = ld.info;
@@ -103,7 +207,7 @@ latdata::LatDataElementReturn<T, std::string> show(const LatDataT<T>& ld)
 }
 
 template <typename T>
-latdata::LatDataElementReturn<T, void> print(const LatDataT<T>& ld)
+void print(const LatDataT<T>& ld)
 {
   const LatInfo& info = ld.info;
   display(ssprintf("%s", show(info).c_str()));
@@ -136,7 +240,7 @@ latdata::LatDataElementReturn<T, void> print(const LatDataT<T>& ld)
 }
 
 template <typename T>
-latdata::LatDataElementReturn<T, RealD> qnorm(const LatDataT<T>& ld)
+RealD qnorm(const LatDataT<T>& ld)
 {
   RealD sum = 0.0;
   for (Long i = 0; i < (Long)ld.res.size(); ++i) {
@@ -146,8 +250,7 @@ latdata::LatDataElementReturn<T, RealD> qnorm(const LatDataT<T>& ld)
 }
 
 template <typename T>
-latdata::LatDataElementReturn<T, const LatDataT<T>&> operator*=(
-    LatDataT<T>& ld, const RealD factor)
+const LatDataT<T>& operator*=(LatDataT<T>& ld, const RealD factor)
 {
   for (Long i = 0; i < (Long)ld.res.size(); ++i) {
     ld.res[(size_t)i] *= factor;
@@ -156,8 +259,7 @@ latdata::LatDataElementReturn<T, const LatDataT<T>&> operator*=(
 }
 
 template <typename T>
-latdata::LatDataElementReturn<T, LatDataT<T>> operator*(const LatDataT<T>& ld,
-                                                        const RealD factor)
+LatDataT<T> operator*(const LatDataT<T>& ld, const RealD factor)
 {
   LatDataT<T> ret;
   ret.info = ld.info;
@@ -169,15 +271,13 @@ latdata::LatDataElementReturn<T, LatDataT<T>> operator*(const LatDataT<T>& ld,
 }
 
 template <typename T>
-latdata::LatDataElementReturn<T, LatDataT<T>> operator*(const RealD factor,
-                                                        const LatDataT<T>& ld)
+LatDataT<T> operator*(const RealD factor, const LatDataT<T>& ld)
 {
   return ld * factor;
 }
 
 template <typename T>
-latdata::LatDataElementReturn<T, const LatDataT<T>&> operator+=(
-    LatDataT<T>& ld, const LatDataT<T>& ld1)
+const LatDataT<T>& operator+=(LatDataT<T>& ld, const LatDataT<T>& ld1)
 {
   if (is_zero(ld)) {
     ld.info = ld1.info;
@@ -196,8 +296,7 @@ latdata::LatDataElementReturn<T, const LatDataT<T>&> operator+=(
 }
 
 template <typename T>
-latdata::LatDataElementReturn<T, const LatDataT<T>&> operator-=(
-    LatDataT<T>& ld, const LatDataT<T>& ld1)
+const LatDataT<T>& operator-=(LatDataT<T>& ld, const LatDataT<T>& ld1)
 {
   if (is_zero(ld)) {
     ld.info = ld1.info;
@@ -219,8 +318,7 @@ latdata::LatDataElementReturn<T, const LatDataT<T>&> operator-=(
 }
 
 template <typename T>
-latdata::LatDataElementReturn<T, LatDataT<T>> operator+(const LatDataT<T>& ld1,
-                                                        const LatDataT<T>& ld2)
+LatDataT<T> operator+(const LatDataT<T>& ld1, const LatDataT<T>& ld2)
 {
   LatDataT<T> ret;
   ret.info = ld1.info;
@@ -230,8 +328,7 @@ latdata::LatDataElementReturn<T, LatDataT<T>> operator+(const LatDataT<T>& ld1,
 }
 
 template <typename T>
-latdata::LatDataElementReturn<T, LatDataT<T>> operator-(const LatDataT<T>& ld1,
-                                                        const LatDataT<T>& ld2)
+LatDataT<T> operator-(const LatDataT<T>& ld1, const LatDataT<T>& ld2)
 {
   LatDataT<T> ret;
   ret.info = ld1.info;
@@ -241,11 +338,57 @@ latdata::LatDataElementReturn<T, LatDataT<T>> operator-(const LatDataT<T>& ld1,
 }
 
 template <typename T>
-latdata::LatDataElementReturn<T, LatDataT<T>> operator-(const LatDataT<T>& ld)
+LatDataT<T> operator-(const LatDataT<T>& ld)
 {
   LatDataT<T> ret;
   ret -= ld;
   return ret;
+}
+
+template <typename T>
+LatDataT<T>& LatData::as_typed()
+{
+  static_assert(is_supported_element_by_lat_data<T>(),
+                "LatData::as_typed<T> requires T to be ComplexD, RealD, "
+                "ComplexF, RealF, Long, or Int");
+  LatDataT<T>* p = std::get_if<LatDataT<T>>(&data);
+  if (nullptr == p) {
+    throw LatDataRuntimeError(
+        LatDataErrorKind::WrongElementKind,
+        "LatData::as_typed: requested element type does not match the "
+        "active element kind");
+  }
+  return *p;
+}
+
+template <typename T>
+const LatDataT<T>& LatData::as_typed() const
+{
+  static_assert(is_supported_element_by_lat_data<T>(),
+                "LatData::as_typed<T> requires T to be ComplexD, RealD, "
+                "ComplexF, RealF, Long, or Int");
+  const LatDataT<T>* p = std::get_if<LatDataT<T>>(&data);
+  if (nullptr == p) {
+    throw LatDataRuntimeError(
+        LatDataErrorKind::WrongElementKind,
+        "LatData::as_typed: requested element type does not match the "
+        "active element kind");
+  }
+  return *p;
+}
+
+template <typename T>
+LatData LatData::from_typed(const LatDataT<T>& ld)
+{
+  static_assert(is_supported_element_by_lat_data<T>(),
+                "LatData::from_typed<T> requires T to be ComplexD, RealD, "
+                "ComplexF, RealF, Long, or Int");
+  if constexpr (is_supported_element_by_lat_data<T>()) {
+    LatDataPayload payload(ld);
+    return LatData(std::move(payload), element_to_data_type<T>());
+  } else {
+    return LatData();
+  }
 }
 
 }  // namespace qlat

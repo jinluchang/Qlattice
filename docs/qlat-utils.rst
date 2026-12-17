@@ -306,11 +306,13 @@ Self-Checks
 -----------
 
 The tests are a standard-library ``unittest`` suite in ``qlat-utils/tests/`` —
-**16 test modules, 672 tests** (all run by default; 0 skipped, 0 xfailed,
+**16 test modules, 673 tests** (all run by default; 0 skipped, 0 xfailed,
 including the multi-chunk ``LatData`` encoding round trip, the ``DataView``
 C++ public-field/constructor contract test, the ``lat-io-diff`` CLI regression
 test, the DataType
-order/underlying-type/string-policy checks, the member-name pickle tests and
+order/underlying-type/string-policy checks, the LatData header-split/
+moved-definition/explicit-instantiation/type-traits/class-head static guards,
+the member-name pickle tests and
 the 4096-resample deterministic randomized-jackknife convergence stress test) —
 part of the
 source tree and of the sdist but not installed with the package, so the suite
@@ -346,13 +348,15 @@ or, from the repository root::
 
     python3 -m unittest discover -s qlat-utils/tests -t qlat-utils -v
 
-Measured in the fresh task-130 default Nix environment: the full suite
-(``python3 -m pytest -v``) reports **672 passed + 2771 subtests passed** in
-4.04 s, with 0 skipped (the 2771 includes the static-guard scan of the two new
-``lat-data-templates`` implementation files).  The ``test_cli.py`` CLI
+Measured in the fresh task-155 default Nix environment: the full suite
+(``python3 -m pytest -v``) reports **673 passed + 2893 subtests passed** in
+3.87 s, with 0 skipped (the 2893 includes the static-guard scan of the two new
+``lat-data-templates`` implementation files and the new
+type-traits/class-head/declaration-location static guards; +36 subtests from
+the new moved-location guards, 673 tests unchanged).  The ``test_cli.py`` CLI
 regression, ``test_data_view_cpp.py`` DataView C++ harness and the DataType
 order/uint32/string-policy guards pass in the fresh environment (not skipped).
-The fresh Nix build install checks also run this suite and pass.  All 672
+The fresh Nix build install checks also run this suite and pass.  All 673
 tests run by default; there is no opt-in slow-test gate.
 
 ``qlat-ref`` is a *test-time* dependency only: the reference-parity checks

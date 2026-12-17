@@ -3,6 +3,7 @@
 #include <qlat-utils/cache.h>
 #include <qlat-utils/lat-data.h>
 #include <qlat-utils/mpi-auto.h>
+#include <qlat-utils/type-traits.h>
 #include <qlat/core.h>
 #include <qlat/utils-coordinate.h>
 

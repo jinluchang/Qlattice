@@ -2,6 +2,7 @@
 
 #include <qlat-utils/mat-vec.h>
 #include <qlat-utils/rng-state.h>
+#include <qlat-utils/type-traits.h>
 
 #include <array>
 #include <cstdint>

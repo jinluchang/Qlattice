@@ -1749,7 +1749,7 @@ class TestDataTypeCppContract(unittest.TestCase):
         self.assertNotIn("Int = 5", dtype_header)
         self.assertNotIn("Long = 6", dtype_header)
         self.assertIn(
-            "std::is_same<std::underlying_type<DataType>::type, std::uint32_t>::value",
+            "qlat::is_same<std::underlying_type<DataType>::type, std::uint32_t>()",
             dtype_header,
         )
         with open(
@@ -1762,6 +1762,13 @@ class TestDataTypeCppContract(unittest.TestCase):
             r"using LatDataPayload\s*=\s*std::variant<\s*"
             r"LatDataT<ComplexD>,\s*LatDataT<RealD>,\s*LatDataT<ComplexF>,\s*"
             r"LatDataT<RealF>,\s*LatDataT<Long>,\s*LatDataT<Int>>;",
+        )
+        self.assertIn(
+            "template <typename T, QLAT_ENABLE_IF(is_supported_element_by_lat_data<T>())>",
+            lat_data_header,
+        )
+        self.assertIn(
+            "static_assert(is_supported_element_by_lat_data<T>(),", lat_data_header
         )
 
 class TestCythonLatDataElementTypeCleanup(unittest.TestCase):

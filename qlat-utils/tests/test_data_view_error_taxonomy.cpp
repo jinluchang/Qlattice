@@ -1,3 +1,4 @@
+#include <qlat-utils/type-traits.h>
 #include <qlat-utils/utils.h>
 
 #include <cstdint>
@@ -12,7 +13,7 @@
 using namespace qlat;
 
 static_assert(
-    std::is_same<std::underlying_type<DataType>::type, std::uint32_t>::value,
+    qlat::is_same<std::underlying_type<DataType>::type, std::uint32_t>(),
     "DataType must use std::uint32_t as its underlying type.");
 static_assert(static_cast<std::uint32_t>(DataType::ComplexD) == 1 &&
                   static_cast<std::uint32_t>(DataType::RealD) == 2 &&
@@ -22,8 +23,8 @@ static_assert(static_cast<std::uint32_t>(DataType::ComplexD) == 1 &&
                   static_cast<std::uint32_t>(DataType::Int) == 6,
               "DataType member values must stay stable.");
 
-static_assert(std::is_same<decltype(get_data(std::declval<const DataView&>())),
-                           Vector<Char>>::value,
+static_assert(qlat::is_same<decltype(get_data(std::declval<const DataView&>())),
+                            Vector<Char>>(),
               "get_data(DataView) must return a raw byte Vector.");
 
 namespace

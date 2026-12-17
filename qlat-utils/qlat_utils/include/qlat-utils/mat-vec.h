@@ -25,6 +25,7 @@
 #include <qlat-utils/qassert.h>
 #include <qlat-utils/qcd-setting.h>
 #include <qlat-utils/timer.h>
+#include <qlat-utils/type-traits.h>
 
 namespace qlat
 {

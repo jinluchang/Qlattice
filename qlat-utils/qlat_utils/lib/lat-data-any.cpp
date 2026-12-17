@@ -1,4 +1,5 @@
 #include <qlat-utils/lat-data-func.h>
+#include <qlat-utils/type-traits.h>
 
 #include <cmath>
 #include <cstring>
@@ -113,10 +114,10 @@ inline Long trunc_double_to_int64(const double value) noexcept
 template <typename Elem>
 void append_element_le(std::string& out, const Elem& value)
 {
-  if constexpr (std::is_same<Elem, ComplexD>::value) {
+  if constexpr (qlat::is_same<Elem, ComplexD>()) {
     append_float64_le(out, (double)value.real());
     append_float64_le(out, (double)value.imag());
-  } else if constexpr (std::is_same<Elem, ComplexF>::value) {
+  } else if constexpr (qlat::is_same<Elem, ComplexF>()) {
     append_float32_le(out, (float)value.real());
     append_float32_le(out, (float)value.imag());
   } else if constexpr (std::is_integral<Elem>::value) {
@@ -135,11 +136,11 @@ void append_element_le(std::string& out, const Elem& value)
 template <typename Elem>
 Elem read_element_le(const std::string& in, const size_t pos)
 {
-  if constexpr (std::is_same<Elem, ComplexD>::value) {
+  if constexpr (qlat::is_same<Elem, ComplexD>()) {
     const RealD re = read_float64_le(in, pos);
     const RealD im = read_float64_le(in, pos + 8);
     return Elem(re, im);
-  } else if constexpr (std::is_same<Elem, ComplexF>::value) {
+  } else if constexpr (qlat::is_same<Elem, ComplexF>()) {
     const RealF re = read_float32_le(in, pos);
     const RealF im = read_float32_le(in, pos + 4);
     return Elem(re, im);

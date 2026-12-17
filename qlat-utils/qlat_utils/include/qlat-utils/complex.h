@@ -3,6 +3,7 @@
 #include <qlat-utils/config.h>
 #include <qlat-utils/qacc.h>
 #include <qlat-utils/show.h>
+#include <qlat-utils/type-traits.h>
 #include <qlat-utils/utils-ldouble.h>
 
 #include <complex>
@@ -52,16 +53,8 @@ constexpr qlat::Int qlat_aligned_bytes(qlat::Int size)
 // #define QLAT_ALIGN(SIZE) alignas(SIZE)
 #endif
 
-#define QLAT_ENABLE_IF(X) std::enable_if_t<(X), bool> = true
-
 namespace qlat
 {  //
-
-template <typename M, typename N>
-qacc constexpr bool is_same()
-{
-  return std::is_same<M, N>::value;
-}
 
 template <typename M>
 qacc constexpr bool is_real()

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <qlat-utils/type-traits.h>
 #include <qlat/field.h>
 #include <qlat/selected-points.h>
 
