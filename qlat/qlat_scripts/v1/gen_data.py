@@ -1156,8 +1156,8 @@ def calc_hvp_sum_tslice(chvp_16):
             ],
         ]
     )
-    ld_hvp_ts.set_zero()
     ld_arr = ld_hvp_ts[:]
+    ld_arr[...] = 0
     assert ld_arr.shape == (
         4,
         t_size,

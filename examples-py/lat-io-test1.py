@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 
-import qlat as q
 import numpy as np
+
+import qlat as q
 
 q.begin_with_mpi()
 
@@ -18,7 +19,9 @@ ld.set_dim_name(0, "index0", ["u", "d"])
 ld.set_dim_name(1, "index1")
 ld.set_dim_name(2, "index2")
 
-ld.set_zero()
+ld_view = np.asarray(ld)
+ld_view[...] = 0
+del ld_view
 
 q.json_results_append(f"lat-io-test1: ld ndim={ld.ndim()}")
 q.json_results_append(f"lat-io-test1: ld dim_sizes={ld.dim_sizes()}")
@@ -81,9 +84,11 @@ q.json_results_append(
 )
 
 ld1 = ld.copy()
-ld1 += ld1
-ld1 *= 0.5
-ld1 -= ld
+ld1_view = np.asarray(ld1)
+ld1_view += ld1_view
+ld1_view *= 0.5
+ld1_view -= np.asarray(ld)
+del ld1_view
 q.displayln_info(ld1.show())
 q.json_results_append("lat-io-test1: ld1 qnorm", ld1.qnorm())
 

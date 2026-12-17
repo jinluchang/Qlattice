@@ -96,7 +96,9 @@ q.json_results_append(f"set_dim_name: dim_name(0)={ld3.dim_name(0)}")
 q.json_results_append("data access")
 
 ld4 = q.mk_lat_data([["t", 4], ["x", 3]], dtype=q.DataType.ComplexD)
-ld4.set_zero()
+arr4 = np.asarray(ld4)
+arr4[...] = 0
+del arr4
 ld4[0, 1] = 3.14
 val = ld4[0, 1]
 assert val == 3.14
@@ -171,47 +173,63 @@ ld_b = q.mk_lat_data([["t", 4], ["x", 2]])
 ld_b[0, 0] = 0.5
 ld_b[1, 1] = 1.5
 
-ld_sum = ld_a + ld_b
+ld_sum = ld_a.copy()
+ld_sum_view = np.asarray(ld_sum)
+ld_sum_view += np.asarray(ld_b)
+del ld_sum_view
 assert ld_sum[0, 0] == 1.5
 assert ld_sum[1, 1] == 3.5
 q.json_results_append(f"add: (ld_a+ld_b)[0,0]={ld_sum[0, 0]} [1,1]={ld_sum[1, 1]}")
 
-ld_diff = ld_a - ld_b
+ld_diff = ld_a.copy()
+ld_diff_view = np.asarray(ld_diff)
+ld_diff_view -= np.asarray(ld_b)
+del ld_diff_view
 assert ld_diff[0, 0] == 0.5
 assert ld_diff[1, 1] == 0.5
 q.json_results_append(f"sub: (ld_a-ld_b)[0,0]={ld_diff[0, 0]} [1,1]={ld_diff[1, 1]}")
 
-ld_scaled = ld_a * 3.0
+ld_scaled = ld_a.copy()
+ld_scaled_view = np.asarray(ld_scaled)
+ld_scaled_view *= 3.0
+del ld_scaled_view
 assert ld_scaled[0, 0] == 3.0
 assert ld_scaled[1, 1] == 6.0
 q.json_results_append(
     f"mul scalar: (ld_a*3)[0,0]={ld_scaled[0, 0]} [1,1]={ld_scaled[1, 1]}"
 )
 
-ld_neg = -ld_a
+ld_neg = ld_a.copy()
+ld_neg_view = np.asarray(ld_neg)
+ld_neg_view[...] = -ld_neg_view
+del ld_neg_view
 assert ld_neg[0, 0] == -1.0
 assert ld_neg[1, 1] == -2.0
 q.json_results_append(f"neg: (-ld_a)[0,0]={ld_neg[0, 0]} [1,1]={ld_neg[1, 1]}")
 
 ld_c = ld_a.copy()
-ld_c += ld_b
+ld_c_view = np.asarray(ld_c)
+ld_c_view += np.asarray(ld_b)
 assert ld_c[0, 0] == 1.5
 q.json_results_append(f"iadd: ld_c[0,0]={ld_c[0, 0]}")
 
-ld_c -= ld_b
+ld_c_view -= np.asarray(ld_b)
 assert ld_c[0, 0] == 1.0
 q.json_results_append(f"isub: ld_c[0,0]={ld_c[0, 0]}")
 
-ld_c *= 2.0
+ld_c_view *= 2.0
 assert ld_c[0, 0] == 2.0
 q.json_results_append(f"imul: ld_c[0,0]={ld_c[0, 0]}")
+del ld_c_view
 
 qn = ld_a.qnorm()
 assert qn == 1.0 + 4.0
 q.json_results_append(f"qnorm: {qn}")
 
 ld_z = ld_a.copy()
-ld_z.set_zero()
+ld_z_view = np.asarray(ld_z)
+ld_z_view[...] = 0
+del ld_z_view
 assert ld_z.qnorm() == 0.0
 q.json_results_append(f"set_zero: qnorm={ld_z.qnorm()}")
 
@@ -229,6 +247,7 @@ assert ld_buf[1, 1] == 7.0
 q.json_results_append(
     f"buffer protocol: view[0,0]={arr_view[0, 0]} ld[1,1]={ld_buf[1, 1]}"
 )
+del arr_view
 
 q.json_results_append("serialization (pickle)")
 
@@ -271,7 +290,9 @@ q.json_results_append(
 q.json_results_append("MPI operations")
 
 ld_mpi = q.mk_lat_data([["t", 4]])
-ld_mpi.set_zero()
+ld_mpi_view = np.asarray(ld_mpi)
+ld_mpi_view[...] = 0
+del ld_mpi_view
 ld_mpi[0] = 1.0
 num_node = q.get_num_node()
 ld_mpi_sum = ld_mpi.glb_sum()
@@ -295,16 +316,25 @@ ld_ca = q.mk_lat_data([["t", 2]])
 ld_ca[0] = 1.0 + 2.0j
 ld_ca[1] = 3.0 + 4.0j
 
-ld_cb = ld_ca * 2.0
+ld_cb = ld_ca.copy()
+ld_cb_view = np.asarray(ld_cb)
+ld_cb_view *= 2.0
+del ld_cb_view
 assert ld_cb[0] == 2.0 + 4.0j
 q.json_results_append(f"complex mul scalar: {ld_cb[0]}")
 
-ld_cc = ld_ca * (1.0 + 1.0j)
+ld_cc = ld_ca.copy()
+ld_cc_view = np.asarray(ld_cc)
+ld_cc_view *= 1.0 + 1.0j
+del ld_cc_view
 expected = (1.0 + 2.0j) * (1.0 + 1.0j)
 assert abs(ld_cc[0] - expected) < 1e-14
 q.json_results_append(f"complex mul complex: {ld_cc[0]}")
 
-ld_cn = -ld_ca
+ld_cn = ld_ca.copy()
+ld_cn_view = np.asarray(ld_cn)
+ld_cn_view *= -1
+del ld_cn_view
 assert ld_cn[0] == -(1.0 + 2.0j)
 q.json_results_append(f"complex neg: {ld_cn[0]}")
 

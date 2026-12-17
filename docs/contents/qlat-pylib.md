@@ -54,6 +54,14 @@ objects. The old typed-name shims (`LatDataRealF`, `LatDataInt`,
 the single class. See [`qlat_lat_data`](../qlat-utils/qlat_lat_data.md) and the
 [migration guide](latdata-migration.md).
 
+Python `LatData` arithmetic operators and `set_zero()` are removed; use the
+writable zero-copy view `np.asarray(ld)` (`view[...] = 0`, `view += ...`,
+`view -= ...`, `view *= ...`, and `view[...] = -view` for complex negation),
+releasing the view before structural changes. `to_numpy()` is an owning copy
+and must not be used for in-place arithmetic. `__array_ufunc__ = None` remains
+(ufuncs on a bare `LatData` raise `TypeError`); `__array_priority__` and
+`__pos__` are removed.
+
 ```python
 class LatData:
     # properties: dtype (read-only DataType), shape (read-only tuple),
@@ -85,7 +93,6 @@ class LatData:
     def astype(self, dtype, *, casting = "same_kind"):
         # dtype must be a DataType; always returns a new object;
         # NumPy ndarray.astype semantics
-    def set_zero(self):
     # I/O (legacy .lat format; load* returns self; dtype=None infers)
     def save_node(self, path):
     def load_node(self, path, *, dtype = None):
@@ -100,17 +107,8 @@ class LatData:
         # whole-object broadcast; all ranks adopt root dtype/shape/metadata
     def glb_sum_in_place(self):
     def glb_sum(self):
-    # arithmetic and display (all six dtypes)
+    # display, norm and whole-object copy; arithmetic goes through the NumPy view
     def show(self):
-    def __add__(self, other):
-    def __sub__(self, other):
-    def __iadd__(self, other):
-    def __isub__(self, other):
-    def __mul__(self, factor):
-    __rmul__ = __mul__
-    def __imul__(self, factor):
-    def __neg__(self):
-    def __pos__(self):
     def qnorm(self):
         # float for float/complex dtypes; exact int for DataType.Int/Long
     # metadata mutation

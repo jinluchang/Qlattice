@@ -132,42 +132,6 @@ def make_zero_case(dtype, shape_name):
         return qu.mk_lat_data([["t", 0]], dtype=dt)
     return qu.mk_lat_data([["t", 2, ["t0", "t1"]], ["p", 3]], dtype=dt)
 
-def expected_scalar_mul(arr, factor, dtype):
-    """Expected scalar product for in-range test values."""
-    npdt = npdtype(dtype)
-    if npdt.kind == "i":
-        iv = int(factor)
-        values = [int(x) * iv for x in np.asarray(arr).ravel()]
-        return np.asarray(values, dtype=npdt).reshape(np.asarray(arr).shape)
-    if npdt.kind == "f":
-        if npdt == np.dtype("float32"):
-            return (
-                np.asarray(arr, dtype=np.float32) * np.float32(float(factor))
-            ).astype(np.float32)
-        return (np.asarray(arr, dtype=np.float64) * float(factor)).astype(np.float64)
-    if npdt.kind == "c":
-        c = complex(factor)
-        real = np.asarray(arr).real.astype(np.float64)
-        imag = np.asarray(arr).imag.astype(np.float64)
-        if npdt == np.dtype("complex64"):
-            real = real.astype(np.float32)
-            imag = imag.astype(np.float32)
-            fr = np.float32(c.real)
-            fi = np.float32(c.imag)
-            rr = (real * fr - imag * fi).astype(np.float32)
-            ri = (real * fi + imag * fr).astype(np.float32)
-            out = np.empty(np.asarray(arr).shape, dtype=np.complex64)
-            out.real = rr
-            out.imag = ri
-            return out
-        rr = real * c.real - imag * c.imag
-        ri = real * c.imag + imag * c.real
-        out = np.empty(np.asarray(arr).shape, dtype=np.complex128)
-        out.real = rr
-        out.imag = ri
-        return out
-    raise AssertionError(f"unsupported dtype {npdt}")
-
 def case_shape(shape_name):
     return {
         "scalar": (),
@@ -844,13 +808,18 @@ class TestLatDataShapeModel(QlatUtilsTestCase):
         as_list[0] = -1
         self.assertEqual(ld.to_list()[0], int(before.ravel()[0]))
 
-    def test_set_zero_zeroes_values_and_keeps_metadata(self):
+    def test_numpy_view_zeroes_values_and_keeps_metadata(self):
         for dtype in CANONICAL_DTYPES:
             for shape_name in ("scalar", "empty", "regular"):
                 with self.subTest(dtype=dtype, shape=shape_name):
                     ld = make_case(dtype, shape_name)
                     info = ld.info()
-                    ld.set_zero()
+                    arr = np.asarray(ld)
+                    self.assertEqual(ld.view_count, 1)
+                    arr[...] = 0
+                    del arr
+                    gc.collect()
+                    self.assertEqual(ld.view_count, 0)
                     self.assertEqual(ld.info(), info)
                     self.assertEqual(ld.dtype, as_datatype(dtype))
                     self.assertEqual(ld.shape, case_shape(shape_name))
@@ -1269,10 +1238,10 @@ class TestLatDataConversionAndCopy(QlatUtilsTestCase):
 
 ### -------------------------------------------------------------------
 
-class TestLatDataArithmetic(QlatUtilsTestCase):
-    """Addition/subtraction/multiplication, unary ops and qnorm."""
+class TestLatDataNumpyViews(QlatUtilsTestCase):
+    """Writable NumPy-view replacement operations and qnorm."""
 
-    def test_add_sub_all_dtypes_and_shapes(self):
+    def test_numpy_view_add_sub_all_dtypes_and_shapes(self):
         for dtype in CANONICAL_DTYPES:
             for shape_name in ("scalar", "empty", "regular"):
                 with self.subTest(dtype=dtype, shape=shape_name):
@@ -1280,147 +1249,114 @@ class TestLatDataArithmetic(QlatUtilsTestCase):
                     b = make_case(dtype, shape_name)
                     a_arr = a.to_numpy()
                     b_arr = b.to_numpy()
-                    for op, expected in (
-                        ("add", a_arr + b_arr),
-                        ("sub", a_arr - b_arr),
+                    b_view = np.asarray(b)
+                    add_target = a.copy()
+                    add_view = np.asarray(add_target)
+                    add_view += b_view
+                    del add_view
+                    sub_target = a.copy()
+                    sub_view = np.asarray(sub_target)
+                    sub_view -= b_view
+                    del sub_view
+                    del b_view
+                    gc.collect()
+                    for target, expected in (
+                        (add_target, a_arr + b_arr),
+                        (sub_target, a_arr - b_arr),
                     ):
-                        if op == "add":
-                            result = a + b
-                            inplace = a.copy()
-                            returned = inplace.__iadd__(b)
-                        else:
-                            result = a - b
-                            inplace = a.copy()
-                            returned = inplace.__isub__(b)
-                        self.assertIsInstance(result, qu.LatData)
-                        self.assertEqual(result.dtype, as_datatype(dtype))
-                        self.assertEqual(result.info(), a.info())
-                        self.assertIs(returned, inplace)
-                        self.assertEqual(inplace.info(), a.info())
-                        self.assertEqual(inplace.dtype, as_datatype(dtype))
+                        self.assertEqual(target.dtype, as_datatype(dtype))
+                        self.assertEqual(target.info(), a.info())
+                        self.assertEqual(target.view_count, 0)
                         if shape_name == "empty":
-                            self.assertEqual(result.to_list(), [])
-                            self.assertEqual(inplace.to_list(), [])
+                            self.assertEqual(target.to_list(), [])
                         else:
                             np.testing.assert_array_equal(
-                                result.to_numpy(),
+                                target.to_numpy(),
                                 expected.astype(npdtype(dtype)).reshape(a_arr.shape),
                             )
-                            np.testing.assert_array_equal(
-                                inplace.to_numpy(),
-                                expected.astype(npdtype(dtype)).reshape(a_arr.shape),
-                            )
-                        # Original operands unchanged.
-                        np.testing.assert_array_equal(a.to_numpy(), a_arr)
-                        np.testing.assert_array_equal(b.to_numpy(), b_arr)
+                    # Original operands unchanged.
+                    np.testing.assert_array_equal(a.to_numpy(), a_arr)
+                    np.testing.assert_array_equal(b.to_numpy(), b_arr)
 
-    def test_add_sub_errors(self):
+    def test_latdata_arithmetic_api_removed(self):
         a = make_case("int32", "regular")
+        for name in (
+            "set_zero",
+            "__add__",
+            "__sub__",
+            "__iadd__",
+            "__isub__",
+            "__mul__",
+            "__rmul__",
+            "__imul__",
+            "__neg__",
+            "__pos__",
+            "__array_priority__",
+        ):
+            self.assertFalse(hasattr(a, name))
+        self.assertIsNone(qu.LatData.__array_ufunc__)
         with self.assertRaises(TypeError):
-            a + make_case("int64", "regular")
+            a + a
         with self.assertRaises(TypeError):
-            a - make_case("int64", "regular")
-        with self.assertRaises(ValueError):
-            a + qu.mk_lat_data([["u", 2], ["p", 3]], dtype=qu.DataType.Int)
-        with self.assertRaises(ValueError):
-            a + qu.mk_lat_data([["t", 2], ["p", 4]], dtype=qu.DataType.Int)
+            a - a
         with self.assertRaises(TypeError):
-            a + 1
+            a * 2
         with self.assertRaises(TypeError):
-            a - [1, 2]
+            2 * a
         with self.assertRaises(TypeError):
-            a.__iadd__(1)
+            -a
+        with self.assertRaises(TypeError):
+            +a
+        with self.assertRaises(TypeError):
+            a += a
+        with self.assertRaises(AttributeError):
+            a.set_zero()
+        with self.assertRaises(AttributeError):
+            qu.set_zero(a)
         self.assertEqual(a.shape, (2, 3))
 
-    def test_multiply_scalar_kind_matrix(self):
+    def test_numpy_view_multiply_all_dtypes_and_shapes(self):
         for dtype in CANONICAL_DTYPES:
             for shape_name in ("scalar", "empty", "regular"):
                 with self.subTest(dtype=dtype, shape=shape_name):
                     ld = make_case(dtype, shape_name)
                     if is_integer_dtype(dtype):
-                        allowed = [2, np.int64(-3)]
-                        rejected = [1.5, 2.0 + 0j, True]
+                        factors = (2, -3)
                     elif is_complex_dtype(dtype):
-                        allowed = [2, -1.5, 2 - 3j, 2.5 - 7.25j, np.float32(2.0)]
-                        rejected = [True]
+                        factors = (2, 2.5 - 7.25j)
                     else:
-                        allowed = [2, -1.5, 1 / 3, np.float64(0.5)]
-                        rejected = [2 + 1j, True]
+                        factors = (2.0, -1.5)
                     original = ld.to_numpy()
-                    for factor in allowed:
-                        with self.subTest(factor=factor):
-                            expected = expected_scalar_mul(original, factor, dtype)
-                            result = ld * factor
-                            rresult = factor * ld
-                            self.assertEqual(result.dtype, as_datatype(dtype))
-                            self.assertEqual(result.info(), ld.info())
-                            self.assertEqual(rresult.to_list(), result.to_list())
-                            np.testing.assert_array_equal(result.to_numpy(), expected)
-                            np.testing.assert_array_equal(rresult.to_numpy(), expected)
-                            if shape_name != "empty":
-                                local = ld.copy()
-                                returned = local.__imul__(factor)
-                                self.assertIs(returned, local)
-                                self.assertEqual(local.to_list(), result.to_list())
-                                np.testing.assert_array_equal(
-                                    local.to_numpy(), expected
-                                )
-                            np.testing.assert_array_equal(ld.to_numpy(), original)
-                    for factor in rejected:
-                        with self.subTest(rejected=factor):
-                            with self.assertRaises(TypeError):
-                                ld * factor
-                            with self.assertRaises(TypeError):
-                                factor * ld
-                    # Non-scalar objects are rejected for every dtype.
-                    for factor in (np.array(2), "2", None, [2]):
-                        with self.subTest(factor_type=type(factor).__name__):
-                            with self.assertRaises(TypeError):
-                                ld * factor
-                    self.assertEqual(
-                        ld.to_list(), make_case(dtype, shape_name).to_list()
-                    )
+                    for factor in factors:
+                        local = ld.copy()
+                        expected = local.to_numpy()
+                        expected *= factor
+                        view = np.asarray(local)
+                        self.assertEqual(local.view_count, 1)
+                        view *= factor
+                        del view
+                        gc.collect()
+                        self.assertEqual(local.view_count, 0)
+                        self.assertEqual(local.dtype, as_datatype(dtype))
+                        self.assertEqual(local.info(), ld.info())
+                        np.testing.assert_array_equal(local.to_numpy(), expected)
+                        np.testing.assert_array_equal(ld.to_numpy(), original)
 
-    def test_complex128_scalar_mul_old_manual_formula(self):
-        # For this value and factor the old double-precision manual formula
-        # differs by 1 ULP from NumPy's complex multiply; the expected value
-        # below is the old formula, which the DataView kernel must preserve.
-        dtype = qu.DataType.ComplexD
-        values = np.array(
-            [-0.9891213503478509 - 0.6364636463709805j], dtype=np.complex128
-        )
-        factor = 2.5 - 7.25j
-        ld = qu.LatData(dtype=dtype)
-        ld.from_numpy(values)
-        expected = expected_scalar_mul(values, factor, dtype)
-        z = complex(values[0])
-        manual = complex(
-            z.real * factor.real - z.imag * factor.imag,
-            z.real * factor.imag + z.imag * factor.real,
-        )
-        self.assertEqual(expected.tolist(), [manual])
-        result = ld * factor
-        self.assertEqual(result.dtype, dtype)
-        self.assertEqual(result.to_list(), [manual])
-        np.testing.assert_array_equal(result.to_numpy(), expected)
-        local = ld.copy()
-        local *= factor
-        self.assertEqual(local.to_list(), [manual])
-
-    def test_neg_and_pos(self):
+    def test_numpy_view_negative_all_dtypes_and_shapes(self):
         for dtype in CANONICAL_DTYPES:
             with self.subTest(dtype=dtype):
                 ld = make_case(dtype, "regular")
-                neg = -ld
-                self.assertIsInstance(neg, qu.LatData)
-                self.assertEqual(neg.dtype, ld.dtype)
-                self.assertEqual(neg.info(), ld.info())
-                if is_integer_dtype(dtype):
-                    expected = [-int(x) for x in ld.to_list()]
-                    self.assertEqual(neg.to_list(), expected)
-                else:
-                    np.testing.assert_array_equal(neg.to_numpy(), -ld.to_numpy())
-                self.assertIs(ld.__pos__(), ld)
+                info = ld.info()
+                expected = ld.to_numpy()
+                expected *= -1
+                view = np.asarray(ld)
+                view *= -1
+                del view
+                gc.collect()
+                self.assertEqual(ld.view_count, 0)
+                self.assertEqual(ld.dtype, as_datatype(dtype))
+                self.assertEqual(ld.info(), info)
+                np.testing.assert_array_equal(ld.to_numpy(), expected)
 
     def test_qnorm_real_complex_and_empty(self):
         for dtype in CANONICAL_DTYPES:

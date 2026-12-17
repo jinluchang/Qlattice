@@ -98,11 +98,11 @@ Python-visible dtype selector is the `DataType` class (in `qlat_utils.types`,
 re-exported here); on the C++ side the six-value enum `qlat::DataType` lives in
 its self-contained installed header
 `qlat-utils/qlat_utils/include/qlat-utils/data-type.h` (only `<cstdint>`/
-`<type_traits>`; included directly by `lat-io.h` and `data-view.h`) with
+`<type_traits>`; included directly by `lat-data.h` and `data-view.h`) with
 members `ComplexD`, `RealD`, `ComplexF`, `RealF`,
 `Long`, `Int` (`enum class DataType : std::uint32_t`; `Long=5`, `Int=6`).
 `everything.pxd` carries only the Cython extern binding, and
-`LatDataElementTraits<T>` remains in `lat-io.h` because it maps the
+`LatDataElementTraits<T>` remains in `lat-data.h` because it maps the
 element-tag aliases from `complex.h`/`show.h` to `DataType`. The
 C++ storage is the element-tagged `LatDataT<T>` container;
 the old concrete `LatData*` structs are removed. Its generic name is

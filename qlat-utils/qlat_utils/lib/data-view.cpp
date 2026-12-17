@@ -1,6 +1,5 @@
-#include <qlat-utils/lat-io.h>
+#include <qlat-utils/lat-data.h>
 
-#include <cstring>
 #include <limits>
 #include <stdexcept>
 #include <string>
@@ -102,331 +101,45 @@ std::vector<Long> shape_strides(const std::vector<Long>& shape,
   return strides;
 }
 
-void require_mutable(DataView& view)
-{
-  if (view.element_count() != 0 and view.data_mut() == nullptr) {
-    throw std::logic_error("DataView: mutable data is not available");
-  }
-}
-
-template <class T>
-void add_sub_typed(void* dst, const void* src, const std::size_t n,
-                   const bool is_sub)
-{
-  T* d = static_cast<T*>(dst);
-  const T* s = static_cast<const T*>(src);
-  for (std::size_t i = 0; i < n; ++i) {
-    if (is_sub) {
-      d[i] -= s[i];
-    } else {
-      d[i] += s[i];
-    }
-  }
-}
-
-template <class T>
-void neg_typed(void* data, const std::size_t n)
-{
-  T* p = static_cast<T*>(data);
-  for (std::size_t i = 0; i < n; ++i) {
-    p[i] = -p[i];
-  }
-}
-
-template <class T>
-void mul_int_typed(void* data, const std::size_t n, const Long factor)
-{
-  T* p = static_cast<T*>(data);
-  for (std::size_t i = 0; i < n; ++i) {
-    p[i] *= static_cast<T>(factor);
-  }
-}
-
-template <class T>
-void mul_real_typed(void* data, const std::size_t n, const double factor)
-{
-  T* p = static_cast<T*>(data);
-  const T f = static_cast<T>(factor);
-  for (std::size_t i = 0; i < n; ++i) {
-    p[i] *= f;
-  }
-}
-
-void mul_complex_typed_complexd(void* data, const std::size_t n,
-                                const double real, const double imag)
-{
-  ComplexD* p = static_cast<ComplexD*>(data);
-  const ComplexD f(real, imag);
-  for (std::size_t i = 0; i < n; ++i) {
-    p[i] *= f;
-  }
-}
-
-void mul_complex_typed_complexf(void* data, const std::size_t n,
-                                const double real, const double imag)
-{
-  ComplexF* p = static_cast<ComplexF*>(data);
-  const ComplexF f(static_cast<RealF>(real), static_cast<RealF>(imag));
-  for (std::size_t i = 0; i < n; ++i) {
-    p[i] *= f;
-  }
-}
-
 }  // namespace
 
 DataView::DataView() noexcept
-    : dtype_(DataType::ComplexD),
-      data_(nullptr),
-      data_mut_(nullptr),
-      element_count_(0),
-      itemsize_(0),
-      shape_(),
-      strides_()
+    : dtype(DataType::ComplexD),
+      data(nullptr),
+      data_mut(nullptr),
+      element_count(0),
+      itemsize(0),
+      shape(),
+      strides()
 {
 }
 
 DataView::DataView(const void* data, const DataType dtype,
-                   const std::vector<Long>& shape)
-    : dtype_(dtype),
-      data_(data),
-      data_mut_(nullptr),
-      element_count_(shape_count(shape)),
-      itemsize_(dtype_itemsize(dtype)),
-      shape_(shape),
-      strides_(shape_strides(shape, itemsize_))
+                   const std::vector<Long>& shape_)
+    : dtype(dtype),
+      data(data),
+      data_mut(nullptr),
+      element_count(shape_count(shape_)),
+      itemsize(dtype_itemsize(dtype)),
+      shape(shape_),
+      strides(shape_strides(shape_, itemsize))
 {
   validate_dtype(dtype);
-  validate_shape(shape);
+  validate_shape(shape_);
 }
 
 DataView::DataView(void* data, const DataType dtype,
-                   const std::vector<Long>& shape)
-    : dtype_(dtype),
-      data_(data),
-      data_mut_(data),
-      element_count_(shape_count(shape)),
-      itemsize_(dtype_itemsize(dtype)),
-      shape_(shape),
-      strides_(shape_strides(shape, itemsize_))
+                   const std::vector<Long>& shape_)
+    : dtype(dtype),
+      data(data),
+      data_mut(data),
+      element_count(shape_count(shape_)),
+      itemsize(dtype_itemsize(dtype)),
+      shape(shape_),
+      strides(shape_strides(shape_, itemsize))
 {
   validate_dtype(dtype);
-  validate_shape(shape);
-}
-
-Long DataView::dim(const Int axis) const
-{
-  if (axis < 0 or axis >= ndim()) {
-    throw std::out_of_range("DataView::dim: axis out of range");
-  }
-  return shape_[static_cast<std::size_t>(axis)];
-}
-
-Long DataView::stride(const Int axis) const
-{
-  if (axis < 0 or axis >= ndim()) {
-    throw std::out_of_range("DataView::stride: axis out of range");
-  }
-  return strides_[static_cast<std::size_t>(axis)];
-}
-
-void DataView::zero_in_place()
-{
-  if (element_count_ == 0) {
-    return;
-  }
-  require_mutable(*this);
-  void* p = data_mut();
-  if (p == nullptr) {
-    throw std::logic_error("DataView::zero_in_place: no mutable data");
-  }
-  std::memset(p, 0, element_count_ * itemsize_);
-}
-
-void DataView::add_in_place(const DataView& other)
-{
-  if (dtype_ != other.dtype_ or shape_ != other.shape_ or
-      element_count_ != other.element_count_) {
-    throw std::invalid_argument("DataView::add_in_place: views do not match");
-  }
-  if (element_count_ == 0) {
-    return;
-  }
-  require_mutable(*this);
-  if (other.data() == nullptr) {
-    throw std::invalid_argument("DataView::add_in_place: source has no data");
-  }
-  void* dst = data_mut();
-  const void* src = other.data();
-  if (dst == nullptr) {
-    throw std::logic_error("DataView::add_in_place: no mutable data");
-  }
-  switch (dtype_) {
-    case DataType::ComplexD:
-      add_sub_typed<ComplexD>(dst, src, element_count_, false);
-      break;
-    case DataType::RealD:
-      add_sub_typed<RealD>(dst, src, element_count_, false);
-      break;
-    case DataType::ComplexF:
-      add_sub_typed<ComplexF>(dst, src, element_count_, false);
-      break;
-    case DataType::RealF:
-      add_sub_typed<RealF>(dst, src, element_count_, false);
-      break;
-    case DataType::Int:
-      add_sub_typed<Int>(dst, src, element_count_, false);
-      break;
-    case DataType::Long:
-      add_sub_typed<Long>(dst, src, element_count_, false);
-      break;
-    default:
-      throw std::logic_error("DataView::add_in_place: invalid dtype");
-  }
-}
-
-void DataView::sub_in_place(const DataView& other)
-{
-  if (dtype_ != other.dtype_ or shape_ != other.shape_ or
-      element_count_ != other.element_count_) {
-    throw std::invalid_argument("DataView::sub_in_place: views do not match");
-  }
-  if (element_count_ == 0) {
-    return;
-  }
-  require_mutable(*this);
-  if (other.data() == nullptr) {
-    throw std::invalid_argument("DataView::sub_in_place: source has no data");
-  }
-  void* dst = data_mut();
-  const void* src = other.data();
-  if (dst == nullptr) {
-    throw std::logic_error("DataView::sub_in_place: no mutable data");
-  }
-  switch (dtype_) {
-    case DataType::ComplexD:
-      add_sub_typed<ComplexD>(dst, src, element_count_, true);
-      break;
-    case DataType::RealD:
-      add_sub_typed<RealD>(dst, src, element_count_, true);
-      break;
-    case DataType::ComplexF:
-      add_sub_typed<ComplexF>(dst, src, element_count_, true);
-      break;
-    case DataType::RealF:
-      add_sub_typed<RealF>(dst, src, element_count_, true);
-      break;
-    case DataType::Int:
-      add_sub_typed<Int>(dst, src, element_count_, true);
-      break;
-    case DataType::Long:
-      add_sub_typed<Long>(dst, src, element_count_, true);
-      break;
-    default:
-      throw std::logic_error("DataView::sub_in_place: invalid dtype");
-  }
-}
-
-void DataView::neg_in_place()
-{
-  if (element_count_ == 0) {
-    return;
-  }
-  require_mutable(*this);
-  void* p = data_mut();
-  if (p == nullptr) {
-    throw std::logic_error("DataView::neg_in_place: no mutable data");
-  }
-  switch (dtype_) {
-    case DataType::ComplexD:
-      neg_typed<ComplexD>(p, element_count_);
-      break;
-    case DataType::RealD:
-      neg_typed<RealD>(p, element_count_);
-      break;
-    case DataType::ComplexF:
-      neg_typed<ComplexF>(p, element_count_);
-      break;
-    case DataType::RealF:
-      neg_typed<RealF>(p, element_count_);
-      break;
-    case DataType::Int:
-      neg_typed<Int>(p, element_count_);
-      break;
-    case DataType::Long:
-      neg_typed<Long>(p, element_count_);
-      break;
-    default:
-      throw std::logic_error("DataView::neg_in_place: invalid dtype");
-  }
-}
-
-void DataView::mul_in_place_int(const Long factor)
-{
-  if (element_count_ == 0) {
-    return;
-  }
-  require_mutable(*this);
-  void* p = data_mut();
-  if (p == nullptr) {
-    throw std::logic_error("DataView::mul_in_place_int: no mutable data");
-  }
-  switch (dtype_) {
-    case DataType::Int:
-      mul_int_typed<Int>(p, element_count_, factor);
-      break;
-    case DataType::Long:
-      mul_int_typed<Long>(p, element_count_, factor);
-      break;
-    default:
-      throw std::logic_error(
-          "DataView::mul_in_place_int: requires an integer dtype");
-  }
-}
-
-void DataView::mul_in_place_real(const double factor)
-{
-  if (element_count_ == 0) {
-    return;
-  }
-  require_mutable(*this);
-  void* p = data_mut();
-  if (p == nullptr) {
-    throw std::logic_error("DataView::mul_in_place_real: no mutable data");
-  }
-  switch (dtype_) {
-    case DataType::RealD:
-      mul_real_typed<RealD>(p, element_count_, factor);
-      break;
-    case DataType::RealF:
-      mul_real_typed<RealF>(p, element_count_, factor);
-      break;
-    default:
-      throw std::logic_error(
-          "DataView::mul_in_place_real: requires a real dtype");
-  }
-}
-
-void DataView::mul_in_place_complex(const double real, const double imag)
-{
-  if (element_count_ == 0) {
-    return;
-  }
-  require_mutable(*this);
-  void* p = data_mut();
-  if (p == nullptr) {
-    throw std::logic_error("DataView::mul_in_place_complex: no mutable data");
-  }
-  switch (dtype_) {
-    case DataType::ComplexD:
-      mul_complex_typed_complexd(p, element_count_, real, imag);
-      break;
-    case DataType::ComplexF:
-      mul_complex_typed_complexf(p, element_count_, real, imag);
-      break;
-    default:
-      throw std::logic_error(
-          "DataView::mul_in_place_complex: requires a complex dtype");
-  }
+  validate_shape(shape_);
 }
 
 DataView LatData::view()

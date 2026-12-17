@@ -9,21 +9,21 @@ Documentation: ``docs/qlat-utils/qlat_data.md``\n
 .. note:: Update the documentation when updating this source file.
 """
 
-import math
-import copy
 import functools
+import math
+
 import numpy as np
 
 class q:
-    from qlat_utils.utils import (
-        get_fname,
-    )
-    from qlat_utils.timer import (
-        timer,
-        displayln_info,
-    )
     from qlat_utils.rng_state import (
         RngState,
+    )
+    from qlat_utils.timer import (
+        displayln_info,
+        timer,
+    )
+    from qlat_utils.utils import (
+        get_fname,
     )
 
 alpha_qed = 1.0 / 137.035999084
@@ -170,7 +170,7 @@ def get_threshold_idx(arr, threshold):
         v1, v2 = v2, v1
     while True:
         assert v2 >= v1
-        if v1 <= threshold and threshold <= v2:
+        if v1 <= threshold <= v2:
             if i2 - i1 == 1:
                 d_v = v2 - v1
                 d_i = i2 - i1
@@ -263,9 +263,7 @@ def partial_sum(x, *, is_half_last=False):
         assert False
 
 def check_zero(x):
-    if isinstance(x, real_types) and 0 == x:
-        return True
-    return False
+    return bool(isinstance(x, real_types) and 0 == x)
 
 def qnorm(x):
     """
@@ -288,122 +286,6 @@ def qnorm(x):
     else:
         return x.qnorm()
     assert False
-
-class Data:
-    def __init__(self, val):
-        """
-        # supported value types:
-        # numeric
-        # numpy.array
-        # q.LatData
-        # list
-        """
-        if isinstance(val, Data):
-            self.val = val.val
-            assert not isinstance(self.val, Data)
-        else:
-            self.val = val
-
-    def __str__(self):
-        return f"Data({self.val})"
-
-    def get_val(self):
-        return self.val
-
-    def __copy__(self):
-        return Data(copy.copy(self.val))
-
-    def __deepcopy__(self, memo):
-        return Data(copy.deepcopy(self.val, memo))
-
-    def __add__(self, other):
-        if isinstance(other, Data):
-            if check_zero(self.val):
-                return other
-            elif check_zero(other.val):
-                return self
-            elif isinstance(self.val, list) and isinstance(other.val, list):
-                assert len(self.val) == len(other.val)
-                return Data([v1 + v2 for v1, v2 in zip(self.val, other.val)])
-            elif isinstance(self.val, list):
-                return Data([v + other.val for v in self.val])
-            elif isinstance(other.val, list):
-                return Data([self.val + v for v in other.val])
-            else:
-                return Data(self.val + other.val)
-        else:
-            return self + Data(other)
-
-    def __radd__(self, other):
-        if isinstance(other, Data):
-            assert False
-            return None
-        else:
-            return Data(other) + self
-
-    def __mul__(self, other):
-        if isinstance(other, Data):
-            if check_zero(self.val) or check_zero(other.val):
-                return Data(0)
-            elif isinstance(self.val, list) and isinstance(other.val, list):
-                return Data([v1 * v2 for v1, v2 in zip(self.val, other.val)])
-            elif isinstance(self.val, list):
-                return Data([v * other.val for v in self.val])
-            elif isinstance(other.val, list):
-                return Data([self.val * v for v in other.val])
-            return Data(self.val * other.val)
-        else:
-            return self * Data(other)
-
-    def __rmul__(self, other):
-        if isinstance(other, Data):
-            assert False
-            return None
-        else:
-            return Data(other) * self
-
-    def __neg__(self):
-        if check_zero(self.val):
-            return Data(0)
-        elif isinstance(self.val, list):
-            return Data([-v for v in self.val])
-        else:
-            return Data(-self.val)
-
-    def __pos__(self):
-        return self
-
-    def __sub__(self, other):
-        if isinstance(other, Data):
-            if check_zero(self.val):
-                return Data(-other.val)
-            elif check_zero(other.val):
-                return self
-            elif isinstance(self.val, list) and isinstance(other.val, list):
-                return Data([v1 - v2 for v1, v2 in zip(self.val, other.val)])
-            elif isinstance(self.val, list):
-                return Data([v - other.val for v in self.val])
-            elif isinstance(other.val, list):
-                return Data([self.val - v for v in other.val])
-            else:
-                return Data(self.val - other.val)
-        else:
-            return self - Data(other)
-
-    def __rsub__(self, other):
-        if isinstance(other, Data):
-            assert False
-            return None
-        else:
-            return Data(other) - self
-
-    def qnorm(self):
-        return qnorm(self.val)
-
-    def glb_sum(self):
-        from qlat.mpi import glb_sum
-        #
-        return Data(glb_sum(self.val))
 
 ###
 
@@ -512,8 +394,6 @@ def fsqr(data):
         r = data.real
         i = data.imag
         return complex(r * r, i * i)
-    elif isinstance(data, Data):
-        return Data(fsqr(data.val))
     else:
         # Assuming np.ndarray like object
         if data.dtype in real_types:
@@ -536,8 +416,6 @@ def fsqrt(data):
         r = data.real
         i = data.imag
         return complex(math.sqrt(r), math.sqrt(i))
-    elif isinstance(data, Data):
-        return Data(fsqrt(data.val))
     else:
         # Assuming np.ndarray like object
         if data.dtype in real_types:
@@ -557,10 +435,10 @@ def err_sum(*vs):
 
 # ----
 
-default_show_val_kwargs = dict()
+default_show_val_kwargs = {}
 
 def mk_show_val_kwargs():
-    d = dict()
+    d = {}
     d["is_latex"] = True
     d["num_float_digit"] = None
     d["num_exp_digit"] = None
@@ -779,7 +657,7 @@ class NewDictValues:
     def __init__(self, dictionary, **kwargs):
         self.dictionary = dictionary
         self.new_kwargs = kwargs
-        self.original = dict()
+        self.original = {}
 
     def __enter__(self):
         for key in self.new_kwargs:
@@ -792,7 +670,6 @@ class NewDictValues:
             self.dictionary[key] = value
         self.new_kwargs = None
         self.original = None
-        return None
 
 # ----
 

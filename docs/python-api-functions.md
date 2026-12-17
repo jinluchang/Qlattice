@@ -13,7 +13,7 @@ This reference is for users of the installed packages and for maintainers who ne
 (about-basis)=
 ### Extraction basis
 
-- **Packages:** `qlat_utils`, `qlat`, and `qlat_ref`, each version `1.22`, from the workspace sources (Python 3.14.10). The `qlat_utils` Python API was refreshed from the last current-tree build and its DataType/DataView and enum-order/string-policy entries were updated from the current sources; the `qlat` and `qlat_ref` public surface is unchanged from the last installed extraction (2026-12-15). Test counts and timings come from the fresh task-88 rebuilt Nix environment: qlat-utils 678 tests / 2933 subtests; qlat 152 tests / 564 subtests at one rank and 566 per rank at two ranks (see the package Self-Checks pages).
+- **Packages:** `qlat_utils`, `qlat`, and `qlat_ref`, each version `1.22`, from the workspace sources (Python 3.14.10). The `qlat_utils` Python API was refreshed from the current-tree build and its DataType/DataView, removed-wrapper-class and enum-order/string-policy entries were updated from the current sources; the `qlat` and `qlat_ref` public surface is unchanged from the last installed extraction (2026-12-15). Test counts and timings come from the fresh task-104 default Nix environment: qlat-utils 672 tests / 2740 subtests (0 skipped; 3.74 s full `-v` run); qlat 152 tests / 564 subtests at one rank and 566 per rank at two ranks (see the package Self-Checks pages).
 - **Enumeration:** public submodules were enumerated with `pkgutil`/`importlib`; functions and methods were inspected with runtime `inspect.signature()` (the Cython build uses `binding=True, embedsignature=True`); `qlat_ref.__all__` (96 entries) is authoritative for the `qlat_ref` top level. `qlat` and `qlat_utils` define no top-level `__all__`; their real public surface was derived by filtering runtime exports to package-owned objects (`__module__` inside the package), dropping internal module-local `class q` helpers and leaked third-party imports.
 - **Cython constructors:** constructor signatures for Cython `cdef` classes come from the workspace `.pyx`/`.pyx.in` source (`__init__`, then `__cinit__`, or the implicit no-argument constructor), with Cython type annotations and `not None` constraints omitted so signatures read as normal Python signatures. Pure-Python class constructors come from `inspect.signature()`. `QFile` and `QarFile` are keyword-only in source and were runtime-verified to reject positional arguments (their installed Cython class docstrings show a stale positional-first form).
 - **Descriptions:** class/function purposes and caveats come from runtime docstrings and the repository docs (`docs/qlat-utils/`, `docs/qlat/`, `docs/qlat-ref/`). No package source was modified for this inventory.
@@ -27,12 +27,12 @@ This reference is for users of the installed packages and for maintainers who ne
 - **Module-only entries.** `†` marks a function row whose name is not exported at the package top level: in `qlat_utils` it must be reached through its defining submodule; in `qlat` it is written `qlat.<module>.<name>` rather than `q.<name>` and also carries `†`; in `qlat_ref` it is not in `qlat_ref.__all__` (the seven `qlat_ref.rng` helpers). Module-only classes are marked in their class blocks (`Buffer`, `HmcParams` and `MpPoolSingle` in `qlat_utils`; none in `qlat` or `qlat_ref`). Some `qlat_ref` rows document a module-only object whose name is also bound at top level to a different object (`qlat_ref.gauge_fixing.fix_*` versus the `qlat_ref.gauge` wrappers; `qlat_ref.gauge.get_gauge_functional`/`get_gauge_divergence` versus the `qlat_ref.observables` versions); those cases are identified by the `Module` column and alias notes rather than by `†`.
 - **Package qualification.** In Section 1 (`qlat_utils`) and Section 3 (`qlat_ref`) function names are shown as defined in their module. In Section 2 (`qlat`), `q.<name>` denotes a name exported at the `qlat` package top level (`import qlat as q`), `qlat.<module>.<name>` denotes a module-only name, and `†` repeats the module-only marker.
 - **Data names.** Non-callable public constants, configuration dictionaries, type tuples, and exported runtime-state slots are listed separately in their package's data group and are not counted in function/class totals.
-- **Aliases and re-exports.** `qlat_utils` is canonical: all 376 public `qlat_utils` callables (44 classes + 332 functions) and its shared data names are re-exported identically by `qlat`, so Section 2 lists only `qlat`-owned APIs and never duplicates them. The three `qlat_utils`/`qlat` name collisions (`q`, `c`, `utils_io`) are documented in Section 2's package notes. `qlat_ref` is an independent pure-NumPy package; its `qlat_ref.gauge` facade re-exports and alias accounting are documented in Section 3.11 and Appendix A.3.
+- **Aliases and re-exports.** `qlat_utils` is canonical: all 375 public `qlat_utils` callables (43 classes + 332 functions) and its shared data names are re-exported identically by `qlat`, so Section 2 lists only `qlat`-owned APIs and never duplicates them. The three `qlat_utils`/`qlat` name collisions (`q`, `c`, `utils_io`) are documented in Section 2's package notes. `qlat_ref` is an independent pure-NumPy package; its `qlat_ref.gauge` facade re-exports and alias accounting are documented in Section 3.11 and Appendix A.3.
 
 (about-reading)=
 ### Reading guide
 
-- Use the [Table of contents](#toc) to jump to a package or domain group, and the [Class index](#class-index) to jump directly to any of the 141 public classes (including each class in the generated `Field{T}`, `SelectedField{T}`, and `SelectedPoints{T}` families).
+- Use the [Table of contents](#toc) to jump to a package or domain group, and the [Class index](#class-index) to jump directly to any of the 140 public classes (including each class in the generated `Field{T}`, `SelectedField{T}`, and `SelectedPoints{T}` families).
 - Start with **Section 1 (`qlat_utils`)** for the shared foundation (coordinates, matrices, RNG, LatData, QAR, jackknife and fitting, caches, plotting, utilities); **Section 2 (`qlat`)** covers only `qlat`-owned APIs on top of that foundation; **Section 3 (`qlat_ref`)** covers the independent pure-NumPy reference package.
 - Each package section opens with package-specific scope/source notes and ends with its numbered domain groups. Each group has a one-sentence purpose; class blocks follow the prose or function tables for that group. Within generated-family groups, the family table lists all 16 classes and a second table lists methods once with an `Applies to` column.
 - Different packages' function names sometimes coincide (for example `RngState`, `Geometry`, and `ColorMatrix` appear in more than one package); use the package sections and the `Module` column to disambiguate. Counts, row counts, and alias reconciliation are in [Appendix A](#appendix-a).
@@ -108,9 +108,9 @@ This reference is for users of the installed packages and for maintainers who ne
 (class-index)=
 ## Class index
 
-Every one of the 141 public classes is linked below. `qlat_utils` and `qlat_ref` class entries point to their class block; each generated-family class in `qlat` points to its row in the family table (the family method table is shared and appears under the family block). Classes are ordered as they appear in the domain sections.
+Every one of the 140 public classes is linked below. `qlat_utils` and `qlat_ref` class entries point to their class block; each generated-family class in `qlat` points to its row in the family table (the family method table is shared and appears under the family block). Classes are ordered as they appear in the domain sections.
 
-**qlat_utils (47 classes)**
+**qlat_utils (46 classes)**
 
 | Group | Classes |
 |---|---|
@@ -118,7 +118,7 @@ Every one of the 141 public classes is linked below. `qlat_utils` and `qlat_ref`
 | [1.3 Coordinates, modular arithmetic, and lattice geometry](#sec-1-3) | [Coordinate](#cls-qlat-utils-coordinate), [CoordinateD](#cls-qlat-utils-coordinated) |
 | [1.4 Fixed-size matrices, element types, and propagator conversion](#sec-1-4) | [ColorMatrix](#cls-qlat-utils-colormatrix), [SpinMatrix](#cls-qlat-utils-spinmatrix), [WilsonMatrix](#cls-qlat-utils-wilsonmatrix), [Buffer](#cls-qlat-utils-buffer), [DataType](#cls-qlat-utils-datatype), [ElemType](#cls-qlat-utils-elemtype), [ElemTypeColorMatrix](#cls-qlat-utils-elemtypecolormatrix), [ElemTypeWilsonMatrix](#cls-qlat-utils-elemtypewilsonmatrix), [ElemTypeNonRelWilsonMatrix](#cls-qlat-utils-elemtypenonrelwilsonmatrix), [ElemTypeIsospinMatrix](#cls-qlat-utils-elemtypeisospinmatrix), [ElemTypeSpinMatrix](#cls-qlat-utils-elemtypespinmatrix), [ElemTypeWilsonVector](#cls-qlat-utils-elemtypewilsonvector), [ElemTypeComplexD](#cls-qlat-utils-elemtypecomplexd), [ElemTypeComplexF](#cls-qlat-utils-elemtypecomplexf), [ElemTypeRealD](#cls-qlat-utils-elemtypereald), [ElemTypeRealF](#cls-qlat-utils-elemtyperealf), [ElemTypeLong](#cls-qlat-utils-elemtypelong), [ElemTypeInt](#cls-qlat-utils-elemtypeint), [ElemTypeChar](#cls-qlat-utils-elemtypechar), [ElemTypeInt64t](#cls-qlat-utils-elemtypeint64t), [ElemTypeInt32t](#cls-qlat-utils-elemtypeint32t), [ElemTypeInt8t](#cls-qlat-utils-elemtypeint8t) |
 | [1.5 Random numbers and data signatures](#sec-1-5) | [RngState](#cls-qlat-utils-rngstate) |
-| [1.6 Data values, interpolation, statistics, and value formatting](#sec-1-6) | [Data](#cls-qlat-utils-data), [NewDictValues](#cls-qlat-utils-newdictvalues), [ShowKwargs](#cls-qlat-utils-showkwargs), [use_kwargs](#cls-qlat-utils-usekwargs) |
+| [1.6 Data values, interpolation, statistics, and value formatting](#sec-1-6) | [NewDictValues](#cls-qlat-utils-newdictvalues), [ShowKwargs](#cls-qlat-utils-showkwargs), [use_kwargs](#cls-qlat-utils-usekwargs) |
 | [1.7 All-mode averaging (AMA)](#sec-1-7) | [AmaVal](#cls-qlat-utils-amaval) |
 | [1.8 Jackknife and resampling analysis](#sec-1-8) | [JkKwargs](#cls-qlat-utils-jkkwargs) |
 | [1.9 Correlation-matrix fitting (`q_fit_corr`, `q_fit_corr_2`)](#sec-1-9) | [HmcParams](#cls-qlat-utils-hmcparams), [MpPoolSingle](#cls-qlat-utils-mppoolsingle) |
@@ -159,7 +159,7 @@ Every one of the 141 public classes is linked below. `qlat_utils` and `qlat_ref`
 (pkg-qlat-utils)=
 ## 1. qlat_utils
 
-Canonical home of the shared core utilities; all qlat-owned public functions, classes, and public methods are listed here once. `qlat` re-exports the same 376 top-level callables (see Section 2 (`qlat`) and Appendix A.4 for the re-export mapping).
+Canonical home of the shared core utilities; all qlat-owned public functions, classes, and public methods are listed here once. `qlat` re-exports the same 375 top-level callables (see Section 2 (`qlat`) and Appendix A.4 for the re-export mapping).
 
 **Section scope and conventions**
 
@@ -674,21 +674,7 @@ Deterministic SHA-256-based RNG state (`RngState`), permutation/selection helper
 (sec-1-6)=
 ### 1.6 Data values, interpolation, statistics, and value formatting
 
-Numeric wrapper/context-manager types, interpolation helpers, basic averages/errors/blocking, and LaTeX/plain value formatting.
-
-(cls-qlat-utils-data)=
-#### Data
-- **Module:** `qlat_utils.data`
-- **Constructor:** `Data(val)`
-- **Base:** `object`
-- **Purpose:** Wrapper around scalar, array, `LatData`, or list values supporting arithmetic and `get_val`/`qnorm`/`glb_sum`.
-- **Notes:** Arithmetic and copy operators are dunder methods and are excluded from the table.
-
-| Method | Signature | Origin/Notes |
-|---|---|---|
-| `get_val` | `(self)` | defined on this class |
-| `glb_sum` | `(self)` | defined on this class |
-| `qnorm` | `(self)` | defined on this class |
+Context-manager types, interpolation helpers, basic averages/errors/blocking, and LaTeX/plain value formatting. The former `qlat_utils.data` wrapper class is removed; use `LatData` with writable `np.asarray(ld)` views for array arithmetic, and the module's helper functions below remain available.
 
 (cls-qlat-utils-newdictvalues)=
 #### NewDictValues
@@ -1131,7 +1117,7 @@ The QAR archive reader/writer (`QarFile`), virtual file abstraction (`QFile`), n
 (sec-1-13)=
 ### 1.13 LatData containers and lattice-data I/O
 
-Single-class `LatData` container for the six `DataType` storage values (`DataType.ComplexD` default, `DataType.RealD`, `DataType.ComplexF`, `DataType.RealF`, `DataType.Long`, `DataType.Int`) with named dimensions and string labels, NumPy/buffer conversion, arithmetic, MPI collectives, legacy `.lat` serialization and load/save helpers.  `dtype=` accepts a `DataType` singleton only (or `None` where optional); `LatData.dtype` returns a `DataType`, while `to_numpy().dtype` and `np.asarray(ld).dtype` remain `np.dtype`.  `DataType` is defined in `qlat_utils.types` (§1.4).  Module-level data objects `DEFAULT_DTYPE` (`DataType.ComplexD`) and `SUPPORTED_DTYPES` (tuple of the six `DataType` singletons) are exported from `qlat_utils.lat_data`.  The old typed shims (`LatDataRealF`/`LatDataInt`/`LatDataLong`) and typed factories/loaders are removed; `ElemType*` remain Field/Selected element-type descriptors and are not `DataType` values.  In C++ the storage is the element-tagged `LatDataT<T>` container (the old concrete `LatData*` structs are removed), the type-erased handle is `LatData`, and `DataView` is the non-owning runtime-typed view.  Pickle v1 keeps the versioned dictionary format/keys and payload/CRC bytes, but its `dtype` field is a `DataType` member name; old canonical-NumPy-string v1 states are rejected under the old-pickle policy.  See `docs/qlat-utils/qlat_lat_data.md` and `docs/contents/latdata-migration.md`.
+Single-class `LatData` container for the six `DataType` storage values (`DataType.ComplexD` default, `DataType.RealD`, `DataType.ComplexF`, `DataType.RealF`, `DataType.Long`, `DataType.Int`) with named dimensions and string labels, NumPy/buffer conversion, MPI collectives, legacy `.lat` serialization and load/save helpers.  Python arithmetic operators and `set_zero()` are removed; use the writable zero-copy `np.asarray(ld)` view (the `to_numpy()` copy is not for in-place work).  `dtype=` accepts a `DataType` singleton only (or `None` where optional); `LatData.dtype` returns a `DataType`, while `to_numpy().dtype` and `np.asarray(ld).dtype` remain `np.dtype`.  `DataType` is defined in `qlat_utils.types` (§1.4).  Module-level data objects `DEFAULT_DTYPE` (`DataType.ComplexD`) and `SUPPORTED_DTYPES` (tuple of the six `DataType` singletons) are exported from `qlat_utils.lat_data`.  The old typed shims (`LatDataRealF`/`LatDataInt`/`LatDataLong`) and typed factories/loaders are removed; `ElemType*` remain Field/Selected element-type descriptors and are not `DataType` values.  In C++ the storage is the element-tagged `LatDataT<T>` container (the old concrete `LatData*` structs are removed), the type-erased handle is `LatData`, and `DataView` is the non-owning runtime-typed public-field struct (seven fields; no accessors or mutators/kernels).  Pickle v1 keeps the versioned dictionary format/keys and payload/CRC bytes, but its `dtype` field is a `DataType` member name; old canonical-NumPy-string v1 states are rejected under the old-pickle policy.  See `docs/qlat-utils/qlat_lat_data.md` and `docs/contents/latdata-migration.md`.
 
 (cls-qlat-utils-latdata)=
 #### LatData
@@ -1173,7 +1159,6 @@ Single-class `LatData` container for the six `DataType` storage values (`DataTyp
 | `set_dim_name` | `(self, dim, name, indices=None)` | defined on this class |
 | `set_dim_sizes` | `(self, dim_sizes, *, dtype=None)` | defined on this class |
 | `set_info` | `(self, info_list, *, dtype=None)` | defined on this class |
-| `set_zero` | `(self)` | defined on this class |
 | `show` | `(self)` | defined on this class |
 | `to_list` | `(self)` | defined on this class |
 | `to_numpy` | `(self)` | defined on this class |
@@ -1183,6 +1168,19 @@ There are no separate Python typed `LatData` classes: the removed
 `is_complex=`/typed-factory/typed-loader Python APIs are gone.  Use the single
 `LatData` class with a `DataType` value; the C++ element-tagged `LatDataT<T>`
 containers are internal to C++/Cython and are not Python classes.
+
+Python `LatData` has no `set_zero()` and no arithmetic operators (`+`, `-`,
+`*`, unary `-`/`+`, or in-place `+=`/`-=`/`*=`); `__array_ufunc__ = None` and
+the Cython `__getbuffer__` buffer protocol remain, while `__array_priority__`
+and `__pos__` are removed.
+Use the writable zero-copy view `view = np.asarray(ld)` for `view[...] = 0`,
+`view += np.asarray(other)`, `view -= np.asarray(other)`, `view *= factor`,
+and `view[...] = -view` for complex-safe negation, releasing the view before
+structural changes. The view is NumPy arithmetic: check
+`ld1.dtype == ld2.dtype` and `ld1.is_match(ld2)` explicitly, expect NumPy
+broadcasting/casting/overflow rules and `np.ndarray` results (not `LatData`
+or metadata propagation), and note that `to_numpy()` is an owning copy.
+`qnorm()`, `show()`, `@=` and the metadata/file/collective methods remain.
 
 | Function | Signature | Module |
 |---|---|---|
@@ -1448,7 +1446,7 @@ properties/attributes are outside the method tables; class constructors are
 shown as the class signature.
 
 **Deduplication and re-exports.** `qlat` starts with `from qlat_utils import *`.
-All 376 intended public `qlat_utils` callables (44 classes + 332 functions)
+All 375 intended public `qlat_utils` callables (43 classes + 332 functions)
 are importable from `qlat` as the same objects. Those APIs are documented
 once in Section 1 (`qlat_utils`) and are **not** repeated here; they are not
 counted in the qlat counts below. Three names collide because `qlat` defines
@@ -3882,7 +3880,7 @@ This inventory covers the installed public Python surface of `qlat_utils`, `qlat
 - **CLI, template, and test helpers:** package `__main__` entry points and `scripts/` CLI implementations; the source-only code-generation helper `tempita.py` (not installed in this environment for `qlat_utils` or `qlat`); and the historical `qlat_ref.tests` / `tests.py` test shim (not a public module entry; the 14 public `qlat_ref` modules are those in `__all__`). CLI helper behaviour and options are not part of the Python API inventory.
 - **Separate modules/packages:** the top-level `qlat_gpt` module installed by `qlat` is a separate GPT interface and is not expanded here; `qlat.auto_contractor` is not installed in the `result-py-local` environment and is not covered; the separate `qlat_grid` and `qlat_cps` packages are outside the three-package scope.
 - **Module-local mutable state and non-exported data:** module-level mutable state not listed in the curated data tables (for example `q_fit_corr.mp_pool_global`/`n_proc_global`, `qplot.valid_fn_chars`, and the `qlat_utils.c` loader state `ext`/`ext2`/`flags`/`lib_path`) is outside the function/class inventory. `qlat` module-local constants other than the top-level `qlat`-owned names in §2.18 and the `qlat.field_type_dict.__all__` data are not exhaustively enumerated. `qlat_ref` private switches such as `hmc_utils._VERBOSE` are logging-only and excluded.
-- **`qlat_utils` APIs in `qlat`:** all 376 public `qlat_utils` callables and shared data are re-exported identically by `qlat`; they are documented once in Section 1 and are not repeated in Section 2. The three collisions (`q`, `c`, `utils_io`) are recorded in Section 2's package notes. `qlat_ref` has no dependency on `qlat`; names shared with `qlat` are a parity surface, not re-exports.
+- **`qlat_utils` APIs in `qlat`:** all 375 public `qlat_utils` callables and shared data are re-exported identically by `qlat`; they are documented once in Section 1 and are not repeated in Section 2. The three collisions (`q`, `c`, `utils_io`) are recorded in Section 2's package notes. `qlat_ref` has no dependency on `qlat`; names shared with `qlat` are a parity surface, not re-exports.
 
 (appendix-a)=
 ## Appendix A. Coverage summary
@@ -3898,15 +3896,15 @@ This appendix reproduces the coverage statements and counts supplied by the thre
 | Metric | Count | Basis |
 |---|---|---|
 | Top-level public functions | 332 | callable objects at `qlat_utils.<name>` whose `__module__` starts with `qlat_utils.` |
-| Top-level public classes | 44 | `qlat_utils` top-level classes |
-| Top-level public callables | 376 | 332 functions + 44 classes |
+| Top-level public classes | 43 | `qlat_utils` top-level classes |
+| Top-level public callables | 375 | 332 functions + 43 classes |
 | Module-only public functions | 61 | module-owned objects not exported at package top level (58 distinct names) |
 | Module-only public classes | 3 | `Buffer`, `HmcParams`, `MpPoolSingle` |
 | Total public functions (objects) | 393 | all module-owned functions; 387 distinct names |
-| Total public classes | 47 | 44 top-level + 3 module-only |
-| Classes with public methods | 37 | of 47 classes; 10 classes have no public methods (constructor only) |
-| Public class–method pairs | 265 | 244 defined on the class + 21 inherited (`dict`/JSON bases) |
-| Method rows in this section | 190 | 16 `ElemType` subclasses share a 5-row table (saving 75 pair rows); the single `LatData` class uses the 34-row table; `DataType` has a 4-row table |
+| Total public classes | 46 | 43 top-level + 3 module-only |
+| Classes with public methods | 36 | of 46 classes; 10 classes have no public methods (constructor only) |
+| Public class–method pairs | 261 | 240 defined on the class + 21 inherited (`dict`/JSON bases) |
+| Method rows in this section | 186 | 16 `ElemType` subclasses share a 5-row table (saving 75 pair rows); the single `LatData` class uses the 33-row table; `DataType` has a 4-row table |
 | Function name collisions across modules | 6 | see list below |
 | Top-level non-callable public data names | 25 | listed above, not counted in callable totals |
 | Modules examined | 23 | all public `qlat_utils` submodules except CLI/codegen/test helpers |
@@ -3915,10 +3913,10 @@ This appendix reproduces the coverage statements and counts supplied by the thre
 
 **Verification checks performed:**
 
-- All 393 module-owned function objects and 47 public classes are assigned to exactly one group/class block; counts sum to the extracted totals (332 top-level functions + 61 module-only functions; 44 top-level classes + 3 module-only classes).
+- All 393 module-owned function objects and 46 public classes are assigned to exactly one group/class block; counts sum to the extracted totals (332 top-level functions + 61 module-only functions; 43 top-level classes + 3 module-only classes).
 - All 185 names in `qlat_utils.c.__all__` (153 functions + 30 classes + 2 data: `DEFAULT_DTYPE`, `SUPPORTED_DTYPES`) exist at top level and are identical objects to the per-module definitions already listed; they add no duplicate rows.
-- All 16 `ElemType` subclasses expose the same five `py_*` staticmethods (all defined on each subclass); `LatData` has 34 public methods, `DataType` has the four public methods `from_str`, `from_numpy`, `to_str` and `to_numpy`, and the removed `LatData` shim classes are absent (verified programmatically).
-- Top-level callable aliasing check: no two of the 376 top-level callable names share the same object; `qlat_utils.qplot.__all__` lists 11 exported names (8 functions + 3 data); `qlat_utils.q_hlt_reconstruction.__all__` lists 13 functions; no `__all__` contains underscore-prefixed names, so no exported underscore names were added.
+- All 16 `ElemType` subclasses expose the same five `py_*` staticmethods (all defined on each subclass); `LatData` has 33 public methods, `DataType` has the four public methods `from_str`, `from_numpy`, `to_str` and `to_numpy`, and the removed `LatData` shim classes are absent (verified programmatically).
+- Top-level callable aliasing check: no two of the 375 top-level callable names share the same object; `qlat_utils.qplot.__all__` lists 11 exported names (8 functions + 3 data); `qlat_utils.q_hlt_reconstruction.__all__` lists 13 functions; no `__all__` contains underscore-prefixed names, so no exported underscore names were added.
 - Every table row was generated from the runtime objects; Cython constructors were taken from `.pyx`/`.pyx.in` source and `QFile`/`QarFile` keyword-only behavior was confirmed by runtime calls (positional args raise `TypeError`).
 
 **Name collisions (same function name, different objects):**
@@ -3952,7 +3950,7 @@ This appendix reproduces the coverage statements and counts supplied by the thre
 - Module-only qlat-owned functions: **63** (included in groups with `qlat.<module>.<name>` names; 19 of them are the `qlat.vector_utils` legacy group 17).
 - Total qlat-owned public functions documented: **391** (328 top-level + 63 module-only); total qlat-owned public classes: **84**.
 - Generated families: 16 `Field{T}` + 16 `SelectedField{T}` + 16 `SelectedPoints{T}` = 48 of the 84 classes; base classes `FieldBase`, `SelectedFieldBase` and `SelectedPointsBase` are documented with their full method tables.
-- Re-exported `qlat_utils` public callables (not counted here; in Section 1 (`qlat_utils`)): 376 (44 classes + 332 functions). Including them, `qlat` exposes 788 package-owned top-level callables, matching the recon count.
+- Re-exported `qlat_utils` public callables (not counted here; in Section 1 (`qlat_utils`)): 375 (43 classes + 332 functions). Including them, `qlat` exposes 787 package-owned top-level callables, matching the recon count.
 - Validated against `qlat.c.__all__` (251 names = 175 functions + 71 classes + 5 data): every name is present at `qlat` top level as the identical object. The remaining top-level qlat-owned names are 153 functions and 13 classes not listed in `qlat.c.__all__` (supplied by the other qlat modules, both pure-Python and Cython), plus 19 further qlat-owned non-callable names (24 total minus the 5 in `qlat.c.__all__`). `qlat.field_type_dict` defines data only; `qlat.c` defines no callables of its own.
 - Modules: 53 installed public submodules; 51 contain public callables, while `qlat.c` (aggregator) and `qlat.field_type_dict` (data) define none.
 
@@ -3984,7 +3982,7 @@ This appendix reproduces the coverage statements and counts supplied by the thre
 - Class blocks (individual) + family blocks: 36 + 3
 - Top-level qlat-owned non-callable names: 24 (20 configuration/constants + 4 exported runtime-state names)
 
-**Re-export note.** All `qlat_utils` public names re-exported by `qlat` (376 callables plus shared data) are documented in Section 1 (`qlat_utils`) and are intentionally not repeated here; only the three collisions (`q`, `c`, `utils_io`) are recorded in the introduction.
+**Re-export note.** All `qlat_utils` public names re-exported by `qlat` (375 callables plus shared data) are documented in Section 1 (`qlat_utils`) and are intentionally not repeated here; only the three collisions (`q`, `c`, `utils_io`) are recorded in the introduction.
 
 (app-a-3)=
 ### A.3 qlat_ref
@@ -4087,7 +4085,7 @@ consequences noted here: the array-level `get_unitarity_error` superset vs
 single-process `glb_sum`/no MPI, CGFHMC's `is_reverse_test` raising
 `NotImplementedError`, facade defaulted `dirs`, and `_fix_gauge`'s extra
 iterated-field return.  The live interface-parity tests
-(`test_ref_interface_parity.py`, 16 tests) passed in the fresh task-88 rebuilt
+(`test_ref_interface_parity.py`, 16 tests) passed in the fresh task-104 default
 Nix environment; the suite still collects 16 interface-parity tests,
 and the full 152-test suite passes with **564 subtests** at one rank and **566
 subtests per rank** at two ranks.  The inventory was checked
@@ -4101,14 +4099,14 @@ The counts above are the counts supplied by the three package sections. They are
 
 | Package | Function rows | Public classes | Method rows | Basis and alias accounting |
 |---|---:|---:|---:|---|
-| `qlat_utils` | 393 | 47 | 190 | 332 top-level + 61 module-only function objects, and 44 top-level + 3 module-only classes. The 190 method rows cover 265 class–method pairs (244 defined on the class + 21 inherited from `dict`/JSON bases): 16 `ElemType` subclasses share one 5-row table (saving 75 rows), the single `LatData` class uses the 34-row table, and `DataType` contributes a 4-row table. `qlat_utils.c.__all__` (153 functions + 30 classes + 2 data) is a re-export manifest and adds no rows. |
-| `qlat` (owned APIs only) | 391 | 84 | 306 | 328 top-level + 63 module-only `qlat`-owned functions; 84 `qlat`-owned classes (all top-level; 48 are the 16+16+16 generated families), 0 module-only classes. The 306 rows cover 2,337 per-class public method names before deduplication, via base-class cross-references and family tables. The 376 re-exported `qlat_utils` callables and shared data are documented in Section 1 and are not counted or repeated here. |
+| `qlat_utils` | 393 | 46 | 186 | 332 top-level + 61 module-only function objects, and 43 top-level + 3 module-only classes. The 186 method rows cover 261 class–method pairs (240 defined on the class + 21 inherited from `dict`/JSON bases): 16 `ElemType` subclasses share one 5-row table (saving 75 rows), the single `LatData` class uses the 33-row table, and `DataType` contributes a 4-row table. `qlat_utils.c.__all__` (153 functions + 30 classes + 2 data) is a re-export manifest and adds no rows. |
+| `qlat` (owned APIs only) | 391 | 84 | 306 | 328 top-level + 63 module-only `qlat`-owned functions; 84 `qlat`-owned classes (all top-level; 48 are the 16+16+16 generated families), 0 module-only classes. The 306 rows cover 2,337 per-class public method names before deduplication, via base-class cross-references and family tables. The 375 re-exported `qlat_utils` callables and shared data are documented in Section 1 and are not counted or repeated here. |
 | `qlat_ref` | 80 | 10 | 107 | 80 rows = 68 rows matching top-level function-export objects + 3 `fix_*` rows (labeled `qlat_ref.gauge_fixing`, serving the canonical drivers and, by identical signature, the top-level `qlat_ref.gauge` wrappers) + 7 `qlat_ref.rng` helper rows + 2 `qlat_ref.gauge` defaulted-accessor rows. The rows (plus alias notes for the 3 wrapper objects) cover the 93 public callables defined in the 14 modules (10 classes + 82 non-underscore functions + `_fix_gauge`): the 12 module-only function objects are 7 RNG helpers + 3 canonical `gauge_fixing.fix_*` drivers + 2 facade accessors, where the 3 canonical drivers share names with the top-level forwarding wrappers and the 2 accessors share names with the top-level `observables` functions; the 2 accessor rows are labeled `qlat_ref.gauge`, and the wrappers share the canonical rows rather than adding duplicate rows. 107 method rows include 30 inherited `FieldColorMatrix` rows (10 each under `GaugeField`, `GaugeTransform`, and `GaugeMomentum`). |
-| **All three** | **864** | **141** | **603** | Row totals: 393+391+80 function rows, 47+84+10 classes, 190+306+107 method rows. |
+| **All three** | **864** | **140** | **599** | Row totals: 393+391+80 function rows, 46+84+10 classes, 186+306+107 method rows. |
 
 Cross-package alias rules used in these counts:
 
-- `qlat_utils` is canonical. Its 376 top-level callables (44 classes + 332 functions) are the same objects at the `qlat` top level and are counted only in Section 1. The 25 `qlat_utils`-origin non-callable data names shared at top level are likewise documented once (§1.18), and `qlat` counts only its own 24 data names (§2.18). The two non-callable totals therefore reconcile to `qlat`'s 49 public top-level data names (24 + 25).
+- `qlat_utils` is canonical. Its 375 top-level callables (43 classes + 332 functions) are the same objects at the `qlat` top level and are counted only in Section 1. The 25 `qlat_utils`-origin non-callable data names shared at top level are likewise documented once (§1.18), and `qlat` counts only its own 24 data names (§2.18). The two non-callable totals therefore reconcile to `qlat`'s 49 public top-level data names (24 + 25).
 - The three `qlat_utils`/`qlat` collisions (`q`, `c`, `utils_io`) are different objects in the two packages and are documented in Section 2's package notes; they are not counted as re-exports of each other.
 - `qlat_ref` is independent and pure-NumPy. Its 10 classes are each defined in one module; every other module binding of those names is an alias and is not counted again. Its `qlat_ref.gauge` facade has 44 `__all__` entries (5 facade-local wrappers + 39 re-exports) and is accounted for in §3.11 and Appendix A.3; no HMC, smearing, or Wilson-flow names are re-exported there.
-- The row totals (864 functions, 141 classes, 603 methods) are the sums of the package-section rows. They should not be read as a count of unique objects across the three packages, because packages intentionally mirror names (for example `Geometry`, `ColorMatrix`, `RngState`, `GaugeField`, `GaugeAction`, `FieldRealD`) and because shared family tables and base-class cross-references make some rows stand for multiple class methods.
+- The row totals (864 functions, 140 classes, 599 methods) are the sums of the package-section rows. They should not be read as a count of unique objects across the three packages, because packages intentionally mirror names (for example `Geometry`, `ColorMatrix`, `RngState`, `GaugeField`, `GaugeAction`, `FieldRealD`) and because shared family tables and base-class cross-references make some rows stand for multiple class methods.

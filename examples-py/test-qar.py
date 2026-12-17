@@ -153,13 +153,13 @@ q.qar_create_info("results/data4.qar", "results/data3")
 
 ld = q.LatData()
 ld.load("results/data4/ld-10000.lat")
-assert (
-    q.qnorm(
-        q.load_lat_data("results/data4/ld-10000.lat")
-        - q.load_lat_data("results/data/ld-10000.lat")
-    )
-    == 0
-)
+ld_other = q.load_lat_data("results/data/ld-10000.lat")
+ld_diff = q.load_lat_data("results/data4/ld-10000.lat").copy()
+a = np.asarray(ld_diff)
+b = np.asarray(ld_other)
+a -= b
+del a, b
+assert q.qnorm(ld_diff) == 0
 
 l1 = q.list_qar("results/data4.qar")
 

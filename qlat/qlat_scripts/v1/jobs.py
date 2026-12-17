@@ -7,68 +7,68 @@ Documentation: ``docs/qlat-scripts-v1/qlat_scripts_jobs.md``\n
 """
 
 __all__ = [
-    "save_path_default",
-    "load_path_list",
-    "get_save_path",
-    "get_load_path",
     "check_job",
-    "run_params",
-    "mk_gf_fn_list",
-    "run_gf",
-    "run_gt",
-    "mk_rand_wall_src_info_n_exact",
-    "mk_rand_wall_src_info_prob",
-    "get_prob_exact_wsrc",
-    "mk_rand_wall_src_info",
-    "save_wall_src_info",
-    "load_wall_src_info",
-    "run_wi",
-    "get_n_points_psel",
-    "mk_rand_psel",
-    "run_psel",
-    "get_n_points_pi",
-    "mk_rand_point_src_info",
-    "save_point_src_info",
-    "load_point_src_info",
-    "run_pi",
-    "load_point_distribution",
     "classify_rel_coordinate",
-    "get_point_xrel_prob",
-    "mk_rand_fsel",
-    "run_fsel",
-    "mk_fselc",
-    "run_fselc",
-    "mk_rand_fsel_smear",
-    "run_psel_smear",
-    "run_psel_smear_median",
-    "run_gf_ape",
-    "run_gf_hyp",
     "compute_eig",
-    "test_eig",
-    "run_eig",
-    "run_eig_strange",
+    "get_job_seed",
+    "get_load_path",
+    "get_n_points_pi",
+    "get_n_points_psel",
+    "get_param",
+    "get_point_xrel_prob",
+    "get_prob_exact_wsrc",
     "get_r_list",
     "get_r_sq_interp_idx_coef_list",
-    "run_r_list",
-    "set_param",
-    "get_param",
-    "get_job_seed",
+    "get_save_path",
     "is_test",
+    "load_path_list",
+    "load_point_distribution",
+    "load_point_src_info",
+    "load_wall_src_info",
+    "mk_fselc",
+    "mk_gf_fn_list",
+    "mk_rand_fsel",
+    "mk_rand_fsel_smear",
+    "mk_rand_point_src_info",
+    "mk_rand_psel",
+    "mk_rand_wall_src_info",
+    "mk_rand_wall_src_info_n_exact",
+    "mk_rand_wall_src_info_prob",
+    "run_eig",
+    "run_eig_strange",
+    "run_fsel",
+    "run_fselc",
+    "run_gf",
+    "run_gf_ape",
+    "run_gf_hyp",
+    "run_gt",
+    "run_params",
+    "run_pi",
+    "run_psel",
+    "run_psel_smear",
+    "run_psel_smear_median",
+    "run_r_list",
+    "run_wi",
+    "save_path_default",
+    "save_point_src_info",
+    "save_wall_src_info",
+    "set_param",
+    "test_eig",
 ]
 
-import qlat as q
-from . import rbc_ukqcd_params as rup
-from .rbc_ukqcd_params import (
-    set_param,
-    get_param,
-    get_job_seed,
-)
-
-from qlat import is_test
+import functools
 
 import numpy as np
 
-import functools
+import qlat as q
+from qlat import is_test
+
+from . import rbc_ukqcd_params as rup
+from .rbc_ukqcd_params import (
+    get_job_seed,
+    get_param,
+    set_param,
+)
 
 save_path_default = "results"
 
@@ -114,7 +114,6 @@ def check_job(job_tag, traj, fns_produce, fns_need):
             break
     if is_job_done:
         return False
-    #
     is_job_avail = True
     for fn in fns_need:
         if get_load_path(fn) is None:
@@ -125,12 +124,9 @@ def check_job(job_tag, traj, fns_produce, fns_need):
             break
     if not is_job_avail:
         return False
-    #
     q.check_stop()
     q.check_time_limit()
-    #
     assert not is_job_done and is_job_avail
-    #
     return True
 
 # ----------
@@ -159,7 +155,7 @@ def run_params(job_tag):
         version_list = []
         for fn in fn_list:
             assert fn.startswith(fn_prefix)
-            assert fn.endswith(fn_suffix) or fn.endswith(fn_suffix2)
+            assert fn.endswith((fn_suffix, fn_suffix2))
             if fn.endswith(fn_suffix):
                 tag = fn
                 tag = tag.removeprefix(fn_prefix)
@@ -373,7 +369,7 @@ def save_wall_src_info(wi, path):
     wi is a list of  [ idx tslice inv_type inv_acc ]
     """
     if 0 != q.get_id_node():
-        return None
+        return
     lines = [" ".join([f"{v:5d}" for v in l]) for l in wi]
     content = "\n".join(
         lines
@@ -524,7 +520,7 @@ def save_point_src_info(pi, path):
     pi is a list of [ idx xg inv_type inv_acc ]
     """
     if 0 != q.get_id_node():
-        return None
+        return
     #
     def mk_line(l):
         [idx, xg, inv_type, inv_acc] = l
@@ -592,7 +588,7 @@ def load_point_distribution(job_tag):
     if path is None:
         return None
     dt = q.qload_datatable_sync_node(path, True)
-    point_distribution = dict()
+    point_distribution = {}
     for l in dt:
         x, y, z, t, prob = l
         x = int(x)
@@ -986,7 +982,7 @@ def run_eig_strange(job_tag, traj, get_gf, *, is_only_load=False):
 
 # ----------
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def get_r_list(job_tag):
     total_site = q.Coordinate(get_param(job_tag, "total_site"))
     r_limit = q.get_r_limit(total_site)
@@ -994,7 +990,7 @@ def get_r_list(job_tag):
     # r_list = q.mk_r_list(r_limit, r_all_limit=0.0, r_scaling_factor=5.0) # old choice
     return r_list
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def get_r_sq_interp_idx_coef_list(job_tag):
     """
     Return [ (r_idx_low, r_idx_high, coef_low, coef_high,), ... ] indexed by r_sq
@@ -1018,7 +1014,10 @@ def run_r_list(job_tag):
     if get_load_path(fn) is not None:
         ld_load = q.load_lat_data(get_load_path(fn))
         assert ld.is_match(ld_load)
-        ld_diff = ld - ld_load
+        ld_diff = ld.copy()
+        ld_diff_view = np.asarray(ld_diff)
+        ld_diff_view -= np.asarray(ld_load)
+        del ld_diff_view
         assert ld_diff.qnorm() < 1e-20
         return
     ld.save(get_save_path(fn))

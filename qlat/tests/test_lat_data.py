@@ -1753,12 +1753,12 @@ class TestDataTypeCppContract(unittest.TestCase):
             dtype_header,
         )
         with open(
-            os.path.join(include_dir, "qlat-utils", "lat-io.h"),
+            os.path.join(include_dir, "qlat-utils", "lat-data.h"),
             encoding="utf-8",
         ) as fp:
-            lat_io_header = fp.read()
+            lat_data_header = fp.read()
         self.assertRegex(
-            lat_io_header,
+            lat_data_header,
             r"using LatDataPayload\s*=\s*std::variant<\s*"
             r"LatDataT<ComplexD>,\s*LatDataT<RealD>,\s*LatDataT<ComplexF>,\s*"
             r"LatDataT<RealF>,\s*LatDataT<Long>,\s*LatDataT<Int>>;",

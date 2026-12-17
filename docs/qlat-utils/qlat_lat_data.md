@@ -19,7 +19,7 @@ Source: `qlat-utils/qlat_utils/lat_data.pyx`
 6. [Dimension Metadata](#dimension-metadata)
 7. [Public Metadata and Legacy `.lat` Encoding](#public-metadata-and-legacy-lat-encoding)
 8. [Data Access and Conversion](#data-access-and-conversion)
-9. [Arithmetic and Display](#arithmetic-and-display)
+9. [Norms, Display, and NumPy-View Arithmetic](#norms-display-and-numpy-view-arithmetic)
 10. [NumPy Buffer Protocol and Views](#numpy-buffer-protocol-and-views)
 11. [Legacy `.lat` File I/O](#legacy-lat-file-io)
 12. [Pickle](#pickle)
@@ -39,11 +39,14 @@ momentum-projected correlator tables, per-site observables, HVP tables and
 similar structured lattice-QCD data.
 
 There is one class for all six `DataType` members (`ComplexD`, `RealD`,
-`ComplexF`, `RealF`, `Long`, `Int`). All methods are available on every dtype;
+`ComplexF`, `RealF`, `Long`, `Int`). The same non-arithmetic method surface is available on every dtype;
 there is no per-class method subset and no `is_complex=` input parameter —
 complexness is part of the dtype. `LatData.dtype` returns a `DataType`
-singleton; `to_numpy()` and `np.asarray(ld)` return NumPy arrays whose `.dtype`
-is a `np.dtype` object equal to `ld.dtype.to_numpy()`.
+singleton; `to_numpy()` returns an owning NumPy copy and `np.asarray(ld)`
+returns a writable zero-copy NumPy view, both with `.dtype` equal to
+`ld.dtype.to_numpy()`. Python `LatData` arithmetic operators and `set_zero()`
+are removed; array arithmetic uses the writable view (see
+[Norms, Display, and NumPy-View Arithmetic](#norms-display-and-numpy-view-arithmetic)).
 
 The module also exports the factories `mk_lat_data(info_list, *, dtype=None)`
 and `load_lat_data(path, *, dtype=None)`, plus the constants `DEFAULT_DTYPE`
@@ -118,7 +121,7 @@ directly as `ComplexD`/`ComplexF` elements in memory; there is no hidden
 [Public Metadata and Legacy `.lat` Encoding](#public-metadata-and-legacy-lat-encoding)).
 The six-value C++ enum is `qlat::DataType`, defined in its own self-contained
 installed header `qlat-utils/qlat_utils/include/qlat-utils/data-type.h` (only
-`<cstdint>` and `<type_traits>`; included directly by `lat-io.h` and
+`<cstdint>` and `<type_traits>`; included directly by `lat-data.h` and
 `data-view.h`). It is declared `enum class DataType : std::uint32_t`, with
 members `ComplexD = 1`, `RealD = 2`, `ComplexF = 3`, `RealF = 4`, `Long = 5`,
 `Int = 6` (`Long` maps to `int64`, `Int` to `int32`). The header statically
@@ -129,7 +132,7 @@ future qlat-wide type system (a later step).
 
 The Cython `extern enum` in `everything.pxd` is a binding declaration, not a
 second C++ definition. `LatDataElementTraits<T>` intentionally remains in
-`lat-io.h`, next to `LatDataT`/`LatData`: it maps the element-tag aliases
+`lat-data.h`, next to `LatDataT`/`LatData`: it maps the element-tag aliases
 (`ComplexD`/`ComplexF` from `complex.h` and `Long`/`Int`/`RealD`/`RealF` from
 `show.h`) to `DataType`, so moving it into `data-type.h` would add those
 dependencies and break the header's self-containment.
@@ -137,7 +140,9 @@ dependencies and break the header's self-containment.
 ### C++ containers and `DataView`
 
 - `LatDataT<Element>` is the only C++ container template. Free arithmetic on
-  `LatDataT<T>` returns `LatDataT<T>`. The remaining LatData element trait is
+  `LatDataT<T>` returns `LatDataT<T>`, and `set_zero(LatDataT<T>&)` remains;
+  these are independent of `DataView` (there is no `set_zero` overload for
+  `DataView`). The remaining LatData element trait is
   `qlat::latdata::LatDataElementTraits<T>`; both `::value` and `::dtype` are
   required, and `from_typed`/`as_typed` use them.
 - The unused `IsLatDataElement<T>` and `is_lat_data_element_v<T>` helpers were
@@ -146,7 +151,7 @@ dependencies and break the header's self-containment.
   are removed as well. Generic `IsDataVectorType`/`IsDataValueType`/
   `IsGetDataType` infrastructure remains for other types, but the unused
   `IsDataVectorType<LatDataT<T>>` specialization was removed; all `LatDataT<T>`
-  operations use the dedicated `lat-io.h` overloads.
+  operations use the dedicated `lat-data.h` overloads.
 - External generic code that relied on `is_data_vector_type<LatDataT<T>>()` or
   `is_get_data_type<LatDataT<T>>()` (or generic data-vector routines such
   as `get_data_char`, `assign`, `all_gather` or `operator==`) must use those
@@ -162,35 +167,36 @@ dependencies and break the header's self-containment.
   `LatDataTypedView` wrapper is removed.
 - `LatData::view()` / `view() const` returns a `DataView`
   (`qlat-utils/qlat_utils/include/qlat-utils/data-view.h`, included by
-  `lat-io.h`): a non-template, runtime-typed, non-owning view carrying dtype,
-  raw data, element count, itemsize, shape and strides, with no `LatInfo`,
-  names or ownership. Accessors are
-  `dtype()`, `data()`, `data_mut()`, `element_count()`/`size()`, `itemsize()`,
-  `ndim()`, `dim(axis)`, `stride(axis)`, `shape()` and `strides()`; in-place
-  kernels are `zero_in_place()`, `add_in_place()`, `sub_in_place()`,
-  `neg_in_place()`, `mul_in_place_int()`, `mul_in_place_real()` and
-  `mul_in_place_complex()`. `shape()` is in elements and `strides()` in bytes;
-  a shape-`()` scalar has `ndim() == 0` and `element_count() == 1`.
-- `DataView` validation throws `std::invalid_argument` for an invalid dtype,
-  `ndim > 32`, a negative or oversized dimension (greater than `2^31 - 1`), or
-  shape-product overflow; a legal huge-empty shape is accepted. Axis indices
-  outside `[0, ndim())` in `dim()`/`stride()` throw `std::out_of_range`.
-  Mutating kernels on a non-empty const-only view or a non-empty view with null
-  mutable data throw `std::logic_error`; add/sub with mismatched dtype/shape
-  throw `std::invalid_argument` (including on empty views), and a non-empty
-  add/sub with a null source throws `std::invalid_argument`; the wrong dtype
-  family for scalar multiply on a non-empty view throws `std::logic_error`.
-  Empty views are no-ops for the mutating kernels once add/sub dtype/shape
-  matching has passed, so const/null/family errors are not raised on empty
-  views. A default-constructed `DataView` has no data (`element_count() == 0`,
-  `itemsize() == 0`); `LatData::view()` of empty data has null data pointers and
-  retains the zero dimension, while a direct-constructed empty view retains the
-  pointer supplied to its constructor (`data()`/`data_mut()` as given) and
-  non-negative strides. The owner `LatData` must outlive the view and must not
-  be structurally replaced while it is in use; C++ has no lifetime guard (the
+  `lat-data.h`): `DataView` is a `struct API DataView` with seven public
+  fields `DataType dtype`, `const void* data`, `void* data_mut`,
+  `std::size_t element_count`, `std::size_t itemsize`,
+  `std::vector<Long> shape` and `std::vector<Long> strides`. It is a
+  non-template, runtime-typed, non-owning view with no `LatInfo`, names or
+  ownership. There are no accessors and no mutators or arithmetic kernels:
+  read the fields directly; `shape` is in elements and `strides` in bytes; a
+  shape-`()` scalar has empty `shape`/`strides` and `element_count == 1`.
+- `data` is the const pointer and `data_mut` is the const-only marker: it is
+  null for `LatData::view() const` and for a default-constructed view, and
+  non-null for a mutable view. The default constructor has
+  `dtype == DataType.ComplexD`, both pointers null, `element_count == 0`,
+  `itemsize == 0` and empty `shape`/`strides`. The validating constructors
+  `DataView(const void* data, DataType dtype, const std::vector<Long>& shape)`
+  and `DataView(void* data, DataType dtype, const std::vector<Long>& shape)`
+  derive `itemsize`, `element_count` and `strides` and validate the
+  dtype/shape limits, throwing `std::invalid_argument` for an invalid dtype,
+  `shape.size() > 32`, a negative or oversized dimension (greater than
+  `2^31 - 1`), or shape-product overflow; a legal huge-empty shape is
+  accepted. A null data pointer is allowed; pass a typed pointer when the raw
+  pointer is null because untyped `nullptr` is ambiguous between the two
+  pointer constructors.
+- Direct writes to the public fields bypass validation; treat the fields as
+  read-only after construction. `LatData::view()` of empty data has null data
+  pointers and retains the zero dimension, while a direct-constructed empty
+  view retains the pointer supplied to its constructor and keeps non-negative
+  strides. The owner `LatData` must outlive the view and must not be
+  structurally replaced while it is in use; C++ has no lifetime guard (the
   Python buffer protocol keeps its own view guard, so the Python path is
-  unaffected). Pass a typed pointer for a null raw data pointer because untyped
-  `nullptr` is ambiguous between the two pointer constructors.
+  unaffected).
 - The handle exposes `set_info_in_place(const LatInfo&)` for in-place logical
   metadata replacement. `encode_payload(const LatData&)` and
   `from_payload(const LatInfo&, DataType, const std::string&)` are the
@@ -240,7 +246,7 @@ compare within one representation.
 | `astype(dtype, ...)` | required; must be a `DataType` |
 | `set_info`, `set_dim_sizes`, `from_numpy`, `from_list` | optional on a shape-`()` scalar initializer (establishes the dtype); on a non-scalar `dtype` must be omitted or equal the current dtype, otherwise `ValueError` |
 | `load`, `load_node`, `load_str`, `load_lat_data` | optional; `None` adopts the legacy-file dtype, explicit `DataType` converts under `same_kind` |
-| `bcast`, `glb_sum*`, `@=`, `copy`, `set_zero`, `set_dim_name`, `save*`, `to_numpy`, `to_list`, arithmetic, `is_match` | not accepted; they preserve or adopt a dtype |
+| `bcast`, `glb_sum*`, `@=`, `copy`, `set_dim_name`, `save*`, `to_numpy`, `to_list`, `is_match` | not accepted; they preserve or adopt a dtype |
 
 `from_numpy`/`from_list` never infer dtype from the input array/list. To build
 an object of a given dtype, construct or `set_info` with `dtype=` first, or use
@@ -333,7 +339,6 @@ Every `LatData` object is shaped: it is exactly one of **scalar**, **empty**, or
 | `ld.set_info(info_list, *, dtype=None)` | replace metadata and zero the data; `dtype=` only allowed on a shape-`()` scalar |
 | `ld.set_dim_sizes(dim_sizes, *, dtype=None)` | resize (not zeroed; use `set_info` to zero); existing names/labels are kept for unchanged dims; `dtype=` only on a shape-`()` scalar |
 | `ld.set_dim_name(dim, name, indices=None)` | metadata-only rename/label change; allowed while viewed |
-| `ld.set_zero()` | zero all elements in place; allowed while viewed |
 | `ld.from_numpy(val, dim_names=None, *, dtype=None)` | fill from a `np.ndarray`; returns `self` |
 | `ld.from_list(val, *, dtype=None)` | fill from a built-in `list`; returns `self` |
 | `ld.astype(dtype, *, casting="same_kind")` | new object converted with NumPy `ndarray.astype` semantics; `dtype` must be a `DataType` |
@@ -341,6 +346,10 @@ Every `LatData` object is shaped: it is exactly one of **scalar**, **empty**, or
 
 `info_list` entries are `[dim_name, dim_size]` or `[dim_name, dim_size,
 dim_indices]`.
+
+There is no `set_zero()` method. Zero an existing object through the writable
+zero-copy view (`view = np.asarray(ld); view[...] = 0; del view`), or create a
+new zero object with `LatData(dtype=...)` / `mk_lat_data(..., dtype=...)`.
 
 ### `from_numpy`
 
@@ -496,84 +505,78 @@ read new files whose metadata is old-representable.
 |---|---|
 | `ld[idx]` | NumPy indexing on the zero-copy view; returns a NumPy scalar/array view |
 | `ld[idx] = val` | writes through the buffer with NumPy assignment/casting |
+| `np.asarray(ld)` | writable zero-copy `np.ndarray` view that pins the buffer (the replacement for the removed arithmetic and `set_zero` surface) |
 | `to_numpy()` | owning `np.ndarray` copy with `dtype == ld.dtype.to_numpy()` and shape `ld.shape` |
 | `from_numpy(val, dim_names=None, *, dtype=None)` | fill from an ndarray (see above) |
 | `to_list()` | flat row-major Python list: `[]` empty, `[v]` scalar, element list otherwise |
 | `from_list(val, *, dtype=None)` | fill from a flat Python list |
 | `astype(dtype, *, casting="same_kind")` | new converted `LatData` |
 | `copy(is_copying_data=True)` | new object; `False` returns the scalar zero |
-| `set_zero()` | zero all elements |
 | `is_complex()` | derived from dtype |
 
-`to_numpy()` copies and does not pin the buffer; `np.asarray(ld)` is a
-zero-copy view that pins it (see
+`to_numpy()` copies and does not pin the buffer; `np.asarray(ld)` is the
+writable zero-copy view that pins it and is the supported replacement for
+removed Python `LatData` arithmetic and `set_zero()` (see
 [NumPy Buffer Protocol and Views](#numpy-buffer-protocol-and-views)).
 
 ---
 
-## Arithmetic and Display
+## Norms, Display, and NumPy-View Arithmetic
 
-All six dtypes expose the same methods (the old RealD-only method absence is
-gone):
+Python `LatData` has **no arithmetic operators** (`+`, `-`, `*`, `*=`, `+=`,
+`-=`, unary `-`/`+`) and **no `set_zero()`**. All six dtypes still expose
+`qnorm()`, `show()`/`str(ld)` and the whole-object `@=`. Use the writable
+zero-copy view returned by `np.asarray(ld)` for array arithmetic; `to_numpy()`
+is an owning copy and must not be used for in-place operations:
 
-| Operation | Description |
+| Operation | Replacement with the writable view |
 |---|---|
-| `ld1 + ld2`, `ld1 - ld2` | element-wise; operands must have the same dtype and matching metadata (`is_match`); result is a new object with the LHS dtype/metadata |
-| `ld += other`, `ld -= other` | in-place forms; allowed while viewed |
-| `ld * scalar`, `scalar * ld`, `ld *= scalar` | scalar multiplication; result dtype unchanged |
-| `-ld` | new negated object, same dtype and shape |
-| `+ld` | returns `ld` itself |
-| `ld.qnorm()` | sum of squared moduli; Python `float` for float/complex dtypes, exact Python `int` for `DataType.Long`/`DataType.Int` |
-| `show()`, `str(ld)` | formatted table text for all shapes and dtypes (integers in decimal) |
-| `ld1 @= ld2` | whole-object copy: adopts RHS dtype, shape, metadata and values (`BufferError` if a view is live on the destination; views on the RHS are fine) |
+| `ld.set_zero()` | `view = np.asarray(ld); view[...] = 0; del view` |
+| `ld1 + ld2` / `ld1 - ld2` | `out = ld1.copy(); v = np.asarray(out); v += np.asarray(ld2)` (or `-=`); `del v` |
+| `ld += other` / `ld -= other` | `v = np.asarray(ld); v += np.asarray(other)` (or `-=`); `del v` |
+| `ld * scalar` / `ld *= scalar` | out-of-place: `out = ld.copy(); v = np.asarray(out); v *= scalar; del v`; in-place: `v = np.asarray(ld); v *= scalar; del v` |
+| `-ld` | copy then `v[...] = -v` (not `v *= -1` when preserving complex signed-zero behavior); `del v` |
+| `+ld` | removed; use `ld` or `ld.copy()` |
+| `ld1 @= ld2` | unchanged whole-object copy (adopts RHS dtype/shape/metadata/values; `BufferError` if destination has a live view; RHS view is fine) |
+| `ld.qnorm()` | unchanged: Python `float` for float/complex dtypes, exact Python `int` for `DataType.Long`/`DataType.Int` |
+| `show()`, `str(ld)` | unchanged formatted table text for all shapes and dtypes (integers in decimal) |
 
-Arithmetic error rules:
+The view arithmetic is NumPy array arithmetic, not the removed typed
+`LatData` operation:
 
-- non-`LatData` operand, or dtype mismatch of `+`/`-`: `TypeError` (the message
-  suggests `astype`);
-- name/size/shape mismatch of `+`/`-`: `ValueError`;
-- labels are ignored by `is_match`; the result takes the LHS labels;
-- there is no automatic dtype promotion, broadcasting, or elementwise multiply
-  (`ld1 * ld2` with two `LatData` operands raises `TypeError`).
+- check `ld1.dtype == ld2.dtype` and `ld1.is_match(ld2)` explicitly when the
+  operands must agree; there are no implicit dtype/metadata checks or
+  `LatData` result objects;
+- NumPy broadcasting, casting and dtype rules apply; a scalar factor keeps its
+  NumPy rules rather than the removed `LatData` scalar-kind matrix; arithmetic
+  results are `np.ndarray`/views, not `LatData`, and no metadata is propagated;
+- integer overflow follows NumPy's array arithmetic, not the removed C++
+  no-wrap policy; `glb_sum`/`glb_sum_in_place` retain the C++/MPI policy;
+- keep a named view alive through the sequence of operations and release it
+  (`del view`) before structural changes or a guarded collective;
+- `__array_ufunc__ = None` remains, so applying a NumPy ufunc directly to a
+  bare `LatData` object raises `TypeError`; convert with `np.asarray(ld)`
+  first. `__array_priority__` and `__pos__` are removed.
 
-### Scalar factor rules (`*`, `*=`, `__rmul__`)
-
-| Factor kind | Accepted for dtype | Result |
-|---|---|---|
-| `bool` / `np.bool_` | never (`TypeError`) | — |
-| `np.ndarray` (including 0-d) | never (`TypeError`) | — |
-| Python `int` / NumPy integer scalar | all six `DataType` dtypes | dtype unchanged; integer dtypes are not masked to N bits (out-of-`int64` may raise; no added range checks) |
-| Python `float` / NumPy floating scalar | `DataType.RealD`, `.RealF`, `.ComplexD`, `.ComplexF` | dtype unchanged |
-| Python `complex` / NumPy complex floating scalar | `DataType.ComplexD`, `.ComplexF` | dtype unchanged |
-| anything else (arrays, type objects, ...) | never (`TypeError`) | — |
-
-Scalar kinds are checked by `same_kind` cast to the array dtype: integer
-scalars only for integer dtypes, integer/real for float dtypes, integer/real/
-complex for complex dtypes. No promotion is performed; precision follows the
-array dtype.
-
-For integer dtypes, the factor is passed through `int(value)` after the kind
-check: the former 32/64-bit mask/sign-extension is removed and no extra range
-checks were added. A Python/NumPy integer factor outside `int64` may raise
-Cython `OverflowError`; in-range factors use ordinary C++ conversion and
-element arithmetic (see the overflow policy below).
+`@=` is also available when no view is live on the destination. `qnorm()`,
+`show()`, `astype()`, `copy()` and all metadata/file/collective methods remain
+unchanged.
 
 ### Integer overflow policy
 
-Integer `+`, `-`, `*`, unary `-`, scalar `*`, and `glb_sum`/`glb_sum_in_place`
-use ordinary C++ `Int`/`Long` arithmetic (plain C++ operators for the
-`DataView` kernels and default typed reductions for `glb_sum`). There is no
-Python/NumPy modulo-wrap emulation: the old `int32_wrap_*`/`int64_wrap_*`
-helpers and their Cython declarations are removed, and overflow behavior is not
-pinned or wrapped. Signed integer overflow is undefined behavior in C++ (and
-MPI integer reduction overflow is not guaranteed to wrap), so do not rely on
-wraparound results. Float/complex arithmetic follows the dtype's precision.
-Cast/`astype` conversion semantics are unchanged (including two's-complement
-payload bytes; see [`file-io.rst`](../file-io.rst)), and shape/stride checks
-remain overflow-safe. `qnorm()` for integer dtypes is exact (a portable
-multiword accumulator in C++17), including for `INT32_MIN`/`INT64_MIN` and
-large arrays; empty gives `0` or `0.0`, and the scalar gives the squared
-modulus of its one element.
+C++ `LatDataT<T>` free arithmetic and `glb_sum`/`glb_sum_in_place` use ordinary
+C++/MPI `Int`/`Long` arithmetic (there are no `DataView` arithmetic kernels).
+The old `int32_wrap_*`/`int64_wrap_*` helpers and their Cython declarations are
+removed, and overflow behavior is not pinned or wrapped. Signed integer
+overflow is undefined behavior in C++ (and MPI integer reduction overflow is
+not guaranteed to wrap), so do not rely on wraparound results. Python
+`LatData` arithmetic and `set_zero()` are removed; NumPy-view arithmetic uses
+NumPy's dtype/casting/overflow semantics. Cast/`astype` conversion semantics
+are unchanged (including two's-complement payload bytes; see
+[`file-io.rst`](../file-io.rst)), and shape/stride checks remain overflow-safe.
+`qnorm()` for integer dtypes is exact (a portable multiword accumulator in
+C++17), including for `INT32_MIN`/`INT64_MIN` and large arrays; empty gives `0`
+or `0.0`, and the scalar gives the squared modulus of its one element.
 
 ---
 
@@ -598,10 +601,15 @@ raise `BufferError` if `view_count > 0`. For `bcast` the root's view is allowed
 (the root is read only); for `load` every rank's target (including node 0) must
 be unviewed.
 
-Allowed while viewed: `__setitem__`, `set_zero`, `+=`, `-=`, `*=`,
+Allowed while viewed: `__setitem__` (including writes and in-place operations
+through the live writable `np.asarray(ld)` view, such as `view[...] = 0`,
+`view += ...`, `view -= ...`, `view *= ...` and `view[...] = -view`),
 `glb_sum_in_place`, metadata-only `set_dim_name`, and reads (`to_numpy`,
 `to_list`, `save`, `save_str`, `__getstate__`, `astype`, `copy`, `is_match`,
-`qnorm`, `show`), plus `glb_sum` (which returns a new object).
+`qnorm`, `show`), plus `glb_sum` (which returns a new object). The removed
+`LatData` operators (`+=`, `-=`, `*=`) and `set_zero()` are not available;
+their view-based replacements are listed in
+[Norms, Display, and NumPy-View Arithmetic](#norms-display-and-numpy-view-arithmetic).
 
 ### Pinned views and the `np.frombuffer(ld)` caveat
 
@@ -840,8 +848,7 @@ used for user-facing validation (checks remain active under `python -O`).
 | Situation | Exception |
 |---|---|
 | `dtype=` differing on a non-scalar; invalid metadata/limits; shape mismatch; bad casting string | `ValueError` |
-| non-`DataType` `dtype` at local APIs (`str` including member/canonical/old alias spellings, `np.dtype`, NumPy scalar classes, Python numeric types, `ElemType*`, `int`, ...); non-`LatData` arithmetic/`@=`/`is_match` operand; dtype mismatch of `+`/`-`; non-ndarray `from_numpy`; non-list `from_list`; unsupported scalar factor | `TypeError` |
-| integer scalar factor outside `int64` | Cython `OverflowError` may be raised during conversion (no added range checks) |
+| non-`DataType` `dtype` at local APIs (`str` including member/canonical/old alias spellings, `np.dtype`, NumPy scalar classes, Python numeric types, `ElemType*`, `int`, ...); non-`LatData` `@=`/`is_match` operand; non-ndarray `from_numpy`; non-list `from_list` | `TypeError` |
 | non-`DataType` `dtype` passed to collective `load`/`load_lat_data` (local error normalized) | `ValueError` (all ranks) |
 | `DataType.from_str` non-`str`; `DataType.from_numpy` `None`/invalid dtype/`DataType` argument | `TypeError` |
 | `DataType.from_str` unknown member name; `DataType.from_numpy` valid but unsupported NumPy dtype | `ValueError` |
@@ -873,13 +880,21 @@ alias strings or fallback readers:
 | `mk_lat_data_int(info)` / `mk_lat_data_long(info)` | `mk_lat_data(info, dtype=DataType.Int)` / `dtype=DataType.Long` |
 | `load_lat_data_real_f(path)` / `load_lat_data_int(path)` / `load_lat_data_long(path)` | `load_lat_data(path)` (dtype auto-detected) |
 | `_DTYPE_ALIASES` and all string `dtype=` inputs (`"complex128"`, `"float64"`, `"ComplexD"`, `"RealD"`, ...) | `DataType` members; convert external values with `DataType.from_str` or `DataType.from_numpy` |
+| `ld.set_zero()` | writable view `view = np.asarray(ld); view[...] = 0; del view`, or a new zero object |
+| `ld1 + ld2`, `ld1 - ld2`, `ld += other`, `ld -= other`, `ld * scalar`, `ld *= scalar`, `-ld`, `+ld` | copy (if out-of-place) plus writable `np.asarray(ld)` view with `+=`/`-=`/`*=`/`view[...] = -view`; results are NumPy arrays, not `LatData` |
 
 All old `is_complex=` method keywords and `mk_lat_data(..., is_complex=...)`
 are likewise unsupported; migrate them to `dtype=DataType.<member>`. Legacy
 `.lat` reading is provided by the generic file codec, not by the removed typed
 names. Old pickles are rejected and must be regenerated with the old release.
 
-On the C++ side the six concrete containers `LatDataComplexD`,
+On the C++ side the `DataView` accessors and all seven `DataView` mutators
+(`zero_in_place`, `add_in_place`, `sub_in_place`, `neg_in_place`,
+`mul_in_place_int`, `mul_in_place_real`, `mul_in_place_complex`) are removed;
+use the public `DataView` fields for inspection and writable NumPy views for
+Python arithmetic. `LatDataT<T>` free arithmetic and `set_zero(LatDataT<T>&)`
+remain; generic `set_zero` does not accept `DataView`. The six concrete
+containers `LatDataComplexD`,
 `LatDataRealD`, `LatDataComplexF`, `LatDataRealF`, `LatDataInt` and
 `LatDataLong` and the `LatDataTypedView` wrapper are removed. Use
 `LatDataT<Element>` with the element tags, `LatData::from_typed` /
@@ -970,25 +985,42 @@ monitor = corr.astype(q.DataType.ComplexF)        # new object, DataType.Complex
 real = corr.astype(q.DataType.RealD, casting="unsafe")  # explicit lossy cast
 ```
 
-### Arithmetic operations
+### NumPy-view arithmetic
 
 ```python
 import qlat_utils as q
+import numpy as np
 
 ld_a = q.mk_lat_data([["t", 4]])
 ld_b = q.mk_lat_data([["t", 4]])
 ld_a[0] = 1.0
 ld_b[0] = 2.0
 
-ld_sum = ld_a + ld_b         # element-wise addition (same dtype/metadata)
-ld_diff = ld_a - ld_b        # element-wise subtraction
-ld_scaled = ld_a * 3.0       # scalar multiplication (dtype unchanged)
-ld_neg = -ld_a               # negation
+ld_sum = ld_a.copy()
+sum_view = np.asarray(ld_sum)
+sum_view += np.asarray(ld_b)  # writable zero-copy view; same dtype/metadata checked by caller
+del sum_view
 
-ld_a += ld_b                 # in-place addition
-ld_a *= 0.5                  # in-place scalar multiplication
+ld_diff = ld_a.copy()
+diff_view = np.asarray(ld_diff)
+diff_view -= np.asarray(ld_b)
+del diff_view
+
+ld_scaled = ld_a.copy()
+scaled_view = np.asarray(ld_scaled)
+scaled_view *= 0.5
+del scaled_view
+
+ld_neg = ld_a.copy()
+neg_view = np.asarray(ld_neg)
+neg_view[...] = -neg_view     # works for complex signed zero (not *= -1)
+del neg_view
+
+zero_view = np.asarray(ld_a)
+zero_view[...] = 0            # replacement for the removed ld_a.set_zero()
+del zero_view
 if q.get_id_node() == 0:
-    print("qnorm:", ld_a.qnorm())  # squared norm
+    print("qnorm:", ld_sum.qnorm())  # squared norm (method remains)
 ```
 
 ### NumPy buffer protocol (pinned, zero-copy)
@@ -1058,11 +1090,14 @@ and keeps its legacy dtype family; pass `dtype=` to convert under `same_kind`.
 
 ```python
 import qlat_utils as q
+import numpy as np
 
 size_node_list = [[1, 1, 1, 1]]
 q.begin_with_mpi(size_node_list)
 ld = q.mk_lat_data([["t", 8]], dtype=q.DataType.Long)
-ld.set_zero()
+ld_view = np.asarray(ld)
+ld_view[...] = 0
+del ld_view
 # ... accumulate local data ...
 ld.glb_sum_in_place()      # collective sum; default C++/MPI integer arithmetic (no wrap guarantee)
 q.end_with_mpi()

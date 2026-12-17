@@ -1,6 +1,7 @@
 import argparse
 import sys
 
+import numpy as np
 import qlat_utils as q
 
 def parse_args():
@@ -42,8 +43,22 @@ def main():
             "convert one file explicitly with astype(dtype) before comparing\n"
         )
         return 1
+    if not ld1.is_match(ld2):
+        sys.stderr.write(
+            "lat-io-diff: metadata does not match: "
+            f"'{filenames[0]}' has dim names {ld1.dim_names()} and dim sizes "
+            f"{ld1.dim_sizes()}, '{filenames[1]}' has dim names "
+            f"{ld2.dim_names()} and dim sizes {ld2.dim_sizes()}; "
+            "labels are ignored\n"
+        )
+        return 1
     try:
-        diff = ld1 - ld2
+        diff = ld1.copy()
+        diff_view = np.asarray(diff)
+        try:
+            diff_view -= np.asarray(ld2)
+        finally:
+            del diff_view
     except (TypeError, ValueError) as exc:
         sys.stderr.write(f"lat-io-diff: cannot compare files: {exc}\n")
         return 1

@@ -10,11 +10,10 @@ Source: `qlat-utils/qlat_utils/data.py`
 2. [Physical Constants](#physical-constants)
 3. [Type Tuples](#type-tuples)
 4. [Interpolation](#interpolation)
-5. [Data Wrapper Class](#data-wrapper-class)
-6. [Basic Statistics](#basic-statistics)
-7. [Value Display](#value-display)
-8. [Context Managers](#context-managers)
-9. [Examples](#examples)
+5. [Basic Statistics](#basic-statistics)
+6. [Value Display](#value-display)
+7. [Context Managers](#context-managers)
+8. [Examples](#examples)
 
 ---
 
@@ -26,11 +25,13 @@ the other modules. It includes:
 - **Interpolation** — linear interpolation for arrays with fractional indices.
 - **Basic statistics** — averaging, blocking and the simple `avg_err` error
   estimation.
-- **The `Data` class** — a wrapper that supports arithmetic on nested numeric
-  structures (scalars, lists, NumPy arrays).
 - **Value display** — formatting of `(value, error)` pairs for publication.
 - **Generic helpers** — `use_kwargs`, the numeric type tuples and
   `NewDictValues`.
+
+The former wrapper class in this module is removed. Use the single `LatData`
+class with writable NumPy views (`np.asarray(ld)`) for array arithmetic; the
+helper functions below remain available.
 
 Jackknife resampling lives in `qlat_utils.jackknife_utils` (`q.jackknife`,
 `q.g_mk_jk`, `q.g_jk_avg_err`, ...).
@@ -126,40 +127,6 @@ Like `get_threshold_i_arr`, but returns x-values instead of indices.
 
 ---
 
-## Data Wrapper Class
-
-### `class Data`
-
-A wrapper around numeric values that supports arithmetic operations on nested
-structures (scalars, lists, NumPy arrays, `LatData`).
-
-**Supported value types:** numeric scalars, `numpy.ndarray`, the single
-`q.LatData` class (any of its six dtypes; arithmetic goes through its own `+`,
-`-`, `*` and `qnorm`), and `list` (element-wise operations).
-
-```python
-import qlat_utils as q
-
-d1 = q.Data([1.0, 2.0, 3.0])
-d2 = q.Data([0.5, 0.5, 0.5])
-d3 = d1 + d2       # Data([1.5, 2.5, 3.5])
-d4 = d1 * 2.0      # Data([2.0, 4.0, 6.0])
-d5 = -d1           # Data([-1.0, -2.0, -3.0])
-```
-
-| Method | Description |
-|---|---|
-| `get_val()` | Return the wrapped value |
-| `qnorm()` | Return the squared norm |
-| `glb_sum()` | MPI global sum (requires `qlat`) |
-| `__add__`, `__radd__` | Addition |
-| `__sub__`, `__rsub__` | Subtraction |
-| `__mul__`, `__rmul__` | Scalar or element-wise multiplication |
-| `__neg__`, `__pos__` | Unary negation and identity |
-| `__copy__`, `__deepcopy__` | Copy support |
-
----
-
 ## Basic Statistics
 
 ### `check_zero(x)`
@@ -218,7 +185,7 @@ previous partial sums (trapezoidal rule). Works for 1-D and 2-D arrays.
 
 Component-wise square and square root. For complex types, real and imaginary
 parts are processed separately: `fsqr(a + bi) = a^2 + b^2 i`, `fsqrt(a + bi) =
-sqrt(a) + sqrt(b) i`. Supports scalars, `Data`, and NumPy arrays.
+sqrt(a) + sqrt(b) i`. Supports real/complex scalars and NumPy arrays.
 
 ### `err_sum(*vs)`
 
@@ -342,17 +309,4 @@ import qlat_utils as q
 # Temporarily change the display settings.
 with q.ShowKwargs(is_latex=False):
     print(q.show_val_err((3.14, 0.01)))
-```
-
-### Data Wrapper
-```python
-import qlat_utils as q
-
-d1 = q.Data([1.0, 2.0, 3.0])
-d2 = q.Data([0.1, 0.2, 0.3])
-
-d3 = d1 + d2        # Data([1.1, 2.2, 3.3])
-d4 = d1 * 2.0       # Data([2.0, 4.0, 6.0])
-d5 = d1 - d2        # Data([0.9, 1.8, 2.7])
-norm = d1.qnorm()   # 14.0 (1 + 4 + 9)
 ```

@@ -253,7 +253,11 @@ Return `x * x`.
 
 ### `set_zero(x)`
 
-Call `x.set_zero()`.
+Call `x.set_zero()` for objects that define it, such as Fields, Selected
+objects and matrices. `LatData` no longer has a `set_zero()` method; zero it
+through the writable NumPy view (`view = np.asarray(ld); view[...] = 0; del
+view`) or construct a new zero object with `LatData(dtype=...)` /
+`mk_lat_data(..., dtype=...)`.
 
 ### `set_unit(x, coef=1.0)`
 

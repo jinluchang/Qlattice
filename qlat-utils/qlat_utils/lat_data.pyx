@@ -297,10 +297,6 @@ cdef cc.LatData _any_from_info_and_payload(cc.LatInfo info,
     cdef std_string payload_std = payload
     return cc.from_payload(info, dtype, payload_std)
 
-cdef void _zero_any_in_place(cc.LatData& any) except *:
-    cdef cc.DataView view = any.view()
-    view.zero_in_place()
-
 cdef cc.DataType _resolve_initializer_dtype(cc.LatData& any,
                                                object dtype,
                                                object method_name="from_numpy/from_list") except *:
@@ -331,95 +327,6 @@ cdef Py_ssize_t _dim_index(int ndim, object dim) except -1:
             f"dim={dim!r} out of range for ndim={ndim}")
     return value_obj
 
-cdef void _add_sub_any_in_place(cc.LatData& dst, cc.LatData& src,
-                                bint is_sub) except *:
-    cdef cc.DataView dview = dst.view()
-    cdef cc.DataView sview = src.view()
-    if is_sub:
-        dview.sub_in_place(sview)
-    else:
-        dview.add_in_place(sview)
-
-cdef void _neg_any_in_place(cc.LatData& any) except *:
-    cdef cc.DataView view = any.view()
-    view.neg_in_place()
-
-cdef void _mul_any_in_place(cc.LatData& any, object scalar) except *:
-    cdef cc.DataView view = any.view()
-    cdef cc.DataType dt = view.dtype()
-    cdef int64_t factor_i
-    cdef double factor_r
-    cdef double factor_re
-    cdef double factor_im
-    cdef complex z
-    if cc.dtype_is_integer(dt):
-        factor_i = <int64_t>scalar
-        view.mul_in_place_int(factor_i)
-    elif cc.dtype_is_complex(dt):
-        z = scalar
-        factor_re = z.real
-        factor_im = z.imag
-        view.mul_in_place_complex(factor_re, factor_im)
-    else:
-        factor_r = <double>scalar
-        view.mul_in_place_real(factor_r)
-
-def _classify_scalar_kind(factor):
-    if isinstance(factor, (bool, np.bool_)):
-        raise TypeError("scalar factor must be a numeric scalar, not bool")
-    if isinstance(factor, np.ndarray):
-        raise TypeError("scalar factor must be a scalar, not an ndarray")
-    if isinstance(factor, (int, np.integer)):
-        return "int", factor
-    if isinstance(factor, (float, np.floating)):
-        return "float", factor
-    if isinstance(factor, (complex, np.complexfloating)):
-        return "complex", factor
-    raise TypeError(
-        "unsupported scalar factor type: %s" % type(factor).__name__)
-
-def _normalize_scalar_factor(dtype_name, factor):
-    kind, value = _classify_scalar_kind(factor)
-    if dtype_name == "Int" or dtype_name == "Long":
-        if kind != "int":
-            raise TypeError(
-                "scalar factor of kind %s is not allowed for dtype %s"
-                % (kind, dtype_name))
-        return int(value)
-    if dtype_name == "RealF" or dtype_name == "RealD":
-        if kind == "complex":
-            raise TypeError(
-                "complex scalar factor is not allowed for real dtype %s"
-                % dtype_name)
-        try:
-            return float(value)
-        except OverflowError:
-            raise TypeError(
-                "scalar factor cannot be represented as %s" % dtype_name)
-    if dtype_name == "ComplexF" or dtype_name == "ComplexD":
-        if kind == "complex":
-            return complex(value)
-        try:
-            return complex(float(value))
-        except OverflowError:
-            raise TypeError(
-                "scalar factor cannot be represented as %s" % dtype_name)
-    raise RuntimeError("arithmetic: unknown dtype")
-
-def _validate_add_sub_operand(self_obj, other, op_name):
-    if not isinstance(other, LatData):
-        raise TypeError("%s: other must be a LatData" % op_name)
-    if self_obj.dtype != other.dtype:
-        raise TypeError(
-            "%s: dtype mismatch (got %s, expected %s); use astype to convert"
-            % (op_name, other.dtype.to_str(), self_obj.dtype.to_str()))
-    if not self_obj.is_match(other):
-        raise ValueError(
-            "%s: metadata does not match (dim names/sizes differ); got "
-            "names %r, sizes %r; expected names %r, sizes %r; labels ignored"
-            % (op_name, other.dim_names(), other.dim_sizes(),
-               self_obj.dim_names(), self_obj.dim_sizes()))
-
 cdef object _show_pad(object text, Py_ssize_t width):
     cdef bytes encoded = text.encode("utf-8")
     cdef Py_ssize_t nbytes = len(encoded)
@@ -446,17 +353,16 @@ cdef bytes _path_bytes(object path, object method_name):
 
 cdef class LatData:
 
-    __array_priority__ = 1000.0
     __array_ufunc__ = None
 
     def __getbuffer__(self, Py_buffer *buffer, int flags):
         cdef cc.DataView view = self.xx.view()
-        cdef cc.DataType dt = view.dtype()
-        cdef int ndim = int(view.ndim())
+        cdef cc.DataType dt = view.dtype
+        cdef int ndim = int(view.shape.size())
         cdef Buffer buf = Buffer(self, ndim)
         cdef Py_ssize_t dim
-        buf.buf = <char*>view.data_mut()
-        buf.itemsize = view.itemsize()
+        buf.buf = <char*>view.data_mut
+        buf.itemsize = view.itemsize
         if dt == cc.DataType.ComplexD:
             buf.format = "Zd"
         elif dt == cc.DataType.RealD:
@@ -472,7 +378,7 @@ cdef class LatData:
         if self.xx.is_empty():
             buf.buf = PyBytes_AS_STRING(_EMPTY_BUFFER_BYTES)
         for dim in range(ndim):
-            buf.set_dim_size(dim, view.dim(dim))
+            buf.set_dim_size(dim, view.shape[dim])
         buf.update_strides_from_shape()
         buf.set_buffer(buffer, flags)
         self.view_count += 1
@@ -854,66 +760,6 @@ cdef class LatData:
         result = self.xx.glb_sum()
         return latdata_lat_data_from_any(result)
 
-    def __add__(self, other):
-        cdef LatData other_ld
-        cdef LatData result
-        _validate_add_sub_operand(self, other, "__add__")
-        other_ld = <LatData>other
-        result = self.copy()
-        _add_sub_any_in_place(result.xx, other_ld.xx, False)
-        return result
-
-    def __sub__(self, other):
-        cdef LatData other_ld
-        cdef LatData result
-        _validate_add_sub_operand(self, other, "__sub__")
-        other_ld = <LatData>other
-        result = self.copy()
-        _add_sub_any_in_place(result.xx, other_ld.xx, True)
-        return result
-
-    def __iadd__(self, other):
-        cdef LatData other_ld
-        _validate_add_sub_operand(self, other, "__iadd__")
-        other_ld = <LatData>other
-        _add_sub_any_in_place(self.xx, other_ld.xx, False)
-        return self
-
-    def __isub__(self, other):
-        cdef LatData other_ld
-        _validate_add_sub_operand(self, other, "__isub__")
-        other_ld = <LatData>other
-        _add_sub_any_in_place(self.xx, other_ld.xx, True)
-        return self
-
-    def __mul__(self, factor):
-        cdef object scalar
-        cdef LatData result
-        scalar = _normalize_scalar_factor(
-            _dtype_member_name_from_enum(self.xx.dtype()), factor)
-        result = self.copy()
-        _mul_any_in_place(result.xx, scalar)
-        return result
-
-    def __rmul__(self, factor):
-        return self.__mul__(factor)
-
-    def __imul__(self, factor):
-        cdef object scalar
-        scalar = _normalize_scalar_factor(
-            _dtype_member_name_from_enum(self.xx.dtype()), factor)
-        _mul_any_in_place(self.xx, scalar)
-        return self
-
-    def __neg__(self):
-        cdef LatData result
-        result = self.copy()
-        _neg_any_in_place(result.xx)
-        return result
-
-    def __pos__(self):
-        return self
-
     def qnorm(self):
         cdef std_string decimal
         if cc.dtype_is_integer(self.xx.dtype()):
@@ -1171,9 +1017,6 @@ cdef class LatData:
         if not cc.check_logical_metadata(info, dt, &error_message):
             raise ValueError("invalid metadata: " + cc.as_str_std(error_message))
         self.xx.set_info_in_place(info)
-
-    def set_zero(self):
-        _zero_any_in_place(self.xx)
 
     def __repr__(self):
         return f"LatData(dtype={self.dtype!r}, shape={self.shape!r})"

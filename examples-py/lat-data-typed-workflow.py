@@ -13,8 +13,8 @@ ensemble, each stored as the single ``LatData`` class with an explicit
 * ``charge_hist``: integer topological-charge histogram
   (``dtype=DataType.Int``);
 * ``ledger``: configuration serial numbers (``dtype=DataType.Long``).\n
-The tables are built from NumPy arrays, combined with the LatData arithmetic
-operators, printed with ``show()``, stored with ``save()`` and read back
+The tables are built from NumPy arrays, combined through writable NumPy views,
+printed with ``show()``, stored with ``save()`` and read back
 through ``load_lat_data`` (auto-inferred dtype), and serialized with
 ``save_str()`` / ``load_str()`` as an archive would do.
 """
@@ -80,8 +80,8 @@ q.json_results_append(f"workflow: tau = {TAU_LIST} momenta = {MOMENTA}")
 
 # --- ComplexD correlator: average two noisy estimates, subtract the baseline ---
 #
-# The accumulator is allocated from the schema with mk_lat_data, filled with
-# the ComplexD in-place operators, and finally rotated by the analysis phase.
+# The accumulator is allocated from the schema with mk_lat_data, filled through
+# its writable NumPy view, and finally rotated by the analysis phase.
 estimate_a = make_correlator("lat-data-typed-workflow/estimate-a", 0.02)
 estimate_b = make_correlator("lat-data-typed-workflow/estimate-b", 0.02)
 correlator = q.mk_lat_data(
@@ -91,11 +91,13 @@ correlator = q.mk_lat_data(
     ],
     dtype=q.DataType.ComplexD,
 )
-correlator += estimate_a
-correlator += estimate_b
-correlator *= 0.5
-correlator -= make_free_correlator()
-correlator *= 1.0 + 0.5j
+correlator_view = np.asarray(correlator)
+correlator_view += np.asarray(estimate_a)
+correlator_view += np.asarray(estimate_b)
+correlator_view *= 0.5
+correlator_view -= np.asarray(make_free_correlator())
+correlator_view *= 1.0 + 0.5j
+del correlator_view
 assert correlator.is_match(estimate_a)
 assert correlator.is_complex()
 assert correlator.dim_names() == ["t", "p"]
@@ -113,7 +115,11 @@ q.json_results_append(
     f"correlator: is_complex={correlator.is_complex()} ndim={correlator.ndim()}"
 )
 q.json_results_append("correlator: qnorm", correlator.qnorm(), 1e-12)
-q.json_results_append("noise residual: qnorm", (estimate_a - estimate_b).qnorm(), 1e-12)
+noise_diff = estimate_a.copy()
+noise_diff_view = np.asarray(noise_diff)
+noise_diff_view -= np.asarray(estimate_b)
+del noise_diff_view
+q.json_results_append("noise residual: qnorm", noise_diff.qnorm(), 1e-12)
 
 # show() renders the labelled table row by row, using the dimension metadata.
 q.displayln_info(correlator.show())

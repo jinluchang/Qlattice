@@ -58,7 +58,7 @@ header_files = files(
   'env.h',
   'qendian.h',
   'handle.h',
-  'lat-io.h',
+  'lat-data.h',
   'mat.h',
   'matrix.h',
   'matrix-hmc.h',

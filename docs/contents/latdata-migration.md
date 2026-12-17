@@ -4,7 +4,7 @@ This guide covers migrating Python, Cython, C++ and CLI users from the old
 typed `LatData` classes and string/`np.dtype` dtype arguments to the **single
 Python `LatData` class plus the `DataType` singleton selector**, and from the
 old C++ concrete `LatData*` structs to the element-tagged `LatDataT<T>`
-container, the type-erased `LatData` handle and the runtime `DataView`. The
+container, the type-erased `LatData` handle and the public-field `DataView`. The
 complete API references are
 [`qlat_utils.lat_data`](../qlat-utils/qlat_lat_data.md) and
 [`qlat_utils.types`](../qlat-utils/qlat_types.md).
@@ -18,7 +18,10 @@ supported**; new pickles use the versioned dictionary state (`version = 1`)
 whose `dtype` field is a `DataType` member name; old v1 pickles with canonical
 NumPy dtype strings are rejected. The Python typed-name shims
 and dtype alias strings are removed, and the six element-typed C++ container
-structs are removed. Downstream Cython code that cimports old concrete LatData
+structs are removed. Python `LatData` arithmetic operators and `set_zero()` are
+removed; use the writable NumPy view (`np.asarray(ld)`), and the former Python
+wrapper class in `qlat_utils.data` is removed while the module's helper
+functions remain. Downstream Cython code that cimports old concrete LatData
 types must be rebuilt against the new handle/`DataView` ABI, and C++ in-memory
 consumers use `LatDataT<T>` with the six element tags, the type-erased `LatData`
 handle for `.lat` I/O, and C++17.
@@ -32,24 +35,26 @@ six-value C++ enum `qlat::DataType`:
 
 - **Active change:** the single `LatData` class; its six `DataType` values;
   `DataType` validation/conversion (`from_str`, `from_numpy`, `to_str`,
-  `to_numpy`); the scalar/empty/regular shape model; `astype`/copy/conversion
-  and scalar-factor rules; legacy `.lat` I/O; pickle; buffer/MPI encoding; the
+  `to_numpy`); the scalar/empty/regular shape model; `astype`/copy/conversion;
+  the removal of Python `LatData` arithmetic/`set_zero()` in favour of the
+  writable NumPy view; legacy `.lat` I/O; pickle; buffer/MPI encoding; the
   element-tagged C++ `LatDataT<T>` container; the type-erased C++ `LatData`
-  handle; the runtime C++ `DataView`; and the handler-based Cython bindings.
+  handle; the public-field C++ `DataView`; and the handler-based Cython
+  bindings.
   In-memory storage holds `ComplexD`/`ComplexF`/`RealD`/`RealF`/`Long`/`Int`
   elements directly; the hidden trailing `re-im` dimension and the
   re/im-splitting logic exist **only** inside the legacy `.lat` codec.
 - **C++ side naming:** the six-value C++ enum is `qlat::DataType`, defined in
   its own self-contained installed header
   `qlat-utils/qlat_utils/include/qlat-utils/data-type.h` (only `<cstdint>`/
-  `<type_traits>`; included directly by `lat-io.h` and `data-view.h`),
+  `<type_traits>`; included directly by `lat-data.h` and `data-view.h`),
   declared `enum class DataType : std::uint32_t`. Its member
   values are `ComplexD = 1`, `RealD = 2`, `ComplexF = 3`, `RealF = 4`,
   `Long = 5`, `Int = 6`; `Long` maps to `int64` and `Int` to `int32`.
   `data-type.h` statically asserts the underlying type and all six values, and
   the Cython extern enum and C++ `LatDataPayload` variant use the same
   Long-before-Int order. The Cython `extern enum` in `everything.pxd` is a
-  binding declaration only. `LatDataElementTraits` stays in `lat-io.h` because
+  binding declaration only. `LatDataElementTraits` stays in `lat-data.h` because
   it maps the element-tag aliases from `complex.h`/`show.h` to `DataType`;
   moving it into `data-type.h` would break that header's self-containment. The old
   `Complex128`/`Float64`/`Complex64`/`Float32`/`Int32`/`Int64` names are gone.
@@ -60,7 +65,7 @@ six-value C++ enum `qlat::DataType`:
   `LatDataT<Element>` with element tags `ComplexD`/`RealD`/`ComplexF`/`RealF`/
   `Long`/`Int` is the only container template. The C++ `LatData` handle is
   type-erased (not a mixed real/complex storage container), and `DataView` is
-  the non-owning runtime-typed view.
+  the non-owning runtime-typed public-field struct.
 - **Unchanged for now:** the existing `ElemType*` classes in `qlat_utils.types`
   (class API, static metadata, alias pairs, buffer formats, `py_*` methods),
   Field/Selected `.ctype`, field/selected type registries, templates,
@@ -188,20 +193,37 @@ used for the pickle v1 `dtype` field, `lat-io-diff` labels, C++
 - **`is_match`** returns `False` for differing dtype/metadata (it no longer
   raises `TypeError` across variants); a non-`LatData` argument still raises
   `TypeError`.
-- **Uniform API:** all six `DataType` members expose `show`, `qnorm`, arithmetic
-  and the same method surface; the old RealD-only method absence is gone.
-  Inappropriate calls raise `TypeError` (`show`/`qnorm` work for all six).
-- **Default C++ integer arithmetic:** integer `+`, `-`, `*`, unary `-`, scalar
-  `*` and `glb_sum`/`glb_sum_in_place` now use ordinary C++/MPI `Int`/`Long`
-  arithmetic instead of Python/NumPy modulo-wrap emulation. The old
+- **Uniform API:** all six `DataType` members expose `show`, `qnorm` and the
+  same non-arithmetic method surface; the old RealD-only method absence is
+  gone. Inappropriate calls raise `TypeError` (`show`/`qnorm` work for all
+  six).
+- **Python arithmetic and `set_zero()` removed:** `LatData` no longer defines
+  `__add__`/`__radd__`, `__sub__`/`__rsub__`, `__mul__`/`__rmul__`,
+  `__iadd__`/`__isub__`/`__imul__`, `__neg__`, `__pos__`,
+  `__array_priority__` or `set_zero()`. `__array_ufunc__ = None` and the
+  Cython `__getbuffer__` buffer protocol remain. Use a writable zero-copy view:
+  `view = np.asarray(ld)`; `view[...] = 0`, `view += other_view`,
+  `view -= other_view`, `view *= factor`, and for complex negation use
+  `view[...] = -view` (not `*= -1`, which can change signed-zero bits).
+  `to_numpy()` is an owning copy and must not be used for in-place work.
+  View arithmetic follows NumPy: check dtype and metadata explicitly with
+  `ld1.dtype == ld2.dtype` / `ld1.is_match(ld2)`, expect NumPy broadcasting,
+  casting, overflow and `np.ndarray` results, not `LatData` objects or
+  metadata propagation; direct NumPy ufuncs on a bare `LatData` still raise
+  `TypeError` because `__array_ufunc__ = None`. The generic `q.set_zero(obj)`
+  helper still works for Fields and matrices but no longer works for
+  `LatData`.
+- **Default C++ integer arithmetic:** C++ `LatDataT<T>` free arithmetic and
+  `glb_sum`/`glb_sum_in_place` use ordinary C++/MPI `Int`/`Long` arithmetic
+  instead of Python/NumPy modulo-wrap emulation. The old
   `int32_wrap_*`/`int64_wrap_*` helpers and their Cython declarations are
   removed; overflow behavior is not pinned or wrapped (signed C++ overflow is
   undefined behavior, and MPI integer reduction overflow is not guaranteed to
-  wrap). For integer dtypes, Python scalar factors are no longer masked to
-  32/64 bits: they are passed through `int(value)` after the kind check
-  (out-of-`int64` may raise; no added range checks). Cast/`astype` semantics,
-  two's-complement payload bytes, shape/stride guards and exact `qnorm()` are
-  unchanged.
+  wrap). There are no `DataView` arithmetic/mutator kernels; `DataView` is
+  read/write through its public fields, and Python arithmetic uses NumPy's
+  dtype/casting/overflow rules through the writable view. Cast/`astype`
+  semantics, two's-complement payload bytes, shape/stride guards and exact
+  `qnorm()` are unchanged.
 - **View guards:** guarded operations raise `BufferError` (not `ValueError`);
   `load_str` is now guarded like the other mutators.
 - **`load`/`load_node`/`load_str`** return `self` (old code that ignored the
@@ -241,6 +263,9 @@ used for the pickle v1 `dtype` field, `lat-io-diff` labels, C++
 | `dtype="float64"` / `dtype=np.float64` | `dtype=DataType.RealD` |
 | `x.is_complex()` | unchanged (derived from dtype) |
 | `x.is_shaped()` | removed; use `x.is_scalar()`/`x.is_empty()` or `not x.is_empty()` |
+| `ld.set_zero()` | `view = np.asarray(ld); view[...] = 0; del view`, or construct a new zero object |
+| `ld1 + ld2`, `ld1 - ld2`, `ld * factor`, `-ld`, `+ld`, `ld += other`, `ld -= other`, `ld *= factor` | copy (for out-of-place use) then writable `np.asarray(ld)` view with `+=`/`-=`/`*=`/`view[...] = -view`; NumPy broadcasting/casting rules apply and results are `np.ndarray`, not `LatData` |
+| Former `qlat_utils.data` wrapper class | removed; use `LatData` and writable NumPy views; the module's helper functions remain |
 | `ld.shape`/dims with hidden re/im | `shape`/`ndim()`/`info()` are logical only; the trailing `re-im` dimension exists only in the legacy `.lat` encoding |
 | Old `.lat` files written by old qlat | **readable** by the generic loader (all four element-kind headers) |
 | Old 5-element pickle state / old typed-class pickles | **not readable**; regenerate with the old release |
@@ -257,6 +282,19 @@ names and inputs are removed:
 - Python classes `LatDataRealF`, `LatDataInt`, `LatDataLong`.
 - Factories `mk_lat_data_real_f`, `mk_lat_data_int`, `mk_lat_data_long`.
 - Loaders `load_lat_data_real_f`, `load_lat_data_int`, `load_lat_data_long`.
+- Python `LatData` arithmetic (`__add__`/`__radd__`, `__sub__`/`__rsub__`,
+  `__mul__`/`__rmul__`, `__iadd__`/`__isub__`/`__imul__`, `__neg__`, `__pos__`,
+  `__array_priority__`) and `set_zero()`; use the writable NumPy view
+  (`np.asarray(ld)`) and release it before structural changes.
+  `__array_ufunc__ = None` and the `__getbuffer__` buffer protocol remain.
+- The former `qlat_utils.data` wrapper class; the module's helper functions
+  remain.
+- The C++ `DataView` accessors and seven mutators
+  (`zero_in_place`, `add_in_place`, `sub_in_place`, `neg_in_place`,
+  `mul_in_place_int`, `mul_in_place_real`, `mul_in_place_complex`); use the
+  public `DataView` fields for inspection and Python NumPy views for
+  arithmetic. C++ `LatDataT<T>` free arithmetic/`set_zero` remain, and generic
+  C++ `set_zero` does not accept `DataView`.
 - `_DTYPE_ALIASES`, and every string spelling as a `dtype=` input — both old
   canonical/alias strings (for example `"float64"`, `"RealD"`) and the new
   member-name strings when passed to `dtype=`. Use `DataType.from_str` or
@@ -264,6 +302,10 @@ names and inputs are removed:
 - The C++ concrete container structs `LatDataComplexD`, `LatDataRealD`,
   `LatDataComplexF`, `LatDataRealF`, `LatDataInt`, `LatDataLong`, and the
   removed C++ `LatDataTypedView` wrapper.
+- The old `lat-io` header path under
+  `qlat-utils/qlat_utils/include/qlat-utils/` (renamed to `lat-data.h`);
+  `lat-io.cpp` and the `lat-io-*` CLI/example names
+  are unchanged.
 
 There is no deprecation window or implicit fallback for these names: callers
 must update to `DataType` + the single `LatData` class. Legacy `.lat` support
@@ -407,7 +449,7 @@ and no aliases for the removed names.
   `ConcreteLatDataFromElement` and `AlwaysFalse` helpers are removed. Generic
   `IsDataVectorType`/`IsDataValueType`/`IsGetDataType` infrastructure remains,
   but the unused `IsDataVectorType<LatDataT<T>>` specialization was removed;
-  `LatDataT<T>` operations use the dedicated `lat-io.h` overloads. External
+  `LatDataT<T>` operations use the dedicated `lat-data.h` overloads. External
   generic code relying on `is_data_vector_type<LatDataT<T>>()` or
   `is_get_data_type<LatDataT<T>>()` (or generic data-vector SFINAE helpers)
   needs those dedicated overloads; this is a header-level source break, not a
@@ -426,33 +468,38 @@ and no aliases for the removed names.
 - The handle exposes `dtype()`, `is_scalar()`, `is_empty()`, `is_complex()`,
   logical-only `info()`, `view()`/`view() const`, and `set_info_in_place(const
   LatInfo&)`. The public metadata has no hidden `re-im` dimension.
-- **DataView (new C++ facade):** `LatData::view()` returns a `DataView`
-  declared in `qlat-utils/qlat_utils/include/qlat-utils/data-view.h` (included
-  by `lat-io.h`). `DataView` is a non-template, runtime-typed, non-owning view
-  of raw data with dtype, element count, itemsize, shape and strides (shape in
-  elements, strides in bytes); it carries no `LatInfo`, names or ownership.
-  It provides dtype-dispatched in-place kernels for zero, add,
-  subtract, negate and scalar multiply. The owner `LatData` must outlive the
-  view and must not be structurally replaced while the view is used (C++ has no
-  lifetime guard; the Python buffer protocol keeps its own guard).
-  `DataView` validates invalid dtype, `ndim > 32`, negative or oversized
-  dimensions (greater than `2^31 - 1`), and shape-product overflow with
-  `std::invalid_argument`; a legal huge-empty shape is accepted. Out-of-range
-  axis indices in `dim()`/`stride()` throw `std::out_of_range`; mutating
-  kernels on a non-empty const-only view or a non-empty view with null mutable
-  data throw `std::logic_error`; add/sub with mismatched dtype or shape throws
-  `std::invalid_argument` (including on empty views), and a non-empty add/sub
-  with a null source throws `std::invalid_argument`; the wrong dtype family
-  for scalar multiply on a non-empty view throws `std::logic_error`. Empty
-  views are no-ops for the mutating kernels once
-  add/sub dtype/shape matching has passed (so family/const/null errors are not
-  raised on empty views); a direct-constructed empty view retains the pointer
-  supplied to its constructor (`data()`/`data_mut()` as given), while
+- **DataView (C++ public-field struct):** `LatData::view()` returns a
+  `DataView` declared in `qlat-utils/qlat_utils/include/qlat-utils/data-view.h`
+  (included by `lat-data.h`). `DataView` is a `struct API DataView` with seven
+  public fields: `DataType dtype`, `const void* data`, `void* data_mut`,
+  `std::size_t element_count`, `std::size_t itemsize`,
+  `std::vector<Long> shape` and `std::vector<Long> strides`. It is a
+  non-template, runtime-typed, non-owning view of raw data (shape in elements,
+  strides in bytes) with no `LatInfo`, names or ownership. All accessors and
+  all seven mutators/kernels are removed: read the fields directly, and there
+  is no zero/add/sub/negate/scalar-multiply method on `DataView`; Python
+  arithmetic uses writable NumPy views. `data` is the const pointer and
+  `data_mut` is the const-only marker: it is null for `LatData::view() const`
+  and for a default-constructed view, and non-null for a mutable view. The
+  default constructor has `dtype == DataType.ComplexD`, null pointers,
+  `element_count == 0`, `itemsize == 0` and empty `shape`/`strides`. The
+  validating constructors derive `itemsize`/`element_count`/`strides` and
+  throw `std::invalid_argument` for an invalid dtype, `shape.size() > 32`, a
+  negative or oversized dimension (greater than `2^31 - 1`), or shape-product
+  overflow; a legal huge-empty shape is accepted. A null data pointer is
+  allowed; direct writes to the public fields bypass validation, so treat the
+  fields as read-only after construction. The owner `LatData` must outlive the
+  view and must not be structurally replaced while the view is used (C++ has
+  no lifetime guard; the Python buffer protocol keeps its own guard).
   `LatData::view()` of empty data has null pointers and retains the zero
-  dimension. A legal huge-empty direct construction is accepted and keeps
-  non-negative strides. (Pass a typed pointer when constructing a raw view
-  with a null data pointer, since an untyped `nullptr` is ambiguous between
-  the const and mutable pointer overloads.)
+  dimension, while a direct-constructed empty view retains the pointer
+  supplied to its constructor and keeps non-negative strides. (Pass a typed
+  pointer when constructing a raw view with a null data pointer, since an
+  untyped `nullptr` is ambiguous between the const and mutable pointer
+  overloads.)
+- **C++ `LatDataT<T>` arithmetic/set_zero:** free arithmetic on `LatDataT<T>`
+  and `set_zero(LatDataT<T>&)` remain in `lat-data.h` and are independent of
+  `DataView`. The generic C++ `set_zero` does not accept `DataView`.
 - **Canonical payload helpers:** `encode_payload(const LatData&)` and
   `from_payload(const LatInfo&, DataType, const std::string&)` convert between a
   C++ `LatData` handle and the canonical little-endian element-byte image
@@ -483,15 +530,20 @@ and no aliases for the removed names.
   `lat_data_save_info`, typed `lat_data_load_sync_node` overloads, and the old
   typed `lat_data_load`/`lat_data_save` templates — is removed. Raw in-memory
   value accessors/kernels remain on `LatDataT<T>` for element-typed computation.
-- **Default integer arithmetic:** `DataView` integer kernels use plain C++
-  operators. The exported `int32_wrap_add/sub/mul/neg` and
+- **Default integer arithmetic:** C++ `LatDataT<T>` free arithmetic and
+  `set_zero(LatDataT<T>&)` use ordinary C++ `Int`/`Long` operators; `DataView`
+  has no arithmetic/mutator kernels (its seven mutators are removed and it
+  exposes only public fields), and generic C++ `set_zero` does not accept
+  `DataView`. The exported `int32_wrap_add/sub/mul/neg` and
   `int64_wrap_add/sub/mul/neg` helpers (plus the internal `int_to_bits`/
   `bits_to_int` and the Cython `everything.pxd` declarations) are removed; use
   ordinary C++ `Int`/`Long` `+`/`-`/`*`/unary `-` and do not rely on
-  overflow results (signed overflow is undefined behavior). The integer
-  `glb_sum` adapters now use the generic signed allreduce instead of unsigned
-  MPI wrap; overflow is not guaranteed there either. Cast/`astype` conversion,
-  payload byte layout, shape/stride guards and exact `qnorm()` are unchanged.
+  overflow results (signed overflow is undefined behavior). Python `LatData`
+  arithmetic/`set_zero` are removed; use writable NumPy views, whose
+  dtype/casting/overflow rules are NumPy's. The integer `glb_sum` adapters
+  use the generic signed allreduce instead of unsigned MPI wrap; overflow is
+  not guaranteed there either. Cast/`astype` conversion, payload byte layout,
+  shape/stride guards and exact `qnorm()` are unchanged.
 - **Enums/state:** the four-way `ElementKind` is replaced by the six-way
   `DataType` enum in its self-contained `data-type.h` header
   (`enum class DataType : std::uint32_t`, with `ComplexD=1, RealD=2,
@@ -527,7 +579,8 @@ and no aliases for the removed names.
 | `latdata::int32_wrap_*` / `int64_wrap_*` helpers | removed; use ordinary C++ `Int`/`Long` operators (overflow is not wrapped or guaranteed) |
 | `LatDataType::Complex128`/`Float64`/... | `DataType::ComplexD`/`RealD`/`ComplexF`/`RealF`/`Long`/`Int` |
 | old typed save/load (`LatDataT<T>::save/load`, typed `lat_data_*` helpers) | C++ `LatData` handle `save`/`save_node`/`save_str`/`load`/`load_node`/`load_str` and node helpers |
-| old raw pointers to a concrete container | `DataView` (`ld.view()`) for runtime-typed element access, or `as_typed<T>()` for a statically known element |
+| old raw pointers to a concrete container | `DataView` (`ld.view()`) public fields for runtime-typed inspection (no accessors/mutators), or `as_typed<T>()` for a statically known element |
+| old `DataView` accessors/mutators | public fields `dtype`/`data`/`data_mut`/`element_count`/`itemsize`/`shape`/`strides`; for arithmetic use writable NumPy views in Python (no C++ `DataView` mutator kernels) |
 | `is_shaped()`/unshaped checks | `is_scalar()`/`is_empty()` or logical `info()`; roots/receivers may have any shape |
 
 Previous-release type-specific qlat readers can still read new legacy files when
@@ -587,6 +640,21 @@ semantics explicitly:
   dtype-mismatch path is covered by `qlat-utils/tests/test_cli.py`.
   `pickle-glimpse` still inspects only the versioned dictionary state (old
   pickles, including canonical-NumPy-string v1 states, are rejected).
+- The DataView/arithmetic cleanup migrated the Python examples
+  `docs-lat_data.py`, `lat-data-typed-workflow.py`, `lat-io-test1.py` and
+  `lat-io-test2.py` to writable `np.asarray(ld)` views for zero/add/subtract/
+  scalar-multiply/negate; all four pass with no `.log` or `.log.json`
+  reference changes. `lat-io-diff` now computes its difference from a copy
+  plus a writable view subtraction and checks `ld1.is_match(ld2)` explicitly,
+  emitting a `lat-io-diff: metadata does not match: ... labels are ignored`
+  diagnostic on metadata mismatch; matching/different values keep the 3-line
+  output and exit semantics.
+- The C++ public header is now `qlat-utils/qlat_utils/include/qlat-utils/lat-data.h`
+  (renamed from the legacy `lat-io` header path); `lat-io.cpp` and the `lat-io-*` CLI/example names
+  are unchanged. The DataView accessor/mutator and Python arithmetic/set_zero
+  removal also removed the `qlat_utils.data` wrapper class and its five
+  `TestDataWrapper` tests, leaving the module's helper functions and the
+  qlat-utils suite at 672 tests / 2740 subtests.
 - The old Python shim names, C++ concrete names, Cython helper families and
   integer wrap helpers have no remaining references in source, tests or
   examples (apart from historical notes and negative tests in this guide/docs).
@@ -604,33 +672,44 @@ semantics explicitly:
    `astype(DataType.<member>)` for conversions.
 4. Replace `is_complex=` and old typed constructor/factory arguments with
    `dtype=DataType.<member>` as shown above.
-5. Re-check `.lat` I/O: old files stay readable; old pickles must be regenerated.
-6. Replace C++ `dtype_name`/`dtype_from_name` callers and any dtype-string
+5. Replace removed Python `LatData` arithmetic and `set_zero()` with writable
+   `np.asarray(ld)` views (`view[...] = 0`, `view +=`, `view -=`, `view *=`,
+   `view[...] = -view` for complex negation); check dtype/metadata explicitly,
+   release views before structural/collective operations, and do not use
+   `to_numpy()` (a copy) for in-place work. The generic `q.set_zero` helper no
+   longer handles `LatData`.
+6. Re-check `.lat` I/O: old files stay readable; old pickles must be regenerated.
+7. Replace C++ `dtype_name`/`dtype_from_name` callers and any dtype-string
    diagnostics, labels or pickle states with `DataType` member names; canonical
    NumPy strings belong only at the `to_numpy()`/`from_numpy()`/NumPy boundary.
-7. Update Python tests that expected strings/aliases/np.dtype inputs, and
+8. Update Python tests that expected strings/aliases/np.dtype inputs, and
    `isinstance(..., LatDataInt)`-style checks, to `DataType` assertions;
-   replace tests expecting integer modulo wrap with in-range expected values
-   (the default C++ arithmetic has no wraparound guarantee).
-8. Move C++ code from `LatDataX` to `LatDataT<X>`; use `from_typed`/`as_typed<T>()`
-   and `DataView`; update enum names to `DataType::ComplexD`/`RealD`/`ComplexF`/
+   remove tests for the removed Python arithmetic/operators and rewrite view
+   arithmetic tests around `np.asarray(ld)`. Replace C++ integer-modulo-wrap
+   tests with in-range expected values (the default C++ arithmetic has no
+   wraparound guarantee).
+9. Move C++ code from `LatDataX` to `LatDataT<X>`; use `from_typed`/`as_typed<T>()`
+   and the `lat-data.h` header; update enum names to `DataType::ComplexD`/`RealD`/`ComplexF`/
    `RealF`/`Long`/`Int`. Replace `IsLatDataElement<T>`/`is_lat_data_element_v<T>`
    with `LatDataElementTraits<T>::value`, and use the dedicated `LatDataT`
    overloads instead of the removed `IsDataVectorType<LatDataT<T>>`
    specialization. Use ordinary C++ `Int`/`Long` operators rather than the
    removed `int32_wrap_*`/`int64_wrap_*` helpers; overflow is not wrapped or
-   guaranteed.
-9. Keep C++ `LatData` handles alive while using `DataView`, and keep
-   `DataView` pointer construction explicit (`const void*`/`void*`).
-10. For C++ `.lat` code: move file I/O to the type-erased C++ `LatData` handle,
+   guaranteed. `LatDataT<T>` free arithmetic and `set_zero` remain; `DataView`
+   has only public fields (no accessors/mutators/kernels), and generic C++
+   `set_zero` does not accept `DataView`.
+10. Keep C++ `LatData` handles alive while using `DataView`, treat the public
+    fields as read-only after construction, and keep `DataView` pointer
+    construction explicit (`const void*`/`void*`).
+11. For C++ `.lat` code: move file I/O to the type-erased C++ `LatData` handle,
    choose local vs collective `load`/`save` carefully (node-0 save, local
    `load_node`, collective `load` only when all ranks call), and build with
    C++17.
-11. For external Cython code: migrate to the single `LatData` class and the
+12. For external Cython code: migrate to the single `LatData` class and the
     handle-based API, and rebuild in lockstep.
-12. Regenerate old pickles with the old release; keep old `.lat` files as they
+13. Regenerate old pickles with the old release; keep old `.lat` files as they
     are (no regeneration needed).
-13. When using `ElemType*`/Field/Selected code, keep it unchanged for now; use
+14. When using `ElemType*`/Field/Selected code, keep it unchanged for now; use
     the selected-points `to_lat_data`/`from_lat_data` adapter mapping at the
     boundary and do not mix `ElemType*` with LatData `dtype=`.
 

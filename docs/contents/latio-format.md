@@ -2,7 +2,7 @@
 
 # LAT-IO format
 
-Source code located in `qlat-utils/include/qlat-utils/lat-io.h`
+Source code located in `qlat-utils/include/qlat-utils/lat-data.h`
 
 Example code is `examples-cpp/latio/main.cpp` and `examples-py/lat-io.py`.
 

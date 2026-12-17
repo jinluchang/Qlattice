@@ -115,17 +115,22 @@ Compare two `LatData` files and print the norm of their difference.  Both files
 are loaded with auto-detected dtype.
 
 **Output (three lines):**
-1. `qnorm(ld1 - ld2)` — squared norm of the difference.
+1. `qnorm(diff)` — squared norm of the difference, where `diff` is a copy of
+   `ld1` whose writable `np.asarray(diff)` view is decremented by
+   `np.asarray(ld2)` (the view is released before `qnorm`). This replaces the
+   removed Python `LatData` subtraction operator.
 2. `qnorm(ld1)` — squared norm of the first file.
 3. `qnorm(ld2)` — squared norm of the second file.
 
 Exactly two filenames must be provided.
 
 **Dtype and metadata policy:** the two files must infer the **same dtype** and
-have matching dimension names/sizes (labels are ignored), matching the
-preconditions of `LatData.__sub__`.  If the inferred dtypes differ, the tool
-exits with status 1, writes nothing to stdout, and prints one clean diagnostic
-line to stderr using `DataType` member names:
+have matching dimension names/sizes (labels are ignored). The tool checks
+`ld1.dtype != ld2.dtype` and then `ld1.is_match(ld2)` explicitly before it
+subtracts the views; these are checks in the CLI, not `LatData` arithmetic
+preconditions. If the inferred dtypes differ, the tool exits with status 1,
+writes nothing to stdout, and prints one clean diagnostic line to stderr using
+`DataType` member names:
 
 ```text
 lat-io-diff: inferred dtypes differ: '<file1>' is ComplexD, '<file2>' is RealD; convert one file explicitly with astype(dtype) before comparing
@@ -135,9 +140,19 @@ where `<file1>` and `<file2>` are the two filenames (the labels are `DataType`
 member names such as `ComplexD` and `RealD`, not canonical NumPy dtype names).
 It tells the user to convert one file explicitly and does **not** implicitly
 cast under `same_kind` (complex→real and float→int are never silently
-converted).  The dtype-mismatch path is covered by
-`qlat-utils/tests/test_cli.py`.  A metadata name/size mismatch and malformed or
-missing files likewise fail cleanly with a non-zero exit status.
+converted).
+
+If the dimension names or sizes differ, the tool likewise exits with status 1,
+writes nothing to stdout, and prints one diagnostic line to stderr:
+
+```text
+lat-io-diff: metadata does not match: '<file1>' has dim names ['t'] and dim sizes [4], '<file2>' has dim names ['t'] and dim sizes [8]; labels are ignored
+```
+
+Malformed or missing files fail with `lat-io-diff: cannot load '<file>': ...`,
+and a failure while subtracting/checking produces `lat-io-diff: cannot compare
+files: ...`; all failures exit with status 1. The dtype-mismatch and
+metadata-mismatch paths are covered by `qlat-utils/tests/test_cli.py`.
 
 ### `pickle-glimpse`
 

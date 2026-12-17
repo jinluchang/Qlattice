@@ -115,7 +115,7 @@ def latdata_declaration_blocks(text):
     """Return the LatData-related Cython extern blocks from everything.pxd."""
     pattern = re.compile(
         r'(?ms)^cdef extern from "qlat-utils/'
-        r'(?:data-type|data-view|lat-io)\.h"[^\n]*:\n'
+        r'(?:data-type|data-view|lat-data)\.h"[^\n]*:\n'
         r"(?:(?:[ \t][^\n]*)?\n)*"
     )
     return pattern.findall(text)
@@ -340,8 +340,8 @@ class TestStaticConformance(QlatUtilsTestCase):
 
     def test_dataview_cpp_surface_with_latdata_handle(self):
         # The Cython binding sees only the runtime-typed LatData handle and
-        # the non-template DataView facade.  Element-tagged LatDataT<T>
-        # containers remain C++ internals for qlat C++ wrappers.
+        # the non-template DataView public-field struct.  Element-tagged
+        # LatDataT<T> containers remain C++ internals for qlat C++ wrappers.
         text = self.read_source("everything.pxd")
         self.assertIn(
             'cdef extern from "qlat-utils/data-view.h" namespace "qlat":',
@@ -355,26 +355,17 @@ class TestStaticConformance(QlatUtilsTestCase):
             r"(?m)^        void set_info_in_place\(const LatInfo& info\) "
             r"except \+qlat_latdata_handler$",
         )
-        for method in (
-            "DataType dtype()",
-            "const void* data() const",
-            "void* data_mut()",
-            "size_t element_count()",
-            "size_t size()",
-            "size_t itemsize()",
-            "Int ndim()",
-            "Long dim(const Int axis) except +",
-            "Long stride(const Int axis) except +",
-            "void zero_in_place() except +",
-            "void add_in_place(const DataView& other) except +",
-            "void sub_in_place(const DataView& other) except +",
-            "void neg_in_place() except +",
-            "void mul_in_place_int(const Long factor) except +",
-            "void mul_in_place_real(const double factor) except +",
-            "void mul_in_place_complex(const double real, const double imag) except +",
+        for field in (
+            "DataType dtype",
+            "const void* data",
+            "void* data_mut",
+            "size_t element_count",
+            "size_t itemsize",
+            "std_vector[Long] shape",
+            "std_vector[Long] strides",
         ):
-            with self.subTest(method=method):
-                self.assertIn(method, text)
+            with self.subTest(field=field):
+                self.assertIn(field, text)
         self.assertIn(
             'cdef extern from "qlat-utils/data-type.h" namespace "qlat":',
             text,
@@ -437,31 +428,33 @@ class TestStaticConformance(QlatUtilsTestCase):
             for name in concrete + removed_helpers:
                 with self.subTest(file=rel, name=name):
                     self.assertNotRegex(text, rf"\b{re.escape(name)}\b")
-        lat_io = self.read_source("include/qlat-utils/lat-io.h")
+        lat_data = self.read_source("include/qlat-utils/lat-data.h")
         for elem in ("ComplexD", "RealD", "ComplexF", "RealF", "Long", "Int"):
             with self.subTest(elem=elem):
-                self.assertIn(f"LatDataT<{elem}>", lat_io)
+                self.assertIn(f"LatDataT<{elem}>", lat_data)
         self.assertRegex(
-            lat_io,
+            lat_data,
             r"using LatDataPayload =\s*std::variant<LatDataT<ComplexD>,\s*"
             r"LatDataT<RealD>,\s*LatDataT<ComplexF>,\s*LatDataT<RealF>,\s*"
             r"LatDataT<Long>,\s*LatDataT<Int>>;",
         )
-        self.assertRegex(lat_io, r"static LatData from_typed\(const LatDataT<T>& ld\);")
-        self.assertRegex(lat_io, r"LatDataT<T>& as_typed\(\);")
-        self.assertRegex(lat_io, r"const LatDataT<T>& as_typed\(\) const;")
+        self.assertRegex(
+            lat_data, r"static LatData from_typed\(const LatDataT<T>& ld\);"
+        )
+        self.assertRegex(lat_data, r"LatDataT<T>& as_typed\(\);")
+        self.assertRegex(lat_data, r"const LatDataT<T>& as_typed\(\) const;")
         # The minimal element-trait surface is LatDataElementTraits; the
         # unused IsLatDataElement/is_lat_data_element_v aliases and the old
         # IsDataVectorType<LatDataT<T>> specialization are removed.
-        self.assertIn("struct LatDataElementTraits", lat_io)
-        self.assertIn("LatDataElementTraits<T>::value", lat_io)
-        self.assertIn("LatDataElementTraits<T>::dtype", lat_io)
+        self.assertIn("struct LatDataElementTraits", lat_data)
+        self.assertIn("LatDataElementTraits<T>::value", lat_data)
+        self.assertIn("LatDataElementTraits<T>::dtype", lat_data)
         for removed in (
             "IsLatDataElement",
             "is_lat_data_element_v",
             "IsDataVectorType<LatDataT",
         ):
-            self.assertNotIn(removed, lat_io)
+            self.assertNotIn(removed, lat_data)
         # DataType enum names/values stay stable for the new Python/Cython
         # DataType class work.
         dtype_header = self.read_source("include/qlat-utils/data-type.h")
@@ -719,7 +712,7 @@ class TestStaticConformance(QlatUtilsTestCase):
             "__main__.py",
             "scripts/lat_io_diff.py",
             "scripts/lat_io_glimpse.py",
-            "include/qlat-utils/lat-io.h",
+            "include/qlat-utils/lat-data.h",
             "include/qlat-utils/data-view.h",
             "lib/lat-data-internal.cpp",
             "lib/lat-data-metadata.cpp",

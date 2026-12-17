@@ -257,9 +257,10 @@ docstring names its page.
 
 `qlat-utils/` is the C++17/Cython core package (`pname = qlat_utils`).  Its
 tests are a **standard-library `unittest` suite** in `qlat-utils/tests/` — 16
-test modules, **678 tests** (all run by default; 0 skipped, 0 xfailed,
+test modules, **672 tests** (all run by default; 0 skipped, 0 xfailed,
 including the multi-chunk `LatData` encoding round trip, the `DataView` C++
-contract test, the `lat-io-diff` CLI regression test, the DataType
+public-field/constructor contract test, the `lat-io-diff` CLI regression test,
+the DataType
 order/underlying-type/string-policy checks, the member-name pickle tests and
 the 4096-resample deterministic randomized-jackknife convergence stress test) —
 not
@@ -331,19 +332,14 @@ python3 -m unittest discover -s qlat-utils/tests -t qlat-utils -v
 
 `python3 -m pytest qlat-utils/tests` works from the repository root too.
 
-Measured in the fresh task-88 rebuilt Nix environment: the install check
-reports **678 passed + 2933 subtests passed** in 3.58 s.  The default serial
-`python3 -m pytest` reports **678 passed** (0 skipped; 3.76 s), and `-v` also
-reports **2933 subtests passed** (3.67 s).  `pytest -n auto` (4 workers,
-loadfile) reports **678 passed** (2.86 s; with `-v`, **678 passed + 2933
-subtests** in 2.93 s).  `unittest discover` reports **678 run, OK (skipped=0)**
-in 2.278 s.  `python3 -O -m pytest` also passes, reporting **678 passed, 1
-warning** (3.74 s; with `-v`, 3.73 s; pytest's `PytestConfigWarning` that
-`assert` statements outside test modules/plugins are ignored under `-O`).  The
-`test_cli.py` CLI regression, the `test_data_view_cpp.py` DataView C++ harness
-and the DataType order/uint32/string-policy guards pass in the fresh
-environment (not skipped).  All 678 tests run by default; there is no opt-in
-slow-test gate.
+Measured in the fresh task-104 default Nix environment: the full suite
+(`python3 -m pytest -v`) reports **672 passed + 2740 subtests passed** in
+3.74 s, with 0 skipped.  The `test_cli.py` CLI regression, the
+`test_data_view_cpp.py` DataView C++ harness and the DataType
+order/uint32/string-policy guards pass in the fresh environment (not skipped);
+the C++ harness and CLI regression targeted run reports 2 passed in 0.67 s.
+The fresh Nix build install checks also run this suite and pass.  All 672
+tests run by default; there is no opt-in slow-test gate.
 
 `qlat-ref` is a **test-time** dependency only: the reference-parity checks
 compare against its pure-NumPy implementations.  It is not a runtime
@@ -372,7 +368,7 @@ configured prefix.
 a **standard-library `unittest` suite** in `qlat/tests/` — **5 test modules,
 152 tests** (45 + 16 + 25 + 15 + 51); `test_lat_data.py` has 51 tests,
 including 8 static guard tests / 21 subtests that pass against the headers.
-In the fresh task-88 rebuilt Nix environment the suite reports **152
+In the fresh task-104 default Nix environment the suite reports **152
 passed** at one rank with **564 subtests**, and **152 passed per rank** at two
 ranks with **566 subtests per rank** (the extra two are rank-dependent
 subtests in `test_lat_data.py`); 0 skipped at both ranks. The modules are: 45 numerical parity tests in
@@ -465,18 +461,16 @@ decomposition, which a fixed `total_site` would violate).  `tests/test_mpi.py`
 branches on `q.get_num_node()` instead of skipping, so its 25 tests run at one
 rank as well as at two.
 
-Measured in the fresh task-88 rebuilt Nix environment: the install check
-reports **152 passed + 564 subtests** in 5.25 s.  The one-rank default
-`python3 -m pytest` reports **152 passed** (0 skipped; 5.96 s), and `-v` also
-reports **564 subtests passed** (5.97 s).  At two ranks, `pytest` reports
-**152 passed per rank** (4.65/4.65 s; `-v`: **152 passed + 566 subtests per
-rank** in 4.85/4.86 s; 0 skipped at both ranks).  `unittest discover` reports
-**152 run, OK (skipped=0)** in 2.901 s.  `python3 -O -m pytest -v` reports
-**152 passed, 1 warning, 564 subtests** (6.16 s); `tests/test_mpi.py` reports
-**25 passed, 37 subtests** at both one and two ranks; and the static guard
-selection reports **8 passed, 21 subtests** in 3.78 s.  There are no
-rank-dependent or `qlat_ref`-import skips: every test runs at both one and two
-ranks.
+Measured in the fresh task-104 default Nix environment: the one-rank default
+`python3 -m pytest` reports **152 passed** (0 skipped; 5.59 s), and `-v` reports
+**152 passed + 564 subtests** (5.54 s).  At two ranks, `-v` reports **152
+passed per rank** and **566 subtests per rank** in 4.24 s (0 skipped at both
+ranks).
+The fresh Nix build install checks also run this suite and pass.
+`tests/test_mpi.py` reports **25 passed, 37 subtests** at both one and two
+ranks; and the static guard selection reports **8 passed, 21 subtests**.
+There are no rank-dependent or `qlat_ref`-import skips: every test runs at both
+one and two ranks.
 
 `qlat-ref` is an **unconditional test-time** dependency of the two parity
 modules (and their extra): both import `qlat_ref` directly, so a missing
@@ -725,30 +719,36 @@ single-class `LatData` plus `DataType` selector, documents the removed Python
 shims/alias strings, the legacy `.lat` compatibility and old-pickle rejection
 policy, the element-tagged C++ `LatDataT<Element>` container (the old concrete
 `LatData*` structs and `LatDataTypedView` are removed), the type-erased C++
-`LatData` handle (not a mixed-storage container), the runtime C++ `DataView` and
-its validation contract, the hidden trailing `re-im` (only inside the legacy
-`.lat` codec), and the generic `qlat::DataType` enum in its own self-contained
-installed `data-type.h` header (`enum class DataType : std::uint32_t`; `ComplexD=1`,
-`RealD=2`, `ComplexF=3`, `RealF=4`, `Long=5`, `Int=6`; `Long` maps to
-`int64`, `Int` to `int32`; Cython extern binding only; seed for a future
-qlat-wide type system), with `LatDataElementTraits` kept in `lat-io.h` (it maps
-the element-tag aliases; the `IsLatDataElement`/`is_lat_data_element_v` helpers
-and unused `IsDataVectorType<LatDataT<T>>` specialization are removed, generic
+`LatData` handle (not a mixed-storage container), the public-field C++
+`DataView` struct (seven public fields; no accessors or mutators/kernels;
+constructor validation only; `data_mut` null for const-only/default views),
+the removed Python `LatData` arithmetic/`set_zero` and `qlat_utils.data`
+wrapper class with the writable `np.asarray(ld)` view replacement (and the
+generic `q.set_zero` helper no longer handling LatData), the hidden trailing
+`re-im` (only inside the legacy `.lat` codec), and the generic
+`qlat::DataType` enum in its own self-contained installed `data-type.h` header
+(`enum class DataType : std::uint32_t`; `ComplexD=1`, `RealD=2`, `ComplexF=3`,
+`RealF=4`, `Long=5`, `Int=6`; `Long` maps to `int64`, `Int` to `int32`; Cython
+extern binding only; seed for a future qlat-wide type system), with
+`LatDataElementTraits` kept in `lat-data.h` (it maps the element-tag aliases;
+the `IsLatDataElement`/`is_lat_data_element_v` helpers and unused
+`IsDataVectorType<LatDataT<T>>` specialization are removed, generic
 `IsDataVectorType`/`IsDataValueType`/`IsGetDataType` infrastructure remains,
-and external code must use dedicated `LatDataT` overloads), the default C++
-integer arithmetic (removed `int32_wrap_*`/`int64_wrap_*` helpers and Cython
-declarations, plain C++ `DataView` kernels, no scalar masking—out-of-`int64`
-may raise with no added range checks, generic signed allreduce for integer
-`glb_sum`, and no overflow guarantee), the member-name
-string policy for pickles, CLI diagnostics, C++ `dtype_name`/
-`dtype_from_name` and other non-NumPy labels (canonical NumPy strings stay at
-the `from_numpy`/`to_numpy`/NumPy boundary), and the examples C++/Python
-source updates, the label-only `.log.json` updates and the `latio`
+and external code must use dedicated `LatDataT` overloads), C++ `LatDataT<T>`
+free arithmetic/`set_zero` and generic signed allreduce for integer `glb_sum`
+(removed `int32_wrap_*`/`int64_wrap_*` helpers and Cython declarations; no
+`DataView` arithmetic kernels, removed Python scalar-factor rules/arithmetic
+replaced by NumPy views, no overflow guarantee), the member-name string policy for pickles, CLI diagnostics, C++
+`dtype_name`/`dtype_from_name` and other non-NumPy labels (canonical NumPy
+strings stay at the `from_numpy`/`to_numpy`/NumPy boundary), the examples
+C++/Python source updates, the label-only `.log.json` updates and the `latio`
 reference-log line-25 update from the arithmetic cleanup (34 CHECK lines; no
-other reference log line changed), with C++17 migration and the `ElemType*`
-scope boundary (they remain
-Field/Selected type selectors, not `DataType` values). Keep the guide and
-`docs/qlat-utils/qlat_lat_data.md` in sync when the LatData API changes.
+other reference log line changed), plus the migrated Python examples (four
+pass with zero reference diffs) and the header rename to `lat-data.h`
+(`lat-io.cpp`/CLI names unchanged), with C++17 migration and the `ElemType*`
+scope boundary (they remain Field/Selected type selectors, not `DataType`
+values). Keep the guide and `docs/qlat-utils/qlat_lat_data.md` in sync when
+the LatData API changes.
 
 The Sphinx site is built from `docs/` and deployed to
 <https://jinluchang.github.io/Qlattice> by CI, so:

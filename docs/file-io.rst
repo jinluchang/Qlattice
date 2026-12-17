@@ -122,14 +122,22 @@ typed-name shims and dtype alias strings are removed. ``ElemType*`` remain
 Field/Selected type selectors, not ``DataType`` values. See
 ``docs/qlat-utils/qlat_lat_data.md`` for the full API and
 ``docs/contents/latdata-migration.md`` for the old→new mapping, removed names,
-``DataType`` conversion helpers and known limitations.
+``DataType`` conversion helpers and known limitations. Python ``LatData``
+arithmetic operators and ``set_zero()`` are removed; use a writable zero-copy
+``np.asarray(ld)`` view for in-place operations (``to_numpy()`` is a copy),
+and the former ``qlat_utils.data`` wrapper class is removed while the module's
+helper functions remain.
 
 In C++ the in-memory storage is the element-tagged template ``LatDataT<T>``
 with element tags ``ComplexD``, ``RealD``, ``ComplexF``, ``RealF``, ``Long`` and
 ``Int``; the old concrete ``LatData*`` structs are removed. The type-erased
 dtype-tagged C++ handle is ``LatData``, not a mixed real/complex storage
-container, and its ``view()`` returns the non-owning runtime-typed ``DataView``
-(``data-view.h``). The C++ enum is ``qlat::DataType`` (``enum class DataType :
+container, and its ``view()`` returns the non-owning runtime-typed public-field
+``DataView`` struct (``data-view.h``) with fields ``dtype``, ``data``,
+``data_mut``, ``element_count``, ``itemsize``, ``shape`` and ``strides``; its
+accessors and in-place mutator/kernel methods are removed, ``data_mut`` is null
+for a const-only/default view, and ``LatDataT<T>`` free arithmetic/``set_zero``
+remain. The C++ enum is ``qlat::DataType`` (``enum class DataType :
 std::uint32_t``) with members
 ``ComplexD``/``RealD``/``ComplexF``/``RealF``/``Long``/``Int``; complex values
 are stored directly as ``ComplexD``/``ComplexF`` elements. The hidden
@@ -207,7 +215,6 @@ shape; complex scalars append the hidden ``re-im`` dimension).
    LatData.glb_sum
    LatData.glb_sum_in_place
    LatData.bcast
-   LatData.set_zero
    LatData.is_complex
    mk_lat_data
    load_lat_data
@@ -227,7 +234,7 @@ C++ example: ``examples-cpp/latio/main.cpp``
 
 .. literalinclude:: ../examples-cpp/latio/main.cpp
 
-C++ code: ``qlat-utils/include/qlat-utils/lat-io.h``
+C++ code: ``qlat-utils/include/qlat-utils/lat-data.h``
 
 See the source code in the repository for details.
 

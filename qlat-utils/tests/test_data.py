@@ -7,7 +7,7 @@ computation rather than against fixture values.\n
 Covered here: the ``interp`` family, the ``get_threshold_*`` inverse lookups, the
 in-place partial sums, the averaging/blocking helpers (``average``,
 ``block_data``, ``avg_err``), the component-wise ``fsqr``/``fsqrt``/``err_sum``
-pair, ``get_val_exp``, the ``Data`` wrapper, and the ``show_val``/``show_val_err``
+pair, ``get_val_exp``, and the ``show_val``/``show_val_err``
 formatter with its ``ShowKwargs`` context manager.\n
 Two API notes that are easy to get wrong and are pinned below: ``show_val_err``
 takes a ``(value, error)`` **tuple** as its single positional argument (it is not
@@ -361,34 +361,6 @@ class TestGetValExp(QlatUtilsTestCase):
         self.assertEqual(exponent, 3)
 
 ### -------------------------------------------------------------------
-
-class TestDataWrapper(QlatUtilsTestCase):
-    """The ``Data`` container that carries a value through the helpers."""
-
-    def test_get_val_returns_the_payload(self):
-        self.assert_close_arrays(qu.Data(3.5).get_val(), 3.5)
-
-    def test_arithmetic(self):
-        self.assert_close_arrays((qu.Data(1.0) + qu.Data(2.0)).get_val(), 3.0)
-        self.assert_close_arrays((qu.Data(3.0) - qu.Data(1.0)).get_val(), 2.0)
-        self.assert_close_arrays((qu.Data(2.0) * 3.0).get_val(), 6.0)
-        self.assert_close_arrays((-qu.Data(2.0)).get_val(), -2.0)
-
-    def test_qnorm(self):
-        self.assert_close_arrays(qu.Data(3.0).qnorm(), 9.0)
-        self.assert_close_arrays(qu.Data(3 + 4j).qnorm(), 25.0)
-
-    def test_str_is_informative(self):
-        self.assertIn("3.5", str(qu.Data(3.5)))
-
-    def test_copy_is_independent(self):
-        import copy
-        #
-        original = qu.Data(1.0)
-        shallow = copy.copy(original)
-        deep = copy.deepcopy(original)
-        self.assert_close_arrays(shallow.get_val(), 1.0)
-        self.assert_close_arrays(deep.get_val(), 1.0)
 
 ### -------------------------------------------------------------------
 

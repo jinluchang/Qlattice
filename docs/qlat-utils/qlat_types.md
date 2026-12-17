@@ -34,14 +34,15 @@ These types serve as metadata bridges between C++ field storage and Python's buf
 > `ComplexF`, `RealF`, `Long`, `Int`), which mirror the six-value C++ enum
 > `qlat::DataType` in its self-contained installed header
 > `qlat-utils/qlat_utils/include/qlat-utils/data-type.h` (included directly by
-> `lat-io.h` and `data-view.h`). `DataType` is not `ElemType*`: `ElemType*` are not accepted by
+> `lat-data.h` and `data-view.h`). `DataType` is not `ElemType*`: `ElemType*` are not accepted by
 > `LatData(dtype=...)` and raise `TypeError`. The only current bridge is the
 > selected-points `to_lat_data`/`from_lat_data` mapping; full migration of
 > `ElemType*` to a shared type vocabulary is future work. On the C++ side the
 > in-memory container is the element-tagged `LatDataT<T>` (element tags
 > `ComplexD`/`RealD`/`ComplexF`/`RealF`/`Long`/`Int`; the old concrete
 > `LatData*` structs are removed), the type-erased handle is `LatData`, and
-> `DataView` is the non-owning runtime-typed view. The generic `DataType` name
+> `DataView` is the non-owning runtime-typed public-field struct (seven public
+> fields, no accessors or mutators/kernels). The generic `DataType` name
 > is intentionally a seed for a future qlat-wide type system (a later step),
 > not a claim that the full qlat-wide type system exists in this release. See
 > [the migration guide](../contents/latdata-migration.md).
@@ -65,11 +66,11 @@ C++ defines the enum as `enum class DataType : std::uint32_t` with
 `ComplexD = 1`, `RealD = 2`, `ComplexF = 3`, `RealF = 4`, `Long = 5`,
 `Int = 6`; `Long` maps to `int64` and `Int` maps to `int32`. Its
 self-contained installed `data-type.h` header (only `<cstdint>` and
-`<type_traits>`; included directly by `lat-io.h` and `data-view.h`) statically
+`<type_traits>`; included directly by `lat-data.h` and `data-view.h`) statically
 asserts the underlying type and all six values, and the Cython extern enum and
 C++ `LatDataPayload` variant use the same Long-before-Int order. The Cython
 `extern enum` in `everything.pxd` is only a binding declaration.
-`LatDataElementTraits<T>` remains in `lat-io.h` because it maps the element-tag
+`LatDataElementTraits<T>` remains in `lat-data.h` because it maps the element-tag
 aliases from `complex.h`/`show.h` to `DataType`; moving it into `data-type.h`
 would add those dependencies and break the header's self-containment. The
 remaining trait surface and the removed-helper notes are in

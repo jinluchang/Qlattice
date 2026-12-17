@@ -398,7 +398,7 @@ cdef extern from "qlat-utils/coordinate-d.h" namespace "qlat":
 
 cdef extern from *:
     """
-    #include "qlat-utils/lat-io.h"
+    #include "qlat-utils/lat-data.h"
     static void __Pyx_CppExn2PyErr();
     static inline void qlat_latdata_handler() {
       try {
@@ -476,7 +476,7 @@ cdef extern from *:
 
 cdef extern from "qlat-utils/qar.h" namespace "qlat":
 
-    # QFile must be complete before the lat-io.h block below uses it; a
+    # QFile must be complete before the lat-data.h block below uses it; a
     # separate forward `cdef cppclass QFile: pass` is not merged by Cython.
     cdef cppclass QFileType:
         pass
@@ -507,24 +507,15 @@ cdef extern from "qlat-utils/data-type.h" namespace "qlat":
 cdef extern from "qlat-utils/data-view.h" namespace "qlat":
 
     cdef cppclass DataView:
-        DataType dtype()
-        const void* data() const
-        void* data_mut()
-        size_t element_count()
-        size_t size()
-        size_t itemsize()
-        Int ndim()
-        Long dim(const Int axis) except +
-        Long stride(const Int axis) except +
-        void zero_in_place() except +
-        void add_in_place(const DataView& other) except +
-        void sub_in_place(const DataView& other) except +
-        void neg_in_place() except +
-        void mul_in_place_int(const Long factor) except +
-        void mul_in_place_real(const double factor) except +
-        void mul_in_place_complex(const double real, const double imag) except +
+        DataType dtype
+        const void* data
+        void* data_mut
+        size_t element_count
+        size_t itemsize
+        std_vector[Long] shape
+        std_vector[Long] strides
 
-cdef extern from "qlat-utils/lat-io.h" namespace "qlat":
+cdef extern from "qlat-utils/lat-data.h" namespace "qlat":
 
     cdef cppclass LatDim:
         std_string name
@@ -584,7 +575,7 @@ cdef extern from "qlat-utils/lat-io.h" namespace "qlat":
         void glb_sum_in_place() except +qlat_latdata_handler
         LatData glb_sum() except +qlat_latdata_handler
 
-cdef extern from "qlat-utils/lat-io.h" namespace "qlat::latdata":
+cdef extern from "qlat-utils/lat-data.h" namespace "qlat::latdata":
 
     bool is_valid_dtype(const DataType dtype)
     bool dtype_is_complex(const DataType dtype)

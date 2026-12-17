@@ -43,7 +43,9 @@ q.json_results_append("lat-io-test2: v0 data_sig", q.get_data_sig(ld, rs.copy())
 q.json_results_append(
     "lat-io-test2: v0 data_sig rs1", q.get_data_sig(ld, rs.split("1")), 1e-14
 )
-ld.set_zero()
+ld_view = np.asarray(ld)
+ld_view[...] = 0
+del ld_view
 q.json_results_append(f"lat-io-test2: v1 info={ld.info()} is_complex={ld.is_complex()}")
 q.json_results_append("lat-io-test2: v1 data_sig", q.get_data_sig(ld, rs.copy()), 1e-14)
 ld.save("results/v1.lat")
