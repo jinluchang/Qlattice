@@ -449,13 +449,13 @@ class TestStaticConformance(QlatUtilsTestCase):
         lat_data_func = self.read_source("include/qlat-utils/lat-data-func.h")
         dtype_header = self.read_source("include/qlat-utils/data-type.h")
         self.assertIn("#include <qlat-utils/complex.h>", dtype_header)
-        self.assertIn("constexpr bool is_supported_element()", dtype_header)
+        self.assertIn("constexpr bool is_supported_element_by_lat_data()", dtype_header)
         self.assertIn("constexpr DataType element_to_data_type()", dtype_header)
         self.assertNotIn("LatDataElementTraits", dtype_header)
         self.assertNotIn("LatDataElementTraits", lat_data_func)
-        self.assertIn("is_supported_element<T>()", lat_data_func)
+        self.assertIn("is_supported_element_by_lat_data<T>()", lat_data_func)
         self.assertIn("element_to_data_type<T>()", lat_data_func)
-        self.assertIn("is_supported_element<T>()", lat_data)
+        self.assertIn("is_supported_element_by_lat_data<T>()", lat_data)
         for removed in (
             "IsLatDataElement",
             "is_lat_data_element_v",

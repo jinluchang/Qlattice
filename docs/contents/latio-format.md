@@ -11,7 +11,7 @@ Internal limits/MPI declarations live in the non-installed
 `lat-data-func.h` explicitly when using helpers or collectives.
 `qlat-utils/include/qlat-utils/data-type.h` is independent of LatData and
 standalone-compilable; it includes `complex.h` for the tag aliases and defines
-`is_supported_element<T>()` and `element_to_data_type<T>()`; it can be included
+`is_supported_element_by_lat_data<T>()` and `element_to_data_type<T>()`; it can be included
 directly.
 
 Example code is `examples-cpp/latio/main.cpp` and `examples-py/lat-io.py`.

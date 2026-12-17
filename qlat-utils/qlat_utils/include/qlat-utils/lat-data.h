@@ -38,7 +38,7 @@ struct API LatDataT {
   LatInfo info;
   std::vector<T> res;
   //
-  static_assert(is_supported_element<T>(),
+  static_assert(is_supported_element_by_lat_data<T>(),
                 "LatDataT<T> requires T to be ComplexD, RealD, ComplexF, "
                 "RealF, Long, or Int");
   //

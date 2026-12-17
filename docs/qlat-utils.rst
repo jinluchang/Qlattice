@@ -18,6 +18,11 @@ installed by ``./scripts/qlat-utils.sh``; its runtime dependencies are
 ``.lat`` file format; the C++ layer stores elements in element-tagged
 ``LatDataT<T>`` containers and exposes the runtime-typed public-field
 ``DataView`` struct (seven public fields; no accessors or mutators/kernels).
+The C++ raw-byte ``get_data(const DataView&)`` overload is declared in
+``utils.h`` (which includes ``data-view.h``) and defined out-of-line in
+``lib/utils.cpp`` next to ``get_data(const std::string&)``; it returns
+``Vector<Char>`` and has no ``get_data`` in ``data-view.h`` itself. It is a
+free read-only raw-byte helper and has no Python/Cython API.
 Python ``LatData`` arithmetic/``set_zero`` and the former ``qlat_utils.data``
 wrapper class are removed; use writable ``np.asarray(ld)`` views for array
 arithmetic. See

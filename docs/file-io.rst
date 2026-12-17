@@ -144,7 +144,17 @@ exceptions, ``qnorm``/helpers and the free collectives; internal
 limits/MPI declarations live in the non-installed
 ``qlat_utils/lib/lat-data-internal.h``. There is no shim, so include
 ``lat-data-func.h`` for helpers/collectives and ``data-view.h``/``qar.h``
-explicitly for ``view()``/QFile methods. ``LatData`` is a public-field struct
+explicitly for ``view()``/QFile methods. The raw-byte
+``get_data(const DataView&)`` overload is declared in
+``qlat_utils/include/qlat-utils/utils.h`` (which includes ``data-view.h``) and
+defined out-of-line in ``qlat_utils/lib/utils.cpp`` next to
+``get_data(const std::string&)``; ``data-view.h`` itself stays standalone with
+no ``get_data``. It returns a flat
+non-owning ``Vector<Char>``, reads ``view.data`` (``data_mut`` remains directly
+available), validates the dtype/itemsize/non-null ``data``/byte-count limits,
+returns an empty vector for an empty view, and throws
+``std::invalid_argument`` for invalid metadata; it is a non-template raw-byte
+overload with no Cython/Python API. ``LatData`` is a public-field struct
 with fields ``data`` and ``dtype``; the C++ collectives are free functions
 ``bcast(LatData&, Int)``, ``glb_sum_in_place(LatData&)`` and
 ``glb_sum(const LatData&)`` while the Python ``LatData`` methods remain
@@ -158,7 +168,7 @@ payloads or MPI payloads.
 The enum lives in the self-contained, LatData-independent ``data-type.h``
 header (includes ``complex.h`` for the tag aliases and is included by
 ``lat-data.h``/``data-view.h``); it defines the constexpr function templates
-``is_supported_element<T>()`` and ``element_to_data_type<T>()``, replacing the
+``is_supported_element_by_lat_data<T>()`` and ``element_to_data_type<T>()``, replacing the
 removed ``LatDataElementTraits`` struct/specializations.
 
 The file format is the legacy unversioned ``.lat`` format, unchanged: the
@@ -252,7 +262,9 @@ C++ example: ``examples-cpp/latio/main.cpp``
 
 C++ code: ``qlat-utils/include/qlat-utils/lat-data.h`` (minimal types) and
 ``qlat-utils/include/qlat-utils/lat-data-func.h`` (helpers/collectives; includes
-the base header)
+the base header). DataView raw-byte access is
+``qlat-utils/include/qlat-utils/utils.h`` (``get_data(const DataView&)``;
+includes ``data-view.h``).
 
 See the source code in the repository for details.
 

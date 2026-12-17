@@ -575,9 +575,14 @@ Configuration: `.clang-format` (Google base, Linux braces, left pointers).
   `data-view.h`/`qar.h` explicitly for `view()`/QFile methods. Internal
   limits, the MPI descriptor and `is_valid_utf8` live in non-installed
   `qlat-utils/qlat_utils/lib/lat-data-internal.h`.
+  The raw-byte `get_data(const DataView&)` overload is declared in `utils.h`
+  (which includes `data-view.h`) and defined out-of-line in `lib/utils.cpp`
+  next to `get_data(const std::string&)`; include `utils.h` for it, while
+  `data-view.h` stays standalone with no `get_data`. It returns `Vector<Char>`
+  and has no element-type parameter.
   `data-type.h` is independent of LatData and self-contained; it includes
   `complex.h` for the six tag aliases and defines
-  `is_supported_element<T>()` and `element_to_data_type<T>()`; it is
+  `is_supported_element_by_lat_data<T>()` and `element_to_data_type<T>()`; it is
   standalone-compilable and can be included directly.
 
 ### Error Handling
@@ -762,7 +767,11 @@ are public-member structs with no redundant `public:` labels, no
 trailing-underscore fields and `typename` template parameters), the
 public-field C++
 `DataView` struct (seven public fields; no accessors or mutators/kernels;
-constructor validation only; `data_mut` null for const-only/default views),
+constructor validation only; `data_mut` null for const-only/default views;
+raw-byte `get_data(const DataView&)` -> `Vector<Char>` declared in `utils.h`
+(which includes `data-view.h`) and defined out-of-line in `lib/utils.cpp` next
+to `get_data(const std::string&)`; `data-view.h` remains standalone with no
+`get_data`; no Python/Cython API),
 the split of the C++ public headers into minimal installed `lat-data.h` and
 installed `lat-data-func.h` (helpers, exceptions and free collectives
 in the latter; internal limits/MPI descriptor/`is_valid_utf8` in
@@ -774,7 +783,7 @@ non-installed `lib/lat-data-internal.h`; no shim), the public C++ collectives
 families + `extern template` for six types in `lat-data-func.h`, definitions
 in `lat-data-templates-impl.h`/`lat-data-templates.cpp` via 84 symbols;
 `LatDataT` static_assert and return-type SFINAE `LatDataElementReturn` based
-on `is_supported_element<T>()`; header templates retained; moved template
+on `is_supported_element_by_lat_data<T>()`; header templates retained; moved template
 mangled names require a full rebuild, and the final trait-to-constexpr change
 is another full-rebuild change),
 the removed Python `LatData` arithmetic/`set_zero` and `qlat_utils.data`
@@ -783,12 +792,12 @@ generic `q.set_zero` helper no longer handling LatData), the hidden trailing
 `re-im` (only inside the legacy `.lat` codec), and the generic
 `qlat::DataType` enum in its own self-contained installed, LatData-independent
 `data-type.h` header (includes `complex.h` for tag visibility and defines
-`is_supported_element<T>()`/`element_to_data_type<T>()`; `enum class DataType :
+`is_supported_element_by_lat_data<T>()`/`element_to_data_type<T>()`; `enum class DataType :
 std::uint32_t`; `ComplexD=1`, `RealD=2`, `ComplexF=3`, `RealF=4`, `Long=5`,
 `Int=6`; `Long` maps to `int64`, `Int` to `int32`; Cython extern binding only;
 seed for a future qlat-wide type system), with the former public
 `LatDataElementTraits` struct and its six specializations removed (use
-`is_supported_element<T>()`/`element_to_data_type<T>()`); the
+`is_supported_element_by_lat_data<T>()`/`element_to_data_type<T>()`); the
 `IsLatDataElement`/`is_lat_data_element_v` helpers and unused
 `IsDataVectorType<LatDataT<T>>` specialization are removed, generic
 `IsDataVectorType`/`IsDataValueType`/`IsGetDataType` infrastructure remains,

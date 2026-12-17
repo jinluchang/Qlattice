@@ -33,7 +33,7 @@ static_assert(static_cast<std::uint32_t>(DataType::ComplexD) == 1 &&
               "DataType member values must stay stable.");
 
 template <typename T>
-constexpr bool is_supported_element() noexcept
+constexpr bool is_supported_element_by_lat_data() noexcept
 {
   return std::is_same_v<T, ComplexD> || std::is_same_v<T, RealD> ||
          std::is_same_v<T, ComplexF> || std::is_same_v<T, RealF> ||
@@ -56,7 +56,7 @@ constexpr DataType element_to_data_type() noexcept
   } else if constexpr (std::is_same_v<T, Int>) {
     return DataType::Int;
   } else {
-    static_assert(is_supported_element<T>(),
+    static_assert(is_supported_element_by_lat_data<T>(),
                   "element_to_data_type<T> requires T to be ComplexD, RealD, "
                   "ComplexF, RealF, Long, or Int");
     return DataType::ComplexD;

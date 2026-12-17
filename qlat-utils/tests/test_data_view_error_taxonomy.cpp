@@ -1,10 +1,12 @@
-#include <qlat-utils/data-view.h>
+#include <qlat-utils/utils.h>
 
 #include <cstdint>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 using namespace qlat;
@@ -19,6 +21,10 @@ static_assert(static_cast<std::uint32_t>(DataType::ComplexD) == 1 &&
                   static_cast<std::uint32_t>(DataType::Long) == 5 &&
                   static_cast<std::uint32_t>(DataType::Int) == 6,
               "DataType member values must stay stable.");
+
+static_assert(std::is_same<decltype(get_data(std::declval<const DataView&>())),
+                           Vector<Char>>::value,
+              "get_data(DataView) must return a raw byte Vector.");
 
 namespace
 {  //
@@ -168,6 +174,92 @@ void test_pointer_semantics()
   }
 }
 
+template <typename M>
+void test_raw_get_data()
+{
+  alignas(16) M storage[2] = {M(3), M(4)};
+  const std::vector<Long> shape = {2};
+  const DataType dtype = element_to_data_type<M>();
+  const std::string tag = std::to_string(static_cast<std::uint32_t>(dtype));
+  DataView mutable_view(static_cast<void*>(storage), dtype, shape);
+  const DataView const_view(static_cast<const void*>(storage), dtype, shape);
+  const Vector<Char> mutable_bytes = get_data(mutable_view);
+  expect("raw get_data size " + tag,
+         mutable_bytes.size() == static_cast<Long>(2 * sizeof(M)));
+  expect("raw get_data data " + tag,
+         mutable_bytes.data() == reinterpret_cast<const Char*>(storage));
+  const Vector<Char> const_bytes = get_data(const_view);
+  expect("const raw get_data size " + tag,
+         const_bytes.size() == static_cast<Long>(2 * sizeof(M)));
+  expect("const raw get_data data " + tag,
+         const_bytes.data() == reinterpret_cast<const Char*>(storage));
+  const DataView scalar_view(static_cast<const void*>(storage), dtype,
+                             std::vector<Long>{});
+  const Vector<Char> scalar_bytes = get_data(scalar_view);
+  expect("scalar raw get_data size " + tag,
+         scalar_bytes.size() == static_cast<Long>(sizeof(M)));
+  expect("scalar raw get_data data " + tag,
+         scalar_bytes.data() == reinterpret_cast<const Char*>(storage));
+}
+
+void test_get_data_empty()
+{
+  {
+    const DataView empty;
+    expect("default raw get_data size", get_data(empty).size() == 0);
+  }
+  {
+    const DataView empty(static_cast<const void*>(nullptr), DataType::Int,
+                         std::vector<Long>{0, 3});
+    expect("empty raw get_data size", get_data(empty).size() == 0);
+  }
+}
+
+void test_get_data_errors()
+{
+  alignas(16) std::uint64_t storage[8] = {};
+  const std::vector<Long> shape = {2};
+  {
+    DataView view(static_cast<void*>(storage), DataType::Int, shape);
+    view.dtype = static_cast<DataType>(0);
+    expect_throw<std::invalid_argument>("raw invalid dtype",
+                                        [&] { (void)get_data(view); });
+    view.dtype = DataType::Int;
+    view.itemsize = 8;
+    expect_throw<std::invalid_argument>("raw itemsize mismatch",
+                                        [&] { (void)get_data(view); });
+  }
+  {
+    DataView view(static_cast<void*>(storage), DataType::Int, shape);
+    view.element_count =
+        static_cast<std::size_t>(std::numeric_limits<Long>::max()) /
+            view.itemsize +
+        1;
+    expect_throw<std::invalid_argument>("raw byte count too large",
+                                        [&] { (void)get_data(view); });
+  }
+  {
+    const DataView null_view(static_cast<const void*>(nullptr), DataType::Int,
+                             shape);
+    expect_throw<std::invalid_argument>("raw null data",
+                                        [&] { (void)get_data(null_view); });
+  }
+  {
+    const Long max_dim = 2147483647L;
+    const DataView huge_view(static_cast<const void*>(storage),
+                             DataType::ComplexD,
+                             std::vector<Long>{max_dim, max_dim});
+    expect_throw<std::invalid_argument>("raw huge byte count",
+                                        [&] { (void)get_data(huge_view); });
+  }
+  {
+    DataView invalid_empty;
+    invalid_empty.dtype = static_cast<DataType>(0);
+    expect_throw<std::invalid_argument>("raw invalid dtype empty",
+                                        [&] { (void)get_data(invalid_empty); });
+  }
+}
+
 }  // namespace
 
 int main()
@@ -175,6 +267,14 @@ int main()
   test_constructor_validation();
   test_legal_constructor_shapes();
   test_pointer_semantics();
+  test_raw_get_data<ComplexD>();
+  test_raw_get_data<RealD>();
+  test_raw_get_data<ComplexF>();
+  test_raw_get_data<RealF>();
+  test_raw_get_data<Long>();
+  test_raw_get_data<Int>();
+  test_get_data_empty();
+  test_get_data_errors();
   if (failures != 0) {
     std::cerr << failures << " DataView C++ contract check(s) failed"
               << std::endl;

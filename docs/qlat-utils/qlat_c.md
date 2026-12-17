@@ -104,7 +104,7 @@ and standalone-compilable; includes `complex.h` for the tag aliases, plus
 members `ComplexD`, `RealD`, `ComplexF`, `RealF`,
 `Long`, `Int` (`enum class DataType : std::uint32_t`; `Long=5`, `Int=6`).
 `everything.pxd` carries only the Cython extern binding. The header provides
-the independent constexpr function templates `is_supported_element<T>()`
+the independent constexpr function templates `is_supported_element_by_lat_data<T>()`
 (SFINAE-safe) and `element_to_data_type<T>()` (tag-to-`DataType` mapping); the
 former public `LatDataElementTraits` struct/specializations are removed. The
 C++ storage is the element-tagged `LatDataT<T>` container;

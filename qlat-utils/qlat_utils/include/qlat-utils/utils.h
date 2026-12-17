@@ -1,5 +1,6 @@
 #pragma once
 
+#include <qlat-utils/data-view.h>
 #include <qlat-utils/types.h>
 
 #include <map>
@@ -158,6 +159,10 @@ qacc Vector<M> get_data(Vector<M> vec, const Long size)
 }
 
 Vector<char> get_data(const std::string& str);
+
+// Raw byte access to a contiguous row-major DataView, like
+// get_data(std::string).
+Vector<Char> get_data(const DataView& view);
 
 // -------------------
 

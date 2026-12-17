@@ -43,7 +43,11 @@ These types serve as metadata bridges between C++ field storage and Python's buf
 > `ComplexD`/`RealD`/`ComplexF`/`RealF`/`Long`/`Int`; the old concrete
 > `LatData*` structs are removed), the type-erased handle is `LatData`, and
 > `DataView` is the non-owning runtime-typed public-field struct (seven public
-> fields, no accessors or mutators/kernels). The generic `DataType` name
+> fields, no accessors or mutators/kernels; its raw-byte
+> `get_data(const DataView&)` overload is declared in `utils.h` (which
+> includes `data-view.h`) and defined out-of-line in `lib/utils.cpp` next to
+> `get_data(const std::string&)`, not in `data-view.h` itself). The generic
+> `DataType` name
 > is intentionally a seed for a future qlat-wide type system (a later step),
 > not a claim that the full qlat-wide type system exists in this release. See
 > [the migration guide](../contents/latdata-migration.md).
@@ -75,11 +79,11 @@ It statically asserts the underlying type and all six values, and the Cython
 extern enum and C++ `LatDataPayload` variant use the same Long-before-Int
 order. The Cython `extern enum` in `everything.pxd` is only a binding
 declaration. The header defines two independent constexpr function templates
-in namespace `qlat`: `is_supported_element<T>()` (an SFINAE-safe predicate for
+in namespace `qlat`: `is_supported_element_by_lat_data<T>()` (an SFINAE-safe predicate for
 the six tags) and `element_to_data_type<T>()` (maps a supported tag to
 `DataType`; its `static_assert` fires only for an unsupported `T`).
 `LatDataT`'s static_assert, `from_typed`/`as_typed` and the
-`LatDataElementReturn` SFINAE use `is_supported_element<T>()`; `from_typed`
+`LatDataElementReturn` SFINAE use `is_supported_element_by_lat_data<T>()`; `from_typed`
 uses `element_to_data_type<T>()` for the dtype. The former public
 `LatDataElementTraits` struct and its six specializations are removed; there is
 no public replacement trait type. See

@@ -189,6 +189,21 @@ template <typename M>
 Vector<M> get_data(const SelectedField<M>& sf);
 ```
 
+For a ``qlat_utils`` `DataView`, include `<qlat-utils/utils.h>` and use the
+raw-byte overload (returns `Vector<Char>`):
+
+```c++
+Vector<Char> get_data(const DataView& view);
+```
+
+`utils.h` includes `data-view.h` and declares the overload; its out-of-line
+definition is in `qlat-utils/qlat_utils/lib/utils.cpp` next to
+`get_data(const std::string&)`. `data-view.h` itself remains standalone with no
+`get_data`. This is a non-template raw-byte overload with no element-type
+parameter. It reads `view.data` and validates the dtype/itemsize/non-null
+pointer/byte-count limits; an empty view returns an empty `Vector<Char>`, and
+invalid metadata throws `std::invalid_argument`.
+
 ### Set zero
 
 ```c++

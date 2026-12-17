@@ -72,7 +72,8 @@ const T* LatDataT<T>::data() const
 
 // ------------------------------------------
 // Element-tagged containers.  `LatDataT<T>` is the canonical C++ container;
-// the six supported element tags are checked by `is_supported_element<T>()`.
+// the six supported element tags are checked by
+// `is_supported_element_by_lat_data<T>()`.
 // There are no separate concrete container structs.
 
 namespace latdata
@@ -82,7 +83,8 @@ namespace latdata
 // keeps unrelated explicit template calls (for example qlat's qnorm<M>() for
 // field elements) from instantiating LatDataT<T> as an overload candidate.
 template <typename T, typename R>
-using LatDataElementReturn = std::enable_if_t<is_supported_element<T>(), R>;
+using LatDataElementReturn =
+    std::enable_if_t<is_supported_element_by_lat_data<T>(), R>;
 //
 }  // namespace latdata
 
@@ -540,7 +542,7 @@ lat_data_load_sync_node(const std::string& path,
 template <typename T>
 LatDataT<T>& LatData::as_typed()
 {
-  static_assert(is_supported_element<T>(),
+  static_assert(is_supported_element_by_lat_data<T>(),
                 "LatData::as_typed<T> requires T to be ComplexD, RealD, "
                 "ComplexF, RealF, Long, or Int");
   LatDataT<T>* p = std::get_if<LatDataT<T>>(&data);
@@ -556,7 +558,7 @@ LatDataT<T>& LatData::as_typed()
 template <typename T>
 const LatDataT<T>& LatData::as_typed() const
 {
-  static_assert(is_supported_element<T>(),
+  static_assert(is_supported_element_by_lat_data<T>(),
                 "LatData::as_typed<T> requires T to be ComplexD, RealD, "
                 "ComplexF, RealF, Long, or Int");
   const LatDataT<T>* p = std::get_if<LatDataT<T>>(&data);
@@ -572,10 +574,10 @@ const LatDataT<T>& LatData::as_typed() const
 template <typename T>
 LatData LatData::from_typed(const LatDataT<T>& ld)
 {
-  static_assert(is_supported_element<T>(),
+  static_assert(is_supported_element_by_lat_data<T>(),
                 "LatData::from_typed<T> requires T to be ComplexD, RealD, "
                 "ComplexF, RealF, Long, or Int");
-  if constexpr (is_supported_element<T>()) {
+  if constexpr (is_supported_element_by_lat_data<T>()) {
     LatDataPayload payload(ld);
     return LatData(std::move(payload), element_to_data_type<T>());
   } else {
