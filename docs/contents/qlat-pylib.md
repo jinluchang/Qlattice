@@ -93,7 +93,7 @@ class LatData:
     def astype(self, dtype, *, casting = "same_kind"):
         # dtype must be a DataType; always returns a new object;
         # NumPy ndarray.astype semantics
-    # I/O (legacy .lat format; load* returns self; dtype=None infers)
+    # I/O (.lat format; load* returns self; dtype=None infers)
     def save_node(self, path):
     def load_node(self, path, *, dtype = None):
     def save(self, path):
@@ -110,7 +110,7 @@ class LatData:
     # display, norm and whole-object copy; arithmetic goes through the NumPy view
     def show(self):
     def qnorm(self):
-        # float for float/complex dtypes; exact int for DataType.Int/Long
+        # float for all six dtypes (approximate-only double accumulator)
     # metadata mutation
     def set_dim_sizes(self, dim_sizes, *, dtype = None):
     def set_dim_name(self, dim, name, indices = None):
@@ -132,15 +132,15 @@ class LatData:
         # NumPy indexing; slicing returns a NumPy view that pins the buffer
     def __getstate__(self):
     def __setstate__(self, state):
-        # versioned dict state; dtype is a DataType member name;
-        # old 5-element/typed/canonical-string v1 pickles are rejected
+        # v1 4-tuple state: ("v1", DataType member name, dims, ndarray or None);
+        # old dict/5-element/typed/unversioned/canonical-string pickles are rejected
 ```
 
 ```python
 def mk_lat_data(info_list, *, dtype = None):
     # dtype=None -> DataType.ComplexD
 def load_lat_data(path, *, dtype = None):
-    # collective; auto-detects the legacy .lat dtype unless dtype= is given
+    # collective; auto-detects the .lat dtype unless dtype= is given
 ```
 
 ## RngState

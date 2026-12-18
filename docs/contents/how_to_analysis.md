@@ -96,7 +96,7 @@ assert path is not None, f"Cannot find {fn}"
 ### LatData Format
 
 LatData files (`.lat`) store multi-dimensional arrays with metadata in the
-legacy `.lat` format.  The single `LatData` class has a full storage dtype
+`.lat` format.  The single `LatData` class has a full storage dtype
 (`DataType.ComplexD` default, `DataType.RealD`, `DataType.ComplexF`,
 `DataType.RealF`, `DataType.Long`, `DataType.Int`),
 and `load()` adopts the file's dtype and shape (the dtype is inferred from the

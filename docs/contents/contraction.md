@@ -53,7 +53,7 @@ $$
 
 The in-memory contraction tables are complex double `LatDataT<ComplexD>` values
 (element-typed C++ storage, no hidden `re-im` dimension); any complex table
-shown below is a `LatDataT<ComplexD>`.  The legacy `.lat` file encoding is
+shown below is a `LatDataT<ComplexD>`.  The `.lat` file encoding is
 handled by the codec and is not part of these in-memory tables.
 
 ### pion or kaon correlation function

@@ -179,9 +179,9 @@ C++ conversion helper:
   `idx`/`m`/`v`) or a `v` size that differs from the table above raises
   `ValueError`.
 
-Legacy selected-points `.lat` files remain readable through `load`/`load_str`
+Old selected-points `.lat` files remain readable through `load`/`load_str`
 (their `DataType.Long`/`DataType.Int`/`DataType.RealF`/etc. content uses the
-same layout; complexness in the file is encoded by the legacy `.lat` codec's
+same layout; complexness in the file is encoded by the `.lat` codec's
 trailing `re-im` dimension, not by in-memory storage); `save`/`save_str` and
 `bcast` keep their existing semantics. `Int8t`/`Char` keep no conversion
 methods. For the full migration

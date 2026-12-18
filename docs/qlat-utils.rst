@@ -14,7 +14,7 @@ installed by ``./scripts/qlat-utils.sh``; its runtime dependencies are
 
 ``LatData`` is a single class with six ``DataType`` storage values
 (``DataType.ComplexD`` default, ``DataType.RealD``, ``DataType.ComplexF``,
-``DataType.RealF``, ``DataType.Long``, ``DataType.Int``) and the legacy
+``DataType.RealF``, ``DataType.Long``, ``DataType.Int``) and the
 ``.lat`` file format; the C++ layer stores elements in element-tagged
 ``LatDataT<T>`` containers and exposes the runtime-typed public-field
 ``DataView`` struct (seven public fields; no accessors or mutators/kernels).
@@ -29,7 +29,8 @@ arithmetic. See
 ``qlat-utils/qlat_lat_data.md`` for the API and
 ``contents/latdata-migration.md`` for the old typed-name/``is_complex=``/
 alias-string migration, removed Python shims and C++ concrete structs,
-old-pickle rejection and the ``ElemType*`` scope boundary (``ElemType*``
+the v1 4-tuple pickle state and old-pickle rejection and the ``ElemType*``
+scope boundary (``ElemType*``
 remain Field/Selected selectors, not ``DataType`` values).
 
 .. toctree::
@@ -306,14 +307,16 @@ Self-Checks
 -----------
 
 The tests are a standard-library ``unittest`` suite in ``qlat-utils/tests/`` —
-**16 test modules, 673 tests** (all run by default; 0 skipped, 0 xfailed,
+**21 test modules, 686 tests** (all run by default; 0 skipped, 0 xfailed,
 including the multi-chunk ``LatData`` encoding round trip, the ``DataView``
-C++ public-field/constructor contract test, the ``lat-io-diff`` CLI regression
-test, the DataType
-order/underlying-type/string-policy checks, the LatData header-split/
-moved-definition/explicit-instantiation/type-traits/class-head static guards,
-the member-name pickle tests and
-the 4096-resample deterministic randomized-jackknife convergence stress test) —
+C++ public-field/constructor and tagged-error taxonomy tests, the read-only
+``get_data_const``/``ConstVector`` C++ contract and static guards, the
+``lat-data-diff`` CLI regression test, the DataType order/underlying-type/
+string-policy checks, the LatData header-split/moved-definition/
+explicit-instantiation/type-traits/class-head static guards, the
+``mpi_auto_error`` Python/C++ tests, the Cython preflight tests, the
+member-name pickle tests and the 4096-resample deterministic
+randomized-jackknife convergence stress test) —
 part of the
 source tree and of the sdist but not installed with the package, so the suite
 always runs against the **installed** ``qlat_utils``.  They are driven by
@@ -348,15 +351,25 @@ or, from the repository root::
 
     python3 -m unittest discover -s qlat-utils/tests -t qlat-utils -v
 
-Measured in the fresh task-155 default Nix environment: the full suite
-(``python3 -m pytest -v``) reports **673 passed + 2893 subtests passed** in
-3.87 s, with 0 skipped (the 2893 includes the static-guard scan of the two new
-``lat-data-templates`` implementation files and the new
-type-traits/class-head/declaration-location static guards; +36 subtests from
-the new moved-location guards, 673 tests unchanged).  The ``test_cli.py`` CLI
-regression, ``test_data_view_cpp.py`` DataView C++ harness and the DataType
+Measured in the fresh final task-210 default Nix environment: the direct
+suite (``python3 -m pytest``) reports **686 passed, 3039 subtests passed** in
+5.78 s, with 0 skipped; the Nix install check reports **686 passed, 3027
+subtests passed** (the 12-subtest difference is environment/condition-dependent;
+all 686 tests pass in both).  The static guards
+cover the guarded class head, the retained in-class ``static_assert``, the
+moved definitions and explicit instantiations, ``QLAT_ENABLE_IF``/
+``QLAT_ENABLE_IF_ND``, the absent ``qlat::is_same`` wrapper,
+the primary type-trait placements and qlat-level ``type-traits.h``/
+``IsMpiDataType`` split, ``IsDataContainerType`` conditional values,
+``IsBasicLatDataType`` primary/six-specialization split, the absent old
+element helpers, the absent public codec and ``qlat::latdata``
+namespace, ``DataType::None``, the tagged-error/Cython-handler
+contract, the read-only ``ConstVector``/``get_data_const`` overloads and the
+``mpi_auto_error`` signatures.  The ``test_cli.py`` CLI regression,
+``test_data_view_cpp.py`` DataView/error harness,
+``test_vector_cpp.py``/``test_get_data_const.py`` C++ contracts and the DataType
 order/uint32/string-policy guards pass in the fresh environment (not skipped).
-The fresh Nix build install checks also run this suite and pass.  All 673
+The fresh Nix build install checks also run this suite and pass.  All 686
 tests run by default; there is no opt-in slow-test gate.
 
 ``qlat-ref`` is a *test-time* dependency only: the reference-parity checks

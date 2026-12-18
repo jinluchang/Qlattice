@@ -251,7 +251,7 @@ Computes the HVP summed over spatial slices in all 4 directions from a `chvp_16`
 
 **Legacy data loading:** the point-source/HVP readers in this module use the
 generic `q.load_lat_data(...)` loader for both `.lat` and `.lati` files (the
-old per-type `load_lat_data_int` call was removed).  The legacy `.lat` format
+old per-type `load_lat_data_int` call was removed).  The `.lat` format
 is unchanged and the loader auto-detects the dtype from the element-kind
 header, so old `.lati` files still infer `DataType.Int` and old `.lat` files keep
 their inferred dtype/shape; no explicit `dtype=` is needed for existing data.

@@ -95,39 +95,70 @@ unchanged in this release. They are **not** `DataType` values: `ElemType*`
 objects are rejected as `LatData(dtype=...)` inputs with `TypeError`. The only
 bridge is the selected-points `to_lat_data`/`from_lat_data` mapping. The
 Python-visible dtype selector is the `DataType` class (in `qlat_utils.types`,
-re-exported here); on the C++ side the six-value enum `qlat::DataType` lives in
-its self-contained installed header
-`qlat-utils/qlat_utils/include/qlat-utils/data-type.h` (independent of LatData
-and standalone-compilable; includes `complex.h` for the tag aliases and
-`type-traits.h` for `qlat::is_same`, plus `<cstdint>`/`<type_traits>`;
-included directly by `lat-data.h` and
-`data-view.h`) with
-members `ComplexD`, `RealD`, `ComplexF`, `RealF`,
-`Long`, `Int` (`enum class DataType : std::uint32_t`; `Long=5`, `Int=6`).
-`everything.pxd` carries only the Cython extern binding. The header provides
-the independent constexpr function templates `is_supported_element_by_lat_data<T>()`
-(SFINAE-safe) and `element_to_data_type<T>()` (tag-to-`DataType` mapping); the
-former public `LatDataElementTraits` struct/specializations are removed. The
-installed self-contained `type-traits.h` owns the defaulted
-`QLAT_ENABLE_IF` macro, its no-default `QLAT_ENABLE_IF_ND` companion, and
-`qlat::is_same`; `complex.h` includes it for compatibility (only
-`QLAT_ENABLE_IF` and `qlat::is_same` moved from `complex.h`; `QLAT_ENABLE_IF_ND`
-is new). The C++ storage is the element-tagged `LatDataT<T>` container,
-guarded at its class head with
-`QLAT_ENABLE_IF(is_supported_element_by_lat_data<T>())` (second defaulted bool
+re-exported here); on the C++ side the enum `qlat::DataType` lives in its self-contained
+installed header `qlat-utils/qlat_utils/include/qlat-utils/data-type.h`
+(independent of LatData and standalone-compilable; includes `complex.h` for
+the tag aliases, `type-traits.h` and `types.h`, plus
+`<cstdint>`/`<string>`/`<type_traits>`; included
+directly by `lat-data.h` and `data-view.h`) with `None = 0` (C++-only
+invalid/absent sentinel) and the six valid members `ComplexD`, `RealD`,
+`ComplexF`, `RealF`, `Long`, `Int` (`enum class DataType : std::uint32_t`;
+`Long=5`, `Int=6`). `everything.pxd` carries only the Cython extern binding
+(six valid members, matching Python). The element predicate/mapping is the
+`IsBasicLatDataType<M>` trait (primary in `type-traits.h`, six full
+specializations in `data-type.h`; `value`, `is_complex`, `dtype`,
+`ElementaryType = typename IsBasicDataType<M>::ElementaryType`, and
+`get_type_name()`); `data-type.h` includes `types.h` for the mappings.
+Unsupported types have `value=false`, `dtype=DataType::None`,
+`ElementaryType=IsBasicDataType<M>::ElementaryType` (`char` maps to `Char`)
+and `get_type_name()=="unknown_type"`; because `DataType::None` is an enum
+value, `IsBasicLatDataType<DataType::None>` is invalid template syntax. The
+old `is_supported_element_by_lat_data<T>()`/`data_type_from_element<T>()`
+helpers are removed (no aliases). The header also declares the dtype helpers
+`is_valid_dtype`, `dtype_is_complex`, `dtype_is_integer`, `dtype_name`,
+`dtype_from_name` (returns `DataType`; unknown -> `None`) and `can_cast`;
+these helpers are in namespace `qlat`; `dtype_name(None)` rejects with a
+tagged `ValueError`. The former public
+`LatDataElementTraits` struct/specializations are removed; the public
+replacement is `IsBasicLatDataType`. The installed
+self-contained `type-traits.h` owns `QLAT_ENABLE_IF` and its no-default
+`QLAT_ENABLE_IF_ND` companion, plus the six generic primary trait structs
+`IsBasicDataType`, `IsDataValueType`, `IsDataVectorType`, `IsGetDataType`,
+`IsDataContainerType` and `IsBasicLatDataType` in `namespace qlat`; their
+specializations remain in their original headers, with the six
+`IsBasicLatDataType` specializations in `data-type.h`. `IsDataContainerType`
+(the former `GetBasicDataType`, removed with no alias) has primary
+`value=false` with `ElementaryType`/`get_type_name()`, and ten qlat wrapper
+specializations with conditional `value` from `IsBasicDataType`
+(`GaugeFieldT` uses `ColorMatrixT`, `Propagator4dT` uses `WilsonMatrixT`);
+unsupported-inner wrappers are false. The separate
+installed qlat-level `qlat/qlat/include/qlat/type-traits.h` owns the
+`IsMpiDataType` primary; `qlat/mpi.h` includes it and retains the five
+specializations and helpers. `qacc.h` is retained for installed-header
+compatibility. `qlat::is_same`/`qlat::is_same_v` are removed: use
+`std::is_same_v` directly with `<type_traits>` (152 direct uses; value-only on
+NVCC). The C++ storage is the element-tagged `LatDataT<T>` container, guarded
+at its class head with
+`QLAT_ENABLE_IF(IsBasicLatDataType<T>::value)` (second defaulted bool
 class parameter; in-class `static_assert` retained; layout unchanged); the 29
-element helpers and 14 split definitions are unguarded plain templates, and
-the 9 closed helper, 5 `LatDataT` member and 3 `LatData::as_typed`/`from_typed`
-definitions are in private `lib/lat-data-templates-impl.h` with explicit
-instantiations in `lib/lat-data-templates.cpp` (102 new targeted symbols: 54
-helper + 30 class-member + 18 `as_typed`/`from_typed`; the existing 14
-families/84 symbols are unchanged). The 5 non-template `LatDim` helpers are
-`API` definitions in `lib/lat-io.cpp`; `lat-data-func.h` keeps the 5
-open-`VecS` and 3 complex-factor header templates, 4 constants, 2 enums and 3
-exception structs (0 `inline ` definitions, 0 member definitions, 0
-`QLAT_ENABLE_IF_ND`). The old concrete `LatData*` structs are removed. Its
-generic name is
-intentionally a seed for the future qlat-wide type system (a later step). See
+element helpers and 14 split definitions are unguarded plain templates. The
+closed helper definitions (including `get_data_const`), 5 `LatDataT` member
+definitions and 3 `LatData::as_typed`/`from_typed` definitions are in private
+`lib/lat-data-templates-impl.h` with explicit instantiations in
+`lib/lat-data-templates.cpp` (the 8 LatDataT-related `QLAT_ENABLE_IF_ND` uses
+are all in the impl: 5 members + 3 complex-factor operators). The 5 non-template `LatDim`
+helpers are `API` definitions in `lib/lat-data.cpp`; `lat-data-func.h` holds the
+5 open-`VecS` and 3 complex-factor header templates plus declarations, with no
+public constants, status/error enums or exception structs (0 `inline `
+definitions, 0 member definitions, 0 `QLAT_ENABLE_IF_ND`). The old concrete
+`LatData*` structs and old public error types are removed; public errors use
+standard tagged exceptions (`qassert`/`qerr` prefixes, mapped by
+`qlat_latdata_handler`), `check_consistency(const LatInfo&, DataType)` returns
+an empty string or the raw first metadata error, and `qnorm` is approximate-only
+(`RealD`/Python float). Read-only accessors return `ConstVector` (`get_elems_const`,
+`lat_data_get_const`, the 19 `get_data_const` overloads); `as_const()` is
+one-way. Its generic name is intentionally a seed for the future qlat-wide type
+system (a later step). See
 [the migration guide](../contents/latdata-migration.md).
 
 ### MPI / Node Utilities
@@ -137,6 +168,7 @@ intentionally a seed for the future qlat-wide type system (a later step). See
 | `get_id_node()` | MPI rank of the current process |
 | `get_num_node()` | Total number of MPI processes |
 | `sync_node()` | Global MPI barrier |
+| `mpi_auto_error(local_error="", priority=0)` | Consensus error selection across ranks (all ranks call; empty ignored; highest priority wins, ties lowest rank; selected message returned byte-exact; single rank returns locally; transport failures throw) |
 
 ### Timer and Profiling
 
@@ -188,7 +220,7 @@ also exported here and from `qlat_utils.types`). `dtype=` arguments accept
 `DataType` values only, or `None` where optional;
 `DataType.from_str`/`DataType.from_numpy` convert external strings/NumPy dtypes.
 `mk_lat_data(info_list, *, dtype=None)` creates a shaped-zero instance;
-`load_lat_data(path, *, dtype=None)` reads a legacy `.lat` file on node 0 and
+`load_lat_data(path, *, dtype=None)` reads a `.lat` file on node 0 and
 broadcasts it (the dtype is inferred unless an explicit target is given).
 `LatData()` is the shape-`()` scalar of `DataType.ComplexD`; there is no
 unshaped state.
@@ -199,8 +231,9 @@ The old typed Python names (`LatDataRealF`, `LatDataInt`, `LatDataLong`,
 alias strings are removed; the C++ concrete container structs are replaced by
 element-tagged `LatDataT<Element>`. See
 [`qlat_utils.lat_data`](qlat_lat_data.md) and
-[the migration guide](../contents/latdata-migration.md) for details, legacy
-`.lat` compatibility and the old-pickle rejection policy.
+[the migration guide](../contents/latdata-migration.md) for details, `.lat`
+compatibility, the v1 4-tuple pickle state and the old-pickle rejection
+policy.
 
 ## Examples
 

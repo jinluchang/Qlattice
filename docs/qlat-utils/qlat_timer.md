@@ -139,6 +139,25 @@ Return the total number of MPI ranks. Always returns `1` if MPI has not been ini
 
 Perform a global synchronization (via `glb_sum`) to ensure all MPI ranks are synced.
 
+### `mpi_auto_error(local_error="", priority=0) -> str`
+
+C++: `API std::string mpi_auto_error(const std::string& local_error, const Int priority = 0)` in
+`qlat-utils/qlat_utils/include/qlat-utils/mpi-auto.h`, defined in
+`lib/mpi-auto.cpp`; Python: `def mpi_auto_error(str local_error="", int
+priority=0)` in `timer.pyx`, exported top-level from `qlat_utils` and `qlat`.
+
+Every rank must call it together. An empty `local_error` is ignored; the
+aggregate consensus selects the highest `priority` (ties choose the lowest
+rank) and returns that message **byte-exact**, with no tag parsing or
+stripping. With a single rank it returns the local error (or `""`). The
+allgather wire record carries the length and priority of each message; the
+selected message is broadcast only when the consensus is an error. Transport
+failures and oversize messages raise `std::runtime_error` in C++ (untagged
+transport family; Cython maps by type). `mpi_auto_error` is the consensus
+primitive used by the Cython LatData `bcast`/collective `load` preflight;
+see [`qlat_mpi.md`](../qlat/qlat_mpi.md) and
+[`qlat_lat_data.md`](qlat_lat_data.md#mpi-operations).
+
 ---
 
 ## Time Functions

@@ -36,6 +36,11 @@ struct Geometry {
 };
 ```
 
+Geometry is also registered in `qlat/qlat/include/qlat/core.h`, immediately
+after the class, as `IsBasicDataType<Geometry>` (mirroring
+`IsBasicDataType<RngState>` in qlat-utils `types.h`); `IsDataValueType<Geometry>`
+derives `true` with no direct specialization.
+
 ## vector and box
 
 ```c++
@@ -82,7 +87,7 @@ struct API Handle {
 ## Field
 
 ```c++
-template <typename M>
+template <typename M, QLAT_ENABLE_IF(IsDataValueType<M>::value)>
 struct Field {
   bool initialized;
   int multiplicity;
@@ -118,7 +123,10 @@ struct API PointsSelection {
 ```
 
 ```c++
-template <typename M>
+template <typename M, QLAT_ENABLE_IF(IsDataValueType<M>::value)>
+struct SelectedPoints;
+
+template <typename M, QLAT_ENABLE_IF_ND(IsDataValueType<M>::value)>
 struct SelectedPoints {
   bool initialized;
   PointsDistType points_dist_type;  // default PointsDistType::Global (all node has the same data)
@@ -132,7 +140,7 @@ struct SelectedPoints {
 ## SelectedField
 
 ```c++
-template <typename M>
+template <typename M, QLAT_ENABLE_IF(IsDataValueType<M>::value)>
 struct SelectedField {
   bool initialized;
   long n_elems;
@@ -141,3 +149,10 @@ struct SelectedField {
   vector_acc<M> field;
 };
 ```
+
+`Field`, `SelectedPoints`, and `SelectedField` use the LatDataT-style
+`IsDataValueType<M>` class-head guards (`SelectedPoints` is defaulted at its
+forward declaration and `QLAT_ENABLE_IF_ND` at its definition). Default uses
+mangle with a second `true` bool parameter, so a full rebuild is required;
+`FieldM` and the other derived templates keep their heads and inherit the base
+guard.

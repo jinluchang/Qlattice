@@ -19,6 +19,7 @@ Source: `qlat/qlat/mpi.pyx`
 5. [Broadcast Operations](#broadcast-operations)
    - [`bcast_long`, `bcast_double`, `bcast_complex`](#bcast_long-bcast_double-bcast_complex)
    - [`bcast_lat_data`, `bcast_lat_data_in_place`](#bcast_lat_data)
+   - [`mpi_auto_error`](#mpi_auto_error)
 6. [IO Shuffle Utilities](#io-shuffle-utilities)
    - [`get_id_node_list_for_shuffle`](#get_id_node_list_for_shuffle)
 7. [Examples](#examples)
@@ -36,6 +37,16 @@ Most users should use the high-level wrappers `q.begin_with_mpi(size_node_list)`
 and `q.end_with_mpi()` from `mpi_utils.py` rather than calling `begin`/`end`
 directly. The `glb_sum` generic dispatcher is the recommended interface for
 global sums.
+
+On the C++ side, the installed `qlat/qlat/include/qlat/type-traits.h` header
+(includes only `<mpi.h>` and `<string>`) owns the `IsMpiDataType` primary
+trait; `qlat/mpi.h` includes it and retains the five specializations
+(`int8_t`, `int32_t`, `int64_t`, `RealF`, `RealD`) plus the
+`is_mpi_datatype`/`get_mpi_datatype` helpers. The six generic primary traits
+(`IsBasicDataType`, `IsDataValueType`, `IsDataVectorType`, `IsGetDataType`,
+`IsDataContainerType`, `IsBasicLatDataType`) live in the qlat-utils
+`type-traits.h`; `IsBasicLatDataType`'s six specializations are in
+`data-type.h`.
 
 ---
 
@@ -161,16 +172,30 @@ as for `glb_sum_lat_data`.
 In C++ the collectives operate directly on the six element-tagged
 `LatDataT<Element>` containers (`ComplexD`, `RealD`, `ComplexF`, `RealF`,
 `Long`, `Int`) and on the type-erased C++ `LatData` handle through the free
-functions `bcast(LatData&, Int)`, `glb_sum_in_place(LatData&)` and
-`glb_sum(const LatData&)` (declared in `lat-data-func.h`); the Python methods
-expose the single
-`LatData` class.  The MPI protocol versions and golden bytes are unchanged, and
-payloads are canonical element-byte images (complex data is stored directly as
+functions `bcast(LatData&, Int)` and `glb_sum_in_place(LatData&)` (both return
+`Int`, 0 on success; failures throw tagged exceptions) and `glb_sum(const
+LatData&)` (returns a new `LatData`), declared in `lat-data-func.h`; the
+Python methods wrap them and return self/copy (ignoring the C++ `Int`).
+`bcast(LatDataT<T>&, Int)` remains `void`; in-place `glb_sum_in_place` on
+`LatDataT<T>`, scalar `T&` and `Vector<M>` returns `Int`; out-of-place
+`glb_sum` remains. The Python methods expose the single `LatData` class. The
+MPI protocol versions and golden bytes are unchanged, and payloads are
+canonical element-byte images (complex data is stored directly as
 `ComplexD`/`ComplexF` elements; the hidden trailing `re-im` dimension and the
-metadata/`re-im`-split logic exist only in the legacy `.lat` codec).  MPI
+metadata/`re-im`-split logic exist only in the `.lat` codec). MPI
 carries the dtype as a `std::uint8_t` enum value, so the wire dtype code for
 `Long`/`Int` follows `Long=5`/`Int=6` (the descriptor version stays 1;
 same-build ranks agree).
+
+The Python `LatData.bcast` and collective `load`/`load_lat_data` are preceded
+by a Cython preflight that builds a local error record and calls
+`mpi_auto_error` once: local path/dtype/root errors have priority 4 and a
+receiver live-view `BufferError` priority 3, so local argument validation wins
+over a receiver view; highest priority wins, ties use the lowest rank, and all
+ranks raise the selected mapped exception/message. Only on empty consensus is
+the public C++ `bcast`/`load` entered. The old local-status helpers
+(`bcast_with_local_status`/`load_with_local_status`) and their plumbing are
+removed. See [`qlat_lat_data.md`](../qlat-utils/qlat_lat_data.md#mpi-operations).
 
 ---
 
@@ -205,12 +230,32 @@ after a successful broadcast every rank adopts the root's dtype, shape,
 metadata and values.  `root` stays untyped so `LatData.bcast` owns all root
 validation:
 
-- a `bool`, non-integer or array `root` raises `TypeError` locally before
-  entering the collective;
-- an out-of-range integer `root` enters the collective and raises `ValueError`
-  on every rank (status 1), so peers do not hang;
+- a `bool`, non-integer, array or non-indexable `root` raises `TypeError`;
+- an integer `root` outside `int32` or the node range raises `ValueError`;
+- both are collected by the Cython preflight (`mpi_auto_error`, priority 4),
+  so every rank raises the selected mapped exception instead of hanging;
 - a live buffer view on the root is allowed; a live view on a receiving
-  target raises `BufferError` collectively.
+  target raises `BufferError` collectively (preflight priority 3, so local
+  root/dtype errors win).
+
+### `mpi_auto_error`
+
+```python
+mpi_auto_error(local_error="", priority=0) -> str
+```
+
+C++: `API std::string mpi_auto_error(const std::string& local_error, const Int
+priority = 0)` in `qlat-utils/qlat_utils/include/qlat-utils/mpi-auto.h` (defined
+in `lib/mpi-auto.cpp`); Python in `qlat-utils/qlat_utils/timer.pyx` and exported top-level
+from `qlat_utils`/`qlat`.
+
+All ranks must call it together. An empty `local_error` is ignored; the
+highest `priority` wins (ties choose the lowest rank), and the selected message
+is returned byte-exact with no tag parsing. Single-rank calls return the local
+message (or `""`); the allgather wire record carries length and priority, and
+the selected message is broadcast only on error. Transport failures and
+oversize messages throw `RuntimeError` (`std::runtime_error`). It is the
+consensus helper behind the Cython preflight described above.
 
 ---
 

@@ -11,8 +11,8 @@ Source: `qlat-utils/qlat_utils/__main__.py`
 3. [Subcommands](#subcommands)
    - [qlat-utils-config](#qlat-utils-config)
    - [crc32](#crc32)
-   - [lat-io-glimpse](#lat-io-glimpse)
-   - [lat-io-diff](#lat-io-diff)
+   - [lat-data-glimpse](#lat-data-glimpse)
+   - [lat-data-diff](#lat-data-diff)
    - [pickle-glimpse](#pickle-glimpse)
    - [qar-glimpse](#qar-glimpse)
    - [qar](#qar)
@@ -33,11 +33,11 @@ The module dispatches to one of several subcommands for inspecting, comparing, a
 managing lattice QCD data files. Each subcommand is implemented in a separate script
 under `qlat_utils/scripts/`.
 
-The `lat-io-glimpse` and `lat-io-diff` tools use the single `LatData` class and
-read the legacy `.lat` format (all four element-kind headers and all six
+The `lat-data-glimpse` and `lat-data-diff` tools use the single `LatData` class and
+read the `.lat` format (all four element-kind headers and all six
 `DataType` dtypes); old `.lat` files are accepted, old pickles are **not**
-supported (new v1 pickles store a `DataType` member name in the `dtype`
-field).  See [`qlat_lat_data`](qlat_lat_data.md) and
+supported (new v1 pickles use a 4-tuple whose dtype element is a `DataType`
+member name).  See [`qlat_lat_data`](qlat_lat_data.md) and
 [the migration guide](../contents/latdata-migration.md).
 
 ---
@@ -47,8 +47,8 @@ field).  See [`qlat_lat_data`](qlat_lat_data.md) and
 ```
 python3 -m qlat_utils qlat-utils-config ...
 python3 -m qlat_utils crc32 ...
-python3 -m qlat_utils lat-io-glimpse ...
-python3 -m qlat_utils lat-io-diff ...
+python3 -m qlat_utils lat-data-glimpse ...
+python3 -m qlat_utils lat-data-diff ...
 python3 -m qlat_utils pickle-glimpse ...
 python3 -m qlat_utils qar-glimpse ...
 python3 -m qlat_utils qar ...
@@ -82,13 +82,13 @@ Compute and print the CRC32 checksum of one or more files.
 The hash is computed in 64 KB chunks using `zlib.crc32` and printed as an 8-digit
 hexadecimal string.
 
-### `lat-io-glimpse`
+### `lat-data-glimpse`
 
 ```bash
-python3 -m qlat_utils lat-io-glimpse <file1> [file2] ...
+python3 -m qlat_utils lat-data-glimpse <file1> [file2] ...
 ```
 
-Load and display the contents of one or more `LatData` files (legacy `.lat`
+Load and display the contents of one or more `LatData` files (`.lat`
 format) via the generic loader, which auto-detects the dtype from the
 element-kind header and the trailing hidden `re-im` dimension:
 
@@ -105,10 +105,10 @@ element-kind header and the trailing hidden `re-im` dimension:
 The extension is conventional only; the element-kind header inside the file is
 authoritative.  Old pickles are not handled by this tool.
 
-### `lat-io-diff`
+### `lat-data-diff`
 
 ```bash
-python3 -m qlat_utils lat-io-diff <file1> <file2>
+python3 -m qlat_utils lat-data-diff <file1> <file2>
 ```
 
 Compare two `LatData` files and print the norm of their difference.  Both files
@@ -133,7 +133,7 @@ writes nothing to stdout, and prints one clean diagnostic line to stderr using
 `DataType` member names:
 
 ```text
-lat-io-diff: inferred dtypes differ: '<file1>' is ComplexD, '<file2>' is RealD; convert one file explicitly with astype(dtype) before comparing
+lat-data-diff: inferred dtypes differ: '<file1>' is ComplexD, '<file2>' is RealD; convert one file explicitly with astype(dtype) before comparing
 ```
 
 where `<file1>` and `<file2>` are the two filenames (the labels are `DataType`
@@ -146,11 +146,11 @@ If the dimension names or sizes differ, the tool likewise exits with status 1,
 writes nothing to stdout, and prints one diagnostic line to stderr:
 
 ```text
-lat-io-diff: metadata does not match: '<file1>' has dim names ['t'] and dim sizes [4], '<file2>' has dim names ['t'] and dim sizes [8]; labels are ignored
+lat-data-diff: metadata does not match: '<file1>' has dim names ['t'] and dim sizes [4], '<file2>' has dim names ['t'] and dim sizes [8]; labels are ignored
 ```
 
-Malformed or missing files fail with `lat-io-diff: cannot load '<file>': ...`,
-and a failure while subtracting/checking produces `lat-io-diff: cannot compare
+Malformed or missing files fail with `lat-data-diff: cannot load '<file>': ...`,
+and a failure while subtracting/checking produces `lat-data-diff: cannot compare
 files: ...`; all failures exit with status 1. The dtype-mismatch and
 metadata-mismatch paths are covered by `qlat-utils/tests/test_cli.py`.
 
@@ -165,10 +165,11 @@ Load and pretty-print the contents of one or more pickle files.
 Each file is loaded via `q.load_pickle_obj(fn)` and displayed using
 `pprint.pformat` with a header line showing the filename.
 
-Note that the current `LatData` pickle format is the versioned dictionary
-state whose `dtype` field is a `DataType` member name; old 5-element,
-old typed-class and old canonical-NumPy-string v1 pickles are rejected and
-cannot be inspected with this tool.
+Note that the current `LatData` pickle state is the 4-tuple
+`("v1", dtype_member_name, dims, data)` with an owning little-endian C-order
+NumPy array (or `None` for empty/huge-empty shapes). Old dictionary,
+5-element, typed-class, unversioned and canonical-NumPy-string states are
+rejected and cannot be inspected with this tool.
 
 ### `qar-glimpse`
 
@@ -211,13 +212,13 @@ e5f6a7b8 'data/config_002.lat'
 ### Inspecting a Lattice Data File
 
 ```bash
-python3 -m qlat_utils lat-io-glimpse data/propagator.lat
+python3 -m qlat_utils lat-data-glimpse data/propagator.lat
 ```
 
 ### Comparing Two Lattice Data Files
 
 ```bash
-python3 -m qlat_utils lat-io-diff data/prop_v1.lat data/prop_v2.lat
+python3 -m qlat_utils lat-data-diff data/prop_v1.lat data/prop_v2.lat
 ```
 
 Output:

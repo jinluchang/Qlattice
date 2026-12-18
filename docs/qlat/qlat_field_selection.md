@@ -210,7 +210,7 @@ Save to file. When `is_sync_node=True`, writes via synchronized I/O
 ### `load(path: str, geo=None, *, is_sync_node=True)`
 
 Load from file. For `.lati` files, `geo` is optional (total_site is stored
-in the file); legacy `.lati` files remain readable with the new
+in the file); old `.lati` files remain readable with the new
 `LatData(dtype=q.DataType.Int)` serialization. For other formats, `geo` is
 required.
 
@@ -242,7 +242,7 @@ Load from a base `LatData` with `dtype=q.DataType.Int` and the logical
 input raises `TypeError`, and a wrong dtype, wrong dimension names/sizes, `mu`
 size not 4, or a first `idx` label other than `"total_site"` raises
 `ValueError` rather than leaking a raw C++ assertion. The C++ adapter reads the
-`LatDataT<Int>` container. Legacy `.lati` files keep working.
+`LatDataT<Int>` container. Old `.lati` files keep working.
 
 ---
 

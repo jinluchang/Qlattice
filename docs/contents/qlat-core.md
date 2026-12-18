@@ -38,10 +38,26 @@ struct Geometry {
 };
 ```
 
+Geometry is registered in `qlat/qlat/include/qlat/core.h`, immediately after the
+class and before the Field family, as `IsBasicDataType<Geometry>` (mirroring
+`IsBasicDataType<RngState>` in qlat-utils `types.h`); there is no direct
+`IsDataValueType<Geometry>` specialization, and `IsDataValueType<Geometry>`
+derives `true` automatically.
+
+```c++
+template <>
+struct IsBasicDataType<Geometry> {
+  static constexpr bool value = true;
+  static constexpr bool is_complex = false;
+  using ElementaryType = Char;
+  static const std::string get_type_name() { return "Geometry"; }
+};
+```
+
 ### Field
 
 ```c++
-template <typename M>
+template <typename M, QLAT_ENABLE_IF(IsDataValueType<M>::value)>
 struct Field {
   // Avoid copy constructor when possible
   // (it is likely not be what you think it is)
@@ -50,8 +66,8 @@ struct Field {
   vector_acc<M> field;
   //
   Field() { init(); }
-  Field(const Field<M>&) = default;
-  Field(Field<M>&&) noexcept = default;
+  Field(const Field&) = default;
+  Field(Field&&) noexcept = default;
   //
   void init();
   void init(const Geometry& geo_);
@@ -64,11 +80,12 @@ struct Field {
   // if initialized already, then check for matching geo (including
   // multiplicity)
   // can have different geo expansion
-  void init(const Field<M>& f);
+  void init(const Field& f);
   // initialize to be identical to f if uninitilized
   // otherwise use assignment operator
   //
-  const Field<M>& operator=(const Field<M>& f);
+  Field& operator=(const Field& f);
+  Field& operator=(Field&&) noexcept = default;
   // skip if same object
   // otherwise:
   // 1. assert f is initialized
@@ -85,13 +102,13 @@ struct Field {
   qacc const M& get_elem(const Coordinate& x) const;
   //
   qacc Vector<M> get_elems(const Coordinate& x);
-  qacc Vector<M> get_elems_const(const Coordinate& x) const;
+  qacc ConstVector<M> get_elems_const(const Coordinate& x) const;
   // Be cautious about the const property
   // 改不改靠自觉
   //
   qacc Vector<M> get_elems(const long index);
   // qassert(geo().is_only_local())
-  qacc Vector<M> get_elems_const(const long index) const;
+  qacc ConstVector<M> get_elems_const(const long index) const;
   // Be cautious about the const property
   // 改不改靠自觉
   // qassert(geo().is_only_local())
@@ -151,7 +168,7 @@ struct FieldSelection {
 ### SelectedField
 
 ```c++
-template <typename M>
+template <typename M, QLAT_ENABLE_IF(IsDataValueType<M>::value)>
 struct SelectedField {
   // Avoid copy constructor when possible
   // (it is likely not be what you think it is)
@@ -162,6 +179,10 @@ struct SelectedField {
   vector_acc<M> field;  // field.size() == n_elems * multiplicity
   //
   SelectedField() { init(); }
+  SelectedField(const SelectedField&) = default;
+  SelectedField(SelectedField&&) noexcept = default;
+  SelectedField& operator=(const SelectedField&) = default;
+  SelectedField& operator=(SelectedField&&) noexcept = default;
   //
   void init();
   void init(const Geometry& geo_, const long n_elems_, const int multiplicity);
@@ -171,15 +192,33 @@ struct SelectedField {
   qacc const M& get_elem(const long& idx) const;
   //
   Vector<M> get_elems(const long idx);
-  Vector<M> get_elems_const(const long idx) const;
+  ConstVector<M> get_elems_const(const long idx) const;
   // Be cautious about the const property
   // 改不改靠自觉
 };
 ```
 
+`Field`, `SelectedField`, and `SelectedPoints` use the LatDataT-style
+`IsDataValueType<M>` class-head guards. The `Field` and `SelectedField` heads
+above and the `SelectedPoints` forward declaration use
+`QLAT_ENABLE_IF(IsDataValueType<M>::value)`; the `SelectedPoints` definition
+uses `QLAT_ENABLE_IF_ND(IsDataValueType<M>::value)`. Exactly 15 out-of-line
+member definitions (5 each for the three classes) use
+`QLAT_ENABLE_IF_ND(IsDataValueType<M>::value) B` and `Class<M, B>` types;
+in-class self references use the injected class names. No derived-template
+guards are added: `FieldM` and the other derived templates keep their heads
+and inherit the base guard, while Cython/pxd one-argument declarations are
+unchanged. The defaulted second bool changes `Field`/`SelectedField`/
+`SelectedPoints` arity (default uses mangle as `Field<M, true>`,
+`SelectedField<M, true>`, and `SelectedPoints<M, true>`) but not their
+layouts, so a full qlat/Cython rebuild and dependent C++ example rebuild are
+required.
+
 ## Functions
 
-### Get data
+### Get data and read-only views
+
+The mutable accessors keep their `Vector` return:
 
 ```c++
 template <typename M>
@@ -189,20 +228,51 @@ template <typename M>
 Vector<M> get_data(const SelectedField<M>& sf);
 ```
 
+The read-only family returns `ConstVector` (C++-only, no Cython/pxd exposure):
+
+```c++
+template <typename M>
+qacc ConstVector<M> get_data_const(const Field<M>& f);
+
+template <typename M>
+ConstVector<M> get_data_const(const SelectedField<M>& sf);
+```
+
+`ConstVector<M>` is a public 16-byte view type in `handle.h` (the same size as
+`Vector<M>`); `Vector::as_const()` converts one way to `ConstVector`, with no
+reverse conversion. Read-only accessors `get_elems_const` (all four Field /
+FieldM / SelectedField / SelectedPoints definitions), `LatDataT<T>`'s
+`lat_data_get_const`, and the 19 `get_data_const` overloads return
+`ConstVector`. The 19 overloads cover: scalar, qlat and `std::array` arrays,
+`std::vector`, `Vector`, `Array`, `Handle`, `ConstHandle`, the `Vector` +
+`Long size` form, `std::string` -> `ConstVector<char>`, `DataView` -> raw-byte
+`ConstVector<Char>`, a `LatDataT<T>` element-typed view, `qlat::vector`, `box`,
+`SelectedPoints`, `Field`, `SelectedField`, `DistData` and `vector_gpu`. The 19 mutable
+`get_data` overloads are unchanged and all write paths keep using `get_data`;
+`get_data_size` uses `get_data_const`. `qnorm_double(ConstVector,ConstVector)`
+and the `crc32`/`crc32_par` ConstVector overloads support read-only callers.
+Write callers that still obtain `get_data` through a helper boundary or that
+keep a pre-existing const leak are limited to the two read-only helper locals
+and the existing `get_data_char`/`get_data_as`/`get_data_one_elem`/GPU-pointer
+sites documented in `tmp/get-data-const-impl-state.md`.
+
 For a ``qlat_utils`` `DataView`, include `<qlat-utils/utils.h>` and use the
-raw-byte overload (returns `Vector<Char>`):
+raw-byte overloads (also on `DataView`):
 
 ```c++
 Vector<Char> get_data(const DataView& view);
+ConstVector<Char> get_data_const(const DataView& view);
 ```
 
-`utils.h` includes `data-view.h` and declares the overload; its out-of-line
-definition is in `qlat-utils/qlat_utils/lib/utils.cpp` next to
-`get_data(const std::string&)`. `data-view.h` itself remains standalone with no
-`get_data`. This is a non-template raw-byte overload with no element-type
-parameter. It reads `view.data` and validates the dtype/itemsize/non-null
-pointer/byte-count limits; an empty view returns an empty `Vector<Char>`, and
-invalid metadata throws `std::invalid_argument`.
+`utils.h` includes `data-view.h` and declares the overloads; their out-of-line
+definitions are in `qlat-utils/qlat_utils/lib/utils.cpp` next to the
+`std::string` overloads. `data-view.h` itself remains standalone with no
+`get_data`/`get_data_const`. These are non-template raw-byte overloads with no
+element-type parameter. They read `view.data` and validate the
+dtype/itemsize/non-null pointer/byte-count limits; an empty view returns an
+empty `Vector<Char>`/`ConstVector<Char>`, and invalid metadata throws untagged
+`std::invalid_argument` with a `get_data(DataView)`/`get_data_const(DataView)`
+message.
 
 ### Set zero
 
@@ -230,7 +300,17 @@ double qnorm(const SelectedField<M>& sf);
 ```c++
 template <typename M>
 double qnorm_double(const Field<M>& f1, const Field<M>& f2);
+
+template <typename M>
+RealD qnorm_double(const ConstVector<M>& v1, const ConstVector<M>& v2);
 ```
+
+LatData's public `qnorm` is approximate-only: `qlat::qnorm(const
+LatData&)` returns `RealD` using a double accumulator for all six dtypes, and
+Python `LatData.qnorm()` always returns float. The old LatData
+`qnorm_double`/`qnorm_int_limbs`/`qnorm_int_decimal` helpers (including the
+former exact integer qnorm) are removed; the `Vector`/`Field`/`ConstVector`
+`qnorm_double` helpers above remain separate.
 
 `qnorm_field(f, f1)` should set the field `f` to be the qnorm of each site of the field `f1`.
 
@@ -383,6 +463,22 @@ void field_glb_sum_tslice_long(SelectedPoints<M>& sp,
 ```
 
 ### SelectedPoints
+
+`SelectedPoints` has a defaulted forward declaration and a no-default
+definition guard:
+
+```c++
+template <typename M, QLAT_ENABLE_IF(IsDataValueType<M>::value)>
+struct SelectedPoints;
+
+template <typename M, QLAT_ENABLE_IF_ND(IsDataValueType<M>::value)>
+struct SelectedPoints {
+  // ...
+};
+```
+
+The selected-points functions keep their existing unguarded free-function
+templates:
 
 ```c++
 template <typename M>
