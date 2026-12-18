@@ -13,20 +13,21 @@ What is pinned here
   ``q.glb_sum_np`` across all six canonical dtypes and scalar/empty/regular
   shapes: dtype/shape/metadata preservation, copy vs in-place semantics,
   non-zero root, root/receiver view guards, root validation (bool/non-int
-  ``TypeError`` locally; out-of-range int ``ValueError`` collectively), exact
+  ``TypeError`` and out-of-range int ``ValueError`` collectively via the
+  Cython preflight), exact
   int64 (not via float), default typed C++/MPI integer sums (no overflow wrap
   emulation), labels ignored for ``glb_sum`` and mismatch/name-size errors
   without hang (``RuntimeError``).
-* Collective ``LatData.load`` / ``q.load_lat_data``: old legacy ``.lat``
+* Collective ``LatData.load`` / ``q.load_lat_data``: old ``.lat``
   fixtures, dtype conversion, target adoption/replacement, node-0 file reads,
   missing/corrupt file error propagation on all ranks, target view guard,
   dtype-request disagreement and illegal conversion.
 * ``PointsSelection.to_lat_data``/``from_lat_data``, ``bcast_via_ld``
-  (including a non-zero root), node-0 ``save_str``/``load_str``, legacy
+  (including a non-zero root), node-0 ``save_str``/``load_str``,
   ``.lati`` reads, and clean Python-level validation.
 * The temporary selected-points adapter for every ``ElemType*`` group:
   the explicit dtype and ``v``-component mapping (``ComplexD``/matrices ->
-  ``complex128``, ``RealD`` -> ``float64``, etc.), round-trips, legacy ``.lat``
+  ``complex128``, ``RealD`` -> ``float64``, etc.), round-trips, ``.lat``
   reads, validation categories, and that ``Int8t``/``Char`` keep no conversion
   methods.  ``ElemType*``/QType/Field registries themselves are unchanged.
 * ``contract_pion_field`` / ``contract_chvp3_field`` wrap the element-typed C++
@@ -39,6 +40,7 @@ The deprecated typed Python shim classes, factories and loaders are removed
 from ``qlat_utils``; qlat uses only the single ``LatData`` dtype API.
 """
 
+import gc
 import os
 import pickle
 import re
@@ -117,7 +119,7 @@ QLAT_PYTHON_SOURCE_SUFFIXES = (
 )
 
 #: Frozen r5 §7.1 golden bytes (int32, shape (2,), labels t0/t1, values 1,-2).
-LEGACY_R1_BYTES = (
+LAT_R1_BYTES = (
     b"#!/usr/bin/env lat-io-int-glimpse\n"
     b"data_size\n8\n"
     b"ndim: 1\n"
@@ -128,7 +130,7 @@ LEGACY_R1_BYTES = (
 )
 
 #: Frozen r5 §7.1 golden bytes (complex128 shape-() scalar zero).
-LEGACY_D_BYTES = (
+LAT_D_BYTES = (
     b"#!/usr/bin/env lat-io-glimpse\n"
     b"data_size\n16\n"
     b"ndim: 1\n"
@@ -138,7 +140,7 @@ LEGACY_D_BYTES = (
 )
 
 #: Frozen r5 §7.1 golden bytes (float64 empty shape (0,)).
-LEGACY_E_BYTES = (
+LAT_E_BYTES = (
     b"#!/usr/bin/env lat-io-glimpse\n"
     b"data_size\n0\n"
     b"ndim: 1\n"
@@ -287,7 +289,7 @@ def write_on_rank0(path, data):
             fp.write(data)
     q.get_comm().Barrier()
 
-def legacy_lat_bytes(header_line, dim_lines, payload):
+def lat_bytes(header_line, dim_lines, payload):
     crc = zlib.crc32(payload) & 0xFFFFFFFF
     head = (
         header_line
@@ -298,17 +300,17 @@ def legacy_lat_bytes(header_line, dim_lines, payload):
     )
     return head.encode("utf-8") + payload
 
-def legacy_psel_lati_bytes(total_site, points):
+def psel_lati_bytes(total_site, points):
     rows = [list(total_site)] + [list(p) for p in points]
     payload = np.asarray(rows, dtype="<i4").tobytes()
     dims = [
         f'"idx"[{len(points) + 1}]: "total_site"\n',
         '"mu"[4]:\n',
     ]
-    return legacy_lat_bytes("#!/usr/bin/env lat-io-int-glimpse\n", dims, payload)
+    return lat_bytes("#!/usr/bin/env lat-io-int-glimpse\n", dims, payload)
 
-def legacy_selected_points_bytes(dtype, values):
-    """Build legacy selected-points .lat bytes for a real or complex group."""
+def selected_points_bytes(dtype, values):
+    """Build selected-points ``.lat`` bytes for a real or complex group."""
     arr = np.asarray(values)
     n_points, multiplicity, v = arr.shape
     dims = [
@@ -321,7 +323,7 @@ def legacy_selected_points_bytes(dtype, values):
         payload = np.asarray(arr, dtype="<c16").tobytes()
     else:
         payload = np.asarray(arr, dtype="<f8").tobytes()
-    return legacy_lat_bytes("#!/usr/bin/env lat-io-glimpse\n", dims, payload)
+    return lat_bytes("#!/usr/bin/env lat-io-glimpse\n", dims, payload)
 
 def assert_lat_equal(test, left, right, eps=0.0):
     test.assertIsInstance(left, q.LatData)
@@ -559,7 +561,7 @@ class TestBcastLatData(unittest.TestCase):
             self.assertEqual(target.view_count, 0)
             assert_lat_equal(self, target, make_lat("int32", "regular"))
 
-    def test_bcast_root_type_validation_is_local(self):
+    def test_bcast_root_type_validation_is_collective(self):
         num_node = q.get_num_node()
         ld = make_lat("float64", "regular")
         before = ld.copy()
@@ -582,7 +584,17 @@ class TestBcastLatData(unittest.TestCase):
                 with self.assertRaises(TypeError):
                     q.bcast_lat_data(ld, bad)
                 assert_lat_equal(self, ld, before)
-        # The session is still healthy after local validation failures.
+        if num_node > 1:
+            # Rank-divergent root types are agreed by preflight, so a valid
+            # peer does not enter the standard collective and hang.
+            bad_root = "bad" if q.get_id_node() == 0 else 0
+            with self.assertRaises(TypeError) as cm:
+                q.bcast_lat_data_in_place(ld, bad_root)
+            self.assertEqual(
+                str(cm.exception), "bcast: root must be an integer; got str"
+            )
+            assert_lat_equal(self, ld, before)
+        # The session is still healthy after collective validation failures.
         root = num_node - 1
         returned = q.bcast_lat_data_in_place(ld, root)
         self.assertIs(returned, ld)
@@ -606,6 +618,63 @@ class TestBcastLatData(unittest.TestCase):
             assert_lat_equal(self, ld, before)
         else:
             self.assertTrue(ld.is_match(before))
+
+    def test_bcast_preflight_priority_over_receiver_view(self):
+        num_node = q.get_num_node()
+        if num_node == 1:
+            target = make_lat("int32", "regular")
+            before = target.copy()
+            with self.assertRaises(TypeError) as cm:
+                q.bcast_lat_data_in_place(target, "bad")
+            self.assertEqual(
+                str(cm.exception), "bcast: root must be an integer; got str"
+            )
+            assert_lat_equal(self, target, before)
+            with self.assertRaises(ValueError) as cm:
+                q.bcast_lat_data_in_place(target, 1)
+            self.assertEqual(str(cm.exception), "bcast: root is outside [0, num_node).")
+            assert_lat_equal(self, target, before)
+            return
+        rank = q.get_id_node()
+        # Priority 4 invalid root type beats priority 3 receiver view.
+        root_target = make_lat("int32", "regular")
+        receiver_target = make_lat("int32", "regular")
+        target = root_target if rank == 0 else receiver_target
+        before = target.copy()
+        live = np.asarray(receiver_target) if rank == 1 else None
+        try:
+            bad_root = "bad" if rank == 0 else 0
+            with self.assertRaises(TypeError) as cm:
+                q.bcast_lat_data_in_place(target, bad_root)
+            self.assertEqual(
+                str(cm.exception), "bcast: root must be an integer; got str"
+            )
+            assert_lat_equal(self, target, before)
+            if rank == 1:
+                self.assertEqual(receiver_target.view_count, 1)
+        finally:
+            if live is not None:
+                del live
+                gc.collect()
+        # Priority 4 out-of-range root beats priority 3 receiver view.
+        root_target = make_lat("int32", "regular")
+        receiver_target = make_lat("int32", "regular")
+        target = root_target if rank == 0 else receiver_target
+        before = target.copy()
+        live = np.asarray(receiver_target) if rank == 1 else None
+        try:
+            bad_root = num_node if rank == 0 else 0
+            with self.assertRaises(ValueError) as cm:
+                q.bcast_lat_data_in_place(target, bad_root)
+            self.assertEqual(str(cm.exception), "bcast: root is outside [0, num_node).")
+            assert_lat_equal(self, target, before)
+            if rank == 1:
+                self.assertEqual(receiver_target.view_count, 1)
+        finally:
+            if live is not None:
+                del live
+                gc.collect()
+        self.assertEqual(receiver_target.view_count, 0)
 
 ### -------------------------------------------------------------------
 
@@ -869,15 +938,15 @@ class TestCollectiveLoad(unittest.TestCase):
                     self.assertIs(type(module_ld), q.LatData)
                     assert_lat_equal(self, module_ld, src)
 
-    def test_collective_load_legacy_old_format_fixtures(self):
-        directory, _ = collective_tmp_path("load-legacy")
+    def test_collective_load_old_writer_fixtures(self):
+        directory, _ = collective_tmp_path("load-lat")
         self.addCleanup(remove_tmp_dir, directory)
         cases = [
-            ("D.lat", LEGACY_D_BYTES, "complex128", (), []),
-            ("E.lat", LEGACY_E_BYTES, "float64", (0,), [["t", 0, []]]),
+            ("D.lat", LAT_D_BYTES, "complex128", (), []),
+            ("E.lat", LAT_E_BYTES, "float64", (0,), [["t", 0, []]]),
             (
                 "R1.lat",
-                LEGACY_R1_BYTES,
+                LAT_R1_BYTES,
                 "int32",
                 (2,),
                 [["t", 2, ["t0", "t1"]]],
@@ -939,9 +1008,9 @@ class TestCollectiveLoad(unittest.TestCase):
         with self.assertRaises(TypeError):
             q.load_lat_data(path, dtype=q.DataType.Int)
         # A non-DataType dtype input is surfaced as ValueError on all ranks
-        # through the collective status protocol (r5 §7.3); local
-        # load_node/load_str/mk_lat_data raise TypeError.  This divergence is
-        # pinned in the qlat-utils suite and again here for the collective path.
+        # through the Cython preflight; local load_node/load_str/mk_lat_data
+        # raise TypeError.  This divergence is pinned in the qlat-utils suite
+        # and again here for the collective path.
         for bad in ("complex128", "ComplexD", np.dtype("complex128"), 5):
             with self.subTest(bad=bad):
                 with self.assertRaises(ValueError):
@@ -964,7 +1033,7 @@ class TestCollectiveLoad(unittest.TestCase):
             q.load_lat_data(missing)
         # Corrupt file: rank 0 writes garbage, every rank gets ValueError.
         bad_path = os.path.join(directory, "corrupt.lat")
-        write_on_rank0(bad_path, b"not a legacy lat file")
+        write_on_rank0(bad_path, b"not a .lat file")
         target = q.mk_lat_data([["keep", 2]], dtype=q.DataType.RealD)
         before = target.copy()
         with self.assertRaises(ValueError):
@@ -974,14 +1043,14 @@ class TestCollectiveLoad(unittest.TestCase):
             q.load_lat_data(bad_path)
         # Truncated payload is also rejected collectively.
         trunc_path = os.path.join(directory, "truncated.lat")
-        write_on_rank0(trunc_path, LEGACY_R1_BYTES[:-2])
+        write_on_rank0(trunc_path, LAT_R1_BYTES[:-2])
         with self.assertRaises(ValueError):
             q.LatData().load(trunc_path)
         with self.assertRaises(ValueError):
             q.load_lat_data(trunc_path)
         # A successful load afterwards shows the collective state is healthy.
         good_path = os.path.join(directory, "good.lat")
-        write_on_rank0(good_path, LEGACY_R1_BYTES)
+        write_on_rank0(good_path, LAT_R1_BYTES)
         good = q.LatData()
         good.load(good_path)
         self.assertEqual(good.to_list(), [1, -2])
@@ -991,12 +1060,12 @@ class TestCollectiveLoad(unittest.TestCase):
         directory, _ = collective_tmp_path("load-view")
         self.addCleanup(remove_tmp_dir, directory)
         path = os.path.join(directory, "r1.lat")
-        write_on_rank0(path, LEGACY_R1_BYTES)
+        write_on_rank0(path, LAT_R1_BYTES)
         target = q.LatData(dtype=q.DataType.Int)
         target.set_info([["keep", 2]])
         before = target.copy()
         # At two ranks only rank 1 has a live view; every rank must still see
-        # the collective BufferError (status 2).
+        # the collective BufferError from the Cython preflight.
         has_view = (num_node == 1) or (q.get_id_node() == num_node - 1)
         live = np.asarray(target) if has_view else None
         try:
@@ -1048,6 +1117,102 @@ class TestCollectiveLoad(unittest.TestCase):
                 [3 + 0j, 4 + 0j],
             )
 
+    def test_collective_load_preflight_path_dtype_and_tie(self):
+        num_node = q.get_num_node()
+        rank = q.get_id_node()
+        directory, _ = collective_tmp_path("load-preflight")
+        self.addCleanup(remove_tmp_dir, directory)
+        path = os.path.join(directory, "src.lat")
+        src = q.mk_lat_data([["t", 2]], dtype=q.DataType.Int)
+        src.from_list([1, 2])
+        write_on_rank0(path, src.save_str())
+        target = q.LatData(dtype=q.DataType.Int)
+        target.set_info([["keep", 2]])
+        before = target.copy()
+        # Rank 0 has a bad path; the other ranks have a valid path.
+        with self.assertRaises(TypeError) as cm:
+            target.load(5 if rank == 0 else path)
+        self.assertEqual(
+            str(cm.exception),
+            "load: path must be a str, bytes, or os.PathLike; got int",
+        )
+        assert_lat_equal(self, target, before)
+        # Rank 0 has a bad dtype; the other ranks use the default dtype.
+        with self.assertRaises(ValueError) as cm:
+            target.load(path, dtype=5 if rank == 0 else None)
+        self.assertIn("dtype must be a DataType value", str(cm.exception))
+        assert_lat_equal(self, target, before)
+        # Equal priority (path vs dtype): lowest rank's tag/message wins.
+        if num_node > 1:
+            path_arg = 5 if rank == 0 else path
+            dtype_arg = 5 if rank == 1 else None
+            with self.assertRaises(TypeError) as cm:
+                target.load(path_arg, dtype=dtype_arg)
+            self.assertEqual(
+                str(cm.exception),
+                "load: path must be a str, bytes, or os.PathLike; got int",
+            )
+        else:
+            with self.assertRaises(TypeError) as cm:
+                target.load(5)
+            self.assertEqual(
+                str(cm.exception),
+                "load: path must be a str, bytes, or os.PathLike; got int",
+            )
+        assert_lat_equal(self, target, before)
+        target.load(path)
+        self.assertEqual(target.to_list(), [1, 2])
+        self.assertEqual(target.info(), [["t", 2, []]])
+
+    def test_collective_load_preflight_view_precedence(self):
+        num_node = q.get_num_node()
+        rank = q.get_id_node()
+        directory, _ = collective_tmp_path("load-preflight-view")
+        self.addCleanup(remove_tmp_dir, directory)
+        path = os.path.join(directory, "src.lat")
+        missing = os.path.join(directory, "missing.lat")
+        src = q.mk_lat_data([["t", 2]], dtype=q.DataType.Int)
+        src.from_list([1, 2])
+        write_on_rank0(path, src.save_str())
+        target = q.LatData(dtype=q.DataType.Int)
+        target.set_info([["keep", 2]])
+        before = target.copy()
+        has_view = (num_node == 1) or (rank == 1)
+        live = np.asarray(target) if has_view else None
+        try:
+            if num_node > 1:
+                # Dtype (priority 4) beats the view (priority 3).
+                dtype_arg = 5 if rank == 0 else None
+                with self.assertRaises(ValueError) as cm:
+                    target.load(path, dtype=dtype_arg)
+                self.assertIn("dtype must be a DataType value", str(cm.exception))
+            else:
+                with self.assertRaises(ValueError) as cm:
+                    target.load(path, dtype=5)
+                self.assertIn("dtype must be a DataType value", str(cm.exception))
+            assert_lat_equal(self, target, before)
+            if has_view:
+                self.assertEqual(target.view_count, 1)
+            # The view (priority 3) now preempts the standard file check.
+            with self.assertRaises(BufferError) as cm:
+                target.load(missing)
+            self.assertEqual(
+                str(cm.exception),
+                "load: cannot load while a buffer view is alive",
+            )
+            assert_lat_equal(self, target, before)
+            if has_view:
+                self.assertEqual(target.view_count, 1)
+        finally:
+            if live is not None:
+                del live
+                gc.collect()
+        self.assertEqual(target.view_count, 0)
+        with self.assertRaises(FileNotFoundError):
+            target.load(missing)
+        target.load(path)
+        self.assertEqual(target.to_list(), [1, 2])
+
     def test_collective_save_is_rank0_only(self):
         directory, _ = collective_tmp_path("save-rank0")
         self.addCleanup(remove_tmp_dir, directory)
@@ -1084,7 +1249,7 @@ class TestPointsSelectionAdapter(unittest.TestCase):
         )
         expected = np.asarray([list(total_site)] + points, dtype=np.int32)
         np.testing.assert_array_equal(ld.to_numpy(), expected)
-        # The legacy .lat bytes identify the int32 element-kind header.
+        # The .lat bytes identify the int32 element-kind header.
         content = ld.save_str()
         self.assertTrue(content.startswith(b"#!/usr/bin/env lat-io-int-glimpse\n"))
         loaded = q.LatData().load_str(content)
@@ -1099,7 +1264,7 @@ class TestPointsSelectionAdapter(unittest.TestCase):
         self.assertEqual(psel2.total_site.to_list(), list(total_site))
         self.assertEqual(psel2.n_points, 3)
         self.assertEqual(psel2.points_dist_type, "g")
-        # Round-trip through legacy bytes as well.
+        # Round-trip through .lat bytes as well.
         psel3 = q.PointsSelection()
         psel3.from_lat_data(loaded)
         np.testing.assert_array_equal(
@@ -1147,7 +1312,7 @@ class TestPointsSelectionAdapter(unittest.TestCase):
             np.asarray(points, np.int32),
         )
         self.assertEqual(psel2.total_site.to_list(), list(total_site))
-        # A log-sized legacy stream with the wrong logical shape loads on node
+        # A log-sized .lat stream with the wrong logical shape loads on node
         # 0, is broadcast, and then fails cleanly on every rank in
         # from_lat_data (not before the collective).
         wrong_shape = q.mk_lat_data([["t", 2]], dtype=q.DataType.Int)
@@ -1157,7 +1322,7 @@ class TestPointsSelectionAdapter(unittest.TestCase):
         with self.assertRaises(ValueError):
             psel3.load_str(bad_content if q.get_id_node() == 0 else b"")
 
-    def test_points_selection_save_load_lati_and_legacy_read(self):
+    def test_points_selection_save_load_lati_and_lat_read(self):
         directory, _ = collective_tmp_path("psel-lati")
         self.addCleanup(remove_tmp_dir, directory)
         total_site = (4, 4, 4, 8)
@@ -1173,21 +1338,21 @@ class TestPointsSelectionAdapter(unittest.TestCase):
             np.asarray(points, np.int32),
         )
         self.assertEqual(psel2.total_site.to_list(), list(total_site))
-        # Independent hand-built legacy .lati bytes are readable by every rank.
-        legacy_path = os.path.join(directory, "legacy.lati")
-        legacy_points = [[0, 0, 0, 1], [2, 0, 0, 0]]
+        # Independent hand-built .lati bytes are readable by every rank.
+        lat_path = os.path.join(directory, "hand-built.lati")
+        lat_points = [[0, 0, 0, 1], [2, 0, 0, 0]]
         write_on_rank0(
-            legacy_path,
-            legacy_psel_lati_bytes(total_site, legacy_points),
+            lat_path,
+            psel_lati_bytes(total_site, lat_points),
         )
         psel3 = q.PointsSelection()
-        psel3.load(legacy_path)
+        psel3.load(lat_path)
         np.testing.assert_array_equal(
             np.asarray(psel3.xg_arr, dtype=np.int32),
-            np.asarray(legacy_points, np.int32),
+            np.asarray(lat_points, np.int32),
         )
         self.assertEqual(psel3.total_site.to_list(), list(total_site))
-        # A malformed legacy .lati dtype/shape is rejected cleanly (the C++
+        # A malformed .lati dtype/shape is rejected cleanly (the C++
         # selected-points loader currently surfaces RuntimeError; ValueError is
         # equally acceptable if it is later converted to Python validation).
         # This is only exercised at one rank: the current C++ node-0
@@ -1197,7 +1362,7 @@ class TestPointsSelectionAdapter(unittest.TestCase):
         # validation (which happens after the broadcast) is covered at every
         # rank in test_points_selection_from_lat_data_validation.
         bad_path = os.path.join(directory, "bad-dtype.lati")
-        bad_bytes = legacy_selected_points_bytes(
+        bad_bytes = selected_points_bytes(
             "float64", np.zeros((2, 1, 1), dtype=np.float64)
         )
         write_on_rank0(bad_path, bad_bytes)
@@ -1370,12 +1535,12 @@ class TestSelectedPointsAdapter(unittest.TestCase):
                 # Validation happens before the C++ call: the data is intact.
                 np.testing.assert_array_equal(np.asarray(sp), zeros)
 
-    def test_selected_points_legacy_lat_read(self):
+    def test_selected_points_lat_read(self):
         psel = self.psel()
         multiplicity = 2
-        # RealD (float64) legacy bytes, shape (idx=2, m=2, v=1).
+        # RealD (float64) ``.lat`` bytes, shape (idx=2, m=2, v=1).
         real_values = np.asarray([[[1.5], [-2.5]], [[3.0], [4.5]]], dtype=np.float64)
-        real_bytes = legacy_selected_points_bytes("float64", real_values)
+        real_bytes = selected_points_bytes("float64", real_values)
         real_ld = q.LatData().load_str(real_bytes)
         self.assertEqual(real_ld.dtype, q.DataType.RealD)
         self.assertEqual(real_ld.shape, (2, multiplicity, 1))
@@ -1386,12 +1551,12 @@ class TestSelectedPointsAdapter(unittest.TestCase):
         sp_real = q.SelectedPointsRealD(psel, multiplicity)
         sp_real.from_lat_data(real_ld)
         np.testing.assert_array_equal(np.asarray(sp_real).reshape(2, 2, 1), real_values)
-        # ComplexD (complex128) legacy bytes with hidden re-im dim.
+        # ComplexD (complex128) ``.lat`` bytes with hidden re-im dim.
         complex_values = np.asarray(
             [[[1.5 + 2.0j], [-3.5 + 4.0j]], [[0.5 - 1.0j], [2.0 + 0.0j]]],
             dtype=np.complex128,
         )
-        complex_bytes = legacy_selected_points_bytes("complex128", complex_values)
+        complex_bytes = selected_points_bytes("complex128", complex_values)
         complex_ld = q.LatData().load_str(complex_bytes)
         self.assertEqual(complex_ld.dtype, q.DataType.ComplexD)
         self.assertEqual(complex_ld.shape, (2, multiplicity, 1))
@@ -1591,17 +1756,18 @@ class TestDataTypeApi(unittest.TestCase):
                 ld = q.mk_lat_data([["t", 2, ["a", "b"]]], dtype=dt)
                 ld.from_list([1, 2])
                 state = ld.__getstate__()
-                self.assertEqual(state["format"], "qlat.latdata")
-                self.assertEqual(state["version"], 1)
-                self.assertEqual(state["dtype"], name)
-                self.assertNotEqual(state["dtype"], numpy_name)
+                self.assertEqual(state[0], "v1")
+                self.assertEqual(state[1], name)
+                self.assertNotEqual(state[1], numpy_name)
+                self.assertEqual(state[2], ld.info())
+                self.assertIs(type(state[3]), np.ndarray)
                 loaded = pickle.loads(pickle.dumps(ld))
                 self.assertIs(type(loaded), q.LatData)
                 self.assertIs(loaded.dtype, dt)
                 self.assertEqual(loaded.info(), ld.info())
                 self.assertEqual(loaded.to_list(), ld.to_list())
-        old_state = q.LatData(dtype=q.DataType.ComplexD).__getstate__()
-        old_state["dtype"] = "complex128"
+        base_state = q.LatData(dtype=q.DataType.ComplexD).__getstate__()
+        old_state = (base_state[0], "complex128", base_state[2], base_state[3])
         #
         class _OldCanonicalLatDataState:
             def __reduce__(self):
@@ -1619,7 +1785,7 @@ class TestDataTypeApi(unittest.TestCase):
             "int32",
         ):
             with self.subTest(old_dtype=old_dtype):
-                old_state["dtype"] = old_dtype
+                old_state = (base_state[0], old_dtype, base_state[2], base_state[3])
                 before = target.copy()
                 with self.assertRaisesRegex(ValueError, "invalid pickle dtype"):
                     target.__setstate__(old_state)
@@ -1743,20 +1909,28 @@ class TestDataTypeCppContract(unittest.TestCase):
         self.assertRegex(
             dtype_header,
             r"enum class DataType\s*:\s*std::uint32_t\s*\{\s*"
+            r"None\s*=\s*0,\s*"
             r"ComplexD\s*=\s*1,\s*RealD\s*=\s*2,\s*ComplexF\s*=\s*3,\s*"
             r"RealF\s*=\s*4,\s*Long\s*=\s*5,\s*Int\s*=\s*6,\s*\};",
         )
+        self.assertIn("static_cast<std::uint32_t>(DataType::None) == 0", dtype_header)
         self.assertNotIn("Int = 5", dtype_header)
         self.assertNotIn("Long = 6", dtype_header)
         self.assertIn(
-            "qlat::is_same<std::underlying_type<DataType>::type, std::uint32_t>()",
+            "std::is_same_v<std::underlying_type<DataType>::type, std::uint32_t>",
             dtype_header,
         )
+        self.assertNotIn("qlat::" + "is_same", dtype_header)
         with open(
             os.path.join(include_dir, "qlat-utils", "lat-data.h"),
             encoding="utf-8",
         ) as fp:
             lat_data_header = fp.read()
+        with open(
+            os.path.join(include_dir, "qlat-utils", "type-traits.h"),
+            encoding="utf-8",
+        ) as fp:
+            type_traits_header = fp.read()
         self.assertRegex(
             lat_data_header,
             r"using LatDataPayload\s*=\s*std::variant<\s*"
@@ -1764,12 +1938,55 @@ class TestDataTypeCppContract(unittest.TestCase):
             r"LatDataT<RealF>,\s*LatDataT<Long>,\s*LatDataT<Int>>;",
         )
         self.assertIn(
-            "template <typename T, QLAT_ENABLE_IF(is_supported_element_by_lat_data<T>())>",
+            "template <typename T, QLAT_ENABLE_IF(IsBasicLatDataType<T>::value)>",
             lat_data_header,
         )
+        self.assertIn("static_assert(IsBasicLatDataType<T>::value,", lat_data_header)
+        self.assertNotIn("is_supported_element_by_lat_data", lat_data_header)
+        self.assertNotIn("data_type_from_element", lat_data_header)
+        self.assertIn("#include <qlat-utils/type-traits.h>", dtype_header)
+        self.assertIn("#include <qlat-utils/types.h>", dtype_header)
+        self.assertIn("enum class DataType : std::uint32_t;", type_traits_header)
+        self.assertIn("#include <cstdint>", type_traits_header)
         self.assertIn(
-            "static_assert(is_supported_element_by_lat_data<T>(),", lat_data_header
+            "template <typename M>\nstruct IsBasicLatDataType {",
+            type_traits_header,
         )
+        self.assertIn("static constexpr bool is_complex = false;", type_traits_header)
+        self.assertIn(
+            "static constexpr DataType dtype = DataType{};", type_traits_header
+        )
+        self.assertIn(
+            "using ElementaryType = typename IsBasicDataType<M>::ElementaryType;",
+            type_traits_header,
+        )
+        self.assertIn(
+            'static std::string get_type_name() { return "unknown_type"; }',
+            type_traits_header,
+        )
+        self.assertNotIn("struct IsBasicLatDataType<", type_traits_header)
+        self.assertNotIn("struct IsBasicLatDataType {", dtype_header)
+        self.assertNotIn("#include <qlat-utils/data-type.h>", type_traits_header)
+        self.assertNotIn("#include <qlat-utils/complex.h>", type_traits_header)
+        self.assertNotIn("#include <qlat-utils/types.h>", type_traits_header)
+        self.assertEqual(dtype_header.count("struct IsBasicLatDataType<"), 6)
+        self.assertEqual(
+            dtype_header.count("static constexpr bool is_complex = true;"), 2
+        )
+        self.assertEqual(
+            dtype_header.count("static constexpr bool is_complex = false;"), 4
+        )
+        for elem in ("ComplexD", "RealD", "ComplexF", "RealF", "Long", "Int"):
+            self.assertIn(f"struct IsBasicLatDataType<{elem}> {{", dtype_header)
+            self.assertIn(
+                f"using ElementaryType = "
+                f"typename IsBasicDataType<{elem}>::ElementaryType;",
+                dtype_header,
+            )
+            self.assertIn(
+                f'static std::string get_type_name() {{ return "{elem}"; }}',
+                dtype_header,
+            )
 
 class TestCythonLatDataElementTypeCleanup(unittest.TestCase):
     """Static guard for the handle-only qlat Cython boundary."""
@@ -1866,15 +2083,15 @@ class TestCppLatDataTElementCleanup(unittest.TestCase):
             ("lib/selected-points.cpp", r"ld\.as_typed<Int>\(\)"),
             (
                 "include/qlat/selected-points.h",
-                r"latdata::dtype_name\(DataType::Long\)",
+                r"dtype_name\(DataType::Long\)",
             ),
             (
                 "include/qlat/selected-points.h",
-                r"latdata::dtype_name\(DataType::Int\)",
+                r"dtype_name\(DataType::Int\)",
             ),
             (
                 "lib/selected-points.cpp",
-                r"latdata::dtype_name\(DataType::Int\)",
+                r"dtype_name\(DataType::Int\)",
             ),
         )
         for rel, pattern in checks:
@@ -1883,6 +2100,186 @@ class TestCppLatDataTElementCleanup(unittest.TestCase):
                 with open(path, encoding="utf-8") as fp:
                     text = fp.read()
                 self.assertRegex(text, pattern)
+        for rel in (
+            "include/qlat/selected-points.h",
+            "lib/selected-points.cpp",
+        ):
+            path = os.path.join(package_root, "qlat", rel)
+            with open(path, encoding="utf-8") as fp:
+                self.assertNotIn("latdata::", fp.read())
+
+class TestGlbSumInPlaceCppContract(unittest.TestCase):
+    """Static guard for the qlat C++ in-place glb_sum naming contract."""
+
+    def test_in_place_glb_sum_overloads_are_named_in_place(self):
+        package_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        mpi_header = os.path.join(package_root, "qlat", "include", "qlat", "mpi.h")
+        with open(mpi_header, encoding="utf-8") as fp:
+            mpi_text = fp.read()
+        self.assertIn("Int glb_sum_in_place(T& xx)", mpi_text)
+        self.assertIn("Int glb_sum_in_place(Vector<M> xx)", mpi_text)
+        self.assertIn(
+            "Int glb_sum(Vector<M> recvbuf, const Vector<M>& sendbuf)", mpi_text
+        )
+        self.assertIn("M f_glb_sum(const M& xx)", mpi_text)
+        self.assertNotRegex(mpi_text, r"\bInt glb_sum\(T&")
+        self.assertNotRegex(mpi_text, r"\bInt glb_sum\(Vector<M> xx\)")
+        hlbl_header = os.path.join(
+            package_root, "qlat", "include", "qlat", "hlbl-contract.h"
+        )
+        with open(hlbl_header, encoding="utf-8") as fp:
+            hlbl_text = fp.read()
+        self.assertIn(
+            "Int glb_sum_in_place(CurrentMoments<WilsonMatrix>& cm);", hlbl_text
+        )
+        self.assertNotIn("glb_sum_current_moments", hlbl_text)
+        utils_mpi = os.path.join(
+            package_root,
+            "qlat",
+            "include",
+            "qlat",
+            "vector_utils",
+            "utils_mpi.h",
+        )
+        with open(utils_mpi, encoding="utf-8") as fp:
+            utils_mpi_text = fp.read()
+        qlat_type_traits = os.path.join(
+            package_root, "qlat", "include", "qlat", "type-traits.h"
+        )
+        with open(qlat_type_traits, encoding="utf-8") as fp:
+            qlat_type_traits_text = fp.read()
+        self.assertIn("#include <mpi.h>", qlat_type_traits_text)
+        self.assertIn("struct IsMpiDataType {", qlat_type_traits_text)
+        self.assertIn(
+            "static MPI_Datatype get_mpi_datatype() { return MPI_BYTE; }",
+            qlat_type_traits_text,
+        )
+        self.assertNotIn("struct IsMpiDataType {", mpi_text)
+        self.assertIn("#include <qlat/type-traits.h>", mpi_text)
+        self.assertEqual(mpi_text.count("struct IsMpiDataType<"), 5)
+        self.assertNotIn("GetBasicDataType", utils_mpi_text)
+        self.assertNotIn("struct IsDataContainerType {", utils_mpi_text)
+        self.assertEqual(utils_mpi_text.count("struct IsDataContainerType<"), 9)
+        for container in (
+            "SelectedField<N>",
+            "SelectedFieldG<N>",
+            "Field<N>",
+            "FieldG<N>",
+            "FieldM<N, civ>",
+            "GaugeFieldT<D>",
+            "Propagator4dT<D>",
+            "vector<N>",
+            "vector_gpu<N>",
+        ):
+            self.assertIn(f"struct IsDataContainerType<{container}> {{", utils_mpi_text)
+        self.assertEqual(
+            utils_mpi_text.count(
+                "static constexpr bool value = IsBasicDataType<N>::value;"
+            ),
+            7,
+        )
+        self.assertEqual(
+            utils_mpi_text.count(
+                "static constexpr bool value = IsBasicDataType<ColorMatrixT<D>>::value;"
+            ),
+            1,
+        )
+        self.assertEqual(
+            utils_mpi_text.count(
+                "static constexpr bool value = "
+                "IsBasicDataType<WilsonMatrixT<D>>::value;"
+            ),
+            1,
+        )
+        utils_vector_cs = os.path.join(
+            package_root,
+            "qlat",
+            "include",
+            "qlat",
+            "vector_utils",
+            "utils_vector_cs.h",
+        )
+        with open(utils_vector_cs, encoding="utf-8") as fp:
+            utils_vector_cs_text = fp.read()
+        self.assertNotIn("GetBasicDataType", utils_vector_cs_text)
+        self.assertEqual(utils_vector_cs_text.count("struct IsDataContainerType<"), 1)
+        self.assertIn(
+            "struct IsDataContainerType<vector_cs<N>> {", utils_vector_cs_text
+        )
+        self.assertEqual(
+            utils_vector_cs_text.count(
+                "static constexpr bool value = IsBasicDataType<N>::value;"
+            ),
+            1,
+        )
+        self.assertIn(
+            "inline Int glb_sum_in_place(ComplexT<RealDD>& src)", utils_mpi_text
+        )
+        self.assertNotRegex(utils_mpi_text, r"\bInt glb_sum\(ComplexT<RealDD>& src\)")
+        for path in _qlat_cpp_source_files():
+            with open(path, encoding="utf-8") as fp:
+                self.assertNotIn("GetBasicDataType", fp.read(), path)
+
+class TestFieldSelectedGuardContract(unittest.TestCase):
+    """Static guards for the Field/Selected guards and Geometry basic type."""
+
+    def setUp(self):
+        package_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        core_path = os.path.join(package_root, "qlat", "include", "qlat", "core.h")
+        with open(core_path, encoding="utf-8") as fp:
+            self.core_text = fp.read()
+
+    def test_geometry_is_basic_data_type_without_direct_value_type(self):
+        geometry_registration = (
+            "template <>\n"
+            "struct IsBasicDataType<Geometry> {\n"
+            "  static constexpr bool value = true;\n"
+            "  static constexpr bool is_complex = false;\n"
+            "  using ElementaryType = Char;\n"
+            '  static const std::string get_type_name() { return "Geometry"; }\n'
+            "};\n"
+        )
+        self.assertEqual(self.core_text.count(geometry_registration), 1)
+        self.assertNotIn("struct IsDataValueType<Geometry>", self.core_text)
+        geometry_pos = self.core_text.index("struct API Geometry {")
+        registration_pos = self.core_text.index(
+            "template <>\nstruct IsBasicDataType<Geometry> {"
+        )
+        field_pos = self.core_text.index(
+            "template <typename M, QLAT_ENABLE_IF(IsDataValueType<M>::value)>\n"
+            "struct API Field {"
+        )
+        self.assertLess(geometry_pos, registration_pos)
+        self.assertLess(registration_pos, field_pos)
+
+    def test_field_and_selected_class_head_guards(self):
+        self.assertIn(
+            "template <typename M, QLAT_ENABLE_IF(IsDataValueType<M>::value)>\n"
+            "struct API Field {",
+            self.core_text,
+        )
+        self.assertIn(
+            "template <typename M, QLAT_ENABLE_IF(IsDataValueType<M>::value)>\n"
+            "struct API SelectedField {",
+            self.core_text,
+        )
+        self.assertIn(
+            "template <typename M, QLAT_ENABLE_IF(IsDataValueType<M>::value)>\n"
+            "struct API SelectedPoints;",
+            self.core_text,
+        )
+        self.assertIn(
+            "template <typename M, QLAT_ENABLE_IF_ND(IsDataValueType<M>::value)>\n"
+            "struct API SelectedPoints {",
+            self.core_text,
+        )
+        self.assertEqual(
+            self.core_text.count("QLAT_ENABLE_IF(IsDataValueType<M>::value)"), 3
+        )
+        self.assertEqual(
+            self.core_text.count("QLAT_ENABLE_IF_ND(IsDataValueType<M>::value) B"),
+            15,
+        )
 
 ### -------------------------------------------------------------------
 

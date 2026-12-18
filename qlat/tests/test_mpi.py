@@ -277,6 +277,81 @@ class TestDistributedInvariants(unittest.TestCase):
 
 ### -------------------------------------------------------------------
 
+class TestMpiAutoError(unittest.TestCase):
+    """Generic collective error agreement at one and several ranks."""
+
+    def test_no_error_returns_empty_everywhere(self):
+        self.assertEqual(q.mpi_auto_error(), "")
+        self.assertEqual(q.mpi_auto_error("", priority=123), "")
+
+    def test_rank_errors_are_agreed(self):
+        rank = q.get_id_node()
+        message0 = "ValueError: rank 0 failure"
+        self.assertEqual(q.mpi_auto_error(message0 if rank == 0 else ""), message0)
+        if q.get_num_node() > 1:
+            message1 = "TypeError: rank 1 failure"
+            self.assertEqual(q.mpi_auto_error(message1 if rank == 1 else ""), message1)
+        else:
+            self.assertEqual(q.mpi_auto_error(""), "")
+
+    def test_highest_priority_wins(self):
+        rank = q.get_id_node()
+        num_node = q.get_num_node()
+        if rank == 0:
+            local, priority = "TypeError: low priority", 1
+        elif rank == 1:
+            local, priority = "ValueError: high priority", 7
+        else:
+            local, priority = "", 0
+        expected = (
+            "ValueError: high priority" if num_node > 1 else "TypeError: low priority"
+        )
+        self.assertEqual(q.mpi_auto_error(local, priority=priority), expected)
+
+    def test_tie_uses_lowest_rank(self):
+        rank = q.get_id_node()
+        if rank == 0:
+            local, priority = "RuntimeError: rank zero tie", 5
+        elif rank == 1:
+            local, priority = "ValueError: rank one tie", 5
+        else:
+            local, priority = "", 0
+        self.assertEqual(
+            q.mpi_auto_error(local, priority=priority),
+            "RuntimeError: rank zero tie",
+        )
+
+    def test_empty_error_ignored_even_with_high_priority(self):
+        rank = q.get_id_node()
+        if rank == 0:
+            local, priority = "TypeError: real error", 1
+        else:
+            local, priority = "", 1000
+        self.assertEqual(
+            q.mpi_auto_error(local, priority=priority),
+            "TypeError: real error",
+        )
+
+    def test_exact_message_and_empty_message_payload(self):
+        rank = q.get_id_node()
+        message = "ValueError: colon:inside\nsecond line\t中文"
+        self.assertEqual(
+            q.mpi_auto_error(message if rank == 0 else "", priority=4),
+            message,
+        )
+        empty_message = "RuntimeError: "
+        self.assertEqual(
+            q.mpi_auto_error(empty_message if rank == 0 else "", priority=3),
+            empty_message,
+        )
+
+    def test_long_message_is_preserved(self):
+        rank = q.get_id_node()
+        message = "ValueError: " + "long-error-" * 100000
+        self.assertEqual(q.mpi_auto_error(message if rank == 0 else ""), message)
+
+### -------------------------------------------------------------------
+
 class TestGeometryIsConsistentWithTheSession(unittest.TestCase):
     """The geometry contract that holds at every rank count."""
 
