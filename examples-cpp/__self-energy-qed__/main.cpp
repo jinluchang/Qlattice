@@ -80,7 +80,7 @@ const std::vector<std::vector<double>>& get_l_func_table(
           l_func_table[ts][x_vec_sq] = 0.0;
         }
       }
-      glb_sum(get_data(l_func_table[ts]));
+      glb_sum_in_place(get_data(l_func_table[ts]));
     }
   }
   return l_func_table;
@@ -113,8 +113,8 @@ void acc_h_field(const FieldM<ComplexD, 1>& h, const double mass,
     int_short[ts] += photon_prop * h_val.real();
     bound_long[ts] += l_func_table[ts][x_vec_sq] * h_val.real();
   }
-  glb_sum(get_data(int_short));
-  glb_sum(get_data(bound_long));
+  glb_sum_in_place(get_data(int_short));
+  glb_sum_in_place(get_data(bound_long));
   std::vector<double> acc_short(total_site[3], 0.0);
   std::vector<double> total(total_site[3], 0.0);
   for (int t = 0; t < total_site[3]; ++t) {

@@ -23,11 +23,11 @@ ld_view = np.asarray(ld)
 ld_view[...] = 0
 del ld_view
 
-q.json_results_append(f"lat-io-test1: ld ndim={ld.ndim()}")
-q.json_results_append(f"lat-io-test1: ld dim_sizes={ld.dim_sizes()}")
+q.json_results_append(f"lat-data-test1: ld ndim={ld.ndim()}")
+q.json_results_append(f"lat-data-test1: ld dim_sizes={ld.dim_sizes()}")
 for dim in range(ld.ndim()):
     q.json_results_append(
-        f"lat-io-test1: ld dim_name {dim} {ld.dim_name(dim)} {ld.dim_indices(dim)}"
+        f"lat-data-test1: ld dim_name {dim} {ld.dim_name(dim)} {ld.dim_indices(dim)}"
     )
 
 for i0 in range(dim_sizes[0]):
@@ -54,19 +54,19 @@ ld[
 ] = [i * 3 + i * 1j for i in range(3)]
 
 q.json_results_append(
-    "lat-io-test1: ld[(0,)] values",
+    "lat-data-test1: ld[(0,)] values",
     np.array([x.real for x in np.asarray(ld[(0,)]).ravel()]),
 )
 q.json_results_append(
-    "lat-io-test1: ld[(0,)] sig",
+    "lat-data-test1: ld[(0,)] sig",
     q.get_data_sig(np.asarray(ld[(0,)]), q.RngState("ld0")),
 )
 q.json_results_append(
-    "lat-io-test1: ld[(1,2)] values",
+    "lat-data-test1: ld[(1,2)] values",
     np.array([x.real for x in np.asarray(ld[(1, 2)]).ravel()]),
 )
 q.json_results_append(
-    "lat-io-test1: ld[(1,2)] sig",
+    "lat-data-test1: ld[(1,2)] sig",
     q.get_data_sig(np.asarray(ld[(1, 2)]), q.RngState("ld12")),
 )
 
@@ -75,11 +75,11 @@ ld.save("results/test.lat")
 ld = q.LatData()
 ld.load("results/test.lat")
 q.json_results_append(
-    "lat-io-test1: ld[(1,3)] values",
+    "lat-data-test1: ld[(1,3)] values",
     np.array([x.real for x in np.asarray(ld[(1, 3)]).ravel()]),
 )
 q.json_results_append(
-    "lat-io-test1: ld[(1,3)] sig",
+    "lat-data-test1: ld[(1,3)] sig",
     q.get_data_sig(np.asarray(ld[(1, 3)]), q.RngState("ld13")),
 )
 
@@ -90,14 +90,14 @@ ld1_view *= 0.5
 ld1_view -= np.asarray(ld)
 del ld1_view
 q.displayln_info(ld1.show())
-q.json_results_append("lat-io-test1: ld1 qnorm", ld1.qnorm())
+q.json_results_append("lat-data-test1: ld1 qnorm", ld1.qnorm())
 
 q.displayln_info(ld.to_list())
 
 ld1.from_list(ld.to_list())
 
 q.displayln_info(ld1.show())
-q.json_results_append("lat-io-test1: ld1 from_list qnorm", ld1.qnorm())
+q.json_results_append("lat-data-test1: ld1 from_list qnorm", ld1.qnorm())
 
 q.check_all_files_crc32_info("results")
 

@@ -25,7 +25,7 @@ void test()
 #pragma omp parallel for
   for (Long index = 0; index < geo.local_volume(); ++index) {
     const Coordinate xl = geo.coordinate_from_index(index);
-    const Vector<ColorMatrix> fv = gf.get_elems_const(xl);
+    const ConstVector<ColorMatrix> fv = gf.get_elems_const(xl);
     double sum = 0;
     for (int m = 0; m < (int)fv.size(); ++m) {
       sum += matrix_trace(fv[m]).real();
@@ -37,7 +37,7 @@ void test()
     const Coordinate xl = geo.coordinate_from_index(index);
     gf_trace_sum += fsum.get_elem(xl);
   }
-  glb_sum(gf_trace_sum);
+  glb_sum_in_place(gf_trace_sum);
   displayln_info(ssprintf("INFO: gf_trace_sum = %24.17E", gf_trace_sum));
   displayln_info(ssprintf("INFO: gf_trace_avg = %24.17E",
                           gf_trace_sum / geo.total_volume() / 4.0 / 3.0));

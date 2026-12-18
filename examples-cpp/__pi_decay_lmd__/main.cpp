@@ -57,7 +57,7 @@ inline void scalar_derivative(Field<ComplexD>& sol, const Field<ComplexD>& src,
       kg[i] = smod(kg[i], total_site[i]);
       kk[i] = 2.0 * PI * (kg[i] + momtwist[i]) / (double)total_site[i];
     }
-    const Vector<ComplexD> sv = src_mom.get_elems_const(kl);
+    const ConstVector<ComplexD> sv = src_mom.get_elems_const(kl);
     Vector<ComplexD> v = sol.get_elems(kl);
     for (int m = 0; m < sv.size(); ++m) {
       for (int mu = 0; mu < 4; ++mu) {
@@ -91,7 +91,7 @@ inline void scalar_divergence(Field<ComplexD>& sol, const Field<ComplexD>& src,
       kg[i] = smod(kg[i], total_site[i]);
       kk[i] = 2.0 * PI * (kg[i] + momtwist[i]) / (double)total_site[i];
     }
-    const Vector<ComplexD> sv = src_mom.get_elems_const(kl);
+    const ConstVector<ComplexD> sv = src_mom.get_elems_const(kl);
     Vector<ComplexD> v = sol.get_elems(kl);
     for (int m = 0; m < v.size(); ++m) {
       v[m] = 0;
@@ -123,10 +123,10 @@ inline void set_pion_photon_photon_vertex_two_end(
 #pragma omp parallel for
   for (Long index = 0; index < geo.local_volume(); ++index) {
     const Coordinate xl = geo.coordinate_from_index(index);
-    const Vector<ComplexD> v1 = pinv1.get_elems_const(xl);
-    const Vector<ComplexD> v2 = pinv2.get_elems_const(xl);
-    const Vector<ComplexD> d1 = p1.get_elems_const(xl);
-    const Vector<ComplexD> d2 = p2.get_elems_const(xl);
+    const ConstVector<ComplexD> v1 = pinv1.get_elems_const(xl);
+    const ConstVector<ComplexD> v2 = pinv2.get_elems_const(xl);
+    const ConstVector<ComplexD> d1 = p1.get_elems_const(xl);
+    const ConstVector<ComplexD> d2 = p2.get_elems_const(xl);
     Vector<ComplexD> pv = pion.get_elems(xl);
     for (int mu = 0; mu < 4; ++mu) {
       for (int nu = 0; nu < 4; ++nu) {
@@ -171,8 +171,8 @@ inline void set_pion_photon_photon_vertex_vmd(
 #pragma omp parallel for
   for (Long index = 0; index < geo.local_volume(); ++index) {
     const Coordinate xl = geo.coordinate_from_index(index);
-    const Vector<ComplexD> v1 = pinv1.get_elems_const(xl);
-    const Vector<ComplexD> v2 = pinv2.get_elems_const(xl);
+    const ConstVector<ComplexD> v1 = pinv1.get_elems_const(xl);
+    const ConstVector<ComplexD> v2 = pinv2.get_elems_const(xl);
     Vector<ComplexD> pv = pion.get_elems(xl);
     for (int mu = 0; mu < 4; ++mu) {
       for (int nu = 0; nu < 4; ++nu) {
@@ -248,9 +248,9 @@ inline void set_photon_pion_photon_vertex_two_end(
   for (Long index = 0; index < geo.local_volume(); ++index) {
     const Coordinate xl = geo.coordinate_from_index(index);
     Vector<ComplexD> d1 = p1.get_elems(xl);
-    const Vector<ComplexD> d2 = p2.get_elems_const(xl);
+    const ConstVector<ComplexD> d2 = p2.get_elems_const(xl);
     Vector<ComplexD> v1 = pinv1.get_elems(xl);
-    const Vector<ComplexD> v2 = pinv2.get_elems_const(xl);
+    const ConstVector<ComplexD> v2 = pinv2.get_elems_const(xl);
     const ComplexD& v = pion.get_elem(xl);
     for (int mu = 0; mu < 4; ++mu) {
       for (int nu = 0; nu < 4; ++nu) {
@@ -300,7 +300,7 @@ inline void set_photon_pion_photon_vertex_vmd(
   for (Long index = 0; index < geo.local_volume(); ++index) {
     const Coordinate xl = geo.coordinate_from_index(index);
     Vector<ComplexD> v1 = pinv1.get_elems(xl);
-    const Vector<ComplexD> v2 = pinv2.get_elems_const(xl);
+    const ConstVector<ComplexD> v2 = pinv2.get_elems_const(xl);
     const ComplexD& v = pion.get_elem(xl);
     for (int mu = 0; mu < 4; ++mu) {
       for (int nu = 0; nu < 4; ++nu) {
@@ -434,7 +434,7 @@ inline std::vector<ComplexD> get_pion_corr(const Coordinate& total_site,
     const Coordinate xg = geo.coordinate_g_from_l(xl);
     corr[xg[3]] += pion.get_elem(xl);
   }
-  glb_sum(get_data(corr));
+  glb_sum_in_place(get_data(corr));
   return corr;
 }
 

@@ -114,7 +114,7 @@ inline void demo()
         continue;
       }
       const Coordinate xl = f.geo().coordinate_from_index(index);
-      const Vector<ComplexD> fv = f.get_elems_const(xl);
+      const ConstVector<ComplexD> fv = f.get_elems_const(xl);
       // f.geto.multiplicity = 2 is the number of elements per site
       for (int m = 0; m < f.multiplicity; ++m) {
         sum += fv[m];
@@ -129,7 +129,7 @@ inline void demo()
       if (idx < 0) {
         continue;
       }
-      const Vector<ComplexD> fv = sf.get_elems_const(idx);
+      const ConstVector<ComplexD> fv = sf.get_elems_const(idx);
       // f.geto.multiplicity = 2 is the number of elements per site
       for (int m = 0; m < f.multiplicity; ++m) {
         sum += fv[m];
@@ -141,7 +141,7 @@ inline void demo()
     ComplexD sum = 0.0;
     for (Long idx = 0; idx < sf.n_elems; ++idx) {
       // const Long index = fsel.indices[idx];
-      const Vector<ComplexD> fv = sf.get_elems_const(idx);
+      const ConstVector<ComplexD> fv = sf.get_elems_const(idx);
       // f.geto.multiplicity = 2 is the number of elements per site
       for (int m = 0; m < f.multiplicity; ++m) {
         sum += fv[m];

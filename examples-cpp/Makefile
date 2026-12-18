@@ -48,7 +48,7 @@ tests = \
 		dslash-tests \
 		propagators \
 		ldouble \
-		latio
+		lat-data
 
 all: run
 

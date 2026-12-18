@@ -3,8 +3,10 @@
 
 #include <cmath>
 #include <cstdio>
+#include <exception>
 #include <fstream>
 #include <limits>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -231,13 +233,18 @@ inline bool same_info(const LatInfo& a, const LatInfo& b)
   return true;
 }
 
+inline bool has_error_tag(const std::exception& e, const std::string& tag)
+{
+  return std::string(e.what()).rfind(tag + ": ", 0) == 0;
+}
+
 template <typename F>
-inline bool expect_invalid_kind(F f, const LatDataErrorKind kind)
+inline bool expect_invalid_tag(F f, const std::string& tag)
 {
   try {
     f();
-  } catch (const LatDataInvalidArgument& e) {
-    return e.kind == kind;
+  } catch (const std::invalid_argument& e) {
+    return has_error_tag(e, tag);
   } catch (...) {
     return false;
   }
@@ -245,31 +252,12 @@ inline bool expect_invalid_kind(F f, const LatDataErrorKind kind)
 }
 
 template <typename F>
-inline bool expect_runtime_kind(F f, const LatDataErrorKind kind)
+inline bool expect_runtime_tag(F f, const std::string& tag)
 {
   try {
     f();
-  } catch (const LatDataRuntimeError& e) {
-    return e.kind == kind;
-  } catch (...) {
-    return false;
-  }
-  return false;
-}
-
-inline std::uint32_t mpi_status_value(const LatDataMpiStatus status) noexcept
-{
-  return static_cast<std::uint32_t>(status);
-}
-
-template <typename F>
-inline bool expect_collective_status(F f, const std::uint32_t status,
-                                     const LatDataErrorKind kind)
-{
-  try {
-    f();
-  } catch (const LatDataCollectiveError& e) {
-    return e.status == status and e.kind == kind;
+  } catch (const std::runtime_error& e) {
+    return has_error_tag(e, tag);
   } catch (...) {
     return false;
   }
@@ -423,7 +411,7 @@ inline LatData make_const_any(const DataType dtype, const LatInfo& info,
 inline bool same_any_full(const LatData& a, const LatData& b)
 {
   return a.dtype == b.dtype and same_info(a.info(), b.info()) and
-         latdata::encode_payload(a) == latdata::encode_payload(b);
+         a.save_str() == b.save_str();
 }
 
 inline void write_probe_lat(const std::string& path, const LatData& ld)
@@ -480,28 +468,12 @@ inline std::string sha256_hex(const std::string& data)
 
 inline std::string dtype_label(const DataType dtype)
 {
-  return latdata::dtype_name(dtype);
+  return dtype_name(dtype);
 }
 
 inline bool is_complex_dtype(const DataType dtype)
 {
-  return latdata::dtype_is_complex(dtype);
-}
-
-inline size_t element_bytes(const DataType dtype)
-{
-  switch (dtype) {
-    case DataType::ComplexD:
-    case DataType::RealD:
-    case DataType::Long:
-      return 8;
-    case DataType::ComplexF:
-    case DataType::RealF:
-    case DataType::Int:
-      return 4;
-    default:
-      return 0;
-  }
+  return dtype_is_complex(dtype);
 }
 
 inline bool file_exists(const std::string& path)
@@ -555,8 +527,7 @@ inline bool check_golden_case(const char* name, const char* expected_sha256,
   loaded.load_str(content);
   const bool dtype_equal = loaded.dtype == expected.dtype;
   const bool info_equal = same_info(loaded.info(), expected.info());
-  const bool payload_equal =
-      latdata::encode_payload(loaded) == latdata::encode_payload(expected);
+  const bool payload_equal = loaded.save_str() == expected.save_str();
   const bool load_equal = dtype_equal and info_equal and payload_equal and
                           loaded.save_str() == bytes;
   check_into(ok, save_equal, std::string("golden save bytes ") + name);
@@ -606,17 +577,8 @@ inline void probe_constructors()
                "explicit not empty " + dtype_label(dtype));
     check_into(ok, a.info().empty(),
                "explicit empty info " + dtype_label(dtype));
-    const size_t nbytes =
-        element_bytes(dtype) * (is_complex_dtype(dtype) ? 2 : 1);
-    const std::string payload = latdata::encode_payload(a);
-    check_into(ok, payload.size() == nbytes,
-               "explicit payload length " + dtype_label(dtype));
-    check_into(ok, latdata::qnorm_double(a) == 0.0,
+    check_into(ok, qnorm(a) == 0.0,
                "explicit zero qnorm " + dtype_label(dtype));
-    if (latdata::dtype_is_integer(dtype)) {
-      check_into(ok, latdata::qnorm_int_decimal(a) == "0",
-                 "explicit integer qnorm zero " + dtype_label(dtype));
-    }
   }
   {
     LatData a;
@@ -658,7 +620,7 @@ inline void probe_shapes_and_views()
   for (const DataType dtype : all_dtypes) {
     LatInfo empty_info;
     empty_info.push_back(make_dim("t", 0));
-    LatData empty = latdata::from_payload(empty_info, dtype, "");
+    LatData empty = LatData::from_info(empty_info, dtype);
     check_into(ok, empty.dtype == dtype, "empty dtype " + dtype_label(dtype));
     check_into(ok, empty.is_empty(), "empty is_empty " + dtype_label(dtype));
     check_into(ok, not empty.is_scalar(),
@@ -667,10 +629,7 @@ inline void probe_shapes_and_views()
                "empty info " + dtype_label(dtype));
     LatInfo regular_info;
     regular_info.push_back(make_dim("t", 2, {"t0", "t1"}));
-    const size_t n_scalars =
-        2 * (is_complex_dtype(dtype) ? (size_t)2 : (size_t)1);
-    const std::string zeros(n_scalars * element_bytes(dtype), '\0');
-    LatData regular = latdata::from_payload(regular_info, dtype, zeros);
+    LatData regular = LatData::from_info(regular_info, dtype);
     check_into(ok, regular.dtype == dtype,
                "regular dtype " + dtype_label(dtype));
     check_into(ok, not regular.is_empty(),
@@ -679,7 +638,7 @@ inline void probe_shapes_and_views()
                "regular not scalar " + dtype_label(dtype));
     check_into(ok, same_info(regular.info(), regular_info),
                "regular info " + dtype_label(dtype));
-    check_into(ok, latdata::encode_payload(regular) == zeros,
+    check_into(ok, qnorm(regular) == 0.0,
                "regular payload " + dtype_label(dtype));
     LatData reloaded;
     std::string content = regular.save_str();
@@ -687,7 +646,7 @@ inline void probe_shapes_and_views()
     check_into(ok,
                reloaded.dtype == dtype and
                    same_info(reloaded.info(), regular_info) and
-                   latdata::encode_payload(reloaded) == zeros,
+                   reloaded.save_str() == regular.save_str(),
                "regular save/load " + dtype_label(dtype));
   }
   {
@@ -705,12 +664,10 @@ inline void probe_shapes_and_views()
                    cview.res[0] == 11 and ca.dtype == DataType::Int,
                "typed view const");
     check_into(ok,
-               expect_runtime_kind([&] { a.as_typed<RealF>(); },
-                                   LatDataErrorKind::WrongElementKind),
+               expect_runtime_tag([&] { a.as_typed<RealF>(); }, "TypeError"),
                "typed view wrong kind");
     check_into(ok,
-               expect_runtime_kind([&] { ca.as_typed<RealF>(); },
-                                   LatDataErrorKind::WrongElementKind),
+               expect_runtime_tag([&] { ca.as_typed<RealF>(); }, "TypeError"),
                "const typed view wrong kind");
   }
   {
@@ -751,10 +708,10 @@ inline void probe_shapes_and_views()
     bads.info.clear();
     bads.res = {1.0};
     bads.info.push_back(make_dim("t", 2));
-    check_into(ok,
-               expect_invalid_kind([&] { LatData::from_typed(bads); },
-                                   LatDataErrorKind::InvalidMetadata),
-               "from_typed res mismatch");
+    check_into(
+        ok,
+        expect_invalid_tag([&] { LatData::from_typed(bads); }, "ValueError"),
+        "from_typed res mismatch");
     LatDataT<ComplexD> comp;
     comp.info.clear();
     comp.res = {ComplexD(1.0, 2.0), ComplexD(3.0, 4.0)};
@@ -777,11 +734,10 @@ inline void probe_shapes_and_views()
     LatData cback;
     std::string ccontent = cre.save_str();
     cback.load_str(ccontent);
-    check_into(
-        ok,
-        same_info(cback.info(), comp_re_im.info) and
-            latdata::encode_payload(cback) == latdata::encode_payload(cre),
-        "complex logical re-im dim save/load");
+    check_into(ok,
+               same_info(cback.info(), comp_re_im.info) and
+                   cback.save_str() == cre.save_str(),
+               "complex logical re-im dim save/load");
   }
   displayln_info(ssprintf(
       "CHECK: scalar/empty/regular all six dtypes and typed views: ok=%s",
@@ -807,9 +763,9 @@ inline void probe_metadata()
     check_into(ok, a.info()[1].name == "re-im", "logical re-im");
     const std::string saved = a.save_str();
     check_into(ok, saved.find("\"~name\"[2]") != std::string::npos,
-               "legacy wire tilde name");
+               ".lat wire tilde name");
     check_into(ok, saved.find("\"re-im\"[2]") != std::string::npos,
-               "legacy wire re-im name");
+               ".lat wire re-im name");
     LatData b;
     std::string content = saved;
     b.load_str(content);
@@ -830,7 +786,7 @@ inline void probe_metadata()
                "complex scalar shape queries");
     const std::string saved = a.save_str();
     check_into(ok, saved.find("\"re-im\"[2]") != std::string::npos,
-               "complex scalar legacy wire hidden dim");
+               "complex scalar .lat wire hidden dim");
   }
   {
     LatDataT<RealD> raw;
@@ -841,12 +797,12 @@ inline void probe_metadata()
     check_into(ok, a.info()[0].name == "~foo", "logical tilde name kept");
     const std::string saved = a.save_str();
     check_into(ok, saved.find("\"~foo\"[1]") != std::string::npos,
-               "legacy wire tilde name not doubled");
+               ".lat wire tilde name not doubled");
     LatData b;
     std::string content = saved;
     b.load_str(content);
     check_into(ok, same_info(b.info(), a.info()),
-               "legacy wire tilde name roundtrip");
+               ".lat wire tilde name roundtrip");
   }
   {
     const std::string bad_names[] = {
@@ -860,9 +816,7 @@ inline void probe_metadata()
       raw.res = {1.0};
       raw.info.push_back(make_dim(bad_name, 1));
       const LatData a = LatData::from_typed(raw);
-      check_into(ok,
-                 expect_invalid_kind([&] { a.save_str(); },
-                                     LatDataErrorKind::InvalidMetadata),
+      check_into(ok, expect_invalid_tag([&] { a.save_str(); }, "ValueError"),
                  "reject unrepresentable name");
     }
     LatDataT<RealD> raw;
@@ -870,9 +824,7 @@ inline void probe_metadata()
     raw.res = {1.0, 2.0};
     raw.info.push_back(make_dim("t", 2, {"a\"b", "z"}));
     const LatData a = LatData::from_typed(raw);
-    check_into(ok,
-               expect_invalid_kind([&] { a.save_str(); },
-                                   LatDataErrorKind::InvalidMetadata),
+    check_into(ok, expect_invalid_tag([&] { a.save_str(); }, "ValueError"),
                "reject unrepresentable label");
   }
   {
@@ -883,15 +835,11 @@ inline void probe_metadata()
     const LatData a = LatData::from_typed(raw);
     check_into(ok, a.info().back().name == "re-im",
                "non-complex logical trailing re-im");
-    check_into(ok,
-               expect_invalid_kind([&] { a.save_str(); },
-                                   LatDataErrorKind::InvalidMetadata),
+    check_into(ok, expect_invalid_tag([&] { a.save_str(); }, "ValueError"),
                "reject non-complex trailing re-im save_str");
     const std::string path = "results-probe-rejected.lat";
     std::remove(path.c_str());
-    check_into(ok,
-               expect_invalid_kind([&] { a.save_node(path); },
-                                   LatDataErrorKind::InvalidMetadata),
+    check_into(ok, expect_invalid_tag([&] { a.save_node(path); }, "ValueError"),
                "reject non-complex trailing re-im save_node");
     check_into(ok, not file_exists(path), "no file on rejected save");
   }
@@ -900,23 +848,31 @@ inline void probe_metadata()
     for (int ii = 0; ii < 33; ++ii) {
       too_many.push_back(make_dim("d", 1));
     }
-    check_into(
-        ok,
-        not latdata::check_logical_metadata(too_many, DataType::RealD, nullptr),
-        "reject logical ndim > 32");
+    check_into(ok,
+               check_consistency(too_many, DataType::RealD) ==
+                   "logical ndim exceeds 32",
+               "reject logical ndim > 32");
+    check_into(ok,
+               check_consistency(too_many, static_cast<DataType>(7)) ==
+                   "invalid dtype value",
+               "reject invalid dtype before ndim");
     LatInfo overflow;
     overflow.push_back(make_dim("a", 2147483647));
     overflow.push_back(make_dim("b", 2147483647));
-    check_into(
-        ok,
-        not latdata::check_logical_metadata(overflow, DataType::RealD, nullptr),
-        "reject dimension product overflow");
+    check_into(ok, not check_consistency(overflow, DataType::RealD).empty(),
+               "reject dimension product overflow");
+    LatInfo shape_overflow = overflow;
+    shape_overflow.push_back(make_dim("c", 2147483647));
+    check_into(ok,
+               check_consistency(shape_overflow, DataType::RealD) ==
+                   "shape product overflows",
+               "reject shape product overflow");
     LatInfo nonutf8;
     nonutf8.push_back(make_dim(std::string("\xff", 1), 1));
-    check_into(
-        ok,
-        not latdata::check_logical_metadata(nonutf8, DataType::RealD, nullptr),
-        "reject non UTF-8 name");
+    check_into(ok,
+               check_consistency(nonutf8, DataType::RealD) ==
+                   "dimension name is not valid UTF-8",
+               "reject non UTF-8 name");
   }
   displayln_info(
       ssprintf("CHECK: metadata escaping and public/raw views: ok=%s",
@@ -979,8 +935,8 @@ inline void probe_file_io()
     LatData a;
     check_into(
         ok,
-        expect_runtime_kind([&] { a.load_node("results-probe-missing.lat"); },
-                            LatDataErrorKind::FileNotFound),
+        expect_runtime_tag([&] { a.load_node("results-probe-missing.lat"); },
+                           "FileNotFoundError"),
         "missing file FileNotFound");
   }
   std::remove(path.c_str());
@@ -988,7 +944,7 @@ inline void probe_file_io()
                           ok ? "True" : "False"));
 }
 
-inline void probe_legacy_parser()
+inline void probe_lat_parser()
 {
   bool ok = true;
   {
@@ -999,68 +955,62 @@ inline void probe_legacy_parser()
                "trailing bytes ignored");
     std::string c2 = PROBE_GOLDEN_S;
     a.load_str(c2, DataType::RealD);
-    check_into(ok,
-               a.dtype == DataType::RealD and latdata::qnorm_double(a) == 0.0,
+    check_into(ok, a.dtype == DataType::RealD and qnorm(a) == 0.0,
                "target cast Int to RealD");
     std::string c3 = PROBE_GOLDEN_S;
     a.load_str(c3, DataType::ComplexD);
-    check_into(
-        ok, a.dtype == DataType::ComplexD and latdata::qnorm_double(a) == 0.0,
-        "target cast Int to ComplexD");
+    check_into(ok, a.dtype == DataType::ComplexD and qnorm(a) == 0.0,
+               "target cast Int to ComplexD");
     std::string c4 = PROBE_GOLDEN_D;
     check_into(ok,
-               expect_invalid_kind([&] { a.load_str(c4, DataType::RealD); },
-                                   LatDataErrorKind::InvalidTargetCast),
+               expect_invalid_tag([&] { a.load_str(c4, DataType::RealD); },
+                                  "TypeError"),
                "illegal target cast complex to float");
     std::string c5 = PROBE_GOLDEN_S;
     check_into(
         ok,
-        expect_invalid_kind([&] { a.load_str(c5, static_cast<DataType>(0)); },
-                            LatDataErrorKind::InvalidDtype),
+        expect_invalid_tag([&] { a.load_str(c5, static_cast<DataType>(0)); },
+                           "ValueError"),
         "invalid target dtype");
   }
   {
     LatData a;
     std::string empty;
-    check_into(ok,
-               expect_runtime_kind([&] { a.load_str(empty); },
-                                   LatDataErrorKind::InvalidContent),
+    check_into(ok, expect_runtime_tag([&] { a.load_str(empty); }, "ValueError"),
                "reject empty content");
     std::string truncated = PROBE_GOLDEN_D.substr(0, PROBE_GOLDEN_D.size() - 1);
     check_into(ok,
-               expect_runtime_kind([&] { a.load_str(truncated); },
-                                   LatDataErrorKind::InvalidContent),
+               expect_runtime_tag([&] { a.load_str(truncated); }, "ValueError"),
                "reject truncated payload");
     std::string bad_crc = PROBE_GOLDEN_D;
     const size_t payload_pos = bad_crc.find("END_HEADER\n");
     bad_crc[payload_pos + std::string("END_HEADER\n").size()] = '\x01';
     check_into(ok,
-               expect_runtime_kind([&] { a.load_str(bad_crc); },
-                                   LatDataErrorKind::InvalidContent),
+               expect_runtime_tag([&] { a.load_str(bad_crc); }, "ValueError"),
                "reject CRC mismatch");
     std::string bad_size = PROBE_GOLDEN_D;
     const size_t pos = bad_size.find("data_size\n16\n");
     bad_size.replace(pos, 13, "data_size\n15\n");
     check_into(ok,
-               expect_runtime_kind([&] { a.load_str(bad_size); },
-                                   LatDataErrorKind::InvalidContent),
+               expect_runtime_tag([&] { a.load_str(bad_size); }, "ValueError"),
                "reject data_size mismatch");
     std::string bad_header = PROBE_GOLDEN_D;
-    bad_header.replace(0, lat_data_header.size(), lat_data_int_header);
-    check_into(ok,
-               expect_runtime_kind([&] { a.load_str(bad_header); },
-                                   LatDataErrorKind::InvalidContent),
-               "reject complex int header");
+    // Swap in the integer .lat header locally; the header constants are
+    // private codec details.
+    bad_header.replace(0, bad_header.find('\n') + 1,
+                       "#!/usr/bin/env lat-io-int-glimpse\n");
+    check_into(
+        ok, expect_runtime_tag([&] { a.load_str(bad_header); }, "ValueError"),
+        "reject complex int header");
     std::string ambiguous = PROBE_GOLDEN_E;
     const size_t tpos = ambiguous.find("\"t\"[0]:");
     ambiguous.replace(tpos, 7, "\"re-im\"[0]:");
     check_into(ok,
-               expect_runtime_kind([&] { a.load_str(ambiguous); },
-                                   LatDataErrorKind::InvalidContent),
+               expect_runtime_tag([&] { a.load_str(ambiguous); }, "ValueError"),
                "reject ambiguous trailing re-im");
   }
   displayln_info(
-      ssprintf("CHECK: legacy parser rejections and trailing bytes: ok=%s",
+      ssprintf("CHECK: .lat parser rejections and trailing bytes: ok=%s",
                ok ? "True" : "False"));
 }
 
@@ -1069,10 +1019,9 @@ inline void probe_qnorm_cast_payload()
   bool ok = true;
   {
     LatData a;  // ComplexD scalar zero
-    check_into(ok, latdata::qnorm_double(a) == 0.0, "qnorm complex zero");
+    check_into(ok, qnorm(a) == 0.0, "qnorm complex zero");
     LatData r2 = golden_R2();
-    check_into(ok, latdata::qnorm_double(r2) == 30.0,
-               "qnorm ComplexF (1+2i, -3+4i)");
+    check_into(ok, qnorm(r2) == 30.0, "qnorm ComplexF (1+2i, -3+4i)");
   }
   {
     LatDataT<Int> r;
@@ -1081,7 +1030,9 @@ inline void probe_qnorm_cast_payload()
              -1, 0, 1};
     r.info.push_back(make_dim("t", 5));
     const LatData a = LatData::from_typed(r);
-    check_into(ok, latdata::qnorm_int_decimal(a) == "9223372032559808515",
+    check_into(ok,
+               std::abs(qnorm(a) - 9.223372032559809e18) <=
+                   1e-15 * 9.223372032559809e18,
                "qnorm Int boundary");
     LatDataT<Long> r64;
     r64.info.clear();
@@ -1090,89 +1041,85 @@ inline void probe_qnorm_cast_payload()
     r64.info.push_back(make_dim("t", 4));
     const LatData b = LatData::from_typed(r64);
     check_into(ok,
-               latdata::qnorm_int_decimal(b) ==
-                   "170141183460469231713240559642174554115",
+               std::abs(qnorm(b) - 1.7014118346046923e38) <=
+                   1e-15 * 1.7014118346046923e38,
                "qnorm Long boundary");
     LatDataT<Int> s;
     s.info.clear();
     s.res = {1, -2, 3};
     s.info.push_back(make_dim("t", 3));
     const LatData c = LatData::from_typed(s);
-    check_into(ok, latdata::qnorm_int_decimal(c) == "14", "qnorm Int simple");
-    const std::vector<std::uint32_t> limbs = latdata::qnorm_int_limbs(c);
-    check_into(ok, limbs.size() == 1 and limbs[0] == 14, "qnorm limbs");
+    check_into(ok, qnorm(c) == 14.0, "qnorm Int simple");
     LatDataT<Int> z;
     z.info.clear();
     z.info.push_back(make_dim("t", 0));
     z.res.clear();
     const LatData dz = LatData::from_typed(z);
-    check_into(ok,
-               latdata::qnorm_int_decimal(dz) == "0" and
-                   latdata::qnorm_int_limbs(dz).empty(),
-               "qnorm zero");
+    check_into(ok, qnorm(dz) == 0.0, "qnorm zero");
   }
   {
-    check_into(ok, latdata::can_cast(DataType::Int, DataType::RealD, false),
+    check_into(ok, can_cast(DataType::Int, DataType::RealD, false),
                "can_cast int to float");
-    check_into(ok,
-               latdata::can_cast(DataType::RealF, DataType::ComplexD, false),
+    check_into(ok, can_cast(DataType::RealF, DataType::ComplexD, false),
                "can_cast float to complex");
-    check_into(
-        ok, not latdata::can_cast(DataType::ComplexD, DataType::RealD, false),
-        "same_kind rejects complex to float");
-    check_into(ok, latdata::can_cast(DataType::ComplexD, DataType::RealD, true),
+    check_into(ok, not can_cast(DataType::ComplexD, DataType::RealD, false),
+               "same_kind rejects complex to float");
+    check_into(ok, can_cast(DataType::ComplexD, DataType::RealD, true),
                "unsafe allows complex to float");
-    check_into(
-        ok,
-        not latdata::can_cast(static_cast<DataType>(0), DataType::RealD, true),
-        "can_cast invalid dtype");
+    check_into(ok, not can_cast(DataType::None, DataType::RealD, true),
+               "can_cast invalid dtype");
+    check_into(ok, dtype_from_name("RealD") == DataType::RealD,
+               "dtype_from_name known");
+    check_into(ok, dtype_from_name("not-a-dtype") == DataType::None,
+               "dtype_from_name unknown is None");
+    check_into(ok, not is_valid_dtype(DataType::None), "None is invalid dtype");
+    check_into(ok,
+               expect_invalid_tag([&] { (void)dtype_name(DataType::None); },
+                                  "ValueError"),
+               "dtype_name None rejects");
     LatDataT<Int> r;
     r.info.clear();
     r.res = {1, -2, 3};
     r.info.push_back(make_dim("t", 3));
     const LatData a = LatData::from_typed(r);
-    const LatData f = latdata::cast(a, DataType::RealD, false);
-    check_into(ok,
-               f.dtype == DataType::RealD and latdata::qnorm_double(f) == 14.0,
+    const LatData f = cast(a, DataType::RealD, false);
+    check_into(ok, f.dtype == DataType::RealD and qnorm(f) == 14.0,
                "cast Int to RealD");
-    const LatData c = latdata::cast(a, DataType::ComplexD, false);
-    check_into(
-        ok, c.dtype == DataType::ComplexD and latdata::qnorm_double(c) == 14.0,
-        "cast Int to ComplexD");
+    const LatData c = cast(a, DataType::ComplexD, false);
+    check_into(ok, c.dtype == DataType::ComplexD and qnorm(c) == 14.0,
+               "cast Int to ComplexD");
     LatDataT<RealD> f2;
     f2.info.clear();
     f2.res = {1.9, -2.9};
     f2.info.push_back(make_dim("t", 2));
     const LatData ff = LatData::from_typed(f2);
-    const LatData fi = latdata::cast(ff, DataType::Int, true);
-    check_into(
-        ok, fi.dtype == DataType::Int and latdata::qnorm_int_decimal(fi) == "5",
-        "unsafe cast RealD to Int truncates");
-    check_into(
-        ok,
-        expect_invalid_kind([&] { latdata::cast(ff, DataType::Int, false); },
-                            LatDataErrorKind::InvalidTargetCast),
-        "same_kind rejects RealD to Int");
+    const LatData fi = cast(ff, DataType::Int, true);
+    check_into(ok, fi.dtype == DataType::Int and qnorm(fi) == 5.0,
+               "unsafe cast RealD to Int truncates");
+    check_into(ok,
+               expect_invalid_tag([&] { cast(ff, DataType::Int, false); },
+                                  "TypeError"),
+               "same_kind rejects RealD to Int");
     LatDataT<ComplexD> f3;
     f3.info.clear();
     f3.res = {ComplexD(1.5, 0.0)};
     f3.info.push_back(make_dim("t", 1));
     const LatData fc = LatData::from_typed(f3);
-    const LatData fr = latdata::cast(fc, DataType::RealD, true);
-    check_into(
-        ok,
-        fr.dtype == DataType::RealD and latdata::encode_payload(fr).size() == 8,
-        "unsafe cast ComplexD to RealD");
+    const LatData fr = cast(fc, DataType::RealD, true);
+    check_into(ok,
+               fr.dtype == DataType::RealD and
+                   fr.as_typed<RealD>().res.size() == 1 and
+                   fr.as_typed<RealD>().res[0] == 1.5,
+               "unsafe cast ComplexD to RealD");
   }
   {
-    const std::string payload = latdata::encode_payload(golden_D());
-    check_into(ok, payload.size() == 16 and payload == std::string(16, '\0'),
-               "encode payload complex scalar");
-    LatInfo empty_info;
-    const LatData back =
-        latdata::from_payload(empty_info, DataType::ComplexD, payload);
+    const std::string bytes = golden_D().save_str();
+    check_into(ok, bytes == PROBE_GOLDEN_D, "save complex scalar");
+    LatData back;
+    std::string content = bytes;
+    back.load_str(content);
     check_into(ok, back.save_str() == PROBE_GOLDEN_D,
-               "from_payload complex scalar");
+               "save/load complex scalar");
   }
   displayln_info(ssprintf("CHECK: qnorm, cast and payload helpers: ok=%s",
                           ok ? "True" : "False"));
@@ -1185,7 +1132,7 @@ inline void probe_latdata()
   probe_metadata();
   probe_golden_and_old_writer();
   probe_file_io();
-  probe_legacy_parser();
+  probe_lat_parser();
   probe_qnorm_cast_payload();
   displayln_info(ssprintf("CHECK: probe failures = %d", probe_failures));
 }
@@ -1219,7 +1166,9 @@ inline void probe_mpi_bcast()
     LatData local = (id == root)
                         ? root_expected
                         : make_any_with_info(recv_dtype, recv_info, 200 + ii);
-    bcast(local, root);
+    const Int bcast_rc = bcast(local, root);
+    check_into(cases_ok, bcast_rc == 0,
+               "MPI bcast return code case " + std::to_string(ii));
     check_into(cases_ok, same_any_full(local, root_expected),
                "MPI bcast dtype/shape/labels case " + std::to_string(ii));
     check_into(cases_ok, local.dtype == dtype,
@@ -1230,53 +1179,17 @@ inline void probe_mpi_bcast()
   {
     LatData a = make_any_with_info(
         DataType::ComplexD, make_probe_regular_info("root", true, true), 1);
-    const bool threw = expect_collective_status(
-        [&] { bcast(a, num_node); },
-        mpi_status_value(LatDataMpiStatus::InvalidRequest),
-        LatDataErrorKind::InvalidDtype);
+    const bool threw =
+        expect_runtime_tag([&] { bcast(a, num_node); }, "ValueError");
     check_into(errors_ok, threw, "MPI bcast invalid root status 1");
   }
   if (num_node > 1) {
     {
       LatData a = make_any_with_info(
           DataType::ComplexD, make_probe_regular_info("root", true, true), 2);
-      const bool threw = expect_collective_status(
-          [&] { bcast(a, id == 0 ? 0 : 1); },
-          mpi_status_value(LatDataMpiStatus::Disagreement),
-          LatDataErrorKind::InvalidState);
+      const bool threw = expect_runtime_tag([&] { bcast(a, id == 0 ? 0 : 1); },
+                                            "RuntimeError");
       check_into(errors_ok, threw, "MPI bcast root disagreement status 5");
-    }
-    {
-      LatData root_obj = make_any_with_info(
-          DataType::ComplexD, make_probe_regular_info("root", true, true), 3);
-      LatData recv_obj = make_any_with_info(DataType::Int, LatInfo(), 4);
-      LatData& obj = (id == 0) ? root_obj : recv_obj;
-      const std::uint32_t local_status =
-          (id == 1) ? mpi_status_value(LatDataMpiStatus::LiveView) : 0u;
-      const bool threw = expect_collective_status(
-          [&] {
-            latdata::bcast_with_local_status(obj, 0, local_status,
-                                             "bcast: receiver has a live view");
-          },
-          mpi_status_value(LatDataMpiStatus::LiveView),
-          LatDataErrorKind::InvalidState);
-      check_into(errors_ok, threw, "MPI bcast receiver live view status 2");
-    }
-    {
-      LatData root_obj = make_any_with_info(
-          DataType::ComplexD, make_probe_regular_info("root", true, true), 5);
-      LatData recv_obj = make_any_with_info(DataType::Int, LatInfo(), 6);
-      LatData& obj = (id == 0) ? root_obj : recv_obj;
-      const std::uint32_t local_status =
-          (id == 1) ? mpi_status_value(LatDataMpiStatus::InvalidRequest) : 0u;
-      const bool threw = expect_collective_status(
-          [&] {
-            latdata::bcast_with_local_status(
-                obj, 0, local_status, "bcast: injected local request error");
-          },
-          mpi_status_value(LatDataMpiStatus::InvalidRequest),
-          LatDataErrorKind::InvalidDtype);
-      check_into(errors_ok, threw, "MPI bcast nonzero-rank error detail");
     }
   }
   report_mpi_group(errors_ok, "bcast errors");
@@ -1296,8 +1209,7 @@ inline void probe_mpi_load()
       make_const_any(DataType::Int, source_info, 0, 0, 7);
   const std::optional<DataType> target_i64 =
       std::optional<DataType>(DataType::Long);
-  const LatData expected_i64 =
-      latdata::cast(source_expected, DataType::Long, false);
+  const LatData expected_i64 = cast(source_expected, DataType::Long, false);
   write_probe_lat(path_valid, source_expected);
   bool cases_ok = true;
   {
@@ -1335,10 +1247,8 @@ inline void probe_mpi_load()
   {
     LatData obj = make_const_any(DataType::Int, source_info, 0, 0, 11);
     const std::string before = obj.save_str();
-    const bool threw =
-        expect_collective_status([&] { obj.load(path_missing); },
-                                 mpi_status_value(LatDataMpiStatus::FileError),
-                                 LatDataErrorKind::FileNotFound);
+    const bool threw = expect_runtime_tag([&] { obj.load(path_missing); },
+                                          "FileNotFoundError");
     check_into(errors_ok, threw, "MPI load missing file status 4");
     check_into(errors_ok, obj.save_str() == before,
                "MPI load missing target unchanged");
@@ -1347,10 +1257,8 @@ inline void probe_mpi_load()
   {
     LatData obj = make_const_any(DataType::Int, source_info, 0, 0, 12);
     const std::string before = obj.save_str();
-    const bool threw = expect_collective_status(
-        [&] { obj.load(path_corrupt); },
-        mpi_status_value(LatDataMpiStatus::InvalidContent),
-        LatDataErrorKind::InvalidContent);
+    const bool threw =
+        expect_runtime_tag([&] { obj.load(path_corrupt); }, "ValueError");
     check_into(errors_ok, threw, "MPI load corrupt content status 3");
     check_into(errors_ok, obj.save_str() == before,
                "MPI load corrupt target unchanged");
@@ -1361,10 +1269,9 @@ inline void probe_mpi_load()
   {
     LatData obj = make_const_any(DataType::Int, source_info, 0, 0, 13);
     const std::string before = obj.save_str();
-    const bool threw = expect_collective_status(
+    const bool threw = expect_runtime_tag(
         [&] { obj.load(path_float, std::optional<DataType>(DataType::Int)); },
-        mpi_status_value(LatDataMpiStatus::InvalidCast),
-        LatDataErrorKind::InvalidTargetCast);
+        "TypeError");
     check_into(errors_ok, threw, "MPI load illegal conversion status 6");
     check_into(errors_ok, obj.save_str() == before,
                "MPI load illegal conversion target unchanged");
@@ -1372,13 +1279,12 @@ inline void probe_mpi_load()
   {
     LatData obj = make_const_any(DataType::Int, source_info, 0, 0, 17);
     const std::string before = obj.save_str();
-    const bool threw = expect_collective_status(
+    const bool threw = expect_runtime_tag(
         [&] {
           obj.load(path_valid,
                    std::optional<DataType>(static_cast<DataType>(0)));
         },
-        mpi_status_value(LatDataMpiStatus::InvalidRequest),
-        LatDataErrorKind::InvalidDtype);
+        "ValueError");
     check_into(errors_ok, threw, "MPI load invalid target status 1");
     check_into(errors_ok, obj.save_str() == before,
                "MPI load invalid target unchanged");
@@ -1388,47 +1294,11 @@ inline void probe_mpi_load()
         (id == 0) ? target_i64 : std::optional<DataType>(DataType::RealD);
     LatData obj = make_const_any(DataType::Int, source_info, 0, 0, 14);
     const std::string before = obj.save_str();
-    const bool threw = expect_collective_status(
-        [&] { obj.load(path_valid, req); },
-        mpi_status_value(LatDataMpiStatus::Disagreement),
-        LatDataErrorKind::InvalidState);
+    const bool threw =
+        expect_runtime_tag([&] { obj.load(path_valid, req); }, "RuntimeError");
     check_into(errors_ok, threw, "MPI load target disagreement status 5");
     check_into(errors_ok, obj.save_str() == before,
                "MPI load target disagreement unchanged");
-  }
-  {
-    LatData obj = make_const_any(DataType::Int, source_info, 0, 0, 15);
-    const std::string before = obj.save_str();
-    const std::uint32_t local_status =
-        (id == 0) ? mpi_status_value(LatDataMpiStatus::LiveView) : 0u;
-    const bool threw = expect_collective_status(
-        [&] {
-          latdata::load_with_local_status(
-              obj, path_valid, target_i64, local_status,
-              "load: node-0 target has a live view");
-        },
-        mpi_status_value(LatDataMpiStatus::LiveView),
-        LatDataErrorKind::InvalidState);
-    check_into(errors_ok, threw, "MPI load node-0 live view status 2");
-    check_into(errors_ok, obj.save_str() == before,
-               "MPI load node-0 view target unchanged");
-  }
-  if (num_node > 1) {
-    LatData obj = make_const_any(DataType::Int, source_info, 0, 0, 16);
-    const std::string before = obj.save_str();
-    const std::uint32_t local_status =
-        (id == 1) ? mpi_status_value(LatDataMpiStatus::LiveView) : 0u;
-    const bool threw = expect_collective_status(
-        [&] {
-          latdata::load_with_local_status(
-              obj, path_valid, target_i64, local_status,
-              "load: receiver target has a live view");
-        },
-        mpi_status_value(LatDataMpiStatus::LiveView),
-        LatDataErrorKind::InvalidState);
-    check_into(errors_ok, threw, "MPI load receiver live view status 2");
-    check_into(errors_ok, obj.save_str() == before,
-               "MPI load receiver view target unchanged");
   }
   report_mpi_group(errors_ok, "load errors");
   remove_probe_file(path_valid);
@@ -1490,7 +1360,9 @@ inline void probe_mpi_glb_sum()
                "MPI glb_sum out-of-place case " + std::to_string(ii));
     LatData local2 =
         make_const_any(dtype, local_info, local_re, local_im, local_int);
-    glb_sum_in_place(local2);
+    const Int glb_sum_rc = glb_sum_in_place(local2);
+    check_into(cases_ok, glb_sum_rc == 0,
+               "MPI glb_sum in-place return code case " + std::to_string(ii));
     LatData expected_in =
         make_const_any(dtype, local_info, total_re, total_im, total_int);
     check_into(cases_ok, same_any_full(local2, expected_in),
@@ -1503,10 +1375,8 @@ inline void probe_mpi_glb_sum()
       LatData a = make_const_any(DataType::Int, LatInfo(), 0, 0, 1);
       LatData b = make_const_any(DataType::RealD, LatInfo(), 0, 0, 0);
       LatData& local = (id == 0) ? a : b;
-      const bool threw = expect_collective_status(
-          [&] { (void)glb_sum(local); },
-          mpi_status_value(LatDataMpiStatus::Disagreement),
-          LatDataErrorKind::InvalidState);
+      const bool threw =
+          expect_runtime_tag([&] { (void)glb_sum(local); }, "RuntimeError");
       check_into(errors_ok, threw, "MPI glb_sum dtype disagreement status 5");
     }
     {
@@ -1516,10 +1386,8 @@ inline void probe_mpi_glb_sum()
       LatData b = make_const_any(DataType::Int, info1, 0, 0, 1);
       LatData& local = (id == 0) ? a : b;
       const std::string before = local.save_str();
-      const bool threw = expect_collective_status(
-          [&] { glb_sum_in_place(local); },
-          mpi_status_value(LatDataMpiStatus::Disagreement),
-          LatDataErrorKind::InvalidState);
+      const bool threw =
+          expect_runtime_tag([&] { glb_sum_in_place(local); }, "RuntimeError");
       check_into(errors_ok, threw, "MPI glb_sum ndim disagreement status 5");
       check_into(errors_ok, local.save_str() == before,
                  "MPI glb_sum ndim disagreement unchanged");
@@ -1533,10 +1401,8 @@ inline void probe_mpi_glb_sum()
       LatData b = make_const_any(DataType::Int, info1, 0, 0, 1);
       LatData& local = (id == 0) ? a : b;
       const std::string before = local.save_str();
-      const bool threw = expect_collective_status(
-          [&] { glb_sum_in_place(local); },
-          mpi_status_value(LatDataMpiStatus::Disagreement),
-          LatDataErrorKind::InvalidState);
+      const bool threw =
+          expect_runtime_tag([&] { glb_sum_in_place(local); }, "RuntimeError");
       check_into(errors_ok, threw, "MPI glb_sum name disagreement status 5");
       check_into(errors_ok, local.save_str() == before,
                  "MPI glb_sum name disagreement unchanged");
@@ -1550,10 +1416,8 @@ inline void probe_mpi_glb_sum()
       LatData b = make_const_any(DataType::Int, info1, 0, 0, 1);
       LatData& local = (id == 0) ? a : b;
       const std::string before = local.save_str();
-      const bool threw = expect_collective_status(
-          [&] { glb_sum_in_place(local); },
-          mpi_status_value(LatDataMpiStatus::Disagreement),
-          LatDataErrorKind::InvalidState);
+      const bool threw =
+          expect_runtime_tag([&] { glb_sum_in_place(local); }, "RuntimeError");
       check_into(errors_ok, threw, "MPI glb_sum size disagreement status 5");
       check_into(errors_ok, local.save_str() == before,
                  "MPI glb_sum size disagreement unchanged");

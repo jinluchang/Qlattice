@@ -27,9 +27,9 @@
 import gc
 
 import numpy as np
+import qlat.c as qc
 
 import qlat as q
-import qlat.c as qc
 
 check_eps = 1e-10
 
@@ -127,7 +127,9 @@ gf_trivial = q.GaugeField(geo)
 q.gf_flow(gf_trivial, gf0, fi_trivial)
 err_gf_trivial = max_diff(gf_trivial, gf0)
 assert err_gf_trivial == 0.0, err_gf_trivial
-q.json_results_append(f"cqlat-fthmc: gf_flow (trivial flow) = {err_gf_trivial < check_eps}")
+q.json_results_append(
+    f"cqlat-fthmc: gf_flow (trivial flow) = {err_gf_trivial < check_eps}"
+)
 
 # --- a genuine flow
 flow_eps = 0.05
@@ -148,7 +150,9 @@ assert err_antiherm < check_eps, err_antiherm
 q.json_results_append(
     f"cqlat-fthmc: flowed force is anti-Hermitian = {err_antiherm < check_eps}"
 )
-q.json_results_append(f"cqlat-fthmc: flowed force is finite = {np.all(np.isfinite(gm_flow_arr))}")
+q.json_results_append(
+    f"cqlat-fthmc: flowed force is finite = {np.all(np.isfinite(gm_flow_arr))}"
+)
 q.json_results_append(
     f"cqlat-fthmc: flowed force differs from input = {max_diff(gm_flow, gm_pre) > 0.0}"
 )
@@ -182,7 +186,7 @@ q.json_results_append(
 #     multiplicity-1 vector inside an OpenMP loop -> uncatchable SIGABRT)
 try:
     q.get_gm_force_magnitudes(gm_pre, 2)
-except RuntimeError:
+except ValueError:
     n2_rejected = True
 else:
     n2_rejected = False

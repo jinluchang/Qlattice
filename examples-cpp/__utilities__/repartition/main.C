@@ -27,7 +27,7 @@ int main(int argc, char* argv[])
   }
   {
     double time = get_time();
-    glb_sum(time);
+    glb_sum_in_place(time);
     const RngState rs_permute(show(time));
     random_permute(fns, rs_permute);
   }

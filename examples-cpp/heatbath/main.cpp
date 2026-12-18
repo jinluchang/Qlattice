@@ -194,8 +194,8 @@ inline CorrFuncs measure_corr_funcs(const ScalarField& sf, const CorrParams& cp)
     phi_ts[xg[3]] += val;
     phi2 += sqr(val);
   }
-  glb_sum(phi2);
-  glb_sum(get_data(phi_ts));
+  glb_sum_in_place(phi2);
+  glb_sum_in_place(get_data(phi_ts));
   phi_ts2 = phi_ts;
   for (int dt = 1; dt < cp.dt; ++dt) {
     for (int t = 0; t < total_site[3]; ++t) {

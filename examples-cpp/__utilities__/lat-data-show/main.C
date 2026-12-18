@@ -46,7 +46,7 @@ int main(int argc, char* argv[])
   size_node_list.push_back(Coordinate(1, 1, 1, 1));
   begin(&argc, &argv, size_node_list);
   if (argc != 2) {
-    displayln_info("usage: ./latio-show filename");
+    displayln_info("usage: ./lat-data-show filename");
     exit(-1);
   }
   const std::string fn(argv[1]);

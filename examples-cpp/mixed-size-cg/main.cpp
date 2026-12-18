@@ -142,7 +142,7 @@ inline void reduce_half_fermion_field(FermionField5d& hff,
     const Coordinate hxl = hgeo.coordinate_from_index(hindex);
     const Coordinate xl = coordinate_shifts(hxl * 2, 0);
     Vector<WilsonVector> hv = hff.get_elems(hxl);
-    const Vector<WilsonVector> v = ff.get_elems_const(xl);
+    const ConstVector<WilsonVector> v = ff.get_elems_const(xl);
     for (int m = 0; m < ff.multiplicity; ++m) {
       hv[m] = v[m];
     }
@@ -165,7 +165,7 @@ inline void extend_half_fermion_field(FermionField5d& ff,
   for (Long hindex = 0; hindex < hgeo.local_volume(); ++hindex) {
     const Coordinate hxl = hgeo.coordinate_from_index(hindex);
     const Coordinate xl = coordinate_shifts(hxl * 2, 0);
-    const Vector<WilsonVector> hv = hff.get_elems_const(hxl);
+    const ConstVector<WilsonVector> hv = hff.get_elems_const(hxl);
     Vector<WilsonVector> v = ff.get_elems(xl);
     for (int m = 0; m < ff.multiplicity; ++m) {
       v[m] += (WilsonVector)((ComplexD)16.0 * hv[m]);

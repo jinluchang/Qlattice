@@ -145,7 +145,8 @@ void lblMagneticMomentSpinMatrix(Array<SpinMatrix, 3> bs, const Geometry& geo,
       bs[i] = projPositiveState(bs[i]);
     }
   }
-  glb_sum(Vector<RealD>((RealD*)bs.data(), get_data_size(bs) / sizeof(RealD)));
+  glb_sum_in_place(
+      Vector<RealD>((RealD*)bs.data(), get_data_size(bs) / sizeof(RealD)));
 }
 
 ComplexD linearFit(const SpinMatrix& x, const SpinMatrix& base)

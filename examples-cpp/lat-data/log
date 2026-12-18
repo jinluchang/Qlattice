@@ -21,7 +21,7 @@ CHECK: old-writer meta-tilde-name-complex.lat: size=151 load_ok=True roundtrip_b
 CHECK: old-writer meta-unicode-name-labels.lat: size=113 load_ok=True roundtrip_bytes_equal=True
 CHECK: old-writer representative fixtures: count=13 ok=True
 CHECK: local save/load and wrapper helpers: ok=True
-CHECK: legacy parser rejections and trailing bytes: ok=True
+CHECK: .lat parser rejections and trailing bytes: ok=True
 CHECK: qnorm, cast and payload helpers: ok=True
 CHECK: probe failures = 0
 CHECK: MPI bcast cases: ok=True

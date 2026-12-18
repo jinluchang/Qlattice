@@ -84,9 +84,9 @@ tests = \
 		make-sample-gauge-field.log \
 		lat-data-mpi-collectives.log \
 		lat-data-typed-workflow.log \
-		lat-io.log \
-		lat-io-test1.log \
-		lat-io-test2.log \
+		lat-data.log \
+		lat-data-test1.log \
+		lat-data-test2.log \
 		jackknife-random.log \
 		jackknife-super.log \
 		jackknife-super-hash.log \

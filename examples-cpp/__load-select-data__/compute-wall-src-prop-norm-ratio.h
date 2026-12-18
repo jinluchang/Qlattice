@@ -85,8 +85,8 @@ inline LatDataT<ComplexD> lat_data_cratio(const LatDataT<ComplexD>& ld1,
 {
   LatDataT<ComplexD> ld_ratio = ld1;
   Vector<ComplexD> ld_ratio_v = lat_data_get(ld_ratio);
-  const Vector<ComplexD> ld1_v = lat_data_get_const(ld1);
-  const Vector<ComplexD> ld2_v = lat_data_get_const(ld2);
+  const ConstVector<ComplexD> ld1_v = lat_data_get_const(ld1);
+  const ConstVector<ComplexD> ld2_v = lat_data_get_const(ld2);
   qassert(ld1_v.size() == ld2_v.size());
   for (Long i = 0; i < (Long)ld_ratio_v.size(); ++i) {
     const ComplexD c1 = ld1_v[i];
@@ -101,8 +101,8 @@ inline LatDataT<ComplexD> lat_data_cratio_sqrt(const LatDataT<ComplexD>& ld1,
 {
   LatDataT<ComplexD> ld_ratio = ld1;
   Vector<ComplexD> ld_ratio_v = lat_data_get(ld_ratio);
-  const Vector<ComplexD> ld1_v = lat_data_get_const(ld1);
-  const Vector<ComplexD> ld2_v = lat_data_get_const(ld2);
+  const ConstVector<ComplexD> ld1_v = lat_data_get_const(ld1);
+  const ConstVector<ComplexD> ld2_v = lat_data_get_const(ld2);
   qassert(ld1_v.size() == ld2_v.size());
   for (Long i = 0; i < (Long)ld_ratio_v.size(); ++i) {
     const ComplexD c1 = ld1_v[i];
@@ -143,8 +143,8 @@ inline LatDataT<ComplexD> get_wall_src_prop_norm_ratio_compute(
   const Coordinate total_site = get_total_site(job_tag);
   LatDataT<ComplexD> ld_ratio = ld_acc_s;
   Vector<ComplexD> ld_ratio_v = lat_data_get(ld_ratio);
-  const Vector<ComplexD> ld_acc_e_v = lat_data_get_const(ld_acc_e);
-  const Vector<ComplexD> ld_acc_s_v = lat_data_get_const(ld_acc_s);
+  const ConstVector<ComplexD> ld_acc_e_v = lat_data_get_const(ld_acc_e);
+  const ConstVector<ComplexD> ld_acc_s_v = lat_data_get_const(ld_acc_s);
   qassert(ld_ratio_v.size() == total_site[3]);
   qassert(ld_acc_e_v.size() == total_site[3]);
   qassert(ld_acc_s_v.size() == total_site[3]);
@@ -189,7 +189,7 @@ inline void scale_prop_wsrc_with_ratio(SelProp& s_prop, const int tslice_src,
   TIMER_VERBOSE("s_prop,ld");
   const Geometry& geo = s_prop.geo();
   const Coordinate total_site = geo.total_site();
-  const Vector<ComplexD> ldv = lat_data_get_const(ld);
+  const ConstVector<ComplexD> ldv = lat_data_get_const(ld);
 #pragma omp parallel for
   for (Long idx = 0; idx < fsel.n_elems; ++idx) {
     const Long index = fsel.indices[idx];

@@ -66,7 +66,7 @@ inline double run_hmc_evolve_flowed(GaugeMomentum& gm, GaugeField& gf,
   //
   double delta_h =
       gm_hamilton_node(gm) + gf_hamilton_flowed_node(gf, ga, fi) - energy;
-  glb_sum(delta_h);
+  glb_sum_in_place(delta_h);
   //
   return delta_h;
 }

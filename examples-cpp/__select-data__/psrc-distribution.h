@@ -215,7 +215,7 @@ inline PointDistribution compute_point_distribution(const std::string& job_tag)
       save_lbl_pis(pis, path + ".dir/traj=" + show(traj) + " ; pis.txt");
     }
   }
-  glb_sum(get_data(pd));
+  glb_sum_in_place(get_data(pd));
   normalize_pd(pd, total_site);
   save_pd(pd, total_site, path + ".txt");
   sync_node();

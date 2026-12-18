@@ -32,7 +32,7 @@ inline bool get_does_file_exist(const std::string& fn)
 }
 
 // ---------------------------------------------------------------------------
-// Legacy `.lat` I/O helpers for the `LatDataT<ComplexD>` (ComplexD)
+// `.lat` I/O helpers for the `LatDataT<ComplexD>` (ComplexD)
 // correlators.
 // ---------------------------------------------------------------------------
 
@@ -54,7 +54,7 @@ inline LatDataT<ComplexD> lat_data_load_node_lat_data(const std::string& path)
   return view;
 }
 
-// Collective reader: node 0 reads the legacy `.lat` file and all ranks adopt
+// Collective reader: node 0 reads the `.lat` file and all ranks adopt
 // the result through the wrapper protocol.  Every rank must call this the same
 // number of times.
 inline LatDataT<ComplexD> lat_data_load_sync_node_lat_data(
