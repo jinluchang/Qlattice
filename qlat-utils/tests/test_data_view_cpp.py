@@ -27,10 +27,17 @@ def find_cxx():
         parts = shlex.split(cxx)
         if parts:
             resolved = shutil.which(parts[0])
+            compiler = None
             if resolved is not None:
-                return [resolved] + parts[1:]
-            if os.path.isfile(parts[0]):
-                return parts
+                compiler = [resolved] + parts[1:]
+            elif os.path.isfile(parts[0]):
+                compiler = parts
+            if compiler is not None:
+                if os.path.basename(compiler[0]) == "NVCC.py":
+                    # NVCC.py treats .cpp as host code unless told to compile
+                    # it as CUDA; qacc-func.h requires CUDA mode under nvcc.
+                    compiler = compiler + ["--NVCC-compile"]
+                return compiler
     for name in ("g++", "c++", "clang++"):
         path = shutil.which(name)
         if path is not None:

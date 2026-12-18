@@ -1,8 +1,8 @@
 {
-  "schema": "qlat-legacy-lat-fixtures-v1",
-  "description": "Frozen P1-01 legacy .lat golden and compatibility corpus for the LatData Phase 1 implementation (r5 §7.1). Tests read this manifest and the fixture files source-relative; they must never regenerate or rewrite them.",
+  "schema": "qlat-lat-fixtures-v1",
+  "description": "Frozen P1-01 .lat golden and compatibility corpus for the LatData Phase 1 implementation (r5 §7.1). Tests read this manifest and the fixture files source-relative; they must never regenerate or rewrite them.",
   "frozen": true,
-  "paths_relative_to": "qlat-utils/tests/data/legacy_lat",
+  "paths_relative_to": "qlat-utils/tests/data/lat_fixtures",
   "values_encoding": "Flat row-major logical values. Complex values are two-element arrays [real, imag]; real/int values are JSON numbers. A shape-() scalar has one entry; an empty array has []. Shape and logical info (hidden re-im stripped) are recorded separately.",
   "info_encoding": "List of logical dims [name, size, [labels...]]; labels may be fewer than size. The hidden re-im dim is never in logical info or shape.",
   "known_answers": {
@@ -632,7 +632,7 @@
   "synthetic_invalid_cases": [
     {
       "name": "header-over-64MiB",
-      "construction": "RealD header (or any valid legacy header) padded with metadata so the header through END_HEADER\\n exceeds 64 MiB, e.g. 70,000 labels of 1024 bytes on a dim of size 70,000 (within per-dim/total label caps).",
+      "construction": "RealD header (or any valid .lat header) padded with metadata so the header through END_HEADER\\n exceeds 64 MiB, e.g. 70,000 labels of 1024 bytes on a dim of size 70,000 (within per-dim/total label caps).",
       "expected_new": {
         "status": "rejected",
         "error": "ValueError",
@@ -2847,7 +2847,7 @@
         ],
         "is_complex": false,
         "bare_old_default": false,
-        "construction_notes": "CR characters inside quoted metadata; only LF breaks a metadata line; valid UTF-8 and legacy-representable."
+        "construction_notes": "CR characters inside quoted metadata; only LF breaks a metadata line; valid UTF-8 and representable in .lat."
       },
       "expected_new": {
         "status": "accepted",
@@ -3003,7 +3003,7 @@
         ],
         "is_complex": false,
         "bare_old_default": false,
-        "construction_notes": "duplicate labels are allowed in legacy metadata and old readers; preserved by new loading."
+        "construction_notes": "duplicate labels are allowed in .lat metadata and old readers; preserved by new loading."
       },
       "expected_new": {
         "status": "accepted",
@@ -3313,7 +3313,7 @@
         ],
         "is_complex": false,
         "bare_old_default": false,
-        "construction_notes": "labels count (1) less than dim size (3); partial labels are allowed by the legacy format and preserved by new loading."
+        "construction_notes": "labels count (1) less than dim size (3); partial labels are allowed by the .lat format and preserved by new loading."
       },
       "expected_new": {
         "status": "accepted",
@@ -3912,7 +3912,7 @@
         ],
         "is_complex": false,
         "bare_old_default": false,
-        "construction_notes": "space/tab/backslash inside quoted metadata; no quote/newline/NUL, valid UTF-8 and legacy-representable."
+        "construction_notes": "space/tab/backslash inside quoted metadata; no quote/newline/NUL, valid UTF-8 and representable in .lat."
       },
       "expected_new": {
         "status": "accepted",
@@ -4088,7 +4088,7 @@
         ],
         "is_complex": false,
         "bare_old_default": false,
-        "construction_notes": "public name starts with '~'; legacy wire stores literal ~foo; new logical info keeps ~foo (internal physical escaping is not on the wire)."
+        "construction_notes": "public name starts with '~'; the .lat wire stores literal ~foo; new logical info keeps ~foo (internal physical escaping is not on the wire)."
       },
       "expected_new": {
         "status": "accepted",
@@ -6728,7 +6728,7 @@
       "writer_spec": {
         "kind": "derived-invalid",
         "base": null,
-        "derivation": "arbitrary magic/version bytes b'QLATLD\\x00\\x01\\x00\\x00\\x00\\x00\\x00\\x00\\x00' (no legacy element-kind header)",
+        "derivation": "arbitrary magic/version bytes b'QLATLD\\x00\\x01\\x00\\x00\\x00\\x00\\x00\\x00\\x00' (no .lat element-kind header)",
         "size_bytes": 15
       },
       "expected_new": {

@@ -31,8 +31,8 @@ def run_cli(args, cwd):
         check=False,
     )
 
-class TestLatIoDiffCli(QlatUtilsTestCase):
-    """The ``lat-io-diff`` CLI must fail cleanly on differing dtypes."""
+class TestLatDataDiffCli(QlatUtilsTestCase):
+    """The ``lat-data-diff`` CLI must fail cleanly on differing dtypes."""
 
     def test_inferred_dtypes_differ_clean_error(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -42,12 +42,12 @@ class TestLatIoDiffCli(QlatUtilsTestCase):
                 fp.write(qu.LatData(dtype=qu.DataType.ComplexD).save_str())
             with open(second, "wb") as fp:
                 fp.write(qu.LatData(dtype=qu.DataType.RealD).save_str())
-            result = run_cli(["lat-io-diff", first, second], tmpdir)
+            result = run_cli(["lat-data-diff", first, second], tmpdir)
         self.assertEqual(result.returncode, 1)
         self.assertEqual(result.stdout, "")
         self.assertEqual(
             result.stderr,
-            "lat-io-diff: inferred dtypes differ: "
+            "lat-data-diff: inferred dtypes differ: "
             f"'{first}' is ComplexD, '{second}' is RealD; "
             "convert one file explicitly with astype(dtype) before comparing\n",
         )

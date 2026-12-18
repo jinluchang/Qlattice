@@ -7,7 +7,7 @@ empty with a zero-size dim, and regular) wherever that is meaningful, with
 explicit negative tests for unsupported dtypes/conversions.\n
 The old four-class matrix (separate typed LatData classes) is deliberately
 gone: only the single dtype-based ``LatData`` class remains, with no source
-shim classes.  Legacy `.lat` bytes, the frozen fixture
+shim classes.  `.lat` bytes, the frozen fixture
 corpus, pickle golden vectors and explicit dtype conversion live in
 ``tests/test_lat_data_serialization.py``.\n
 There is no ``is_shaped``/``state``/unshaped parameter anywhere: every object
@@ -32,6 +32,7 @@ Two documented NumPy interactions have their own tests here:
 
 import copy
 import gc
+import math
 import os
 import pickle
 import tempfile
@@ -1233,8 +1234,13 @@ class TestLatDataConversionAndCopy(QlatUtilsTestCase):
                 self.assertEqual(len(reduced), 3)
                 self.assertIs(reduced[0], qu.LatData)
                 self.assertEqual(reduced[1], ())
-                self.assertEqual(reduced[2], ld.__getstate__())
-                self.assertNotIn("state", reduced[2])
+                state = ld.__getstate__()
+                self.assertEqual(reduced[2][0], "v1")
+                self.assertEqual(reduced[2][0], state[0])
+                self.assertEqual(reduced[2][1], state[1])
+                self.assertEqual(reduced[2][2], state[2])
+                self.assertIs(type(reduced[2][3]), np.ndarray)
+                np.testing.assert_array_equal(reduced[2][3], state[3])
 
 ### -------------------------------------------------------------------
 
@@ -1364,38 +1370,50 @@ class TestLatDataNumpyViews(QlatUtilsTestCase):
                 with self.subTest(dtype=dtype, shape=shape_name):
                     ld = make_case(dtype, shape_name)
                     value = ld.qnorm()
-                    if is_integer_dtype(dtype):
-                        self.assertIsInstance(value, int)
-                    else:
-                        self.assertIsInstance(value, float)
+                    self.assertIsInstance(value, float)
                     if shape_name == "empty":
-                        self.assertEqual(value, 0)
+                        self.assertEqual(value, 0.0)
                     else:
-                        arr = ld.to_numpy().astype(np.complex128)
-                        expected = float(np.sum(np.abs(arr) ** 2))
                         if is_integer_dtype(dtype):
-                            expected = sum(int(x) ** 2 for x in ld.to_list())
+                            expected = 0.0
+                            for x in ld.to_list():
+                                xf = float(x)
+                                expected += xf * xf
+                        else:
+                            arr = ld.to_numpy().astype(np.complex128)
+                            expected = float(np.sum(np.abs(arr) ** 2))
                         self.assertLessEqual(
                             abs(float(value) - float(expected)),
                             max(EPS, EPS * abs(expected)),
                         )
 
-    def test_qnorm_exact_integer_boundaries(self):
+    def test_qnorm_integer_boundaries_approximate(self):
         for dtype, bits in ((qu.DataType.Int, 32), (qu.DataType.Long, 64)):
             min_v = -(1 << (bits - 1))
             max_v = (1 << (bits - 1)) - 1
             values = [min_v, max_v]
             ld = qu.LatData(dtype=dtype)
             ld.from_numpy(np.array(values, dtype=npdtype(dtype)))
-            expected = sum(int(v) ** 2 for v in values)
-            self.assertEqual(ld.qnorm(), expected)
-            self.assertGreater(ld.qnorm(), (1 << 53))
-        # Many large elements: the multiword integer accumulator stays exact.
+            value = ld.qnorm()
+            expected = 0.0
+            for v in values:
+                xf = float(v)
+                expected += xf * xf
+            self.assertIsInstance(value, float)
+            self.assertTrue(math.isclose(value, expected, rel_tol=1e-15))
+            self.assertGreater(value, (1 << 53))
+        # Many large elements use the same double accumulation as C++.
         n = 1000
         vals = [2147483647] * n
         ld = qu.LatData(dtype=qu.DataType.Int)
         ld.from_numpy(np.array(vals, dtype=npdtype(qu.DataType.Int)))
-        self.assertEqual(ld.qnorm(), n * 2147483647**2)
+        value = ld.qnorm()
+        expected = 0.0
+        for v in vals:
+            xf = float(v)
+            expected += xf * xf
+        self.assertIsInstance(value, float)
+        self.assertTrue(math.isclose(value, expected, rel_tol=1e-15))
 
     def test_show_and_str_for_all_dtypes_and_shapes(self):
         for dtype in CANONICAL_DTYPES:
@@ -1531,7 +1549,12 @@ class TestLatDataBufferAndViews(QlatUtilsTestCase):
                 self.assertEqual(ld.info(), make_case(dtype, "regular").info())
                 self.assertEqual(ld.to_list(), make_case(dtype, "regular").to_list())
                 self.assertEqual(len(ld.save_str()), len(ld.save_str()))
-                self.assertEqual(ld.__getstate__()["format"], "qlat.latdata")
+                state = ld.__getstate__()
+                self.assertEqual(state[0], "v1")
+                self.assertEqual(state[1], ld.dtype.to_str())
+                self.assertEqual(state[2], ld.info())
+                self.assertIs(type(state[3]), np.ndarray)
+                np.testing.assert_array_equal(state[3], ld.to_numpy())
                 self.assertEqual(ld.info(), ld.info())
                 ld.set_dim_name(0, "time", ["first", "second"])
                 self.assertEqual(
@@ -1687,6 +1710,11 @@ class TestLatDataBufferAndViews(QlatUtilsTestCase):
             with self.subTest(dtype=dtype):
                 ld = qu.LatData(dtype=dtype)
                 ld.set_info(HUGE_EMPTY_INFO[0])
+                state = ld.__getstate__()
+                self.assertEqual(state[0], "v1")
+                self.assertEqual(state[1], dtype.to_str())
+                self.assertEqual(state[2], ld.info())
+                self.assertIsNone(state[3])
                 text = str(ld)
                 self.assertTrue(text.startswith("# "))
                 self.assertEqual(text.count("\n"), 1)

@@ -1,18 +1,19 @@
 """
-Legacy ``.lat`` serialization, the frozen fixture corpus and versioned pickle
+``.lat`` serialization, the frozen fixture corpus and versioned pickle
 state for the single-class :class:`qlat_utils.LatData`.\n
-The fixture corpus under ``tests/data/legacy_lat/`` is **read-only** (frozen by
+The fixture corpus under ``tests/data/lat_fixtures/`` is **read-only** (frozen by
 P1-01).  Tests here never regenerate or rewrite it: the manifest hashes/sizes
 are asserted first, the five normative golden byte strings are checked
 byte-for-byte against the new writer, every accepted old-writer fixture is
-loaded through the legacy parser and compared with the manifest's
+loaded through the current ``.lat`` parser and compared with the manifest's
 ``expected_new`` record, and every invalid fixture (plus the manifest's derived
 trailing-bytes and synthetic limit cases) is rejected with ``ValueError``.\n
-The format is the old unversioned legacy ``.lat`` format (r5 §7.1): element-kind
+The format is the unversioned ``.lat`` format (r5 §7.1; same bytes as earlier releases): element-kind
 header line, text metadata, CRC-32 of the little-endian payload in the header
 field, ``END_HEADER``, then payload; there is no magic/version/state field and
-no trailer CRC.  Old pickles (the 5-element list, old typed-class states, and
-canonical-string v1 dtype states) are **not** supported and are rejected
+no trailer CRC.  Pickles use the versioned v1 tuple state; old pickle states
+(the 5-element list, old typed-class states, pre-version dict states, and
+canonical-string dtype states) are **not** supported and are rejected
 explicitly.
 """
 
@@ -32,7 +33,7 @@ from tests.helpers import QlatUtilsTestCase
 ### -------------------------------------------------------------------
 
 FIXTURE_DIR = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), "data", "legacy_lat"
+    os.path.dirname(os.path.abspath(__file__)), "data", "lat_fixtures"
 )
 
 ELEMENT_HEADER_LINES = {
@@ -119,7 +120,7 @@ def assert_lat_data_matches(test, ld, expected):
     np.testing.assert_array_equal(ld.to_numpy(), expected_array(expected))
 
 def make_saved_bytes(dtype, shape=("t", 2), values=(1, 2), labels=None):
-    """Return legacy bytes for a small object of ``dtype``."""
+    """Return ``.lat`` bytes for a small object of ``dtype``."""
     info = []
     if shape is not None:
         dim = [shape[0], shape[1]]
@@ -135,7 +136,7 @@ def make_saved_bytes(dtype, shape=("t", 2), values=(1, 2), labels=None):
     return ld.save_str()
 
 def header_bytes(family="real_d", dim_lines=(), data_size=0, crc_field=None):
-    """Assemble a legacy header from already-rendered dimension lines."""
+    """Assemble a ``.lat`` header from already-rendered dimension lines."""
     parts = [ELEMENT_HEADER_LINES[family]]
     parts.append(f"data_size\n{data_size}\n")
     parts.append(f"ndim: {len(dim_lines)}\n")
@@ -155,7 +156,7 @@ def dim_line(name, size, labels=(), raw_labels=None):
 
 ### -------------------------------------------------------------------
 
-class TestLegacyFixtureCorpus(QlatUtilsTestCase):
+class TestLatFixtureCorpus(QlatUtilsTestCase):
     """Integrity of the frozen P1-01 corpus (read-only; never regenerated)."""
 
     @classmethod
@@ -163,7 +164,7 @@ class TestLegacyFixtureCorpus(QlatUtilsTestCase):
         cls.manifest = load_manifest()
 
     def test_manifest_schema_and_counts(self):
-        self.assertEqual(self.manifest["schema"], "qlat-legacy-lat-fixtures-v1")
+        self.assertEqual(self.manifest["schema"], "qlat-lat-fixtures-v1")
         self.assertTrue(self.manifest["frozen"])
         self.assertEqual(len(self.manifest["files"]), 99)
         by_cat = {}
@@ -213,7 +214,7 @@ class TestLegacyFixtureCorpus(QlatUtilsTestCase):
 
 ### -------------------------------------------------------------------
 
-class TestLegacyGoldenFiles(QlatUtilsTestCase):
+class TestLatGoldenFiles(QlatUtilsTestCase):
     """The five normative r5 §7.1 byte strings."""
 
     def test_save_str_reproduces_golden_bytes(self):
@@ -305,7 +306,7 @@ class TestLegacyGoldenFiles(QlatUtilsTestCase):
 
 ### -------------------------------------------------------------------
 
-class TestLegacyCorpusLoad(QlatUtilsTestCase):
+class TestLatCorpusLoad(QlatUtilsTestCase):
     """Load every accepted fixture and reject every invalid one."""
 
     @classmethod
@@ -447,7 +448,7 @@ class TestLegacyCorpusLoad(QlatUtilsTestCase):
 
 ### -------------------------------------------------------------------
 
-class TestLegacyDerivedAndSynthetic(QlatUtilsTestCase):
+class TestLatDerivedAndSynthetic(QlatUtilsTestCase):
     """Trailing bytes, synthetic limit cases and representability rules."""
 
     @classmethod
@@ -507,7 +508,7 @@ class TestLegacyDerivedAndSynthetic(QlatUtilsTestCase):
         with self.assertRaises(ValueError):
             qu.LatData().load_str(data)
 
-    def test_unrepresentable_legacy_metadata_is_rejected_on_save(self):
+    def test_unrepresentable_metadata_is_rejected_on_save(self):
         bad_names = ['a"b', "a\nb", "a\x00b"]
         for bad in bad_names:
             with self.subTest(kind="name", bad=bad):
@@ -542,7 +543,7 @@ class TestLegacyDerivedAndSynthetic(QlatUtilsTestCase):
     def test_last_public_re_im_rule(self):
         # A non-complex object whose last public dim is named "re-im" is not
         # representable; a complex one is (hidden re-im appended after it);
-        # "~" names and non-trailing re-im are legacy-safe.
+        # "~" names and non-trailing re-im are `.lat`-safe.
         non_complex = qu.mk_lat_data([["re-im", 2]], dtype=qu.DataType.RealD)
         with self.assertRaises(ValueError):
             non_complex.save_str()
@@ -563,7 +564,7 @@ class TestLegacyDerivedAndSynthetic(QlatUtilsTestCase):
 
 ### -------------------------------------------------------------------
 
-class TestLegacyConversionAndPaths(QlatUtilsTestCase):
+class TestLatConversionAndPaths(QlatUtilsTestCase):
     """Explicit dtype conversion, target adoption and file/path contracts."""
 
     def test_explicit_dtype_conversion_matrix(self):
@@ -709,7 +710,7 @@ class TestLegacyConversionAndPaths(QlatUtilsTestCase):
 
 ### -------------------------------------------------------------------
 
-class TestLegacyLoadFileErrors(QlatUtilsTestCase):
+class TestLatLoadFileErrors(QlatUtilsTestCase):
     """r5 §6 file-error mapping: missing/unreadable/directory paths.\n
     The unreadable and directory-path cases are expected to pass only in the
     post-fix lockstep build (qar.cpp / load_node error handling fixes run
@@ -782,8 +783,8 @@ class TestLegacyLoadFileErrors(QlatUtilsTestCase):
     def test_invalid_dtype_category_divergence_local_vs_collective(self):
         # r5 §7.3: local load_node/load_str/mk_lat_data validate dtype locally
         # and raise TypeError for a wrong Python type, while the collective
-        # load/load_lat_data route dtype validation through the status protocol
-        # and surface ValueError on all ranks.
+        # load/load_lat_data route dtype validation through the Cython
+        # preflight and surface ValueError on all ranks.
         with tempfile.TemporaryDirectory() as tmpdir:
             path = self.make_valid_file(tmpdir, "dtype.lat")
             content = golden_object("R1").save_str()
@@ -801,7 +802,7 @@ class TestLegacyLoadFileErrors(QlatUtilsTestCase):
             with self.assertRaises(ValueError):
                 qu.load_lat_data(path, dtype=5)
             # Non-DataType values are local TypeErrors on the local loaders
-            # and collective ValueErrors through the status protocol.
+            # and collective ValueErrors through the Cython preflight.
             with self.assertRaises(TypeError):
                 qu.LatData().load_node(path, dtype="float16")
             with self.assertRaises(TypeError):
@@ -822,10 +823,10 @@ class _OldLatDataPickle:
     def __reduce__(self):
         return (qu.LatData, (), self.state)
 
-class TestVersionedPickleState(QlatUtilsTestCase):
-    """New versioned pickle state (no ``state`` key), golden dicts, rejection."""
+class TestPickleState(QlatUtilsTestCase):
+    """Versioned ``"v1"`` tuple pickle state (no legacy state reader)."""
 
-    def test_state_schema_and_no_state_key(self):
+    def test_state_schema_and_version(self):
         for dtype in CANONICAL_DTYPES:
             for shape_name, builder in (
                 ("scalar", lambda: qu.LatData(dtype=dtype)),
@@ -837,81 +838,71 @@ class TestVersionedPickleState(QlatUtilsTestCase):
             ):
                 with self.subTest(dtype=dtype, shape=shape_name):
                     ld = builder()
+                    if shape_name == "regular":
+                        ld.from_list([1, 2])
                     state = ld.__getstate__()
-                    self.assertIsInstance(state, dict)
-                    self.assertEqual(
-                        set(state),
-                        {
-                            "format",
-                            "version",
-                            "dtype",
-                            "dims",
-                            "payload",
-                            "payload_len",
-                            "payload_crc32",
-                        },
-                    )
-                    self.assertNotIn("state", state)
-                    self.assertEqual(state["format"], "qlat.latdata")
-                    self.assertEqual(state["version"], 1)
-                    self.assertEqual(state["dtype"], dtype.to_str())
-                    self.assertEqual(state["dims"], ld.info())
-                    self.assertIsInstance(state["payload"], bytes)
-                    self.assertEqual(state["payload_len"], len(state["payload"]))
-                    self.assertEqual(
-                        state["payload_crc32"],
-                        zlib.crc32(state["payload"]) & 0xFFFFFFFF,
-                    )
+                    self.assertIsInstance(state, tuple)
+                    self.assertEqual(len(state), 4)
+                    self.assertEqual(state[0], "v1")
+                    self.assertEqual(state[1], dtype.to_str())
+                    self.assertEqual(state[2], ld.info())
+                    data = state[3]
+                    if ld.is_empty():
+                        self.assertIsNone(data)
+                    else:
+                        self.assertIs(type(data), np.ndarray)
+                        self.assertEqual(data.dtype, npdtype(dtype).newbyteorder("<"))
+                        self.assertEqual(data.shape, ld.shape)
+                        self.assertTrue(data.flags.c_contiguous)
+                        self.assertTrue(data.flags.owndata)
+                        np.testing.assert_array_equal(data, ld.to_numpy())
+                    self.assertNotIsInstance(state, dict)
 
     def test_golden_pickle_states_for_golden_objects(self):
-        r1 = golden_object("R1")
-        state = r1.__getstate__()
-        self.assertEqual(
-            state,
-            {
-                "format": "qlat.latdata",
-                "version": 1,
-                "dtype": "Int",
-                "dims": [["t", 2, ["t0", "t1"]]],
-                "payload": b"\x01\x00\x00\x00\xfe\xff\xff\xff",
-                "payload_len": 8,
-                "payload_crc32": 0xCF8F9871,
-            },
-        )
-        r2 = golden_object("R2")
-        state2 = r2.__getstate__()
-        self.assertEqual(state2["dtype"], "ComplexF")
-        self.assertEqual(state2["dims"], [["t", 2, []]])
-        self.assertEqual(state2["payload"].hex(), "0000803f00000040000040c000008040")
-        self.assertEqual(state2["payload_len"], 16)
-        self.assertEqual(state2["payload_crc32"], 0x3A41A4C6)
-        d = golden_object("D")
-        state_d = d.__getstate__()
-        self.assertEqual(state_d["dims"], [])
-        self.assertEqual(state_d["dtype"], "ComplexD")
-        self.assertEqual(state_d["payload_len"], 16)
-        self.assertEqual(state_d["payload_crc32"], 0xECBB4B55)
-        self.assertEqual(state_d["payload"], b"\x00" * 16)
-        e = golden_object("E")
-        state_e = e.__getstate__()
-        self.assertEqual(state_e["dims"], [["t", 0, []]])
-        self.assertEqual(state_e["payload"], b"")
-        self.assertEqual(state_e["payload_len"], 0)
-        self.assertEqual(state_e["payload_crc32"], 0)
+        state = golden_object("R1").__getstate__()
+        self.assertEqual(state[0], "v1")
+        self.assertEqual(state[1], "Int")
+        self.assertEqual(state[2], [["t", 2, ["t0", "t1"]]])
+        self.assertIs(type(state[3]), np.ndarray)
+        self.assertEqual(state[3].dtype, np.dtype("<i4"))
+        self.assertEqual(state[3].shape, (2,))
+        self.assertEqual(state[3].tolist(), [1, -2])
+        self.assertTrue(state[3].flags.c_contiguous)
+        r2 = golden_object("R2").__getstate__()
+        self.assertEqual(r2[1], "ComplexF")
+        self.assertEqual(r2[2], [["t", 2, []]])
+        self.assertEqual(r2[3].dtype, np.dtype("<c8"))
+        self.assertEqual(r2[3].shape, (2,))
+        d = golden_object("D").__getstate__()
+        self.assertEqual(d[1], "ComplexD")
+        self.assertEqual(d[2], [])
+        self.assertEqual(d[3].dtype, np.dtype("<c16"))
+        self.assertEqual(d[3].shape, ())
+        self.assertEqual(d[3][()], 0)
+        e = golden_object("E").__getstate__()
+        self.assertEqual(e[1], "RealD")
+        self.assertEqual(e[2], [["t", 0, []]])
+        self.assertIsNone(e[3])
 
-    def test_payload_crc_is_payload_only_and_differs_from_full_state_crc(self):
+    def test_state_data_is_owned_snapshot_and_state_is_independent(self):
         ld = golden_object("R1")
         state = ld.__getstate__()
-        self.assertEqual(state["payload_crc32"], 0xCF8F9871)
-        full_blob = repr(state).encode("utf-8")
-        self.assertNotEqual(zlib.crc32(full_blob) & 0xFFFFFFFF, state["payload_crc32"])
+        data = state[3]
+        self.assertIsNone(data.base)
+        data[0] = 123
+        self.assertEqual(ld.to_list(), [1, -2])
+        ld.from_list([7, 8])
+        self.assertEqual(data.tolist(), [123, -2])
+        self.assertEqual(ld.to_list(), [7, 8])
 
     def test_getstate_allowed_while_viewed(self):
         ld = golden_object("R2")
         arr = np.asarray(ld)
         try:
             state = ld.__getstate__()
-            self.assertEqual(state["payload"].hex(), "0000803f00000040000040c000008040")
+            self.assertEqual(state[0], "v1")
+            self.assertEqual(state[1], "ComplexF")
+            self.assertEqual(state[3].tolist(), [1 + 2j, -3 + 4j])
             with self.assertRaises(BufferError):
                 ld.__setstate__(ld.__getstate__())
         finally:
@@ -935,58 +926,70 @@ class TestVersionedPickleState(QlatUtilsTestCase):
             gc.collect()
         self.assertEqual(ld.info(), before.info())
         self.assertEqual(ld.to_list(), before.to_list())
-        state = golden_object("D").__getstate__()
         target = qu.LatData(dtype=qu.DataType.Int)
         target.set_info([["keep", 2]])
         target_before = target.copy()
-        for bad in (
-            {"dims": state["dims"]},
-            {**state, "format": "qlat.other"},
-            {**state, "version": 2},
-            {**state, "version": 0},
-            {**state, "version": True},
-            {**state, "version": "1"},
-            {**state, "dtype": "complex128"},
-            {**state, "dtype": "int32"},
-            {**state, "dtype": "float16"},
-            {**state, "dtype": 5},
-            {**state, "dims": "not a list"},
-            {**state, "dims": [["t"]]},
-            {**state, "dims": [["t", 1, "labels"]]},
-            {**state, "dims": [[5, 1, []]]},
-            {**state, "dims": [["t", -1, []]]},
-            {**state, "payload": "not bytes"},
-            {**state, "payload_len": 0},
-            {**state, "payload_crc32": 0},
-            {**state, "extra": 1},
-        ):
-            with self.subTest(bad=str(bad)[:80]):
+        base = golden_object("D").__getstate__()
+        bad_states = [
+            ("not a tuple", b"v1"),
+            (None,),
+            (base[0], base[1], base[2]),
+            (1, base[1], base[2], base[3]),
+            ("V1", base[1], base[2], base[3]),
+            ("v2", base[1], base[2], base[3]),
+            ("", base[1], base[2], base[3]),
+            ("v1", "complex128", base[2], base[3]),
+            ("v1", "int32", base[2], base[3]),
+            ("v1", "None", base[2], base[3]),
+            ("v1", 5, base[2], base[3]),
+            ("v1", base[1], "not a list", base[3]),
+            ("v1", base[1], [["t"]], base[3]),
+            ("v1", base[1], [["t", 1, "labels"]], base[3]),
+            ("v1", base[1], [[5, 1, []]], base[3]),
+            ("v1", base[1], [["t", -1, []]], base[3]),
+            ("v1", base[1], base[2], None),
+            ("v1", base[1], base[2], b"not ndarray"),
+            ("v1", base[1], base[2], []),
+            ("v1", base[1], base[2], np.zeros((), dtype=np.int32)),
+            ("v1", base[1], base[2], np.zeros((1,), dtype=np.dtype("<c16"))),
+            ("v1", base[1], base[2], np.zeros((), dtype=np.dtype(">c16"))),
+        ]
+        for bad in bad_states:
+            with self.subTest(bad=repr(bad)[:80]):
                 with self.assertRaises((ValueError, TypeError)):
                     target.__setstate__(bad)
                 self.assertEqual(target.dtype, target_before.dtype)
                 self.assertEqual(target.info(), target_before.info())
                 self.assertEqual(target.to_list(), target_before.to_list())
-        # Short/empty payload for a scalar dims=[] is rejected (payload length
-        # must match the shape).
-        bad_scalar = dict(state)
-        bad_scalar["payload"] = b""
-        bad_scalar["payload_len"] = 0
-        bad_scalar["payload_crc32"] = 0
+        # A non-contiguous ndarray is rejected even when dtype/shape match.
+        reg = qu.mk_lat_data([["t", 2]], dtype=qu.DataType.Int)
+        reg.from_list([1, 2])
+        reg_state = reg.__getstate__()
+        noncontig = np.zeros((4,), dtype=np.dtype("<i4"))[::2]
+        bad_noncontig = (reg_state[0], reg_state[1], reg_state[2], noncontig)
         with self.assertRaises(ValueError):
-            target.__setstate__(bad_scalar)
+            target.__setstate__(bad_noncontig)
+        self.assertEqual(target.to_list(), target_before.to_list())
+        # Empty/huge-empty states must carry data=None.
+        empty = qu.mk_lat_data([["t", 0]], dtype=qu.DataType.RealD)
+        empty_state = empty.__getstate__()
+        bad_empty = (
+            empty_state[0],
+            empty_state[1],
+            empty_state[2],
+            np.zeros((0,), dtype=np.dtype("<f8")),
+        )
+        with self.assertRaises(ValueError):
+            target.__setstate__(bad_empty)
+        self.assertEqual(target.to_list(), target_before.to_list())
+        # The valid state itself is accepted and replaces the target atomically.
+        target.__setstate__(base)
+        self.assertEqual(target.dtype, qu.DataType.ComplexD)
+        self.assertEqual(target.info(), base[2])
+        self.assertEqual(target.shape, ())
 
     def test_old_pickle_states_are_rejected(self):
-        # Old 5-element list state from the old typed classes -> TypeError.
         old_list = [False, [["t", 2]], ["t"], ["t0", "t1"], np.zeros(2)]
-        for bad in (old_list, True, None, "old"):
-            with self.subTest(bad=repr(bad)[:40]):
-                target = qu.LatData()
-                before = target.copy()
-                with self.assertRaises(TypeError):
-                    target.__setstate__(bad)
-                self.assertEqual(target.info(), before.info())
-        # Simulated old typed-class dict states are rejected by the base
-        # LatData (no legacy pickle reader).
         old_typed_state = {
             "is_complex": False,
             "dim_sizes": [2],
@@ -994,11 +997,32 @@ class TestVersionedPickleState(QlatUtilsTestCase):
             "dim_indices": [["t0", "t1"]],
             "data_arr": np.zeros(2),
         }
+        old_v1_dict = golden_object("R1").__getstate__()
+        # Simulate the removed pre-version dict state.
+        old_v1_dict = {
+            "format": "qlat.latdata",
+            "version": 1,
+            "dtype": old_v1_dict[1],
+            "dims": old_v1_dict[2],
+            "payload": b"",
+            "payload_len": 0,
+            "payload_crc32": 0,
+        }
+        for bad in (old_list, old_typed_state, old_v1_dict, True, None, "old"):
+            with self.subTest(bad=repr(bad)[:40]):
+                target = qu.LatData()
+                before = target.copy()
+                with self.assertRaises(TypeError):
+                    target.__setstate__(bad)
+                self.assertEqual(target.info(), before.info())
+        # The old unversioned 3-tuple (dtype, dims, data) is not supported.
+        state = golden_object("D").__getstate__()
+        unversioned = state[1:]
         target = qu.LatData()
-        with self.assertRaises((ValueError, TypeError)):
-            target.__setstate__(old_typed_state)
-        # Old canonical-string v1 states (the pre-member-name pickle encoding)
-        # are rejected cleanly; there is no backward-compatible v1 reader.
+        with self.assertRaises(ValueError):
+            target.__setstate__(unversioned)
+        # Old canonical-string dtype states (pre-member-name pickle) are
+        # rejected cleanly even when wrapped in the new v1 tuple.
         for old_dtype, dt in (
             ("complex128", qu.DataType.ComplexD),
             ("float64", qu.DataType.RealD),
@@ -1008,8 +1032,7 @@ class TestVersionedPickleState(QlatUtilsTestCase):
             ("int32", qu.DataType.Int),
         ):
             with self.subTest(old_dtype=old_dtype):
-                old_state = golden_object("D").__getstate__()
-                old_state["dtype"] = old_dtype
+                old_state = (state[0], old_dtype, state[2], state[3])
                 old_blob = pickle.dumps(
                     _OldLatDataPickle(old_state), protocol=pickle.DEFAULT_PROTOCOL
                 )

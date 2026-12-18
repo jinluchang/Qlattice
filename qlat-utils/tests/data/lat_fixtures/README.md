@@ -1,7 +1,7 @@
-# Legacy `.lat` fixture corpus (P1-01 freeze)
+# `.lat` fixture corpus (P1-01 freeze)
 
 Status: **frozen** (2026-12-16, tree `tree-ed4eb57772647237`, HEAD
-`eed7c09c1`). This directory is the normative fixture corpus for the legacy
+`eed7c09c1`). This directory is the normative fixture corpus for the
 `.lat` format described in r5 §7.1 of
 `tmp/latdata-single-class-design.md`. Tests read it source-relative and must
 **never regenerate, rewrite, or "update"** any file here. The authoritative
@@ -174,7 +174,7 @@ label, and max dim size `2^31-1` with a zero second dim.
 ## Test use
 
 - Resolve files from the test module, e.g.
-  `Path(__file__).parent / "data/legacy_lat" / entry["path"]`; never use
+  `Path(__file__).parent / "data/lat_fixtures" / entry["path"]`; never use
   `tmp/` or an installed package path.
 - Golden files are both byte-for-byte save expectations and load inputs; do
   not regenerate them. Use `sha256`/`size` from the manifest as assertions.
@@ -183,7 +183,7 @@ label, and max dim size `2^31-1` with a zero second dim.
 - Trailing-bytes cases are built in memory from the golden `base` plus
   `append_hex`; synthetic invalid cases are generated in tests according to
   their `construction` descriptions (commit no large limit files).
-- Fixtures are source-relative under `qlat-utils/tests/data/legacy_lat/`; the
+- Fixtures are source-relative under `qlat-utils/tests/data/lat_fixtures/`; the
   tests directory is not installed by Meson and is included in the sdist under
   the existing tests packaging contract. P1-07's `test_packaging.py` should
   assert that the fixtures are present in the sdist and not installed.

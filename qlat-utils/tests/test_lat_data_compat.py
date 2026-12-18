@@ -307,7 +307,14 @@ class TestStaticConformance(QlatUtilsTestCase):
         complex_header = self.read_source("include/qlat-utils/complex.h")
         self.assertIn("#pragma once", header)
         self.assertIn("#include <qlat-utils/qacc.h>", header)
+        self.assertIn("#include <cstdint>", header)
+        self.assertIn("#include <string>", header)
         self.assertIn("#include <type_traits>", header)
+        self.assertIn("namespace qlat", header)
+        self.assertIn("enum class DataType : std::uint32_t;", header)
+        self.assertNotIn("#include <qlat-utils/data-type.h>", header)
+        self.assertNotIn("#include <qlat-utils/complex.h>", header)
+        self.assertNotIn("#include <qlat-utils/types.h>", header)
         self.assertIn(
             "#define QLAT_ENABLE_IF(X) std::enable_if_t<(X), bool> = true",
             header,
@@ -316,11 +323,89 @@ class TestStaticConformance(QlatUtilsTestCase):
             "#define QLAT_ENABLE_IF_ND(X) std::enable_if_t<(X), bool>",
             header,
         )
-        self.assertIn("qacc constexpr bool is_same()", header)
-        self.assertIn("std::is_same<M, N>::value", header)
+        self.assertNotIn("is_same", header)
+        self.assertNotIn("MPI_Datatype", header)
+        self.assertNotIn("#include <mpi.h>", header)
+        for primary in (
+            "IsBasicDataType",
+            "IsDataValueType",
+            "IsDataVectorType",
+            "IsGetDataType",
+            "IsDataContainerType",
+            "IsBasicLatDataType",
+        ):
+            self.assertIn(f"struct {primary} {{", header)
+        self.assertNotIn("GetBasicDataType", header)
+        self.assertIn(
+            "struct IsDataContainerType {\n  static constexpr bool value = false;",
+            header,
+        )
+        self.assertIn(
+            "template <typename M>\n"
+            "struct IsBasicLatDataType {\n"
+            "  static constexpr bool value = false;\n"
+            "  static constexpr bool is_complex = false;\n"
+            "  static constexpr DataType dtype = DataType{};\n"
+            "  using ElementaryType = typename IsBasicDataType<M>::ElementaryType;\n"
+            '  static std::string get_type_name() { return "unknown_type"; }\n'
+            "};",
+            header,
+        )
+        self.assertNotIn("template <typename T>\nstruct IsBasicLatDataType", header)
+        self.assertEqual(header.count("struct IsBasicLatDataType<"), 0)
+        self.assertIn(
+            "static constexpr bool value = IsBasicDataType<BasicDataType>::value;",
+            header,
+        )
+        self.assertIn(
+            "static constexpr bool value = IsDataValueType<DataType>::value;",
+            header,
+        )
+        self.assertIn(
+            "static constexpr bool value = IsDataVectorType<M>::value;",
+            header,
+        )
         self.assertIn("#include <qlat-utils/type-traits.h>", complex_header)
         self.assertNotIn("#define QLAT_ENABLE_IF", complex_header)
         self.assertNotIn("qacc constexpr bool is_same()", complex_header)
+        self.assertNotIn("qlat::" + "is_same", complex_header)
+        self.assertIn("#include <type_traits>", complex_header)
+        self.assertIn("std::is_same_v<M, RealD>", complex_header)
+        utils_header = self.read_source("include/qlat-utils/utils.h")
+        self.assertIn("#include <type_traits>", utils_header)
+        self.assertNotIn("qlat::" + "is_same", utils_header)
+        self.assertNotIn("struct IsDataVectorType {", utils_header)
+        self.assertNotIn("struct IsGetDataType {", utils_header)
+        self.assertEqual(utils_header.count("struct IsDataVectorType<"), 6)
+        self.assertEqual(utils_header.count("struct IsGetDataType<"), 0)
+        vector_header = self.read_source("include/qlat-utils/vector.h")
+        self.assertEqual(vector_header.count("struct IsDataVectorType<"), 2)
+        types_header = self.read_source("include/qlat-utils/types.h")
+        self.assertIn("#include <type_traits>", types_header)
+        self.assertNotIn("qlat::" + "is_same", types_header)
+        self.assertIn("#include <qlat-utils/type-traits.h>", types_header)
+        self.assertNotIn("#include <qlat-utils/data-type.h>", types_header)
+        self.assertNotIn("struct IsBasicDataType {", types_header)
+        self.assertNotIn("struct IsDataValueType {", types_header)
+        self.assertEqual(types_header.count("struct IsBasicDataType<"), 37)
+        self.assertEqual(types_header.count("struct IsDataValueType<"), 2)
+        for basic in ("ComplexD", "ColorMatrixD", "WilsonMatrixD"):
+            self.assertIn(f"struct IsBasicDataType<{basic}> {{", types_header)
+        self.assertNotIn("struct IsBasicDataType<long double> {", types_header)
+        dtype_header = self.read_source("include/qlat-utils/data-type.h")
+        self.assertIn("#include <type_traits>", dtype_header)
+        self.assertIn(
+            "std::is_same_v<std::underlying_type<DataType>::type, std::uint32_t>",
+            dtype_header,
+        )
+        self.assertNotIn("qlat::" + "is_same", dtype_header)
+        sprng_header = self.read_source("include/qlat-utils/sprng-sha256.h")
+        self.assertIn("#include <type_traits>", sprng_header)
+        self.assertIn(
+            "QLAT_ENABLE_IF((!std::is_same_v<Sseq, SprngSha256>))",
+            sprng_header,
+        )
+        self.assertNotIn("qlat::" + "is_same", sprng_header)
 
     def test_removed_state_and_unshaped_identifiers_are_absent(self):
         removed = ("LatDataState", "is_shaped", "unshaped", "Unshaped")
@@ -391,11 +476,14 @@ class TestStaticConformance(QlatUtilsTestCase):
             text,
         )
         self.assertRegex(text, r"(?m)^    cdef enum class DataType:")
+        self.assertNotIn('namespace "qlat::latdata"', text)
+        dtype_header = self.read_source("include/qlat-utils/data-type.h")
+        self.assertNotIn("namespace latdata", dtype_header)
 
     def test_cpp_concrete_latdata_structs_are_fully_removed(self):
         # FULL C++ removal: no concrete LatData* struct/name may survive in
         # qlat-utils C++ or Cython sources; LatDataT<T> is the only container
-        # spelling.  Historical names in the frozen legacy_lat fixtures and in
+        # spelling.  Historical names in the frozen lat_fixtures corpus and in
         # negative test assertions are outside this source scan.
         concrete = (
             "LatDataComplexD",
@@ -464,47 +552,112 @@ class TestStaticConformance(QlatUtilsTestCase):
         )
         self.assertRegex(lat_data, r"LatDataT<T>& as_typed\(\);")
         self.assertRegex(lat_data, r"const LatDataT<T>& as_typed\(\) const;")
-        # The element-to-DataType mapping is an independent constexpr function
-        # pair in data-type.h; the old LatDataElementTraits surface, the
-        # LatDataElementReturn alias and the
+        # The LatData element predicate/mapping is the IsBasicLatDataType
+        # trait in data-type.h; the old helper function pair, the
+        # LatDataElementTraits surface, the LatDataElementReturn alias and the
         # unused IsLatDataElement/is_lat_data_element_v aliases are removed.
         lat_data_func = self.read_source("include/qlat-utils/lat-data-func.h")
         lat_data_impl = self.read_source("lib/lat-data-templates-impl.h")
         lat_data_cpp = self.read_source("lib/lat-data-templates.cpp")
-        lat_io = self.read_source("lib/lat-io.cpp")
+        lat_data_io = self.read_source("lib/lat-data.cpp")
+        lat_data_internal_h = self.read_source("lib/lat-data-internal.h")
+        lat_data_internal_cpp = self.read_source("lib/lat-data-internal.cpp")
+        lat_data_file = self.read_source("lib/lat-data-file.cpp")
         dtype_header = self.read_source("include/qlat-utils/data-type.h")
+        type_traits_header = self.read_source("include/qlat-utils/type-traits.h")
         self.assertEqual(
             lat_data.count(
-                "template <typename T, QLAT_ENABLE_IF(is_supported_element_by_lat_data<T>())>"
+                "template <typename T, QLAT_ENABLE_IF(IsBasicLatDataType<T>::value)>"
             ),
             1,
         )
         self.assertIn("struct API LatDataT {", lat_data)
-        self.assertIn("static_assert(is_supported_element_by_lat_data<T>(),", lat_data)
+        self.assertIn("static_assert(IsBasicLatDataType<T>::value,", lat_data)
         self.assertIn("#include <qlat-utils/type-traits.h>", lat_data)
         self.assertIn("#include <qlat-utils/complex.h>", dtype_header)
         self.assertIn("#include <qlat-utils/type-traits.h>", dtype_header)
+        self.assertIn("#include <qlat-utils/types.h>", dtype_header)
         self.assertIn("#include <qlat-utils/type-traits.h>", lat_data_func)
-        self.assertIn("constexpr bool is_supported_element_by_lat_data()", dtype_header)
-        self.assertIn("constexpr DataType element_to_data_type()", dtype_header)
+        self.assertNotIn("is_supported_element_by_lat_data", dtype_header)
+        self.assertNotIn("data_type_from_element", dtype_header)
+        self.assertIn("struct IsBasicLatDataType {", type_traits_header)
+        self.assertNotIn("struct IsBasicLatDataType {", dtype_header)
+        self.assertNotIn("struct IsBasicLatDataType<", type_traits_header)
+        self.assertEqual(dtype_header.count("struct IsBasicLatDataType<"), 6)
+        self.assertEqual(dtype_header.count("static constexpr bool value = true;"), 6)
+        self.assertEqual(
+            dtype_header.count("static constexpr bool is_complex = true;"), 2
+        )
+        self.assertEqual(
+            dtype_header.count("static constexpr bool is_complex = false;"), 4
+        )
+        for elem, dtype, is_complex in (
+            ("ComplexD", "ComplexD", True),
+            ("RealD", "RealD", False),
+            ("ComplexF", "ComplexF", True),
+            ("RealF", "RealF", False),
+            ("Long", "Long", False),
+            ("Int", "Int", False),
+        ):
+            with self.subTest(elem=elem):
+                self.assertIn(f"struct IsBasicLatDataType<{elem}> {{", dtype_header)
+                self.assertIn(
+                    f"static constexpr DataType dtype = DataType::{dtype};",
+                    dtype_header,
+                )
+                self.assertIn(
+                    f"using ElementaryType = "
+                    f"typename IsBasicDataType<{elem}>::ElementaryType;",
+                    dtype_header,
+                )
+                self.assertIn(
+                    "static constexpr bool is_complex = "
+                    f"{'true' if is_complex else 'false'};",
+                    dtype_header,
+                )
+                self.assertIn(
+                    f'static std::string get_type_name() {{ return "{elem}"; }}',
+                    dtype_header,
+                )
+        for declaration in (
+            "API bool is_valid_dtype(const DataType dtype) noexcept;",
+            "API bool dtype_is_complex(const DataType dtype) noexcept;",
+            "API bool dtype_is_integer(const DataType dtype) noexcept;",
+            "API std::string dtype_name(const DataType dtype);",
+            "API DataType dtype_from_name(const std::string& name) noexcept;",
+            "API bool can_cast(const DataType from, const DataType to,",
+        ):
+            with self.subTest(declaration=declaration):
+                self.assertIn(declaration, dtype_header)
+                self.assertNotIn(declaration, lat_data_func)
+        self.assertNotIn("bool dtype_from_name", dtype_header)
+        self.assertNotIn("bool dtype_from_name", lat_data_func)
+        self.assertNotIn(
+            "dtype_from_name(const std::string& name, DataType&", dtype_header
+        )
         self.assertNotIn("LatDataElementTraits", dtype_header)
         self.assertNotIn("LatDataElementTraits", lat_data_func)
         self.assertNotIn("LatDataElementReturn", lat_data_func)
         self.assertNotIn("LatDataElementReturn", lat_data_impl)
-        self.assertEqual(lat_data_func.count("QLAT_ENABLE_IF("), 0)
+        self.assertEqual(lat_data_func.count("QLAT_ENABLE_IF("), 3)
         self.assertEqual(lat_data_impl.count("QLAT_ENABLE_IF("), 0)
         self.assertEqual(lat_data_func.count("QLAT_ENABLE_IF_ND("), 0)
         self.assertEqual(
-            lat_data_impl.count(
-                "QLAT_ENABLE_IF_ND(is_supported_element_by_lat_data<T>()) B"
-            ),
+            lat_data_impl.count("QLAT_ENABLE_IF_ND(IsBasicLatDataType<T>::value) B"),
             5,
         )
+        self.assertEqual(lat_data_impl.count("QLAT_ENABLE_IF_ND(is_complex<T>()) B"), 3)
         self.assertNotIn("std::enable_if_t", lat_data_impl)
-        self.assertIn("is_supported_element_by_lat_data<T>()", lat_data_impl)
-        self.assertIn("element_to_data_type<T>()", lat_data_impl)
-        self.assertNotIn("element_to_data_type<T>()", lat_data_func)
-        self.assertIn("is_supported_element_by_lat_data<T>()", lat_data)
+        self.assertIn("IsBasicLatDataType<T>::value", lat_data_impl)
+        self.assertIn("IsBasicLatDataType<T>::dtype", lat_data_impl)
+        self.assertIn("IsBasicLatDataType<T>::value", lat_data_func)
+        self.assertIn("IsBasicLatDataType<T>::value", lat_data)
+        self.assertNotIn("is_supported_element_by_lat_data", lat_data_impl)
+        self.assertNotIn("data_type_from_element", lat_data_impl)
+        self.assertNotIn("is_supported_element_by_lat_data", lat_data_func)
+        self.assertNotIn("data_type_from_element", lat_data_func)
+        self.assertNotIn("is_supported_element_by_lat_data", lat_data)
+        self.assertNotIn("data_type_from_element", lat_data)
         for declaration in (
             "bool is_initialized(const LatDataT<T>& ld);",
             "void clear(LatDataT<T>& ld);",
@@ -514,7 +667,7 @@ class TestStaticConformance(QlatUtilsTestCase):
             "void set_zero(LatDataT<T>& ld);",
             "bool is_matching(const LatDataT<T>& ld1, const LatDataT<T>& ld2);",
             "Vector<T> lat_data_get(LatDataT<T>& ld);",
-            "Vector<T> lat_data_get_const(const LatDataT<T>& ld);",
+            "ConstVector<T> lat_data_get_const(const LatDataT<T>& ld);",
         ):
             with self.subTest(declaration=declaration):
                 self.assertIn(declaration, lat_data_func)
@@ -532,7 +685,7 @@ class TestStaticConformance(QlatUtilsTestCase):
             "void set_zero(LatDataT<T>& ld)",
             "bool is_matching(const LatDataT<T>& ld1, const LatDataT<T>& ld2)",
             "Vector<T> lat_data_get(LatDataT<T>& ld)",
-            "Vector<T> lat_data_get_const(const LatDataT<T>& ld)",
+            "ConstVector<T> lat_data_get_const(const LatDataT<T>& ld)",
             "LatDataT<T>& LatData::as_typed()",
             "const LatDataT<T>& LatData::as_typed() const",
             "LatData LatData::from_typed(const LatDataT<T>& ld)",
@@ -548,8 +701,19 @@ class TestStaticConformance(QlatUtilsTestCase):
         self.assertIn("template class LatDataT<T>;", lat_data_cpp)
         self.assertIn("LatData::as_typed<T>", lat_data_cpp)
         self.assertIn("LatData::from_typed<T>", lat_data_cpp)
-        self.assertIn("QLAT_LAT_DATA_MOVED_EXTERN_TEMPLATE", lat_data_func)
-        self.assertEqual(lat_data_func.count("QLAT_LAT_DATA_MOVED_EXTERN_TEMPLATE("), 7)
+        self.assertIn("QLAT_LAT_DATA_COMPLEX_FACTOR_INSTANTIATE", lat_data_cpp)
+        self.assertEqual(
+            lat_data_cpp.count("QLAT_LAT_DATA_COMPLEX_FACTOR_INSTANTIATE("), 3
+        )
+        self.assertEqual(lat_data_cpp.count("<T, true>"), 3)
+        self.assertIn("QLAT_LAT_DATA_MOVED_EXTERN_TEMPLATE", lat_data_internal_h)
+        self.assertEqual(
+            lat_data_internal_h.count("QLAT_LAT_DATA_MOVED_EXTERN_TEMPLATE("), 7
+        )
+        self.assertIn("QLAT_LAT_DATA_EXTERN_TEMPLATE", lat_data_internal_h)
+        self.assertEqual(lat_data_internal_h.count("QLAT_LAT_DATA_EXTERN_TEMPLATE("), 7)
+        self.assertNotIn("QLAT_LAT_DATA_MOVED_EXTERN_TEMPLATE", lat_data_func)
+        self.assertNotIn("QLAT_LAT_DATA_EXTERN_TEMPLATE", lat_data_func)
         self.assertEqual(lat_data_cpp.count("QLAT_LAT_DATA_MOVED_INSTANTIATE("), 7)
         for declaration in (
             "API Long lat_info_size(const LatInfo& info, const Int level = 0);",
@@ -568,7 +732,143 @@ class TestStaticConformance(QlatUtilsTestCase):
             "API bool operator!=(const LatDim& d1, const LatDim& d2)",
         ):
             with self.subTest(definition=definition):
-                self.assertIn(definition, lat_io)
+                self.assertIn(definition, lat_data_io)
+        # Internal-only LatData declarations live in the private header, not the
+        # installed lat-data-func.h; all four .lat header constants are hidden
+        # and defined in the .lat codec.
+        for declaration in (
+            "LatDim read_lat_dim(const std::string& str);",
+            "LatInfo read_lat_info(const std::string& str);",
+            "std::string show(const LatDim& dim);",
+            "std::string show(const LatInfo& info);",
+            "extern const std::string lat_data_header;",
+            "extern const std::string lat_data_int_header;",
+            "extern const std::string lat_data_long_header;",
+            "extern const std::string lat_data_real_f_header;",
+        ):
+            self.assertIn(declaration, lat_data_internal_h)
+        self.assertIn("QLAT_LAT_DATA_INTERNAL_HIDDEN", lat_data_internal_h)
+        self.assertIn('visibility("hidden")', lat_data_internal_h)
+        for name in (
+            "read_lat_dim",
+            "read_lat_info",
+            "show(const LatDim&",
+            "show(const LatInfo&",
+            "lat_data_header",
+            "lat_data_int_header",
+            "lat_data_long_header",
+            "lat_data_real_f_header",
+        ):
+            self.assertNotIn(name, lat_data_func)
+        # No public file-header constant remains; all four definitions live in
+        # the .lat codec, not in lib/lat-data.cpp.
+        self.assertNotIn("#!/usr/bin/env lat-io-glimpse", lat_data_func)
+        self.assertNotIn("#!/usr/bin/env lat-io-int-glimpse", lat_data_func)
+        self.assertNotIn("#!/usr/bin/env lat-io-long-glimpse", lat_data_func)
+        self.assertNotIn("#!/usr/bin/env lat-io-real-f-glimpse", lat_data_func)
+        self.assertNotIn("API extern const", lat_data_func)
+        for name in (
+            "lat_data_header",
+            "lat_data_int_header",
+            "lat_data_long_header",
+            "lat_data_real_f_header",
+        ):
+            self.assertNotIn(name, lat_data_io)
+        self.assertIn("const std::string lat_data_header =", lat_data_file)
+        self.assertIn("const std::string lat_data_int_header =", lat_data_file)
+        self.assertIn("const std::string lat_data_long_header =", lat_data_file)
+        self.assertIn("const std::string lat_data_real_f_header =", lat_data_file)
+        self.assertIn("#!/usr/bin/env lat-io-glimpse\\n", lat_data_file)
+        self.assertIn("#!/usr/bin/env lat-io-int-glimpse\\n", lat_data_file)
+        self.assertIn("#!/usr/bin/env lat-io-long-glimpse\\n", lat_data_file)
+        self.assertIn("#!/usr/bin/env lat-io-real-f-glimpse\\n", lat_data_file)
+        # External examples must not use the private header constants.
+        lat_data_path = os.path.join(
+            os.path.dirname(os.path.dirname(PACKAGE_DIR)),
+            "examples-cpp",
+            "lat-data",
+            "main.cpp",
+        )
+        if os.path.isfile(lat_data_path):
+            with open(lat_data_path, encoding="utf-8") as fp:
+                lat_data_text = fp.read()
+            for name in (
+                "lat_data_header",
+                "lat_data_int_header",
+                "lat_data_long_header",
+                "lat_data_real_f_header",
+            ):
+                self.assertNotIn(name, lat_data_text)
+        # Public error enums/structs and their out-of-line constructors are gone;
+        # the private error category lives only in the non-installed header and
+        # public failures use standard exceptions with tagged messages.
+        pxd = self.read_source("everything.pxd")
+        for name in (
+            "LatDataMpiStatus",
+            "LatDataErrorKind",
+            "LatDataInvalidArgument",
+            "LatDataRuntimeError",
+            "LatDataCollectiveError",
+        ):
+            with self.subTest(name=name):
+                self.assertNotIn(name, lat_data_func)
+                self.assertNotIn(name, pxd)
+        for definition in (
+            "LatDataInvalidArgument::LatDataInvalidArgument(",
+            "LatDataRuntimeError::LatDataRuntimeError(",
+            "LatDataCollectiveError::LatDataCollectiveError(",
+        ):
+            self.assertNotIn(definition, lat_data_internal_cpp)
+        self.assertIn(
+            "enum class LatDataErrorKind : std::uint8_t {", lat_data_internal_h
+        )
+        self.assertIn(
+            "API std::string check_consistency(const LatInfo& info, const DataType dtype);",
+            lat_data_func,
+        )
+        for declaration in (
+            "Int glb_sum_in_place(LatDataT<T>& ld);",
+            "API Int bcast(LatData& ld, const Int root);",
+            "API Int glb_sum_in_place(LatData& ld);",
+            "API LatData glb_sum(const LatData& ld);",
+        ):
+            with self.subTest(declaration=declaration):
+                self.assertIn(declaration, lat_data_func)
+        self.assertNotIn("Int glb_sum(LatDataT<T>& ld);", lat_data_func)
+        self.assertIn("Int glb_sum_in_place(LatDataT<T>& ld)", lat_data_impl)
+        self.assertNotIn("Int glb_sum(LatDataT<T>& ld)", lat_data_impl)
+        self.assertIn(
+            "extern template Int glb_sum_in_place<T>(LatDataT<T>&);",
+            lat_data_internal_h,
+        )
+        self.assertIn(
+            "template Int glb_sum_in_place<T>(LatDataT<T>&);",
+            lat_data_cpp,
+        )
+        self.assertNotIn("from_payload", lat_data_func)
+        self.assertNotIn("from_payload", pxd)
+        self.assertNotIn("from_payload", self.read_source("lat_data.pyx"))
+        self.assertIn("Int glb_sum_in_place(LatData& ld)", pxd)
+        self.assertIn("Int bcast(LatData& ld, const Int root)", pxd)
+        # The canonical payload codec is private (non-installed internal header,
+        # hidden visibility) and has no public C++/Cython declaration.
+        for codec in ("encode_payload", "decode_payload"):
+            with self.subTest(private_codec=codec):
+                self.assertNotIn(codec, lat_data_func)
+                self.assertNotIn(codec, pxd)
+        self.assertRegex(
+            lat_data_internal_h,
+            r"encode_payload\(\s*const LatData& ld\)",
+        )
+        self.assertRegex(
+            lat_data_internal_h,
+            r"decode_payload\(\s*const LatInfo& info,\s*const DataType dtype,\s*"
+            r"const std::string& payload\)",
+        )
+        self.assertNotIn("check_logical_metadata", lat_data_func)
+        self.assertNotIn("check_logical_metadata", pxd)
+        for text in (lat_data_impl, lat_data_io, lat_data_file, lat_data_internal_cpp):
+            self.assertIn('#include "lat-data-internal.h"', text)
         self.assertNotIn("inline ", lat_data_func)
         self.assertIn(
             "LatDim lat_dim_string(const std::string& name, const VecS& indices)",
@@ -587,21 +887,38 @@ class TestStaticConformance(QlatUtilsTestCase):
             lat_data_func,
         )
         self.assertIn(
-            "Vector<T> lat_data_get_const(const LatDataT<T>& ld, const VecS& idx)",
+            "ConstVector<T> lat_data_get_const(const LatDataT<T>& ld, const VecS& idx)",
             lat_data_func,
         )
         self.assertIn(
+            "const LatDataT<T>& operator*=(LatDataT<T>& ld, const ComplexD& factor);",
+            lat_data_func,
+        )
+        self.assertIn(
+            "LatDataT<T> operator*(const LatDataT<T>& ld, const ComplexD& factor);",
+            lat_data_func,
+        )
+        self.assertIn(
+            "LatDataT<T> operator*(const ComplexD& factor, const LatDataT<T>& ld);",
+            lat_data_func,
+        )
+        # The three complex-factor operators are guarded declarations in the
+        # public header; their definitions and explicit instantiations are
+        # private.  Invalid element types fail overload resolution (the
+        # static_assert is removed).
+        self.assertEqual(lat_data_func.count("QLAT_ENABLE_IF(is_complex<T>())"), 3)
+        self.assertNotIn("static_assert(is_complex<T>()", lat_data_func)
+        self.assertNotIn("static_assert(is_complex<T>()", lat_data_impl)
+        self.assertNotIn("c_factor", lat_data_func)
+        for definition in (
             "const LatDataT<T>& operator*=(LatDataT<T>& ld, const ComplexD& factor)",
-            lat_data_func,
-        )
-        self.assertIn(
             "LatDataT<T> operator*(const LatDataT<T>& ld, const ComplexD& factor)",
-            lat_data_func,
-        )
-        self.assertIn(
             "LatDataT<T> operator*(const ComplexD& factor, const LatDataT<T>& ld)",
-            lat_data_func,
-        )
+        ):
+            self.assertIn(definition, lat_data_impl)
+        self.assertIn("ld.res[(size_t)i] *= c_factor;", lat_data_impl)
+        self.assertIn("ret.res[(size_t)i] *= c_factor;", lat_data_impl)
+        self.assertIn("return ld * factor;", lat_data_impl)
         self.assertNotIn("array<Int, 0> idx;", lat_data_func)
         self.assertEqual(lat_data_impl.count("array<Int, 0> idx;"), 2)
         for removed in (
@@ -614,6 +931,7 @@ class TestStaticConformance(QlatUtilsTestCase):
         # DataType class work.
         self.assertIn("enum class DataType : std::uint32_t", dtype_header)
         for line in (
+            "None = 0",
             "ComplexD = 1",
             "RealD = 2",
             "ComplexF = 3",
@@ -634,6 +952,10 @@ class TestStaticConformance(QlatUtilsTestCase):
         self.assertEqual(len(enum_blocks), 1)
         enum_text = enum_blocks[0]
         self.assertLess(enum_text.index("Long"), enum_text.index("Int"))
+        for member in ("ComplexD", "RealD", "ComplexF", "RealF", "Long", "Int"):
+            with self.subTest(cython_member=member):
+                self.assertIn(member, enum_text)
+        self.assertNotIn("None", enum_text)
 
     def test_latdata_cython_cpp_contexts_have_no_element_types(self):
         # Scope: C++ element-type mentions in LatData Cython declarations.
@@ -719,6 +1041,10 @@ class TestStaticConformance(QlatUtilsTestCase):
                 block for block in blocks if "cdef enum class DataType:" not in block
             )
         )
+        # The consolidated type-erased qnorm returns RealD.  It is the one
+        # approved element-type name in this otherwise type-erased surface.
+        self.assertEqual(block_text.count("RealD qnorm(const LatData& ld)"), 1)
+        block_text = block_text.replace("RealD qnorm(const LatData& ld)", "")
         for token in (
             "LatDataT",
             "LatDataTypedView",
@@ -743,7 +1069,7 @@ class TestStaticConformance(QlatUtilsTestCase):
 
     def test_removed_latdata_cpp_helpers_are_absent_from_bindings(self):
         # These general-API helpers were replaced by element-typed access and
-        # the type-erased LatData wrapper; only the legacy .lat codec keeps
+        # the type-erased LatData wrapper; only the .lat codec keeps
         # its private trailing re-im translation.
         removed = (
             "lat_data_cget",
@@ -760,6 +1086,23 @@ class TestStaticConformance(QlatUtilsTestCase):
             for token in removed:
                 with self.subTest(file=rel, token=token):
                     self.assertNotRegex(text, rf"\b{re.escape(token)}\b")
+
+    def test_qnorm_public_and_cython_surface_is_approximate_only(self):
+        header = self.read_source("include/qlat-utils/lat-data-func.h")
+        self.assertNotIn("namespace latdata", header)
+        self.assertIn("API RealD qnorm(const LatData& ld);", header)
+        source = self.read_source("lib/lat-data-any.cpp")
+        self.assertIn("RealD qnorm(const LatData& ld)", source)
+        pxd = self.read_source("everything.pxd")
+        self.assertIn("RealD qnorm(const LatData& ld)", pxd)
+        pyx = self.read_source("lat_data.pyx")
+        self.assertIn("return float(cc.qnorm(self.xx))", pyx)
+        for removed in ("qnorm_double", "qnorm_int_limbs", "qnorm_int_decimal"):
+            with self.subTest(token=removed):
+                self.assertNotIn(removed, header)
+                self.assertNotIn(removed, source)
+                self.assertNotIn(removed, pxd)
+                self.assertNotIn(removed, pyx)
 
     def test_datatype_cython_and_python_surface_declared(self):
         types_pxd = self.read_source("types.pxd")
@@ -864,8 +1207,8 @@ class TestStaticConformance(QlatUtilsTestCase):
         for rel in (
             "lat_data.pyx",
             "__main__.py",
-            "scripts/lat_io_diff.py",
-            "scripts/lat_io_glimpse.py",
+            "scripts/lat_data_diff.py",
+            "scripts/lat_data_glimpse.py",
             "include/qlat-utils/lat-data.h",
             "include/qlat-utils/lat-data-func.h",
             "include/qlat-utils/data-view.h",
@@ -909,7 +1252,7 @@ class TestStaticConformance(QlatUtilsTestCase):
 
     def test_no_old_typed_cpp_file_serialization_in_lat_data_binding(self):
         # The Cython binding exposes the LatData C++ wrapper (save/load via
-        # the legacy .lat codec), not the old typed helpers.
+        # the .lat codec), not the old typed helpers.
         for rel in ("lat_data.pyx", "everything.pxd"):
             text = self.read_source(rel)
             for token in (

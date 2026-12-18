@@ -251,13 +251,13 @@ class TestPackaging(QlatUtilsTestCase):
                         f"{name} is listed but missing from the tree",
                     )
 
-    def test_the_legacy_lat_fixture_corpus_is_present_and_not_installed(self):
-        # The frozen P1-01 fixture corpus lives under tests/data/legacy_lat, is
+    def test_the_lat_fixture_corpus_is_present_and_not_installed(self):
+        # The frozen P1-01 fixture corpus lives under tests/data/lat_fixtures, is
         # read source-relative by the compatibility tests, and is never part of
         # the installed package.
-        fixture_dir = os.path.join(TESTS_DIR, "data", "legacy_lat")
+        fixture_dir = os.path.join(TESTS_DIR, "data", "lat_fixtures")
         manifest = os.path.join(fixture_dir, "manifest.json")
-        self.assertTrue(os.path.isfile(manifest), "legacy_lat manifest is missing")
+        self.assertTrue(os.path.isfile(manifest), "lat_fixtures manifest is missing")
         golden_dir = os.path.join(fixture_dir, "golden")
         self.assertTrue(os.path.isdir(golden_dir))
         for name in ("D.lat", "S.lat", "E.lat", "R1.lat", "R2.lat"):
@@ -265,10 +265,10 @@ class TestPackaging(QlatUtilsTestCase):
                 self.assertTrue(os.path.isfile(os.path.join(golden_dir, name)))
         installed = get_installed_python_files()
         self.assertFalse(
-            [name for name in installed if "data/" in name or "legacy" in name]
+            [name for name in installed if "data/" in name or "lat_fixtures" in name]
         )
         text = get_installed_sources_text()
-        self.assertNotIn("legacy_lat", text)
+        self.assertNotIn("lat_fixtures", text)
 
     def test_the_package_version_is_declared(self):
         # The version is dynamic, read from the repository ``VERSION`` file; the
@@ -312,7 +312,7 @@ class TestTestsDirectory(QlatUtilsTestCase):
         # The suite must never write into the source tree: caches and outputs
         # belong in tmp/ or a TemporaryDirectory.  ``__pycache__`` is excluded
         # because the interpreter creates it on import.
-        # ``data`` holds the frozen legacy-.lat fixture corpus; it is read from
+        # ``data`` holds the frozen .lat fixture corpus; it is read from
         # the source tree and is not installed with the package.
         allowed = {"__pycache__", "data"}
         leftovers = [

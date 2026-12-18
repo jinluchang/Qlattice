@@ -422,8 +422,9 @@ class TestGammaMatrices(QlatUtilsTestCase):
                 )
 
     def test_an_invalid_index_raises(self):
-        with self.assertRaises(RuntimeError):
+        with self.assertRaises(ValueError) as ctx:
             qu.get_gamma_matrix(4)
+        self.assertEqual(str(ctx.exception), "mu == 5")
 
 ### -------------------------------------------------------------------
 

@@ -215,8 +215,13 @@ class TestQFile(QlatUtilsTestCase):
             qu.qtouch(path, "hello")
             qfile = qu.open_qfile(path, "r")
             try:
-                with self.assertRaises(RuntimeError):
+                with self.assertRaises(RuntimeError) as ctx:
                     qfile.content()
+                self.assertEqual(
+                    str(ctx.exception),
+                    "QFileObjCFile::content(): Cannot obtain content. "
+                    "Not available for this type.",
+                )
             finally:
                 qfile.close()
 
@@ -367,7 +372,7 @@ class TestQarFile(QlatUtilsTestCase):
             make_qar(path)
             qar = qu.open_qar(path, "r")
             try:
-                with self.assertRaises(RuntimeError):
+                with self.assertRaises(ValueError):
                     qar.read_data("no-such-record")
             finally:
                 qar.close()
