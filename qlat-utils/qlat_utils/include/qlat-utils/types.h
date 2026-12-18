@@ -6,6 +6,7 @@
 
 #include <array>
 #include <cstdint>
+#include <type_traits>
 #include <vector>
 
 namespace qlat
@@ -81,16 +82,6 @@ struct API CoordinateD : public array<RealD, DIMN> {
     }
   }
   qacc void init() { array<RealD, DIMN>::fill(0); }
-};
-
-// -------------------------------------------------------------------------
-
-template <typename M>
-struct IsBasicDataType {
-  static constexpr bool value = false;
-  static constexpr bool is_complex = false;
-  using ElementaryType = M;
-  static const std::string get_type_name() { return "unknown_type"; }
 };
 
 template <>
@@ -416,20 +407,8 @@ qacc constexpr bool is_elementary_type()
 // elementary types
 // Long, RealD, etc
 {
-  return is_same<typename IsBasicDataType<M>::ElementaryType, M>();
+  return std::is_same_v<typename IsBasicDataType<M>::ElementaryType, M>;
 }
-
-// -------------------------------------------------------------------------
-
-template <typename M>
-struct IsDataValueType {
-  using DataType = M;
-  using BasicDataType = DataType;
-  using ElementaryType =
-      typename IsBasicDataType<BasicDataType>::ElementaryType;
-  static constexpr bool value = is_basic_data_type<BasicDataType>();
-  static constexpr bool is_complex = IsBasicDataType<BasicDataType>::is_complex;
-};
 
 template <typename M, std::size_t N>
 struct IsDataValueType<array<M, N>> {
@@ -455,13 +434,13 @@ template <typename M>
 qacc constexpr bool is_signed_integer()
 {
   bool ret = false;
-  if (is_same<M, int8_t>()) {
+  if (std::is_same_v<M, int8_t>) {
     ret = true;
-  } else if (is_same<M, int16_t>()) {
+  } else if (std::is_same_v<M, int16_t>) {
     ret = true;
-  } else if (is_same<M, int32_t>()) {
+  } else if (std::is_same_v<M, int32_t>) {
     ret = true;
-  } else if (is_same<M, int64_t>()) {
+  } else if (std::is_same_v<M, int64_t>) {
     ret = true;
   }
   return ret;
@@ -471,13 +450,13 @@ template <typename M>
 qacc constexpr bool is_unsigned_integer()
 {
   bool ret = false;
-  if (is_same<M, uint8_t>()) {
+  if (std::is_same_v<M, uint8_t>) {
     ret = true;
-  } else if (is_same<M, uint16_t>()) {
+  } else if (std::is_same_v<M, uint16_t>) {
     ret = true;
-  } else if (is_same<M, uint32_t>()) {
+  } else if (std::is_same_v<M, uint32_t>) {
     ret = true;
-  } else if (is_same<M, uint64_t>()) {
+  } else if (std::is_same_v<M, uint64_t>) {
     ret = true;
   }
   return ret;
@@ -499,7 +478,7 @@ template <typename M>
 qacc constexpr bool is_char()
 {
   bool ret = false;
-  if (is_same<M, Char>()) {
+  if (std::is_same_v<M, Char>) {
     ret = true;
   }
   return ret;
@@ -530,13 +509,13 @@ qacc constexpr bool is_composed_of_integer()
 template <typename M>
 qacc constexpr bool is_composed_of_real_d()
 {
-  return is_same<typename IsDataValueType<M>::ElementaryType, RealD>();
+  return std::is_same_v<typename IsDataValueType<M>::ElementaryType, RealD>;
 }
 
 template <typename M>
 qacc constexpr bool is_composed_of_real_f()
 {
-  return is_same<typename IsDataValueType<M>::ElementaryType, RealF>();
+  return std::is_same_v<typename IsDataValueType<M>::ElementaryType, RealF>;
 }
 
 template <typename M>
@@ -554,19 +533,19 @@ qacc constexpr bool is_composed_of_complex_f()
 template <typename M>
 qacc constexpr bool is_composed_of_long()
 {
-  return is_same<typename IsDataValueType<M>::ElementaryType, Long>();
+  return std::is_same_v<typename IsDataValueType<M>::ElementaryType, Long>;
 }
 
 template <typename M>
 qacc constexpr bool is_composed_of_int()
 {
-  return is_same<typename IsDataValueType<M>::ElementaryType, Int>();
+  return std::is_same_v<typename IsDataValueType<M>::ElementaryType, Int>;
 }
 
 template <typename M>
 qacc constexpr bool is_composed_of_char()
 {
-  return is_same<typename IsDataValueType<M>::ElementaryType, Char>();
+  return std::is_same_v<typename IsDataValueType<M>::ElementaryType, Char>;
 }
 
 // -------------------------------------------------------------------------

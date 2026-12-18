@@ -19,6 +19,8 @@
 #include <qlat-utils/qacc.h>
 
 #include <cstdio>
+#include <stdexcept>
+#include <string>
 
 #if defined QLAT_IN_ACC
 
@@ -71,27 +73,28 @@
     PRINT_ERR_MSG("qwarn", str); \
   }
 
-#define qqerr(str)              \
-  {                             \
-    PRINT_ERR_MSG("qerr", str); \
-    throw std::string(str);     \
+#define qqerr(str)                                              \
+  {                                                             \
+    const std::string qlat_qerr_msg = str;                      \
+    PRINT_ERR_MSG("qerr", qlat_qerr_msg);                       \
+    throw std::runtime_error("RuntimeError: " + qlat_qerr_msg); \
   }
 
-#define qqassert(x)                 \
-  {                                 \
-    if (not(x)) {                   \
-      PRINT_ERR_MSG("qassert", #x); \
-      throw std::string(#x);        \
-    }                               \
+#define qqassert(x)                                                  \
+  {                                                                  \
+    if (not(x)) {                                                    \
+      PRINT_ERR_MSG("qassert", #x);                                  \
+      throw std::invalid_argument(std::string("ValueError: ") + #x); \
+    }                                                                \
   }
 
-#define qqassert_info(x, ...)            \
-  {                                      \
-    if (not(x)) {                        \
-      {__VA_ARGS__};                     \
-      PRINT_ERR_MSG("qassert_info", #x); \
-      throw std::string(#x);             \
-    }                                    \
+#define qqassert_info(x, ...)                                        \
+  {                                                                  \
+    if (not(x)) {                                                    \
+      {__VA_ARGS__};                                                 \
+      PRINT_ERR_MSG("qassert_info", #x);                             \
+      throw std::invalid_argument(std::string("ValueError: ") + #x); \
+    }                                                                \
   }
 
 #endif

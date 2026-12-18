@@ -1,7 +1,7 @@
 scripts = files(
   'crc32',
-  'lat-io-diff',
-  'lat-io-glimpse',
+  'lat-data-diff',
+  'lat-data-glimpse',
   'pickle-glimpse',
   'qar',
   'qar-glimpse',

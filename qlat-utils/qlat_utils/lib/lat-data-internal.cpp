@@ -9,24 +9,50 @@
 namespace qlat
 {  //
 
-namespace latdata
-{  //
-
+//
 namespace detail
 {  //
+//
+namespace
+{  //
 
+const char* error_tag_for_kind(const LatDataErrorKind kind) noexcept
+{
+  switch (kind) {
+    case LatDataErrorKind::InvalidDtype:
+    case LatDataErrorKind::InvalidMetadata:
+    case LatDataErrorKind::InvalidContent:
+    case LatDataErrorKind::InvalidState:
+      return "ValueError";
+    case LatDataErrorKind::InvalidTargetCast:
+    case LatDataErrorKind::WrongElementKind:
+      return "TypeError";
+    case LatDataErrorKind::FileNotFound:
+      return "FileNotFoundError";
+    case LatDataErrorKind::IoError:
+      return "OSError";
+  }
+  return nullptr;
+}
+
+}  // namespace
+//
 [[noreturn]] void throw_invalid(const LatDataErrorKind kind,
                                 const std::string& msg)
 {
-  throw LatDataInvalidArgument(kind, msg);
+  const char* tag = error_tag_for_kind(kind);
+  throw std::invalid_argument(
+      make_tagged_error(tag == nullptr ? "ValueError" : tag, msg));
 }
-
+//
 [[noreturn]] void throw_runtime(const LatDataErrorKind kind,
                                 const std::string& msg)
 {
-  throw LatDataRuntimeError(kind, msg);
+  const char* tag = error_tag_for_kind(kind);
+  throw std::runtime_error(
+      make_tagged_error(tag == nullptr ? "RuntimeError" : tag, msg));
 }
-
+//
 std::string dtype_name_internal(const DataType dtype)
 {
   switch (dtype) {
@@ -46,7 +72,7 @@ std::string dtype_name_internal(const DataType dtype)
       return "invalid";
   }
 }
-
+//
 uint64_t element_byte_size(const DataType dtype)
 {
   switch (dtype) {
@@ -67,38 +93,38 @@ uint64_t element_byte_size(const DataType dtype)
                     "LatData: invalid dtype value.");
   }
 }
-
+//
 int dtype_kind_rank(const DataType dtype)
 {
-  if (latdata::dtype_is_integer(dtype)) {
+  if (dtype_is_integer(dtype)) {
     return 0;
   } else if (dtype == DataType::RealF or dtype == DataType::RealD) {
     return 1;
-  } else if (latdata::dtype_is_complex(dtype)) {
+  } else if (dtype_is_complex(dtype)) {
     return 2;
   }
   return -1;
 }
-
+//
 const LatInfo& payload_info(const LatDataPayload& data)
 {
   return std::visit([](const auto& x) -> const LatInfo& { return x.info; },
                     data);
 }
-
+//
 uint64_t payload_res_size(const LatDataPayload& data)
 {
   return std::visit(
       [](const auto& x) -> uint64_t { return (uint64_t)x.res.size(); }, data);
 }
-
+//
 void set_error(std::string* error_message, const std::string& msg)
 {
   if (error_message != nullptr) {
     *error_message = msg;
   }
 }
-
+//
 bool check_dims_common(const LatInfo& dims, uint64_t& count,
                        uint64_t& total_labels,
                        std::string* error_message) noexcept
@@ -107,7 +133,7 @@ bool check_dims_common(const LatInfo& dims, uint64_t& count,
   total_labels = 0;
   for (Long ii = 0; ii < (Long)dims.size(); ++ii) {
     const LatDim& dim = dims[ii];
-    if (not latdata::is_valid_utf8(dim.name)) {
+    if (not is_valid_utf8(dim.name)) {
       set_error(error_message, "dimension name is not valid UTF-8");
       return false;
     }
@@ -134,7 +160,7 @@ bool check_dims_common(const LatInfo& dims, uint64_t& count,
     }
     for (Long jj = 0; jj < (Long)dim.indices.size(); ++jj) {
       const std::string& label = dim.indices[jj];
-      if (not latdata::is_valid_utf8(label)) {
+      if (not is_valid_utf8(label)) {
         set_error(error_message, "label is not valid UTF-8");
         return false;
       }
@@ -161,12 +187,12 @@ bool check_dims_common(const LatInfo& dims, uint64_t& count,
   }
   return true;
 }
-
+//
 bool check_payload_size_limits(const uint64_t logical_count,
                                const DataType dtype,
                                std::string* error_message) noexcept
 {
-  if (not latdata::is_valid_dtype(dtype)) {
+  if (not is_valid_dtype(dtype)) {
     set_error(error_message, "invalid dtype value");
     return false;
   }
@@ -180,9 +206,9 @@ bool check_payload_size_limits(const uint64_t logical_count,
   }
   return true;
 }
-
-void write_legacy_file(const std::string& path, const std::string& header,
-                       const std::string& payload)
+//
+void write_lat_file(const std::string& path, const std::string& header,
+                    const std::string& payload)
 {
   const std::string partial = path + ".partial";
   QFile qfile = qfopen(partial, QFileMode::Write);
@@ -217,9 +243,7 @@ void write_legacy_file(const std::string& path, const std::string& header,
         "save_node: failed to rename '" + partial + "' to '" + path + "'.");
   }
 }
-
+//
 }  // namespace detail
-
-}  // namespace latdata
-
+//
 }  // namespace qlat

@@ -34,12 +34,12 @@ typedef std::vector<LatDim> LatInfo;
 
 // ------------------------------------------
 
-template <typename T, QLAT_ENABLE_IF(is_supported_element_by_lat_data<T>())>
+template <typename T, QLAT_ENABLE_IF(IsBasicLatDataType<T>::value)>
 struct API LatDataT {
   LatInfo info;
   std::vector<T> res;
   //
-  static_assert(is_supported_element_by_lat_data<T>(),
+  static_assert(IsBasicLatDataType<T>::value,
                 "LatDataT<T> requires T to be ComplexD, RealD, ComplexF, "
                 "RealF, Long, or Int");
   //
@@ -95,6 +95,12 @@ struct API LatData {
   template <typename T>
   static LatData from_typed(const LatDataT<T>& ld);
   //
+  // Validated factory for an owned zero-filled object of the requested dtype
+  // and logical metadata.  Handles shape-() scalars (one element), empty and
+  // huge-empty shapes (zero elements) without materializing any payload bytes
+  // or using NumPy.  The metadata names and label indices are preserved.
+  static LatData from_info(const LatInfo& info, const DataType dtype_arg);
+  //
   bool is_scalar() const;
   //
   bool is_empty() const;
@@ -115,14 +121,14 @@ struct API LatData {
   void set_info_in_place(const LatInfo& info);
   //
   // Direct element-tagged access to the active container.  T is the element
-  // type; a mismatch throws LatDataRuntimeError(WrongElementKind).
+  // type; a mismatch throws std::runtime_error with a "TypeError: " tag.
   template <typename T>
   LatDataT<T>& as_typed();
   //
   template <typename T>
   const LatDataT<T>& as_typed() const;
   //
-  // Legacy .lat serialization; no state/dtype/magic/trailer fields in the
+  // .lat serialization; no state/dtype/magic/trailer fields in the
   // file.  save() writes on node 0 only; save_node() is local.
   void save(const std::string& path) const;
   //

@@ -79,6 +79,9 @@ struct API ConstHandle {
 };
 
 template <typename M>
+struct API ConstVector;
+
+template <typename M>
 struct API Vector {
   mutable M* p;
   Long n;
@@ -153,6 +156,8 @@ struct API Vector {
   //
   qacc Long data_size() const { return n * sizeof(M); }
   //
+  qacc ConstVector<M> as_const() const;
+  //
   qacc Vector<M>& operator=(const Vector<M>& vec)
   {
     if (vec.p == NULL) {
@@ -163,6 +168,78 @@ struct API Vector {
     return *this;
   }
 };
+
+template <typename M>
+struct API ConstVector {
+  const M* p;
+  Long n;
+  //
+  qacc ConstVector()
+  {
+    p = NULL;
+    n = 0;
+  }
+  qacc ConstVector(const ConstVector<M>& vec)
+  {
+    if (vec.p == NULL) {
+      qassert(vec.n == 0);
+    }
+    p = vec.p;
+    n = vec.n;
+  }
+  qacc ConstVector(const M* p_, const Long n_)
+  {
+    p = p_;
+    n = n_;
+  }
+  qacc ConstVector(const Vector<M>& vec)
+  {
+    if (vec.p == NULL) {
+      qassert(vec.n == 0);
+    }
+    p = vec.p;
+    n = vec.n;
+  }
+  //
+  qacc const M& operator[](const Long i) const
+  {
+    qassert(0 <= i && i < n);
+    return p[i];
+  }
+  //
+  qacc const M* data() const { return p; }
+  //
+  qacc Long size() const { return n; }
+  //
+  qacc Long data_size() const { return n * sizeof(M); }
+  //
+  qacc ConstVector<M> as_const() const { return *this; }
+  //
+  qacc ConstVector<M>& operator=(const ConstVector<M>& vec)
+  {
+    if (vec.p == NULL) {
+      qassert(vec.n == 0);
+    }
+    p = vec.p;
+    n = vec.n;
+    return *this;
+  }
+  qacc ConstVector<M>& operator=(const Vector<M>& vec)
+  {
+    if (vec.p == NULL) {
+      qassert(vec.n == 0);
+    }
+    p = vec.p;
+    n = vec.n;
+    return *this;
+  }
+};
+
+template <typename M>
+qacc ConstVector<M> Vector<M>::as_const() const
+{
+  return ConstVector<M>(*this);
+}
 
 template <typename M, std::size_t N>
 struct API Array {

@@ -1,11 +1,28 @@
 #include <qlat-utils/mpi-auto.h>
 
+#include <cstdint>
 #include <cstring>
+#include <limits>
+#include <stdexcept>
+#include <string>
+#include <vector>
 
 #include "qlat-utils/rng-state.h"
 
 namespace qlat
 {  //
+
+namespace
+{  //
+
+// Fixed-size wire record: one allgather exchanges lengths and priorities; the
+// selected message is broadcast only when at least one rank supplied an error.
+struct MpiAutoErrorRecord {
+  std::uint64_t length;
+  std::int64_t priority;
+};
+
+}  // namespace
 
 void sync_node(const Long shift)
 {
@@ -28,6 +45,52 @@ void sync_node(const std::string& tag)
   Long s = v;
   glb_sum_val(s);
   qassert(s == v * get_num_node());
+}
+
+std::string mpi_auto_error(const std::string& local_error, const Int priority)
+{
+  if (get_num_node() <= 1) {
+    return local_error;
+  }
+  const Int num_node = get_num_node();
+  MpiAutoErrorRecord local{};
+  local.length = (std::uint64_t)local_error.size();
+  local.priority = (std::int64_t)priority;
+  std::vector<MpiAutoErrorRecord> records((std::size_t)num_node);
+  Int ret = allgather_byte_vec(records.data(), &local,
+                               (Long)sizeof(MpiAutoErrorRecord));
+  if (ret != 0) {
+    throw std::runtime_error("mpi_auto_error: error allgather failed");
+  }
+  std::size_t best = records.size();
+  for (std::size_t i = 0; i < records.size(); ++i) {
+    if (records[i].length == 0) {
+      continue;
+    }
+    if (best == records.size() or
+        records[i].priority > records[best].priority) {
+      best = i;
+    }
+  }
+  if (best == records.size()) {
+    return std::string();
+  }
+  const std::uint64_t n = records[best].length;
+  if (n >= (std::uint64_t)std::numeric_limits<Int>::max()) {
+    throw std::runtime_error("mpi_auto_error: agreed error message too large");
+  }
+  std::string selected;
+  if ((std::size_t)get_id_node() == best) {
+    selected = local_error;
+  } else {
+    selected.resize((std::size_t)n);
+  }
+  ret = bcast_byte_vec(selected.empty() ? nullptr : &selected[0], (Long)n,
+                       (Int)best);
+  if (ret != 0) {
+    throw std::runtime_error("mpi_auto_error: error message bcast failed");
+  }
+  return selected;
 }
 
 // ----------------------------

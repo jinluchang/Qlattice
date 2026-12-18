@@ -6,20 +6,11 @@
 
 #include <map>
 #include <set>
+#include <type_traits>
 #include <vector>
 
 namespace qlat
 {  //
-
-// -------------------
-
-template <typename M>
-struct IsDataVectorType {
-  using DataType = typename IsDataValueType<M>::DataType;
-  using BasicDataType = typename IsDataValueType<DataType>::BasicDataType;
-  using ElementaryType = typename IsDataValueType<DataType>::ElementaryType;
-  static constexpr bool value = is_data_value_type<DataType>();
-};
 
 template <typename M>
 struct IsDataVectorType<Vector<M>> {
@@ -78,16 +69,6 @@ qacc constexpr bool is_data_vector_type()
 {
   return IsDataVectorType<M>::value;
 }
-
-// -------------------
-
-template <typename M>
-struct IsGetDataType {
-  using DataType = typename IsDataVectorType<M>::DataType;
-  using BasicDataType = typename IsDataValueType<DataType>::BasicDataType;
-  using ElementaryType = typename IsDataValueType<DataType>::ElementaryType;
-  static constexpr bool value = is_data_vector_type<M>();
-};
 
 // -------------------
 
@@ -159,18 +140,80 @@ qacc Vector<M> get_data(Vector<M> vec, const Long size)
   return Vector<M>(vec.data(), size);
 }
 
+template <typename M, QLAT_ENABLE_IF(is_basic_data_type<M>())>
+qacc ConstVector<M> get_data_const(const M& x)
+{
+  return ConstVector<M>(&x, 1);
+}
+
+template <typename M, std::size_t N, QLAT_ENABLE_IF(is_data_value_type<M>())>
+qacc ConstVector<M> get_data_const(const array<M, N>& arr)
+{
+  return ConstVector<M>(arr.data(), arr.size());
+}
+
+template <typename M, std::size_t N, QLAT_ENABLE_IF(is_data_value_type<M>())>
+qacc ConstVector<M> get_data_const(const std::array<M, N>& arr)
+{
+  return ConstVector<M>(arr.data(), arr.size());
+}
+
+template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>())>
+qacc ConstVector<M> get_data_const(const Vector<M>& vec)
+{
+  return ConstVector<M>(vec);
+}
+
+template <typename M, std::size_t N, QLAT_ENABLE_IF(is_data_value_type<M>())>
+qacc ConstVector<M> get_data_const(const Array<M, N>& arr)
+{
+  return ConstVector<M>(arr.data(), arr.size());
+}
+
+template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>())>
+qacc ConstVector<M> get_data_const(const std::vector<M>& vec)
+{
+  return ConstVector<M>(vec.data(), vec.size());
+}
+
+template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>())>
+qacc ConstVector<M> get_data_const(const Handle<M>& h)
+{
+  return ConstVector<M>(h.p, 1);
+}
+
+template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>())>
+qacc ConstVector<M> get_data_const(const ConstHandle<M>& h)
+{
+  return ConstVector<M>(h.p, 1);
+}
+
+template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>())>
+qacc ConstVector<M> get_data_const(const Vector<M>& vec, const Long size)
+// only get a portion of the vec
+// vec should be at least size Long
+{
+  qassert(vec.size() >= size);
+  return ConstVector<M>(vec.data(), size);
+}
+
 Vector<char> get_data(const std::string& str);
 
 // Raw byte access to a contiguous row-major DataView, like
 // get_data(std::string).
 Vector<Char> get_data(const DataView& view);
 
+ConstVector<char> get_data_const(const std::string& str);
+
+// Raw read-only byte access to a contiguous row-major DataView.
+ConstVector<Char> get_data_const(const DataView& view);
+
 // -------------------
 
 template <typename M>
 qacc Long get_data_size(const M& x)
 {
-  return get_data(x).data_size();
+  return get_data_const(x).data_size();
 }
 
 // -------------------
@@ -191,8 +234,8 @@ template <typename N, typename T,
           QLAT_ENABLE_IF(is_get_data_type<T>())>
 qacc Vector<N> get_data_as(const T& xx)
 {
-  static_assert(is_same<typename IsGetDataType<T>::ElementaryType,
-                        typename IsGetDataType<N>::ElementaryType>(),
+  static_assert(std::is_same_v<typename IsGetDataType<T>::ElementaryType,
+                               typename IsGetDataType<N>::ElementaryType>,
                 "get_data_as type error");
   using M = typename IsGetDataType<T>::DataType;
   const Vector<M> vec = get_data(xx);
@@ -356,15 +399,48 @@ qacc void assign(Vector<Long> xx, const Vector<Long>& yy)
 #endif
 }
 
+template <typename M1, typename M2,
+          typename E1 = typename IsGetDataType<M1>::ElementaryType,
+          typename E2 = typename IsGetDataType<M2>::ElementaryType,
+          QLAT_ENABLE_IF(is_data_value_type<M1>() and is_data_value_type<M2>())>
+qacc void assign(Vector<M1> xx, const ConstVector<M2>& yy)
+{
+  if (not std::is_same_v<E1, E2>) {
+    qerr(ssprintf("assign type mismatch: %s %s",
+                  IsBasicDataType<E1>::get_type_name().c_str(),
+                  IsBasicDataType<E2>::get_type_name().c_str()));
+  }
+  const Long n = xx.size() * sizeof(M1);
+  qassert(n == yy.size() * (Long)sizeof(M2));
+#ifndef QLAT_IN_ACC
+  std::memcpy((void*)xx.data(), (const void*)yy.data(), (size_t)n);
+#else
+  Char* px = (Char*)xx.data();
+  const Char* py = (const Char*)yy.data();
+  for (Long i = 0; i < n; ++i) {
+    px[i] = py[i];
+  }
+#endif
+}
+
+template <typename M>
+qacc void assign(std::vector<M>& xx, const ConstVector<M>& yy)
+{
+  qassert((Long)xx.size() == yy.size());
+  for (Long i = 0; i < yy.size(); ++i) {
+    xx[(size_t)i] = yy[(size_t)i];
+  }
+}
+
 template <typename T1, typename T2,
           typename E1 = typename IsGetDataType<T1>::ElementaryType,
           typename E2 = typename IsGetDataType<T2>::ElementaryType,
           QLAT_ENABLE_IF(is_get_data_type<T1>() and is_get_data_type<T2>())>
 qacc void assign(T1& xx, const T2& yy)
 {
-  // static_assert(is_same<E1, E2>(), "assign type error");
+  // static_assert(std::is_same_v<E1, E2>, "assign type error");
   // Not used as function may be used in python binding.
-  if (not is_same<E1, E2>()) {
+  if (not std::is_same_v<E1, E2>) {
     qerr(ssprintf("assign type mismatch: %s %s",
                   IsBasicDataType<E1>::get_type_name().c_str(),
                   IsBasicDataType<E2>::get_type_name().c_str()));

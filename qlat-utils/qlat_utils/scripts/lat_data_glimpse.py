@@ -6,7 +6,7 @@ import qlat_utils as q
 def parse_args():
     parser = argparse.ArgumentParser(
         description=(
-            "Display contents of lat data files (legacy .lat format; "
+            "Display contents of lat data files (`.lat` format; "
             "old pickles are not supported)."
         )
     )
@@ -24,7 +24,7 @@ def main():
         try:
             ld = q.load_lat_data(fn)
         except (OSError, ValueError, TypeError, RuntimeError) as exc:
-            sys.stderr.write(f"lat-io-glimpse: cannot load '{fn}': {exc}\n")
+            sys.stderr.write(f"lat-data-glimpse: cannot load '{fn}': {exc}\n")
             return 1
         sys.stdout.write(f"# '{fn}'\n")
         sys.stdout.write(ld.show())

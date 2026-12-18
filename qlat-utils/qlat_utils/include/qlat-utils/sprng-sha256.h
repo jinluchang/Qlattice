@@ -24,6 +24,7 @@
 #include <cstring>
 #include <istream>
 #include <ostream>
+#include <type_traits>
 
 namespace qlat
 {  //
@@ -36,8 +37,7 @@ struct SprngSha256 {
   static constexpr result_type default_seed = 0;
   //
   explicit SprngSha256(result_type val = default_seed) { seed(val); }
-  template <typename Sseq,
-            QLAT_ENABLE_IF((!qlat::is_same<Sseq, SprngSha256>()))>
+  template <typename Sseq, QLAT_ENABLE_IF((!std::is_same_v<Sseq, SprngSha256>))>
   explicit SprngSha256(Sseq& q)
   {
     seed(q);

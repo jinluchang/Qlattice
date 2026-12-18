@@ -138,9 +138,46 @@ qacc void vec_plusm(Vector<T> res, const T& coef, const Vector<T> y)
   }
 }
 
+template <typename T>
+qacc void vec_plusm(Vector<T> res, const T& coef, const ConstVector<T> y)
+// res[i] += coef * y[i]
+{
+  const Int size = y.size();
+  qassert(size == res.size());
+  for (Int i = 0; i < size; ++i) {
+    res.p[i] += coef * y.p[i];
+  }
+}
+
 template <Int DIMN, typename T>
 qacc void mat_mul_multi_vec_plusm(Vector<T> res, const T& coef,
                                   const MatrixT<DIMN, T>& x, const Vector<T> y)
+// res[k*d+i] += coef * x[i*d+j] * y[k*d + j]
+{
+  const Int size = y.size();
+  qassert(size == res.size());
+  const Int n_vec = size / DIMN;
+  qassert(n_vec * DIMN == size);
+  for (Int i = 0; i < DIMN; ++i) {
+    const Int id = i * DIMN;
+    for (Int j = 0; j < DIMN; ++j) {
+      T m_val = x.p[id + j];
+      if (m_val == 0.0) {
+        continue;
+      }
+      m_val *= coef;
+      for (Int k = 0; k < n_vec; ++k) {
+        const Int kd = k * DIMN;
+        res.p[kd + i] += m_val * y.p[kd + j];
+      }
+    }
+  }
+}
+
+template <Int DIMN, typename T>
+qacc void mat_mul_multi_vec_plusm(Vector<T> res, const T& coef,
+                                  const MatrixT<DIMN, T>& x,
+                                  const ConstVector<T> y)
 // res[k*d+i] += coef * x[i*d+j] * y[k*d + j]
 {
   const Int size = y.size();

@@ -36,6 +36,11 @@ Vector<char> get_data(const std::string& str)
   return Vector<char>(&str[0], str.length());
 }
 
+ConstVector<char> get_data_const(const std::string& str)
+{
+  return ConstVector<char>(str.data(), str.length());
+}
+
 Vector<Char> get_data(const DataView& view)
 {
   const std::size_t dtype_itemsize = data_view_dtype_itemsize(view.dtype);
@@ -58,6 +63,32 @@ Vector<Char> get_data(const DataView& view)
   }
   return Vector<Char>(static_cast<const Char*>(view.data),
                       static_cast<Long>(view.element_count * view.itemsize));
+}
+
+ConstVector<Char> get_data_const(const DataView& view)
+{
+  const std::size_t dtype_itemsize = data_view_dtype_itemsize(view.dtype);
+  if (dtype_itemsize == 0) {
+    throw std::invalid_argument("get_data_const(DataView): invalid dtype");
+  }
+  if (view.element_count == 0) {
+    return ConstVector<Char>();
+  }
+  if (view.itemsize != dtype_itemsize) {
+    throw std::invalid_argument("get_data_const(DataView): itemsize mismatch");
+  }
+  if (view.data == nullptr) {
+    throw std::invalid_argument("get_data_const(DataView): null data pointer");
+  }
+  const std::size_t max =
+      static_cast<std::size_t>(std::numeric_limits<Long>::max());
+  if (view.element_count > max / view.itemsize) {
+    throw std::invalid_argument(
+        "get_data_const(DataView): byte count too large");
+  }
+  return ConstVector<Char>(
+      static_cast<const Char*>(view.data),
+      static_cast<Long>(view.element_count * view.itemsize));
 }
 
 }  // namespace qlat

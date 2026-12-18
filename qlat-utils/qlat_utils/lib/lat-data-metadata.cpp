@@ -8,9 +8,6 @@
 namespace qlat
 {  //
 
-namespace latdata
-{  //
-
 namespace
 {  //
 
@@ -26,6 +23,8 @@ void set_error(std::string* error_message, const std::string& message) noexcept
 bool is_valid_dtype(const DataType dtype) noexcept
 {
   switch (dtype) {
+    case DataType::None:
+      return false;
     case DataType::ComplexD:
     case DataType::RealD:
     case DataType::ComplexF:
@@ -57,31 +56,29 @@ std::string dtype_name(const DataType dtype)
   return detail::dtype_name_internal(dtype);
 }
 
-bool dtype_from_name(const std::string& name, DataType& dtype) noexcept
+DataType dtype_from_name(const std::string& name) noexcept
 {
   if (name == "ComplexD") {
-    dtype = DataType::ComplexD;
+    return DataType::ComplexD;
   } else if (name == "RealD") {
-    dtype = DataType::RealD;
+    return DataType::RealD;
   } else if (name == "ComplexF") {
-    dtype = DataType::ComplexF;
+    return DataType::ComplexF;
   } else if (name == "RealF") {
-    dtype = DataType::RealF;
+    return DataType::RealF;
   } else if (name == "Long") {
-    dtype = DataType::Long;
+    return DataType::Long;
   } else if (name == "Int") {
-    dtype = DataType::Int;
-  } else {
-    return false;
+    return DataType::Int;
   }
-  return true;
+  return DataType::None;
 }
 
 // ------------------------------------------
 // Strict UTF-8 validation (no overlong encodings, no surrogates, no values
 // above U+10FFFF).
 
-bool is_valid_utf8(const std::string& str) noexcept
+bool detail::is_valid_utf8(const std::string& str) noexcept
 {
   const unsigned char* data = (const unsigned char*)str.data();
   const size_t size = str.size();
@@ -137,29 +134,29 @@ bool is_valid_utf8(const std::string& str) noexcept
 }
 
 // ------------------------------------------
-// Logical metadata/shape validation (shared by public objects and the legacy
+// Logical metadata/shape validation (shared by public objects and the
 // .lat wire metadata).  The hidden trailing re-im dimension is a wire-codec
-// convention only and is validated inside lat-data-legacy.cpp.
+// convention only and is validated inside lat-data-file.cpp.
 
-bool check_logical_metadata(const LatInfo& info, const DataType dtype,
-                            std::string* error_message) noexcept
+std::string check_consistency(const LatInfo& info, const DataType dtype)
 {
   if (not is_valid_dtype(dtype)) {
-    set_error(error_message, "invalid dtype value");
-    return false;
+    return "invalid dtype value";
   }
   if ((std::uint64_t)info.size() > (std::uint64_t)LATDATA_MAX_NDIM) {
-    set_error(error_message, "logical ndim exceeds 32");
-    return false;
+    return "logical ndim exceeds 32";
   }
   std::uint64_t count = 1;
   std::uint64_t total_labels = 0;
-  if (not detail::check_dims_common(info, count, total_labels, error_message)) {
-    return false;
+  std::string error_message;
+  if (not detail::check_dims_common(info, count, total_labels,
+                                    &error_message)) {
+    return error_message;
   }
-  return detail::check_payload_size_limits(count, dtype, error_message);
+  if (not detail::check_payload_size_limits(count, dtype, &error_message)) {
+    return error_message;
+  }
+  return std::string();
 }
-
-}  // namespace latdata
 
 }  // namespace qlat

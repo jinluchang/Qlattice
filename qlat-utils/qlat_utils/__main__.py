@@ -15,15 +15,15 @@ usage_message = """
 Usage:
     python3 -m qlat_utils qlat-utils-config ...
     python3 -m qlat_utils crc32 ...
-    python3 -m qlat_utils lat-io-glimpse ...
-    python3 -m qlat_utils lat-io-diff ...
+    python3 -m qlat_utils lat-data-glimpse ...
+    python3 -m qlat_utils lat-data-diff ...
     python3 -m qlat_utils pickle-glimpse ...
     python3 -m qlat_utils qar-glimpse ...
     python3 -m qlat_utils qar ...
 Notes:
-    lat-io-glimpse and lat-io-diff accept legacy .lat files (all four
+    lat-data-glimpse and lat-data-diff accept `.lat` files (all four
     headers and all six DataType values). Old pickles are not supported;
-    regenerate them with an older release. lat-io-diff fails cleanly when
+    regenerate them with an older release. lat-data-diff fails cleanly when
     the two files are inferred to have different dtypes (no implicit
     conversion).
 """.strip()
@@ -37,8 +37,8 @@ sys.argv = sys.argv[1:]
 
 script_modules = {
     "crc32": "qlat_utils.scripts.crc32",
-    "lat-io-glimpse": "qlat_utils.scripts.lat_io_glimpse",
-    "lat-io-diff": "qlat_utils.scripts.lat_io_diff",
+    "lat-data-glimpse": "qlat_utils.scripts.lat_data_glimpse",
+    "lat-data-diff": "qlat_utils.scripts.lat_data_diff",
     "pickle-glimpse": "qlat_utils.scripts.pickle_glimpse",
     "qar-glimpse": "qlat_utils.scripts.qar_glimpse",
     "qar": "qlat_utils.scripts.qar",

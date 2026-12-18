@@ -8,7 +8,7 @@ def parse_args():
     parser = argparse.ArgumentParser(
         description=(
             "Compare two lat data files and show differences "
-            "(legacy .lat format; old pickles are not supported)."
+            "(`.lat` format; old pickles are not supported)."
         )
     )
     parser.add_argument(
@@ -23,7 +23,7 @@ def load_lat_data_for_diff(fn):
     try:
         return q.load_lat_data(fn)
     except (OSError, ValueError, TypeError, RuntimeError) as exc:
-        sys.stderr.write(f"lat-io-diff: cannot load '{fn}': {exc}\n")
+        sys.stderr.write(f"lat-data-diff: cannot load '{fn}': {exc}\n")
         return None
 
 def main():
@@ -37,7 +37,7 @@ def main():
         return 1
     if ld1.dtype != ld2.dtype:
         sys.stderr.write(
-            "lat-io-diff: inferred dtypes differ: "
+            "lat-data-diff: inferred dtypes differ: "
             f"'{filenames[0]}' is {ld1.dtype.to_str()}, "
             f"'{filenames[1]}' is {ld2.dtype.to_str()}; "
             "convert one file explicitly with astype(dtype) before comparing\n"
@@ -45,7 +45,7 @@ def main():
         return 1
     if not ld1.is_match(ld2):
         sys.stderr.write(
-            "lat-io-diff: metadata does not match: "
+            "lat-data-diff: metadata does not match: "
             f"'{filenames[0]}' has dim names {ld1.dim_names()} and dim sizes "
             f"{ld1.dim_sizes()}, '{filenames[1]}' has dim names "
             f"{ld2.dim_names()} and dim sizes {ld2.dim_sizes()}; "
@@ -60,7 +60,7 @@ def main():
         finally:
             del diff_view
     except (TypeError, ValueError) as exc:
-        sys.stderr.write(f"lat-io-diff: cannot compare files: {exc}\n")
+        sys.stderr.write(f"lat-data-diff: cannot compare files: {exc}\n")
         return 1
     print(f"{q.qnorm(diff)}")
     print(f"{q.qnorm(ld1)}")

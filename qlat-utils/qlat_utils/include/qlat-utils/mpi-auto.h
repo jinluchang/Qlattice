@@ -42,6 +42,14 @@ void sync_node(const Long shift = 0);
 
 void sync_node(const std::string& tag);
 
+// Generic collective error agreement.  Every rank in the current collective
+// must call this function once; empty local_error means no local error.
+// Returns the selected local_error (highest priority, ties by lowest rank), or
+// an empty string if every rank supplied an empty error.  Transport or size
+// failures throw std::runtime_error.
+API std::string mpi_auto_error(const std::string& local_error,
+                               const Int priority = 0);
+
 // -------------------
 
 API inline RngState& get_sync_node_rs_local()

@@ -151,6 +151,17 @@ def sync_node(str tag=None):
     else:
         cc.sync_node(cc.as_bytes(tag))
 
+def mpi_auto_error(str local_error="", int priority=0):
+    """
+    Agree on one local error across all MPI nodes.\n
+    Empty ``local_error`` means no error.  All nodes must call this collective;
+    the selected string has the highest priority and, on ties, the lowest node
+    id.  Returns an empty string when every node has no error.
+    """
+    cdef cc.std_string local_error_std = cc.as_bytes(local_error)
+    cdef cc.std_string agreed = cc.mpi_auto_error(local_error_std, priority)
+    return cc.as_str_std(agreed)
+
 def get_time():
     """
     Return current time in seconds since epoch.

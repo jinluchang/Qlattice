@@ -11,8 +11,19 @@
 namespace qlat
 {  //
 
-namespace latdata
-{  //
+// `.lat` file-header constants (hidden; the `.lat` codec is their only user).
+const std::string lat_data_header = "#!/usr/bin/env lat-io-glimpse\n";
+// Recommended file extension ".lat"
+
+const std::string lat_data_int_header = "#!/usr/bin/env lat-io-int-glimpse\n";
+// Recommended file extension ".lati"
+
+const std::string lat_data_long_header = "#!/usr/bin/env lat-io-long-glimpse\n";
+// Recommended file extension ".latl"
+
+const std::string lat_data_real_f_header =
+    "#!/usr/bin/env lat-io-real-f-glimpse\n";
+// Recommended file extension ".latf"
 
 namespace detail
 {  //
@@ -21,7 +32,7 @@ namespace
 {  //
 
 // ---------------------------------------------------------------------------
-// Legacy `.lat` wire-only conventions.  The hidden trailing `re-im` dimension
+// `.lat` wire-only conventions.  The hidden trailing `re-im` dimension
 // and the RealD/RealF header families are private to this codec; the in-memory
 // model stores logical metadata and ComplexD/ComplexF elements directly.
 
@@ -36,7 +47,7 @@ bool is_hidden_re_im_dim(const LatDim& dim) noexcept
          dim.indices[0] == "re" and dim.indices[1] == "im";
 }
 
-enum class LegacyHeaderKind {
+enum class LatHeaderKind {
   RealD,
   RealF,
   Int,
@@ -53,11 +64,11 @@ void set_error(std::string* error_message, const std::string& msg)
 bool check_wire_metadata(const LatInfo& wire_info, const DataType dtype,
                          std::string* error_message) noexcept
 {
-  if (not latdata::is_valid_dtype(dtype)) {
+  if (not is_valid_dtype(dtype)) {
     set_error(error_message, "invalid dtype value");
     return false;
   }
-  const bool is_complex = latdata::dtype_is_complex(dtype);
+  const bool is_complex = dtype_is_complex(dtype);
   LatInfo logical_info = wire_info;
   std::uint64_t hidden_labels = 0;
   if (is_complex) {
@@ -71,7 +82,7 @@ bool check_wire_metadata(const LatInfo& wire_info, const DataType dtype,
     hidden_labels = 2;
   } else if (not wire_info.empty() and wire_info.back().name == "re-im") {
     set_error(error_message,
-              "non-complex legacy metadata may not end with a re-im name");
+              "non-complex .lat metadata may not end with a re-im name");
     return false;
   }
   if ((std::uint64_t)logical_info.size() > (std::uint64_t)LATDATA_MAX_NDIM) {
@@ -96,8 +107,7 @@ bool check_wire_metadata(const LatInfo& wire_info, const DataType dtype,
 
 [[noreturn]] void throw_content(const std::string& message)
 {
-  throw_runtime(LatDataErrorKind::InvalidContent,
-                "legacy .lat content: " + message);
+  throw_runtime(LatDataErrorKind::InvalidContent, ".lat content: " + message);
 }
 
 bool parse_uint64_strict(const std::string& digits, std::uint64_t& value)
@@ -215,16 +225,16 @@ struct ParsedHeader {
   std::uint32_t crc;
 };
 
-LegacyHeaderKind header_kind_from_header(const std::string& header)
+LatHeaderKind header_kind_from_header(const std::string& header)
 {
   if (header == lat_data_header) {
-    return LegacyHeaderKind::RealD;
+    return LatHeaderKind::RealD;
   } else if (header == lat_data_real_f_header) {
-    return LegacyHeaderKind::RealF;
+    return LatHeaderKind::RealF;
   } else if (header == lat_data_int_header) {
-    return LegacyHeaderKind::Int;
+    return LatHeaderKind::Int;
   } else if (header == lat_data_long_header) {
-    return LegacyHeaderKind::Long;
+    return LatHeaderKind::Long;
   } else {
     throw_content("empty or unknown element-kind header");
   }
@@ -268,12 +278,12 @@ std::uint32_t parse_crc_line(const std::string& line)
   return crc;
 }
 
-ParsedHeader read_legacy_header(QFile& qfile)
+ParsedHeader read_lat_header(QFile& qfile)
 {
   ParsedHeader parsed;
   std::uint64_t header_bytes = 0;
   const std::string header = read_header_line(qfile, header_bytes);
-  const LegacyHeaderKind kind = header_kind_from_header(header);
+  const LatHeaderKind kind = header_kind_from_header(header);
   std::string line = read_header_line(qfile, header_bytes);
   if (line != "data_size\n") {
     throw_content("missing data_size header line");
@@ -305,7 +315,7 @@ ParsedHeader read_legacy_header(QFile& qfile)
     throw_content("missing END_HEADER");
   }
   const bool is_complex_capable =
-      kind == LegacyHeaderKind::RealD or kind == LegacyHeaderKind::RealF;
+      kind == LatHeaderKind::RealD or kind == LatHeaderKind::RealF;
   bool has_hidden = false;
   if (not parsed.wire_info.empty()) {
     const LatDim& last = parsed.wire_info.back();
@@ -320,17 +330,17 @@ ParsedHeader read_legacy_header(QFile& qfile)
     }
   }
   if (has_hidden) {
-    if (kind == LegacyHeaderKind::RealD) {
+    if (kind == LatHeaderKind::RealD) {
       parsed.dtype = DataType::ComplexD;
     } else {
       parsed.dtype = DataType::ComplexF;
     }
   } else {
-    if (kind == LegacyHeaderKind::RealD) {
+    if (kind == LatHeaderKind::RealD) {
       parsed.dtype = DataType::RealD;
-    } else if (kind == LegacyHeaderKind::RealF) {
+    } else if (kind == LatHeaderKind::RealF) {
       parsed.dtype = DataType::RealF;
-    } else if (kind == LegacyHeaderKind::Int) {
+    } else if (kind == LatHeaderKind::Int) {
       parsed.dtype = DataType::Int;
     } else {
       parsed.dtype = DataType::Long;
@@ -345,13 +355,13 @@ ParsedHeader read_legacy_header(QFile& qfile)
 
 }  // namespace
 
-LatData parse_legacy_stream(QFile& qfile, const std::optional<DataType>& target)
+LatData parse_lat_stream(QFile& qfile, const std::optional<DataType>& target)
 {
   if (target.has_value() and not is_valid_dtype(*target)) {
     throw_invalid(LatDataErrorKind::InvalidDtype,
                   "load: invalid target dtype value.");
   }
-  const ParsedHeader parsed = read_legacy_header(qfile);
+  const ParsedHeader parsed = read_lat_header(qfile);
   const bool has_hidden = dtype_is_complex(parsed.dtype);
   LatInfo logical_wire = parsed.wire_info;
   if (has_hidden) {
@@ -381,22 +391,22 @@ LatData parse_legacy_stream(QFile& qfile, const std::optional<DataType>& target)
   if (computed != parsed.crc) {
     throw_content("CRC mismatch");
   }
-  LatData result = from_payload(logical_wire, parsed.dtype, payload);
+  LatData result = decode_payload(logical_wire, parsed.dtype, payload);
   if (target.has_value() and *target != parsed.dtype) {
     result = cast(result, *target, false);
   }
   return result;
 }
 
-LegacyContent build_legacy_content(const LatData& ld)
+LatFileContent build_lat_content(const LatData& ld)
 {
   const DataType dtype = ld.dtype;
   if (not is_valid_dtype(dtype)) {
     throw_invalid(LatDataErrorKind::InvalidDtype, "save: invalid dtype value.");
   }
   const LatInfo logical = ld.info();
-  std::string error_message;
-  if (not check_logical_metadata(logical, dtype, &error_message)) {
+  const std::string error_message = check_consistency(logical, dtype);
+  if (not error_message.empty()) {
     throw_invalid(LatDataErrorKind::InvalidMetadata, "save: " + error_message);
   }
   const bool is_complex = dtype_is_complex(dtype);
@@ -411,9 +421,8 @@ LegacyContent build_legacy_content(const LatData& ld)
     if (dim.name.find('"') != std::string::npos or
         dim.name.find('\n') != std::string::npos or
         dim.name.find('\0') != std::string::npos) {
-      throw_invalid(
-          LatDataErrorKind::InvalidMetadata,
-          "save: dimension name is not representable in legacy .lat text.");
+      throw_invalid(LatDataErrorKind::InvalidMetadata,
+                    "save: dimension name is not representable in .lat text.");
     }
     for (Long jj = 0; jj < (Long)dim.indices.size(); ++jj) {
       const std::string& label = dim.indices[jj];
@@ -422,7 +431,7 @@ LegacyContent build_legacy_content(const LatData& ld)
           label.find('\0') != std::string::npos) {
         throw_invalid(
             LatDataErrorKind::InvalidMetadata,
-            "save: dimension label is not representable in legacy .lat text.");
+            "save: dimension label is not representable in .lat text.");
       }
     }
   }
@@ -430,8 +439,9 @@ LegacyContent build_legacy_content(const LatData& ld)
   if (is_complex) {
     wire_info.push_back(make_hidden_re_im_dim());
   }
-  if (not check_wire_metadata(wire_info, dtype, &error_message)) {
-    throw_invalid(LatDataErrorKind::InvalidMetadata, "save: " + error_message);
+  std::string wire_error;
+  if (not check_wire_metadata(wire_info, dtype, &wire_error)) {
+    throw_invalid(LatDataErrorKind::InvalidMetadata, "save: " + wire_error);
   }
   const std::string payload = encode_payload(ld);
   std::string element_header;
@@ -455,21 +465,19 @@ LegacyContent build_legacy_content(const LatData& ld)
   }
   const std::uint32_t crc =
       (std::uint32_t)crc32(payload.data(), (Long)payload.size());
-  LegacyContent ret;
+  LatFileContent ret;
   ret.header = element_header +
                ssprintf("data_size\n%ld\n", (Long)payload.size()) + metadata +
                ssprintf("crc32: %08X\n", (unsigned)crc) + "END_HEADER\n";
   if ((uint64_t)ret.header.size() > (uint64_t)LATDATA_MAX_HEADER_BYTES) {
     throw_invalid(LatDataErrorKind::InvalidMetadata,
-                  "save: legacy .lat header exceeds the 64 MiB limit.");
+                  "save: .lat header exceeds the 64 MiB limit.");
   }
   ret.payload = payload;
   return ret;
 }
 
 }  // namespace detail
-
-}  // namespace latdata
 
 void LatData::save(const std::string& path) const
 {
@@ -480,25 +488,22 @@ void LatData::save(const std::string& path) const
 
 void LatData::save_node(const std::string& path) const
 {
-  const latdata::detail::LegacyContent content =
-      latdata::detail::build_legacy_content(*this);
-  latdata::detail::write_legacy_file(path, content.header, content.payload);
+  const detail::LatFileContent content = detail::build_lat_content(*this);
+  detail::write_lat_file(path, content.header, content.payload);
 }
 
 std::string LatData::save_str() const
 {
-  const latdata::detail::LegacyContent content =
-      latdata::detail::build_legacy_content(*this);
+  const detail::LatFileContent content = detail::build_lat_content(*this);
   return content.header + content.payload;
 }
 
 void LatData::load(QFile& qfile, const std::optional<DataType> target)
 {
   if (qfile.null()) {
-    latdata::detail::throw_runtime(LatDataErrorKind::IoError,
-                                   "load: QFile is null.");
+    detail::throw_runtime(LatDataErrorKind::IoError, "load: QFile is null.");
   }
-  LatData result = latdata::detail::parse_legacy_stream(qfile, target);
+  LatData result = detail::parse_lat_stream(qfile, target);
   *this = std::move(result);
 }
 
@@ -507,8 +512,8 @@ void LatData::load_node(const std::string& path,
 {
   QFile qfile = qfopen(path, QFileMode::Read);
   if (qfile.null()) {
-    latdata::detail::throw_runtime(LatDataErrorKind::FileNotFound,
-                                   "load_node: failed to open '" + path + "'.");
+    detail::throw_runtime(LatDataErrorKind::FileNotFound,
+                          "load_node: failed to open '" + path + "'.");
   }
   try {
     load(qfile, target);
@@ -525,8 +530,8 @@ void LatData::load_str(std::string& content,
   QFile qfile =
       qfopen(QFileType::String, "/ load LatData /", QFileMode::Read, content);
   if (qfile.null()) {
-    latdata::detail::throw_runtime(LatDataErrorKind::IoError,
-                                   "load_str: failed to open a string QFile.");
+    detail::throw_runtime(LatDataErrorKind::IoError,
+                          "load_str: failed to open a string QFile.");
   }
   try {
     load(qfile, target);

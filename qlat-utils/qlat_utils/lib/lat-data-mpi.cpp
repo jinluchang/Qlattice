@@ -39,23 +39,25 @@ int mpi_status_priority(const std::uint32_t status) noexcept
   }
 }
 
-LatDataErrorKind mpi_status_kind(const std::uint32_t status) noexcept
+const char* mpi_status_tag(const std::uint32_t status) noexcept
 {
   switch (status) {
     case 1:
-      return LatDataErrorKind::InvalidDtype;
+      return "ValueError";
     case 2:
-      return LatDataErrorKind::InvalidState;
+      return "BufferError";
     case 3:
-      return LatDataErrorKind::InvalidContent;
+      return "ValueError";
     case 4:
-      // FileNotFoundError is an OSError; the collective keeps this fixed kind
-      // so every rank maps the same category (Cython maps status 4 as well).
-      return LatDataErrorKind::FileNotFound;
+      // FileNotFoundError is an OSError; the collective keeps this fixed tag
+      // so every rank maps the same category.
+      return "FileNotFoundError";
+    case 5:
+      return "RuntimeError";
     case 6:
-      return LatDataErrorKind::InvalidTargetCast;
+      return "TypeError";
     default:
-      return LatDataErrorKind::InvalidState;
+      return "RuntimeError";
   }
 }
 
@@ -82,8 +84,8 @@ std::string mpi_status_default_message(const std::uint32_t status)
 [[noreturn]] void throw_collective_status(const std::uint32_t status,
                                           const std::string& message)
 {
-  throw LatDataCollectiveError(
-      mpi_status_kind(status), status,
+  detail::throw_runtime_tag(
+      mpi_status_tag(status),
       message.empty() ? mpi_status_default_message(status) : message);
 }
 
@@ -106,12 +108,6 @@ void set_local_error(LocalError& error, std::uint32_t status,
     error.status = status;
     error.message = message;
   }
-}
-
-void set_local_override(LocalError& error, const std::uint32_t status,
-                        const std::string& message)
-{
-  set_local_error(error, status, message);
 }
 
 void set_descriptor_error(LatDataMpiDescriptor& desc, const LocalError& error)
@@ -188,19 +184,19 @@ std::uint64_t expected_payload_bytes(const LatInfo& info, const DataType dtype)
   for (std::size_t ii = 0; ii < info.size(); ++ii) {
     count *= (std::uint64_t)info[ii].size;
   }
-  return count * (std::uint64_t)latdata::detail::element_byte_size(dtype);
+  return count * (std::uint64_t)detail::element_byte_size(dtype);
 }
 
 std::string encode_metadata_blob(const LatInfo& info, const DataType dtype)
 {
-  std::string error;
-  if (not latdata::is_valid_dtype(dtype)) {
-    latdata::detail::throw_invalid(LatDataErrorKind::InvalidDtype,
-                                   "MPI metadata: invalid dtype value.");
+  if (not is_valid_dtype(dtype)) {
+    detail::throw_invalid(LatDataErrorKind::InvalidDtype,
+                          "MPI metadata: invalid dtype value.");
   }
-  if (not latdata::check_logical_metadata(info, dtype, &error)) {
-    latdata::detail::throw_invalid(LatDataErrorKind::InvalidMetadata,
-                                   "MPI metadata: " + error);
+  const std::string error = check_consistency(info, dtype);
+  if (not error.empty()) {
+    detail::throw_invalid(LatDataErrorKind::InvalidMetadata,
+                          "MPI metadata: " + error);
   }
   std::string blob;
   blob.reserve(5 + 4 * info.size());
@@ -327,8 +323,8 @@ bool decode_metadata_blob(const std::string& blob, LatInfo& info,
     error = "trailing bytes after metadata blob";
     return false;
   }
-  std::string check_error;
-  if (not latdata::check_logical_metadata(info, dtype, &check_error)) {
+  const std::string check_error = check_consistency(info, dtype);
+  if (not check_error.empty()) {
     error = check_error;
     info.clear();
     return false;
@@ -500,7 +496,7 @@ GlbSumResult collective_glb_sum_core(const LatData& ld,
   std::string local_metadata;
   std::string local_payload;
   try {
-    if (not latdata::is_valid_dtype(dtype)) {
+    if (not is_valid_dtype(dtype)) {
       set_local_error(local_error, 1, "glb_sum: invalid local dtype.");
     } else {
       local_info = ld.info();
@@ -510,7 +506,7 @@ GlbSumResult collective_glb_sum_core(const LatData& ld,
         set_local_error(local_error, 1,
                         "glb_sum: metadata blob exceeds 32-bit length.");
       } else {
-        local_payload = latdata::encode_payload(ld);
+        local_payload = detail::encode_payload(ld);
         if ((std::uint64_t)local_payload.size() !=
             expected_payload_bytes(local_info, dtype)) {
           set_local_error(local_error, 1,
@@ -520,11 +516,12 @@ GlbSumResult collective_glb_sum_core(const LatData& ld,
     }
   } catch (const std::exception& e) {
     set_local_error(local_error, 1,
-                    std::string("glb_sum: invalid local data: ") + e.what());
+                    std::string("glb_sum: invalid local data: ") +
+                        detail::error_message_from_what(e.what()));
   } catch (...) {
     set_local_error(local_error, 1, "glb_sum: invalid local data.");
   }
-  desc.dtype = latdata::is_valid_dtype(dtype) ? (std::uint8_t)dtype : 0;
+  desc.dtype = is_valid_dtype(dtype) ? (std::uint8_t)dtype : 0;
   desc.ndim = (std::uint32_t)local_info.size();
   desc.payload_len = (std::uint64_t)local_payload.size();
   desc.metadata_len =
@@ -541,7 +538,7 @@ GlbSumResult collective_glb_sum_core(const LatData& ld,
     raise_local_selection(descs, selected, local_error.message);
   }
   const DataType agreed_dtype = (DataType)descs[0].dtype;
-  if (not latdata::is_valid_dtype(agreed_dtype)) {
+  if (not is_valid_dtype(agreed_dtype)) {
     throw_collective_status(3, "glb_sum: root dtype is invalid.");
   }
   for (std::size_t ii = 1; ii < descs.size(); ++ii) {
@@ -623,7 +620,7 @@ GlbSumResult collective_glb_sum_core(const LatData& ld,
   GlbSumResult result;
   result.dtype = agreed_dtype;
   result.info = keep_local_labels ? infos[(std::size_t)id] : infos[0];
-  result.payload = latdata::encode_payload(work);
+  result.payload = detail::encode_payload(work);
   if ((std::uint64_t)result.payload.size() != expected) {
     throw_collective_status(
         3, "glb_sum: reduced payload length disagrees with metadata.");
@@ -635,24 +632,30 @@ GlbSumResult collective_glb_sum_core(const LatData& ld,
 
 // ----------------------------
 
-void bcast(LatData& ld, const Int root)
+static void bcast_core(LatData& ld, const Int root);
+
+static void load_core(LatData& ld, const std::string& path,
+                      const std::optional<DataType> target);
+
+Int bcast(LatData& ld, const Int root)
 {
-  latdata::bcast_with_local_status(ld, root, 0, std::string());
+  bcast_core(ld, root);
+  return 0;
 }
 
 LatData glb_sum(const LatData& ld)
 {
   const GlbSumResult result = collective_glb_sum_core(ld, false);
-  return latdata::from_payload(result.info, result.dtype, result.payload);
+  return detail::decode_payload(result.info, result.dtype, result.payload);
 }
 
-void glb_sum_in_place(LatData& ld)
+Int glb_sum_in_place(LatData& ld)
 {
   const GlbSumResult result = collective_glb_sum_core(ld, true);
   LatData decoded =
-      latdata::from_payload(result.info, result.dtype, result.payload);
+      detail::decode_payload(result.info, result.dtype, result.payload);
   if (ld.data.index() != decoded.data.index()) {
-    latdata::detail::throw_runtime(
+    detail::throw_runtime(
         LatDataErrorKind::InvalidState,
         "glb_sum_in_place: reduced dtype changed unexpectedly.");
   }
@@ -661,31 +664,28 @@ void glb_sum_in_place(LatData& ld)
         using D = typename std::decay<decltype(dst)>::type;
         const D& src = std::get<D>(decoded.data);
         if (dst.res.size() != src.res.size()) {
-          latdata::detail::throw_runtime(
+          detail::throw_runtime(
               LatDataErrorKind::InvalidState,
               "glb_sum_in_place: reduced payload size changed unexpectedly.");
         }
         std::copy(src.res.begin(), src.res.end(), dst.res.begin());
       },
       ld.data);
+  return 0;
 }
 
 void LatData::load(const std::string& path,
                    const std::optional<DataType> target)
 {
-  latdata::load_with_local_status(*this, path, target, 0, std::string());
+  load_core(*this, path, target);
 }
 
-void latdata::load_with_local_status(LatData& ld, const std::string& path,
-                                     const std::optional<DataType> target,
-                                     const std::uint32_t local_status,
-                                     const std::string& local_message)
+static void load_core(LatData& ld, const std::string& path,
+                      const std::optional<DataType> target)
 {
   const Int id = get_id_node();
   LocalError local_error;
-  set_local_override(local_error, local_status, local_message);
-  const bool target_valid =
-      (not target.has_value()) or latdata::is_valid_dtype(*target);
+  const bool target_valid = (not target.has_value()) or is_valid_dtype(*target);
   const std::uint8_t target_code =
       target_valid and target.has_value() ? (std::uint8_t)(*target) : 0;
   if (not target_valid) {
@@ -703,14 +703,15 @@ void latdata::load_with_local_status(LatData& ld, const std::string& path,
     try {
       source.load_node(path, std::nullopt);
       have_source = true;
-    } catch (const LatDataRuntimeError& e) {
-      const std::uint32_t status = (e.kind == LatDataErrorKind::FileNotFound or
-                                    e.kind == LatDataErrorKind::IoError)
-                                       ? 4
-                                       : 3;
-      set_local_error(local_error, status, e.what());
-    } catch (const LatDataInvalidArgument& e) {
-      set_local_error(local_error, 3, e.what());
+    } catch (const std::invalid_argument& e) {
+      set_local_error(local_error, 3,
+                      detail::error_message_from_what(e.what()));
+    } catch (const std::runtime_error& e) {
+      const std::string what = e.what();
+      const std::string tag = detail::error_tag_from_message(what);
+      const std::uint32_t status = detail::error_tag_is_io(tag) ? 4 : 3;
+      set_local_error(local_error, status,
+                      detail::error_message_from_what(what));
     } catch (const std::exception& e) {
       set_local_error(local_error, 3, e.what());
     } catch (...) {
@@ -721,7 +722,7 @@ void latdata::load_with_local_status(LatData& ld, const std::string& path,
         const DataType dtype = source.dtype;
         const LatInfo info = source.info();
         source_metadata = encode_metadata_blob(info, dtype);
-        source_payload = latdata::encode_payload(source);
+        source_payload = detail::encode_payload(source);
         if (source_metadata.size() >
             (std::size_t)std::numeric_limits<std::uint32_t>::max()) {
           set_local_error(local_error, 3,
@@ -739,9 +740,9 @@ void latdata::load_with_local_status(LatData& ld, const std::string& path,
           desc.metadata_crc = blob_crc(source_metadata);
         }
       } catch (const std::exception& e) {
-        set_local_error(
-            local_error, 3,
-            std::string("load: failed to encode source data: ") + e.what());
+        set_local_error(local_error, 3,
+                        std::string("load: failed to encode source data: ") +
+                            detail::error_message_from_what(e.what()));
         have_source = false;
       } catch (...) {
         set_local_error(local_error, 3, "load: failed to encode source data.");
@@ -766,7 +767,8 @@ void latdata::load_with_local_status(LatData& ld, const std::string& path,
       }
     } catch (const std::exception& e) {
       set_local_error(local_error, 1,
-                      std::string("load: invalid local data: ") + e.what());
+                      std::string("load: invalid local data: ") +
+                          detail::error_message_from_what(e.what()));
     } catch (...) {
       set_local_error(local_error, 1, "load: invalid local data.");
     }
@@ -778,8 +780,7 @@ void latdata::load_with_local_status(LatData& ld, const std::string& path,
     raise_local_selection(descs, selected, local_error.message);
   }
   const DataType root_dtype = (DataType)descs[0].dtype;
-  if (not latdata::is_valid_dtype(root_dtype) or
-      (id == 0 and not have_source)) {
+  if (not is_valid_dtype(root_dtype) or (id == 0 and not have_source)) {
     throw_collective_status(3, "load: root source data is invalid.");
   }
   bool same_target = true;
@@ -792,8 +793,8 @@ void latdata::load_with_local_status(LatData& ld, const std::string& path,
   for (std::size_t ii = 0; ii < descs.size(); ++ii) {
     const std::uint8_t code = descs[ii].target_dtype;
     if (code != 0) {
-      if (not latdata::is_valid_dtype((DataType)code) or
-          not latdata::can_cast(root_dtype, (DataType)code, false)) {
+      if (not is_valid_dtype((DataType)code) or
+          not can_cast(root_dtype, (DataType)code, false)) {
         illegal_conversion = true;
       }
     }
@@ -853,20 +854,21 @@ void latdata::load_with_local_status(LatData& ld, const std::string& path,
   }
   LatData decoded;
   try {
-    decoded = latdata::from_payload(info, blob_dtype, payload);
+    decoded = detail::decode_payload(info, blob_dtype, payload);
   } catch (const std::exception& e) {
-    throw_collective_status(3,
-                            std::string("load: invalid payload: ") + e.what());
+    throw_collective_status(3, std::string("load: invalid payload: ") +
+                                   detail::error_message_from_what(e.what()));
   } catch (...) {
     throw_collective_status(3, "load: invalid payload.");
   }
   const std::uint8_t target_code_final = descs[0].target_dtype;
   if (target_code_final != 0 and (DataType) target_code_final != blob_dtype) {
     try {
-      decoded = latdata::cast(decoded, (DataType)target_code_final, false);
+      decoded = cast(decoded, (DataType)target_code_final, false);
     } catch (const std::exception& e) {
-      throw_collective_status(
-          6, std::string("load: dtype conversion failed: ") + e.what());
+      throw_collective_status(6,
+                              std::string("load: dtype conversion failed: ") +
+                                  detail::error_message_from_what(e.what()));
     } catch (...) {
       throw_collective_status(6, "load: dtype conversion failed.");
     }
@@ -874,13 +876,10 @@ void latdata::load_with_local_status(LatData& ld, const std::string& path,
   ld = std::move(decoded);
 }
 
-void latdata::bcast_with_local_status(LatData& ld, const Int root,
-                                      const std::uint32_t local_status,
-                                      const std::string& local_message)
+static void bcast_core(LatData& ld, const Int root)
 {
   const Int id = get_id_node();
   LocalError local_error;
-  set_local_override(local_error, local_status, local_message);
   const bool root_valid = root >= 0 and root < get_num_node();
   if (not root_valid) {
     set_local_error(local_error, 1, "bcast: root is outside [0, num_node).");
@@ -894,7 +893,7 @@ void latdata::bcast_with_local_status(LatData& ld, const Int root,
   std::string metadata;
   std::uint64_t expected = 0;
   try {
-    if (not latdata::is_valid_dtype(dtype)) {
+    if (not is_valid_dtype(dtype)) {
       set_local_error(local_error, 1, "bcast: invalid local dtype.");
     } else {
       info = ld.info();
@@ -908,11 +907,12 @@ void latdata::bcast_with_local_status(LatData& ld, const Int root,
     }
   } catch (const std::exception& e) {
     set_local_error(local_error, 1,
-                    std::string("bcast: invalid local data: ") + e.what());
+                    std::string("bcast: invalid local data: ") +
+                        detail::error_message_from_what(e.what()));
   } catch (...) {
     set_local_error(local_error, 1, "bcast: invalid local data.");
   }
-  desc.dtype = latdata::is_valid_dtype(dtype) ? (std::uint8_t)dtype : 0;
+  desc.dtype = is_valid_dtype(dtype) ? (std::uint8_t)dtype : 0;
   desc.ndim = (std::uint32_t)info.size();
   desc.payload_len = expected;
   desc.metadata_len =
@@ -924,7 +924,7 @@ void latdata::bcast_with_local_status(LatData& ld, const Int root,
   const bool local_root_candidate = root_valid and root == id;
   if (local_root_candidate and local_error.status == 0) {
     try {
-      root_payload = latdata::encode_payload(ld);
+      root_payload = detail::encode_payload(ld);
       if ((std::uint64_t)root_payload.size() != expected) {
         set_local_error(
             local_error, 1,
@@ -932,7 +932,8 @@ void latdata::bcast_with_local_status(LatData& ld, const Int root,
       }
     } catch (const std::exception& e) {
       set_local_error(local_error, 1,
-                      std::string("bcast: invalid root data: ") + e.what());
+                      std::string("bcast: invalid root data: ") +
+                          detail::error_message_from_what(e.what()));
     } catch (...) {
       set_local_error(local_error, 1, "bcast: invalid root data.");
     }
@@ -954,7 +955,7 @@ void latdata::bcast_with_local_status(LatData& ld, const Int root,
   }
   const Int src_root = (Int)root_code;
   const LatDataMpiDescriptor& root_desc = descs[(std::size_t)src_root];
-  if (not latdata::is_valid_dtype((DataType)root_desc.dtype)) {
+  if (not is_valid_dtype((DataType)root_desc.dtype)) {
     throw_collective_status(3, "bcast: root dtype is invalid.");
   }
   const std::uint32_t metadata_len = root_desc.metadata_len;
@@ -1007,11 +1008,11 @@ void latdata::bcast_with_local_status(LatData& ld, const Int root,
   }
   if (id != src_root) {
     try {
-      LatData decoded = latdata::from_payload(info_dec, blob_dtype, payload);
+      LatData decoded = detail::decode_payload(info_dec, blob_dtype, payload);
       ld = std::move(decoded);
     } catch (const std::exception& e) {
-      throw_collective_status(
-          3, std::string("bcast: invalid payload: ") + e.what());
+      throw_collective_status(3, std::string("bcast: invalid payload: ") +
+                                     detail::error_message_from_what(e.what()));
     } catch (...) {
       throw_collective_status(3, "bcast: invalid payload.");
     }

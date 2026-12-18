@@ -4,7 +4,7 @@
 Module ``qlat_utils.lat_data``
 ==============================\n
 Single-class ``LatData`` implementation with the full r5 section 4 data,
-legacy ``.lat`` I/O, and buffer/pickle API.  ``dtype=`` inputs and
+``.lat`` I/O, and buffer/pickle API.  ``dtype=`` inputs and
 ``LatData.dtype`` are ``qlat_utils.DataType`` singleton values; convert with
 ``DataType.from_str`` (member names) or ``DataType.from_numpy`` (NumPy dtype).
 """
@@ -20,7 +20,6 @@ from libc.stdint cimport int32_t, int64_t, uint32_t
 
 import operator
 import os
-import zlib
 import numpy as np
 
 __all__ = [
@@ -48,17 +47,7 @@ _DTYPE_MEMBER_TEXT = ", ".join(_DTYPE_MEMBER_NAMES)
 
 _DTYPE_ARG_TEXT = ", ".join("DataType." + name for name in _DTYPE_MEMBER_NAMES)
 
-_PICKLE_FORMAT = "qlat.latdata"
-_PICKLE_VERSION = 1
-_PICKLE_KEYS = frozenset((
-    "format",
-    "version",
-    "dtype",
-    "dims",
-    "payload",
-    "payload_len",
-    "payload_crc32",
-))
+_PICKLE_STATE_VERSION = "v1"
 
 _EMPTY_BUFFER_BYTES = b"\x00"
 
@@ -73,6 +62,59 @@ cdef cc.DataType _normalize_dtype_enum(object value,
             f"{type(value).__name__}; supported dtypes are {_DTYPE_ARG_TEXT}; "
             f"use DataType.from_str or DataType.from_numpy to construct one")
     return (<DataType>value).to_enum()
+
+cdef str _preflight_tag_for_exception(object exc):
+    if isinstance(exc, FileNotFoundError):
+        return "FileNotFoundError"
+    if isinstance(exc, TypeError):
+        return "TypeError"
+    if isinstance(exc, ValueError):
+        return "ValueError"
+    if isinstance(exc, BufferError):
+        return "BufferError"
+    if isinstance(exc, OSError):
+        return "OSError"
+    return "RuntimeError"
+
+cdef int _preflight_priority_for_tag(str tag):
+    if tag == "BufferError":
+        return 3
+    return 4
+
+cdef void _preflight_raise_if_error(str local_tag, str local_message,
+                                    int priority) except *:
+    cdef bytes local_b
+    cdef std_string local_std
+    cdef std_string agreed_std
+    cdef str agreed
+    cdef Py_ssize_t sep
+    cdef str agreed_tag
+    cdef str agreed_message
+    if local_tag == "":
+        local_b = b""
+    else:
+        local_b = (local_tag + ": " + local_message).encode("utf-8")
+    local_std = local_b
+    agreed_std = cc.mpi_auto_error(local_std, priority)
+    agreed = cc.as_str_std(agreed_std)
+    if agreed == "":
+        return
+    sep = agreed.find(": ")
+    if sep < 0:
+        raise RuntimeError(agreed)
+    agreed_tag = agreed[:sep]
+    agreed_message = agreed[sep + 2:]
+    if agreed_tag == "TypeError":
+        raise TypeError(agreed_message)
+    if agreed_tag == "ValueError":
+        raise ValueError(agreed_message)
+    if agreed_tag == "BufferError":
+        raise BufferError(agreed_message)
+    if agreed_tag == "FileNotFoundError":
+        raise FileNotFoundError(agreed_message)
+    if agreed_tag == "OSError":
+        raise OSError(agreed_message)
+    raise RuntimeError(agreed_message)
 
 cdef object _dtype_from_enum(cc.DataType dt):
     return DataType.from_enum(dt)
@@ -265,37 +307,10 @@ cdef cc.LatInfo _build_logical_info(object info_list,
                 info[i].indices[j] = cc.as_bytes(str(label))
             except UnicodeEncodeError:
                 raise ValueError("dimension label is not valid UTF-8")
-    if not cc.check_logical_metadata(info, dtype, &error_message):
+    error_message = cc.check_consistency(info, dtype)
+    if error_message.size() != 0:
         raise ValueError("invalid metadata: " + cc.as_str_std(error_message))
     return info
-
-cdef bytes _zero_payload(cc.LatInfo info, cc.DataType dtype):
-    cdef object count = 1
-    cdef object nbytes
-    cdef Py_ssize_t i
-    for i in range(info.size()):
-        count *= int(info[i].size)
-    if dtype == cc.DataType.ComplexD:
-        nbytes = count * 16
-    elif dtype == cc.DataType.RealD:
-        nbytes = count * 8
-    elif dtype == cc.DataType.ComplexF:
-        nbytes = count * 8
-    elif dtype == cc.DataType.RealF:
-        nbytes = count * 4
-    elif dtype == cc.DataType.Int:
-        nbytes = count * 4
-    elif dtype == cc.DataType.Long:
-        nbytes = count * 8
-    else:
-        raise RuntimeError("unknown DataType")
-    return b"\x00" * nbytes
-
-cdef cc.LatData _any_from_info_and_payload(cc.LatInfo info,
-                                              cc.DataType dtype,
-                                              bytes payload) except *:
-    cdef std_string payload_std = payload
-    return cc.from_payload(info, dtype, payload_std)
 
 cdef cc.DataType _resolve_initializer_dtype(cc.LatData& any,
                                                object dtype,
@@ -460,20 +475,10 @@ cdef class LatData:
         return int(_resolve_dim_idx(info, dim_i, idx))
 
     def to_numpy(self):
-        cdef std_string payload
-        cdef bytes payload_bytes
-        cdef object native_dtype
-        cdef object payload_dtype
-        cdef object arr
-        cdef object shape
-        payload = cc.encode_payload(self.xx)
-        payload_bytes = cc.as_bytes_std(payload)
-        native_dtype = self.dtype.to_numpy()
-        payload_dtype = native_dtype.newbyteorder("<")
-        shape = self.shape
-        arr = np.frombuffer(payload_bytes, dtype=payload_dtype)
-        arr = arr.reshape(shape)
-        return np.array(arr, dtype=native_dtype, copy=True)
+        cdef object view = np.asarray(self)
+        cdef object result = view.copy()
+        del view
+        return result
 
     def to_list(self):
         return self.to_numpy().ravel().tolist()
@@ -491,12 +496,13 @@ cdef class LatData:
         cdef object names_list
         cdef object info_list
         cdef object target_np_dtype
-        cdef object payload_dtype
         cdef object converted
-        cdef bytes payload_bytes
+        cdef object view
         cdef cc.LatData new_any
-        cdef Py_ssize_t ndim
+        cdef LatData holder
+        cdef Py_ssize_t ndim = 0
         cdef Py_ssize_t i
+        cdef bint is_scalar
         if self.view_count > 0:
             raise BufferError(
                 "from_numpy: cannot change shape or data while a buffer view is alive")
@@ -506,7 +512,8 @@ cdef class LatData:
             raise TypeError("from_numpy: dim_names must be a list or None")
         target_dtype = _resolve_initializer_dtype(self.xx, dtype, "from_numpy")
         value_shape = val.shape
-        if self.xx.is_scalar():
+        is_scalar = self.xx.is_scalar()
+        if is_scalar:
             ndim = len(value_shape)
             if dim_names is None:
                 names_list = list("ijklmnopqrstuvwxyzabcdefgh")
@@ -539,10 +546,24 @@ cdef class LatData:
                 "from_numpy: cannot convert from %s to %s under same_kind "
                 "casting; supported dtypes are %s" % (
                     val.dtype, target_np_dtype, _DTYPE_ARG_TEXT))
-        payload_dtype = target_np_dtype.newbyteorder("<")
-        payload_bytes = np.asarray(
-            converted, dtype=payload_dtype).tobytes(order="C")
-        new_any = _any_from_info_and_payload(info, target_dtype, payload_bytes)
+        # Reuse the existing owned storage only when shape, dtype and metadata
+        # already match; otherwise allocate the target through from_info().
+        if (not is_scalar) or (
+                ndim == 0 and target_dtype == self.xx.dtype):
+            if converted.size == 0:
+                return self
+            view = np.asarray(self)
+            np.copyto(view, converted, casting="no")
+            del view
+            return self
+        new_any = cc.LatData.from_info(info, target_dtype)
+        if not new_any.is_empty():
+            holder = LatData()
+            holder.xx = new_any
+            view = np.asarray(holder)
+            np.copyto(view, converted, casting="no")
+            del view
+            new_any = holder.xx
         self.xx = new_any
         return self
 
@@ -592,20 +613,23 @@ cdef class LatData:
         cdef cc.LatData new_any
         cdef LatData result
         cdef object target_np_dtype
-        cdef object payload_dtype
+        cdef object source
         cdef object converted
-        cdef bytes payload_bytes
+        cdef object view
         target_dtype = _normalize_dtype_enum(dtype, "astype")
         target_np_dtype = _numpy_dtype_from_enum(target_dtype)
-        converted = self.to_numpy().astype(
+        source = np.asarray(self)
+        converted = source.astype(
             target_np_dtype, casting=casting, copy=True)
-        payload_dtype = target_np_dtype.newbyteorder("<")
-        payload_bytes = np.asarray(
-            converted, dtype=payload_dtype).tobytes(order="C")
+        del source
         info = self.xx.info()
-        new_any = _any_from_info_and_payload(info, target_dtype, payload_bytes)
+        new_any = cc.LatData.from_info(info, target_dtype)
         result = LatData(dtype=dtype)
         result.xx = new_any
+        if not new_any.is_empty():
+            view = np.asarray(result)
+            np.copyto(view, converted, casting="no")
+            del view
         return result
 
     def copy(self, is_copying_data=True):
@@ -717,38 +741,59 @@ cdef class LatData:
     def bcast(self, root=0):
         cdef object root_obj
         cdef object id_obj
-        cdef int32_t root_arg
-        cdef uint32_t local_status = 0
-        cdef object local_message = ""
-        cdef bytes local_message_b
-        cdef std_string local_message_std
-        if isinstance(root, (bool, np.bool_)):
-            raise TypeError("bcast: root must be an integer, not bool")
-        if isinstance(root, np.ndarray):
-            raise TypeError("bcast: root must be an integer, not an array")
+        cdef int32_t root_arg = 0
+        cdef str local_tag = ""
+        cdef str local_message = ""
+        cdef int local_priority = 0
+        cdef object exc
         try:
-            root_obj = operator.index(root)
-        except TypeError:
-            raise TypeError(
-                "bcast: root must be an integer; got %s" %
-                type(root).__name__)
-        if root_obj < -2147483648 or root_obj > 2147483647:
-            root_arg = 0
-            local_status = 1
-            local_message = (
-                "bcast: root %r is outside [0, num_node)." % (root_obj,))
-        else:
-            root_arg = <int32_t>root_obj
-            id_obj = cc.get_id_node()
-            if int(root_arg) != int(id_obj) and self.view_count > 0:
-                local_status = 2
-                local_message = (
-                    "bcast: cannot replace a receiver target while a "
-                    "buffer view is alive")
-        local_message_b = (<str>local_message).encode("utf-8")
-        local_message_std = local_message_b
-        cc.bcast_with_local_status(
-            self.xx, root_arg, local_status, local_message_std)
+            if isinstance(root, (bool, np.bool_)):
+                local_tag = "TypeError"
+                local_message = "bcast: root must be an integer, not bool"
+                local_priority = 4
+            elif isinstance(root, np.ndarray):
+                local_tag = "TypeError"
+                local_message = "bcast: root must be an integer, not an array"
+                local_priority = 4
+            else:
+                try:
+                    root_obj = operator.index(root)
+                except TypeError:
+                    local_tag = "TypeError"
+                    local_message = (
+                        "bcast: root must be an integer; got %s" %
+                        type(root).__name__)
+                    local_priority = 4
+                else:
+                    if root_obj < -2147483648 or root_obj > 2147483647:
+                        local_tag = "ValueError"
+                        local_message = (
+                            "bcast: root %r is outside [0, num_node)." %
+                            (root_obj,))
+                        local_priority = 4
+                    else:
+                        root_arg = <int32_t>root_obj
+                        if (root_arg < 0 or
+                                root_arg >= cc.get_num_node()):
+                            local_tag = "ValueError"
+                            local_message = (
+                                "bcast: root is outside [0, num_node).")
+                            local_priority = 4
+                        else:
+                            id_obj = cc.get_id_node()
+                            if (int(root_arg) != int(id_obj) and
+                                    self.view_count > 0):
+                                local_tag = "BufferError"
+                                local_message = (
+                                    "bcast: cannot replace a receiver target "
+                                    "while a buffer view is alive")
+                                local_priority = 3
+        except Exception as exc:
+            local_tag = _preflight_tag_for_exception(exc)
+            local_message = str(exc)
+            local_priority = _preflight_priority_for_tag(local_tag)
+        _preflight_raise_if_error(local_tag, local_message, local_priority)
+        cc.bcast(self.xx, root_arg)
         return self
 
     def glb_sum_in_place(self):
@@ -761,11 +806,7 @@ cdef class LatData:
         return latdata_lat_data_from_any(result)
 
     def qnorm(self):
-        cdef std_string decimal
-        if cc.dtype_is_integer(self.xx.dtype):
-            decimal = cc.qnorm_int_decimal(self.xx)
-            return int(cc.as_str_std(decimal))
-        return float(cc.qnorm_double(self.xx))
+        return float(cc.qnorm(self.xx))
 
     def show(self):
         cdef object info = self.info()
@@ -828,60 +869,57 @@ cdef class LatData:
         return self.show()
 
     def __getstate__(self):
-        cdef std_string payload_std
-        cdef bytes payload
-        cdef object state = {}
-        payload_std = cc.encode_payload(self.xx)
-        payload = cc.as_bytes_std(payload_std)
-        state["format"] = _PICKLE_FORMAT
-        state["version"] = _PICKLE_VERSION
-        state["dtype"] = _dtype_member_name_from_enum(self.xx.dtype)
-        state["dims"] = self.info()
-        state["payload"] = payload
-        state["payload_len"] = len(payload)
-        state["payload_crc32"] = zlib.crc32(payload) & 0xFFFFFFFF
-        return state
+        cdef object data
+        cdef object view
+        cdef object dtype_le
+        cdef str dtype_name = _dtype_member_name_from_enum(self.xx.dtype)
+        if self.xx.is_empty():
+            data = None
+        else:
+            dtype_le = self.dtype.to_numpy().newbyteorder("<")
+            view = np.asarray(self)
+            data = np.array(view, dtype=dtype_le, copy=True, order="C")
+            del view
+        return (_PICKLE_STATE_VERSION, dtype_name, self.info(), data)
 
     def __setstate__(self, state):
         cdef cc.DataType target_dtype
         cdef cc.LatInfo info
         cdef cc.LatData new_any
-        cdef object format_value
-        cdef object version
+        cdef LatData holder
+        cdef object version_value
         cdef object dtype_name
         cdef object dims
-        cdef object payload
-        cdef object payload_len
-        cdef object payload_crc32
-        cdef object computed_crc
+        cdef object data
+        cdef object expected_np_dtype
+        cdef object expected_le_dtype
+        cdef object expected_shape
+        cdef object converted
+        cdef object view
         if self.view_count > 0:
             raise BufferError(
                 "__setstate__: cannot replace data while a buffer view is alive")
-        if not isinstance(state, dict):
+        if not isinstance(state, tuple):
             raise TypeError(
-                "__setstate__: state must be a dict; got %s" %
+                "__setstate__: state must be a 4-tuple "
+                "(version, dtype, dims, data); got %s" %
                 type(state).__name__)
-        if set(state.keys()) != _PICKLE_KEYS:
+        if len(state) != 4:
             raise ValueError(
-                "__setstate__: invalid pickle state keys; expected %s" %
-                sorted(_PICKLE_KEYS))
-        format_value = state["format"]
-        if format_value != _PICKLE_FORMAT:
+                "__setstate__: state must be a 4-tuple "
+                "(version, dtype, dims, data); got length %d" % len(state))
+        version_value = state[0]
+        if not isinstance(version_value, str) or version_value != _PICKLE_STATE_VERSION:
             raise ValueError(
-                "__setstate__: unsupported pickle state format %r; expected %r" %
-                (format_value, _PICKLE_FORMAT))
-        version = state["version"]
-        if type(version) is not int or version != _PICKLE_VERSION:
-            raise ValueError(
-                "__setstate__: unsupported pickle state version %r; expected %d" %
-                (version, _PICKLE_VERSION))
-        dtype_name = state["dtype"]
+                "__setstate__: unsupported pickle state version %r; expected %r" %
+                (version_value, _PICKLE_STATE_VERSION))
+        dtype_name = state[1]
         if not isinstance(dtype_name, str) or dtype_name not in _DTYPE_MEMBER_NAMES:
             raise ValueError(
                 "__setstate__: invalid pickle dtype %r; supported DataType "
                 "names are %s" % (dtype_name, _DTYPE_MEMBER_TEXT))
         target_dtype = _dtype_enum_from_name(dtype_name)
-        dims = state["dims"]
+        dims = state[2]
         if not isinstance(dims, list):
             raise ValueError(
                 "__setstate__: dims must be a list of "
@@ -898,27 +936,39 @@ cdef class LatData:
                 raise ValueError(
                     "__setstate__: dimension labels must be a list")
         info = _build_logical_info(dims, target_dtype)
-        payload = state["payload"]
-        if not isinstance(payload, bytes):
-            raise TypeError(
-                "__setstate__: payload must be bytes; got %s" %
-                type(payload).__name__)
-        payload_len = state["payload_len"]
-        if type(payload_len) is not int:
-            raise ValueError("__setstate__: payload_len must be an int")
-        if payload_len != len(payload):
-            raise ValueError(
-                "__setstate__: payload_len does not match len(payload) "
-                "(got %d, expected %d)" % (payload_len, len(payload)))
-        payload_crc32 = state["payload_crc32"]
-        if type(payload_crc32) is not int:
-            raise ValueError("__setstate__: payload_crc32 must be an int")
-        computed_crc = zlib.crc32(payload) & 0xFFFFFFFF
-        if payload_crc32 != computed_crc:
-            raise ValueError(
-                "__setstate__: payload CRC mismatch (got 0x%08X, expected 0x%08X)" %
-                (payload_crc32, computed_crc))
-        new_any = _any_from_info_and_payload(info, target_dtype, payload)
+        data = state[3]
+        new_any = cc.LatData.from_info(info, target_dtype)
+        if new_any.is_empty():
+            if data is not None:
+                raise ValueError(
+                    "__setstate__: data must be None for an empty LatData; got %s" %
+                    type(data).__name__)
+        else:
+            if type(data) is not np.ndarray:
+                raise TypeError(
+                    "__setstate__: data must be a NumPy ndarray for a "
+                    "non-empty LatData; got %s" % type(data).__name__)
+            expected_np_dtype = _numpy_dtype_from_enum(target_dtype)
+            expected_le_dtype = expected_np_dtype.newbyteorder("<")
+            if data.dtype != expected_le_dtype:
+                raise ValueError(
+                    "__setstate__: data dtype %s does not match the canonical "
+                    "little-endian dtype %s" % (data.dtype, expected_le_dtype))
+            expected_shape = tuple(_info_sizes(info))
+            if data.shape != expected_shape:
+                raise ValueError(
+                    "__setstate__: data shape %s does not match the dims shape %s" %
+                    (data.shape, expected_shape))
+            if not data.flags.c_contiguous:
+                raise ValueError(
+                    "__setstate__: data must be C-contiguous")
+            holder = LatData()
+            holder.xx = new_any
+            view = np.asarray(holder)
+            converted = np.asarray(data, dtype=expected_np_dtype)
+            np.copyto(view, converted, casting="no")
+            del view
+            new_any = holder.xx
         self.xx = new_any
 
     def __reduce__(self):
@@ -927,15 +977,13 @@ cdef class LatData:
     def set_info(self, info_list, *, dtype=None):
         cdef cc.DataType dt
         cdef cc.LatInfo info
-        cdef bytes payload
         cdef cc.LatData new_any
         if self.view_count > 0:
             raise BufferError(
                 "set_info: cannot change shape while a buffer view is alive")
         dt = _resolve_initializer_dtype(self.xx, dtype, "set_info")
         info = _build_logical_info(info_list, dt)
-        payload = _zero_payload(info, dt)
-        new_any = _any_from_info_and_payload(info, dt, payload)
+        new_any = cc.LatData.from_info(info, dt)
         self.xx = new_any
 
     def set_dim_sizes(self, dim_sizes, *, dtype=None):
@@ -948,7 +996,6 @@ cdef class LatData:
         cdef Py_ssize_t new_ndim
         cdef Py_ssize_t i
         cdef Py_ssize_t j
-        cdef bytes payload
         cdef std_string error_message
         cdef cc.LatData new_any
         if self.view_count > 0:
@@ -978,10 +1025,10 @@ cdef class LatData:
                     new_info[i].indices.resize(old_info[i].indices.size())
                     for j in range(old_info[i].indices.size()):
                         new_info[i].indices[j] = old_info[i].indices[j]
-        if not cc.check_logical_metadata(new_info, dt, &error_message):
+        error_message = cc.check_consistency(new_info, dt)
+        if error_message.size() != 0:
             raise ValueError("invalid metadata: " + cc.as_str_std(error_message))
-        payload = _zero_payload(new_info, dt)
-        new_any = _any_from_info_and_payload(new_info, dt, payload)
+        new_any = cc.LatData.from_info(new_info, dt)
         self.xx = new_any
 
     def set_dim_name(self, dim, name, indices=None):
@@ -1014,7 +1061,8 @@ cdef class LatData:
                     info[dim_i].indices[j] = cc.as_bytes(str(label))
                 except UnicodeEncodeError:
                     raise ValueError("dimension label is not valid UTF-8")
-        if not cc.check_logical_metadata(info, dt, &error_message):
+        error_message = cc.check_consistency(info, dt)
+        if error_message.size() != 0:
             raise ValueError("invalid metadata: " + cc.as_str_std(error_message))
         self.xx.set_info_in_place(info)
 
@@ -1028,36 +1076,43 @@ cdef LatData latdata_lat_data_from_any(cc.LatData any):
 
 def _load_collective_impl(LatData target, object path, object dtype,
                           object method_name):
-    cdef bytes path_b
+    cdef bytes path_b = b""
     cdef std_string path_std
     cdef optional[cc.DataType] target_opt
     cdef cc.DataType dt
-    cdef uint32_t local_status = 0
-    cdef object local_message = ""
-    cdef bytes local_message_b
-    cdef std_string local_message_std
-    path_b = _path_bytes(path, method_name)
-    path_std = path_b
-    if dtype is None:
-        target_opt = optional[cc.DataType]()
-    else:
+    cdef str local_tag = ""
+    cdef str local_message = ""
+    cdef int local_priority = 0
+    cdef object exc
+    target_opt = optional[cc.DataType]()
+    try:
+        path_b = _path_bytes(path, method_name)
+        path_std = path_b
+    except Exception as exc:
+        local_tag = _preflight_tag_for_exception(exc)
+        local_message = str(exc)
+        local_priority = _preflight_priority_for_tag(local_tag)
+    if local_priority == 0 and dtype is not None:
         try:
             dt = _normalize_dtype_enum(dtype, method_name)
         except (ValueError, TypeError) as exc:
-            local_status = 1
+            local_tag = "ValueError"
             local_message = str(exc)
-            target_opt = optional[cc.DataType]()
+            local_priority = 4
+        except Exception as exc:
+            local_tag = _preflight_tag_for_exception(exc)
+            local_message = str(exc)
+            local_priority = _preflight_priority_for_tag(local_tag)
         else:
             target_opt = optional[cc.DataType](dt)
-    if local_status == 0 and target.view_count > 0:
-        local_status = 2
+    if local_priority == 0 and target.view_count > 0:
+        local_tag = "BufferError"
         local_message = (
             f"{method_name}: cannot load while a buffer view is alive")
-    local_message_b = (<str>local_message).encode("utf-8")
-    local_message_std = local_message_b
+        local_priority = 3
+    _preflight_raise_if_error(local_tag, local_message, local_priority)
     try:
-        cc.load_with_local_status(
-            target.xx, path_std, target_opt, local_status, local_message_std)
+        target.xx.load(path_std, target_opt)
     except OSError:
         if os.path.isdir(path_b):
             raise ValueError(

@@ -37,7 +37,7 @@ std::size_t dtype_itemsize(const DataType dtype)
 void validate_dtype(const DataType dtype)
 {
   if (dtype_itemsize(dtype) == 0) {
-    throw std::invalid_argument("DataView: invalid dtype");
+    throw std::invalid_argument("ValueError: DataView: invalid dtype");
   }
 }
 
@@ -45,23 +45,25 @@ void validate_shape(const std::vector<Long>& shape)
 {
   if ((Long)shape.size() > LATDATA_MAX_NDIM) {
     throw std::invalid_argument(
-        "DataView: shape ndim exceeds the LatData limit of 32");
+        "ValueError: DataView: shape ndim exceeds the LatData limit of 32");
   }
   Long count = 1;
   for (const Long n : shape) {
     if (n < 0) {
-      throw std::invalid_argument("DataView: dimension size is negative");
+      throw std::invalid_argument(
+          "ValueError: DataView: dimension size is negative");
     }
     if (n > LATDATA_MAX_DIM_SIZE) {
       throw std::invalid_argument(
-          "DataView: dimension size exceeds the LatData limit of 2^31-1");
+          "ValueError: DataView: dimension size exceeds the LatData limit of "
+          "2^31-1");
     }
     if (n == 0) {
       count = 0;
     } else if (count != 0) {
       if (count > std::numeric_limits<Long>::max() / n) {
         throw std::invalid_argument(
-            "DataView: shape product overflows signed Long");
+            "ValueError: DataView: shape product overflows signed Long");
       }
       count *= n;
     }
@@ -181,23 +183,23 @@ DataView LatData::view() const
 
 void LatData::set_info_in_place(const LatInfo& info)
 {
-  std::string error_message;
-  if (not latdata::check_logical_metadata(info, dtype, &error_message)) {
-    throw LatDataRuntimeError(
+  const std::string error_message = check_consistency(info, dtype);
+  if (not error_message.empty()) {
+    detail::throw_runtime(
         LatDataErrorKind::InvalidMetadata,
         "LatData::set_info_in_place: invalid metadata: " + error_message + ".");
   }
   const LatInfo& old_info =
       std::visit([](const auto& x) -> const LatInfo& { return x.info; }, data);
   if (old_info.size() != info.size()) {
-    throw LatDataRuntimeError(
+    detail::throw_runtime(
         LatDataErrorKind::InvalidMetadata,
         "LatData::set_info_in_place: changing the number of dimensions is "
         "not view-safe.");
   }
   for (std::size_t i = 0; i < old_info.size(); ++i) {
     if (old_info[i].size != info[i].size) {
-      throw LatDataRuntimeError(
+      detail::throw_runtime(
           LatDataErrorKind::InvalidMetadata,
           "LatData::set_info_in_place: changing dimension sizes is not "
           "view-safe.");
@@ -211,7 +213,7 @@ void LatData::set_info_in_place(const LatInfo& info)
       },
       data);
   if (expected != actual) {
-    throw LatDataRuntimeError(
+    detail::throw_runtime(
         LatDataErrorKind::InvalidState,
         "LatData::set_info_in_place: metadata element count does not match "
         "the payload.");

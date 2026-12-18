@@ -648,6 +648,12 @@ qacc Vector<M> get_data(const vector<M>& v)
 }
 
 template <typename M>
+qacc ConstVector<M> get_data_const(const vector<M>& v)
+{
+  return ConstVector<M>(v.v);
+}
+
+template <typename M>
 qacc Vector<Char> get_data_char(const vector<M>& v)
 {
   Vector<Char> vc((Char*)v.v.p, v.v.data_size());
@@ -895,6 +901,16 @@ qacc Vector<M> get_data(const box<M>& v)
     return get_data(v());
   } else {
     return Vector<M>();
+  }
+}
+
+template <typename M>
+qacc ConstVector<M> get_data_const(const box<M>& v)
+{
+  if (not v.null()) {
+    return get_data_const(v());
+  } else {
+    return ConstVector<M>();
   }
 }
 

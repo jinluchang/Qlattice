@@ -1,3 +1,0 @@
-#!/usr/bin/env python3
-
-import qlat_utils.scripts.lat_io_diff

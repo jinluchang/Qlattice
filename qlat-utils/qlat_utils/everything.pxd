@@ -88,6 +88,59 @@ ctypedef void (*DisplayPtr)(const std_string& str)
 
 ### --------------------------------------------------------
 
+cdef extern from *:
+    """
+    #include "qlat-utils/lat-data-func.h"
+    #include <exception>
+    #include <stdexcept>
+    #include <string>
+    static inline bool qlat_latdata_set_error_from_tag(const char* what) {
+      const std::string text(what);
+      const std::size_t sep = text.find(": ");
+      if (sep == std::string::npos) {
+        return false;
+      }
+      const std::string tag = text.substr(0, sep);
+      const std::string message = text.substr(sep + 2);
+      if (tag == "TypeError") {
+        PyErr_SetString(PyExc_TypeError, message.c_str());
+      } else if (tag == "ValueError") {
+        PyErr_SetString(PyExc_ValueError, message.c_str());
+      } else if (tag == "BufferError") {
+        PyErr_SetString(PyExc_BufferError, message.c_str());
+      } else if (tag == "FileNotFoundError") {
+        PyErr_SetString(PyExc_FileNotFoundError, message.c_str());
+      } else if (tag == "OSError") {
+        PyErr_SetString(PyExc_OSError, message.c_str());
+      } else if (tag == "RuntimeError") {
+        PyErr_SetString(PyExc_RuntimeError, message.c_str());
+      } else {
+        return false;
+      }
+      return true;
+    }
+    static inline void qlat_latdata_handler() {
+      try {
+        throw;
+      } catch (const std::invalid_argument& e) {
+        if (not qlat_latdata_set_error_from_tag(e.what())) {
+          PyErr_SetString(PyExc_ValueError, e.what());
+        }
+      } catch (const std::runtime_error& e) {
+        if (not qlat_latdata_set_error_from_tag(e.what())) {
+          PyErr_SetString(PyExc_RuntimeError, e.what());
+        }
+      } catch (const std::exception& e) {
+        if (not qlat_latdata_set_error_from_tag(e.what())) {
+          PyErr_SetString(PyExc_RuntimeError, e.what());
+        }
+      } catch (...) {
+        PyErr_SetString(PyExc_RuntimeError, "Unknown exception");
+      }
+    }
+    """
+    void qlat_latdata_handler() except+
+
 cdef extern from "qlat-utils/mat-vec.h" namespace "qlat":
 
     cdef cppclass ColorMatrix:
@@ -130,13 +183,13 @@ cdef extern from "qlat-utils/handle.h" namespace "qlat":
         Handle(const T& obj)
         void init()
         void init(const T& obj)
-        T& val() except +
+        T& val() except +qlat_latdata_handler
     cdef cppclass Vector[T]:
         T* p
         Long n
         Vector()
         Vector(const T* p, const Long n)
-        T& operator[](const Long i) except +
+        T& operator[](const Long i) except +qlat_latdata_handler
         T* data()
         Long size()
         Long data_size()
@@ -149,25 +202,25 @@ cdef extern from "qlat-utils/vector.h" namespace "qlat":
         Vector[T] v
         vector()
         void init()
-        void resize(const Long size) except +
-        void resize_zero(const Long size) except +
-        Long size() except +
-        T* data() except +
-        T& operator[](const Long i) except +
+        void resize(const Long size) except +qlat_latdata_handler
+        void resize_zero(const Long size) except +qlat_latdata_handler
+        Long size() except +qlat_latdata_handler
+        T* data() except +qlat_latdata_handler
+        T& operator[](const Long i) except +qlat_latdata_handler
     cdef cppclass box[T]:
         bool is_copy
         bool is_acc
         Handle[T] v
         box()
         void init()
-        bool null() except +
+        bool null() except +qlat_latdata_handler
 
 cdef extern from "qlat-utils/utils-vec.h" namespace "qlat":
 
-    void assign_direct[M, N](M& x, const N& y) except +
-    void iadd_direct[M, N](M& x, const N& y) except +
-    void isub_direct[M, N](M& x, const N& y) except +
-    void imul_direct[M, N](M& x, const N& y) except +
+    void assign_direct[M, N](M& x, const N& y) except +qlat_latdata_handler
+    void iadd_direct[M, N](M& x, const N& y) except +qlat_latdata_handler
+    void isub_direct[M, N](M& x, const N& y) except +qlat_latdata_handler
+    void imul_direct[M, N](M& x, const N& y) except +qlat_latdata_handler
 
 cdef extern from "qlat-utils/mat.h" namespace "qlat":
 
@@ -197,8 +250,8 @@ cdef extern from "qlat-utils/mat.h" namespace "qlat":
     ComplexD matrix_trace(const WilsonMatrix& m1, const ColorMatrix& m2)
     ComplexD matrix_trace(const ColorMatrix& m1, const WilsonMatrix& m2)
     ComplexD matrix_trace(const ColorMatrix& m1, const ColorMatrix& m2)
-    const SpinMatrix& get_gamma_matrix(const int mu) except +
-    void benchmark_matrix_functions(const Long count) except +
+    const SpinMatrix& get_gamma_matrix(const int mu) except +qlat_latdata_handler
+    void benchmark_matrix_functions(const Long count) except +qlat_latdata_handler
     WilsonMatrix g5_herm(const WilsonMatrix& m)
     SpinMatrix operator*(const ComplexD& a, const SpinMatrix& m)
     SpinMatrix operator*(const SpinMatrix& m, const ComplexD& a)
@@ -234,245 +287,173 @@ cdef extern from "qlat-utils/mat.h" namespace "qlat":
     ComplexD epsilon_contraction(const int v_s1, const int b_s1, const int v_s2,
                                  const int b_s2, const int v_s3, const int b_s3,
                                  const WilsonMatrix& wm1, const WilsonMatrix& wm2,
-                                 const WilsonMatrix& wm3) except +
+                                 const WilsonMatrix& wm3) except +qlat_latdata_handler
 
 cdef extern from "qlat-utils/env.h" namespace "qlat":
 
-    RealD& get_time_limit() except +
-    Long get_time_limit_default() except +
-    Long& get_verbose_level() except +
-    Long get_verbose_level_default() except +
-    RealD& get_time_budget() except +
-    RealD get_time_budget_default() except +
-    Long& get_qar_multi_vol_max_size() except +
-    Long get_qar_multi_vol_max_size_default() except +
+    RealD& get_time_limit() except +qlat_latdata_handler
+    Long get_time_limit_default() except +qlat_latdata_handler
+    Long& get_verbose_level() except +qlat_latdata_handler
+    Long get_verbose_level_default() except +qlat_latdata_handler
+    RealD& get_time_budget() except +qlat_latdata_handler
+    RealD get_time_budget_default() except +qlat_latdata_handler
+    Long& get_qar_multi_vol_max_size() except +qlat_latdata_handler
+    Long get_qar_multi_vol_max_size_default() except +qlat_latdata_handler
 
 cdef extern from "qlat-utils/show.h" namespace "qlat":
 
-    void display_c_stdout(const std_string& str) except +
-    DisplayPtr& get_display_ptr() except +
-    void set_display_ptr() except +
-    void set_display_ptr(DisplayPtr f) except +
-    void display(const std_string& str) except +
+    void display_c_stdout(const std_string& str) except +qlat_latdata_handler
+    DisplayPtr& get_display_ptr() except +qlat_latdata_handler
+    void set_display_ptr() except +qlat_latdata_handler
+    void set_display_ptr(DisplayPtr f) except +qlat_latdata_handler
+    void display(const std_string& str) except +qlat_latdata_handler
 
 cdef extern from "qlat-utils/eigen.h" namespace "qlat":
 
-    std_string get_eigen_type() except +
+    std_string get_eigen_type() except +qlat_latdata_handler
 
 cdef extern from "qlat-utils/timer.h" namespace "qlat":
 
-    int get_id_node() except +
-    int get_num_node() except +
-    void sync_node() except +
-    void sync_node(const std_string& tag) except +
-    RealD get_time() except +
-    RealD& get_start_time() except +
-    RealD& get_actual_start_time() except +
-    RealD get_total_time() except +
-    RealD get_actual_total_time() except +
-    RealD get_remaining_time() except +
+    int get_id_node() except +qlat_latdata_handler
+    int get_num_node() except +qlat_latdata_handler
+    void sync_node() except +qlat_latdata_handler
+    void sync_node(const std_string& tag) except +qlat_latdata_handler
+    RealD get_time() except +qlat_latdata_handler
+    RealD& get_start_time() except +qlat_latdata_handler
+    RealD& get_actual_start_time() except +qlat_latdata_handler
+    RealD get_total_time() except +qlat_latdata_handler
+    RealD get_actual_total_time() except +qlat_latdata_handler
+    RealD get_remaining_time() except +qlat_latdata_handler
     cdef cppclass Timer:
         Long flops
-        Timer() except +
-        Timer(const std_string& fname) except +
-        void start() except +
-        void start(bool is_verbose) except +
-        void stop() except +
-        void stop(bool is_verbose) except +
+        Timer() except +qlat_latdata_handler
+        Timer(const std_string& fname) except +qlat_latdata_handler
+        void start() except +qlat_latdata_handler
+        void start(bool is_verbose) except +qlat_latdata_handler
+        void stop() except +qlat_latdata_handler
+        void stop(bool is_verbose) except +qlat_latdata_handler
         @staticmethod
-        void display(const std_string& tag) except +
+        void display(const std_string& tag) except +qlat_latdata_handler
         @staticmethod
-        void autodisplay() except +
+        void autodisplay() except +qlat_latdata_handler
         @staticmethod
-        void display_stack() except +
+        void display_stack() except +qlat_latdata_handler
         @staticmethod
-        void display_stack_always() except +
+        void display_stack_always() except +qlat_latdata_handler
         @staticmethod
-        void reset(Long max_call_times_for_always_show_info) except +
+        void reset(Long max_call_times_for_always_show_info) except +qlat_latdata_handler
         @staticmethod
-        void fork(Long max_call_times_for_always_show_info) except +
+        void fork(Long max_call_times_for_always_show_info) except +qlat_latdata_handler
         @staticmethod
-        void merge() except +
+        void merge() except +qlat_latdata_handler
+
+cdef extern from "qlat-utils/mpi-auto.h" namespace "qlat":
+
+    std_string mpi_auto_error(const std_string& local_error,
+                              const Int priority) except +qlat_latdata_handler
 
 cdef extern from "qlat-utils/utils-io.h" namespace "qlat":
 
-    std_string basename(const std_string& fn) except +
-    std_string dirname(const std_string& fn) except +
-    std_vector[std_string] all_dirname_vec(const std_string& fn) except +
-    std_string remove_trailing_slashes(const std_string& fn) except +
-    std_vector[std_string] qls(const std_string& path, const bool is_sort) except +
-    std_vector[std_string] qls_all(const std_string& path, const bool is_folder_before_files, const bool is_sort) except +
-    bool does_file_exist(const std_string& fn) except +
-    bool is_directory(const std_string& fn) except +
-    bool is_regular_file(const std_string& fn) except +
-    int qmkdir(const std_string& path) except +
-    int qmkdir_p(const std_string& path) except +
-    int qrename(const std_string& old_path, const std_string& new_path) except +
-    int qremove(const std_string& path) except +
-    int qremove_all(const std_string& path) except +
-    int qtruncate(const std_string& path, const Long offset) except +
+    std_string basename(const std_string& fn) except +qlat_latdata_handler
+    std_string dirname(const std_string& fn) except +qlat_latdata_handler
+    std_vector[std_string] all_dirname_vec(const std_string& fn) except +qlat_latdata_handler
+    std_string remove_trailing_slashes(const std_string& fn) except +qlat_latdata_handler
+    std_vector[std_string] qls(const std_string& path, const bool is_sort) except +qlat_latdata_handler
+    std_vector[std_string] qls_all(const std_string& path, const bool is_folder_before_files, const bool is_sort) except +qlat_latdata_handler
+    bool does_file_exist(const std_string& fn) except +qlat_latdata_handler
+    bool is_directory(const std_string& fn) except +qlat_latdata_handler
+    bool is_regular_file(const std_string& fn) except +qlat_latdata_handler
+    int qmkdir(const std_string& path) except +qlat_latdata_handler
+    int qmkdir_p(const std_string& path) except +qlat_latdata_handler
+    int qrename(const std_string& old_path, const std_string& new_path) except +qlat_latdata_handler
+    int qremove(const std_string& path) except +qlat_latdata_handler
+    int qremove_all(const std_string& path) except +qlat_latdata_handler
+    int qtruncate(const std_string& path, const Long offset) except +qlat_latdata_handler
     #
-    void clear_is_directory_cache() except +
-    void remove_entry_directory_cache(const std_string& dir_) except +
-    void add_entry_directory_cache(const std_string& dir_, bool is_directory) except +
-    bool is_directory_cache(const std_string& dir_) except +
-    bool is_regular_file_cache(const std_string& fn) except +
-    bool does_file_exist_cache(const std_string& fn) except +
+    void clear_is_directory_cache() except +qlat_latdata_handler
+    void remove_entry_directory_cache(const std_string& dir_) except +qlat_latdata_handler
+    void add_entry_directory_cache(const std_string& dir_, bool is_directory) except +qlat_latdata_handler
+    bool is_directory_cache(const std_string& dir_) except +qlat_latdata_handler
+    bool is_regular_file_cache(const std_string& fn) except +qlat_latdata_handler
+    bool does_file_exist_cache(const std_string& fn) except +qlat_latdata_handler
     #
-    int qmkdir_info(const std_string& path) except +
-    int qmkdir_p_info(const std_string& path) except +
-    int qrename_info(const std_string& old_path, const std_string& new_path) except +
-    int qremove_info(const std_string& path) except +
-    int qremove_all_info(const std_string& path) except +
+    int qmkdir_info(const std_string& path) except +qlat_latdata_handler
+    int qmkdir_p_info(const std_string& path) except +qlat_latdata_handler
+    int qrename_info(const std_string& old_path, const std_string& new_path) except +qlat_latdata_handler
+    int qremove_info(const std_string& path) except +qlat_latdata_handler
+    int qremove_all_info(const std_string& path) except +qlat_latdata_handler
 #
-    std_vector[std_string] qls_sync_node(const std_string& path, const bool is_sort) except +
-    std_vector[std_string] qls_all_sync_node(const std_string& path, const bool is_folder_before_files, const bool is_sort) except +
-    bool does_file_exist_sync_node(const std_string& fn) except +
-    bool is_directory_sync_node(const std_string& fn) except +
-    bool is_regular_file_sync_node(const std_string& fn) except +
-    int qmkdir_sync_node(const std_string& path) except +
-    int qmkdir_p_sync_node(const std_string& path) except +
-    int qremove_sync_node(const std_string& path) except +
-    int qremove_all_sync_node(const std_string& path) except +
+    std_vector[std_string] qls_sync_node(const std_string& path, const bool is_sort) except +qlat_latdata_handler
+    std_vector[std_string] qls_all_sync_node(const std_string& path, const bool is_folder_before_files, const bool is_sort) except +qlat_latdata_handler
+    bool does_file_exist_sync_node(const std_string& fn) except +qlat_latdata_handler
+    bool is_directory_sync_node(const std_string& fn) except +qlat_latdata_handler
+    bool is_regular_file_sync_node(const std_string& fn) except +qlat_latdata_handler
+    int qmkdir_sync_node(const std_string& path) except +qlat_latdata_handler
+    int qmkdir_p_sync_node(const std_string& path) except +qlat_latdata_handler
+    int qremove_sync_node(const std_string& path) except +qlat_latdata_handler
+    int qremove_all_sync_node(const std_string& path) except +qlat_latdata_handler
 
 cdef extern from "qlat-utils/rng-state.h" namespace "qlat":
 
     cdef cppclass RngState:
         RngState()
-        RngState(const std_string& seed) except +
-        RngState(const RngState& rs0, const std_string& sindex) except +
-        RngState split(const std_string& sindex) except +
-        RngState newtype(const unsigned long type) except +
-    uint64_t rand_gen(RngState& rs) except +
-    RealD u_rand_gen(RngState& rs, const RealD lower, const RealD upper) except +
-    std_string get_rng_state_bytes(const RngState& rs) except +
-    void set_rng_state_bytes(RngState& rs, const std_string& data) except +
-    RealD g_rand_gen(RngState& rs, const RealD center, const RealD sigma) except +
-    void random_permute[T](std_vector[T]& vec, const RngState& rs) except +
+        RngState(const std_string& seed) except +qlat_latdata_handler
+        RngState(const RngState& rs0, const std_string& sindex) except +qlat_latdata_handler
+        RngState split(const std_string& sindex) except +qlat_latdata_handler
+        RngState newtype(const unsigned long type) except +qlat_latdata_handler
+    uint64_t rand_gen(RngState& rs) except +qlat_latdata_handler
+    RealD u_rand_gen(RngState& rs, const RealD lower, const RealD upper) except +qlat_latdata_handler
+    std_string get_rng_state_bytes(const RngState& rs) except +qlat_latdata_handler
+    void set_rng_state_bytes(RngState& rs, const std_string& data) except +qlat_latdata_handler
+    RealD g_rand_gen(RngState& rs, const RealD center, const RealD sigma) except +qlat_latdata_handler
+    void random_permute[T](std_vector[T]& vec, const RngState& rs) except +qlat_latdata_handler
 
 cdef extern from "qlat-utils/coordinate-d.h" namespace "qlat":
 
     cdef cppclass Coordinate:
         Coordinate()
         Coordinate(Int x, Int y, Int z, Int t)
-        Int* data() except +
-        Int& operator[](size_t i) except +
+        Int* data() except +qlat_latdata_handler
+        Int& operator[](size_t i) except +qlat_latdata_handler
     cdef cppclass CoordinateD:
         CoordinateD()
         CoordinateD(const Coordinate& x)
         CoordinateD(RealD x, RealD y, RealD z, RealD t)
-        RealD* data() except +
-        RealD& operator[](size_t i) except +
+        RealD* data() except +qlat_latdata_handler
+        RealD& operator[](size_t i) except +qlat_latdata_handler
     Coordinate coordinate_from_index(Long index, const Coordinate& size)
     Long index_from_coordinate(const Coordinate& x, const Coordinate& size)
     int eo_from_coordinate(const Coordinate& xl)
-    Coordinate mod(const Coordinate& x, const Coordinate& size) except +
-    Coordinate smod(const Coordinate& x, const Coordinate& size) except +
-    Coordinate smod_sym(const Coordinate& x, const Coordinate& size) except +
-    Coordinate middle_mod(const Coordinate& x, const Coordinate& y, const Coordinate& size) except +
+    Coordinate mod(const Coordinate& x, const Coordinate& size) except +qlat_latdata_handler
+    Coordinate smod(const Coordinate& x, const Coordinate& size) except +qlat_latdata_handler
+    Coordinate smod_sym(const Coordinate& x, const Coordinate& size) except +qlat_latdata_handler
+    Coordinate middle_mod(const Coordinate& x, const Coordinate& y, const Coordinate& size) except +qlat_latdata_handler
     Coordinate operator+(const Coordinate& x, const Coordinate& y)
     Coordinate operator-(const Coordinate& x, const Coordinate& y)
     Coordinate operator*(const Coordinate& x, const Coordinate& y)
-    Coordinate operator*(const Coordinate& x, const int y) except +
-    Coordinate operator*(const int x, const Coordinate& y) except +
-    Coordinate operator/(const Coordinate& x, const Coordinate& y) except +
-    Coordinate operator/(const Coordinate& x, const int y) except +
+    Coordinate operator*(const Coordinate& x, const int y) except +qlat_latdata_handler
+    Coordinate operator*(const int x, const Coordinate& y) except +qlat_latdata_handler
+    Coordinate operator/(const Coordinate& x, const Coordinate& y) except +qlat_latdata_handler
+    Coordinate operator/(const Coordinate& x, const int y) except +qlat_latdata_handler
     bool operator==(const Coordinate& x, const Coordinate& y)
     Coordinate c_rand_gen(RngState& rs, const Coordinate& size)
     Long sqr(const Coordinate& xg)
     Long volume(const Coordinate& coor)
-    CoordinateD mod(const CoordinateD& x, const CoordinateD& size) except +
-    CoordinateD smod(const CoordinateD& x, const CoordinateD& size) except +
-    CoordinateD smod_sym(const CoordinateD& x, const CoordinateD& size) except +
-    CoordinateD middle_mod(const CoordinateD& x, const CoordinateD& y, const CoordinateD& size) except +
+    CoordinateD mod(const CoordinateD& x, const CoordinateD& size) except +qlat_latdata_handler
+    CoordinateD smod(const CoordinateD& x, const CoordinateD& size) except +qlat_latdata_handler
+    CoordinateD smod_sym(const CoordinateD& x, const CoordinateD& size) except +qlat_latdata_handler
+    CoordinateD middle_mod(const CoordinateD& x, const CoordinateD& y, const CoordinateD& size) except +qlat_latdata_handler
     CoordinateD operator+(const CoordinateD& x, const CoordinateD& y)
     CoordinateD operator-(const CoordinateD& x, const CoordinateD& y)
     CoordinateD operator*(const CoordinateD& x, const CoordinateD& y)
     CoordinateD operator*(const CoordinateD& x, const RealD y)
     CoordinateD operator*(const RealD x, const CoordinateD& y)
-    CoordinateD operator/(const CoordinateD& x, const CoordinateD& y) except +
-    CoordinateD operator/(const CoordinateD& x, const RealD y) except +
-    CoordinateD operator/(const RealD x, const CoordinateD& y) except +
+    CoordinateD operator/(const CoordinateD& x, const CoordinateD& y) except +qlat_latdata_handler
+    CoordinateD operator/(const CoordinateD& x, const RealD y) except +qlat_latdata_handler
+    CoordinateD operator/(const RealD x, const CoordinateD& y) except +qlat_latdata_handler
     bool operator==(const CoordinateD& x, const CoordinateD& y)
     RealD sqr(const CoordinateD& xg)
 
-cdef extern from *:
-    """
-    #include "qlat-utils/lat-data-func.h"
-    static void __Pyx_CppExn2PyErr();
-    static inline void qlat_latdata_handler() {
-      try {
-        throw;
-      } catch (const qlat::LatDataCollectiveError& e) {
-        switch (e.status) {
-          case 1:
-          case 3:
-            PyErr_SetString(PyExc_ValueError, e.what());
-            break;
-          case 2:
-            PyErr_SetString(PyExc_BufferError, e.what());
-            break;
-          case 4:
-            if (e.kind == qlat::LatDataErrorKind::FileNotFound) {
-              PyErr_SetString(PyExc_FileNotFoundError, e.what());
-            } else {
-              PyErr_SetString(PyExc_OSError, e.what());
-            }
-            break;
-          case 5:
-            PyErr_SetString(PyExc_RuntimeError, e.what());
-            break;
-          case 6:
-            PyErr_SetString(PyExc_TypeError, e.what());
-            break;
-          default:
-            PyErr_SetString(PyExc_RuntimeError, e.what());
-            break;
-        }
-      } catch (const qlat::LatDataInvalidArgument& e) {
-        switch (e.kind) {
-          case qlat::LatDataErrorKind::InvalidTargetCast:
-          case qlat::LatDataErrorKind::WrongElementKind:
-            PyErr_SetString(PyExc_TypeError, e.what());
-            break;
-          case qlat::LatDataErrorKind::FileNotFound:
-            PyErr_SetString(PyExc_FileNotFoundError, e.what());
-            break;
-          case qlat::LatDataErrorKind::IoError:
-            PyErr_SetString(PyExc_OSError, e.what());
-            break;
-          default:
-            PyErr_SetString(PyExc_ValueError, e.what());
-            break;
-        }
-      } catch (const qlat::LatDataRuntimeError& e) {
-        switch (e.kind) {
-          case qlat::LatDataErrorKind::FileNotFound:
-            PyErr_SetString(PyExc_FileNotFoundError, e.what());
-            break;
-          case qlat::LatDataErrorKind::IoError:
-            PyErr_SetString(PyExc_OSError, e.what());
-            break;
-          case qlat::LatDataErrorKind::InvalidTargetCast:
-          case qlat::LatDataErrorKind::WrongElementKind:
-            PyErr_SetString(PyExc_TypeError, e.what());
-            break;
-          case qlat::LatDataErrorKind::InvalidDtype:
-          case qlat::LatDataErrorKind::InvalidMetadata:
-          case qlat::LatDataErrorKind::InvalidContent:
-          case qlat::LatDataErrorKind::InvalidState:
-            PyErr_SetString(PyExc_ValueError, e.what());
-            break;
-          default:
-            PyErr_SetString(PyExc_RuntimeError, e.what());
-            break;
-        }
-      } catch (...) {
-        __Pyx_CppExn2PyErr();
-      }
-    }
-    """
-    void qlat_latdata_handler() except+
 
 cdef extern from "qlat-utils/qar.h" namespace "qlat":
 
@@ -483,16 +464,16 @@ cdef extern from "qlat-utils/qar.h" namespace "qlat":
     cdef cppclass QFileMode:
         pass
     cdef cppclass QFile:
-        QFile() except +
-        void init() except +
-        void init(const QFileType ftype, const std_string& path, const QFileMode mode) except +
-        void init(const QFileType ftype, const std_string& path, const QFileMode mode, std_string& content) except +
-        void init(const QFile& qfile, const Long q_offset_start, const Long q_offset_end) except +
-        void close() except +
+        QFile() except +qlat_latdata_handler
+        void init() except +qlat_latdata_handler
+        void init(const QFileType ftype, const std_string& path, const QFileMode mode) except +qlat_latdata_handler
+        void init(const QFileType ftype, const std_string& path, const QFileMode mode, std_string& content) except +qlat_latdata_handler
+        void init(const QFile& qfile, const Long q_offset_start, const Long q_offset_end) except +qlat_latdata_handler
+        void close() except +qlat_latdata_handler
         bool null()
-        const std_string& path() except +
-        QFileMode mode() except +
-        const std_string& content() except +
+        const std_string& path() except +qlat_latdata_handler
+        QFileMode mode() except +qlat_latdata_handler
+        const std_string& content() except +qlat_latdata_handler
 
 cdef extern from "qlat-utils/data-type.h" namespace "qlat":
 
@@ -503,6 +484,13 @@ cdef extern from "qlat-utils/data-type.h" namespace "qlat":
         RealF
         Long
         Int
+    bool is_valid_dtype(const DataType dtype)
+    bool dtype_is_complex(const DataType dtype)
+    bool dtype_is_integer(const DataType dtype)
+    std_string dtype_name(const DataType dtype) except +qlat_latdata_handler
+    DataType dtype_from_name(const std_string& name)
+    bool can_cast(const DataType dtype_from, const DataType to,
+                  const bool is_unsafe)
 
 cdef extern from "qlat-utils/data-view.h" namespace "qlat":
 
@@ -528,6 +516,9 @@ cdef extern from "qlat-utils/lat-data.h" namespace "qlat":
         DataType dtype
         LatData()
         LatData(const DataType) except +qlat_latdata_handler
+        @staticmethod
+        LatData from_info(const LatInfo& info,
+                          const DataType dtype) except +qlat_latdata_handler
         bool is_scalar() except +qlat_latdata_handler
         bool is_empty() except +qlat_latdata_handler
         bool is_complex() except +qlat_latdata_handler
@@ -544,64 +535,18 @@ cdef extern from "qlat-utils/lat-data.h" namespace "qlat":
 
 cdef extern from "qlat-utils/lat-data-func.h" namespace "qlat":
 
-    cdef enum class LatDataMpiStatus:
-        Ok
-        InvalidRequest
-        LiveView
-        InvalidContent
-        FileError
-        Disagreement
-        InvalidCast
-    cdef enum class LatDataErrorKind:
-        InvalidDtype
-        InvalidTargetCast
-        InvalidMetadata
-        InvalidContent
-        FileNotFound
-        IoError
-        WrongElementKind
-        InvalidState
-    cdef cppclass LatDataInvalidArgument:
-        LatDataErrorKind kind
-    cdef cppclass LatDataRuntimeError:
-        LatDataErrorKind kind
-    cdef cppclass LatDataCollectiveError(LatDataRuntimeError):
-        uint32_t status
-    LatDim lat_dim_number(const std_string& name, const Long start, const Long end) except +
-    LatDim lat_dim_number(const std_string& name, const Long start, const Long end, const Long inc) except +
-    LatDim lat_dim_string(const std_string& name, const std_vector[std_string]& indices) except +
-    Long lat_dim_idx(const LatDim& dim, const std_string& idx) except +
-    void bcast(LatData& ld, const Int root) except +qlat_latdata_handler
-    void glb_sum_in_place(LatData& ld) except +qlat_latdata_handler
+    LatDim lat_dim_number(const std_string& name, const Long start, const Long end) except +qlat_latdata_handler
+    LatDim lat_dim_number(const std_string& name, const Long start, const Long end, const Long inc) except +qlat_latdata_handler
+    LatDim lat_dim_string(const std_string& name, const std_vector[std_string]& indices) except +qlat_latdata_handler
+    Long lat_dim_idx(const LatDim& dim, const std_string& idx) except +qlat_latdata_handler
+    Int bcast(LatData& ld, const Int root) except +qlat_latdata_handler
+    Int glb_sum_in_place(LatData& ld) except +qlat_latdata_handler
     LatData glb_sum(const LatData& ld) except +qlat_latdata_handler
-
-cdef extern from "qlat-utils/lat-data-func.h" namespace "qlat::latdata":
-
-    bool is_valid_dtype(const DataType dtype)
-    bool dtype_is_complex(const DataType dtype)
-    bool dtype_is_integer(const DataType dtype)
-    std_string dtype_name(const DataType dtype)
-    bool dtype_from_name(const std_string& name, DataType& dtype)
-    bool check_logical_metadata(const LatInfo& logical_info,
-                                const DataType dtype,
-                                std_string* error_message) except +qlat_latdata_handler
-    std_string encode_payload(const LatData& ld) except +qlat_latdata_handler
-    LatData from_payload(const LatInfo& info,
-                            const DataType dtype,
-                            const std_string& payload) except +qlat_latdata_handler
-    double qnorm_double(const LatData& ld) except +qlat_latdata_handler
-    std_string qnorm_int_decimal(const LatData& ld) except +qlat_latdata_handler
-    bool can_cast(const DataType dtype_from, const DataType to,
-                  const bool is_unsafe)
+    std_string check_consistency(const LatInfo& info,
+                                 const DataType dtype) except +qlat_latdata_handler
+    RealD qnorm(const LatData& ld) except +qlat_latdata_handler
     LatData cast(const LatData& ld, const DataType to,
                     const bool is_unsafe) except +qlat_latdata_handler
-    void bcast_with_local_status(LatData& ld, const Int root,
-                                 const uint32_t local_status,
-                                 const std_string& local_message) except +qlat_latdata_handler
-    void load_with_local_status(LatData& ld, const std_string& path,
-                                const optional[DataType] target,
-                                const uint32_t local_status,
-                                const std_string& local_message) except +qlat_latdata_handler
 
 cdef extern from "qlat-utils/qar.h" namespace "qlat":
 
@@ -609,109 +554,109 @@ cdef extern from "qlat-utils/qar.h" namespace "qlat":
         std_string path
         QFileMode mode
         Long qar_index_size_saved;
-        QarFile() except +
-        QarFile(const std_string& path_qar, const QFileMode mode) except +
-        void init() except +
-        void init(const std_string& path_qar, const QFileMode mode) except +
-        void close() except +
+        QarFile() except +qlat_latdata_handler
+        QarFile(const std_string& path_qar, const QFileMode mode) except +qlat_latdata_handler
+        void init() except +qlat_latdata_handler
+        void init(const std_string& path_qar, const QFileMode mode) except +qlat_latdata_handler
+        void close() except +qlat_latdata_handler
         bool null()
-        bool flush() except +
-        Long index_size() except +
-        void save_index(const Long max_diff) except +
+        bool flush() except +qlat_latdata_handler
+        Long index_size() except +qlat_latdata_handler
+        void save_index(const Long max_diff) except +qlat_latdata_handler
     #
-    QFileType read_qfile_type(const std_string& ftype) except +
-    std_string show(const QFileType ftype) except +
-    QFileMode read_qfile_mode(const std_string& mode) except +
-    std_string show(const QFileMode mode) except +
-    int clean_up_qfile_map() except +
-    std_vector[std_string] show_all_qfile() except +
-    QFile qfopen(const std_string& path, const QFileMode mode) except +
-    QFile qfopen(const QFileType ftype, const std_string& path, const QFileMode mode) except +
-    QFile qfopen(const QFileType ftype, const std_string& path, const QFileMode mode, std_string& content) except +
-    void qfclose(QFile& qfile) except +
-    bool qfeof(const QFile& qfile) except +
-    Long qftell(const QFile& qfile) except +
-    int qfflush(const QFile& qfile) except +
-    int qfseek_set(QFile& qfile, const Long q_offset) except +
-    int qfseek_end(QFile& qfile, const Long q_offset) except +
-    int qfseek_cur(QFile& qfile, const Long q_offset) except +
-    Long qfile_size(QFile& qfile) except +
-    Long qfile_remaining_size(QFile& qfile) except +
+    QFileType read_qfile_type(const std_string& ftype) except +qlat_latdata_handler
+    std_string show(const QFileType ftype) except +qlat_latdata_handler
+    QFileMode read_qfile_mode(const std_string& mode) except +qlat_latdata_handler
+    std_string show(const QFileMode mode) except +qlat_latdata_handler
+    int clean_up_qfile_map() except +qlat_latdata_handler
+    std_vector[std_string] show_all_qfile() except +qlat_latdata_handler
+    QFile qfopen(const std_string& path, const QFileMode mode) except +qlat_latdata_handler
+    QFile qfopen(const QFileType ftype, const std_string& path, const QFileMode mode) except +qlat_latdata_handler
+    QFile qfopen(const QFileType ftype, const std_string& path, const QFileMode mode, std_string& content) except +qlat_latdata_handler
+    void qfclose(QFile& qfile) except +qlat_latdata_handler
+    bool qfeof(const QFile& qfile) except +qlat_latdata_handler
+    Long qftell(const QFile& qfile) except +qlat_latdata_handler
+    int qfflush(const QFile& qfile) except +qlat_latdata_handler
+    int qfseek_set(QFile& qfile, const Long q_offset) except +qlat_latdata_handler
+    int qfseek_end(QFile& qfile, const Long q_offset) except +qlat_latdata_handler
+    int qfseek_cur(QFile& qfile, const Long q_offset) except +qlat_latdata_handler
+    Long qfile_size(QFile& qfile) except +qlat_latdata_handler
+    Long qfile_remaining_size(QFile& qfile) except +qlat_latdata_handler
     #
-    std_string qgetline(QFile& qfile) except +
-    std_vector[std_string] qgetlines(QFile& qfile) except +
-    Long qwrite_data(const std_string& line, QFile& qfile) except +
-    Long qwrite_data(const std_vector[std_string]& lines, QFile& qfile) except +
-    Long write_from_qfile(QFile& qfile_out, QFile& qfile_in) except +
-    std_string qcat(QFile& qfile) except +
+    std_string qgetline(QFile& qfile) except +qlat_latdata_handler
+    std_vector[std_string] qgetlines(QFile& qfile) except +qlat_latdata_handler
+    Long qwrite_data(const std_string& line, QFile& qfile) except +qlat_latdata_handler
+    Long qwrite_data(const std_vector[std_string]& lines, QFile& qfile) except +qlat_latdata_handler
+    Long write_from_qfile(QFile& qfile_out, QFile& qfile_in) except +qlat_latdata_handler
+    std_string qcat(QFile& qfile) except +qlat_latdata_handler
     #
-    std_vector[std_string] list(const QarFile& qar) except +
-    bool has_regular_file(const QarFile& qar, const std_string& fn) except +
-    bool has(const QarFile& qar, const std_string& fn) except +
-    QFile read(const QarFile& qar, const std_string& fn) except +
-    std_string read_data(const QarFile& qar, const std_string& fn) except +
-    std_string read_info(const QarFile& qar, const std_string& fn) except +
-    bool verify_index(const QarFile& qar) except +
-    Long write_from_qfile(QarFile& qar, const std_string& fn, const std_string& info, QFile& qfile_in) except +
-    Long write_from_data(QarFile& qar, const std_string& fn, const std_string& info, const std_string& data) except +
-    Long write_from_data(QarFile& qar, const std_string& fn, const std_string& info, const std_vector[std_string]& data) except +
+    std_vector[std_string] list(const QarFile& qar) except +qlat_latdata_handler
+    bool has_regular_file(const QarFile& qar, const std_string& fn) except +qlat_latdata_handler
+    bool has(const QarFile& qar, const std_string& fn) except +qlat_latdata_handler
+    QFile read(const QarFile& qar, const std_string& fn) except +qlat_latdata_handler
+    std_string read_data(const QarFile& qar, const std_string& fn) except +qlat_latdata_handler
+    std_string read_info(const QarFile& qar, const std_string& fn) except +qlat_latdata_handler
+    bool verify_index(const QarFile& qar) except +qlat_latdata_handler
+    Long write_from_qfile(QarFile& qar, const std_string& fn, const std_string& info, QFile& qfile_in) except +qlat_latdata_handler
+    Long write_from_data(QarFile& qar, const std_string& fn, const std_string& info, const std_string& data) except +qlat_latdata_handler
+    Long write_from_data(QarFile& qar, const std_string& fn, const std_string& info, const std_vector[std_string]& data) except +qlat_latdata_handler
     #
-    std_vector[std_string] properly_truncate_qar_file(const std_string& path) except +
+    std_vector[std_string] properly_truncate_qar_file(const std_string& path) except +qlat_latdata_handler
     #
-    std_string show_qar_index(const QarFile& qar) except +
-    int read_qar_index(const QarFile& qar, const std_string& qar_index_content) except +
+    std_string show_qar_index(const QarFile& qar) except +qlat_latdata_handler
+    int read_qar_index(const QarFile& qar, const std_string& qar_index_content) except +qlat_latdata_handler
     #
-    bool does_regular_file_exist_qar(const std_string& path) except +
-    bool does_file_exist_qar(const std_string& path) except +
-    int qar_build_index(const std_string& path_qar) except +
+    bool does_regular_file_exist_qar(const std_string& path) except +qlat_latdata_handler
+    bool does_file_exist_qar(const std_string& path) except +qlat_latdata_handler
+    int qar_build_index(const std_string& path_qar) except +qlat_latdata_handler
     int qar_create(const std_string& path_qar, const std_string& path_folder,
-                   const bool is_remove_folder_after) except +
+                   const bool is_remove_folder_after) except +qlat_latdata_handler
     int qar_extract(const std_string& path_qar, const std_string& path_folder,
-                    const bool is_remove_qar_after) except +
-    int qcopy_file(const std_string& path_src, const std_string& path_dst) except +
-    std_vector[std_string] list_qar(const std_string& path) except +
+                    const bool is_remove_qar_after) except +qlat_latdata_handler
+    int qcopy_file(const std_string& path_src, const std_string& path_dst) except +qlat_latdata_handler
+    std_vector[std_string] list_qar(const std_string& path) except +qlat_latdata_handler
     #
-    std_string qcat(const std_string& path) except +
-    int qtouch(const std_string& path) except +
-    int qtouch(const std_string& path, const std_string& content) except +
-    int qtouch(const std_string& path, const std_vector[std_string]& content) except +
-    int qappend(const std_string& path, const std_string& content) except +
-    int qappend(const std_string& path, const std_vector[std_string]& content) except +
+    std_string qcat(const std_string& path) except +qlat_latdata_handler
+    int qtouch(const std_string& path) except +qlat_latdata_handler
+    int qtouch(const std_string& path, const std_string& content) except +qlat_latdata_handler
+    int qtouch(const std_string& path, const std_vector[std_string]& content) except +qlat_latdata_handler
+    int qappend(const std_string& path, const std_string& content) except +qlat_latdata_handler
+    int qappend(const std_string& path, const std_vector[std_string]& content) except +qlat_latdata_handler
     #
-    DataTable qload_datatable(const std_string& path, const bool is_par) except +
+    DataTable qload_datatable(const std_string& path, const bool is_par) except +qlat_latdata_handler
     #
-    crc32_t compute_crc32(QFile& qfile) except +
-    crc32_t compute_crc32(const std_string& path) except +
+    crc32_t compute_crc32(QFile& qfile) except +qlat_latdata_handler
+    crc32_t compute_crc32(const std_string& path) except +qlat_latdata_handler
     #
-    int qar_build_index_info(const std_string& path_qar) except +
-    int qar_create_info(const std_string& path_qar, const std_string& path_folder_, const bool is_remove_folder_after) except +
-    int qar_extract_info(const std_string& path_qar, const std_string& path_folder_, const bool is_remove_qar_after) except +
-    int qcopy_file_info(const std_string& path_src, const std_string& path_dst) except +
-    std_string qcat_info(const std_string& path) except +
-    int qtouch_info(const std_string& path) except +
-    int qtouch_info(const std_string& path, const std_string& content) except +
-    int qtouch_info(const std_string& path, const std_vector[std_string]& content) except +
-    int qappend_info(const std_string& path, const std_string& content) except +
-    int qappend_info(const std_string& path, const std_vector[std_string]& content) except +
-    void check_all_files_crc32_info(const std_string& path) except +
+    int qar_build_index_info(const std_string& path_qar) except +qlat_latdata_handler
+    int qar_create_info(const std_string& path_qar, const std_string& path_folder_, const bool is_remove_folder_after) except +qlat_latdata_handler
+    int qar_extract_info(const std_string& path_qar, const std_string& path_folder_, const bool is_remove_qar_after) except +qlat_latdata_handler
+    int qcopy_file_info(const std_string& path_src, const std_string& path_dst) except +qlat_latdata_handler
+    std_string qcat_info(const std_string& path) except +qlat_latdata_handler
+    int qtouch_info(const std_string& path) except +qlat_latdata_handler
+    int qtouch_info(const std_string& path, const std_string& content) except +qlat_latdata_handler
+    int qtouch_info(const std_string& path, const std_vector[std_string]& content) except +qlat_latdata_handler
+    int qappend_info(const std_string& path, const std_string& content) except +qlat_latdata_handler
+    int qappend_info(const std_string& path, const std_vector[std_string]& content) except +qlat_latdata_handler
+    void check_all_files_crc32_info(const std_string& path) except +qlat_latdata_handler
     #
-    bool does_regular_file_exist_qar_sync_node(const std_string& fn) except +
-    bool does_file_exist_qar_sync_node(const std_string& fn) except +
-    int qar_create_sync_node(const std_string& path_qar, const std_string& path_folder_, const bool is_remove_folder_after) except +
-    int qar_extract_sync_node(const std_string& path_qar, const std_string& path_folder_, const bool is_remove_qar_after) except +
-    int qcopy_file_sync_node(const std_string& path_src, const std_string& path_dst) except +
-    std_string qcat_sync_node(const std_string& path) except +
-    DataTable qload_datatable_sync_node(const std_string& path, const bool is_par) except +
+    bool does_regular_file_exist_qar_sync_node(const std_string& fn) except +qlat_latdata_handler
+    bool does_file_exist_qar_sync_node(const std_string& fn) except +qlat_latdata_handler
+    int qar_create_sync_node(const std_string& path_qar, const std_string& path_folder_, const bool is_remove_folder_after) except +qlat_latdata_handler
+    int qar_extract_sync_node(const std_string& path_qar, const std_string& path_folder_, const bool is_remove_qar_after) except +qlat_latdata_handler
+    int qcopy_file_sync_node(const std_string& path_src, const std_string& path_dst) except +qlat_latdata_handler
+    std_string qcat_sync_node(const std_string& path) except +qlat_latdata_handler
+    DataTable qload_datatable_sync_node(const std_string& path, const bool is_par) except +qlat_latdata_handler
 
 cdef extern from "qlat-utils/cache.h" namespace "qlat":
 
-    std_vector[std_string] get_all_caches_info() except +
-    void displayln_malloc_stats() except +
+    std_vector[std_string] get_all_caches_info() except +qlat_latdata_handler
+    void displayln_malloc_stats() except +qlat_latdata_handler
 
 cdef extern from "qlat-utils/vector.h" namespace "qlat":
 
-    void clear_mem_cache() except +
-    void clear_all_caches() except +
+    void clear_mem_cache() except +qlat_latdata_handler
+    void clear_all_caches() except +qlat_latdata_handler
 
 ### --------------------------------------------------------
 

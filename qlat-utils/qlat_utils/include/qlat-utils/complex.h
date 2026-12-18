@@ -60,11 +60,11 @@ template <typename M>
 qacc constexpr bool is_real()
 {
   bool ret = false;
-  if (is_same<M, RealD>()) {
+  if (std::is_same_v<M, RealD>) {
     ret = true;
-  } else if (is_same<M, RealF>()) {
+  } else if (std::is_same_v<M, RealF>) {
     ret = true;
-  } else if (is_same<M, RealDD>()) {
+  } else if (std::is_same_v<M, RealDD>) {
     ret = true;
   }
   return ret;
@@ -164,9 +164,9 @@ template <typename M>
 qacc constexpr bool is_complex()
 {
   bool ret = false;
-  if (is_same<M, ComplexD>()) {
+  if (std::is_same_v<M, ComplexD>) {
     ret = true;
-  } else if (is_same<M, ComplexF>()) {
+  } else if (std::is_same_v<M, ComplexF>) {
     ret = true;
   }
   return ret;

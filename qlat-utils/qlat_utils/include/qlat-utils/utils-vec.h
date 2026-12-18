@@ -169,11 +169,44 @@ qacc RealD qnorm(const Vector<T>& m1, const Vector<T>& m2)
   return sum;
 }
 
+template <typename T, QLAT_ENABLE_IF(is_data_value_type<T>())>
+qacc RealD qnorm(const ConstVector<T>& mm)
+{
+  RealD sum = 0.0;
+  const Long size = mm.size();
+  for (Long i = 0; i < size; ++i) {
+    sum += qnorm(mm[i]);
+  }
+  return sum;
+}
+
+template <typename T, QLAT_ENABLE_IF(is_data_value_type<T>())>
+qacc RealD qnorm(const ConstVector<T>& m1, const ConstVector<T>& m2)
+{
+  RealD sum = 0.0;
+  const Long size = m1.size();
+  qassert(size == (Long)m2.size());
+  for (Long i = 0; i < size; ++i) {
+    sum += qnorm(m1[i], m2[i]);
+  }
+  return sum;
+}
+
 template <typename T>
 qacc RealD qnorm_double(const Vector<T>& m1, const Vector<T>& m2)
 {
   const Vector<RealD> dm1((RealD*)m1.data(), m1.data_size() / sizeof(RealD));
   const Vector<RealD> dm2((RealD*)m2.data(), m2.data_size() / sizeof(RealD));
+  return qnorm(dm1, dm2);
+}
+
+template <typename T>
+qacc RealD qnorm_double(const ConstVector<T>& m1, const ConstVector<T>& m2)
+{
+  const ConstVector<RealD> dm1((const RealD*)m1.data(),
+                               m1.data_size() / sizeof(RealD));
+  const ConstVector<RealD> dm2((const RealD*)m2.data(),
+                               m2.data_size() / sizeof(RealD));
   return qnorm(dm1, dm2);
 }
 
@@ -287,7 +320,27 @@ qacc Vector<M> operator+=(Vector<M> v, const Vector<M> v1)
 }
 
 template <typename M>
+qacc Vector<M> operator+=(Vector<M> v, const ConstVector<M> v1)
+{
+  qassert(v.size() == v1.size());
+  for (Long i = 0; i < v.size(); ++i) {
+    v.p[i] += v1.p[i];
+  }
+  return v;
+}
+
+template <typename M>
 qacc Vector<M> operator-=(Vector<M> v, const Vector<M> v1)
+{
+  qassert(v.size() == v1.size());
+  for (Long i = 0; i < v.size(); ++i) {
+    v.p[i] -= v1.p[i];
+  }
+  return v;
+}
+
+template <typename M>
+qacc Vector<M> operator-=(Vector<M> v, const ConstVector<M> v1)
 {
   qassert(v.size() == v1.size());
   for (Long i = 0; i < v.size(); ++i) {

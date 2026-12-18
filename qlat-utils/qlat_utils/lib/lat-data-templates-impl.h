@@ -15,18 +15,18 @@
 #include <utility>
 #include <vector>
 
+#include "lat-data-internal.h"
+
 namespace qlat
 {  //
 
-template <typename T,
-          QLAT_ENABLE_IF_ND(is_supported_element_by_lat_data<T>()) B>
+template <typename T, QLAT_ENABLE_IF_ND(IsBasicLatDataType<T>::value) B>
 LatDataT<T, B>::LatDataT()
 {
   init();
 }
 
-template <typename T,
-          QLAT_ENABLE_IF_ND(is_supported_element_by_lat_data<T>()) B>
+template <typename T, QLAT_ENABLE_IF_ND(IsBasicLatDataType<T>::value) B>
 void LatDataT<T, B>::init()
 {
   clear(info);
@@ -35,22 +35,19 @@ void LatDataT<T, B>::init()
   res[0] = T(0);
 }
 
-template <typename T,
-          QLAT_ENABLE_IF_ND(is_supported_element_by_lat_data<T>()) B>
+template <typename T, QLAT_ENABLE_IF_ND(IsBasicLatDataType<T>::value) B>
 Int LatDataT<T, B>::ndim() const
 {
   return info.size();
 }
 
-template <typename T,
-          QLAT_ENABLE_IF_ND(is_supported_element_by_lat_data<T>()) B>
+template <typename T, QLAT_ENABLE_IF_ND(IsBasicLatDataType<T>::value) B>
 T* LatDataT<T, B>::data()
 {
   return res.data();
 }
 
-template <typename T,
-          QLAT_ENABLE_IF_ND(is_supported_element_by_lat_data<T>()) B>
+template <typename T, QLAT_ENABLE_IF_ND(IsBasicLatDataType<T>::value) B>
 const T* LatDataT<T, B>::data() const
 {
   return res.data();
@@ -94,6 +91,12 @@ Vector<T> get_data(const LatDataT<T>& ld)
 }
 
 template <typename T>
+ConstVector<T> get_data_const(const LatDataT<T>& ld)
+{
+  return get_data_const(ld.res);
+}
+
+template <typename T>
 void set_zero(LatDataT<T>& ld)
 {
   memset(ld.res.data(), 0, ld.res.size() * sizeof(T));
@@ -113,9 +116,7 @@ Vector<T> lat_data_get(LatDataT<T>& ld)
 }
 
 template <typename T>
-Vector<T> lat_data_get_const(const LatDataT<T>& ld)
-// Be cautious about the const property
-// 改不改靠自觉
+ConstVector<T> lat_data_get_const(const LatDataT<T>& ld)
 {
   array<Int, 0> idx;
   return lat_data_get_const(ld, idx);
@@ -128,7 +129,7 @@ void lat_data_alloc(LatDataT<T>& ld)
 }
 
 template <typename T>
-Int glb_sum(LatDataT<T>& ld)
+Int glb_sum_in_place(LatDataT<T>& ld)
 {
   return glb_sum_vec(get_data(ld.res));
 }
@@ -276,6 +277,35 @@ LatDataT<T> operator*(const RealD factor, const LatDataT<T>& ld)
   return ld * factor;
 }
 
+template <typename T, QLAT_ENABLE_IF_ND(is_complex<T>()) B>
+const LatDataT<T>& operator*=(LatDataT<T>& ld, const ComplexD& factor)
+{
+  const T c_factor = static_cast<T>(factor);
+  for (Long i = 0; i < (Long)ld.res.size(); ++i) {
+    ld.res[(size_t)i] *= c_factor;
+  }
+  return ld;
+}
+
+template <typename T, QLAT_ENABLE_IF_ND(is_complex<T>()) B>
+LatDataT<T> operator*(const LatDataT<T>& ld, const ComplexD& factor)
+{
+  LatDataT<T> ret;
+  ret.info = ld.info;
+  ret.res = ld.res;
+  const T c_factor = static_cast<T>(factor);
+  for (Long i = 0; i < (Long)ret.res.size(); ++i) {
+    ret.res[(size_t)i] *= c_factor;
+  }
+  return ret;
+}
+
+template <typename T, QLAT_ENABLE_IF_ND(is_complex<T>()) B>
+LatDataT<T> operator*(const ComplexD& factor, const LatDataT<T>& ld)
+{
+  return ld * factor;
+}
+
 template <typename T>
 const LatDataT<T>& operator+=(LatDataT<T>& ld, const LatDataT<T>& ld1)
 {
@@ -348,12 +378,12 @@ LatDataT<T> operator-(const LatDataT<T>& ld)
 template <typename T>
 LatDataT<T>& LatData::as_typed()
 {
-  static_assert(is_supported_element_by_lat_data<T>(),
+  static_assert(IsBasicLatDataType<T>::value,
                 "LatData::as_typed<T> requires T to be ComplexD, RealD, "
                 "ComplexF, RealF, Long, or Int");
   LatDataT<T>* p = std::get_if<LatDataT<T>>(&data);
   if (nullptr == p) {
-    throw LatDataRuntimeError(
+    detail::throw_runtime(
         LatDataErrorKind::WrongElementKind,
         "LatData::as_typed: requested element type does not match the "
         "active element kind");
@@ -364,12 +394,12 @@ LatDataT<T>& LatData::as_typed()
 template <typename T>
 const LatDataT<T>& LatData::as_typed() const
 {
-  static_assert(is_supported_element_by_lat_data<T>(),
+  static_assert(IsBasicLatDataType<T>::value,
                 "LatData::as_typed<T> requires T to be ComplexD, RealD, "
                 "ComplexF, RealF, Long, or Int");
   const LatDataT<T>* p = std::get_if<LatDataT<T>>(&data);
   if (nullptr == p) {
-    throw LatDataRuntimeError(
+    detail::throw_runtime(
         LatDataErrorKind::WrongElementKind,
         "LatData::as_typed: requested element type does not match the "
         "active element kind");
@@ -380,12 +410,12 @@ const LatDataT<T>& LatData::as_typed() const
 template <typename T>
 LatData LatData::from_typed(const LatDataT<T>& ld)
 {
-  static_assert(is_supported_element_by_lat_data<T>(),
+  static_assert(IsBasicLatDataType<T>::value,
                 "LatData::from_typed<T> requires T to be ComplexD, RealD, "
                 "ComplexF, RealF, Long, or Int");
-  if constexpr (is_supported_element_by_lat_data<T>()) {
+  if constexpr (IsBasicLatDataType<T>::value) {
     LatDataPayload payload(ld);
-    return LatData(std::move(payload), element_to_data_type<T>());
+    return LatData(std::move(payload), IsBasicLatDataType<T>::dtype);
   } else {
     return LatData();
   }

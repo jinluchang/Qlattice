@@ -55,7 +55,19 @@ crc32_t crc32(const crc32_t initial, const Vector<M> v)
 }
 
 template <typename M>
+crc32_t crc32(const crc32_t initial, const ConstVector<M> v)
+{
+  return crc32(initial, v.data(), v.data_size());
+}
+
+template <typename M>
 crc32_t crc32(const Vector<M> v)
+{
+  return crc32(0, v.data(), v.data_size());
+}
+
+template <typename M>
+crc32_t crc32(const ConstVector<M> v)
 {
   return crc32(0, v.data(), v.data_size());
 }
@@ -91,7 +103,19 @@ crc32_t crc32_par(const Vector<M> v)
 }
 
 template <typename M>
+crc32_t crc32_par(const ConstVector<M> v)
+{
+  return crc32_par(v.data(), v.data_size());
+}
+
+template <typename M>
 crc32_t crc32_par(const crc32_t initial, const Vector<M> v)
+{
+  return crc32_shift(initial, v.data_size()) ^ crc32_par(v);
+}
+
+template <typename M>
+crc32_t crc32_par(const crc32_t initial, const ConstVector<M> v)
 {
   return crc32_shift(initial, v.data_size()) ^ crc32_par(v);
 }
