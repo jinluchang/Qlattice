@@ -127,7 +127,7 @@ void points_selection_from_lat_data(PointsSelection& psel,
   qassert(ld.info[0].indices[0] == "total_site");
   const Long n_points = ld.info[0].size - 1;
   Coordinate total_site;
-  const Vector<Int> v = lat_data_get_const(ld, make_array<Int>(0));
+  const ConstVector<Int> v = lat_data_get_const(ld, make_array<Int>(0));
   for (Int mu = 0; mu < 4; ++mu) {
     total_site[mu] = v[mu];
   }
@@ -135,7 +135,7 @@ void points_selection_from_lat_data(PointsSelection& psel,
   psel.init(total_site, n_points, points_dist_type);
   for (Long idx = 0; idx < psel.size(); ++idx) {
     Coordinate& c = psel[idx];
-    const Vector<Int> v = lat_data_get_const(ld, make_array<Int>(idx + 1));
+    const ConstVector<Int> v = lat_data_get_const(ld, make_array<Int>(idx + 1));
     for (Int mu = 0; mu < 4; ++mu) {
       c[mu] = v[mu];
     }
@@ -245,10 +245,9 @@ PointsSelection load_points_selection(const std::string& path)
   LatData any;
   any.load_node(path);
   if (any.dtype != DataType::Int) {
-    throw std::runtime_error(
-        ssprintf("load_points_selection: expected dtype '%s', got '%s'.",
-                 latdata::dtype_name(DataType::Int).c_str(),
-                 latdata::dtype_name(any.dtype).c_str()));
+    throw std::runtime_error(ssprintf(
+        "load_points_selection: expected dtype '%s', got '%s'.",
+        dtype_name(DataType::Int).c_str(), dtype_name(any.dtype).c_str()));
   }
   const LatDataT<Int>& view = any.as_typed<Int>();
   PointsSelection psel;
@@ -272,7 +271,7 @@ crc32_t crc32_par(const PointsSelection& psel)
   PointsSelection psel_ec;
   psel_ec = psel;
   to_from_big_endian(get_data(psel_ec.xgs), true);
-  return crc32_par(get_data(psel_ec.xgs));
+  return crc32_par(get_data_const(psel_ec.xgs));
 }
 
 void set_sqrt_field(SelectedPoints<RealD>& sp, const SelectedPoints<RealD>& sp1)
@@ -282,7 +281,7 @@ void set_sqrt_field(SelectedPoints<RealD>& sp, const SelectedPoints<RealD>& sp1)
   const Int multiplicity = sp1.multiplicity;
   sp.init(n_points, multiplicity, sp1.points_dist_type);
   qthread_for(idx, n_points, {
-    const Vector<RealD> spv1 = sp1.get_elems_const(idx);
+    const ConstVector<RealD> spv1 = sp1.get_elems_const(idx);
     Vector<RealD> spv = sp.get_elems(idx);
     for (Int m = 0; m < multiplicity; ++m) {
       spv[m] = std::sqrt(spv1[m]);

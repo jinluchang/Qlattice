@@ -492,7 +492,7 @@ SpinMatrixT<T> contract_spin_propagator4d(const SpinPropagator4dT<T>& snk,
       }
     }
   }
-  glb_sum(sum);
+  glb_sum_in_place(sum);
   return sum;
 }
 

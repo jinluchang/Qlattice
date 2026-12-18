@@ -90,7 +90,7 @@ inline void field_permute_mu_nu(FieldM<ComplexD, 8 * 8>& f)
   f0 = f;
 #pragma omp parallel for
   for (Long index = 0; index < geo.local_volume(); ++index) {
-    const Vector<ComplexD> fv0 = f0.get_elems_const(index);
+    const ConstVector<ComplexD> fv0 = f0.get_elems_const(index);
     Vector<ComplexD> fv = f.get_elems(index);
     for (Int mu = 0; mu < 8; ++mu) {
       for (Int nu = 0; nu < 8; ++nu) {
@@ -623,7 +623,7 @@ inline void contract_meson_chvp_acc(
     const array<int, 2> idx = make_array<int>(t_snk, t_src);
     const ComplexD mss = lat_data_get_const(ld_meson_snk_src_1_2, idx)[0];
     Vector<ComplexD> fv = mchvp.get_elems(xl);
-    const Vector<ComplexD> fv0 = chvp_3_4.get_elems_const(xl);
+    const ConstVector<ComplexD> fv0 = chvp_3_4.get_elems_const(xl);
     for (Int m = 0; m < multiplicity; ++m) {
       fv[m] += mss * fv0[m];
     }

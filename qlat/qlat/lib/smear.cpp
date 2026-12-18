@@ -181,7 +181,7 @@ static RealD gf_ape_smear_no_proj_max_norm_sq(const GaugeField& gf)
   qacc_for(index, geo.local_volume(), {
     const Geometry& geo = cf.geo();
     const Coordinate xl = geo.coordinate_from_index(index);
-    const Vector<ColorMatrix> v = gf.get_elems_const(xl);
+    const ConstVector<ColorMatrix> v = gf.get_elems_const(xl);
     RealD max_sq = 0.0;
     for (Int mu = 0; mu < DIMN; ++mu) {
       max_sq = std::max(max_sq, qnorm(v[mu]));
@@ -677,7 +677,7 @@ static void prop_spatial_smear_no_comm_acc(std::vector<FermionField4d>& ff_vec,
         Vector<ComplexD> v = ff.get_elems(index);
         qassert(v.size() == num_color_vec * 3);
         {
-          const Vector<ComplexD> v1 = ff1.get_elems_const(index);
+          const ConstVector<ComplexD> v1 = ff1.get_elems_const(index);
           qassert(v1.size() == v.size());
           alignas(16) const ComplexD* p1 =
               &(v1.p[id_chunk_color_vec * chunk_num_color_vec * 3]);
@@ -691,11 +691,11 @@ static void prop_spatial_smear_no_comm_acc(std::vector<FermionField4d>& ff_vec,
             pp[2] = one_minus_coef * pp1[2];
           }
         }
-        const Vector<ColorMatrix> gfv = gf_spatial.get_elems_const(index);
+        const ConstVector<ColorMatrix> gfv = gf_spatial.get_elems_const(index);
         for (Int dir = -dir_limit; dir < dir_limit; ++dir) {
           const Coordinate xl1 = coordinate_shifts(xl, dir);
           const Long index1 = geo.index_from_coordinate(xl1);
-          const Vector<ComplexD> v11 = ff1.get_elems_const(index1);
+          const ConstVector<ComplexD> v11 = ff1.get_elems_const(index1);
           qassert(v11.size() == v.size());
           const ColorMatrix& link = gfv[dir + 3];
           alignas(16) const ComplexD* pl = link.p;
@@ -720,7 +720,7 @@ static void prop_spatial_smear_no_comm_acc(std::vector<FermionField4d>& ff_vec,
   ff1.init();
   gf_spatial.init();
   qacc_for(index, geo.local_volume(), {
-    const Vector<ComplexD> v = ff.get_elems_const(index);
+    const ConstVector<ComplexD> v = ff.get_elems_const(index);
     for (Int id_field = 0; id_field < num_field; ++id_field) {
       WilsonVector& wv = ffv_vec[id_field].get_elem(index);
       for (Int s = 0; s < 4; ++s) {
@@ -819,8 +819,8 @@ static void prop_spatial_smear_no_comm_cpu(std::vector<FermionField4d>& ff_vec,
       qacc_for(index, geo.local_volume(), {
         const Geometry& geo = gf_spatial.geo();
         const Coordinate xl = geo.coordinate_from_index(index);
-        const Vector<ColorMatrix> gfv = gf_spatial.get_elems_const(index);
-        const Vector<ComplexD> v1 = ff1.get_elems_const(index);
+        const ConstVector<ColorMatrix> gfv = gf_spatial.get_elems_const(index);
+        const ConstVector<ComplexD> v1 = ff1.get_elems_const(index);
         Vector<ComplexD> v = ff.get_elems(index);
         qassert(v.size() == v1.size());
         qassert(v.size() == num_color_vec * 3);
@@ -828,7 +828,7 @@ static void prop_spatial_smear_no_comm_cpu(std::vector<FermionField4d>& ff_vec,
         for (Int dir = -dir_limit; dir < dir_limit; ++dir) {
           const Coordinate xl1 = coordinate_shifts(xl, dir);
           const Long index1 = geo.index_from_coordinate(xl1);
-          const Vector<ComplexD> v11 = ff1.get_elems_const(index1);
+          const ConstVector<ComplexD> v11 = ff1.get_elems_const(index1);
           const ColorMatrix& link = gfv[dir + 3];
           alignas(16) const ComplexD* pl = link.p;
           alignas(64) const ComplexD* p11 = v11.p;
@@ -853,7 +853,7 @@ static void prop_spatial_smear_no_comm_cpu(std::vector<FermionField4d>& ff_vec,
   ff1.init();
   gf_spatial.init();
   qacc_for(index, geo.local_volume(), {
-    const Vector<ComplexD> v = ff.get_elems_const(index);
+    const ConstVector<ComplexD> v = ff.get_elems_const(index);
     for (Int id_field = 0; id_field < num_field; ++id_field) {
       WilsonVector& wv = ffv_vec[id_field].get_elem(index);
       for (Int s = 0; s < 4; ++s) {

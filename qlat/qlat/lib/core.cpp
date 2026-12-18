@@ -25,16 +25,17 @@ void Geometry::init(const Coordinate& total_site)
   if (not geon_.initialized) {
     Qerr(
         "Geometry::init(total_site): qlat is not initialized, so the global "
-        "geometry node (and thus size_node) is unknown; call q.begin_with_mpi() "
+        "geometry node (and thus size_node) is unknown; call "
+        "q.begin_with_mpi() "
         "(or q.begin(id_node, size_node)) first");
   }
   Coordinate node_site_;
   for (Int i = 0; i < DIMN; ++i) {
     Qassert_info(0 == total_site[i] % geon_.size_node[i], {
-      qerr(ssprintf("Geometry::init(total_site=%s): total_site[%d]=%d is not "
-                    "divisible by size_node[%d]=%d",
-                    show(total_site).c_str(), i, total_site[i], i,
-                    geon_.size_node[i]));
+      qerr(ssprintf(
+          "Geometry::init(total_site=%s): total_site[%d]=%d is not "
+          "divisible by size_node[%d]=%d",
+          show(total_site).c_str(), i, total_site[i], i, geon_.size_node[i]));
     });
     node_site_[i] = total_site[i] / geon_.size_node[i];
   }
@@ -226,7 +227,7 @@ void set_field_m(Field<Char>& f, const Field<Char>& f1, const Int m,
   const Int m1_c = m1 * sizeof_m;
   const Long local_volume = geo.local_volume();
   qacc_for(index, local_volume, {
-    const Vector<Char> v1 = f1.get_elems_const(index);
+    const ConstVector<Char> v1 = f1.get_elems_const(index);
     const Vector<Char> v1s(v1.p + m1_c, sizeof_m);
     Vector<Char> v = f.get_elems(index);
     Vector<Char> vs(v.p + m_c, sizeof_m);

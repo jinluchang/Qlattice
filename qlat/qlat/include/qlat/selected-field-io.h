@@ -42,11 +42,11 @@ crc32_t field_crc32(const SelectedField<M>& sf, const FieldSelection& fsel,
   for (Int i = 0; i < (int)sfs.size(); ++i) {
     const Int new_id_node = sfs[i].geo().geon.id_node;
     qassert(sfs[i].geo().geon.num_node == new_num_node);
-    const Vector<M> v = get_data(sfs[i].field);
+    const ConstVector<M> v = get_data_const(sfs[i].field);
     crc ^= crc32_shift(crc32_par(v),
                        (new_num_node - new_id_node - 1) * v.data_size());
   }
-  glb_sum(get_data_char(crc));
+  glb_sum_in_place(get_data_char(crc));
   return crc;
 }
 
@@ -81,7 +81,7 @@ Long write_selected_field(const SelectedField<M>& sf, const std::string& path,
     n_elems_vec[id_node] = fsels[i].n_elems;
     sfs[i].init(fsels[i], multiplicity);
   }
-  glb_sum(n_elems_vec);
+  glb_sum_in_place(n_elems_vec);
   std::vector<Long> data_offset_vec(new_num_node + 1, 0);
   Long total_bytes = 0;
   for (Int i = 0; i < new_num_node; ++i) {
@@ -93,11 +93,11 @@ Long write_selected_field(const SelectedField<M>& sf, const std::string& path,
   for (Int i = 0; i < (int)sfs.size(); ++i) {
     const Int new_id_node = sfs[i].geo().geon.id_node;
     qassert(sfs[i].geo().geon.num_node == new_num_node);
-    const Vector<M> v = get_data(sfs[i].field);
+    const ConstVector<M> v = get_data_const(sfs[i].field);
     crc ^= crc32_shift(crc32_par(v),
                        (total_bytes - data_offset_vec[new_id_node + 1]));
   }
-  glb_sum(get_data_char(crc));
+  glb_sum_in_place(get_data_char(crc));
   if (get_force_field_write_sizeof_M() == 0) {
     qtouch_info(path + ".partial",
                 make_selected_field_header(geo, multiplicity, sizeof(M), crc));
@@ -121,7 +121,7 @@ Long write_selected_field(const SelectedField<M>& sf, const std::string& path,
       const Int id_node =
           get_id_node_from_new_id_node(new_id_node, new_num_node, num_node);
       if (0 == id_node) {
-        assign(v, get_data(sfs[new_id_node].field));
+        assign(v, get_data_const(sfs[new_id_node].field));
       } else {
         mpi_recv(v.data(), v.data_size(), MPI_BYTE, id_node, mpi_tag,
                  get_comm());
@@ -131,9 +131,8 @@ Long write_selected_field(const SelectedField<M>& sf, const std::string& path,
     qfclose(fp);
   } else {
     for (size_t i = 0; i < sfs.size(); ++i) {
-      const Vector<M> v = get_data(sfs[i].field);
-      mpi_send((void*)v.data(), v.data_size(), MPI_BYTE, 0, mpi_tag,
-               get_comm());
+      const ConstVector<M> v = get_data_const(sfs[i].field);
+      mpi_send(v.data(), v.data_size(), MPI_BYTE, 0, mpi_tag, get_comm());
     }
   }
   qrename_info(path + ".partial", path);
@@ -194,7 +193,7 @@ Long read_selected_field(SelectedField<M>& sf, const std::string& path,
     n_elems_vec[id_node] = fsels[i].n_elems;
     sfs[i].init(fsels[i], multiplicity);
   }
-  glb_sum(n_elems_vec);
+  glb_sum_in_place(n_elems_vec);
   std::vector<Long> data_offset_vec(new_num_node + 1, 0);
   Long total_bytes = 0;
   for (Int i = 0; i < new_num_node; ++i) {
@@ -217,7 +216,7 @@ Long read_selected_field(SelectedField<M>& sf, const std::string& path,
     }
     qfclose(fp);
   }
-  glb_sum(get_data_char(crc));
+  glb_sum_in_place(get_data_char(crc));
   if (crc != crc_info) {
     displayln_info(
         fname +

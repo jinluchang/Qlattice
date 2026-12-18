@@ -715,7 +715,7 @@ Long write(ShuffledFieldsWriter& sfw, const std::string& fn,
     }
     SYNC_NODE();
   }
-  glb_sum(total_bytes);
+  glb_sum_in_place(total_bytes);
   save_fields_index(sfw, fn);
   timer.flops += total_bytes;
   return total_bytes;
@@ -748,7 +748,7 @@ Long write(ShuffledFieldsWriter& sfw, const std::string& fn,
     }
     SYNC_NODE();
   }
-  glb_sum(total_bytes);
+  glb_sum_in_place(total_bytes);
   save_fields_index(sfw, fn);
   timer.flops += total_bytes;
   return total_bytes;
@@ -770,7 +770,7 @@ void set_field_info_from_fields(Coordinate& total_site, Int& multiplicity,
       available_nodes[id_node] = get_id_node() + 1;
     }
   }
-  glb_sum(available_nodes);
+  glb_sum_in_place(available_nodes);
   Int id_node_first_available = 0;
   Int id_node_bcast_from = 0;
   for (Int i = 0; i < (int)available_nodes.size(); ++i) {
@@ -818,7 +818,7 @@ void set_field_info_from_fields(Coordinate& total_site, Int& multiplicity,
       available_nodes[id_node] = get_id_node() + 1;
     }
   }
-  glb_sum(available_nodes);
+  glb_sum_in_place(available_nodes);
   Int id_node_first_available = 0;
   Int id_node_bcast_from = 0;
   for (Int i = 0; i < (int)available_nodes.size(); ++i) {
@@ -879,7 +879,7 @@ Long read(ShuffledFieldsReader& sfr, const std::string& fn, Field<M>& field)
     }
     SYNC_NODE();
   }
-  glb_sum(total_bytes);
+  glb_sum_in_place(total_bytes);
   if (0 != zero_size_count) {
     qassert(0 == total_bytes);
   }
@@ -930,7 +930,7 @@ Long read(ShuffledFieldsReader& sfr, const std::string& fn,
     }
     SYNC_NODE();
   }
-  glb_sum(total_bytes);
+  glb_sum_in_place(total_bytes);
   if (0 != zero_size_count) {
     qassert(0 == total_bytes);
   }
@@ -985,7 +985,7 @@ Long read(ShuffledFieldsReader& sfr, const std::string& fn,
     }
     SYNC_NODE();
   }
-  glb_sum(total_bytes);
+  glb_sum_in_place(total_bytes);
   if (0 != zero_size_count) {
     qassert(0 == total_bytes);
   }

@@ -30,7 +30,7 @@ inline LatDataT<ComplexD> contract_pion(const Propagator4d& prop,
     const Int tsep = mod(xg[3] - tslice_src, total_site[3]);
     ldv[tsep] += val;
   }
-  glb_sum(ld);
+  glb_sum_in_place(ld);
   return ld;
 }
 
@@ -72,7 +72,7 @@ inline LatDataT<ComplexD> contract_pion(const SelProp& prop,
     const Int tsep = mod(xg[3] - tslice_src, total_site[3]);
     ldv[tsep] += val;
   }
-  glb_sum(ld);
+  glb_sum_in_place(ld);
   ld *= 1.0 / get_fsel_prob(fsel);
   return ld;
 }
@@ -96,7 +96,7 @@ inline LatDataT<ComplexD> contract_kaon(const SelProp& prop1,
     const Int tsep = mod(xg[3] - tslice_src, total_site[3]);
     ldv[tsep] += val;
   }
-  glb_sum(ld);
+  glb_sum_in_place(ld);
   ld *= 1.0 / get_fsel_prob(fsel);
   return ld;
 }
@@ -207,7 +207,7 @@ inline LatDataT<ComplexD> contract_two_point_function(
       }
     }
   }
-  glb_sum(m_ts);
+  glb_sum_in_place(m_ts);
   LatDataT<ComplexD> ld = mk_two_point_table(total_site);
   set_zero(ld);
   for (Int tsep = 0; tsep < total_site[3]; ++tsep) {
@@ -396,7 +396,7 @@ inline LatDataT<ComplexD> contract_three_point_function(
       wm_ts[t] += gwm_ts[i * total_site[3] + t];
     }
   }
-  glb_sum(wm_ts);
+  glb_sum_in_place(wm_ts);
   LatDataT<ComplexD> ld = mk_three_point_table(total_site);
   const Int tsep = mod(tb - ta, total_site[3]);
   for (Int t = 0; t < total_site[3]; ++t) {

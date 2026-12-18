@@ -5,6 +5,7 @@
 #include <qlat-utils/mpi-auto.h>
 #include <qlat-utils/type-traits.h>
 #include <qlat/core.h>
+#include <qlat/type-traits.h>
 #include <qlat/utils-coordinate.h>
 
 #ifndef QLAT_NO_MALLOPT
@@ -13,17 +14,10 @@
 
 #include <mpi.h>
 
+#include <type_traits>
+
 namespace qlat
 {  //
-
-template <typename M>
-struct IsMpiDataType {
-  static constexpr bool value = false;
-  static constexpr bool is_complex = false;
-  using ElementaryType = M;
-  static const std::string get_type_name() { return "unknown_type"; }
-  static MPI_Datatype get_mpi_datatype() { return MPI_BYTE; }
-};
 
 template <>
 struct IsMpiDataType<int8_t> {
@@ -274,7 +268,7 @@ Int mpi_allreduce(const Vector<M>& sendbuf, Vector<M> recvbuf, MPI_Op op,
 template <typename M, QLAT_ENABLE_IF(is_mpi_datatype<M>())>
 Int glb_sum(Vector<M> recvbuf, const Vector<M>& sendbuf)
 {
-  if (is_same<M, Char>()) {
+  if (std::is_same_v<M, Char>) {
     return mpi_allreduce(sendbuf, recvbuf, MPI_BXOR, get_comm());
   }
   return mpi_allreduce(sendbuf, recvbuf, MPI_SUM, get_comm());
@@ -293,7 +287,7 @@ Int glb_min(Vector<M> recvbuf, const Vector<M>& sendbuf)
 }
 
 template <typename T, QLAT_ENABLE_IF(is_get_data_type<T>())>
-Int glb_sum(T& xx)
+Int glb_sum_in_place(T& xx)
 {
   TIMER("glb_sum(T&xx)");
   using E = typename IsDataVectorType<T>::ElementaryType;
@@ -307,10 +301,10 @@ Int glb_sum(T& xx)
 }
 
 template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>())>
-Int glb_sum(Vector<M> xx)
+Int glb_sum_in_place(Vector<M> xx)
 // so that xx don't have to be a reference
 {
-  return glb_sum<Vector<M>>(xx);
+  return glb_sum_in_place<Vector<M>>(xx);
 }
 
 template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>())>
@@ -318,7 +312,7 @@ M f_glb_sum(const M& xx)
 // so that xx don't have to be a reference
 {
   M v = xx;
-  const Int code = glb_sum(v);
+  const Int code = glb_sum_in_place(v);
   Qassert(code == 0);
   return v;
 }
@@ -533,7 +527,8 @@ template <typename T1, typename T2,
           typename E1 = typename IsDataVectorType<T1>::ElementaryType,
           typename E2 = typename IsDataVectorType<T2>::ElementaryType,
           QLAT_ENABLE_IF(is_data_vector_type<T1>() and
-                         is_data_vector_type<T2>() and (is_same<E1, E2>()))>
+                         is_data_vector_type<T2>() and
+                         (std::is_same_v<E1, E2>))>
 Int all_gather(T1& recv, const T2& send)
 {
   Vector<Char> vec_recv = get_data_char(recv);
@@ -545,7 +540,8 @@ template <typename M1, typename T2,
           typename E1 = typename IsDataValueType<M1>::ElementaryType,
           typename E2 = typename IsDataVectorType<T2>::ElementaryType,
           QLAT_ENABLE_IF(is_data_value_type<M1>() and
-                         is_data_vector_type<T2>() and (is_same<E1, E2>()))>
+                         is_data_vector_type<T2>() and
+                         (std::is_same_v<E1, E2>))>
 Int all_gather(Vector<M1> recv, const T2& send)
 {
   Vector<Char> vec_recv = get_data_char(recv);

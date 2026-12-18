@@ -138,7 +138,7 @@ void set_rand_gauge_momentum(GaugeMomentum& gm, const Field<RealD>& mf,
   const Geometry& geo = gm.geo();
   qassert(check_matching_geo(geo, mf.geo()));
   qacc_for(index, geo.local_volume(), {
-    const Vector<RealD> vm = mf.get_elems_const(index);
+    const ConstVector<RealD> vm = mf.get_elems_const(index);
     Vector<ColorMatrix> v = gm.get_elems(index);
     const RealD inf = std::numeric_limits<RealD>::infinity();
     for (Int m = 0; m < 4; ++m) {
@@ -160,7 +160,7 @@ RealD gm_hamilton_node(const GaugeMomentum& gm)
   qacc_for(index, geo.local_volume(), {
     const Geometry& geo = fd.geo();
     const Coordinate xl = geo.coordinate_from_index(index);
-    const Vector<ColorMatrix> gm_v = gm.get_elems_const(xl);
+    const ConstVector<ColorMatrix> gm_v = gm.get_elems_const(xl);
     RealD s = 0.0;
     qassert(gm_v.size() == 4);
     for (Int mu = 0; mu < 4; ++mu) {
@@ -187,8 +187,8 @@ RealD gm_hamilton_node(const GaugeMomentum& gm, const Field<RealD>& mf)
   qacc_for(index, geo.local_volume(), {
     const Geometry& geo = fd.geo();
     const Coordinate xl = geo.coordinate_from_index(index);
-    const Vector<ColorMatrix> gm_v = gm.get_elems_const(xl);
-    const Vector<RealD> mf_v = mf.get_elems_const(xl);
+    const ConstVector<ColorMatrix> gm_v = gm.get_elems_const(xl);
+    const ConstVector<RealD> mf_v = mf.get_elems_const(xl);
     RealD s = 0.0;
     qassert(gm_v.size() == 4);
     for (Int mu = 0; mu < 4; ++mu) {
@@ -307,7 +307,7 @@ RealD gf_hamilton(const GaugeField& gf, const GaugeAction& ga)
 {
   TIMER("gf_hamilton");
   RealD energy = gf_hamilton_node(gf, ga);
-  glb_sum(energy);
+  glb_sum_in_place(energy);
   return energy;
 }
 
@@ -321,7 +321,7 @@ void gf_evolve(GaugeField& gf, const GaugeMomentum& gm, const RealD step_size)
     const Geometry& geo = gf.geo();
     const Coordinate xl = geo.coordinate_from_index(index);
     Vector<ColorMatrix> gf_v = gf.get_elems(xl);
-    const Vector<ColorMatrix> gm_v = gm.get_elems_const(xl);
+    const ConstVector<ColorMatrix> gm_v = gm.get_elems_const(xl);
     qassert(gf_v.size() == 4);
     qassert(gm_v.size() == 4);
     for (Int mu = 0; mu < 4; ++mu) {
@@ -341,7 +341,7 @@ void gf_evolve_dual(GaugeField& gf, const GaugeMomentum& gm_dual,
     const Geometry& geo = gf.geo();
     const Coordinate xl = geo.coordinate_from_index(index);
     Vector<ColorMatrix> gf_v = gf.get_elems(xl);
-    const Vector<ColorMatrix> gm_v = gm_dual.get_elems_const(xl);
+    const ConstVector<ColorMatrix> gm_v = gm_dual.get_elems_const(xl);
     qassert(gf_v.size() == 4);
     qassert(gm_v.size() == 4);
     for (Int mu = 0; mu < 4; ++mu) {
@@ -362,8 +362,8 @@ void gf_evolve(GaugeField& gf, const GaugeMomentum& gm, const Field<RealD>& mf,
     const Geometry& geo = gf.geo();
     const Coordinate xl = geo.coordinate_from_index(index);
     Vector<ColorMatrix> gf_v = gf.get_elems(xl);
-    const Vector<ColorMatrix> gm_v = gm.get_elems_const(xl);
-    const Vector<RealD> mf_v = mf.get_elems_const(xl);
+    const ConstVector<ColorMatrix> gm_v = gm.get_elems_const(xl);
+    const ConstVector<RealD> mf_v = mf.get_elems_const(xl);
     qassert(gf_v.size() == 4);
     qassert(gm_v.size() == 4);
     qassert(mf_v.size() == 4);
@@ -386,8 +386,8 @@ void gf_evolve_dual(GaugeField& gf, const GaugeMomentum& gm_dual,
     const Geometry& geo = gf.geo();
     const Coordinate xl = geo.coordinate_from_index(index);
     Vector<ColorMatrix> gf_v = gf.get_elems(xl);
-    const Vector<ColorMatrix> gm_v = gm_dual.get_elems_const(xl);
-    const Vector<RealD> mf_v = mf_dual.get_elems_const(xl);
+    const ConstVector<ColorMatrix> gm_v = gm_dual.get_elems_const(xl);
+    const ConstVector<RealD> mf_v = mf_dual.get_elems_const(xl);
     qassert(gf_v.size() == 4);
     qassert(gm_v.size() == 4);
     qassert(mf_v.size() == 4);
@@ -407,7 +407,7 @@ void field_color_matrix_exp(Field<ColorMatrix>& fc,
   fc.init(geo, multiplicity);
   qacc_for(index, geo.local_volume(), {
     Vector<ColorMatrix> v = fc.get_elems(index);
-    const Vector<ColorMatrix> v1 = fc1.get_elems_const(index);
+    const ConstVector<ColorMatrix> v1 = fc1.get_elems_const(index);
     for (Int m = 0; m < multiplicity; ++m) {
       ColorMatrix cm = coef * v1[m];
       v[m] = make_color_matrix_exp(cm);
@@ -437,8 +437,8 @@ void field_color_matrix_mul(Field<ColorMatrix>& fc,
   fc.init(geo, multiplicity);
   qacc_for(index, geo.local_volume(), {
     Vector<ColorMatrix> v = fc.get_elems(index);
-    const Vector<ColorMatrix> v1 = fc1.get_elems_const(index);
-    const Vector<ColorMatrix> v2 = fc2.get_elems_const(index);
+    const ConstVector<ColorMatrix> v1 = fc1.get_elems_const(index);
+    const ConstVector<ColorMatrix> v2 = fc2.get_elems_const(index);
     for (Int m = 0; m < multiplicity; ++m) {
       ColorMatrix cm = v1[m % multiplicity1] * v2[m % multiplicity2];
       v[m] = cm;
@@ -519,7 +519,7 @@ void gm_apply_gauge_transformation(GaugeMomentum& gm, const GaugeMomentum& gm0,
     const ColorMatrix t0 = gt.get_elem(xl);
     const ColorMatrix t0_dag = matrix_adjoint(t0);
     Vector<ColorMatrix> gm_v = gm.get_elems(xl);
-    const Vector<ColorMatrix> gm0_v = gm0.get_elems_const(xl);
+    const ConstVector<ColorMatrix> gm0_v = gm0.get_elems_const(xl);
     qassert(gm_v.size() == 4);
     qassert(gm0_v.size() == 4);
     for (Int mu = 0; mu < 4; ++mu) {
@@ -544,8 +544,8 @@ void set_gm_force_dual(GaugeMomentum& gm_force_dual, const GaugeField& gf,
     const Geometry& geo = gf.geo();
     const Coordinate xl = geo.coordinate_from_index(index);
     Vector<ColorMatrix> gm_dual_v = gm_force_dual.get_elems(xl);
-    const Vector<ColorMatrix> gf_v = gf.get_elems_const(xl);
-    const Vector<ColorMatrix> gm_v = gm_force.get_elems_const(xl);
+    const ConstVector<ColorMatrix> gf_v = gf.get_elems_const(xl);
+    const ConstVector<ColorMatrix> gm_v = gm_force.get_elems_const(xl);
     qassert(gm_dual_v.size() == 4);
     qassert(gf_v.size() == 4);
     qassert(gm_v.size() == 4);
@@ -587,8 +587,8 @@ RealD project_gauge_transform(GaugeMomentum& gm, GaugeMomentum& gm_dual,
   qacc_for(index, geo.local_volume(), {
     const Geometry& geo = gm.geo();
     const Coordinate xl = geo.coordinate_from_index(index);
-    const Vector<ColorMatrix> v1 = gm.get_elems_const(xl);
-    const Vector<RealD> vm1 = mf.get_elems_const(xl);
+    const ConstVector<ColorMatrix> v1 = gm.get_elems_const(xl);
+    const ConstVector<RealD> vm1 = mf.get_elems_const(xl);
     const RealD inf = std::numeric_limits<RealD>::infinity();
     ColorMatrix v_sum;
     set_zero(v_sum);
@@ -614,8 +614,8 @@ RealD project_gauge_transform(GaugeMomentum& gm, GaugeMomentum& gm_dual,
     const Coordinate xl = geo.coordinate_from_index(index);
     Vector<ColorMatrix> v1 = gm.get_elems(index);
     Vector<ColorMatrix> v2 = gm_dual.get_elems(index);
-    const Vector<RealD> vm1 = mf.get_elems_const(xl);
-    const Vector<RealD> vm2 = mf_dual.get_elems_const(xl);
+    const ConstVector<RealD> vm1 = mf.get_elems_const(xl);
+    const ConstVector<RealD> vm2 = mf_dual.get_elems_const(xl);
     const ColorMatrix& ag1 = gm_ag_ext.get_elem(xl);
     const RealD inf = std::numeric_limits<RealD>::infinity();
     for (Int m = 0; m < 4; ++m) {
@@ -678,8 +678,8 @@ void dot_gauge_momentum(Field<RealD>& f, const GaugeMomentum& gm1,
   f.init(gm1.geo(), 4);
   qacc_for(index, f.geo().local_volume(), {
     // const Geometry& geo = f1.geo();
-    const Vector<ColorMatrix> v1 = gm1.get_elems_const(index);
-    const Vector<ColorMatrix> v2 = gm2.get_elems_const(index);
+    const ConstVector<ColorMatrix> v1 = gm1.get_elems_const(index);
+    const ConstVector<ColorMatrix> v2 = gm2.get_elems_const(index);
     Vector<RealD> v = f.get_elems(index);
     for (Int m = 0; m < v.size(); ++m) {
       v[m] = qnorm(v1[m], v2[m]);
@@ -701,7 +701,7 @@ void set_anti_hermitian_matrix_from_basis(Field<ColorMatrix>& fc,
   fc.init(geo, multiplicity);
   Qassert(fc.geo().is_only_local);
   qacc_for(index, geo.local_volume(), {
-    const Vector<RealD> basis_v = basis.get_elems_const(index);
+    const ConstVector<RealD> basis_v = basis.get_elems_const(index);
     Vector<ColorMatrix> fc_v = fc.get_elems(index);
     for (Int m = 0; m < multiplicity; ++m) {
       array<RealD, 8> basis_arr;
@@ -726,7 +726,7 @@ void set_basis_from_anti_hermitian_matrix(Field<RealD>& basis,
   basis.init(geo, multiplicity * 8);
   Qassert(basis.geo().is_only_local);
   qacc_for(index, geo.local_volume(), {
-    const Vector<ColorMatrix> fc_v = fc.get_elems_const(index);
+    const ConstVector<ColorMatrix> fc_v = fc.get_elems_const(index);
     Vector<RealD> basis_v = basis.get_elems(index);
     for (Int m = 0; m < multiplicity; ++m) {
       const ColorMatrix& c = fc_v[m];

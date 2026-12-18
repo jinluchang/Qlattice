@@ -114,7 +114,7 @@ void set_current_moments_from_current_par(
       const Coordinate& xg_op = psel_d[idx];  // z location
       for (Int j = 0; j < 3; ++j) {
         if (xg_op[j] == xg_op_j) {
-          const Vector<WilsonMatrix> v = current.get_elems_const(idx);
+          const ConstVector<WilsonMatrix> v = current.get_elems_const(idx);
           const RealD prob = psel_d_prob_xy.get_elem(idx);
           const ComplexD weight = 1.0 / prob;
           for (Int k = 0; k < 3; ++k) {
@@ -139,7 +139,7 @@ void set_current_moments_from_current_nopar(
   cm.init(lsize);
   qfor(idx, psel_d.size(), {
     const Coordinate& xg_op = psel_d[idx];  // z location
-    const Vector<WilsonMatrix> v = current.get_elems_const(idx);
+    const ConstVector<WilsonMatrix> v = current.get_elems_const(idx);
     const RealD prob = psel_d_prob_xy.get_elem(idx);
     const ComplexD weight = 1.0 / prob;
     for (Int j = 0; j < 3; ++j) {
@@ -164,10 +164,10 @@ void set_current_moments_from_current(
                                        geo);
 }
 
-void glb_sum_current_moments(CurrentMoments<WilsonMatrix>& cm)
+Int glb_sum_in_place(CurrentMoments<WilsonMatrix>& cm)
 {
-  TIMER("glb_sum_current_moments");
-  glb_sum(cm.d);
+  TIMER("glb_sum_in_place(CurrentMoments&)");
+  return glb_sum_in_place(cm.d);
 }
 
 void contract_four_loop(SelectedPoints<Complex>& f_loop_i_rho_sigma_lambda,
@@ -207,8 +207,8 @@ void contract_four_loop(SelectedPoints<Complex>& f_loop_i_rho_sigma_lambda,
           cm_yx, xgref, total_site, c_yx, psel_d, psel_d_prob_xy, idx);
       const array<WilsonMatrix, 3> sm_xy = simple_moment_with_contact_subtract(
           cm_xy, xgref, total_site, c_xy, psel_d, psel_d_prob_xy, idx);
-      const Vector<WilsonMatrix> vc_xy = c_xy.get_elems_const(idx);
-      const Vector<WilsonMatrix> vc_yx = c_yx.get_elems_const(idx);
+      const ConstVector<WilsonMatrix> vc_xy = c_xy.get_elems_const(idx);
+      const ConstVector<WilsonMatrix> vc_yx = c_yx.get_elems_const(idx);
       Vector<Complex> v_loop = f_loop_i_rho_sigma_lambda.get_elems(idx);
       // matrix_trace(sm_yx[i] * gammas[rho], vc_xy[lambda] * gammas[sigma])
       // matrix_trace(sm_xy[i] * gammas[sigma], vc_yx[lambda] * gammas[rho])
@@ -267,7 +267,7 @@ void contract_four_combine(
     const Coordinate xg_z = psel_d[idx];
     if (sqr(smod(xg_z - xg_x, total_site)) <= r_sq_limit and
         sqr(smod(xg_z - xg_y, total_site)) <= r_sq_limit) {
-      const Vector<Complex> v_loop =
+      const ConstVector<Complex> v_loop =
           f_loop_i_rho_sigma_lambda.get_elems_const(idx);
       const ManyMagneticMoments& mmm = smf.get_elem(idx);
       const ManyMagneticMoments pion_proj =
@@ -299,7 +299,7 @@ void contract_four_combine(
   t_pi.init(total_site);
   qfor(idx, psel_d.size(), {
     const Coordinate xg_z = psel_d[idx];
-    const Vector<Complex> sums = fsum.get_elems_const(idx);
+    const ConstVector<Complex> sums = fsum.get_elems_const(idx);
     const Complex& sum = sums[0];
     const Complex& sum_pi = sums[1];
     add_to_sl_table(t, sum, xg_x, xg_y, xg_z, total_site);
@@ -454,7 +454,7 @@ std::vector<SlTable> contract_two_plus_two_pair_no_glb_sum(
       continue;
     }
     n_points_computed += 1;
-    const Vector<Complex> vhvp = lps_hvp_x.get_elems_const(idx);
+    const ConstVector<Complex> vhvp = lps_hvp_x.get_elems_const(idx);
     qassert(vhvp.size() == 16);
     const RealD prob_xg_y = psel_lps_prob.get_elem(idx);
     qassert(prob_xg_y > 0.0 and 1.0 >= prob_xg_y);
@@ -467,7 +467,7 @@ std::vector<SlTable> contract_two_plus_two_pair_no_glb_sum(
     qthread_for(k, n_points, {
       const Coordinate& xg_z = psel[k];
       const RealD prob_xg_z = psel_prob.get_elem(k);
-      const Vector<Complex> edl = edl_list_c.get_elems_const(k);
+      const ConstVector<Complex> edl = edl_list_c.get_elems_const(k);
       qassert(edl.size() == 3 * 4);
       if (sqr(smod(xg_z - xg_x, total_site)) > r_sq_limit or
           sqr(smod(xg_z - xg_y, total_site)) > r_sq_limit) {

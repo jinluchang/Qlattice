@@ -506,7 +506,7 @@ bool glb_any(const bool b)
   if (b) {
     ret = 1;
   }
-  glb_sum(ret);
+  glb_sum_in_place(ret);
   return ret > 0;
 }
 
@@ -516,7 +516,7 @@ bool glb_all(const bool b)
   if (not b) {
     ret = 1;
   }
-  glb_sum(ret);
+  glb_sum_in_place(ret);
   return ret == 0;
 }
 
@@ -759,7 +759,7 @@ std::vector<Int> mk_id_node_list_for_shuffle_node()
   // calculate number of processes for each node
   std::vector<Long> num_process_for_each_node(num_of_node, 0);
   num_process_for_each_node[id_of_node] = 1;
-  glb_sum(get_data(num_process_for_each_node));
+  glb_sum_in_place(get_data(num_process_for_each_node));
   Qassert(num_process_for_each_node[id_of_node] == localSize);
   // calculate the number of master comm (the maximum in
   // num_process_for_each_node)
@@ -775,7 +775,7 @@ std::vector<Int> mk_id_node_list_for_shuffle_node()
   // calculate number of processes for each masterComm
   std::vector<Long> num_process_for_each_master_comm(num_of_master_comm, 0);
   num_process_for_each_master_comm[id_of_master_comm] = 1;
-  glb_sum(get_data(num_process_for_each_master_comm));
+  glb_sum_in_place(get_data(num_process_for_each_master_comm));
   Qassert(num_process_for_each_master_comm[id_of_master_comm] == masterSize);
   // calculate id_node_in_shuffle
   Long id_node_in_shuffle = masterRank;
@@ -785,7 +785,7 @@ std::vector<Int> mk_id_node_list_for_shuffle_node()
   // calculate the list of id_node for each id_node_in_shuffle
   std::vector<Long> list_long(get_num_node(), 0);
   list_long[id_node_in_shuffle] = get_id_node();
-  glb_sum(get_data(list_long));
+  glb_sum_in_place(get_data(list_long));
   std::vector<Int> list(get_num_node(), 0);
   for (Long i = 0; i < get_num_node(); ++i) {
     list[i] = list_long[i];
@@ -1227,7 +1227,7 @@ Int glb_sum_long_vec_mpi(void* ptr, const Long size)
   const Long n = size / sizeof(Long);
   Vector<Long> data((Long*)ptr, n);
   Qassert(data.data_size() == size);
-  return glb_sum(data);
+  return glb_sum_in_place(data);
 }
 
 Int glb_sum_int_vec_mpi(void* ptr, const Long size)
@@ -1237,7 +1237,7 @@ Int glb_sum_int_vec_mpi(void* ptr, const Long size)
   const Long n = size / sizeof(Int);
   Vector<Int> data((Int*)ptr, n);
   Qassert(data.data_size() == size);
-  return glb_sum(data);
+  return glb_sum_in_place(data);
 }
 
 Int glb_sum_real_d_vec_mpi(void* ptr, const Long size)
@@ -1245,7 +1245,7 @@ Int glb_sum_real_d_vec_mpi(void* ptr, const Long size)
   const Long n = size / sizeof(RealD);
   Vector<RealD> data((RealD*)ptr, n);
   Qassert(data.data_size() == size);
-  return glb_sum(data);
+  return glb_sum_in_place(data);
 }
 
 Int glb_sum_real_f_vec_mpi(void* ptr, const Long size)
@@ -1253,13 +1253,13 @@ Int glb_sum_real_f_vec_mpi(void* ptr, const Long size)
   const Long n = size / sizeof(RealF);
   Vector<RealF> data((RealF*)ptr, n);
   Qassert(data.data_size() == size);
-  return glb_sum(data);
+  return glb_sum_in_place(data);
 }
 
 Int glb_sum_byte_vec_mpi(void* ptr, const Long size)
 {
   Vector<Char> data((Char*)ptr, size);
-  return glb_sum(data);
+  return glb_sum_in_place(data);
 }
 
 Int bcast_byte_vec_mpi(void* ptr, const Long size, const Int root)

@@ -293,10 +293,10 @@ ShufflePlan make_shuffle_plan_fft(const Coordinate& total_site, const Int dir)
                  fname + ssprintf(": num_send_msgs  = %10ld", num_send_msgs));
   displayln_info(0,
                  fname + ssprintf(": num_recv_msgs  = %10ld", num_recv_msgs));
-  glb_sum(num_send_packs);
-  glb_sum(num_recv_packs);
-  glb_sum(num_send_msgs);
-  glb_sum(num_recv_msgs);
+  glb_sum_in_place(num_send_packs);
+  glb_sum_in_place(num_recv_packs);
+  glb_sum_in_place(num_send_msgs);
+  glb_sum_in_place(num_recv_msgs);
   displayln_info(
       0, fname + ssprintf(": total num_send_packs = %10ld", num_send_packs));
   displayln_info(
@@ -306,7 +306,7 @@ ShufflePlan make_shuffle_plan_fft(const Coordinate& total_site, const Int dir)
   displayln_info(
       0, fname + ssprintf(": total num_recv_msgs  = %10ld", num_recv_msgs));
   ret.scp.global_comm_size = ret.scp.total_send_size;
-  glb_sum(ret.scp.global_comm_size);
+  glb_sum_in_place(ret.scp.global_comm_size);
   displayln_info(0, fname + ssprintf(": global_comm_size = %10ld",
                                      ret.scp.global_comm_size));
   return ret;

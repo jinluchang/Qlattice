@@ -121,7 +121,7 @@ inline void grid_convert(Grid::LatticeGaugeField& ggf, const GaugeField& gf)
   qthread_for(index, geo.local_volume(), {
     const Coordinate xl = geo.coordinate_from_index(index);
     Grid::Coordinate coor = grid_convert(xl);
-    const Vector<ColorMatrix> ms = gf.get_elems_const(xl);
+    const ConstVector<ColorMatrix> ms = gf.get_elems_const(xl);
     LorentzColourMatrix gms;
     array<ComplexD, sizeof(LorentzColourMatrix) / sizeof(ComplexD)>& fs =
         (array<ComplexD, sizeof(LorentzColourMatrix) / sizeof(ComplexD)>&)gms;
@@ -148,7 +148,7 @@ inline void grid_convert(Grid::LatticeGaugeFieldF& ggf, const GaugeField& gf)
   qthread_for(index, geo.local_volume(), {
     const Coordinate xl = geo.coordinate_from_index(index);
     Grid::Coordinate coor = grid_convert(xl);
-    const Vector<ColorMatrix> ms = gf.get_elems_const(xl);
+    const ConstVector<ColorMatrix> ms = gf.get_elems_const(xl);
     LorentzColourMatrixF gms;
     array<ComplexF, sizeof(LorentzColourMatrixF) / sizeof(ComplexF)>& fs =
         (array<ComplexF, sizeof(LorentzColourMatrixF) / sizeof(ComplexF)>&)gms;
@@ -291,7 +291,7 @@ inline void grid_convert(Grid::LatticeFermionF& gff, const FermionField5d& ff)
   qthread_for(index, geo.local_volume(), {
     const Coordinate xl = geo.coordinate_from_index(index);
     Grid::Coordinate coor = grid_convert(xl, 0);
-    const Vector<WilsonVector> wvs = ff.get_elems_const(xl);
+    const ConstVector<WilsonVector> wvs = ff.get_elems_const(xl);
     array<ComplexF, sizeof(WilsonVector) / sizeof(ComplexD)> fs;
     for (Int m = 0; m < ff.multiplicity; ++m) {
       coor[0] = m;

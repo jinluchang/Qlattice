@@ -18,7 +18,7 @@ inline RealD get_field_max(const FieldM<RealD, 1>& fd)
   }
   std::vector<RealD> ms(get_num_node(), 0.0);
   ms[get_id_node()] = m;
-  glb_sum(get_data(ms));
+  glb_sum_in_place(get_data(ms));
   for (Int i = 0; i < (int)ms.size(); ++i) {
     m = std::max(m, ms[i]);
   }
@@ -43,7 +43,7 @@ inline std::vector<RealD> get_gm_force_magnitudes(const GaugeMomentum& gm_force,
   set_zero(fd_max);
   qacc_for(index, geo.local_volume(), {
     const Coordinate xl = geo.coordinate_from_index(index);
-    const Vector<ColorMatrix> gm_force_v = gm_force.get_elems_const(xl);
+    const ConstVector<ColorMatrix> gm_force_v = gm_force.get_elems_const(xl);
     qassert(gm_force_v.size() == 4);
     Vector<RealD> fdv = fd.get_elems(index);
     RealD linf = 0.0;
@@ -65,12 +65,12 @@ inline std::vector<RealD> get_gm_force_magnitudes(const GaugeMomentum& gm_force,
   });
   std::vector<RealD> mag_vec(n_elems, 0.0);
   for (Long index = 0; index < geo.local_volume(); ++index) {
-    const Vector<RealD> fdv = fd.get_elems_const(index);
+    const ConstVector<RealD> fdv = fd.get_elems_const(index);
     for (Int m = 0; m < n_elems - 1; ++m) {
       mag_vec[m] += fdv[m];
     }
   }
-  glb_sum(get_data(mag_vec));
+  glb_sum_in_place(get_data(mag_vec));
   for (Int m = 0; m < n_elems; ++m) {
     mag_vec[m] *= (1.0 / 4.0) / (RealD)geo.total_volume();
     for (Int i = 0; i < m; ++i) {
@@ -154,7 +154,7 @@ inline std::vector<RealD> get_gauge_field_infos(const GaugeField& gf)
     info_vec[2] += top;
     info_vec[3] += sqr(top);
   }
-  glb_sum(get_data(info_vec));
+  glb_sum_in_place(get_data(info_vec));
   info_vec[0] *= 1.0 / (RealD)geo.total_volume();
   info_vec[1] *= 1.0 / (RealD)geo.total_volume();
   info_vec[3] *= 1.0 / (RealD)geo.total_volume();

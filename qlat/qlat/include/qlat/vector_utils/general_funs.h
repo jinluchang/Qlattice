@@ -876,9 +876,8 @@ template <typename Fieldy>
 inline void random_FieldG(Fieldy& a, Int GPU = 0, Int seed = 0)
 {
   Qassert(a.initialized);
-  Qassert(GetBasicDataType<Fieldy>::get_type_name() !=
-          std::string("unknown_type"));
-  using D = typename GetBasicDataType<Fieldy>::ElementaryType;
+  Qassert(IsDataContainerType<Fieldy>::value);
+  using D = typename IsDataContainerType<Fieldy>::ElementaryType;
   Qassert(IsBasicTypeReal<D>());
   //
   // const Geometry& geo = a.geo();

@@ -523,7 +523,7 @@ Long read_data(FieldsReader& fr, std::vector<char>& data,
     fr.is_read_through = true;
     return 0;
   }
-  crc32_t crc_read = crc32_par(get_data(data));
+  crc32_t crc_read = crc32_par(get_data_const(data));
   if (not(crc_read == crc)) {
     qwarn(ssprintf("read_data: crc does not match fn='%s'",
                    get_file_path(fr).c_str()));
@@ -1017,7 +1017,7 @@ Long flush(ShuffledFieldsWriter& sfw)
   if (get_id_node() == 0) {
     sfw.qar_index.flush();
   }
-  glb_sum(ret);
+  glb_sum_in_place(ret);
   return ret;
 }
 
@@ -1043,7 +1043,7 @@ bool does_file_exist_sync_node(const ShuffledFieldsReader& sfr,
       total_counts += 1;
     }
   }
-  glb_sum(total_counts);
+  glb_sum_in_place(total_counts);
   if (total_counts == 0) {
     return false;
   } else {
@@ -1065,7 +1065,7 @@ bool does_file_exist_sync_node(const ShuffledFieldsWriter& sfw,
       total_counts += 1;
     }
   }
-  glb_sum(total_counts);
+  glb_sum_in_place(total_counts);
   if (total_counts == 0) {
     return false;
   } else {
@@ -1091,7 +1091,7 @@ bool is_sparse_field_sync_node(const ShuffledFieldsReader& sfr,
       }
     }
   }
-  glb_sum(total_counts);
+  glb_sum_in_place(total_counts);
   if (total_counts == 0) {
     return false;
   } else {
@@ -1119,7 +1119,7 @@ bool check_file_sync_node(ShuffledFieldsReader& sfr, const std::string& fn,
       total_failed_counts += 1;
     }
   }
-  glb_sum(total_failed_counts);
+  glb_sum_in_place(total_failed_counts);
   bool ret = total_failed_counts == 0;
   displayln_info(0, fname + ssprintf(": check=%s field fn='%s' from '%s'.",
                                      ret ? "true" : "false", fn.c_str(),
@@ -1356,7 +1356,7 @@ bool has_duplicates(const ShuffledFieldsReader& sfr)
     Qassert(fr.offsets_map.size() <= fn_list.size());
     count += fn_list.size() - fr.offsets_map.size();
   }
-  glb_sum(count);
+  glb_sum_in_place(count);
   return count > 0;
 }
 
@@ -1452,7 +1452,7 @@ std::vector<FieldsSegmentInfo> collect_fields_offsets(
 {
   TIMER("collect_fields_offsets(sfw,fn)");
   Long num_files = sfw.fws.size();
-  glb_sum(num_files);
+  glb_sum_in_place(num_files);
   std::vector<FieldsSegmentInfo> all_offsets(num_files);
   Vector<char> all_offsets_view((char*)all_offsets.data(),
                                 all_offsets.size() * sizeof(FieldsSegmentInfo));
@@ -1466,7 +1466,7 @@ std::vector<FieldsSegmentInfo> collect_fields_offsets(
       all_offsets[fw.geon.id_node] = fw.offsets_map.at(fn);
     }
   }
-  glb_sum(all_offsets_view);
+  glb_sum_in_place(all_offsets_view);
   return all_offsets;
 }
 
@@ -1475,7 +1475,7 @@ std::vector<FieldsSegmentInfo> collect_fields_offsets(
 {
   TIMER("collect_fields_offsets(sfr,fn)");
   Long num_files = sfr.frs.size();
-  glb_sum(num_files);
+  glb_sum_in_place(num_files);
   std::vector<FieldsSegmentInfo> all_offsets(num_files);
   Vector<char> all_offsets_view((char*)all_offsets.data(),
                                 all_offsets.size() * sizeof(FieldsSegmentInfo));
@@ -1489,7 +1489,7 @@ std::vector<FieldsSegmentInfo> collect_fields_offsets(
       all_offsets[fr.geon.id_node] = fr.offsets_map.at(fn);
     }
   }
-  glb_sum(all_offsets_view);
+  glb_sum_in_place(all_offsets_view);
   return all_offsets;
 }
 
@@ -1526,7 +1526,7 @@ bool populate_fields_offsets(ShuffledFieldsReader& sfr, const std::string& fn,
       count += 1;
     }
   }
-  glb_sum(count);
+  glb_sum_in_place(count);
   if (count != num_files) {
     if (get_id_node() == 0) {
       qwarn(fname + ssprintf(": '%s' ; count=%ld ; num_files=%ld.", fn.c_str(),

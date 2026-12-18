@@ -37,7 +37,7 @@ static qacc RealD gf_get_functional_density(const GaugeField& gf,
                                             const Int n_dirs,
                                             const Coordinate& xl)
 {
-  const Vector<ColorMatrix> v = gf.get_elems_const(xl);
+  const ConstVector<ColorMatrix> v = gf.get_elems_const(xl);
   RealD sum = 0.0;
   for (Int i = 0; i < n_dirs; ++i) {
     sum += matrix_trace(v[dirs_arr[i]]).real();
@@ -75,14 +75,14 @@ void gf_set_random_local_gradient(Field<ColorMatrix>& D, const GaugeField& gf,
   qacc_for(index, geo.local_volume(), {
     const Geometry& geo = gf.geo();
     const Coordinate xl = geo.coordinate_from_index(index);
-    const Vector<ColorMatrix> v = gf.get_elems_const(xl);
+    const ConstVector<ColorMatrix> v = gf.get_elems_const(xl);
     ColorMatrix K;
     set_zero(K);
     for (Int i = 0; i < n_dirs; ++i) {
       const Int mu = dirs_arr[i];
       Coordinate xlm = xl;
       xlm[mu] -= 1;
-      const Vector<ColorMatrix> vm = gfe.get_elems_const(xlm);
+      const ConstVector<ColorMatrix> vm = gfe.get_elems_const(xlm);
       K += v[mu] + matrix_adjoint(vm[mu]);
     }
     // D(x) = ((K^dagger - K) / 2) with the trace part removed
@@ -210,7 +210,7 @@ RealD gf_gauge_unitarity_error(const Field<ColorMatrix>& f)
   qacc_for(index, geo.local_volume(), {
     const Geometry& geo = f.geo();
     const Coordinate xl = geo.coordinate_from_index(index);
-    const Vector<ColorMatrix> v = f.get_elems_const(xl);
+    const ConstVector<ColorMatrix> v = f.get_elems_const(xl);
     const Int multiplicity = f.multiplicity;
     RealD err = 0.0;
     for (Int m = 0; m < multiplicity; ++m) {

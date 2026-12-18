@@ -1877,9 +1877,8 @@ void load_gwu_noiP(const char* filename, Fieldy& noi, bool read = true,
                    bool GPU = false)
 {
   TIMER("load_gwu_noi");
-  Qassert(GetBasicDataType<Fieldy>::get_type_name() !=
-          std::string("unknown_type"));
-  using D = typename GetBasicDataType<Fieldy>::ElementaryType;
+  Qassert(IsDataContainerType<Fieldy>::value);
+  using D = typename IsDataContainerType<Fieldy>::ElementaryType;
   Qassert(IsBasicTypeReal<D>());
   using Ty = ComplexT<D>;
   //

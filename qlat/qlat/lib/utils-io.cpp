@@ -32,7 +32,7 @@ bool obtain_lock(const std::string& path)
         }
       }
     }
-    glb_sum(ret);
+    glb_sum_in_place(ret);
     if (ret > 0) {
       displayln_info(fname + ssprintf(": Lock expired '%s'.", path.c_str()));
       return obtain_lock(path + "-");

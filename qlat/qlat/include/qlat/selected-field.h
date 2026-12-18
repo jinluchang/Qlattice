@@ -193,7 +193,7 @@ RealD qnorm(const SelectedField<M>& sf)
 {
   TIMER("qnorm(sf)");
   RealD s = qnorm(sf.field);
-  glb_sum(s);
+  glb_sum_in_place(s);
   return s;
 }
 
@@ -204,7 +204,7 @@ void qnorm_field(SelectedField<RealD>& f, const SelectedField<M>& f1)
   const Geometry& geo = f1.geo();
   f.init(geo, f1.n_elems, 1);
   qacc_for(idx, f.n_elems, {
-    const Vector<M> f1v = f1.get_elems_const(idx);
+    const ConstVector<M> f1v = f1.get_elems_const(idx);
     f.get_elem(idx) = qnorm(f1v);
   });
 }
@@ -226,7 +226,7 @@ void set_selected_field(SelectedField<M>& sf, const Field<M>& f,
   sf.init(fsel, multiplicity);
   qacc_for(idx, fsel.n_elems, {
     const Long index = fsel.indices[idx];
-    const Vector<M> fv = f.get_elems_const(index);
+    const ConstVector<M> fv = f.get_elems_const(index);
     Vector<M> sfv = sf.get_elems(idx);
     for (Int m = 0; m < multiplicity; ++m) {
       sfv[m] = fv[m];
@@ -268,7 +268,7 @@ void set_selected_field(SelectedField<M>& sf, const SelectedField<M>& sf0,
     const Long idx0 = fsel0.f_local_idx.get_elem(index);
     if (idx0 >= 0) {
       Vector<M> sfv = sf.get_elems(idx);
-      const Vector<M> fv = sf0.get_elems_const(idx0);
+      const ConstVector<M> fv = sf0.get_elems_const(idx0);
       for (Int m = 0; m < multiplicity; ++m) {
         sfv[m] = fv[m];
       }
@@ -301,7 +301,7 @@ void set_selected_field(SelectedField<M>& sf, const SelectedPoints<M>& sp,
       const Long sf_idx = fsel.f_local_idx.get_elem(xl);
       if (sf_idx >= 0) {
         qassert(sf_idx < sf.n_elems);
-        const Vector<M> spv = sp.get_elems_const(idx);
+        const ConstVector<M> spv = sp.get_elems_const(idx);
         Vector<M> fv = sf.get_elems(sf_idx);
         for (Int m = 0; m < multiplicity; ++m) {
           fv[m] = spv[m];
@@ -342,21 +342,21 @@ void set_selected_points(SelectedPoints<M>& sp, const SelectedField<M>& sf,
           qassert(sf_idx < sf.n_elems);
           sp_count.get_elem(idx) += 1;
           Vector<M> spv = sp_tmp.get_elems(idx);
-          const Vector<M> fv = sf.get_elems_const(sf_idx);
+          const ConstVector<M> fv = sf.get_elems_const(sf_idx);
           for (Int m = 0; m < multiplicity; ++m) {
             spv[m] = fv[m];
           }
         }
       }
     });
-    glb_sum(get_data_char(sp_tmp.points));
+    glb_sum_in_place(get_data_char(sp_tmp.points));
     if (is_keeping_data) {
-      glb_sum(sp_count.points);
+      glb_sum_in_place(sp_count.points);
       sp.init_zero(psel, multiplicity);
       qthread_for(idx, n_points, {
         if (sp_count.get_elem(idx) > 0) {
           Vector<M> spv = sp.get_elems(idx);
-          const Vector<M> spv_tmp = sp_tmp.get_elems_const(idx);
+          const ConstVector<M> spv_tmp = sp_tmp.get_elems_const(idx);
           for (Int m = 0; m < multiplicity; ++m) {
             spv[m] = spv_tmp[m];
           }
@@ -380,7 +380,7 @@ void set_selected_points(SelectedPoints<M>& sp, const SelectedField<M>& sf,
         if (sf_idx >= 0) {
           qassert(sf_idx < sf.n_elems);
           Vector<M> spv = sp.get_elems(idx);
-          const Vector<M> fv = sf.get_elems_const(sf_idx);
+          const ConstVector<M> fv = sf.get_elems_const(sf_idx);
           for (Int m = 0; m < multiplicity; ++m) {
             spv[m] = fv[m];
           }
@@ -410,7 +410,7 @@ void set_field_selected(Field<M>& f, const SelectedField<M>& sf,
   qacc_for(idx, fsel.n_elems, {
     const Long index = fsel.indices[idx];
     Vector<M> fv = f.get_elems(index);
-    const Vector<M> sfv = sf.get_elems_const(idx);
+    const ConstVector<M> sfv = sf.get_elems_const(idx);
     for (Int m = 0; m < multiplicity; ++m) {
       fv[m] = sfv[m];
     }
@@ -435,15 +435,15 @@ bool is_consistent(const SelectedPoints<M>& sp, const SelectedField<M>& sf,
     if (geo.is_local(xl)) {
       const Long sf_idx = fsel.f_local_idx.get_elem(xl);
       if (sf_idx >= 0) {
-        const Vector<M> fv = sf.get_elems_const(sf_idx);
-        const Vector<M> spv = sp.get_elems_const(idx);
+        const ConstVector<M> fv = sf.get_elems_const(sf_idx);
+        const ConstVector<M> spv = sp.get_elems_const(idx);
         for (Int m = 0; m < sf.multiplicity; ++m) {
           qnorm_diff += qnorm(spv[m] - fv[m]);
         }
       }
     }
   });
-  glb_sum(qnorm_diff);
+  glb_sum_in_place(qnorm_diff);
   return qnorm_diff == 0.0;
 }
 
@@ -465,7 +465,7 @@ void acc_field(Field<M>& f, const SelectedField<M>& sf,
     const Long index = fsel.indices[idx];
     const Coordinate xl = geo.coordinate_from_index(index);
     Vector<M> fv = f.get_elems(xl);
-    const Vector<M> sfv = sf.get_elems_const(idx);
+    const ConstVector<M> sfv = sf.get_elems_const(idx);
     for (Int m = 0; m < multiplicity; ++m) {
       fv[m] += sfv[m];
     }
@@ -490,7 +490,7 @@ std::vector<M> field_sum_tslice(const SelectedField<M>& sf,
     const Long index = fsel.indices[idx];
     const Coordinate xl = geo.coordinate_from_index(index);
     const Coordinate xg = geo.coordinate_g_from_l(xl);
-    const Vector<M> sfv = sf.get_elems_const(idx);
+    const ConstVector<M> sfv = sf.get_elems_const(idx);
     for (Int m = 0; m < multiplicity; ++m) {
       vec[xg[t_dir] * multiplicity + m] += sfv[m];
     }
@@ -508,7 +508,7 @@ void field_glb_sum_tslice(SelectedPoints<M>& sp, const SelectedField<M>& sf,
   const Int t_size = geo.total_site()[t_dir];
   const Int multiplicity = sf.multiplicity;
   std::vector<M> vec = field_sum_tslice(sf, fsel, t_dir);
-  glb_sum(vec);
+  glb_sum_in_place(vec);
   sp.init(t_size, multiplicity, PointsDistType::Global);
   sp.points = vec;
 }
@@ -585,9 +585,9 @@ void convert_field_float_from_double(SelectedField<N>& ff,
   const Geometry& geo = f.geo();
   const Long n_elems = f.n_elems;
   ff.init(geo, n_elems, multiplicity);
-  const Vector<M> fdata = get_data(f);
-  const Vector<double> fd((double*)fdata.data(),
-                          fdata.data_size() / sizeof(RealD));
+  const ConstVector<M> fdata = get_data_const(f);
+  const ConstVector<double> fd((const double*)fdata.data(),
+                               fdata.data_size() / sizeof(RealD));
   Vector<N> ffdata = get_data(ff);
   Vector<RealF> ffd((RealF*)ffdata.data(), ffdata.data_size() / sizeof(RealF));
   qassert(ffd.size() == fd.size());
@@ -608,9 +608,9 @@ void convert_field_double_from_float(SelectedField<N>& ff,
   const Geometry& geo = f.geo();
   const Long n_elems = f.n_elems;
   ff.init(geo, n_elems, multiplicity);
-  const Vector<M> fdata = get_data(f);
-  const Vector<RealF> fd((RealF*)fdata.data(),
-                         fdata.data_size() / sizeof(RealF));
+  const ConstVector<M> fdata = get_data_const(f);
+  const ConstVector<RealF> fd((const RealF*)fdata.data(),
+                              fdata.data_size() / sizeof(RealF));
   Vector<N> ffdata = get_data(ff);
   Vector<double> ffd((double*)ffdata.data(),
                      ffdata.data_size() / sizeof(RealD));

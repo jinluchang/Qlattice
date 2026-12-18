@@ -387,6 +387,14 @@ struct API Geometry {
   }
 };
 
+template <>
+struct IsBasicDataType<Geometry> {
+  static constexpr bool value = true;
+  static constexpr bool is_complex = false;
+  using ElementaryType = Char;
+  static const std::string get_type_name() { return "Geometry"; }
+};
+
 std::string show(const qlat::Geometry& geo);
 
 qacc bool operator==(const Geometry& geo1, const Geometry& geo2)
@@ -453,7 +461,7 @@ qacc bool is_matching_geo_included(const Geometry& geo1, const Geometry& geo2)
 
 // --------------------
 
-template <typename M>
+template <typename M, QLAT_ENABLE_IF(IsDataValueType<M>::value)>
 struct API SelectedPoints;
 
 enum struct PointsDistType : Int {
@@ -530,7 +538,7 @@ bool operator!=(const PointsSelection& psel1, const PointsSelection& psel2);
 
 // --------------------
 
-template <typename M>
+template <typename M, QLAT_ENABLE_IF_ND(IsDataValueType<M>::value)>
 struct API SelectedPoints {
   // Avoid copy constructor when possible
   // (it is likely not what you think it is)
@@ -543,8 +551,8 @@ struct API SelectedPoints {
   vector<M> points;  // global quantity, same on each node if points_dist_type
   //
   SelectedPoints() { init(); }
-  SelectedPoints(const SelectedPoints<M>&) = default;
-  SelectedPoints(SelectedPoints<M>&&) noexcept = default;
+  SelectedPoints(const SelectedPoints&) = default;
+  SelectedPoints(SelectedPoints&&) noexcept = default;
   // == PointsDistType::Global
   // points.size() == n_points * multiplicity if initialized = true
   //
@@ -557,15 +565,15 @@ struct API SelectedPoints {
                  const PointsDistType points_dist_type_);
   void init_zero(const PointsSelection& psel, const Int multiplicity);
   //
-  SelectedPoints<M>& operator=(const SelectedPoints<M>&) = default;
-  SelectedPoints<M>& operator=(SelectedPoints<M>&&) noexcept = default;
+  SelectedPoints& operator=(const SelectedPoints&) = default;
+  SelectedPoints& operator=(SelectedPoints&&) noexcept = default;
   //
   void set_mem_type(const MemType mem_type) const
   {
     points.set_mem_type(mem_type);
   }
   //
-  void set_view(const SelectedPoints<M>& sp)
+  void set_view(const SelectedPoints& sp)
   {
     TIMER("SelectedPoints::set_view");
     Qassert(sp.initialized);
@@ -590,10 +598,10 @@ struct API SelectedPoints {
     points.set_view_cast(sp.points);
   }
   //
-  SelectedPoints<M> view_sp() const
+  SelectedPoints view_sp() const
   {
     TIMER("SelectedPoints::view_sp");
-    SelectedPoints<M> sp;
+    SelectedPoints sp;
     sp.set_view(*this);
     return sp;
   }
@@ -634,16 +642,14 @@ struct API SelectedPoints {
   {
     return Vector<M>(&points[idx * multiplicity], multiplicity);
   }
-  qacc Vector<M> get_elems_const(const Long idx) const
-  // Be cautious about the const property
-  // 改不改靠自觉
+  qacc ConstVector<M> get_elems_const(const Long idx) const
   {
-    return Vector<M>(&points[idx * multiplicity], multiplicity);
+    return ConstVector<M>(&points[idx * multiplicity], multiplicity);
   }
 };
 
-template <typename M>
-void SelectedPoints<M>::init()
+template <typename M, QLAT_ENABLE_IF_ND(IsDataValueType<M>::value) B>
+void SelectedPoints<M, B>::init()
 {
   initialized = false;
   points_dist_type = PointsDistType::Global;
@@ -652,9 +658,9 @@ void SelectedPoints<M>::init()
   points.init();
 }
 
-template <typename M>
-void SelectedPoints<M>::init(const Long n_points_, const Int multiplicity_,
-                             const PointsDistType points_dist_type_)
+template <typename M, QLAT_ENABLE_IF_ND(IsDataValueType<M>::value) B>
+void SelectedPoints<M, B>::init(const Long n_points_, const Int multiplicity_,
+                                const PointsDistType points_dist_type_)
 {
   if (initialized) {
     Qassert(points_dist_type_ == points_dist_type);
@@ -679,16 +685,17 @@ void SelectedPoints<M>::init(const Long n_points_, const Int multiplicity_,
   }
 }
 
-template <typename M>
-void SelectedPoints<M>::init(const PointsSelection& psel,
-                             const Int multiplicity)
+template <typename M, QLAT_ENABLE_IF_ND(IsDataValueType<M>::value) B>
+void SelectedPoints<M, B>::init(const PointsSelection& psel,
+                                const Int multiplicity)
 {
   init(psel.size(), multiplicity, psel.points_dist_type);
 }
 
-template <typename M>
-void SelectedPoints<M>::init_zero(const Long n_points_, const Int multiplicity_,
-                                  const PointsDistType points_dist_type_)
+template <typename M, QLAT_ENABLE_IF_ND(IsDataValueType<M>::value) B>
+void SelectedPoints<M, B>::init_zero(const Long n_points_,
+                                     const Int multiplicity_,
+                                     const PointsDistType points_dist_type_)
 {
   if (initialized) {
     Qassert(points_dist_type_ == points_dist_type);
@@ -707,9 +714,9 @@ void SelectedPoints<M>::init_zero(const Long n_points_, const Int multiplicity_,
   }
 }
 
-template <typename M>
-void SelectedPoints<M>::init_zero(const PointsSelection& psel,
-                                  const Int multiplicity)
+template <typename M, QLAT_ENABLE_IF_ND(IsDataValueType<M>::value) B>
+void SelectedPoints<M, B>::init_zero(const PointsSelection& psel,
+                                     const Int multiplicity)
 {
   init_zero(psel.size(), multiplicity, psel.points_dist_type);
 }
@@ -718,6 +725,12 @@ template <typename M>
 Vector<M> get_data(const SelectedPoints<M>& sp)
 {
   return get_data(sp.points);
+}
+
+template <typename M>
+ConstVector<M> get_data_const(const SelectedPoints<M>& sp)
+{
+  return get_data_const(sp.points);
 }
 
 template <typename M>
@@ -778,7 +791,7 @@ enum struct MemOrder : Int {
   MTZYX,
 };
 
-template <typename M>
+template <typename M, QLAT_ENABLE_IF(IsDataValueType<M>::value)>
 struct API Field {
   // Avoid copy constructor when possible
   // (it is likely not what you think it is)
@@ -790,17 +803,17 @@ struct API Field {
   vector<M> field;
   //
   Field() { init(); }
-  Field(const Field<M>&) = default;
-  Field(Field<M>&&) noexcept = default;
+  Field(const Field&) = default;
+  Field(Field&&) noexcept = default;
   //
   void init();
   void init(const Geometry& geo_, const Int multiplicity_);
-  void init(const Field<M>& f);
+  void init(const Field& f);
   //
   void init_zero(const Geometry& geo_, const Int multiplicity_);
   //
-  Field<M>& operator=(const Field<M>& f);
-  Field<M>& operator=(Field<M>&&) noexcept = default;
+  Field& operator=(const Field& f);
+  Field& operator=(Field&&) noexcept = default;
   //
   void set_mem_type(const MemType mem_type) const
   {
@@ -809,7 +822,7 @@ struct API Field {
   }
   MemType get_mem_type() const { return field.mem_type; }
   //
-  void set_view(const Field<M>& f)
+  void set_view(const Field& f)
   {
     TIMER("Field::set_view");
     Qassert(f.initialized);
@@ -903,9 +916,7 @@ struct API Field {
     const Long offset = geo_v.offset_from_coordinate(x, multiplicity);
     return Vector<M>(&field[offset], multiplicity);
   }
-  qacc Vector<M> get_elems_const(const Coordinate& x) const
-  // Be cautious about the const property
-  // 改不改靠自觉
+  qacc ConstVector<M> get_elems_const(const Coordinate& x) const
   {
     qassert(mem_order == MemOrder::TZYXM);
     const Geometry& geo_v = geo();
@@ -917,7 +928,7 @@ struct API Field {
 #endif
     }
     const Long offset = geo_v.offset_from_coordinate(x, multiplicity);
-    return Vector<M>(&field[offset], multiplicity);
+    return ConstVector<M>(&field[offset], multiplicity);
   }
   //
   qacc M& get_elem(const Long index, const Int m)
@@ -958,13 +969,11 @@ struct API Field {
     qassert(geo().is_only_local);
     return Vector<M>(&field[index * multiplicity], multiplicity);
   }
-  qacc Vector<M> get_elems_const(const Long index) const
-  // Be cautious about the const property
-  // 改不改靠自觉
+  qacc ConstVector<M> get_elems_const(const Long index) const
   {
     qassert(mem_order == MemOrder::TZYXM);
     qassert(geo().is_only_local);
-    return Vector<M>(&field[index * multiplicity], multiplicity);
+    return ConstVector<M>(&field[index * multiplicity], multiplicity);
   }
 };
 
@@ -997,8 +1006,8 @@ struct API FieldM : Field<M> {
   }
 };
 
-template <typename M>
-void Field<M>::init()
+template <typename M, QLAT_ENABLE_IF_ND(IsDataValueType<M>::value) B>
+void Field<M, B>::init()
 {
   initialized = false;
   multiplicity = 0;
@@ -1007,8 +1016,8 @@ void Field<M>::init()
   field.init();
 }
 
-template <typename M>
-void Field<M>::init(const Geometry& geo_, const Int multiplicity_)
+template <typename M, QLAT_ENABLE_IF_ND(IsDataValueType<M>::value) B>
+void Field<M, B>::init(const Geometry& geo_, const Int multiplicity_)
 // only initialize if uninitialized
 // if initialized already, then check for matching geo (including
 // multiplicity)
@@ -1044,8 +1053,8 @@ void Field<M>::init(const Geometry& geo_, const Int multiplicity_)
   }
 }
 
-template <typename M>
-void Field<M>::init(const Field<M>& f)
+template <typename M, QLAT_ENABLE_IF_ND(IsDataValueType<M>::value) B>
+void Field<M, B>::init(const Field<M, B>& f)
 // initialize to be identical to f if uninitilized
 // otherwise use assignment operator
 {
@@ -1061,8 +1070,8 @@ void Field<M>::init(const Field<M>& f)
   }
 }
 
-template <typename M>
-void Field<M>::init_zero(const Geometry& geo_, const Int multiplicity_)
+template <typename M, QLAT_ENABLE_IF_ND(IsDataValueType<M>::value) B>
+void Field<M, B>::init_zero(const Geometry& geo_, const Int multiplicity_)
 // only initialize and zero the field if uninitialized
 // if initialized already, then check for matching geo (including
 // multiplicity)
@@ -1090,8 +1099,8 @@ void Field<M>::init_zero(const Geometry& geo_, const Int multiplicity_)
   }
 }
 
-template <typename M>
-Field<M>& Field<M>::operator=(const Field<M>& f)
+template <typename M, QLAT_ENABLE_IF_ND(IsDataValueType<M>::value) B>
+Field<M, B>& Field<M, B>::operator=(const Field<M, B>& f)
 // skip if same object
 // otherwise:
 // 1. assert f is initialized
@@ -1105,17 +1114,17 @@ Field<M>& Field<M>::operator=(const Field<M>& f)
   Qassert(f.initialized);
   const Geometry geo_local = geo_resize(f.geo.get());
   init(geo_local, f.multiplicity);
-  Field<M>& f0 = *this;
+  Field<M, B>& f0 = *this;
   qacc_for(index, geo_local.local_volume(), {
     const Geometry& geo_v = f0.geo();
     const Coordinate xl = geo_v.coordinate_from_index(index);
-    const Vector<M> v = f.get_elems_const(xl);
+    const ConstVector<M> v = f.get_elems_const(xl);
     Vector<M> v0 = f0.get_elems(xl);
     for (Int m = 0; m < f0.multiplicity; ++m) {
       v0[m] = v[m];
     }
   });
-  timer.flops += get_data(f0).data_size();
+  timer.flops += get_data_const(f0).data_size();
   return *this;
 }
 
@@ -1138,6 +1147,12 @@ template <typename M>
 qacc Vector<M> get_data(const Field<M>& f)
 {
   return get_data(f.field);
+}
+
+template <typename M>
+qacc ConstVector<M> get_data_const(const Field<M>& f)
+{
+  return get_data_const(f.field);
 }
 
 template <typename M>
@@ -1293,7 +1308,7 @@ void set_geo_from_psel(Geometry& geo, const PointsSelection& psel);
 
 // --------------------
 
-template <typename M>
+template <typename M, QLAT_ENABLE_IF(IsDataValueType<M>::value)>
 struct API SelectedField {
   // Avoid copy constructor when possible
   // (it is likely not what you think it is)
@@ -1305,8 +1320,8 @@ struct API SelectedField {
   vector<M> field;  // field.size() == n_elems * multiplicity
   //
   SelectedField() { init(); }
-  SelectedField(const SelectedField<M>&) = default;
-  SelectedField(SelectedField<M>&&) noexcept = default;
+  SelectedField(const SelectedField&) = default;
+  SelectedField(SelectedField&&) noexcept = default;
   //
   void init();
   void init(const Geometry& geo_, const Long n_elems_, const Int multiplicity_);
@@ -1316,8 +1331,8 @@ struct API SelectedField {
                  const Int multiplicity_);
   void init_zero(const FieldSelection& fsel, const Int multiplicity_);
   //
-  SelectedField<M>& operator=(const SelectedField<M>&) = default;
-  SelectedField<M>& operator=(SelectedField<M>&&) noexcept = default;
+  SelectedField& operator=(const SelectedField&) = default;
+  SelectedField& operator=(SelectedField&&) noexcept = default;
   //
   void set_mem_type(const MemType mem_type) const
   {
@@ -1326,7 +1341,7 @@ struct API SelectedField {
   }
   MemType get_mem_type() const { return field.mem_type; }
   //
-  void set_view(const SelectedField<M>& sf)
+  void set_view(const SelectedField& sf)
   {
     TIMER("SelectedField::set_view");
     initialized = sf.initialized;
@@ -1388,25 +1403,23 @@ struct API SelectedField {
   {
     return Vector<M>(&field[idx * multiplicity], multiplicity);
   }
-  qacc Vector<M> get_elems_const(const Long idx) const
-  // Be cautious about the const property
-  // 改不改靠自觉
+  qacc ConstVector<M> get_elems_const(const Long idx) const
   {
-    return Vector<M>(&field[idx * multiplicity], multiplicity);
+    return ConstVector<M>(&field[idx * multiplicity], multiplicity);
   }
 };
 
-template <typename M>
-void SelectedField<M>::init()
+template <typename M, QLAT_ENABLE_IF_ND(IsDataValueType<M>::value) B>
+void SelectedField<M, B>::init()
 {
   initialized = false;
   geo.init();
   field.init();
 }
 
-template <typename M>
-void SelectedField<M>::init(const Geometry& geo_, const Long n_elems_,
-                            const Int multiplicity_)
+template <typename M, QLAT_ENABLE_IF_ND(IsDataValueType<M>::value) B>
+void SelectedField<M, B>::init(const Geometry& geo_, const Long n_elems_,
+                               const Int multiplicity_)
 {
   if (initialized) {
     Qassert(geo() == geo_);
@@ -1435,15 +1448,16 @@ void SelectedField<M>::init(const Geometry& geo_, const Long n_elems_,
   }
 }
 
-template <typename M>
-void SelectedField<M>::init(const FieldSelection& fsel, const Int multiplicity_)
+template <typename M, QLAT_ENABLE_IF_ND(IsDataValueType<M>::value) B>
+void SelectedField<M, B>::init(const FieldSelection& fsel,
+                               const Int multiplicity_)
 {
   init(fsel.f_rank.geo.get(), fsel.n_elems, multiplicity_);
 }
 
-template <typename M>
-void SelectedField<M>::init_zero(const Geometry& geo_, const Long n_elems_,
-                                 const Int multiplicity_)
+template <typename M, QLAT_ENABLE_IF_ND(IsDataValueType<M>::value) B>
+void SelectedField<M, B>::init_zero(const Geometry& geo_, const Long n_elems_,
+                                    const Int multiplicity_)
 {
   if (initialized) {
     Qassert(geo() == geo_);
@@ -1463,9 +1477,9 @@ void SelectedField<M>::init_zero(const Geometry& geo_, const Long n_elems_,
   }
 }
 
-template <typename M>
-void SelectedField<M>::init_zero(const FieldSelection& fsel,
-                                 const Int multiplicity_)
+template <typename M, QLAT_ENABLE_IF_ND(IsDataValueType<M>::value) B>
+void SelectedField<M, B>::init_zero(const FieldSelection& fsel,
+                                    const Int multiplicity_)
 {
   init_zero(fsel.f_rank.geo.get(), fsel.n_elems, multiplicity_);
 }
@@ -1474,6 +1488,12 @@ template <typename M>
 Vector<M> get_data(const SelectedField<M>& sf)
 {
   return get_data(sf.field);
+}
+
+template <typename M>
+ConstVector<M> get_data_const(const SelectedField<M>& sf)
+{
+  return get_data_const(sf.field);
 }
 
 template <typename M>

@@ -46,7 +46,7 @@ const Field<M>& operator+=(Field<M>& f, const Field<M>& f1)
   qacc_for(index, f.geo().local_volume(), {
     const Geometry& geo = f.geo();
     const Coordinate xl = geo.coordinate_from_index(index);
-    const Vector<M> v1 = f1.get_elems_const(xl);
+    const ConstVector<M> v1 = f1.get_elems_const(xl);
     Vector<M> v = f.get_elems(xl);
     for (Int m = 0; m < f.multiplicity; ++m) {
       v[m] += v1[m];
@@ -73,7 +73,7 @@ const Field<M>& operator-=(Field<M>& f, const Field<M>& f1)
   qacc_for(index, f.geo().local_volume(), {
     const Geometry& geo = f.geo();
     const Coordinate xl = geo.coordinate_from_index(index);
-    const Vector<M> v1 = f1.get_elems_const(xl);
+    const ConstVector<M> v1 = f1.get_elems_const(xl);
     Vector<M> v = f.get_elems(xl);
     for (Int m = 0; m < f.multiplicity; ++m) {
       v[m] -= v1[m];
@@ -100,7 +100,7 @@ const Field<M>& operator*=(Field<M>& f, const Field<RealD>& f_factor)
       }
     } else {
       qassert(multiplicity_f == f.multiplicity);
-      Vector<RealD> fac = f_factor.get_elems_const(xl);
+      ConstVector<RealD> fac = f_factor.get_elems_const(xl);
       for (Int m = 0; m < f.multiplicity; ++m) {
         v[m] *= fac[m];
       }
@@ -127,7 +127,7 @@ const Field<M>& operator*=(Field<M>& f, const Field<ComplexD>& f_factor)
       }
     } else {
       qassert(multiplicity_f == f.multiplicity);
-      const Vector<ComplexD> fac = f_factor.get_elems_const(xl);
+      const ConstVector<ComplexD> fac = f_factor.get_elems_const(xl);
       for (Int m = 0; m < f.multiplicity; ++m) {
         v[m] *= fac[m];
       }
@@ -178,7 +178,7 @@ RealD qnorm(const Field<M>& f)
 #pragma omp for nowait
     for (Long index = 0; index < geo.local_volume(); ++index) {
       const Coordinate x = geo.coordinate_from_index(index);
-      const Vector<M> fx = f.get_elems_const(x);
+      const ConstVector<M> fx = f.get_elems_const(x);
       for (Int m = 0; m < f.multiplicity; ++m) {
         psum += qnorm(fx[m]);
       }
@@ -190,7 +190,7 @@ RealD qnorm(const Field<M>& f)
       }
     }
   }
-  glb_sum(sum);
+  glb_sum_in_place(sum);
   return sum;
 }
 
@@ -201,7 +201,7 @@ void qnorm_field(Field<RealD>& f, const Field<M>& f1)
   f.init(f1.geo(), 1);
   qacc_for(index, f1.geo().local_volume(), {
     // const Geometry& geo = f1.geo();
-    const Vector<M> f1v = f1.get_elems_const(index);
+    const ConstVector<M> f1v = f1.get_elems_const(index);
     f.get_elem(index) = qnorm(f1v);
   });
 }
@@ -212,8 +212,8 @@ RealD qnorm_double(const Field<M>& f1, const Field<M>& f2)
   const Geometry& geo = f1.geo();
   Qassert(geo.is_only_local);
   Qassert(geo == f2.geo());
-  RealD sum = qnorm_double(get_data(f1), get_data(f2));
-  glb_sum(sum);
+  RealD sum = qnorm_double(get_data_const(f1), get_data_const(f2));
+  glb_sum_in_place(sum);
   return sum;
 }
 
@@ -238,7 +238,7 @@ void assign(Field<N>& f, const Field<M>& f1)
   f.init(geo, f1.multiplicity * sizeof(M) / sizeof(N));
   Qassert(f.multiplicity * sizeof(N) == f1.multiplicity * sizeof(M));
   qacc_for(index, geo.local_volume(), {
-    const Vector<M> v1 = f1.get_elems_const(index);
+    const ConstVector<M> v1 = f1.get_elems_const(index);
     Vector<N> v = f.get_elems(index);
     assign(v, v1);
   });
@@ -260,7 +260,7 @@ std::vector<M> field_sum(const Field<M>& f)
 #pragma omp for nowait
     for (Long index = 0; index < geo.local_volume(); ++index) {
       const Coordinate xl = geo.coordinate_from_index(index);
-      const Vector<M> fvec = f.get_elems_const(xl);
+      const ConstVector<M> fvec = f.get_elems_const(xl);
       for (Int m = 0; m < multiplicity; ++m) {
         pvec[m] += fvec[m];
       }
@@ -298,7 +298,7 @@ std::vector<M> field_sum_tslice(const Field<M>& f, const Int t_dir = 3)
       const Coordinate xl = geo.coordinate_from_index(index);
       const Int tl = xl[t_dir];
       qassert(0 <= tl and tl < t_size_local);
-      const Vector<M> fvec = f.get_elems_const(xl);
+      const ConstVector<M> fvec = f.get_elems_const(xl);
       for (Int m = 0; m < multiplicity; ++m) {
         pvec[tl * multiplicity + m] += fvec[m];
       }
@@ -324,7 +324,7 @@ std::vector<M> field_glb_sum(const Field<M>& f)
 {
   TIMER("field_glb_sum");
   std::vector<M> vec = field_sum(f);
-  glb_sum(vec);
+  glb_sum_in_place(vec);
   return vec;
 }
 
@@ -334,7 +334,7 @@ std::vector<M> field_glb_sum_tslice(const Field<M>& f, const Int t_dir = 3)
 {
   TIMER("field_glb_sum_tslice");
   std::vector<M> vec = field_sum_tslice(f, t_dir);
-  glb_sum(get_data(vec));
+  glb_sum_in_place(get_data(vec));
   return vec;
 }
 
@@ -354,7 +354,7 @@ std::vector<M> field_max(const Field<M>& f)
 #pragma omp for nowait
     for (Long index = 0; index < geo.local_volume(); ++index) {
       const Coordinate xl = geo.coordinate_from_index(index);
-      const Vector<M> fvec = f.get_elems_const(xl);
+      const ConstVector<M> fvec = f.get_elems_const(xl);
       for (Int m = 0; m < multiplicity; ++m) {
         pvec[m] = std::max(pvec[m], fvec[m]);
       }
@@ -398,7 +398,7 @@ std::vector<M> field_min(const Field<M>& f)
 #pragma omp for nowait
     for (Long index = 0; index < geo.local_volume(); ++index) {
       const Coordinate xl = geo.coordinate_from_index(index);
-      const Vector<M> fvec = f.get_elems_const(xl);
+      const ConstVector<M> fvec = f.get_elems_const(xl);
       for (Int m = 0; m < multiplicity; ++m) {
         pvec[m] = std::min(pvec[m], fvec[m]);
       }
@@ -444,14 +444,14 @@ std::vector<M> field_project_mom(const Field<M>& f, const CoordinateD& mom)
       phase += mom[k] * xg[k];
     }
     const ComplexD factor = qpolar(1.0, -phase);
-    const Vector<M> v = f.get_elems_const(xl);
+    const ConstVector<M> v = f.get_elems_const(xl);
     for (Int m = 0; m < f.multiplicity; ++m) {
       M x = v[m];
       x *= factor;
       ret[m] += x;
     }
   }
-  glb_sum(ret);
+  glb_sum_in_place(ret);
   return ret;
 }
 
@@ -468,7 +468,7 @@ std::vector<M> field_get_elems(const Field<M>& f, const Coordinate& xg)
   } else {
     set_zero(ret);
   }
-  glb_sum(get_data_char(ret));
+  glb_sum_in_place(get_data_char(ret));
   return ret;
 }
 
@@ -485,7 +485,7 @@ M field_get_elem(const Field<M>& f, const Coordinate& xg, const Int m)
   } else {
     set_zero(ret);
   }
-  glb_sum(get_data_char(ret));
+  glb_sum_in_place(get_data_char(ret));
   return ret;
 }
 
@@ -553,7 +553,7 @@ void split_fields(std::vector<Handle<Field<M>>>& vec, const Field<M>& f)
     f1.init(geo, multiplicity_v);
     const Int m_offset = i * multiplicity_v;
     qacc_for(index, geo.local_volume(), {
-      const Vector<M> fv = f.get_elems_const(index);
+      const ConstVector<M> fv = f.get_elems_const(index);
       Vector<M> f1v = f1.get_elems(index);
       for (Int m = 0; m < multiplicity_v; ++m) {
         f1v[m] = fv[m + m_offset];
@@ -585,7 +585,7 @@ void merge_fields(Field<M>& f, const std::vector<ConstHandle<Field<M>>>& vec)
     const Int m_offset = i * multiplicity_v;
     qacc_for(index, geo.local_volume(), {
       Vector<M> fv = f.get_elems(index);
-      const Vector<M> f1v = f1.get_elems_const(index);
+      const ConstVector<M> f1v = f1.get_elems_const(index);
       for (Int m = 0; m < multiplicity_v; ++m) {
         fv[m + m_offset] = f1v[m];
       }
@@ -616,7 +616,7 @@ void merge_fields_ms(Field<M>& f, const std::vector<ConstHandle<Field<M>>>& vec,
     Vector<M> fv = f.get_elems(index);
     for (Int m = 0; m < multiplicity; ++m) {
       const Field<M>& f1 = vec[m]();
-      const Vector<M> f1v = f1.get_elems_const(index);
+      const ConstVector<M> f1v = f1.get_elems_const(index);
       fv[m] = f1v[m_vec[m]];
     }
   });
@@ -720,7 +720,7 @@ void field_shift_local(Field<M>& fr, const Field<M>& fs,
     const Coordinate xl = geo.coordinate_from_index(index);
     const Coordinate xl_s = mod(xl + shift, geo.node_site);
     Vector<M> fv = fr.get_elems(xl_s);
-    const Vector<M> f0v = f0.get_elems_const(xl);
+    const ConstVector<M> f0v = f0.get_elems_const(xl);
     assign(fv, f0v);
   })
 }
@@ -784,7 +784,7 @@ void field_shift_directT(std::vector<Field<M>>& fr,
   }
   if (shift_corrected == Coordinate()) {
     for (unsigned int iv = 0; iv < Nvec; iv++) {
-      if (get_data(fr[iv]).data() != get_data(fs[iv]).data()) {
+      if (get_data_const(fr[iv]).data() != get_data_const(fs[iv]).data()) {
         field_shift_local(fr[iv], fs[iv], shift);
       } else {
         const Long Nd = MULTI * geo.local_volume();
@@ -871,12 +871,12 @@ void field_shift_directT(std::vector<Field<M>>& fr,
     vector<Field<M>> fh1;
     vector_to_acc(fh1, fs);
     qmem_for(index, geo.local_volume(), mem_comm, {
-      const Vector<Long> fsv = f_send_idx.get_elems_const(index);
+      const ConstVector<Long> fsv = f_send_idx.get_elems_const(index);
       const Int id_node = fsv[0];
       const Long offset = fsv[1] * MULTI;
       const Long off_send = to_send_offset[id_node] * MULTI;
       for (unsigned int iv = 0; iv < Nvec; iv++) {
-        const Vector<M> fv = fh1[iv].get_elems_const(index);
+        const ConstVector<M> fv = fh1[iv].get_elems_const(index);
         Vector<M> to_send(&bufh[iv][off_send + offset], MULTI);
         assign(to_send, fv);
       }
@@ -935,7 +935,7 @@ void field_shift_directT(std::vector<Field<M>>& fr,
       const Coordinate xl = geo.coordinate_from_index(index);
       const Coordinate xl_s = mod(xl + shift_remain, total_site);
       const Long index_s = geo.index_from_coordinate(xl_s);
-      const Vector<Long> frv = f_recv_idx.get_elems_const(index);
+      const ConstVector<Long> frv = f_recv_idx.get_elems_const(index);
       const Int id_node = frv[0];
       const Long offset = frv[1] * MULTI;
       const Long off_recv = to_recv_offset[id_node] * MULTI;

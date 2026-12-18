@@ -7,6 +7,7 @@
 #pragma once
 
 #include <mpi.h>
+#include <qlat-utils/type-traits.h>
 #include <string.h>
 #include <sys/resource.h>
 #include <time.h>
@@ -85,14 +86,9 @@ bool IsTypeComplex()
   }
 }
 
-template <typename M>
-struct GetBasicDataType {
-  using ElementaryType = M;
-  static const std::string get_type_name() { return "unknown_type"; }
-};
-
 template <typename N>
-struct GetBasicDataType<SelectedField<N>> {
+struct IsDataContainerType<SelectedField<N>> {
+  static constexpr bool value = IsBasicDataType<N>::value;
   using ElementaryType = typename IsBasicDataType<N>::ElementaryType;
   static const std::string get_type_name()
   {
@@ -101,7 +97,8 @@ struct GetBasicDataType<SelectedField<N>> {
 };
 
 template <typename N>
-struct GetBasicDataType<SelectedFieldG<N>> {
+struct IsDataContainerType<SelectedFieldG<N>> {
+  static constexpr bool value = IsBasicDataType<N>::value;
   using ElementaryType = typename IsBasicDataType<N>::ElementaryType;
   static const std::string get_type_name()
   {
@@ -110,7 +107,8 @@ struct GetBasicDataType<SelectedFieldG<N>> {
 };
 
 template <typename N>
-struct GetBasicDataType<Field<N>> {
+struct IsDataContainerType<Field<N>> {
+  static constexpr bool value = IsBasicDataType<N>::value;
   using ElementaryType = typename IsBasicDataType<N>::ElementaryType;
   static const std::string get_type_name()
   {
@@ -119,7 +117,8 @@ struct GetBasicDataType<Field<N>> {
 };
 
 template <typename N>
-struct GetBasicDataType<FieldG<N>> {
+struct IsDataContainerType<FieldG<N>> {
+  static constexpr bool value = IsBasicDataType<N>::value;
   using ElementaryType = typename IsBasicDataType<N>::ElementaryType;
   static const std::string get_type_name()
   {
@@ -128,7 +127,8 @@ struct GetBasicDataType<FieldG<N>> {
 };
 
 template <typename N, Int civ>
-struct GetBasicDataType<FieldM<N, civ>> {
+struct IsDataContainerType<FieldM<N, civ>> {
+  static constexpr bool value = IsBasicDataType<N>::value;
   using ElementaryType = typename IsBasicDataType<N>::ElementaryType;
   static const std::string get_type_name()
   {
@@ -137,7 +137,8 @@ struct GetBasicDataType<FieldM<N, civ>> {
 };
 
 template <typename D>
-struct GetBasicDataType<GaugeFieldT<D>> {
+struct IsDataContainerType<GaugeFieldT<D>> {
+  static constexpr bool value = IsBasicDataType<ColorMatrixT<D>>::value;
   using ElementaryType =
       typename IsBasicDataType<ColorMatrixT<D>>::ElementaryType;
   static const std::string get_type_name()
@@ -147,7 +148,8 @@ struct GetBasicDataType<GaugeFieldT<D>> {
 };
 
 template <typename D>
-struct GetBasicDataType<Propagator4dT<D>> {
+struct IsDataContainerType<Propagator4dT<D>> {
+  static constexpr bool value = IsBasicDataType<WilsonMatrixT<D>>::value;
   using ElementaryType =
       typename IsBasicDataType<WilsonMatrixT<D>>::ElementaryType;
   static const std::string get_type_name()
@@ -157,7 +159,8 @@ struct GetBasicDataType<Propagator4dT<D>> {
 };
 
 template <typename N>
-struct GetBasicDataType<vector<N>> {
+struct IsDataContainerType<vector<N>> {
+  static constexpr bool value = IsBasicDataType<N>::value;
   using ElementaryType = typename IsBasicDataType<N>::ElementaryType;
   static const std::string get_type_name()
   {
@@ -166,7 +169,8 @@ struct GetBasicDataType<vector<N>> {
 };
 
 template <typename N>
-struct GetBasicDataType<vector_gpu<N>> {
+struct IsDataContainerType<vector_gpu<N>> {
+  static constexpr bool value = IsBasicDataType<N>::value;
   using ElementaryType = typename IsBasicDataType<N>::ElementaryType;
   static const std::string get_type_name()
   {
@@ -925,7 +929,7 @@ inline void sum_all_mpi(ComplexT<RealDD>* src, const Long size,
 }
 
 template <>
-inline Int glb_sum(ComplexT<RealDD>& src)
+inline Int glb_sum_in_place(ComplexT<RealDD>& src)
 {
   sum_all_mpi((RealDD*)&src, 2);
   return 0;

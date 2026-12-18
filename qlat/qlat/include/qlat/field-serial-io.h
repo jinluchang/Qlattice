@@ -64,7 +64,7 @@ Long serial_write_field(const Field<M>& f, const std::string& path,
       const Int id_node =
           get_id_node_from_new_id_node(new_id_node, new_num_node, num_node);
       if (0 == id_node) {
-        assign(v, get_data(fs[new_id_node]));
+        assign(v, get_data_const(fs[new_id_node]));
       } else {
         mpi_recv(v.data(), v.data_size(), MPI_BYTE, id_node, mpi_tag,
                  get_comm());
@@ -74,12 +74,11 @@ Long serial_write_field(const Field<M>& f, const std::string& path,
     qfclose(qfile);
   } else {
     for (size_t i = 0; i < fs.size(); ++i) {
-      const Vector<M> v = get_data(fs[i]);
-      mpi_send((void*)v.data(), v.data_size(), MPI_BYTE, 0, mpi_tag,
-               get_comm());
+      const ConstVector<M> v = get_data_const(fs[i]);
+      mpi_send(v.data(), v.data_size(), MPI_BYTE, 0, mpi_tag, get_comm());
     }
   }
-  const Long file_size = get_data(f).data_size() * f.geo().geon.num_node;
+  const Long file_size = get_data_const(f).data_size() * f.geo().geon.num_node;
   timer.flops += file_size;
   return file_size;
 }
@@ -137,7 +136,7 @@ Long serial_read_field(Field<M>& f, const std::string& path,
     }
   }
   shuffle_field_back(f, fs, new_size_node);
-  const Long file_size = get_data(f).data_size() * f.geo().geon.num_node;
+  const Long file_size = get_data_const(f).data_size() * f.geo().geon.num_node;
   timer.flops += file_size;
   return file_size;
 }
@@ -168,9 +167,10 @@ Long serial_read_field_par(Field<M>& f, const std::string& path,
   if (fs.size() > 0) {
     QFile qfile = qfopen(path, "r");
     qassert(not qfile.null());
-    qfseek(qfile,
-           offset + fs[0].geo().geon.id_node * get_data(fs[0]).data_size(),
-           whence);
+    qfseek(
+        qfile,
+        offset + fs[0].geo().geon.id_node * get_data_const(fs[0]).data_size(),
+        whence);
     for (size_t i = 0; i < fs.size(); ++i) {
       Vector<M> v = get_data(fs[i]);
       qread_data(v, qfile);
@@ -179,7 +179,7 @@ Long serial_read_field_par(Field<M>& f, const std::string& path,
   }
   shuffle_field_back(f, fs, new_size_node);
   SYNC_NODE();
-  const Long file_size = get_data(f).data_size() * f.geo().geon.num_node;
+  const Long file_size = get_data_const(f).data_size() * f.geo().geon.num_node;
   timer.flops += file_size;
   return file_size;
 }

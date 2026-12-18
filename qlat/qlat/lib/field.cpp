@@ -12,7 +12,7 @@ void set_sqrt_field(Field<RealD>& f, const Field<RealD>& f1)
   const Int multiplicity = f1.multiplicity;
   f.init(geo, multiplicity);
   qacc_for(index, geo.local_volume(), {
-    const Vector<RealD> f1v = f1.get_elems_const(index);
+    const ConstVector<RealD> f1v = f1.get_elems_const(index);
     Vector<RealD> fv = f.get_elems(index);
     for (Int m = 0; m < multiplicity; ++m) {
       fv[m] = std::sqrt(f1v[m]);

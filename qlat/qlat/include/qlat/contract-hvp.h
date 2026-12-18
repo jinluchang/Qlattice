@@ -48,11 +48,11 @@ inline LatDataT<ComplexD> contract_chvp3(const SelProp& prop1,
     const Coordinate xl = geo.coordinate_from_index(index);
     const Coordinate xg = geo.coordinate_g_from_l(xl);
     const Int tsep = mod(xg[3] - tslice_src, total_site[3]);
-    const Vector<ComplexD> chvp_v = chvp.get_elems_const(idx);
+    const ConstVector<ComplexD> chvp_v = chvp.get_elems_const(idx);
     Vector<ComplexD> ldv = lat_data_get(ld, make_array<int>(tsep));
     ldv += chvp_v;
   }
-  glb_sum(ld);
+  glb_sum_in_place(ld);
   ld *= 1.0 / get_fsel_prob(fsel);
   return ld;
 }

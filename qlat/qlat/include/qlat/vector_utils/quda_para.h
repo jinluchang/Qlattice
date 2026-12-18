@@ -25,7 +25,7 @@ namespace qudaC
 
 #if defined(QUDA_SCALAR_TYPE)
 
-static_assert(qlat::is_same<quda::real_t, double>(),
+static_assert(std::is_same_v<quda::real_t, double>,
               "This application requires QUDA real_t == double");
 
 using RealD = quda::real_t;
@@ -34,7 +34,7 @@ using ComplexD = quda::complex_t;
 #else
 
 static_assert(
-    qlat::is_same<quda::Complex, std::complex<double>>(),
+    std::is_same_v<quda::Complex, std::complex<double>>,
     "This application requires legacy QUDA Complex == std::complex<double>");
 
 using RealD = double;
@@ -42,10 +42,10 @@ using ComplexD = quda::Complex;
 
 #endif
 
-static_assert(qlat::is_same<RealD, double>(),
+static_assert(std::is_same_v<RealD, double>,
               "This application supports only double-precision QUDA");
 static_assert(
-    qlat::is_same<ComplexD, std::complex<double>>(),
+    std::is_same_v<ComplexD, std::complex<double>>,
     "This application requires a host std::complex<double> QUDA type");
 
 using Real = RealD;

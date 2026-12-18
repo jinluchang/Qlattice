@@ -172,8 +172,8 @@ inline const SelProp& get_prop_psrc_ama(const std::string& job_tag,
               qnorm(ps_prop.get_elem(ps_idx) - s_prop.get_elem(s_idx));
         }
       }
-      glb_sum(qnorm_comm);
-      glb_sum(qnorm_diff);
+      glb_sum_in_place(qnorm_comm);
+      glb_sum_in_place(qnorm_diff);
       displayln_info(
           fname + ssprintf(": ps_prop diff qnorm = %24.17E. ps_prop qnorm = "
                            "%24.17E. job_tag=%s ; traj=%d ; xg=%s ; type=%d.",

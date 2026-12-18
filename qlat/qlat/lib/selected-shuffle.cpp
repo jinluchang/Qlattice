@@ -144,7 +144,7 @@ void shuffle_selected_points_char(
     TIMER_FLOPS("shuffle_selected_points_char-local");
     timer.flops += spi_l.n_points * multiplicity;
     qmem_for(idx, spi_l.n_points, MemType::CommAcc, {
-      const Vector<Long> v = spi_l.get_elems_const(idx);
+      const ConstVector<Long> v = spi_l.get_elems_const(idx);
       const Long idx_selected_points_send = v[0];
       const Long idx_within_field_send = v[1];
       const Long idx_selected_points_recv = v[2];
@@ -153,7 +153,7 @@ void shuffle_selected_points_char(
               idx_selected_points_send < num_selected_points_send);
       qassert(0 <= idx_selected_points_recv and
               idx_selected_points_recv < num_selected_points_recv);
-      const Vector<Char> v_val =
+      const ConstVector<Char> v_val =
           view0_vec[idx_selected_points_send].get_elems_const(
               idx_within_field_send);
       Vector<Char> v1_val =
@@ -173,13 +173,13 @@ void shuffle_selected_points_char(
     TIMER_FLOPS("shuffle_selected_points_char-send");
     timer.flops += spi_s.n_points * multiplicity;
     qmem_for(idx, spi_s.n_points, MemType::CommAcc, {
-      const Vector<Long> v = spi_s.get_elems_const(idx);
+      const ConstVector<Long> v = spi_s.get_elems_const(idx);
       const Long idx_selected_points_send = v[0];
       const Long idx_within_field_send = v[1];
       const Long idx_buffer_send = v[2];
       qassert(0 <= idx_selected_points_send and
               idx_selected_points_send < num_selected_points_send);
-      const Vector<Char> v_val =
+      const ConstVector<Char> v_val =
           view0_vec[idx_selected_points_send].get_elems_const(
               idx_within_field_send);
       Vector<Char> v1_val = sp0.get_elems(idx_buffer_send);
@@ -208,13 +208,13 @@ void shuffle_selected_points_char(
     timer.flops += spi_r.n_points * multiplicity;
     // perform final reordering.
     qmem_for(idx, spi_r.n_points, MemType::CommAcc, {
-      const Vector<Long> v = spi_r.get_elems_const(idx);
+      const ConstVector<Long> v = spi_r.get_elems_const(idx);
       const Long idx_selected_points_recv = v[0];
       const Long idx_within_field_recv = v[1];
       const Long idx_buffer_recv = v[2];
       qassert(0 <= idx_selected_points_recv and
               idx_selected_points_recv < num_selected_points_recv);
-      const Vector<Char> v_val = sp.get_elems_const(idx_buffer_recv);
+      const ConstVector<Char> v_val = sp.get_elems_const(idx_buffer_recv);
       Vector<Char> v1_val =
           view_vec[idx_selected_points_recv].get_elems(idx_within_field_recv);
       assign(v1_val, v_val);
@@ -285,7 +285,7 @@ void shuffle_selected_points_back_char(
     TIMER_FLOPS("shuffle_selected_points_back_char-local");
     timer.flops += spi_l.n_points * multiplicity;
     qmem_for(idx, spi_l.n_points, MemType::CommAcc, {
-      const Vector<Long> v = spi_l.get_elems_const(idx);
+      const ConstVector<Long> v = spi_l.get_elems_const(idx);
       const Long idx_selected_points_send = v[0];
       const Long idx_within_field_send = v[1];
       const Long idx_selected_points_recv = v[2];
@@ -294,7 +294,7 @@ void shuffle_selected_points_back_char(
               idx_selected_points_send < num_selected_points_send);
       qassert(0 <= idx_selected_points_recv and
               idx_selected_points_recv < num_selected_points_recv);
-      const Vector<Char> v_val =
+      const ConstVector<Char> v_val =
           view0_vec[idx_selected_points_recv].get_elems_const(
               idx_within_field_recv);
       Vector<Char> v1_val =
@@ -314,13 +314,13 @@ void shuffle_selected_points_back_char(
     TIMER_FLOPS("shuffle_selected_points_back_char-send");
     timer.flops += spi_r.n_points * multiplicity;
     qmem_for(idx, spi_r.n_points, MemType::CommAcc, {
-      const Vector<Long> v = spi_r.get_elems_const(idx);
+      const ConstVector<Long> v = spi_r.get_elems_const(idx);
       const Long idx_selected_points_recv = v[0];
       const Long idx_within_field_recv = v[1];
       const Long idx_buffer_recv = v[2];
       qassert(0 <= idx_selected_points_recv and
               idx_selected_points_recv < num_selected_points_recv);
-      const Vector<Char> v_val =
+      const ConstVector<Char> v_val =
           view0_vec[idx_selected_points_recv].get_elems_const(
               idx_within_field_recv);
       Vector<Char> v1_val = sp0.get_elems(idx_buffer_recv);
@@ -349,13 +349,13 @@ void shuffle_selected_points_back_char(
     timer.flops += spi_s.n_points * multiplicity;
     // perform final reordering.
     qmem_for(idx, spi_s.n_points, MemType::CommAcc, {
-      const Vector<Long> v = spi_s.get_elems_const(idx);
+      const ConstVector<Long> v = spi_s.get_elems_const(idx);
       const Long idx_selected_points_send = v[0];
       const Long idx_within_field_send = v[1];
       const Long idx_buffer_send = v[2];
       qassert(0 <= idx_selected_points_send and
               idx_selected_points_send < num_selected_points_send);
-      const Vector<Char> v_val = sp.get_elems_const(idx_buffer_send);
+      const ConstVector<Char> v_val = sp.get_elems_const(idx_buffer_send);
       Vector<Char> v1_val =
           view_vec[idx_selected_points_send].get_elems(idx_within_field_send);
       assign(v1_val, v_val);
@@ -536,7 +536,7 @@ static void set_selected_shuffle_plan_no_reorder(
   set_zero(ssp.sendcounts);
   set_zero(ssp.recvcounts);
   qfor(idx, sp_instruction.n_points, {
-    const Vector<Long> v = sp_instruction.get_elems_const(idx);
+    const ConstVector<Long> v = sp_instruction.get_elems_const(idx);
     // const Int idx_selected_points_send = v[0];
     // const Long idx_within_send_field = v[1];
     const Int id_node_send_to = v[2];
@@ -565,7 +565,7 @@ static void set_selected_shuffle_plan_no_reorder(
   set_zero(spi_l);
   set_zero(spi_s);
   qfor(idx, sp_instruction.n_points, {
-    const Vector<Long> v = sp_instruction.get_elems_const(idx);
+    const ConstVector<Long> v = sp_instruction.get_elems_const(idx);
     const Int idx_selected_points_send = v[0];
     const Long idx_within_send_field = v[1];
     const Int id_node_send_to = v[2];
@@ -664,7 +664,7 @@ void set_selected_shuffle_plan(
     set_zero(spc0_vec[i]);
   }
   qthread_for(idx, sp_instruction.n_points, {
-    const Vector<Long> v = sp_instruction.get_elems_const(idx);
+    const ConstVector<Long> v = sp_instruction.get_elems_const(idx);
     const Int idx_selected_points_send = v[0];
     const Long idx_within_send_field = v[1];
     // const Int id_node_send_to = v[2];
@@ -688,7 +688,7 @@ void set_selected_shuffle_plan(
   std::vector<std::vector<std::array<Long, 2>>> idx_arr_vec_vec(
       ssp.num_selected_points_recv);
   qfor(idx, spc.n_points, {
-    const Vector<Long> v = spc.get_elems_const(idx);
+    const ConstVector<Long> v = spc.get_elems_const(idx);
     const Int idx_selected_points_recv = v[0];
     const Long rank_within_field_recv = v[1];
     if (idx_selected_points_recv >= ssp.num_selected_points_recv) {
@@ -737,7 +737,7 @@ void set_selected_shuffle_plan(
     Vector<Long> v = spi_l.get_elems(idx);
     qassert(v[2] == 0);
     const Long idx_init = v[3];
-    const Vector<Long> v_idx = sp_idx.get_elems_const(idx_init);
+    const ConstVector<Long> v_idx = sp_idx.get_elems_const(idx_init);
     const Int idx_selected_points_recv = v_idx[0];
     const Long idx_within_field_recv = v_idx[1];
     v[2] = idx_selected_points_recv;
@@ -747,7 +747,7 @@ void set_selected_shuffle_plan(
     Vector<Long> v = spi_r.get_elems(idx);
     qassert(v[0] == 0);
     const Long idx_init = v[1];
-    const Vector<Long> v_idx = sp_idx.get_elems_const(idx_init);
+    const ConstVector<Long> v_idx = sp_idx.get_elems_const(idx_init);
     const Int idx_selected_points_recv = v_idx[0];
     const Long idx_within_field_recv = v_idx[1];
     v[0] = idx_selected_points_recv;

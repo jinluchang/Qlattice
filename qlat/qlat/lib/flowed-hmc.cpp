@@ -863,7 +863,7 @@ void set_n_mat_plaq_mask_mu_no_comm(Field<AdjointColorMatrix>& nf,
     const Coordinate yl = geo.coordinate_from_index(index);
     const Coordinate yg = geo.coordinate_g_from_l(yl);
     const Int mask_yl = mask_from_coordinate(yg, flow_size);
-    const Vector<array<ColorMatrix, 2>> ducfv = ducf.get_elems_const(yl);
+    ConstVector<array<ColorMatrix, 2>> ducfv = ducf.get_elems_const(yl);
     Vector<AdjointColorMatrix> nfv = nf.get_elems(yl);
     for (Int m = 0; m < multiplicity_flow_hmc(mask_yl == mask, flow_size);
          ++m) {
@@ -956,7 +956,7 @@ void set_ad_x_and_j_n_x_plaq_mask_mu_no_comm(
 
 static qacc AdjointColorMatrix m_mat_plaq_site_no_comm(
     const AdjointColorMatrix& n_mat,
-    const Vector<AdjointColorMatrix> ad_x_and_j_n_x, const Coordinate& xl,
+    ConstVector<AdjointColorMatrix> ad_x_and_j_n_x, const Coordinate& xl,
     const Int mu, const Coordinate& yl, const Int nu, const double epsilon)
 {
   const AdjointColorMatrix& ad_x_mat = ad_x_and_j_n_x[0];
@@ -993,14 +993,14 @@ void set_m_mat_plaq_mask_mu_no_comm(
     const Coordinate yg = geo.coordinate_g_from_l(yl);
     const Int mask_yl = mask_from_coordinate(yg, flow_size);
     Vector<AdjointColorMatrix> mfv = mf.get_elems(yl);
-    const Vector<AdjointColorMatrix> nfv = nf.get_elems_const(yl);
+    ConstVector<AdjointColorMatrix> nfv = nf.get_elems_const(yl);
     qassert(mfv.size() == nfv.size());
     for (Int m = 0; m < multiplicity_flow_hmc(mask == mask_yl, flow_size);
          ++m) {
       Coordinate xl;
       Int nu;
       set_xl_nu_from_mask_mu_yl_m(xl, nu, mask, mu, yl, m, geo, flow_size);
-      const Vector<AdjointColorMatrix> ad_x_and_j_n_x =
+      ConstVector<AdjointColorMatrix> ad_x_and_j_n_x =
           f_ad_x_and_j_n_x_ext.get_elems_const(xl);
       mfv[m] = m_mat_plaq_site_no_comm(nfv[m], ad_x_and_j_n_x, xl, mu, yl, nu,
                                        epsilon);
@@ -1058,7 +1058,7 @@ void set_mp_mat_plaq_mask_mu_no_comm(FieldM<AdjointColorMatrix, 1>& mpf,
 
 static qacc void set_gm_force_from_flow_site_no_comm(
     GaugeMomentum& gm_force, const GaugeMomentum& gm_force_pre_ext,
-    const Vector<AdjointColorMatrix> m_mat_vec, const Int mask, const Int mu,
+    ConstVector<AdjointColorMatrix> m_mat_vec, const Int mask, const Int mu,
     const Int flow_size, const Coordinate& yl, const Geometry& geo)
 {
   const Coordinate yg = geo.coordinate_g_from_l(yl);
@@ -1082,7 +1082,7 @@ static qacc void set_gm_force_from_flow_site_no_comm(
     }
     fv[nu] += make_anti_hermitian_matrix(basis_a);
   }
-  const Vector<ColorMatrix> f_pre_v = gm_force_pre_ext.get_elems_const(yl);
+  ConstVector<ColorMatrix> f_pre_v = gm_force_pre_ext.get_elems_const(yl);
   for (Int nu = 0; nu < 4; ++nu) {
     if (not(mask_yl == mask and mu == nu)) {
       fv[nu] += f_pre_v[nu];
@@ -1108,7 +1108,7 @@ void set_gm_force_from_flow_no_comm(GaugeMomentum& gm_force,
   gm_force.init(geo);
   qacc_for(index, geo.local_volume(), {
     const Coordinate yl = geo.coordinate_from_index(index);
-    const Vector<AdjointColorMatrix> m_mat_vec = mf.get_elems_const(yl);
+    ConstVector<AdjointColorMatrix> m_mat_vec = mf.get_elems_const(yl);
     set_gm_force_from_flow_site_no_comm(gm_force, gm_force_pre_ext, m_mat_vec,
                                         mask, mu, flow_size, yl, geo);
   });
@@ -1191,8 +1191,8 @@ void set_gm_force_from_flow_det_no_comm(
     const Coordinate yg = geo.coordinate_g_from_l(yl);
     const Int mask_yl = mask_from_coordinate(yg, flow_size);
     const array<ColorMatrix, 8>& ts = cmcs().ts;
-    const Vector<AdjointColorMatrix> nfv = nf.get_elems_const(yl);
-    const Vector<array<ColorMatrix, 2>> ducfv = ducf.get_elems_const(yl);
+    ConstVector<AdjointColorMatrix> nfv = nf.get_elems_const(yl);
+    ConstVector<array<ColorMatrix, 2>> ducfv = ducf.get_elems_const(yl);
     Vector<ColorMatrix> gm_f_v = gm_force_det.get_elems(yl);
     set_zero(gm_f_v);
     for (Int m = 0; m < multiplicity_flow_hmc(mask == mask_yl, flow_size);
@@ -1316,8 +1316,8 @@ void gf_hamilton_flowed(double& flowed_action, double& ln_det,
   GaugeField gf;
   ln_det = gf_flow_and_ln_det_node(gf, gf0, fi);
   flowed_action = gf_hamilton_node(gf, ga);
-  glb_sum(ln_det);
-  glb_sum(flowed_action);
+  glb_sum_in_place(ln_det);
+  glb_sum_in_place(flowed_action);
 }
 
 void set_gm_force_propagated_from_flow_step(GaugeMomentum& gm_force_propagated,

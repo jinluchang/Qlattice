@@ -122,7 +122,7 @@ inline void field_convert(cps::GridComm<M>& gc, const Field<N>& f)
 #pragma omp parallel for
   for (Long index = 0; index < geo.local_volume(); ++index) {
     const Coordinate xl = geo.coordinate_from_index(index);
-    const Vector<N> v = f.get_elems_const(xl);
+    const ConstVector<N> v = f.get_elems_const(xl);
     M* gcv = gc.getElem(xl.data(), 0);
     for (Int m = 0; m < geo.multiplicity; ++m) {
       value_convert(gcv[m], v[m]);
@@ -323,7 +323,7 @@ inline Long read_low_modes_compressed(LowModesCPS& lm, const std::string& path)
     convert_half_vectors(hvs, bhvs);
   }
   const Long nvec = hvs.size();
-  const Long vec_size = get_data(hvs[0]).data_size();
+  const Long vec_size = get_data_const(hvs[0]).data_size();
   timer.flops += nvec * vec_size * get_num_node();
   qassert(nvec == vals.size());
   qassert(vec_size == lanc.vec_size);

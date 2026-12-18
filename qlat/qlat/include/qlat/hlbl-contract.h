@@ -186,7 +186,7 @@ qacc array<M, 3> simple_moment_with_contact_subtract(
   const RealD prob = psel_d_prob_xy.get_elem(idx);
   const RealD weight = 1.0 / prob;
   const RealD sub_coef = 1.0 - weight;
-  const Vector<M> cv = current.get_elems_const(idx);
+  const ConstVector<M> cv = current.get_elems_const(idx);
   array<M, 3> ret = simple_moment(cm, ref, total_site);
   for (Int i = 0; i < 3; ++i) {
     for (Int j = 0; j < 3; ++j) {
@@ -293,7 +293,7 @@ void set_current_moments_from_current(
     const SelectedPoints<WilsonMatrix>& current, const PointsSelection& psel_d,
     const SelectedPoints<RealD>& psel_d_prob_xy, const Geometry& geo);
 
-void glb_sum_current_moments(CurrentMoments<WilsonMatrix>& cm);
+Int glb_sum_in_place(CurrentMoments<WilsonMatrix>& cm);
 
 void contract_four_loop(SelectedPoints<Complex>& f_loop_i_rho_sigma_lambda,
                         const Complex& coef, const Coordinate& xg_x,

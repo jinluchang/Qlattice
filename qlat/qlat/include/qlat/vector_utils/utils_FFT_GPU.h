@@ -1050,7 +1050,8 @@ void fft_fieldM(fft_schedule& fft, std::vector<qlat::FieldM<Ty, civ>>& src,
 {
 #if PRINT_TIMER > 4
   TIMER_FLOPS("fft fieldM");
-  timer.flops += src.size() * get_data(src[0]).data_size() / (sizeof(Ty)) * 64;
+  timer.flops +=
+      src.size() * get_data_const(src[0]).data_size() / (sizeof(Ty)) * 64;
 #else
   TIMER("fft fieldM");
 #endif
@@ -1441,8 +1442,8 @@ void fft_fieldM(std::vector<Handle<qlat::Field<M>>>& src, bool fftdir = true,
   {
 #if PRINT_TIMER > 4
     TIMER_FLOPS("fft fieldM");
-    timer.flops +=
-        src.size() * qlat::get_data(src[0]()).data_size() / (sizeof(M)) * 64;
+    timer.flops += src.size() * qlat::get_data_const(src[0]()).data_size() /
+                   (sizeof(M)) * 64;
 #else
     TIMER("fft fieldM");
 #endif

@@ -191,9 +191,8 @@ double fields_quick_checksum(Fieldy& fs, const Long block = 128,
   TIMER("fields_quick_checksum");
   Qassert(fs.initialized);
   // Ty --> double float ...
-  Qassert(GetBasicDataType<Fieldy>::get_type_name() !=
-          std::string("unknown_type"));
-  using D = typename GetBasicDataType<Fieldy>::ElementaryType;
+  Qassert(IsDataContainerType<Fieldy>::value);
+  using D = typename IsDataContainerType<Fieldy>::ElementaryType;
   Qassert(IsBasicTypeReal<D>());
   //
   const Long Nd = GetFieldSize(fs);
@@ -298,15 +297,15 @@ void fields_operationsGT(std::vector<FieldG<T1>>& pr,
 //   if(!pr.initialized){pr.init(geo, civ);}
 //   Qassert(civ == pr.multiplicity and civ == p1.multiplicity);
 //
-//   Qassert(GetBasicDataType<Fd1>::get_type_name() !=
+//   Qassert(IsDataContainerType<Fd1>::get_type_name() !=
 //   std::string("unknown_type"));
-//   Qassert(GetBasicDataType<Fd2>::get_type_name() !=
+//   Qassert(IsDataContainerType<Fd2>::get_type_name() !=
 //   std::string("unknown_type"));
-//   Qassert(GetBasicDataType<Fd3>::get_type_name() !=
+//   Qassert(IsDataContainerType<Fd3>::get_type_name() !=
 //   std::string("unknown_type")); using D1 = typename
-//   GetBasicDataType<Fd1>::ElementaryType; using D2 = typename
-//   GetBasicDataType<Fd2>::ElementaryType; using D3 = typename
-//   GetBasicDataType<Fd3>::ElementaryType; Qassert(IsBasicTypeReal<D1>() and
+//   IsDataContainerType<Fd1>::ElementaryType; using D2 = typename
+//   IsDataContainerType<Fd2>::ElementaryType; using D3 = typename
+//   IsDataContainerType<Fd3>::ElementaryType; Qassert(IsBasicTypeReal<D1>() and
 //   IsBasicTypeReal<D2>() and IsBasicTypeReal<D3>());
 //
 //   // geometry can be extended, but only operated on local numbers

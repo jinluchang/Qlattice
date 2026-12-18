@@ -562,7 +562,7 @@ ShufflePlan make_shuffle_plan_generic(std::vector<FieldSelection>& fsels,
   }
   qassert(sp.scp.total_send_size == sp.n_elems_send);
   sp.scp.global_comm_size = sp.scp.total_send_size;
-  glb_sum(sp.scp.global_comm_size);
+  glb_sum_in_place(sp.scp.global_comm_size);
   // send_pack_infos
   {
     Long last_buffer_idx = -1;
@@ -623,7 +623,7 @@ ShufflePlan make_shuffle_plan_generic(std::vector<FieldSelection>& fsels,
           recv_id_node_size[i] = recv_size[i];
         }
       }
-      glb_sum(neg_count);
+      glb_sum_in_place(neg_count);
       if (neg_count > 0) {
         if (get_id_node() == 0) {
           qwarn(fname +
@@ -756,10 +756,10 @@ ShufflePlan make_shuffle_plan_generic(std::vector<FieldSelection>& fsels,
                  fname + ssprintf(": num_send_msgs  = %10ld", num_send_msgs));
   displayln_info(0,
                  fname + ssprintf(": num_recv_msgs  = %10ld", num_recv_msgs));
-  glb_sum(num_send_packs);
-  glb_sum(num_recv_packs);
-  glb_sum(num_send_msgs);
-  glb_sum(num_recv_msgs);
+  glb_sum_in_place(num_send_packs);
+  glb_sum_in_place(num_recv_packs);
+  glb_sum_in_place(num_send_msgs);
+  glb_sum_in_place(num_recv_msgs);
   displayln_info(
       0, fname + ssprintf(": total num_send_packs = %10ld", num_send_packs));
   displayln_info(

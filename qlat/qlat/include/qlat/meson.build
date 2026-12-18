@@ -84,6 +84,7 @@ header_files = files(
   'selected-field.h',
   'selected-points.h',
   'selected-shuffle.h',
+  'type-traits.h',
   'utils-coordinate.h',
   'utils-io.h',
   'utils.h',

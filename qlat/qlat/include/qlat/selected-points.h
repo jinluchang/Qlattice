@@ -123,7 +123,7 @@ void only_keep_selected_points(Field<M>& f, const PointsSelection& psel)
     const Coordinate& xg = psel[idx];
     const Coordinate xl = geo.coordinate_l_from_g(xg);
     if (geo.is_local(xl)) {
-      const Vector<M> fv = f.get_elems_const(xl);
+      const ConstVector<M> fv = f.get_elems_const(xl);
       Vector<M> f1v = f1.get_elems(xl);
       for (Int m = 0; m < f.multiplicity; ++m) {
         f1v[m] = fv[m];
@@ -172,7 +172,7 @@ void set_selected_points(SelectedPoints<M>& sp, const Field<M>& f,
     const Coordinate& xg = psel[idx];
     const Coordinate xl = geo.coordinate_l_from_g(xg);
     if (geo.is_local(xl)) {
-      const Vector<M> fv = f.get_elems_const(xl);
+      const ConstVector<M> fv = f.get_elems_const(xl);
       Vector<M> spv = sp.get_elems(idx);
       for (Int m = 0; m < multiplicity; ++m) {
         spv[m] = fv[m];
@@ -180,7 +180,7 @@ void set_selected_points(SelectedPoints<M>& sp, const Field<M>& f,
     }
   });
   if (points_dist_type == PointsDistType::Global) {
-    glb_sum(get_data_char(sp.points));
+    glb_sum_in_place(get_data_char(sp.points));
   }
 }
 
@@ -201,12 +201,12 @@ void set_selected_points(SelectedPoints<M>& sp, const Field<M>& f,
     const Coordinate& xg = psel[idx];
     const Coordinate xl = geo.coordinate_l_from_g(xg);
     if (geo.is_local(xl)) {
-      const Vector<M> fv = f.get_elems_const(xl);
+      const ConstVector<M> fv = f.get_elems_const(xl);
       sp.get_elem(idx) = fv[m];
     }
   });
   if (points_dist_type == PointsDistType::Global) {
-    glb_sum(get_data_char(sp.points));
+    glb_sum_in_place(get_data_char(sp.points));
   }
 }
 
@@ -263,7 +263,7 @@ void set_selected_points(SelectedPoints<M>& sp, const SelectedPoints<M>& sp0,
     const Long idx0 = sp_idx.get_elem(idx);
     if (idx0 >= 0) {
       qassert(idx0 < n_points0);
-      const Vector<M> spv0 = sp0.get_elems_const(idx0);
+      const ConstVector<M> spv0 = sp0.get_elems_const(idx0);
       Vector<M> spv = sp.get_elems(idx);
       for (Int m = 0; m < multiplicity; ++m) {
         spv[m] = spv0[m];
@@ -291,7 +291,7 @@ void set_field_selected(Field<M>& f, const SelectedPoints<M>& sp,
     const Coordinate& xg = psel[idx];
     const Coordinate xl = geo.coordinate_l_from_g(xg);
     if (geo.is_local(xl)) {
-      const Vector<M> spv = sp.get_elems_const(idx);
+      const ConstVector<M> spv = sp.get_elems_const(idx);
       Vector<M> fv = f.get_elems(xl);
       for (Int m = 0; m < sp.multiplicity; ++m) {
         fv[m] = spv[m];
@@ -346,7 +346,7 @@ void acc_field(Field<M>& f, const SelectedPoints<M>& sp, const Geometry& geo,
     const Coordinate& xg = psel[idx];
     const Coordinate xl = geo.coordinate_l_from_g(xg);
     if (geo.is_local(xl)) {
-      const Vector<M> spv = sp.get_elems_const(idx);
+      const ConstVector<M> spv = sp.get_elems_const(idx);
       Vector<M> fv = f.get_elems(xl);
       for (Int m = 0; m < sp.multiplicity; ++m) {
         fv[m] += spv[m];
@@ -473,7 +473,7 @@ void lat_data_from_selected_points(LatDataT<ComplexD>& ld,
   Qassert(n_v * (Long)sizeof(ComplexD) == (Long)sizeof(M));
   ld.info.push_back(lat_dim_number("v", 0, n_v - 1));
   lat_data_alloc(ld);
-  assign(get_data(ld.res), get_data(sp.points));
+  assign(get_data(ld.res), get_data_const(sp.points));
 }
 
 template <typename M>
@@ -491,7 +491,7 @@ void selected_points_from_lat_data(SelectedPoints<M>& sp,
   const Long sizof_M_vs_sizeof_v = ld.info[2].size;
   Qassert(sizeof(M) == sizof_M_vs_sizeof_v * sizeof(ComplexD));
   sp.init(n_points, multiplicity, PointsDistType::Global);
-  assign(get_data(sp.points), get_data(ld.res));
+  assign(get_data(sp.points), get_data_const(ld.res));
 }
 
 template <typename M>
@@ -508,7 +508,7 @@ void lat_data_from_selected_points(LatDataT<RealD>& ld,
   Qassert(n_v * (Long)sizeof(RealD) == (Long)sizeof(M));
   ld.info.push_back(lat_dim_number("v", 0, n_v - 1));
   lat_data_alloc(ld);
-  assign(get_data(ld.res), get_data(sp.points));
+  assign(get_data(ld.res), get_data_const(sp.points));
 }
 
 template <typename M>
@@ -527,7 +527,7 @@ void selected_points_from_lat_data(SelectedPoints<M>& sp,
   const Long sizof_M_vs_sizeof_v = ld.info[2].size;
   Qassert(sizeof(M) == sizof_M_vs_sizeof_v * sizeof(RealD));
   sp.init(n_points, multiplicity, PointsDistType::Global);
-  assign(get_data(sp.points), get_data(ld.res));
+  assign(get_data(sp.points), get_data_const(ld.res));
 }
 
 template <typename M>
@@ -543,7 +543,7 @@ void lat_data_from_selected_points(LatDataT<ComplexF>& ld,
   Qassert(n_v * (Long)sizeof(ComplexF) == (Long)sizeof(M));
   ld.info.push_back(lat_dim_number("v", 0, n_v - 1));
   lat_data_alloc(ld);
-  assign(get_data(ld.res), get_data(sp.points));
+  assign(get_data(ld.res), get_data_const(sp.points));
 }
 
 template <typename M>
@@ -561,7 +561,7 @@ void selected_points_from_lat_data(SelectedPoints<M>& sp,
   const Long sizof_M_vs_sizeof_v = ld.info[2].size;
   Qassert(sizeof(M) == sizof_M_vs_sizeof_v * sizeof(ComplexF));
   sp.init(n_points, multiplicity, PointsDistType::Global);
-  assign(get_data(sp.points), get_data(ld.res));
+  assign(get_data(sp.points), get_data_const(ld.res));
 }
 
 template <typename M>
@@ -578,7 +578,7 @@ void lat_data_from_selected_points(LatDataT<RealF>& ld,
   Qassert(n_v * (Long)sizeof(RealF) == (Long)sizeof(M));
   ld.info.push_back(lat_dim_number("v", 0, n_v - 1));
   lat_data_alloc(ld);
-  assign(get_data(ld.res), get_data(sp.points));
+  assign(get_data(ld.res), get_data_const(sp.points));
 }
 
 template <typename M>
@@ -597,7 +597,7 @@ void selected_points_from_lat_data(SelectedPoints<M>& sp,
   const Long sizof_M_vs_sizeof_v = ld.info[2].size;
   Qassert(sizeof(M) == sizof_M_vs_sizeof_v * sizeof(RealF));
   sp.init(n_points, multiplicity, PointsDistType::Global);
-  assign(get_data(sp.points), get_data(ld.res));
+  assign(get_data(sp.points), get_data_const(ld.res));
 }
 
 template <typename M>
@@ -613,7 +613,7 @@ void lat_data_from_selected_points(LatDataT<Long>& ld,
   Qassert(n_v * (Long)sizeof(Long) == (Long)sizeof(M));
   ld.info.push_back(lat_dim_number("v", 0, n_v - 1));
   lat_data_alloc(ld);
-  assign(get_data(ld.res), get_data(sp.points));
+  assign(get_data(ld.res), get_data_const(sp.points));
 }
 
 template <typename M>
@@ -631,7 +631,7 @@ void selected_points_from_lat_data(SelectedPoints<M>& sp,
   const Long sizof_M_vs_sizeof_v = ld.info[2].size;
   Qassert(sizeof(M) == sizof_M_vs_sizeof_v * sizeof(Long));
   sp.init(n_points, multiplicity, PointsDistType::Global);
-  assign(get_data(sp.points), get_data(ld.res));
+  assign(get_data(sp.points), get_data_const(ld.res));
 }
 
 template <typename M>
@@ -647,7 +647,7 @@ void lat_data_from_selected_points(LatDataT<Int>& ld,
   Qassert(n_v * (Long)sizeof(Int) == (Long)sizeof(M));
   ld.info.push_back(lat_dim_number("v", 0, n_v - 1));
   lat_data_alloc(ld);
-  assign(get_data(ld.res), get_data(sp.points));
+  assign(get_data(ld.res), get_data_const(sp.points));
 }
 
 template <typename M>
@@ -665,7 +665,7 @@ void selected_points_from_lat_data(SelectedPoints<M>& sp,
   const Long sizof_M_vs_sizeof_v = ld.info[2].size;
   Qassert(sizeof(M) == sizof_M_vs_sizeof_v * sizeof(Int));
   sp.init(n_points, multiplicity, PointsDistType::Global);
-  assign(get_data(sp.points), get_data(ld.res));
+  assign(get_data(sp.points), get_data_const(ld.res));
 }
 
 // -------------------------------------------
@@ -792,8 +792,8 @@ void load_selected_points(SelectedPoints<M>& sp, QFile& qfile,
       if (any.dtype != DataType::ComplexD) {
         throw std::runtime_error(
             ssprintf("load_selected_points: expected dtype '%s', got '%s'.",
-                     latdata::dtype_name(DataType::ComplexD).c_str(),
-                     latdata::dtype_name(any.dtype).c_str()));
+                     dtype_name(DataType::ComplexD).c_str(),
+                     dtype_name(any.dtype).c_str()));
       }
       const LatDataT<ComplexD>& view = any.as_typed<ComplexD>();
       selected_points_from_lat_data(sp, view);
@@ -803,8 +803,8 @@ void load_selected_points(SelectedPoints<M>& sp, QFile& qfile,
       if (any.dtype != DataType::RealD) {
         throw std::runtime_error(
             ssprintf("load_selected_points: expected dtype '%s', got '%s'.",
-                     latdata::dtype_name(DataType::RealD).c_str(),
-                     latdata::dtype_name(any.dtype).c_str()));
+                     dtype_name(DataType::RealD).c_str(),
+                     dtype_name(any.dtype).c_str()));
       }
       const LatDataT<RealD>& view = any.as_typed<RealD>();
       selected_points_from_lat_data(sp, view);
@@ -814,8 +814,8 @@ void load_selected_points(SelectedPoints<M>& sp, QFile& qfile,
       if (any.dtype != DataType::ComplexF) {
         throw std::runtime_error(
             ssprintf("load_selected_points: expected dtype '%s', got '%s'.",
-                     latdata::dtype_name(DataType::ComplexF).c_str(),
-                     latdata::dtype_name(any.dtype).c_str()));
+                     dtype_name(DataType::ComplexF).c_str(),
+                     dtype_name(any.dtype).c_str()));
       }
       const LatDataT<ComplexF>& view = any.as_typed<ComplexF>();
       selected_points_from_lat_data(sp, view);
@@ -825,8 +825,8 @@ void load_selected_points(SelectedPoints<M>& sp, QFile& qfile,
       if (any.dtype != DataType::RealF) {
         throw std::runtime_error(
             ssprintf("load_selected_points: expected dtype '%s', got '%s'.",
-                     latdata::dtype_name(DataType::RealF).c_str(),
-                     latdata::dtype_name(any.dtype).c_str()));
+                     dtype_name(DataType::RealF).c_str(),
+                     dtype_name(any.dtype).c_str()));
       }
       const LatDataT<RealF>& view = any.as_typed<RealF>();
       selected_points_from_lat_data(sp, view);
@@ -834,10 +834,9 @@ void load_selected_points(SelectedPoints<M>& sp, QFile& qfile,
       LatData any;
       any.load(qfile);
       if (any.dtype != DataType::Long) {
-        throw std::runtime_error(
-            ssprintf("load_selected_points: expected dtype '%s', got '%s'.",
-                     latdata::dtype_name(DataType::Long).c_str(),
-                     latdata::dtype_name(any.dtype).c_str()));
+        throw std::runtime_error(ssprintf(
+            "load_selected_points: expected dtype '%s', got '%s'.",
+            dtype_name(DataType::Long).c_str(), dtype_name(any.dtype).c_str()));
       }
       const LatDataT<Long>& view = any.as_typed<Long>();
       selected_points_from_lat_data(sp, view);
@@ -845,10 +844,9 @@ void load_selected_points(SelectedPoints<M>& sp, QFile& qfile,
       LatData any;
       any.load(qfile);
       if (any.dtype != DataType::Int) {
-        throw std::runtime_error(
-            ssprintf("load_selected_points: expected dtype '%s', got '%s'.",
-                     latdata::dtype_name(DataType::Int).c_str(),
-                     latdata::dtype_name(any.dtype).c_str()));
+        throw std::runtime_error(ssprintf(
+            "load_selected_points: expected dtype '%s', got '%s'.",
+            dtype_name(DataType::Int).c_str(), dtype_name(any.dtype).c_str()));
       }
       const LatDataT<Int>& view = any.as_typed<Int>();
       selected_points_from_lat_data(sp, view);

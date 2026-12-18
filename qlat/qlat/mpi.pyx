@@ -120,16 +120,16 @@ def get_id_node_in_shuffle_list():
 ### -------------------------------------------------------------------
 
 def glb_sum_long(cc.Long x):
-    cc.glb_sum(x)
+    cc.glb_sum_in_place(x)
     return x
 
 def glb_sum_double(cc.RealD x):
-    cc.glb_sum(x)
+    cc.glb_sum_in_place(x)
     return x
 
 def glb_sum_complex(cc.PyComplexD x):
     cdef cc.ComplexD xx = cc.ccpy_d(x)
-    cc.glb_sum(xx)
+    cc.glb_sum_in_place(xx)
     x = cc.pycc_d(xx)
     return x
 
@@ -149,4 +149,3 @@ from .mpi_utils import (
     glb_sum,
     glb_sum_np,
     )
-

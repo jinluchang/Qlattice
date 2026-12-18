@@ -1545,7 +1545,7 @@ struct multi_shift_cg {
         resolve_mscg_temporal_batch(options.temporal_batch, shifts.size());
     // Observe and refine the exported double solution for packed float output.
     constexpr bool packed_float =
-        qlat::is_same<Acc, ComplexF>() && qlat::is_same<Public, ComplexD>();
+        std::is_same_v<Acc, ComplexF> && std::is_same_v<Public, ComplexD>;
     solve<true, packed_float>(w, shifts, tolerance, maxiter, rhs, opt);
     rows.release();
     finish(w, opt);
@@ -1559,7 +1559,7 @@ struct multi_shift_cg {
                                 double tolerance, Int maxiter,
                                 const MSCGOptions& options)
   {
-    static_assert(qlat::is_same<T, ComplexF>(),
+    static_assert(std::is_same_v<T, ComplexF>,
                   "float split outputs require float Krylov storage");
     const Int rhs = outputs.size() / shifts.size() / parts;
     mat->set_mrh(rhs);
@@ -1584,7 +1584,7 @@ struct multi_shift_cg {
                            const std::vector<double>& shifts, double tolerance,
                            Int maxiter, const MSCGOptions& options)
   {
-    static_assert(qlat::is_same<T, ComplexF>(),
+    static_assert(std::is_same_v<T, ComplexF>,
                   "parent double checks follow float accumulation");
     const Int rhs = sources.size();
     mat->set_mrh(rhs);
@@ -1632,7 +1632,7 @@ struct multi_shift_cg {
                       const std::vector<double>& shifts, double tolerance,
                       Int maxiter, const MSCGOptions& options)
   {
-    static_assert(qlat::is_same<T, ComplexF>(), "Unsupported solver precision");
+    static_assert(std::is_same_v<T, ComplexF>, "Unsupported solver precision");
     Qassert(!src.empty() && res.size() == src.size() * shifts.size());
     MSCGOptions opt = options;
     opt.temporal_batch =
@@ -1841,8 +1841,8 @@ struct multi_shift_cg {
             const MSCGOptions& options = {})
   {
     static_assert(
-        qlat::is_same<decltype(std::declval<Tv>().get_pointer_b(0, 0)),
-                      ComplexD*>(),
+        std::is_same_v<decltype(std::declval<Tv>().get_pointer_b(0, 0)),
+                       ComplexD*>,
         "MCG public input/output must use double complex vectors");
     Qassert(tolerances.empty() || tolerances.size() == shifts.size());
     MSCGOptions opt = options;
@@ -2674,7 +2674,7 @@ struct multi_shift_cg {
 
     observe_solution<Borrowed>(
         w, shifts, stop, mrh, maxiter, opt, b2, rr, done, b, r, p, ap, dot,
-        std::integral_constant<bool, qlat::is_same<U, ComplexD>()>{});
+        std::integral_constant<bool, std::is_same_v<U, ComplexD>>{});
   }
 
   template <bool Borrowed, typename U, typename Dot>

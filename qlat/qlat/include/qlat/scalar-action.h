@@ -288,7 +288,7 @@ struct ScalarAction {
       const Geometry& geo = sf_complex.geo();
       const Coordinate xl = geo.coordinate_from_index(index);
       Vector<ComplexD> sf_v = sf_complex.get_elems(xl);
-      const Vector<ComplexD> sm_v = sm_complex.get_elems_const(xl);
+      const ConstVector<ComplexD> sm_v = sm_complex.get_elems_const(xl);
       qassert(sf_v.size() == sm_v.size());
       for (Int m = 0; m < sf_v.size(); ++m) {
         sf_v[m] = sf_v[m] + sm_v[m] * step_size / masses.get_elem(xl, m);

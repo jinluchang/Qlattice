@@ -247,9 +247,8 @@ void copy_bsize_prop_to_FieldP(std::vector<Fieldy>& res, Ty* src, const LInt nV,
   move_index mv_civ;
   //
   // Ty --> double float ...
-  Qassert(GetBasicDataType<Fieldy>::get_type_name() !=
-          std::string("unknown_type"));
-  using Dy = typename GetBasicDataType<Fieldy>::ElementaryType;
+  Qassert(IsDataContainerType<Fieldy>::value);
+  using Dy = typename IsDataContainerType<Fieldy>::ElementaryType;
   Qassert(IsBasicTypeReal<Dy>());
   if (c_add != 0) {
     Qassert(rotate == false);

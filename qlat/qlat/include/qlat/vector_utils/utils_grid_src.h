@@ -282,9 +282,8 @@ void get_noise_pos(Fieldy& noise, std::vector<Coordinate>& grids,
                    const Int printS = 0, const bool need_copy = false)
 {
   Qassert(noise.initialized and noise.multiplicity == 1);
-  Qassert(GetBasicDataType<Fieldy>::get_type_name() !=
-          std::string("unknown_type"));
-  using D = typename GetBasicDataType<Fieldy>::ElementaryType;
+  Qassert(IsDataContainerType<Fieldy>::value);
+  using D = typename IsDataContainerType<Fieldy>::ElementaryType;
   Qassert(IsBasicTypeReal<D>());
   using Ty = ComplexT<D>;
   //
@@ -439,9 +438,8 @@ void check_noise_high(Fieldy& noise, std::vector<Int>& sinkt, Long& npoints,
   ////const Long Nvol = geo.local_volume();
   fft_desc_basic& fd = get_fft_desc_basic_plan(geo);
   //
-  Qassert(GetBasicDataType<Fieldy>::get_type_name() !=
-          std::string("unknown_type"));
-  using D = typename GetBasicDataType<Fieldy>::ElementaryType;
+  Qassert(IsDataContainerType<Fieldy>::value);
+  using D = typename IsDataContainerType<Fieldy>::ElementaryType;
   Qassert(IsBasicTypeReal<D>());
   using Ty = ComplexT<D>;
   //

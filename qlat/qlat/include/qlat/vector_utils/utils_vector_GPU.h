@@ -305,7 +305,7 @@ struct vector_gpu {
     tmp.resize(2, MemType::Uvm);
     tmp[0] = 0;
     reduce_vecs(res, tmp.data(), n, 1, GPU);
-    glb_sum(tmp[0]);
+    glb_sum_in_place(tmp[0]);
     // MPI_Datatype curr = MPI_DOUBLE;unsigned int M_size = sizeof(double);
     // M_size = get_MPI_type<Ty >(curr);
     // MPI_Allreduce(&tmp[0], &tmp[1], sizeof(Ty)/M_size, curr, MPI_SUM,
@@ -443,6 +443,12 @@ template <typename Ty>
 qacc Vector<Ty> get_data(vector_gpu<Ty>& vec)
 {
   return Vector<Ty>(vec.data(), vec.size());
+}
+
+template <typename Ty>
+qacc ConstVector<Ty> get_data_const(const vector_gpu<Ty>& vec)
+{
+  return ConstVector<Ty>(vec.data(), vec.size());
 }
 
 template <typename Ty>

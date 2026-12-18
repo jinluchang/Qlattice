@@ -12,7 +12,7 @@ inline double get_fsel_prob(const FieldSelection& fsel)
   const Geometry& geo = fsel.f_rank.geo();
   const Long total_volume = geo.total_volume();
   Long n_elems = fsel.n_elems;
-  glb_sum(n_elems);
+  glb_sum_in_place(n_elems);
   return static_cast<double>(n_elems) / total_volume;
 }
 
@@ -80,7 +80,7 @@ inline PselProp contract_wall_snk_prop(const SelProp& prop,
       ret.get_elem(t) += gwm_ts[i * total_site[3] + t];
     }
   }
-  glb_sum(get_data(ret));
+  glb_sum_in_place(get_data(ret));
   const double ratio = 1.0 / get_fsel_prob(fsel);
   ret *= ratio;
   return ret;

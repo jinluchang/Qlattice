@@ -458,7 +458,7 @@ struct MSCGTypedReduction {
   Int mrh = 0;
   Long allocations = 0;
   MPI_Comm reduction_comm = MPI_COMM_NULL;
-  static_assert(qlat::is_same<Acc, double>() || qlat::is_same<Acc, RealDD>(),
+  static_assert(std::is_same_v<Acc, double> || std::is_same_v<Acc, RealDD>,
                 "Unsupported solver precision");
 
   template <typename V>

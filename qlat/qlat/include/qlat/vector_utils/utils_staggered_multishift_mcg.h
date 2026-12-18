@@ -23,6 +23,7 @@
 #include <memory>
 #include <sstream>
 #include <stdexcept>
+#include <type_traits>
 
 #include "utils_multi_shift_cg.h"
 #include "utils_multi_shift_cg_typed.h"
@@ -194,7 +195,7 @@ inline Int staggered_mcg_effective_temporal_cap(QudaPrecision krylov,
 {
   const Int cap = get_staggered_mcg_algorithm_config().max_temporal_batch;
   const bool single_histories = krylov == QUDA_SINGLE_PRECISION &&
-                                (qlat::is_same<Ty, ComplexF>() ||
+                                (std::is_same_v<Ty, ComplexF> ||
                                  staggered_mcg_single_accumulation(options));
   if (single_histories && cap > 0)
     return cap > std::numeric_limits<Int>::max() / 2
@@ -557,7 +558,7 @@ inline bool staggered_mcg_ordering_self_test_once(quda_inverter& qinv, Int mrh)
 {
   bool probed = false;
   static const bool ordering_validated = [&] {
-    if (qlat::is_same<U, ComplexD>())
+    if (std::is_same_v<U, ComplexD>)
       probe_staggered_mcg_ordering(qinv, mrh);
     else
       probe_staggered_mcg_ordering_single(qinv, mrh);
@@ -654,7 +655,7 @@ inline bool check_staggered_mcg_ordering_for_solve(quda_inverter& qinv, Int mrh)
   auto key = staggered_mcg_ordering_signature(qinv, sizeof(U));
   auto& cache = staggered_mcg_ordering_cache()[&qinv];
   if (cache.find(key) == cache.end()) {
-    if (qlat::is_same<U, ComplexD>())
+    if (std::is_same_v<U, ComplexD>)
       check_staggered_mcg_ordering(qinv, mrh);
     else
       check_staggered_mcg_ordering_single(qinv, mrh);
@@ -1100,7 +1101,7 @@ inline void staggered_multishift_mcg_dispatch(
   if (!mcg_split_context())
     check_staggered_mcg_ordering_for_solve<U>(qinv, src.size());
   auto& cache = staggered_mcg_matrix_cache<T>();
-  constexpr bool native_double = qlat::is_same<U, ComplexD>();
+  constexpr bool native_double = std::is_same_v<U, ComplexD>;
   const auto key = std::make_pair(&qinv, Int(native_double));
   auto it = cache.find(key);
   Long before = it == cache.end() ? 0 : it->second->allocation_count();
@@ -1110,7 +1111,7 @@ inline void staggered_multishift_mcg_dispatch(
       // U selects the public vector precision.  D/F therefore has T=ComplexF
       // but still uses double native I/O; pass that fact to the matrix adapter
       // so its layout validation checks the correct QUDA fields.
-      constexpr bool native_double = qlat::is_same<U, ComplexD>();
+      constexpr bool native_double = std::is_same_v<U, ComplexD>;
       it = cache
                .emplace(key, std::make_shared<staggered_mcg_matrix<T>>(
                                  &qinv, logical_rhs, false, native_double))
@@ -1134,8 +1135,8 @@ inline void staggered_multishift_mcg_dispatch(
   owned_options.workspace_owner = &qinv;
   staggered_mcg_call_raw(
       solver, res, src, masses2, err, niter, owned_options,
-      std::integral_constant < bool,
-      qlat::is_same<U, ComplexD>() && qlat::is_same<T, ComplexF>() > {});
+      std::integral_constant<bool, (std::is_same_v<U, ComplexD> &&
+                                    std::is_same_v<T, ComplexF>)>{});
   if (!mcg_split_context() && staggered_mcg_print_mem_level() == 3)
     print_mem_info("MCG local solve complete");
   if (options.stats) {
@@ -1238,7 +1239,7 @@ void staggered_multishift_even_mcg_local(quda_inverter& qinv,
                                          const MSCGOptions& options = {})
 {
   MCGAllocatorScope allocator(staggered_mcg_allocator());
-  static_assert(qlat::is_same<Ty, ComplexD>() || qlat::is_same<Ty, ComplexF>(),
+  static_assert(std::is_same_v<Ty, ComplexD> || std::is_same_v<Ty, ComplexF>,
                 "MCG public input/output must be ComplexD or ComplexF");
 
   Qassert(!src.empty() && !masses2.empty() &&
@@ -1275,7 +1276,7 @@ void staggered_multishift_even_mcg_local(quda_inverter& qinv,
   }
   staggered_mcg_dispatch_public(
       qinv, res, src, masses2, err, niter, options,
-      std::integral_constant<bool, qlat::is_same<Ty, ComplexD>()>{});
+      std::integral_constant<bool, std::is_same_v<Ty, ComplexD>>{});
 }
 
 #include "utils_staggered_mcg_split.h"
@@ -1494,7 +1495,7 @@ void staggered_multishift_cg_correction_legacy(
     if (norm > 0) active.push_back(h);
   }
   if (!active.empty() && limit > 0) {
-    constexpr QudaPrecision precision = qlat::is_same<Ty, ComplexD>()
+    constexpr QudaPrecision precision = std::is_same_v<Ty, ComplexD>
                                             ? QUDA_DOUBLE_PRECISION
                                             : QUDA_SINGLE_PRECISION;
     StaggeredCorrectionPrecisionGuard guard(qinv, precision);
@@ -1582,7 +1583,7 @@ struct StaggeredMCGCorrection {
 
   static quda::ColorSpinorParam native_param(const quda_inverter& q)
   {
-    if (qlat::is_same<Ty, ComplexD>())
+    if (std::is_same_v<Ty, ComplexD>)
       return q.cs_gpuD;
     else
       return q.cs_gpuF;
@@ -1642,7 +1643,7 @@ struct StaggeredMCGCorrection {
       return;
     }
     QudaInvertParam p = q.inv_param;
-    constexpr QudaPrecision precision = qlat::is_same<Ty, ComplexD>()
+    constexpr QudaPrecision precision = std::is_same_v<Ty, ComplexD>
                                             ? QUDA_DOUBLE_PRECISION
                                             : QUDA_SINGLE_PRECISION;
     p.cpu_prec = p.cuda_prec = p.cuda_prec_sloppy = precision;
@@ -1818,10 +1819,10 @@ inline bool staggered_mcg_correction_reusable(const QudaInvertParam& p)
 template <typename Ty>
 inline bool staggered_mcg_correction_native(const quda_inverter& q)
 {
-  constexpr auto precision = qlat::is_same<Ty, ComplexD>()
+  constexpr auto precision = std::is_same_v<Ty, ComplexD>
                                  ? QUDA_DOUBLE_PRECISION
                                  : QUDA_SINGLE_PRECISION;
-  const auto& p = qlat::is_same<Ty, ComplexD>() ? q.cs_gpuD : q.cs_gpuF;
+  const auto& p = std::is_same_v<Ty, ComplexD> ? q.cs_gpuD : q.cs_gpuF;
   const size_t bytes = size_t(q.geo().local_volume() * 3 / 2) * sizeof(Ty);
   return q.inv_param.cuda_prec == precision && p.Precision() == precision &&
          p.location == QUDA_CUDA_FIELD_LOCATION &&
@@ -1968,7 +1969,7 @@ inline void validate_staggered_mcg_type_input(
     const std::vector<Ty*>& src, const std::vector<double>& offsets, double err,
     Int niter, Int backend = -1)
 {
-  static_assert(qlat::is_same<Ty, ComplexD>() || qlat::is_same<Ty, ComplexF>(),
+  static_assert(std::is_same_v<Ty, ComplexD> || std::is_same_v<Ty, ComplexF>,
                 "Unsupported solver precision");
   if (backend < 0) backend = qinv.mcg_type;
   const double target = backend >= 5 ? get_staggered_type5_error(err) : err;
@@ -1994,7 +1995,7 @@ inline void validate_staggered_mcg_type_input(
     if (!p) throw std::invalid_argument("MCG replacement: null output");
   Qassert(qinv.inv_param.dagger == QUDA_DAG_NO);
   if (backend >= 5) {
-    if (!qlat::is_same<Ty, ComplexD>())
+    if (!std::is_same_v<Ty, ComplexD>)
       throw std::invalid_argument(
           "Standalone type 5/6 requires double public input/output");
     if (qinv.inv_param.cpu_prec != QUDA_DOUBLE_PRECISION ||
@@ -2018,8 +2019,7 @@ inline void measure_staggered_mcg_type_residuals(
     const std::vector<Ty*>& src, const std::vector<double>& offsets,
     StaggeredMCGTypeStats& stats)
 {
-  staggered_mcg_matrix<Ty> matrix(&qinv, 1, true,
-                                  qlat::is_same<Ty, ComplexD>());
+  staggered_mcg_matrix<Ty> matrix(&qinv, 1, true, std::is_same_v<Ty, ComplexD>);
   const Long L = matrix.get_vsize();
   Ty* x = matrix.buf[0].data();
   Ty* ap = matrix.buf[1].data();
@@ -2207,11 +2207,11 @@ inline StaggeredMCGTypeStats run_staggered_mcg_type6_impl(
                      : std::numeric_limits<double>::epsilon())
               : effective;
   stats.io_precision = QUDA_DOUBLE_PRECISION;
-  stats.krylov_precision = qlat::is_same<Real, float>() ? QUDA_SINGLE_PRECISION
-                                                        : QUDA_DOUBLE_PRECISION;
-  stats.internal_precision = qlat::is_same<Real, RealDD>()   ? "DD"
-                             : qlat::is_same<Real, double>() ? "D"
-                                                             : "F";
+  stats.krylov_precision = std::is_same_v<Real, float> ? QUDA_SINGLE_PRECISION
+                                                       : QUDA_DOUBLE_PRECISION;
+  stats.internal_precision = std::is_same_v<Real, RealDD>   ? "DD"
+                             : std::is_same_v<Real, double> ? "D"
+                                                            : "F";
   const size_t S = size_t(J) * rhs;
   stats.iterations.resize(S);
   stats.stop.resize(S);
@@ -2311,11 +2311,11 @@ inline StaggeredMCGTypeStats run_staggered_mcg_type5_impl(
   stats.steps = get_staggered_mcg_experiment_iterations(niter);
   stats.rho = std::numeric_limits<double>::quiet_NaN();
   stats.io_precision = QUDA_DOUBLE_PRECISION;
-  stats.krylov_precision = qlat::is_same<Real, float>() ? QUDA_SINGLE_PRECISION
-                                                        : QUDA_DOUBLE_PRECISION;
-  stats.internal_precision = qlat::is_same<Real, RealDD>()   ? "DD"
-                             : qlat::is_same<Real, double>() ? "D"
-                                                             : "F";
+  stats.krylov_precision = std::is_same_v<Real, float> ? QUDA_SINGLE_PRECISION
+                                                       : QUDA_DOUBLE_PRECISION;
+  stats.internal_precision = std::is_same_v<Real, RealDD>   ? "DD"
+                             : std::is_same_v<Real, double> ? "D"
+                                                            : "F";
   const size_t total = offsets.size() * src.size();
   stats.iterations.assign(total, 0);
   stats.stop.assign(total, 'L');
@@ -2594,7 +2594,7 @@ inline StaggeredMCGTypeStats run_staggered_mcg_type_fixed(
   }
   return staggered_mcg_fixed_public(
       qinv, res, src, offsets, niter, type,
-      std::integral_constant<bool, qlat::is_same<Ty, ComplexD>()>{});
+      std::integral_constant<bool, std::is_same_v<Ty, ComplexD>>{});
 }
 
 template <typename Ty>

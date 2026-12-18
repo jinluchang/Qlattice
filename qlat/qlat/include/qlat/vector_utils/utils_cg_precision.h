@@ -203,8 +203,8 @@ template <typename Real>
 struct CGTypedReduction {
   vector_gpu<Real> partial, result;
   Int blocks = 0;
-  static_assert(qlat::is_same<Real, float>() || qlat::is_same<Real, double>() ||
-                    qlat::is_same<Real, RealDD>(),
+  static_assert(std::is_same_v<Real, float> || std::is_same_v<Real, double> ||
+                    std::is_same_v<Real, RealDD>,
                 "Unsupported solver precision");
 
   void prepare(Long length)
@@ -292,8 +292,8 @@ template <typename Real>
 struct CGTypedBatchReduction {
   vector_gpu<Real> partial, result;
   Int blocks = 0, batch_rhs = 0;
-  static_assert(qlat::is_same<Real, float>() || qlat::is_same<Real, double>() ||
-                    qlat::is_same<Real, RealDD>(),
+  static_assert(std::is_same_v<Real, float> || std::is_same_v<Real, double> ||
+                    std::is_same_v<Real, RealDD>,
                 "Unsupported solver precision");
 
   void prepare(Long length, Int rhs)

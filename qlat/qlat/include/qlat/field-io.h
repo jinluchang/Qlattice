@@ -14,13 +14,14 @@ crc32_t field_simple_checksum(const Field<M>& f)
   TIMER("field_simple_checksum");
   qassert(f.geo().is_only_local);
   crc32_t ret = 0;
-  const Vector<M> v = get_data(f);
-  Vector<crc32_t> vc((crc32_t*)v.data(), v.data_size() / sizeof(crc32_t));
+  const ConstVector<M> v = get_data_const(f);
+  const ConstVector<crc32_t> vc((const crc32_t*)v.data(),
+                                v.data_size() / sizeof(crc32_t));
   for (Long i = 0; i < vc.size(); ++i) {
     ret += vc[i];
   }
   Long sum = ret;
-  glb_sum(sum);
+  glb_sum_in_place(sum);
   ret = (crc32_t)sum;
   return ret;
 }
@@ -37,12 +38,12 @@ crc32_t field_crc32_shuffle(const Field<M>& f)
   for (Int i = 0; i < (int)fs.size(); ++i) {
     const Int new_id_node = fs[i].geo().geon.id_node;
     const Int new_num_node = fs[i].geo().geon.num_node;
-    const Vector<M> v = get_data(fs[i]);
+    const ConstVector<M> v = get_data_const(fs[i]);
     ret ^= crc32_shift(crc32_par(v),
                        (new_num_node - new_id_node - 1) * v.data_size());
   }
-  glb_sum(get_data_char(ret));
-  timer.flops += get_data(f).data_size() * geo.geon.num_node;
+  glb_sum_in_place(get_data_char(ret));
+  timer.flops += get_data_const(f).data_size() * geo.geon.num_node;
   return ret;
 }
 
@@ -65,7 +66,7 @@ crc32_t field_crc32_sites(const Field<M>& f)
       const Coordinate xg = geo.coordinate_g_from_l(xl);
       const Long gindex = geo.g_index_from_g_coordinate(xg);
       const Long offset = data_size_site * (total_volume - gindex - 1);
-      const Vector<M> v = f.get_elems_const(xl);
+      const ConstVector<M> v = f.get_elems_const(xl);
       crc ^= crc32_shift(crc32(v), offset);
     }
     const Int id = omp_get_thread_num();
@@ -75,8 +76,8 @@ crc32_t field_crc32_sites(const Field<M>& f)
   for (Int i = 0; i < v_limit; ++i) {
     ret ^= crcs[i];
   }
-  glb_sum(get_data_char(ret));
-  timer.flops += get_data(f).data_size() * geo.geon.num_node;
+  glb_sum_in_place(get_data_char(ret));
+  timer.flops += get_data_const(f).data_size() * geo.geon.num_node;
   return ret;
 }
 
@@ -138,9 +139,9 @@ void convert_field_float_from_double(Field<N>& ff, const Field<M>& f)
   qassert(f.multiplicity * sizeof(M) / 2 % sizeof(N) == 0);
   const Int multiplicity = f.multiplicity * sizeof(M) / 2 / sizeof(N);
   ff.init(geo, multiplicity);
-  const Vector<M> fdata = get_data(f);
-  const Vector<double> fd((double*)fdata.data(),
-                          fdata.data_size() / sizeof(RealD));
+  const ConstVector<M> fdata = get_data_const(f);
+  const ConstVector<double> fd((const double*)fdata.data(),
+                               fdata.data_size() / sizeof(RealD));
   Vector<N> ffdata = get_data(ff);
   Vector<RealF> ffd((RealF*)ffdata.data(), ffdata.data_size() / sizeof(RealF));
   qassert(ffd.size() == fd.size());
@@ -159,9 +160,9 @@ void convert_field_double_from_float(Field<N>& ff, const Field<M>& f)
   qassert(sizeof(N) % sizeof(RealD) == 0);
   qassert(f.multiplicity * sizeof(M) * 2 % sizeof(N) == 0);
   ff.init(geo, multiplicity);
-  const Vector<M> fdata = get_data(f);
-  const Vector<RealF> fd((RealF*)fdata.data(),
-                         fdata.data_size() / sizeof(RealF));
+  const ConstVector<M> fdata = get_data_const(f);
+  const ConstVector<RealF> fd((const RealF*)fdata.data(),
+                              fdata.data_size() / sizeof(RealF));
   Vector<N> ffdata = get_data(ff);
   Vector<double> ffd((double*)ffdata.data(),
                      ffdata.data_size() / sizeof(RealD));

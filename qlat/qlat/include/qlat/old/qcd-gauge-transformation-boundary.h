@@ -80,7 +80,7 @@ inline void make_local_deflation_plan(
           // global_coor[3], count);
         }
       }
-      glb_sum(num_flip);
+      glb_sum_in_place(num_flip);
       Printf("flipped %08d times\n", num_flip);
     }
     double sum_real = 0.;
@@ -92,8 +92,8 @@ inline void make_local_deflation_plan(
       sum_real += u1gts[i].field[index].real();
       sum_imag += u1gts[i].field[index].imag();
     }
-    glb_sum(sum_real);
-    glb_sum(sum_imag);
+    glb_sum_in_place(sum_real);
+    glb_sum_in_place(sum_imag);
     Printf("sum_real = %.8E\n", sum_real);
     Printf("sum_imag = %.8E\n", sum_imag);
   }

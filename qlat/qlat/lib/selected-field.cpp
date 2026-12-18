@@ -416,7 +416,7 @@ bool is_containing(const PointsSelection& psel,
       break;
     }
   });
-  glb_sum(n_missing_points);
+  glb_sum_in_place(n_missing_points);
   if (n_missing_points == 0) {
     return true;
   } else {
@@ -456,7 +456,7 @@ bool is_containing(const PointsSelection& psel,
       break;
     }
   });
-  glb_sum(n_missing_points);
+  glb_sum_in_place(n_missing_points);
   if (n_missing_points == 0) {
     return true;
   } else {
@@ -540,7 +540,7 @@ PointsSelection intersect(const FieldSelection& fsel,
       }
     }
   });
-  glb_sum(is_psel_in_fsel);
+  glb_sum_in_place(is_psel_in_fsel);
   Long n_points = 0;
   qfor(i, is_psel_in_fsel.size(), {
     if (is_psel_in_fsel[i] == 0) {
@@ -566,7 +566,7 @@ PointsSelection psel_from_fsel(const FieldSelection& fsel)
   const Coordinate total_site = geo.total_site();
   const Long n_elems = fsel.n_elems;
   Long total_n_elems = n_elems;
-  glb_sum(total_n_elems);
+  glb_sum_in_place(total_n_elems);
   // const Int num_node = geo.geon.num_node;
   const Int id_node = geo.geon.id_node;
   vector<Long> vec(geo.geon.num_node);
@@ -586,7 +586,7 @@ PointsSelection psel_from_fsel(const FieldSelection& fsel)
     const Long gindex = index_from_coordinate(xg, total_site);
     vec_gindex[idx_offset + idx] = gindex;
   });
-  glb_sum(get_data(vec_gindex));
+  glb_sum_in_place(get_data(vec_gindex));
   PointsSelection psel(total_site, total_n_elems);
   qthread_for(idx, (Long)psel.size(), {
     Long gindex = vec_gindex[idx];
@@ -733,7 +733,7 @@ void set_sqrt_field(SelectedField<RealD>& f, const SelectedField<RealD>& f1)
   const Int multiplicity = f1.multiplicity;
   f.init(geo, f1.n_elems, multiplicity);
   qacc_for(idx, f.n_elems, {
-    const Vector<RealD> f1v = f1.get_elems_const(idx);
+    const ConstVector<RealD> f1v = f1.get_elems_const(idx);
     Vector<RealD> fv = f.get_elems(idx);
     for (Int m = 0; m < multiplicity; ++m) {
       fv[m] = std::sqrt(f1v[m]);

@@ -165,7 +165,7 @@ Long save_gauge_field(const GaugeFieldT<T>& gf, const std::string& path,
 #pragma omp parallel for
   for (Long index = 0; index < geo.local_volume(); ++index) {
     const Coordinate xl = geo.coordinate_from_index(index);
-    const Vector<ColorMatrixT<T>> v = gf.get_elems_const(xl);
+    const ConstVector<ColorMatrixT<T>> v = gf.get_elems_const(xl);
     Vector<ComplexD> vt = gft.get_elems(xl);
     for (Int m = 0; m < multiplicity; ++m) {
       vt[6 * m + 0] = v[m](0, 0);

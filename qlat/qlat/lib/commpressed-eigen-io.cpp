@@ -575,7 +575,7 @@ void save_block_data(const CompressedEigenSystemData& cesd,
                      const CompressedEigenSystemInfo& cesi, VFile& fp)
 {
   TIMER("load_block_data");
-  const Vector<uint8_t> data = cesd.get_elems_const(xl);
+  const ConstVector<uint8_t> data = cesd.get_elems_const(xl);
   const Int block_idx = index_from_coordinate(xl, cesi.node_block);
   const Int block_size = volume(cesi.node_block);
   const Long bases_offset_single = block_size * cesd.bases_offset_single;
@@ -611,7 +611,7 @@ crc32_t block_data_crc(const CompressedEigenSystemData& cesd,
 {
   TIMER("block_data_crc");
   crc32_t crc = 0;
-  const Vector<uint8_t> data = cesd.get_elems_const(xl);
+  const ConstVector<uint8_t> data = cesd.get_elems_const(xl);
   const Int block_idx = index_from_coordinate(xl_file, cesi.node_block);
   const Int block_size = volume(cesi.node_block);
   const Long file_size = block_size * cesd.end_offset;
@@ -753,7 +753,7 @@ void load_block(CompressedEigenSystemBases& cesb,
   TIMER_VERBOSE("load_block");
   Vector<ComplexF> bases = cesb.get_elems(xl);
   Vector<ComplexF> coefs = cesc.get_elems(xl);
-  const Vector<uint8_t> data = cesd.get_elems_const(xl);
+  const ConstVector<uint8_t> data = cesd.get_elems_const(xl);
   {
     const Long c_size = cesi.nkeep_single * cesb.c_size_vec;
     const Long d_size = c_size * sizeof(ComplexF);
@@ -781,7 +781,7 @@ void load_block(CompressedEigenSystemBases& cesb,
                HalfVector::c_size * sizeof(ComplexF));
       }
     }
-    assign(basis, get_data(buffer));
+    assign(basis, get_data_const(buffer));
   }
   for (Int i = 0; i < cesc.n_vec; ++i) {
     Vector<RealF> coef((RealF*)&coefs[i * cesc.c_size_vec],
@@ -844,7 +844,7 @@ std::vector<RealD> read_eigen_values(const std::string& path)
     QFile file = qfopen(filename, "r");
     Qassert(not file.null());
     n_eigen_values = read_long(qgetline(file));
-    glb_sum(n_eigen_values);
+    glb_sum_in_place(n_eigen_values);
     vals.resize(n_eigen_values, 0.0);
     displayln(fname + ssprintf("Reading %d eigen-values.\n", n_eigen_values));
     for (Int k = 0; k < n_eigen_values; k++) {
@@ -853,7 +853,7 @@ std::vector<RealD> read_eigen_values(const std::string& path)
     }
     qfclose(file);
   } else {
-    glb_sum(n_eigen_values);
+    glb_sum_in_place(n_eigen_values);
     vals.resize(n_eigen_values, 0.0);
   }
   bcast(get_data(vals));
@@ -904,8 +904,8 @@ void decompress_eigen_system(std::vector<BlockedHalfVector>& bhvs,
   const Geometry& geo = bhvs[0].geo();
   Qassert(block_size == bhvs[0].multiplicity);
   for (Long index = 0; index < geo.local_volume(); ++index) {
-    const Vector<ComplexF> bases = cesb.get_elems_const(index);
-    const Vector<ComplexF> coefs = cesc.get_elems_const(index);
+    const ConstVector<ComplexF> bases = cesb.get_elems_const(index);
+    const ConstVector<ComplexF> coefs = cesc.get_elems_const(index);
     std::vector<Vector<ComplexF>> blocks(n_vec);
     for (Int i = 0; i < n_vec; ++i) {
       blocks[i] = bhvs[i].get_elems(index);
@@ -938,7 +938,7 @@ void convert_half_vector(BlockedHalfVector& bhv, const HalfVector& hv,
     qassert((xl[0] + xl[1] + xl[2] + xl[3]) % 2 == 2 - geo.eo);
     const Coordinate bxl = xl / block_site;
     const Long bindex = index_from_coordinate(bxl, node_block);
-    const Vector<ComplexF> site = hv.get_elems_const(index);
+    const ConstVector<ComplexF> site = hv.get_elems_const(index);
     qassert(site.size() == ls * HalfVector::c_size);
     const Long bidx = index_from_coordinate(xl % block_site, block_site) / 2;
     memcpy(&bhv.get_elems(bindex)[bidx * site.size()], site.data(),
@@ -1031,11 +1031,12 @@ Long load_compressed_eigen_vectors(vector<RealD>& eigen_values,
       TIMER_VERBOSE_FLOPS("load_compressed_eigen_vectors-load-cycle");
       if (get_id_node() % n_cycle == i) {
         crcs = load_node(cesb, cesc, cesi, path);
-        bytes = get_data(cesb).data_size() + get_data(cesc).data_size();
+        bytes =
+            get_data_const(cesb).data_size() + get_data_const(cesc).data_size();
       } else {
         bytes = 0;
       }
-      glb_sum(bytes);
+      glb_sum_in_place(bytes);
       displayln_info(
           0, fname + ssprintf(": cycle / n_cycle = %4d / %4d", i + 1, n_cycle));
       timer.flops += bytes;
@@ -1043,7 +1044,7 @@ Long load_compressed_eigen_vectors(vector<RealD>& eigen_values,
     }
     timer.flops += total_bytes;
   }
-  glb_sum(get_data_char(crcs));
+  glb_sum_in_place(get_data_char(crcs));
   for (Int j = 0; j < (int)crcs.size(); ++j) {
     if (crcs[j] != cesi.crcs[j]) {
       qwarn(ssprintf("file-idx=%d loaded=%08X metadata=%08X", j, crcs[j],
@@ -1070,12 +1071,12 @@ crc32_t save_half_vectors(const std::vector<HalfVector>& hvs,
     TIMER_FLOPS("save_half_vectors-iter");
     const Long size = hvs[i].field.size();
     buffer.resize(size);
-    timer.flops += get_data(buffer).data_size();
+    timer.flops += get_data_const(buffer).data_size();
     if (is_bfm_format) {
       convert_half_vector_bfm_format(get_data(buffer), hvs[i]);
     }
     to_from_big_endian(get_data(buffer));  // always save data in big endianness
-    crc = crc32_par(crc, get_data(buffer));
+    crc = crc32_par(crc, get_data_const(buffer));
     qwrite_data(get_data(buffer), fp);
   }
   qfclose(fp);
@@ -1341,7 +1342,7 @@ bool check_compressed_eigen_vectors(const std::string& path)
       }
     }
   }
-  glb_sum(is_failed);
+  glb_sum_in_place(is_failed);
   return is_failed > 0;
 }
 
@@ -1380,8 +1381,8 @@ bool resize_compressed_eigen_vectors(const std::string& old_path,
       Timer::display();
     }
   }
-  glb_sum(get_data_char(cesi_new.crcs));
-  glb_sum(get_data_char(crcs_acc));
+  glb_sum_in_place(get_data_char(cesi_new.crcs));
+  glb_sum_in_place(get_data_char(crcs_acc));
   Qassert(crcs_acc.size() == cesi_old.crcs.size());
   for (Int j = 0; j < (int)cesi_old.crcs.size(); ++j) {
     if (crcs_acc[j] != cesi_old.crcs[j]) {
@@ -1422,14 +1423,14 @@ void decompressed_eigen_vectors_check_crc32(const std::string& path)
     }
     idx_size = crcs_load.size();
     displayln(fname + ssprintf(": idx_size=%d", idx_size));
-    glb_sum(idx_size);
+    glb_sum_in_place(idx_size);
     const crc32_t crc_l0 = read_crc32(lines[0]);
     const crc32_t crc_c0 = dist_crc32(crcs_load);
     displayln(
         ssprintf("summary crc stored=%08X computed=%08X", crc_l0, crc_c0));
     Qassert(crc_l0 == crc_c0);
   } else {
-    glb_sum(idx_size);
+    glb_sum_in_place(idx_size);
     crcs_load.resize(idx_size);
   }
   bcast(get_data(crcs_load));
@@ -1452,8 +1453,8 @@ void decompressed_eigen_vectors_check_crc32(const std::string& path)
       num_failure += 1;
     }
   }
-  glb_sum(get_data_char(crcs));
-  glb_sum(num_failure);
+  glb_sum_in_place(get_data_char(crcs));
+  glb_sum_in_place(num_failure);
   if (0 == get_id_node() and num_failure == 0) {
     crc32_t crc = dist_crc32(crcs);
     const std::string fn = path + "/checksums-check.txt";

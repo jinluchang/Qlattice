@@ -76,7 +76,7 @@ void quda_convert_gauge(std::vector<T>& qgf, const GaugeField& gf)
   Long Vh = V / 2;
   for (Int qlat_idx = 0; qlat_idx < V; qlat_idx++) {
     Coordinate xl = geo.coordinate_from_index(qlat_idx);
-    const Vector<ColorMatrix> ms = gf.get_elems_const(xl);
+    const ConstVector<ColorMatrix> ms = gf.get_elems_const(xl);
     Int eo = (xl[0] + xl[1] + xl[2] + xl[3]) % 2;
     for (Int mu = 0; mu < 4; mu++) {
       Int quda_idx = (qlat_idx / 2 + eo * Vh) * 4 + mu;
@@ -124,7 +124,7 @@ void quda_convert_fermion(std::vector<T>& qff, const FermionField5d& ff)
   for (Long qlat_idx_4d = 0; qlat_idx_4d < V; qlat_idx_4d++) {
     const Coordinate xl = geo.coordinate_from_index(qlat_idx_4d);
     Int eo = (xl[0] + xl[1] + xl[2] + xl[3]) % 2;
-    const Vector<WilsonVector> wvs = ff.get_elems_const(xl);
+    const ConstVector<WilsonVector> wvs = ff.get_elems_const(xl);
     for (Int s = 0; s < Ls; s++) {
       Int quda_idx = eo * Vh * Ls + s * Vh + qlat_idx_4d / 2;
       quda_pt[quda_idx] = wvs[s];

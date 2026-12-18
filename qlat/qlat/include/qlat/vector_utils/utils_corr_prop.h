@@ -269,9 +269,8 @@ void fieldG_src_gamma(Fieldy& prop, ga_M& ga, bool conj = false,
 {
   TIMER("fieldG_src_gamma");
   Qassert(prop.initialized);
-  Qassert(GetBasicDataType<Fieldy>::get_type_name() !=
-          std::string("unknown_type"));
-  using D = typename GetBasicDataType<Fieldy>::ElementaryType;
+  Qassert(IsDataContainerType<Fieldy>::value);
+  using D = typename IsDataContainerType<Fieldy>::ElementaryType;
   Qassert(IsBasicTypeReal<D>());
   //
   Qassert(prop.multiplicity % (12 * 12) == 0);

@@ -109,7 +109,7 @@ void fieldCastTruncated(Field<M>& dest, const Field<N>& src)
 #pragma omp parallel for
   for (Long index = 0; index < geo.local_volume(); ++index) {
     Coordinate xl = geo.coordinate_from_index(index);
-    const Vector<N> s = src.get_elems_const(xl);
+    const ConstVector<N> s = src.get_elems_const(xl);
     Vector<M> d = dest.get_elems(xl);
     for (Int m = 0; m < multiplicity; ++m) {
       castTruncated(d[m], s[m]);
@@ -133,7 +133,7 @@ uint32_t fieldChecksumSum32(const Field<M>& f)
   for (Long i = 0; i < size; ++i) {
     sum += data[i];
   }
-  glb_sum(sum);
+  glb_sum_in_place(sum);
   uint32_t cs = sum;
   displayln_info("qlat::" + fname + "(): " + ssprintf("check sum = %x", cs));
   return cs;
@@ -151,8 +151,8 @@ std::string field_hash_crc32(const qlat::Field<M>& origin)
   crc32_t hash;
   for (Int id_node = 0; id_node < get_num_node(); id_node++) {
     if (get_id_node() == id_node) {
-      crc32(hash, (void*)get_data(origin).data(),
-            get_data(origin).size() * sizeof(M));
+      const ConstVector<M> origin_data = get_data_const(origin);
+      crc32(hash, origin_data.data(), origin_data.data_size());
     }
     SYNC_NODE();
     mpi_bcast((void*)&hash, 4, MPI_BYTE, id_node, get_comm());

@@ -158,7 +158,7 @@ CommPlan make_comm_plan(const CommMarks& marks)
     // ret.total_recv_size finish
     // ret.recv_msg_infos finish
   }
-  glb_sum(get_data(src_id_node_count));
+  glb_sum_in_place(get_data(src_id_node_count));
   ret.send_msg_infos.resize(src_id_node_count[get_id_node()]);
   //
   std::map<int, std::vector<Long>>

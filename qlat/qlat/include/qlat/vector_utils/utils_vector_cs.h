@@ -6,6 +6,7 @@
 #define UTILS_VECTOR_CS_H
 
 #pragma once
+#include <qlat-utils/type-traits.h>
 #include <qlat/qcd.h>
 
 #include <cinttypes>
@@ -1912,7 +1913,8 @@ struct vector_cs {
 };
 
 template <typename N>
-struct GetBasicDataType<vector_cs<N>> {
+struct IsDataContainerType<vector_cs<N>> {
+  static constexpr bool value = IsBasicDataType<N>::value;
   using ElementaryType = typename IsBasicDataType<N>::ElementaryType;
   static const std::string get_type_name()
   {

@@ -884,7 +884,7 @@ inline bool loadMuonLineInterpolation(const std::string& path,
       limit += 1;
     }
   }
-  glb_sum(limit);
+  glb_sum_in_place(limit);
   std::vector<DataTable> tables(limit);
   const Int num_node = get_num_node();
   const Int id_node = get_id_node();
@@ -922,7 +922,7 @@ inline bool loadMuonLineInterpolation(const std::string& path,
     interp[idx] = mmmc;
   }
   // sync MuonLineInterp data across all nodes
-  glb_sum(get_data(interp.data));
+  glb_sum_in_place(get_data(interp.data));
   return true;
 }
 
@@ -1262,7 +1262,7 @@ inline bool load_multiple_muonline_interpolations(
       limit += 1;
     }
   }
-  glb_sum(limit);
+  glb_sum_in_place(limit);
   displayln_info(fname + ssprintf(": limit=%ld", (long)limit));
   if (0 == limit) {
     return loadMuonLineInterpolation(path);

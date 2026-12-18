@@ -190,12 +190,12 @@ static qacc ColorMatrix gf_plaq_flow_staple_no_comm(
   table[2 * 4 + 1] = 3;
   table[3 * 4 + 1] = 4;
   table[3 * 4 + 2] = 5;
-  const Vector<RealD> vpf = plaq_factor.get_elems_const(xl);
+  const ConstVector<RealD> vpf = plaq_factor.get_elems_const(xl);
   for (Int nu = 0; nu < 4; ++nu) {
     if (nu == mu) {
       continue;
     }
-    const Vector<RealD> vpf_nu =
+    const ConstVector<RealD> vpf_nu =
         plaq_factor.get_elems_const(coordinate_shifts(xl, -nu - 1));
     const Int m = table[mu * 4 + nu];
     qassert(0 <= m and m < 6);

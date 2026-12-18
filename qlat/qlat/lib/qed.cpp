@@ -93,7 +93,7 @@ void fermion_field_4d_from_5d_qed(Field<ComplexD>& ff4d,
   ff4d.init(geo, 4);
   set_zero(ff4d);
   qacc_for(index, geo.local_volume(), {
-    const Vector<ComplexD> iv = ff5d.get_elems_const(index);
+    const ConstVector<ComplexD> iv = ff5d.get_elems_const(index);
     Vector<ComplexD> v = ff4d.get_elems(index);
     v[0] = iv[upper * 4 + 0];
     v[1] = iv[upper * 4 + 1];
@@ -115,7 +115,7 @@ void fermion_field_5d_from_4d_qed(Field<ComplexD>& ff5d,
   ff5d.init(geo, 4 * ls);
   set_zero(ff5d);
   qacc_for(index, geo.local_volume(), {
-    const Vector<ComplexD> iv = ff4d.get_elems_const(index);
+    const ConstVector<ComplexD> iv = ff4d.get_elems_const(index);
     Vector<ComplexD> v = ff5d.get_elems(index);
     v[upper * 4 + 0] = iv[0];
     v[upper * 4 + 1] = iv[1];
@@ -170,8 +170,8 @@ ComplexD dot_product(const Field<ComplexD>& ff1, const Field<ComplexD>& ff2)
   fsum.init(geo, 1);
   qacc_for(index, geo.local_volume(), {
     const Coordinate xl = geo.coordinate_from_index(index);
-    const Vector<ComplexD> v1 = ff1.get_elems_const(xl);
-    const Vector<ComplexD> v2 = ff2.get_elems_const(xl);
+    const ConstVector<ComplexD> v1 = ff1.get_elems_const(xl);
+    const ConstVector<ComplexD> v2 = ff2.get_elems_const(xl);
     qassert(v1.size() == v2.size());
     ComplexD s = 0.0;
     for (Int k = 0; k < v1.size(); ++k) {
@@ -348,7 +348,7 @@ void multiply_m_dwf_qed(Field<ComplexD>& f_out5d, const Field<ComplexD>& f_in5d,
         0.5 / t_wick_phase_factor + 0.5 / t_wick_phase_factor_m;
     Vector<ComplexD> v = f_out5d.get_elems(index);
     {
-      const Vector<ComplexD> iv = in1.get_elems_const(xl);
+      const ConstVector<ComplexD> iv = in1.get_elems_const(xl);
       vec_plusm(v,
                 (ComplexD)((4.0 - m5) * t_wick_phase_factor_avg +
                            t_wick_phase_factor_inv_avg),
@@ -404,8 +404,8 @@ void multiply_m_dwf_qed(Field<ComplexD>& f_out5d, const Field<ComplexD>& f_in5d,
         tf_2 = t_wick_phase_factor_avg;
         tfm_2 = t_wick_phase_factor_avg;
       }
-      const Vector<ComplexD> iv_p = in1.get_elems_const(xl_p);
-      const Vector<ComplexD> iv_m = in1.get_elems_const(xl_m);
+      const ConstVector<ComplexD> iv_p = in1.get_elems_const(xl_p);
+      const ConstVector<ComplexD> iv_m = in1.get_elems_const(xl_m);
       vec_plusm(v, (ComplexD)(-(0.5 * tf_2) * u_p), iv_p);
       vec_plusm(v, (ComplexD)(-(0.5 * tfm_2) * u_m), iv_m);
       mat_mul_multi_vec_plusm(v, (ComplexD)(dagger_factor * 0.5 * u_p * tf_1),

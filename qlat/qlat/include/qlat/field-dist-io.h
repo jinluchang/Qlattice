@@ -103,6 +103,12 @@ Vector<M> get_data(const DistData<M>& dd)
 }
 
 template <typename M>
+ConstVector<M> get_data_const(const DistData<M>& dd)
+{
+  return ConstVector<M>(dd.data);
+}
+
+template <typename M>
 std::vector<crc32_t> dist_crc32s(const std::vector<DistData<M>>& dds,
                                  const Int num_node)
 {
@@ -116,8 +122,8 @@ std::vector<crc32_t> dist_crc32s(const std::vector<DistData<M>>& dds,
     ret[id_node] = crc32_par(ret[id_node], dd.data);
     total_bytes += dd.data.data_size();
   }
-  glb_sum(get_data_char(ret));
-  glb_sum(total_bytes);
+  glb_sum_in_place(get_data_char(ret));
+  glb_sum_in_place(total_bytes);
   timer.flops += total_bytes;
   return ret;
 }
@@ -126,7 +132,7 @@ inline crc32_t dist_crc32(const std::vector<crc32_t>& crcs)
 {
   std::vector<crc32_t> d = crcs;
   to_from_big_endian(get_data(d));
-  return crc32(get_data(d));
+  return crc32(get_data_const(d));
 }
 
 template <typename M>
@@ -267,8 +273,8 @@ Long dist_write_dist_data(const std::vector<DistData<M>>& dds,
         }
       }
     }
-    glb_sum(bytes);
-    glb_sum(ops);
+    glb_sum_in_place(bytes);
+    glb_sum_in_place(ops);
     total_bytes += bytes;
     total_ops += ops;
     displayln_info(fname + ssprintf(": cycle / n_cycle = %4d / %4d ; total_ops "
@@ -280,8 +286,8 @@ Long dist_write_dist_data(const std::vector<DistData<M>>& dds,
   for (size_t id = 0; id < id_exists.size(); ++id) {
     id_exists[id] = id_counts[id] > 0 ? 1 : 0;
   }
-  glb_sum(get_data(id_exists));
-  glb_sum(get_data(id_counts));
+  glb_sum_in_place(get_data(id_exists));
+  glb_sum_in_place(get_data(id_counts));
   for (size_t id = 0; id < id_counts.size(); ++id) {
     qassert(id_exists[id] ==
             1);  // every id_node exist on one node, and one node only
@@ -398,8 +404,8 @@ Long dist_read_dist_data(const std::vector<DistData<M>>& dds,
         }
       }
     }
-    glb_sum(bytes);
-    glb_sum(ops);
+    glb_sum_in_place(bytes);
+    glb_sum_in_place(ops);
     total_bytes += bytes;
     total_ops += ops;
     displayln_info(fname + ssprintf(": cycle / n_cycle = %4d / %4d ; total_ops "
@@ -411,8 +417,8 @@ Long dist_read_dist_data(const std::vector<DistData<M>>& dds,
   for (size_t id = 0; id < id_exists.size(); ++id) {
     id_exists[id] = id_counts[id] > 0 ? 1 : 0;
   }
-  glb_sum(get_data(id_exists));
-  glb_sum(get_data(id_counts));
+  glb_sum_in_place(get_data(id_exists));
+  glb_sum_in_place(get_data(id_counts));
   for (size_t id = 0; id < id_counts.size(); ++id) {
     qassert(id_exists[id] ==
             1);  // every id_node exist on one node, and one node only

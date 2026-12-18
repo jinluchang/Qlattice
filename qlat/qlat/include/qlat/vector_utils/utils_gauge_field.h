@@ -9,6 +9,8 @@
 #include <qlat-utils/type-traits.h>
 #include <qlat/qcd-topology.h>
 
+#include <type_traits>
+
 #include "general_funs.h"
 
 namespace qlat
@@ -216,7 +218,7 @@ template <typename Tb>
 qacc void su3_traceless(ComplexT<Tb>* sz)
 {
   Int use_type = 0;
-  if (is_same<RealDD, Tb>()) {
+  if (std::is_same_v<RealDD, Tb>) {
     use_type = 1;
   }
   ////==type 0

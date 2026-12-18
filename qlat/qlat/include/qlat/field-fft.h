@@ -100,7 +100,7 @@ template <typename M>
 void fft_complex_field(Field<M>& field, const bool is_forward = true)
 {
   TIMER_FLOPS("fft_complex_field");
-  timer.flops += get_data(field).data_size() * get_num_node();
+  timer.flops += get_data_const(field).data_size() * get_num_node();
   // forward compute
   // field(k) <- \sum_{x} exp( - ii * 2 pi * k * x ) field(x)
   // backwards compute
@@ -114,7 +114,7 @@ template <typename M>
 void fft_complex_field_spatial(Field<M>& field, const bool is_forward = true)
 {
   TIMER_FLOPS("fft_complex_field_spatial");
-  timer.flops += get_data(field).data_size() * get_num_node();
+  timer.flops += get_data_const(field).data_size() * get_num_node();
   // forward compute
   // field(k) <- \sum_{x} exp( - ii * 2 pi * k * x ) field(x)
   // backwards compute

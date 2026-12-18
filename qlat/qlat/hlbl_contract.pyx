@@ -163,7 +163,7 @@ cdef class CurrentMoments:
         Return results. Do NOT modify self.
         """
         cdef CurrentMoments cm = self.copy()
-        cc.glb_sum_current_moments(cm.xx)
+        cc.glb_sum_in_place(cm.xx)
         return cm
 
 ###

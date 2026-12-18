@@ -41,7 +41,8 @@ static qacc RealD clf_plaq_action_density(const CloverLeafField& clf,
 // Single instanton action = 8 * sqr(PI) / g^2
 // beta = 6/g^2
 {
-  const Vector<ColorMatrix> v = clf.get_elems_const(xl);
+  ConstVector<ColorMatrix> v;
+  v = clf.get_elems_const(xl);
   RealD sum = 0.0;
   for (Int i = 0; i < 6; ++i) {
     sum += 1.0 - 1.0 / 3.0 * matrix_trace(v[i]).real();
@@ -53,7 +54,8 @@ static qacc RealD clf_spatial_plaq_action_density(const CloverLeafField& clf,
                                                   const Coordinate& xl)
 // \sum_P(spatial only) (1 - 1/3 * Re Tr U_P)
 {
-  const Vector<ColorMatrix> v = clf.get_elems_const(xl);
+  ConstVector<ColorMatrix> v;
+  v = clf.get_elems_const(xl);
   RealD sum = 0.0;
   sum += 1.0 - 1.0 / 3.0 * matrix_trace(v[0]).real();
   sum += 1.0 - 1.0 / 3.0 * matrix_trace(v[1]).real();
@@ -65,7 +67,8 @@ static qacc RealD clf_topology_density(const CloverLeafField& clf,
                                        const Coordinate& xl)
 // sum of the density of the topological charge Q
 {
-  const Vector<ColorMatrix> v = clf.get_elems_const(xl);
+  ConstVector<ColorMatrix> v;
+  v = clf.get_elems_const(xl);
   array<ColorMatrix, 6> arr;
   for (Int i = 0; i < 6; ++i) {
     arr[i] = (ComplexD)0.5 * (v[i] - matrix_adjoint(v[i]));
@@ -81,9 +84,10 @@ static qacc RealD clf_topology_density(const CloverLeafField& clf,
 // ------------------------------------
 
 template <typename T>
-qacc RealD gf_plaq_no_comm(const Vector<ColorMatrixT<T>>& v,
-                           const array<Vector<ColorMatrixT<T>>, DIMN>& vms,
-                           const Int m1, const Int m2)
+static qacc RealD
+gf_plaq_no_comm(const ConstVector<ColorMatrixT<T>>& v,
+                const array<ConstVector<ColorMatrixT<T>>, DIMN>& vms,
+                const Int m1, const Int m2)
 {
   ColorMatrixT<T> cm =
       v[m1] * vms[m1][m2] * matrix_adjoint(v[m2] * vms[m2][m1]);
@@ -101,8 +105,9 @@ static RealD gf_avg_plaq_no_comm(const GaugeFieldT<T>& gf)
   qacc_for(index, geo.local_volume(), {
     const Geometry& geo = cf.geo();
     Coordinate xl = geo.coordinate_from_index(index);
-    const Vector<ColorMatrixT<T>> v = gf.get_elems_const(xl);
-    array<Vector<ColorMatrixT<T>>, DIMN> vms;
+    ConstVector<ColorMatrixT<T>> v;
+    v = gf.get_elems_const(xl);
+    array<ConstVector<ColorMatrixT<T>>, DIMN> vms;
     for (Int m = 0; m < DIMN; ++m) {
       xl[m] += 1;
       vms[m] = gf.get_elems_const(xl);
@@ -124,7 +129,7 @@ static RealD gf_avg_plaq_no_comm(const GaugeFieldT<T>& gf)
   const std::vector<RealD> sum_vec = field_sum(cf);
   qassert(sum_vec.size() == 1);
   RealD sum = sum_vec[0];
-  glb_sum(sum);
+  glb_sum_in_place(sum);
   sum /= geo.total_volume();
   return sum;
 }
@@ -154,8 +159,9 @@ static RealD gf_avg_spatial_plaq_no_comm(const GaugeFieldT<T>& gf)
 #pragma omp for
     for (Long index = 0; index < geo.local_volume(); ++index) {
       Coordinate xl = geo.coordinate_from_index(index);
-      const Vector<ColorMatrixT<T>> v = gf.get_elems_const(xl);
-      std::vector<Vector<ColorMatrixT<T>>> vms(DIMN - 1);
+      ConstVector<ColorMatrixT<T>> v;
+      v = gf.get_elems_const(xl);
+      std::vector<ConstVector<ColorMatrixT<T>>> vms(DIMN - 1);
       for (Int m = 0; m < DIMN - 1; ++m) {
         xl[m] += 1;
         vms[m] = gf.get_elems_const(xl);
@@ -182,7 +188,7 @@ static RealD gf_avg_spatial_plaq_no_comm(const GaugeFieldT<T>& gf)
   for (size_t i = 0; i < sums.size(); ++i) {
     sum += sums[i];
   }
-  glb_sum(sum);
+  glb_sum_in_place(sum);
   sum /= geo.total_volume();
   return sum;
 }
@@ -209,7 +215,8 @@ static RealD gf_avg_link_trace(const GaugeFieldT<T>& gf)
   qacc_for(index, geo.local_volume(), {
     const Geometry& geo = cf.geo();
     const Coordinate xl = geo.coordinate_from_index(index);
-    const Vector<ColorMatrixT<T>> v = gf.get_elems_const(xl);
+    ConstVector<ColorMatrixT<T>> v;
+    v = gf.get_elems_const(xl);
     RealD sum = 0;
     for (Int m = 0; m < v.size(); ++m) {
       sum += matrix_trace(v[m]).real() / NUM_COLOR;
@@ -220,7 +227,7 @@ static RealD gf_avg_link_trace(const GaugeFieldT<T>& gf)
   const std::vector<RealD> sum_vec = field_sum(cf);
   qassert(sum_vec.size() == 1);
   RealD sum = sum_vec[0];
-  glb_sum(sum);
+  glb_sum_in_place(sum);
   sum /= geo.total_volume();
   return sum;
 }
@@ -257,8 +264,9 @@ RealD gf_local_avg_plaq(const GaugeField& gf, const Coordinate& block_site)
     const Geometry& geo = cf.geo();
     const Coordinate xl = geo.coordinate_from_index(index);
     const Coordinate xl_block = xl % block_site_;
-    const Vector<ColorMatrix> v = gf.get_elems_const(xl);
-    array<Vector<ColorMatrix>, DIMN> vms;
+    ConstVector<ColorMatrix> v;
+    v = gf.get_elems_const(xl);
+    array<ConstVector<ColorMatrix>, DIMN> vms;
     for (Int mu = 0; mu < DIMN; ++mu) {
       if (xl_block[mu] == block_site_[mu] - 1) {
         continue;
@@ -306,8 +314,9 @@ static void gf_plaq_field_no_comm(Field<RealD>& f_plaq,
   qacc_for(index, geo.local_volume(), {
     const Geometry& geo = f_plaq.geo();
     Coordinate xl = geo.coordinate_from_index(index);
-    const Vector<ColorMatrixT<T>> v = gf.get_elems_const(xl);
-    array<Vector<ColorMatrixT<T>>, DIMN> vms;
+    ConstVector<ColorMatrixT<T>> v;
+    v = gf.get_elems_const(xl);
+    array<ConstVector<ColorMatrixT<T>>, DIMN> vms;
     for (Int m = 0; m < DIMN; ++m) {
       xl[m] += 1;
       vms[m] = gf.get_elems_const(xl);
@@ -675,7 +684,8 @@ static void gf_apply_gauge_transformation_no_comm(GaugeField& gf,
   qacc_for(index, geo.local_volume(), {
     Coordinate xl = geo.coordinate_from_index(index);
     Vector<ColorMatrix> v = gf.get_elems(xl);
-    const Vector<ColorMatrix> v0 = gf0.get_elems_const(xl);
+    ConstVector<ColorMatrix> v0;
+    v0 = gf0.get_elems_const(xl);
     const ColorMatrix& t0 = gt.get_elem(xl);
     for (Int m = 0; m < DIMN; ++m) {
       xl[m] += 1;
@@ -728,7 +738,8 @@ void ff_apply_gauge_transformation(FermionField4d& ff,
   qacc_for(index, geo.local_volume(), {
     const Coordinate xl = geo.coordinate_from_index(index);
     Vector<WilsonVector> v = ff.get_elems(xl);
-    const Vector<WilsonVector> v0 = ff0.get_elems_const(xl);
+    ConstVector<WilsonVector> v0;
+    v0 = ff0.get_elems_const(xl);
     const ColorMatrix& t = gt.get_elem(xl);
     for (Int m = 0; m < v0.size(); ++m) {
       v[m] = t * v0[m];
@@ -748,7 +759,8 @@ void prop_apply_gauge_transformation(Propagator4d& prop,
   qacc_for(index, geo.local_volume(), {
     const Coordinate xl = geo.coordinate_from_index(index);
     Vector<WilsonMatrix> v = prop.get_elems(xl);
-    const Vector<WilsonMatrix> v0 = prop0.get_elems_const(xl);
+    ConstVector<WilsonMatrix> v0;
+    v0 = prop0.get_elems_const(xl);
     const ColorMatrix& t = gt.get_elem(xl);
     for (Int m = 0; m < v0.size(); ++m) {
       v[m] = t * v0[m];
@@ -771,7 +783,8 @@ void prop_apply_gauge_transformation(SelectedField<WilsonMatrix>& prop,
     const Long index = fsel.indices[idx];
     const Coordinate xl = geo.coordinate_from_index(index);
     Vector<WilsonMatrix> v = prop.get_elems(idx);
-    const Vector<WilsonMatrix> v0 = prop0.get_elems_const(idx);
+    ConstVector<WilsonMatrix> v0;
+    v0 = prop0.get_elems_const(idx);
     const ColorMatrix& t = gt.get_elem(xl);
     for (Int m = 0; m < v0.size(); ++m) {
       v[m] = t * v0[m];
@@ -800,7 +813,7 @@ void prop_apply_gauge_transformation(vector<WilsonMatrix>& prop,
       tmp[i] = t * prop0[i];
     }
   });
-  glb_sum(tmp);
+  glb_sum_in_place(tmp);
   prop = tmp;
 }
 
@@ -829,7 +842,7 @@ void prop_apply_gauge_transformation(SelectedPoints<WilsonMatrix>& prop,
       wm = t * wm0;
     }
   });
-  glb_sum(tmp.points);
+  glb_sum_in_place(tmp.points);
   prop = tmp;
 }
 
