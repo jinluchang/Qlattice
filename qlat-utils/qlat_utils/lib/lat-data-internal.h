@@ -72,7 +72,7 @@ QLAT_LAT_DATA_EXTERN_TEMPLATE(Int);
 #undef QLAT_LAT_DATA_EXTERN_TEMPLATE
 
 #define QLAT_LAT_DATA_MOVED_EXTERN_TEMPLATE(T)                                 \
-  extern template class LatDataT<T>;                                           \
+  extern template struct LatDataT<T>;                                          \
   extern template bool is_initialized<T>(const LatDataT<T>&);                  \
   extern template void clear<T>(LatDataT<T>&);                                 \
   extern template Long lat_data_size<T>(const LatDataT<T>&, const Int);        \

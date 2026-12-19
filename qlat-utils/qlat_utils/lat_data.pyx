@@ -130,9 +130,9 @@ cdef object _info_to_python(cc.LatInfo info):
     cdef list labels
     cdef Py_ssize_t i
     cdef Py_ssize_t j
-    for i in range(info.size()):
+    for i in range(<Py_ssize_t>info.size()):
         labels = []
-        for j in range(info[i].indices.size()):
+        for j in range(<Py_ssize_t>info[i].indices.size()):
             labels.append(cc.as_str_std(info[i].indices[j]))
         ret.append([
             cc.as_str_std(info[i].name),
@@ -141,20 +141,17 @@ cdef object _info_to_python(cc.LatInfo info):
         ])
     return ret
 
-cdef object _any_info_to_python(cc.LatData& any):
-    return _info_to_python(any.info())
-
 cdef list _info_names(cc.LatInfo& info):
     cdef Py_ssize_t i
     cdef list ret = []
-    for i in range(info.size()):
+    for i in range(<Py_ssize_t>info.size()):
         ret.append(cc.as_str_std(info[i].name))
     return ret
 
 cdef list _info_sizes(cc.LatInfo& info):
     cdef Py_ssize_t i
     cdef list ret = []
-    for i in range(info.size()):
+    for i in range(<Py_ssize_t>info.size()):
         ret.append(int(info[i].size))
     return ret
 
@@ -163,7 +160,7 @@ cdef list _dim_indices_to_python(cc.LatInfo& info, Py_ssize_t dim,
     cdef Py_ssize_t j
     cdef Py_ssize_t size
     cdef list ret = []
-    for j in range(info[dim].indices.size()):
+    for j in range(<Py_ssize_t>info[dim].indices.size()):
         ret.append(cc.as_str_std(info[dim].indices[j]))
     if is_filling_default:
         size = int(info[dim].size)
@@ -581,7 +578,7 @@ cdef class LatData:
             raise TypeError("from_list: val must be a list")
         if not self.xx.is_scalar():
             info = self.xx.info()
-            for i in range(info.size()):
+            for i in range(<Py_ssize_t>info.size()):
                 total *= int(info[i].size)
             if len(val) != total:
                 raise ValueError(
@@ -1023,7 +1020,7 @@ cdef class LatData:
                 new_info[i].name = old_info[i].name
                 if old_info[i].size == size_ll:
                     new_info[i].indices.resize(old_info[i].indices.size())
-                    for j in range(old_info[i].indices.size()):
+                    for j in range(<Py_ssize_t>old_info[i].indices.size()):
                         new_info[i].indices[j] = old_info[i].indices[j]
         error_message = cc.check_consistency(new_info, dt)
         if error_message.size() != 0:

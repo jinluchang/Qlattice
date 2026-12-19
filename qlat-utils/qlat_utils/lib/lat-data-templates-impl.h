@@ -8,6 +8,7 @@
 #include <qlat-utils/utils-vec.h>
 #include <qlat-utils/utils.h>
 
+#include <algorithm>
 #include <cstring>
 #include <sstream>
 #include <string>
@@ -99,7 +100,7 @@ ConstVector<T> get_data_const(const LatDataT<T>& ld)
 template <typename T>
 void set_zero(LatDataT<T>& ld)
 {
-  memset(ld.res.data(), 0, ld.res.size() * sizeof(T));
+  std::fill_n(ld.res.data(), ld.res.size(), T{});
 }
 
 template <typename T>

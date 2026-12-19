@@ -8,18 +8,6 @@
 namespace qlat
 {  //
 
-namespace
-{  //
-
-void set_error(std::string* error_message, const std::string& message) noexcept
-{
-  if (error_message != nullptr) {
-    *error_message = message;
-  }
-}
-
-}  // namespace
-
 bool is_valid_dtype(const DataType dtype) noexcept
 {
   switch (dtype) {

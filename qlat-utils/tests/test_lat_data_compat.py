@@ -698,7 +698,7 @@ class TestStaticConformance(QlatUtilsTestCase):
         self.assertNotIn(
             "LatData LatData::from_typed(const LatDataT<T>& ld)", lat_data_func
         )
-        self.assertIn("template class LatDataT<T>;", lat_data_cpp)
+        self.assertIn("template struct LatDataT<T>;", lat_data_cpp)
         self.assertIn("LatData::as_typed<T>", lat_data_cpp)
         self.assertIn("LatData::from_typed<T>", lat_data_cpp)
         self.assertIn("QLAT_LAT_DATA_COMPLEX_FACTOR_INSTANTIATE", lat_data_cpp)

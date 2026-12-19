@@ -43,7 +43,7 @@ QLAT_LAT_DATA_COMPLEX_FACTOR_INSTANTIATE(ComplexF);
 #undef QLAT_LAT_DATA_COMPLEX_FACTOR_INSTANTIATE
 
 #define QLAT_LAT_DATA_MOVED_INSTANTIATE(T)                              \
-  template class LatDataT<T>;                                           \
+  template struct LatDataT<T>;                                          \
   template bool is_initialized<T>(const LatDataT<T>&);                  \
   template void clear<T>(LatDataT<T>&);                                 \
   template Long lat_data_size<T>(const LatDataT<T>&, const Int);        \

@@ -424,6 +424,9 @@ void reduce_payload_in_work(LatData& work)
   const DataType dtype = work.dtype;
   Int rc = 0;
   switch (dtype) {
+    case DataType::None:
+      // Invalid sentinel; preserve the previous no-op behavior.
+      break;
     case DataType::ComplexD: {
       LatDataT<ComplexD>& view = work.as_typed<ComplexD>();
       if (not view.res.empty()) {

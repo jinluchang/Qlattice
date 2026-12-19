@@ -287,6 +287,9 @@ void LatData::validate_payload(const LatDataPayload& payload,
   }
   bool active_ok = false;
   switch (dtype_arg) {
+    case DataType::None:
+      // Invalid sentinel; validation above rejects it.
+      break;
     case DataType::ComplexD:
       active_ok = std::get_if<LatDataT<ComplexD>>(&payload) != nullptr;
       break;
@@ -333,6 +336,9 @@ LatDataPayload LatData::make_scalar_payload(const DataType dtype_arg)
                           "LatData: invalid dtype value.");
   }
   switch (dtype_arg) {
+    case DataType::None:
+      // Invalid sentinel; validation above rejects it.
+      break;
     case DataType::ComplexD:
       return LatDataPayload(LatDataT<ComplexD>());
     case DataType::RealD:
@@ -384,6 +390,9 @@ LatData LatData::from_info(const LatInfo& info, const DataType dtype_arg)
   }
   const std::uint64_t count = (std::uint64_t)count_long;
   switch (dtype_arg) {
+    case DataType::None:
+      // Invalid sentinel; validation above rejects it.
+      break;
     case DataType::ComplexD:
       return make_zero_lat_data_typed<ComplexD>(info, count);
     case DataType::RealD:
@@ -513,6 +522,9 @@ LatData cast(const LatData& ld, const DataType to, const bool is_unsafe)
   }
   const LatInfo logical = ld.info();
   switch (from) {
+    case DataType::None:
+      // Invalid sentinel; validation above rejects it.
+      break;
     case DataType::ComplexD:
       return cast_typed<ComplexD>(ld, logical, to);
     case DataType::RealD:
@@ -554,6 +566,9 @@ std::string encode_payload(const LatData& ld)
   }
   const LatInfo logical = ld.info();
   switch (dtype) {
+    case DataType::None:
+      // Invalid sentinel; validation above rejects it.
+      break;
     case DataType::ComplexD:
       return encode_payload_checked<ComplexD>(ld, logical);
     case DataType::RealD:
@@ -592,6 +607,9 @@ LatData decode_payload(const LatInfo& info, const DataType dtype,
   }
   const size_t n = (size_t)count;
   switch (dtype) {
+    case DataType::None:
+      // Invalid sentinel; validation above rejects it.
+      break;
     case DataType::ComplexD:
       return LatData::from_typed<ComplexD>(
           decode_typed_payload<ComplexD>(info, payload, n));
@@ -627,6 +645,9 @@ RealD qnorm(const LatData& ld)
   const LatInfo logical = ld.info();
   const std::uint64_t count = (std::uint64_t)lat_info_size(logical);
   switch (dtype) {
+    case DataType::None:
+      // Invalid sentinel; validation above rejects it.
+      break;
     case DataType::ComplexD: {
       const LatDataT<ComplexD>& view = ld.as_typed<ComplexD>();
       if ((std::uint64_t)view.res.size() != count) {

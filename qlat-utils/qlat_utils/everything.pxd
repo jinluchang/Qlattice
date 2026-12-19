@@ -119,7 +119,7 @@ cdef extern from *:
       }
       return true;
     }
-    static inline void qlat_latdata_handler() {
+    [[maybe_unused]] static inline void qlat_latdata_handler() {
       try {
         throw;
       } catch (const std::invalid_argument& e) {
