@@ -183,7 +183,7 @@ void contract_four_loop(SelectedPoints<Complex>& f_loop_i_rho_sigma_lambda,
                         const std::string& label)
 {
   TIMER_VERBOSE("contract_four_loop");
-  const box<SpinMatrixConstantsT<>>& smc = get_spin_matrix_constants();
+  const boxGeneric<SpinMatrixConstantsT<>>& smc = get_spin_matrix_constants();
   const Coordinate total_site = geo.total_site();
   f_loop_i_rho_sigma_lambda.init(psel_d, 3 * 4 * 4 * 4);
   set_zero(f_loop_i_rho_sigma_lambda);

@@ -857,7 +857,7 @@ void set_n_mat_plaq_mask_mu_no_comm(Field<AdjointColorMatrix>& nf,
   qassert(ducf.multiplicity == multiplicity_flow_hmc_max(flow_size));
   const Geometry& geo = ducf.geo();
   nf.init(geo, multiplicity_flow_hmc_max(flow_size));
-  const box<ColorMatrixConstants>& cmcs =
+  const boxGeneric<ColorMatrixConstants>& cmcs =
       ColorMatrixConstants::get_instance_box();
   qacc_for(index, geo.local_volume(), {
     const Coordinate yl = geo.coordinate_from_index(index);
@@ -909,7 +909,7 @@ void set_n_mat_plaq_mask_mu_no_comm(FieldM<AdjointColorMatrix, 1>& nf,
   qassert(is_initialized(gf_ext));
   qassert(mask == 1 or mask == 2);
   qassert(0 <= mu and mu < 4);
-  const box<ColorMatrixConstants>& cmcs =
+  const boxGeneric<ColorMatrixConstants>& cmcs =
       ColorMatrixConstants::get_instance_box();
   const Geometry geo = geo_resize(gf_ext.geo());
   const vector<Long>& flowed_indices =
@@ -933,7 +933,7 @@ void set_ad_x_and_j_n_x_plaq_mask_mu_no_comm(
   qassert(is_initialized(gf));
   qassert(mask == 1 or mask == 2);
   qassert(0 <= mu and mu < 4);
-  const box<ColorMatrixConstants>& cmcs =
+  const boxGeneric<ColorMatrixConstants>& cmcs =
       ColorMatrixConstants::get_instance_box();
   const Geometry geo = geo_resize(gf.geo());
   const vector<Long>& flowed_indices =
@@ -1041,7 +1041,7 @@ void set_mp_mat_plaq_mask_mu_no_comm(FieldM<AdjointColorMatrix, 1>& mpf,
   qassert(is_initialized(gf));
   qassert(mask == 1 or mask == 2);
   qassert(0 <= mu and mu < 4);
-  const box<ColorMatrixConstants>& cmcs =
+  const boxGeneric<ColorMatrixConstants>& cmcs =
       ColorMatrixConstants::get_instance_box();
   const Geometry geo = geo_resize(gf.geo());
   const vector<Long>& flowed_indices =
@@ -1131,7 +1131,7 @@ void set_f_det_util_plaq_mask_mu(
   qassert(is_initialized(gf));
   qassert(mask == 1 or mask == 2);
   qassert(0 <= mu and mu < 4);
-  const box<ColorMatrixConstants>& cmcs =
+  const boxGeneric<ColorMatrixConstants>& cmcs =
       ColorMatrixConstants::get_instance_box();
   const Geometry geo = geo_resize(gf.geo());
   const vector<Long>& flowed_indices =
@@ -1173,7 +1173,7 @@ void set_gm_force_from_flow_det_no_comm(
 // mu: flow link direction
 {
   TIMER("set_gm_force_from_flow_det_no_comm");
-  const box<ColorMatrixConstants>& cmcs =
+  const boxGeneric<ColorMatrixConstants>& cmcs =
       ColorMatrixConstants::get_instance_box();
   qassert(is_initialized(f_e2_dj_x_n_mp_inv_ext));
   qassert(is_initialized(f_n_e_mp_inv_j_x_ext));

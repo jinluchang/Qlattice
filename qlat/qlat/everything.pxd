@@ -1041,12 +1041,12 @@ cdef extern from "qlat-utils/handle.h" namespace "qlat":
 
 cdef extern from "qlat/field.h" namespace "qlat":
 
-    void split_fields[M](std_vector[Handle[Field[M]]]& vec,
+    void split_fields[M](std_vector[HandleGeneric[Field[M]]]& vec,
             const Field[M]& f) except +qlat_latdata_handler
     void merge_fields[M](Field[M]& f,
-            const std_vector[ConstHandle[Field[M]]]& vec) except +qlat_latdata_handler
+            const std_vector[ConstHandleGeneric[Field[M]]]& vec) except +qlat_latdata_handler
     void merge_fields_ms[M](Field[M]& f,
-            const std_vector[ConstHandle[Field[M]]]& vec,
+            const std_vector[ConstHandleGeneric[Field[M]]]& vec,
             const std_vector[Int]& m_vec) except +qlat_latdata_handler
 
 cdef extern from *:
@@ -1180,7 +1180,7 @@ cdef extern from *:
     #include <qlat/field-fft.h>
     template <typename M>
     inline void py_fft_complex_fields(
-        std::vector<qlat::Handle<qlat::Field<M>>>& vec,
+        std::vector<qlat::HandleGeneric<qlat::Field<M>>>& vec,
         const std::vector<int>& fft_dirs,
         const std::vector<int>& fft_is_forwards, const qlat::Int mode_fft)
     {
@@ -1232,7 +1232,7 @@ cdef extern from *:
     void py_sfield_imul_double[M](SelectedField[M]& f,
             const RealD factor) except +qlat_latdata_handler
     void py_set_phase_field[M](Field[M]& f, const CoordinateD& lmom) except +qlat_latdata_handler
-    void py_fft_complex_fields[M](std_vector[Handle[Field[M]]]& vec,
+    void py_fft_complex_fields[M](std_vector[HandleGeneric[Field[M]]]& vec,
             std_vector[int]& fft_dirs,
             std_vector[int]& fft_is_forwards,
             const Int mode_fft) except +qlat_latdata_handler

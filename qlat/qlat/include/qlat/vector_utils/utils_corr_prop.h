@@ -933,7 +933,7 @@ void get_phases(std::vector<vector_gpu<Ty>>& phases,
   for (Int momi = 0; momi < Nmom; momi++) {
     phases[momi].resize(vol);
   }
-  qlat::vector<Ty*> Pres = EigenM_to_pointers(phases);
+  qlat::vectorGeneric<Ty*> Pres = EigenM_to_pointers(phases);
   //
   qlat::vector<double> p0;
   p0.resize(3);
@@ -986,8 +986,8 @@ void apply_phases(qlat::FieldM<Ty, civ>& src, qlat::FieldM<Ty, civ>* res,
   const Geometry& geo = src.geo();
   // const unsigned int Nmom = phases.size();
   //
-  // qlat::vector<Ty* > Pphase = EigenM_to_pointers(phases);
-  qlat::vector<Ty*> Pphase;
+  // qlat::vectorGeneric <Ty* > Pphase = EigenM_to_pointers(phases);
+  qlat::vectorGeneric<Ty*> Pphase;
   Pphase.resize(Nmom);
   for (unsigned int mi = 0; mi < Nmom; mi++) {
     Pphase[mi] = (Ty*)qlat::get_data(phases[mi]).data();
@@ -995,7 +995,7 @@ void apply_phases(qlat::FieldM<Ty, civ>& src, qlat::FieldM<Ty, civ>* res,
   ////= EigenM_to_pointers(phases);
   Ty* psrc = (Ty*)qlat::get_data(src).data();
   //
-  qlat::vector<Ty*> pres;
+  qlat::vectorGeneric<Ty*> pres;
   pres.resize(Nmom);
   /////if(res.size() != Nmom){res.resize(Nmom);}
   for (unsigned int mi = 0; mi < Nmom; mi++) {
@@ -1089,10 +1089,10 @@ void apply_phases(Propagator4dT<Td>& src, Propagator4dT<Td>& res,
 //   const Geometry& geo = src.geo();
 //   const unsigned int Nmom = phases.size();
 //
-//   qlat::vector<Ty* > Pphase = EigenM_to_pointers(phases);
+//   qlat::vectorGeneric <Ty* > Pphase = EigenM_to_pointers(phases);
 //   Ty* psrc = (Ty*) qlat::get_data(src).data();
 //
-//   qlat::vector<Ty* > pres;pres.resize(Nmom);
+//   qlat::vectorGeneric <Ty* > pres;pres.resize(Nmom);
 //   if(res.size() != Nmom){res.resize(Nmom);}
 //   for(unsigned int mi=0;mi<Nmom;mi++){
 //     if(!res[mi].initialized){res[mi].init(geo);}

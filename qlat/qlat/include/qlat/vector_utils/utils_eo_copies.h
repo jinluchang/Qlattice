@@ -63,7 +63,7 @@ void apply_eo_signT(Ty* sP, Ty* rP, qlat::FieldM<int8_t, 1>& eo,
 }
 
 template <typename Ty, Int civ>
-void apply_eo_signT(qlat::vector<Ty*>& sP, qlat::vector<Ty*>& rP,
+void apply_eo_signT(qlat::vectorGeneric<Ty*>& sP, qlat::vectorGeneric<Ty*>& rP,
                     qlat::FieldM<int8_t, 1>& eo, const int8_t dir = 1)
 {
   Qassert(sP.size() == rP.size());
@@ -381,9 +381,9 @@ void copy_eo_cs_to_fieldMT(qlat::vector_gpu<Ty>& res, const Int civ,
   const Int btotal = even.btotal;
   //
   Qassert(btotal * b_size == DIM * V / 2);
-  qlat::vector<Ty**> eP;
+  qlat::vectorGeneric<Ty**> eP;
   eP.resize(2 * ne);
-  // qlat::vector<Ty** > oP;oP.resize(no);
+  // qlat::vectorGeneric <Ty** > oP;oP.resize(no);
   ////Ty** eP = even.get_pointers(ni)
   for (Int ei = 0; ei < ne; ei++) {
     eP[ei] = even.get_pointers(ei + e0);

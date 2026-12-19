@@ -169,7 +169,7 @@ void shuffle_field_unpack_send(
 
 template <typename M>
 void shuffle_field_unpack_recv(
-    vector<Vector<M>>& fsdata, const Vector<M> recv_buffer,
+    vectorGeneric<Vector<M>>& fsdata, const Vector<M> recv_buffer,
     const std::vector<ShufflePlanRecvPackInfo>& recv_pack_infos,
     const Int multiplicity)
 {
@@ -186,7 +186,7 @@ void shuffle_field_unpack_recv(
 
 template <typename M>
 void shuffle_field_pack_recv(
-    Vector<M> recv_buffer, const vector<Vector<M>>& fsdata,
+    Vector<M> recv_buffer, const vectorGeneric<Vector<M>>& fsdata,
     const std::vector<ShufflePlanRecvPackInfo>& recv_pack_infos,
     const Int multiplicity)
 {
@@ -245,7 +245,7 @@ void shuffle_field(std::vector<Field<M>>& fs, const Field<M>& f,
   for (size_t i = 0; i < fs.size(); ++i) {
     fs[i].init(sp.geos_recv[i], multiplicity);
   }
-  vector<Vector<M>> fsdata(fs.size(), MemType::Cpu);
+  vectorGeneric<Vector<M>> fsdata(fs.size(), MemType::Cpu);
   for (size_t i = 0; i < fs.size(); ++i) {
     fsdata[i] = get_data(fs[i]);
   }
@@ -285,7 +285,7 @@ void shuffle_field_back(Field<M>& f, const std::vector<Field<M>>& fs,
   }
   const Long total_bytes = sp.scp.global_comm_size * multiplicity * sizeof(M);
   timer.flops += total_bytes;
-  vector<Vector<M>> fsdata(fs.size(), MemType::Cpu);
+  vectorGeneric<Vector<M>> fsdata(fs.size(), MemType::Cpu);
   for (size_t i = 0; i < fs.size(); ++i) {
     fsdata[i] = get_data(fs[i]);
   }
@@ -341,7 +341,7 @@ void shuffle_field(std::vector<SelectedField<M>>& fs, const SelectedField<M>& f,
   for (size_t i = 0; i < fs.size(); ++i) {
     fs[i].init(sp.geos_recv[i], sp.n_elems_recv[i], multiplicity);
   }
-  vector<Vector<M>> fsdata(fs.size(), MemType::Cpu);
+  vectorGeneric<Vector<M>> fsdata(fs.size(), MemType::Cpu);
   for (size_t i = 0; i < fs.size(); ++i) {
     fsdata[i] = get_data(fs[i]);
   }
@@ -380,7 +380,7 @@ void shuffle_field_back(SelectedField<M>& f,
                                   sizeof(M) * std::pow(0.5, 30))));
   const Long total_bytes = sp.scp.global_comm_size * multiplicity * sizeof(M);
   timer.flops += total_bytes;
-  vector<Vector<M>> fsdata(fs.size(), MemType::Cpu);
+  vectorGeneric<Vector<M>> fsdata(fs.size(), MemType::Cpu);
   for (size_t i = 0; i < fs.size(); ++i) {
     fsdata[i] = get_data(fs[i]);
   }
@@ -1097,12 +1097,14 @@ void field_shift(SelectedField<M>& sf, FieldSelection& fsel,
       const Int multiplicity);                                                 \
                                                                                \
   QLAT_EXTERN template void shuffle_field_unpack_recv<TYPENAME>(               \
-      vector<Vector<TYPENAME>> & fsdata, const Vector<TYPENAME> recv_buffer,   \
+      vectorGeneric<Vector<TYPENAME>> & fsdata,                                \
+      const Vector<TYPENAME> recv_buffer,                                      \
       const std::vector<ShufflePlanRecvPackInfo>& recv_pack_infos,             \
       const Int multiplicity);                                                 \
                                                                                \
   QLAT_EXTERN template void shuffle_field_pack_recv<TYPENAME>(                 \
-      Vector<TYPENAME> recv_buffer, const vector<Vector<TYPENAME>>& fsdata,    \
+      Vector<TYPENAME> recv_buffer,                                            \
+      const vectorGeneric<Vector<TYPENAME>>& fsdata,                           \
       const std::vector<ShufflePlanRecvPackInfo>& recv_pack_infos,             \
       const Int multiplicity);                                                 \
                                                                                \

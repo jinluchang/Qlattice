@@ -1,6 +1,7 @@
 #include <qlat-utils/crc32.h>
 #include <qlat-utils/handle.h>
 #include <qlat-utils/lat-data-func.h>
+#include <qlat-utils/mat-vec.h>
 #include <qlat-utils/matrix.h>
 #include <qlat-utils/utils-vec.h>
 #include <qlat-utils/utils.h>
@@ -23,6 +24,12 @@ using qlat::Vector;
 
 using V = Vector<int>;
 using C = ConstVector<int>;
+using A = qlat::Array<int, 3>;
+using CA = qlat::ConstArray<int, 3>;
+
+struct VectorTestNonData {
+  int value;
+};
 
 // Layout / ABI facts: Vector is unchanged and ConstVector is a 16-byte view.
 static_assert(std::is_standard_layout_v<V>);
@@ -261,6 +268,178 @@ static_assert(std::is_same_v<decltype(qlat::get_data_const(
                                  std::declval<const qlat::DataView&>())),
                              ConstVector<qlat::Char>>);
 
+// Array / ConstArray layout, access, one-way conversion, and as_const.
+static_assert(std::is_standard_layout_v<A>);
+static_assert(std::is_standard_layout_v<CA>);
+static_assert(sizeof(A) == sizeof(int*));
+static_assert(sizeof(CA) == sizeof(int*));
+static_assert(alignof(A) == alignof(int*));
+static_assert(alignof(CA) == alignof(int*));
+static_assert(offsetof(A, p) == 0);
+static_assert(offsetof(CA, p) == 0);
+static_assert(std::is_same_v<decltype(std::declval<A&>()[0]), int&>);
+static_assert(
+    std::is_same_v<decltype(std::declval<const A&>()[0]), const int&>);
+static_assert(std::is_same_v<decltype(std::declval<CA&>()[0]), const int&>);
+static_assert(
+    std::is_same_v<decltype(std::declval<const CA&>()[0]), const int&>);
+static_assert(std::is_same_v<decltype(std::declval<A&>().data()), int*>);
+static_assert(
+    std::is_same_v<decltype(std::declval<const A&>().data()), const int*>);
+static_assert(std::is_same_v<decltype(std::declval<CA&>().data()), const int*>);
+static_assert(!std::is_assignable_v<decltype(std::declval<CA&>()[0]), int>);
+static_assert(std::is_convertible_v<A, CA>);
+static_assert(std::is_convertible_v<A&, CA>);
+static_assert(std::is_convertible_v<const A&, CA>);
+static_assert(!std::is_convertible_v<CA, A>);
+static_assert(!std::is_convertible_v<CA&, A>);
+static_assert(!std::is_constructible_v<A, CA>);
+static_assert(std::is_assignable_v<CA&, A&>);
+static_assert(std::is_assignable_v<CA&, const A&>);
+static_assert(std::is_constructible_v<A, const int*>);
+static_assert(std::is_constructible_v<A, const qlat::array<int, 3>&>);
+static_assert(std::is_constructible_v<A, V>);
+static_assert(std::is_constructible_v<CA, const int*>);
+static_assert(std::is_constructible_v<CA, const qlat::array<int, 3>&>);
+static_assert(std::is_constructible_v<CA, A>);
+static_assert(std::is_default_constructible_v<A>);
+static_assert(std::is_default_constructible_v<CA>);
+static_assert(std::is_copy_constructible_v<A>);
+static_assert(std::is_copy_constructible_v<CA>);
+static_assert(std::is_same_v<decltype(std::declval<A&>().as_const()), CA>);
+static_assert(
+    std::is_same_v<decltype(std::declval<const A&>().as_const()), CA>);
+static_assert(std::is_same_v<decltype(std::declval<A&&>().as_const()), CA>);
+static_assert(std::is_same_v<decltype(std::declval<CA&>().as_const()), CA>);
+static_assert(
+    std::is_same_v<decltype(std::declval<const CA&>().as_const()), CA>);
+
+// ConstVector/ConstArray are recognized read-only data vector types.
+static_assert(qlat::IsDataVectorType<ConstVector<int>>::value);
+static_assert(qlat::IsDataVectorType<qlat::ConstArray<int, 3>>::value);
+static_assert(qlat::IsGetDataType<ConstVector<int>>::value);
+static_assert(qlat::IsGetDataType<qlat::ConstArray<int, 3>>::value);
+
+// MatrixT/MvectorT class-head guards accept data values and reject non-data.
+template <typename M>
+auto can_matrix(int)
+    -> decltype(static_cast<qlat::MatrixT<4, M>*>(nullptr), std::true_type{});
+template <typename M>
+std::false_type can_matrix(...);
+template <typename M>
+auto can_mvector(int)
+    -> decltype(static_cast<qlat::MvectorT<4, M>*>(nullptr), std::true_type{});
+template <typename M>
+std::false_type can_mvector(...);
+static_assert(decltype(can_matrix<qlat::RealD>(0))::value);
+static_assert(decltype(can_matrix<qlat::RealF>(0))::value);
+static_assert(decltype(can_matrix<qlat::ComplexD>(0))::value);
+static_assert(decltype(can_matrix<qlat::ComplexF>(0))::value);
+static_assert(!decltype(can_matrix<qlat::RealDD>(0))::value);
+static_assert(!decltype(can_matrix<VectorTestNonData>(0))::value);
+static_assert(decltype(can_mvector<qlat::RealD>(0))::value);
+static_assert(decltype(can_mvector<qlat::RealF>(0))::value);
+static_assert(decltype(can_mvector<qlat::ComplexD>(0))::value);
+static_assert(decltype(can_mvector<qlat::ComplexF>(0))::value);
+static_assert(!decltype(can_mvector<qlat::RealDD>(0))::value);
+static_assert(!decltype(can_mvector<VectorTestNonData>(0))::value);
+
+// WilsonVectorT<RealD/RealF> is data-valued and the public
+// ConstHandle<WilsonVectorT<T>> remains valid and SFINAE-safe.
+static_assert(qlat::IsDataValueType<qlat::WilsonVectorT<qlat::RealD>>::value);
+static_assert(qlat::IsDataValueType<qlat::WilsonVectorT<qlat::RealF>>::value);
+static_assert(
+    std::is_constructible_v<qlat::ConstHandle<qlat::WilsonVectorT<qlat::RealD>>,
+                            qlat::WilsonVectorT<qlat::RealD>&>);
+static_assert(
+    std::is_constructible_v<qlat::ConstHandle<qlat::WilsonVectorT<qlat::RealF>>,
+                            qlat::WilsonVectorT<qlat::RealF>&>);
+
+// Guarded public classes are SFINAE-rejected for non-data M; generic bases
+// remain available for object/non-data storage.
+template <typename M>
+auto can_public_handle(int)
+    -> decltype(static_cast<qlat::Handle<M>*>(nullptr), std::true_type{});
+template <typename M>
+std::false_type can_public_handle(...);
+template <typename M>
+auto can_public_consthandle(int)
+    -> decltype(static_cast<qlat::ConstHandle<M>*>(nullptr), std::true_type{});
+template <typename M>
+std::false_type can_public_consthandle(...);
+template <typename M>
+auto can_public_vector(int)
+    -> decltype(static_cast<qlat::Vector<M>*>(nullptr), std::true_type{});
+template <typename M>
+std::false_type can_public_vector(...);
+template <typename M>
+auto can_public_constvector(int)
+    -> decltype(static_cast<qlat::ConstVector<M>*>(nullptr), std::true_type{});
+template <typename M>
+std::false_type can_public_constvector(...);
+template <typename M>
+auto can_public_array(int)
+    -> decltype(static_cast<qlat::Array<M, 3>*>(nullptr), std::true_type{});
+template <typename M>
+std::false_type can_public_array(...);
+template <typename M>
+auto can_public_constarray(int)
+    -> decltype(static_cast<qlat::ConstArray<M, 3>*>(nullptr),
+                std::true_type{});
+template <typename M>
+std::false_type can_public_constarray(...);
+template <typename M>
+auto can_public_qvector(int)
+    -> decltype(static_cast<qlat::vector<M>*>(nullptr), std::true_type{});
+template <typename M>
+std::false_type can_public_qvector(...);
+template <typename M>
+auto can_public_box(int)
+    -> decltype(static_cast<qlat::box<M>*>(nullptr), std::true_type{});
+template <typename M>
+std::false_type can_public_box(...);
+template <typename M>
+auto can_get_data_one_elem(int)
+    -> decltype(qlat::get_data_one_elem(std::declval<const M&>()),
+                std::true_type{});
+template <typename M>
+std::false_type can_get_data_one_elem(...);
+static_assert(decltype(can_public_handle<int>(0))::value);
+static_assert(!decltype(can_public_handle<VectorTestNonData>(0))::value);
+static_assert(!decltype(can_public_consthandle<VectorTestNonData>(0))::value);
+static_assert(decltype(can_public_vector<int>(0))::value);
+static_assert(!decltype(can_public_vector<VectorTestNonData>(0))::value);
+static_assert(!decltype(can_public_constvector<VectorTestNonData>(0))::value);
+static_assert(decltype(can_public_array<int>(0))::value);
+static_assert(!decltype(can_public_array<VectorTestNonData>(0))::value);
+static_assert(!decltype(can_public_constarray<VectorTestNonData>(0))::value);
+static_assert(decltype(can_public_qvector<int>(0))::value);
+static_assert(!decltype(can_public_qvector<VectorTestNonData>(0))::value);
+static_assert(decltype(can_public_box<int>(0))::value);
+static_assert(!decltype(can_public_box<VectorTestNonData>(0))::value);
+static_assert(decltype(can_get_data_one_elem<int>(0))::value);
+static_assert(!decltype(can_get_data_one_elem<VectorTestNonData>(0))::value);
+static_assert(
+    std::is_default_constructible_v<qlat::HandleGeneric<VectorTestNonData>>);
+static_assert(std::is_default_constructible_v<
+              qlat::ConstHandleGeneric<VectorTestNonData>>);
+static_assert(
+    std::is_default_constructible_v<qlat::VectorGeneric<VectorTestNonData>>);
+static_assert(std::is_default_constructible_v<
+              qlat::ConstVectorGeneric<VectorTestNonData>>);
+static_assert(
+    std::is_default_constructible_v<qlat::ArrayGeneric<VectorTestNonData, 3>>);
+static_assert(std::is_default_constructible_v<
+              qlat::ConstArrayGeneric<VectorTestNonData, 3>>);
+static_assert(
+    std::is_default_constructible_v<qlat::vectorGeneric<VectorTestNonData>>);
+static_assert(
+    std::is_default_constructible_v<qlat::boxGeneric<VectorTestNonData>>);
+static_assert(std::is_standard_layout_v<qlat::vector<int>>);
+static_assert(std::is_standard_layout_v<qlat::box<int>>);
+static_assert(sizeof(qlat::vector<int>) == sizeof(qlat::vectorGeneric<int>));
+static_assert(sizeof(qlat::box<int>) == sizeof(qlat::boxGeneric<int>));
+
 int failures = 0;
 
 static void check(const bool ok, const char* what)
@@ -489,6 +668,54 @@ int main()
         "get_data_size uses the read-only path");
   check(qlat::crc32_par(icv) == qlat::crc32(icv),
         "crc32 helpers accept ConstVector views");
+  //
+  // Array/ConstArray runtime conversion, as_const, and assignment.
+  int adata[] = {11, 12, 13};
+  A arr(adata);
+  CA carr = arr;
+  CA carr_as = arr.as_const();
+  const A& carr_const = arr;
+  CA carr_from_const = carr_const.as_const();
+  check(arr.data() == adata and arr.size() == 3 and arr[1] == 12,
+        "Array baseline");
+  check(carr.data() == adata and carr.size() == 3 and carr[2] == 13,
+        "Array to ConstArray conversion");
+  check(carr_as.data() == adata and carr_as.size() == 3,
+        "Array::as_const mutable view");
+  check(carr_from_const.data() == adata and carr_from_const.size() == 3,
+        "Array::as_const const view");
+  int adata2[] = {21, 22, 23};
+  Vector<int> av(adata2, 3);
+  A arr_from_vector(av);
+  CA carr_assign;
+  check(arr_from_vector.data() == adata2 and arr_from_vector.size() == 3 and
+            arr_from_vector[2] == 23,
+        "Array from Vector");
+  carr_assign = arr;
+  check(carr_assign.data() == adata and carr_assign.size() == 3,
+        "ConstArray assignment from Array");
+  //
+  // Generic bases accept non-data storage; public classes do not (checked by
+  // the static SFINAE assertions above).
+  VectorTestNonData nd{42};
+  qlat::HandleGeneric<VectorTestNonData> hg(nd);
+  qlat::ConstHandleGeneric<VectorTestNonData> chg(nd);
+  qlat::VectorGeneric<VectorTestNonData> vg(&nd, 1);
+  qlat::ConstVectorGeneric<VectorTestNonData> cvg(vg);
+  qlat::ArrayGeneric<VectorTestNonData, 1> ag(nd);
+  qlat::ConstArrayGeneric<VectorTestNonData, 1> cag(ag);
+  qlat::vectorGeneric<VectorTestNonData*> vp;
+  qlat::boxGeneric<VectorTestNonData> bg;
+  check(hg.val().value == 42 and chg.val().value == 42,
+        "HandleGeneric/ConstHandleGeneric non-data storage");
+  check(vg.data() == &nd and vg.size() == 1 and cvg.data() == &nd and
+            cvg.size() == 1,
+        "VectorGeneric/ConstVectorGeneric non-data storage");
+  check(ag.data() == &nd and ag.size() == 1 and cag.data() == &nd and
+            cag.size() == 1,
+        "ArrayGeneric/ConstArrayGeneric non-data storage");
+  check(vp.size() == 0 and bg.null(),
+        "vectorGeneric/boxGeneric non-data default construction");
   //
   if (failures == 0) {
     std::printf("Vector C++ contract checks passed\n");

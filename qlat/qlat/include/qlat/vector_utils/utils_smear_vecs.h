@@ -953,8 +953,8 @@ struct smear_fun {
   // std::vector<qlat::vector_gpu<Long > > mapvq_send;
   // std::vector<qlat::vector_gpu<Long > > mapvq_recv;
   ////int CONTINUS;
-  qlat::vector<MPI_Request> send_reqs;
-  qlat::vector<MPI_Request> recv_reqs;
+  qlat::vectorGeneric<MPI_Request> send_reqs;
+  qlat::vectorGeneric<MPI_Request> recv_reqs;
   /// unsigned int bfac;
   ////unsigned int Tsize;
   Long Nvol;

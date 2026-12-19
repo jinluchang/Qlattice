@@ -376,8 +376,10 @@ class TestStaticConformance(QlatUtilsTestCase):
         self.assertNotIn("qlat::" + "is_same", utils_header)
         self.assertNotIn("struct IsDataVectorType {", utils_header)
         self.assertNotIn("struct IsGetDataType {", utils_header)
-        self.assertEqual(utils_header.count("struct IsDataVectorType<"), 6)
+        self.assertEqual(utils_header.count("struct IsDataVectorType<"), 8)
         self.assertEqual(utils_header.count("struct IsGetDataType<"), 0)
+        self.assertIn("struct IsDataVectorType<ConstVector<M>> {", utils_header)
+        self.assertIn("struct IsDataVectorType<ConstArray<M, N>> {", utils_header)
         vector_header = self.read_source("include/qlat-utils/vector.h")
         self.assertEqual(vector_header.count("struct IsDataVectorType<"), 2)
         types_header = self.read_source("include/qlat-utils/types.h")
@@ -391,7 +393,54 @@ class TestStaticConformance(QlatUtilsTestCase):
         self.assertEqual(types_header.count("struct IsDataValueType<"), 2)
         for basic in ("ComplexD", "ColorMatrixD", "WilsonMatrixD"):
             self.assertIn(f"struct IsBasicDataType<{basic}> {{", types_header)
+        self.assertIn("struct IsBasicDataType<WilsonVectorT<T>> {", types_header)
         self.assertNotIn("struct IsBasicDataType<long double> {", types_header)
+        handle_header = self.read_source("include/qlat-utils/handle.h")
+        self.assertIn("#include <qlat-utils/type-traits.h>", handle_header)
+        for generic in (
+            "HandleGeneric",
+            "ConstHandleGeneric",
+            "VectorGeneric",
+            "ConstVectorGeneric",
+            "ArrayGeneric",
+            "ConstArrayGeneric",
+        ):
+            self.assertIn(f"struct API {generic}", handle_header)
+        for public, base in (
+            ("Handle", "HandleGeneric"),
+            ("ConstHandle", "ConstHandleGeneric"),
+            ("Vector", "VectorGeneric"),
+            ("ConstVector", "ConstVectorGeneric"),
+            ("Array", "ArrayGeneric"),
+            ("ConstArray", "ConstArrayGeneric"),
+        ):
+            self.assertIn(f"struct API {public} : {base}", handle_header)
+        self.assertIn("QLAT_ENABLE_IF(IsDataValueType<M>::value)", handle_header)
+        self.assertIn("QLAT_ENABLE_IF_ND(IsDataValueType<M>::value) B", handle_header)
+        vector_header = self.read_source("include/qlat-utils/vector.h")
+        for generic in ("vectorGeneric", "boxGeneric"):
+            self.assertIn(f"struct API {generic}", vector_header)
+        self.assertIn("struct API vector : vectorGeneric<M>", vector_header)
+        self.assertIn("struct API box : boxGeneric<M>", vector_header)
+        self.assertIn("QLAT_ENABLE_IF(IsDataValueType<M>::value)", vector_header)
+        matvec_header = self.read_source("include/qlat-utils/mat-vec.h")
+        matvec_norm = re.sub(r"\s+", " ", matvec_header)
+        self.assertIn(
+            "template <Int DIMN, typename T, "
+            "QLAT_ENABLE_IF(IsMatrixVectorElementType<T>::value)> "
+            "struct API QLAT_ALIGN(sizeof(T) * DIMN * DIMN) MatrixT {",
+            matvec_norm,
+        )
+        self.assertIn(
+            "template <Int DIMN, typename T, "
+            "QLAT_ENABLE_IF(IsMatrixVectorElementType<T>::value)> "
+            "struct API QLAT_ALIGN(sizeof(T) * DIMN) MvectorT {",
+            matvec_norm,
+        )
+        for elem in ("RealD", "RealF", "ComplexD", "ComplexF"):
+            self.assertIn(f"struct IsMatrixVectorElementType<{elem}> {{", matvec_header)
+        self.assertNotIn("struct IsMatrixVectorElementType<RealDD>", matvec_header)
+        self.assertNotIn("struct IsBasicDataType<ColorMatrixT<RealDD>>", types_header)
         dtype_header = self.read_source("include/qlat-utils/data-type.h")
         self.assertIn("#include <type_traits>", dtype_header)
         self.assertIn(

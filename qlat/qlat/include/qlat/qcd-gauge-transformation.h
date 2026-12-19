@@ -69,7 +69,7 @@ struct GaugeTransformInverter
   FermionAction fa;
   GaugeField gf;
   //
-  ConstHandle<Inverter> inv;
+  ConstHandleGeneric<Inverter> inv;
   GaugeTransform gt, gt_inv;
   //
   GaugeTransformInverter() { init(); }

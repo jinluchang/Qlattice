@@ -131,7 +131,12 @@ specializations remain in their original headers, with the six
 `value=false` with `ElementaryType`/`get_type_name()`, and ten qlat wrapper
 specializations with conditional `value` from `IsBasicDataType`
 (`GaugeFieldT` uses `ColorMatrixT`, `Propagator4dT` uses `WilsonMatrixT`);
-unsupported-inner wrappers are false. The separate
+unsupported-inner wrappers are false. qlat-utils `types.h` stays 37
+`IsBasicDataType` (generic `WilsonVectorT<T>` added, dormant
+`ColorMatrixT<RealDD>` removed) + 2 `IsDataValueType`; `IsDataVectorType` has
+10 specializations (8 in `utils.h`, 2 in `vector.h`, including
+`ConstVector`/`ConstArray`), giving 71 specializations including the qlat
+Geometry registration. The separate
 installed qlat-level `qlat/qlat/include/qlat/type-traits.h` owns the
 `IsMpiDataType` primary; `qlat/mpi.h` includes it and retains the five
 specializations and helpers. `qacc.h` is retained for installed-header
@@ -155,10 +160,13 @@ definitions, 0 member definitions, 0 `QLAT_ENABLE_IF_ND`). The old concrete
 standard tagged exceptions (`qassert`/`qerr` prefixes, mapped by
 `qlat_latdata_handler`), `check_consistency(const LatInfo&, DataType)` returns
 an empty string or the raw first metadata error, and `qnorm` is approximate-only
-(`RealD`/Python float). Read-only accessors return `ConstVector` (`get_elems_const`,
-`lat_data_get_const`, the 19 `get_data_const` overloads); `as_const()` is
-one-way. Its generic name is intentionally a seed for the future qlat-wide type
-system (a later step). See
+(`RealD`/Python float). Read-only accessors return `ConstVector`
+(`get_elems_const`, `lat_data_get_const`, the 19 `get_data_const` overloads);
+`Vector::as_const()` returns `ConstVector` and `Array::as_const()` returns the
+new `ConstArray`, one-way; public data containers are guarded derived classes
+over unguarded generic bases, and no new `get_data`/`get_data_const` overloads
+were added. Its generic name is intentionally a seed for the future qlat-wide
+type system (a later step). See
 [the migration guide](../contents/latdata-migration.md).
 
 ### MPI / Node Utilities

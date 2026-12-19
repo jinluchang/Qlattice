@@ -122,10 +122,14 @@ The installed self-contained `type-traits.h` (`qacc.h`, `<cstdint>`, `<string>`
 `QLAT_ENABLE_IF_ND` companion, and the six generic primary structs
 `IsBasicDataType`, `IsDataValueType`, `IsDataVectorType`, `IsGetDataType`,
 `IsDataContainerType` and `IsBasicLatDataType` in `namespace qlat`
-(primary-only; all 69 specializations remain in their original headers: 37
-`IsBasicDataType` and 2 `IsDataValueType` in qlat-utils `types.h` (unchanged;
-includes `RngState`), 1 `IsBasicDataType<Geometry>` in qlat `core.h`, 8
-`IsDataVectorType` in `utils.h`/`vector.h`, 0 `IsGetDataType`, 10
+(primary-only; all 71 specializations remain in their original headers: 37
+`IsBasicDataType` and 2 `IsDataValueType` in qlat-utils `types.h` (net
+composition: generic `WilsonVectorT<T>` partial added and dormant
+`ColorMatrixT<RealDD>` full specialization removed; includes `RngState`),
+1 `IsBasicDataType<Geometry>` in qlat `core.h`, 10 `IsDataVectorType` (8 in
+`utils.h`: `Vector`, `std::vector`, `Array`, `ConstVector`, `ConstArray`,
+`Handle`, `ConstHandle`, `std::string`; 2 in `vector.h`: `vector`, `box`), 0
+`IsGetDataType`, 10
 `IsDataContainerType` in the qlat vector-utils headers, 6
 `IsBasicLatDataType` in `data-type.h`, and 5 `IsMpiDataType` in `mpi.h`).
 `IsDataContainerType` has primary `value=false`, `ElementaryType` and
@@ -146,10 +150,22 @@ removed: use `std::is_same_v` directly with a direct `<type_traits>` include
 (152 direct uses). On NVCC use is value-only (`if constexpr`, static asserts,
 macro conditions); ODR-use, address, reference or function-pointer use in
 device code is unsupported. In source code (excluding test guards) there are
-88 `QLAT_ENABLE_IF` uses, 24 `QLAT_ENABLE_IF_ND` uses and 0 direct
-`std::enable_if_t` function guards: the 8 LatDataT-related ND uses are in the
-private LatData impl, and the 16 qlat-level ND uses are in `core.h` (the
-`SelectedPoints` definition plus 15 out-of-line member definitions).
+100 `QLAT_ENABLE_IF` uses, 28 `QLAT_ENABLE_IF_ND` uses and 0 direct
+`std::enable_if_t` function guards: 8 LatDataT-related ND uses are in the
+private LatData impl, 16 qlat-level ND uses are in `core.h` (the
+`SelectedPoints` definition plus 15 out-of-line member definitions), and 4
+are in `handle.h` (the `ConstVector`/`ConstArray` definitions plus the
+out-of-line `Vector::as_const`/`Array::as_const` definitions). The new
+container/matrix guard sites add 6 IF uses in `handle.h`, 2 in `vector.h`, 2
+in `mat-vec.h` (`MatrixT`/`MvectorT`) and 2 data-helper guards in `utils.h`.
+
+`IsDataVectorType` has 10 specializations: 8 in `utils.h` (`Vector`,
+`std::vector`, `Array`, `ConstVector`, `ConstArray`, `Handle`,
+`ConstHandle`, `std::string`) and 2 in `vector.h` (`vector`, `box`).
+`IsGetDataType<ConstVector<M>>` and `IsGetDataType<ConstArray<M, N>>` derive
+`true` through the generic chain. No new `get_data`/`get_data_const`
+overloads were added; the existing 19 mutable and 19 read-only overloads
+keep their signatures.
 
 `IsDataValueType` derives its `value`/`is_complex`/`ElementaryType` from
 `IsBasicDataType` and retains its two direct specializations in qlat-utils
@@ -176,6 +192,57 @@ rebuild plus dependent C++ example rebuild is required. Invalid `M` is
 SFINAE-rejected for the guarded classes; invalid `M` through unguarded
 derived `FieldM<M, ...>` remains a hard base-class error.
 
+Public data containers follow the same constrained-derived pattern.
+`handle.h` provides the unguarded generic bases `HandleGeneric`,
+`ConstHandleGeneric`, `VectorGeneric`, `ConstVectorGeneric`, `ArrayGeneric`
+and `ConstArrayGeneric`; `vector.h` provides `vectorGeneric`/`boxGeneric`.
+The public wrappers `Handle<M, B>`, `ConstHandle<M, B>`, `Vector<M, B>`,
+`ConstVector<M, B>`, `Array<M, N, B>`, `ConstArray<M, N, B>`, `vector<M, B>`
+and `box<M, B>` are guarded derived classes with B defaulted true and class
+head `QLAT_ENABLE_IF(IsDataValueType<M>::value)` (third parameter after `N`
+for arrays); `ConstVector`/`ConstArray` are forward-declared defaulted IF and
+defined with `QLAT_ENABLE_IF_ND(IsDataValueType<M>::value) B`, and
+`Vector::as_const()`/`Array::as_const()` are out-of-line ND definitions. They
+inherit constructors with `using Base::Base`, default their special members
+and add explicit base conversions. `ConstHandle(const Handle<M>&)`,
+`ConstVector(const Vector<M>&)`/assignment and
+`ConstArray(const Array<M, N>&)`/assignment are one-way conversions;
+`Vector::as_const()` returns `ConstVector`, `Array::as_const()` returns the
+new `ConstArray`, and `ConstVector`/`ConstArray` `as_const()` return themselves;
+there is no reverse conversion. `Array` is also constructible from and
+assignable from `Vector<M>` (requiring `N == vec.size()`), as is
+`ArrayGeneric`. Public `Vector`/`ConstVector` remain 16-byte views; public
+`Array`/`ConstArray` are pointer-sized standard-layout views
+with `offsetof(..., p)==0`. `ArrayGeneric` is access-only: a fixed-`N`
+non-owning view with constructors, `operator[]`, `data`, `size`,
+`data_size`, `as_const` and view assignment, but no arithmetic, storage,
+resize, variable-length behavior or `get_data`. Default uses mangle as
+`Handle<M, true>`, `ConstHandle<M, true>`, `Vector<M, true>`,
+`ConstVector<M, true>`, `Array<M, N, true>`, `ConstArray<M, N, true>`,
+`vector<M, true>` and `box<M, true>`; layouts are unchanged, but a full
+qlat/Cython/dependent-example rebuild is required. `handle.h` includes
+`type-traits.h` and needs the `IsDataValueType<M>` specializations visible
+before public wrappers are instantiated: include `types.h` (or a header that
+includes it) first; the generic bases remain usable without data traits.
+Cython/pxd declarations expose the generic bases for non-data uses
+(`vector[T].v` is `VectorGeneric[T]`, `box[T].v` is `HandleGeneric[T]`);
+external/Cython code passing `.v` to a public `Vector<M>` parameter constructs
+`Vector<M>(v.p, v.n)` explicitly. All 27 `box<Geometry>` uses remain on public
+`box`; the 16 concrete non-data boxes use `boxGeneric`.
+
+`IsMatrixVectorElementType<T>` in `mat-vec.h` is true exactly for `RealD`,
+`RealF`, `ComplexD` and `ComplexF`; `MatrixT` and `MvectorT` class heads use
+it with a second defaulted bool, while their `IsBasicDataType`
+specializations still derive `value`/`ElementaryType` from
+`IsBasicDataType<T>` (which agrees for the allowed four).
+`IsBasicDataType<WilsonVectorT<T>>` is a generic partial specialization
+constrained by `IsMatrixVectorElementType<ComplexT<T>>::value`:
+`WilsonVectorT<RealD>`/`<RealF>` are data-valued and their public
+`ConstHandle` is valid, while `WilsonVectorT<RealDD>` is excluded. `RealDD`
+remains a scalar double-double type for vector-utils/tests/ldouble; the
+dormant `IsBasicDataType<ColorMatrixT<RealDD>>` full specialization is
+removed.
+
 The minimal `lat-data.h` includes `complex.h`, `data-type.h` and
 `type-traits.h` directly. `LatDataT` has the direct class-head
 `QLAT_ENABLE_IF(IsBasicLatDataType<T>::value)` guard (second
@@ -196,8 +263,8 @@ header/glimpse constants are private; 0 `inline ` definitions, 0 member
 definitions, 0 `QLAT_ENABLE_IF_ND`); `lat_info_size` and `lat_data_size` keep
 their defaults only in the header declarations. Read-only accessors return
 `ConstVector` (`get_elems_const`, `lat_data_get_const`, the 19 `get_data_const`
-overloads); mutable `get_data` and write paths remain `Vector`, and
-`Vector::as_const()` is one-way.
+overloads); mutable `get_elems` and `get_data` and write paths remain `Vector`,
+`Field` signatures are unchanged, and `Vector::as_const()` is one-way.
 
 | Member | C++ enum value | Canonical `np.dtype` | C++ element tag | Complex |
 |---|---|---|---|---|

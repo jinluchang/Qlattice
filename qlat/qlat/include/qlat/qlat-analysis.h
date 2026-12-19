@@ -110,7 +110,7 @@ struct Setup {
 struct ConfigurationsInfo;
 
 struct ConfigurationInfo {
-  ConstHandle<ConfigurationsInfo> csi;
+  ConstHandleGeneric<ConfigurationsInfo> csi;
   Int traj;
   std::string path;
   std::string conf_format;

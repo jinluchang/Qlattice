@@ -226,12 +226,16 @@ struct IsBasicDataType<MvectorT<DIMN, T>> {
   }
 };
 
-template <>
-struct IsBasicDataType<ColorMatrixT<RealDD>> {
-  static constexpr bool value = true;
-  static constexpr bool is_complex = true;
-  using ElementaryType = RealDD;
-  static const std::string get_type_name() { return "ColorMatrixDD"; }
+template <typename T>
+struct IsBasicDataType<WilsonVectorT<T>> {
+  using ComplexType = ComplexT<T>;
+  static constexpr bool value = IsMatrixVectorElementType<ComplexType>::value;
+  static constexpr bool is_complex = IsBasicDataType<ComplexType>::is_complex;
+  using ElementaryType = typename IsBasicDataType<ComplexType>::ElementaryType;
+  static const std::string get_type_name()
+  {
+    return "WilsonVectorT_" + IsBasicDataType<ComplexType>::get_type_name();
+  }
 };
 
 template <>

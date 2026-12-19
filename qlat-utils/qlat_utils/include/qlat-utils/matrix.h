@@ -535,10 +535,11 @@ struct API SpinMatrixConstantsT {
     }
   }
   //
-  API static const box<SpinMatrixConstantsT<T>>& get_instance_box()
+  API static const boxGeneric<SpinMatrixConstantsT<T>>& get_instance_box()
   {
-    static box<SpinMatrixConstantsT<T>> smcs =
-        box<SpinMatrixConstantsT<T>>(SpinMatrixConstantsT<T>(), MemType::Uvm);
+    static boxGeneric<SpinMatrixConstantsT<T>> smcs =
+        boxGeneric<SpinMatrixConstantsT<T>>(SpinMatrixConstantsT<T>(),
+                                            MemType::Uvm);
     return smcs;
   }
   //
@@ -611,7 +612,7 @@ struct API SpinMatrixConstantsT {
   }
 };
 
-inline const box<SpinMatrixConstantsT<>>& get_spin_matrix_constants()
+inline const boxGeneric<SpinMatrixConstantsT<>>& get_spin_matrix_constants()
 {
   return SpinMatrixConstantsT<>::get_instance_box();
 }

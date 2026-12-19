@@ -425,19 +425,21 @@ struct quda_inverter {
   // even-even eigensystem, could be used with dslash to get full prop
   // mode == 0, deflate, mode == 1 get low prop
   // buf_prec = 0 : input doubleC, buf_prec = 1 : input singleC
-  inline void deflate_Ty(qlat::vector<void*>& Pres, qlat::vector<void*>& Psrc,
-                         double mass, Int buf_prec, Int mode = 0, Int clear = 1,
+  inline void deflate_Ty(qlat::vectorGeneric<void*>& Pres,
+                         qlat::vectorGeneric<void*>& Psrc, double mass,
+                         Int buf_prec, Int mode = 0, Int clear = 1,
                          const bool data_from_quda = true);
   //
   // src need to be unchanged if res != src
   // res could be the same as src
   // use gtmp0
   template <typename Ty, typename Tk>
-  inline void get_low_prop(qlat::vector<Ty*>& res, qlat::vector<Ty*>& src,
-                           qlat::vector<Tk*>& buf, Int qlat_format = 1);
+  inline void get_low_prop(qlat::vectorGeneric<Ty*>& res,
+                           qlat::vectorGeneric<Ty*>& src,
+                           qlat::vectorGeneric<Tk*>& buf, Int qlat_format = 1);
   //
   template <typename Ty>
-  inline void get_inversion_bufs(qlat::vector<Ty*>& res, const Int nvecs,
+  inline void get_inversion_bufs(qlat::vectorGeneric<Ty*>& res, const Int nvecs,
                                  const Int halfV = 0)
   {
     LInt Vd =
@@ -482,8 +484,9 @@ struct quda_inverter {
   //    std::vector<quda::ColorSpinorField> &evecs, const
   //    std::vector<quda::Complex > &evals, bool accumulate = false);
   //
-  inline void callMultiSrcQuda(qlat::vector<void*>& res,
-                               qlat::vector<void*>& src, Int max_src = -1);
+  inline void callMultiSrcQuda(qlat::vectorGeneric<void*>& res,
+                               qlat::vectorGeneric<void*>& src,
+                               Int max_src = -1);
   //
   void print_plaq();
   //
@@ -581,7 +584,7 @@ struct quda_inverter {
     transform from quda double prec order to single prec order
     prec = 0 double, prec = 1 single
   */
-  inline void quda_to_single_order(vector<void*>& src, const Int prec,
+  inline void quda_to_single_order(vectorGeneric<void*>& src, const Int prec,
                                    const Int dir = 0)
   {
     TIMER("quda_to_single_order");
@@ -630,7 +633,7 @@ struct quda_inverter {
   /*
     transform from quda single prec order to double prec order
   */
-  inline void quda_to_double_order(vector<void*>& src, const Int prec)
+  inline void quda_to_double_order(vectorGeneric<void*>& src, const Int prec)
   {
     quda_to_single_order(src, prec, 1);
   }
@@ -2708,9 +2711,9 @@ inline void quda_inverter::random_src(const Int seed)
 inline void quda_inverter::prepare_low_prop()
 {
   if (inv_param.cuda_prec == QUDA_DOUBLE_PRECISION) {
-    qlat::vector<qlat::ComplexT<double>*> src;
-    qlat::vector<qlat::ComplexT<double>*> res;
-    qlat::vector<qlat::ComplexT<double>*> buf;
+    qlat::vectorGeneric<qlat::ComplexT<double>*> src;
+    qlat::vectorGeneric<qlat::ComplexT<double>*> res;
+    qlat::vectorGeneric<qlat::ComplexT<double>*> buf;
     src.resize(1);
     res.resize(1);
     buf.resize(1);
@@ -2720,9 +2723,9 @@ inline void quda_inverter::prepare_low_prop()
     get_low_prop(res, src, buf, 0);
   }
   if (inv_param.cuda_prec == QUDA_SINGLE_PRECISION) {
-    qlat::vector<qlat::ComplexT<float>*> src;
-    qlat::vector<qlat::ComplexT<float>*> res;
-    qlat::vector<qlat::ComplexT<float>*> buf;
+    qlat::vectorGeneric<qlat::ComplexT<float>*> src;
+    qlat::vectorGeneric<qlat::ComplexT<float>*> res;
+    qlat::vectorGeneric<qlat::ComplexT<float>*> buf;
     src.resize(1);
     res.resize(1);
     buf.resize(1);
@@ -2976,10 +2979,10 @@ inline void quda_inverter::prepare_low_prop()
   If single inputs, transform the data orderings with QUDA and then transform
   back
 */
-inline void quda_inverter::deflate_Ty(qlat::vector<void*>& Pres,
-                                      qlat::vector<void*>& Psrc, double mass,
-                                      Int buf_prec, Int mode, Int clear,
-                                      const bool data_from_quda)
+inline void quda_inverter::deflate_Ty(qlat::vectorGeneric<void*>& Pres,
+                                      qlat::vectorGeneric<void*>& Psrc,
+                                      double mass, Int buf_prec, Int mode,
+                                      Int clear, const bool data_from_quda)
 {
   // Qassert(get_data_type<Ty>() == ComplexD_TYPE or get_data_type<Ty>() ==
   // ComplexF_TYPE);
@@ -3094,9 +3097,10 @@ inline void quda_inverter::deflate_Ty(qlat::vector<void*>& Pres,
   rotate res if needed
 */
 template <typename Ty, typename Tk>
-inline void quda_inverter::get_low_prop(qlat::vector<Ty*>& res,
-                                        qlat::vector<Ty*>& src,
-                                        qlat::vector<Tk*>& buf, Int qlat_format)
+inline void quda_inverter::get_low_prop(qlat::vectorGeneric<Ty*>& res,
+                                        qlat::vectorGeneric<Ty*>& src,
+                                        qlat::vectorGeneric<Tk*>& buf,
+                                        Int qlat_format)
 {
   // double input, single buf
   if (get_data_type_is_double<Ty>() == 1 and
@@ -3111,7 +3115,7 @@ inline void quda_inverter::get_low_prop(qlat::vector<Ty*>& res,
   //
   const Int nsrc = src.size();
   Qassert(nsrc == res.size() and nsrc == buf.size());
-  qlat::vector<Ty*> cbuf;
+  qlat::vectorGeneric<Ty*> cbuf;
   cbuf.resize(nsrc);
   for (Int iv = 0; iv < nsrc; iv++) {
     cbuf[iv] = (Ty*)buf[iv];
@@ -3189,8 +3193,8 @@ inline void quda_inverter::get_low_prop(qlat::vector<Ty*>& res,
   }
   //
   // copy pointers
-  qlat::vector<void*> Psrc;
-  qlat::vector<void*> Pres;
+  qlat::vectorGeneric<void*> Psrc;
+  qlat::vectorGeneric<void*> Pres;
   Psrc.resize(2 * nsrc);
   Pres.resize(2 * nsrc);
   for (Int vi = 0; vi < nsrc; vi++) {
@@ -3311,8 +3315,8 @@ inline void quda_inverter::get_low_prop(qlat::vector<Ty*>& res,
 //   //CG_reset = false;
 // }
 
-inline void quda_inverter::callMultiSrcQuda(qlat::vector<void*>& res,
-                                            qlat::vector<void*>& src,
+inline void quda_inverter::callMultiSrcQuda(qlat::vectorGeneric<void*>& res,
+                                            qlat::vectorGeneric<void*>& src,
                                             Int max_src)
 {
   TIMER_FLOPS("invertQuda Multi");
@@ -3390,8 +3394,8 @@ inline void quda_inverter::invertQuda_COPY_single(quda::ColorSpinorField& res,
     // if(src.Precision()==QUDA_SINGLE_PRECISION)setup_inv_param_prec(1);
   }
   // Qassert(src.Precision() == inv_param.cpu_prec);
-  qlat::vector<void*> sI;
-  qlat::vector<void*> rI;
+  qlat::vectorGeneric<void*> sI;
+  qlat::vectorGeneric<void*> rI;
   sI.resize(nvec);
   rI.resize(nvec);
   for (Int i = 0; i < nvec; i++) {
@@ -3428,8 +3432,8 @@ inline void quda_inverter::invertQuda_COPY_single(
   }
   // inv_param.cpu_prec = src.Precision();
   // Qassert(src.Precision() == inv_param.cpu_prec);
-  qlat::vector<void*> sI;
-  qlat::vector<void*> rI;
+  qlat::vectorGeneric<void*> sI;
+  qlat::vectorGeneric<void*> rI;
   sI.resize(nvec);
   rI.resize(nvec);
   for (Int i = 0; i < nvec; i++) {
@@ -4283,8 +4287,9 @@ quda_inverter::~quda_inverter() { free_mem(); }
   eigen support may not need this, odd source will be only a mass rescale
 */
 template <typename Ty>
-void get_staggered_prop_group(quda_inverter& qinv, qlat::vector<Ty*>& src,
-                              qlat::vector<Ty*>& prop, const double mass,
+void get_staggered_prop_group(quda_inverter& qinv,
+                              qlat::vectorGeneric<Ty*>& src,
+                              qlat::vectorGeneric<Ty*>& prop, const double mass,
                               const double err, const Int niter,
                               Int low_only = 0, const Int prec_type = 0,
                               const bool inv_even_even = true)
@@ -4304,7 +4309,7 @@ void get_staggered_prop_group(quda_inverter& qinv, qlat::vector<Ty*>& src,
               -1);  /// 0 for full, 1 for low only, -1 other ways to solve
   const Int restart_cg = qinv.restart_cg;
   //
-  qlat::vector<Ty*> buf;
+  qlat::vectorGeneric<Ty*> buf;
   qinv.get_inversion_bufs(buf, nsrc, 0);
   //
   // auto& Ebuf = eigen.Ebuf;
@@ -4348,8 +4353,8 @@ void get_staggered_prop_group(quda_inverter& qinv, qlat::vector<Ty*>& src,
     // true);
     param.create = QUDA_REFERENCE_FIELD_CREATE;
     //
-    // qlat::vector<qlat::ComplexT<double >* > Abuf;Abuf.resize(nsrc*2);
-    // qlat::vector<qlat::ComplexT<float  >* > Bbuf;Bbuf.resize(nsrc*2);
+    // qlat::vectorGeneric <qlat::ComplexT<double >* > Abuf;Abuf.resize(nsrc*2);
+    // qlat::vectorGeneric <qlat::ComplexT<float  >* > Bbuf;Bbuf.resize(nsrc*2);
     Int buf_prec = 0;
     if (qinv.inv_param.cuda_prec == QUDA_DOUBLE_PRECISION) {
       buf_prec = 0;
@@ -4423,9 +4428,10 @@ void get_staggered_prop_group(quda_inverter& qinv, qlat::vector<Ty*>& src,
     //   qinv.gtmp_invG0 = new quda::ColorSpinorField(param);
     // }
     //
-    qlat::vector<void*> Psrc;
-    qlat::vector<void*> Pres;
-    qlat::vector<void*> Pbuf;  /// even of (*Qvec[vi]) which is not needed later
+    qlat::vectorGeneric<void*> Psrc;
+    qlat::vectorGeneric<void*> Pres;
+    qlat::vectorGeneric<void*>
+        Pbuf;  /// even of (*Qvec[vi]) which is not needed later
     // qlat::ComplexT<double> rD;
     // qlat::ComplexT<float > rF;
     //
@@ -4455,9 +4461,9 @@ void get_staggered_prop_group(quda_inverter& qinv, qlat::vector<Ty*>& src,
         // }
         qinv.inv_param.solution_type = QUDA_MATPC_SOLUTION;
         //
-        qlat::vector<void*> srcI;
+        qlat::vectorGeneric<void*> srcI;
         srcI.resize(nsrc);
-        qlat::vector<void*> resI;
+        qlat::vectorGeneric<void*> resI;
         resI.resize(nsrc);
         for (Int vi = 0; vi < nsrc; vi++) {
           if (inv_even_even) {
@@ -4569,8 +4575,8 @@ void get_staggered_prop_group(quda_inverter& qinv, qlat::vector<Ty*>& src,
           //
           qinv.deflate_Ty(Pres, Psrc, mass, buf_prec, 0);
           //
-          // qlat::vector<void* > srcI;srcI.resize(nsrc);
-          // qlat::vector<void* > resI;resI.resize(nsrc);
+          // qlat::vectorGeneric <void* > srcI;srcI.resize(nsrc);
+          // qlat::vectorGeneric <void* > resI;resI.resize(nsrc);
           // for(Int vi=0;vi<nsrc;vi++)
           //{
           //   srcI[vi] = Qvec[nsrc + vi]->Odd().data();
@@ -4744,8 +4750,8 @@ void get_staggered_prop_group(quda_inverter& qinv, std::vector<colorFT>& src,
                               const double err, const Int niter,
                               Int low_only = 0, const Int prec_type = 0)
 {
-  qlat::vector<Ty*> s0;
-  qlat::vector<Ty*> r0;
+  qlat::vectorGeneric<Ty*> s0;
+  qlat::vectorGeneric<Ty*> r0;
   const Int nsrc = src.size();
   Qassert(nsrc == Long(prop.size()));
   s0.resize(nsrc);
@@ -4765,8 +4771,8 @@ void get_staggered_prop(quda_inverter& qinv, Ty* src, Ty* prop,
                         Int low_only = 0, const Int prec_type = 0)
 {
   qinv.setup_mat_mass(mass);
-  qlat::vector<Ty*> sP;
-  qlat::vector<Ty*> rP;
+  qlat::vectorGeneric<Ty*> sP;
+  qlat::vectorGeneric<Ty*> rP;
   sP.resize(1);
   rP.resize(1);
   sP[0] = src;
@@ -4839,8 +4845,8 @@ void get_staggered_prop(quda_inverter& qinv, qlat::FieldM<Ty, 3>& src,
   // get_staggered_prop(qinv, srcP, propP, mass, err, niter, low_only,
   // prec_type);
   //
-  qlat::vector<Ty*> sP;
-  qlat::vector<Ty*> rP;
+  qlat::vectorGeneric<Ty*> sP;
+  qlat::vectorGeneric<Ty*> rP;
   sP.resize(1);
   rP.resize(1);
   for (Int iv = 0; iv < 1; iv++) {
@@ -4866,8 +4872,8 @@ void get_staggered_prop(quda_inverter& qinv,
     return;
   }
   //
-  qlat::vector<Ty*> sP;
-  qlat::vector<Ty*> rP;
+  qlat::vectorGeneric<Ty*> sP;
+  qlat::vectorGeneric<Ty*> rP;
   sP.resize(Ninv);
   rP.resize(Ninv);
   for (Int iv = 0; iv < Ninv; iv++) {
@@ -4907,8 +4913,8 @@ void get_staggered_prop(quda_inverter& qinv, qlat::vector_gpu<Ty>& src,
   move_index mv_civ;
   mv_civ.move_civ_out(srcP, resP, 1, Vl, 3, 1, true);
   //
-  qlat::vector<Ty*> sP;
-  qlat::vector<Ty*> rP;
+  qlat::vectorGeneric<Ty*> sP;
+  qlat::vectorGeneric<Ty*> rP;
   sP.resize(Ninv);
   rP.resize(Ninv);
   for (Int iv = 0; iv < Ninv; iv++) {
@@ -5216,9 +5222,9 @@ void get_staggered_multishift_even_quda(quda_inverter& qinv,
   inv_param.use_init_guess = QUDA_USE_INIT_GUESS_NO;
   std::vector<void*> _hp_multi_x(multishift);
   if (multishift == 1) {
-    qlat::vector<void*> srcP;
+    qlat::vectorGeneric<void*> srcP;
     srcP.resize(Nsrc);
-    qlat::vector<void*> resP;
+    qlat::vectorGeneric<void*> resP;
     resP.resize(Nsrc);
     for (Int srci = 0; srci < Nsrc; srci++) {
       srcP[srci] = src[srci];

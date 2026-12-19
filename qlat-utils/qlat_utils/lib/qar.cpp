@@ -1741,7 +1741,7 @@ bool read_qar_segment_info(QarFileVolObj& qar, QarSegmentInfo& qsinfo)
   TIMER("read_qar_segment_info(qar_v,qsinfo)");
   Qassert(not qar.null());
   Qassert(qar.qfile.mode() == QFileMode::Read);
-  set_zero(get_data_one_elem(qsinfo));
+  qsinfo.init();
   if (qar.qfile.null()) {
     qwarn(ssprintf("read_tag: fn='%s' pos=%ld.", qar.qfile.path().c_str(),
                    qftell(qar.qfile)));
@@ -2473,7 +2473,7 @@ void add_qar_file(QarFile& qar)
   QarFileMap& qar_map = get_all_qar_file_map();
   const Long key = (Long)&qar;
   Qassert(not has(qar_map, key));
-  qar_map[key] = Handle<QarFile>(qar);
+  qar_map[key] = HandleGeneric<QarFile>(qar);
 }
 
 void remove_qar_file(QarFile& qar)
@@ -2491,7 +2491,7 @@ void close_all_qar_file()
 {
   TIMER_VERBOSE("close_all_qar_file()");
   QarFileMap& qar_map = get_all_qar_file_map();
-  std::vector<Handle<QarFile>> qar_vec;
+  std::vector<HandleGeneric<QarFile>> qar_vec;
   for (auto it = qar_map.cbegin(); it != qar_map.cend(); ++it) {
     qar_vec.push_back(it->second);
   }

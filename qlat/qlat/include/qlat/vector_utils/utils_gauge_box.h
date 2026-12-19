@@ -28,7 +28,7 @@ struct API FieldBoxT {
   // Su3 type;   // 6, anti-hermition, 9 usual
   Int Multiplicity;
   box<Geometry> geo;
-  Handle<Ty> v;  // pointers to object
+  HandleGeneric<Ty> v;  // pointers to object
   //
   FieldBoxT()
   {
@@ -123,7 +123,7 @@ struct API FieldBoxT {
   //
   qacc void swap(FieldBoxT<Ty, type>& x)
   {
-    Handle<Ty> t = v;
+    HandleGeneric<Ty> t = v;
     v = x.v;
     x.v = t;
     //

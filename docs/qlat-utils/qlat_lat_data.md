@@ -274,10 +274,12 @@ struct and its six specializations are removed; the public replacement is
   `QLAT_ENABLE_IF_ND(IsBasicLatDataType<T>::value) B` and the three
   complex-factor operator definitions use `QLAT_ENABLE_IF_ND(is_complex<T>()) B`
   (8 LatDataT-related uses total, all in the impl, 0 in the LatData header).
-  In source code (excluding test guards) there are 88 `QLAT_ENABLE_IF` uses
-  and 24 `QLAT_ENABLE_IF_ND` uses: 8 in the private LatData impl and 16 in
-  qlat `core.h` (the `SelectedPoints` definition plus 15 out-of-line
-  Field/SelectedField/SelectedPoints definitions), with 0 direct
+  In source code (excluding test guards) there are 100 `QLAT_ENABLE_IF` uses
+  and 28 `QLAT_ENABLE_IF_ND` uses: 8 in the private LatData impl, 16 in qlat
+  `core.h` (the `SelectedPoints` definition plus 15 out-of-line
+  Field/SelectedField/SelectedPoints definitions), and 4 in `handle.h` (the
+  `ConstVector`/`ConstArray` definitions plus the out-of-line
+  `Vector::as_const`/`Array::as_const` definitions), with 0 direct
   `std::enable_if_t` function guards. The removed
   `LatDataElementReturn<T, R>` alias is asserted absent by the static
   guards, so unrelated explicit template calls (for example
@@ -364,9 +366,27 @@ struct and its six specializations are removed; the public replacement is
   library (`lib/lat-data-mpi.cpp`), not in the header. `bcast(LatDataT<T>&,
   Int)` remains `void`; in-place `glb_sum_in_place` on `LatDataT<T>`, scalar
   `T&` and `Vector<M>` returns `Int`, while out-of-place `glb_sum` remains.
-- **Read-only C++ views:** `ConstVector<M>` is public in `handle.h`; it and
-  `Vector<M>` are both 16-byte views. `Vector::as_const()` converts one way to
-  `ConstVector`; there is no reverse conversion. Read-only accessors return
+- **Data containers and read-only C++ views:** `handle.h` provides the
+  unguarded generic bases `HandleGeneric`, `ConstHandleGeneric`,
+  `VectorGeneric`, `ConstVectorGeneric`, `ArrayGeneric` and
+  `ConstArrayGeneric`; public data wrappers `Handle`, `ConstHandle`,
+  `Vector`, `ConstVector`, `Array` and the new `ConstArray` are guarded
+  derived classes (`QLAT_ENABLE_IF(IsDataValueType<M>::value)` with a
+  defaulted bool; third parameter after `N` for arrays) with inherited
+  constructors, defaulted special members, one-way non-const to const
+  conversions and `as_const()`. `Vector<M>` and `ConstVector<M>` remain
+  16-byte views; `Array<M, N>` and `ConstArray<M, N>` are pointer-sized
+  standard-layout views (`ArrayGeneric` is access-only). `ConstVector` and
+  `ConstArray` are `IsDataVectorType` specializations (10 total: 8 in
+  `utils.h`, 2 in `vector.h`), so `IsGetDataType` derives true through the
+  generic chain; no new `get_data`/`get_data_const` overloads were added.
+  Defaulted bool parameters change mangled names (`Vector<M, true>`,
+  `ConstArray<M, N, true>`, etc.) and require a full rebuild; `handle.h`
+  includes `type-traits.h` and needs `IsDataValueType<M>` specializations
+  visible (include `types.h` or a header including it) before instantiating
+  public wrappers. `Vector::as_const()` returns `ConstVector`,
+  `Array::as_const()` returns `ConstArray`, and `ConstVector`/`ConstArray`
+  `as_const()` return themselves; there is no reverse conversion. Read-only accessors return
   `ConstVector`: `Field`/`SelectedField`/`SelectedPoints` `get_elems_const`,
   `LatDataT<T>` `lat_data_get_const`, `LatDataT<T>` `get_data_const` and the
   19 `get_data_const` overloads (scalar, qlat/std arrays, `std::vector`,
@@ -374,7 +394,8 @@ struct and its six specializations are removed; the public replacement is
   `std::string` -> `ConstVector<char>`, `DataView` -> `ConstVector<Char>` raw
   bytes, qlat `vector`, `box`, `LatDataT<T>` element view, `SelectedPoints`,
   `Field`, `SelectedField`, `DistData`, `vector_gpu`). The 19 mutable `get_data` overloads and all write
-  paths remain `Vector`; write callers stay on `get_data`. `get_data_size`
+  paths remain `Vector`; `get_elems` returns `Vector` and `Field` signatures
+  are unchanged; write callers stay on `get_data`. `get_data_size`
   uses `get_data_const`; `qnorm_double(ConstVector,ConstVector)` and
   `crc32`/`crc32_par` ConstVector overloads support read-only callers.
   `get_data_const` is C++-only (no Cython/pxd exposure). Two read-only

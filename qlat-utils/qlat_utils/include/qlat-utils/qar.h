@@ -394,7 +394,17 @@ struct QarSegmentInfo {
   //
   QarSegmentInfo() { init(); }
   //
-  void init() { set_zero(get_data_one_elem(*this)); }
+  void init()
+  {
+    offset = 0;
+    offset_fn = 0;
+    offset_info = 0;
+    offset_data = 0;
+    offset_end = 0;
+    fn_len = 0;
+    info_len = 0;
+    data_len = 0;
+  }
   //
   void update_offset();
   bool check_offset() const;
@@ -578,7 +588,7 @@ struct API QarFile : std::vector<QarFileVol> {
 
 std::string show(const QarFile& qar);
 
-using QarFileMap = std::map<Long, Handle<QarFile>>;
+using QarFileMap = std::map<Long, HandleGeneric<QarFile>>;
 
 API inline QarFileMap& get_all_qar_file_map()
 // Note: key be the location of the QarFile converted to Long

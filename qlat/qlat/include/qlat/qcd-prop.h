@@ -23,7 +23,8 @@ WilsonMatrixT<T> make_wilson_matrix_from_vectors(
 
 template <typename T>
 void set_propagator_from_fermion_fields(
-    Propagator4dT<T>& prop, const Array<FermionField4dT<T>, 4 * NUM_COLOR> ffs)
+    Propagator4dT<T>& prop,
+    const ArrayGeneric<FermionField4dT<T>, 4 * NUM_COLOR> ffs)
 {
   TIMER_VERBOSE("set_propagator_from_fermion_fields");
   const Geometry& geo = ffs[0].geo();

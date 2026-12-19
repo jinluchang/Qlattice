@@ -657,13 +657,13 @@ void baryon_sparseP(Ty** p1, Ty** p2, Ty** p3, Ty** resP, const Int Nsrc,
     for (Int iv = 0; iv < Ngv; iv++) {
       giEG[iv].copy_from(giEL[iv]);
     }
-    qlat::vector<signed char*> gP = EigenM_to_pointers(giEG);
+    qlat::vectorGeneric<signed char*> gP = EigenM_to_pointers(giEG);
     gPP = gP.data();
     //
     for (Int iv = 0; iv < Ngv; iv++) {
       oiG[iv].copy_from(oiL[iv]);
     }
-    qlat::vector<unsigned char*> oP = EigenM_to_pointers(oiG);
+    qlat::vectorGeneric<unsigned char*> oP = EigenM_to_pointers(oiG);
     oPP = oP.data();
     //
     for (Int iv = 0; iv < Ngv; iv++) {
@@ -769,10 +769,10 @@ void baryon_sparse(std::vector<FieldG<Ty>>& prop1,
     }
   }
   const Long Nvol = geo.local_volume();
-  vector<Ty*> p1 = FieldG_to_pointers(prop1);
-  vector<Ty*> p2 = FieldG_to_pointers(prop2);
-  vector<Ty*> p3 = FieldG_to_pointers(prop3);
-  vector<Ty*> rP = FieldG_to_pointers(res);
+  vectorGeneric<Ty*> p1 = FieldG_to_pointers(prop1);
+  vectorGeneric<Ty*> p2 = FieldG_to_pointers(prop2);
+  vectorGeneric<Ty*> p3 = FieldG_to_pointers(prop3);
+  vectorGeneric<Ty*> rP = FieldG_to_pointers(res);
   baryon_sparseI(p1.data(), p2.data(), p3.data(), rP.data(), Nsrc, A, B, G, mL,
                  Nvol, clear, insertion);
 }
@@ -816,13 +816,13 @@ void baryon_sparse(FieldG<Ty>& prop1, FieldG<Ty>& prop2, FieldG<Ty>& prop3,
   }
   //
   const Long Nvol = geo.local_volume();
-  vector<Ty*> p1;
+  vectorGeneric<Ty*> p1;
   p1.resize(1);
-  vector<Ty*> p2;
+  vectorGeneric<Ty*> p2;
   p2.resize(1);
-  vector<Ty*> p3;
+  vectorGeneric<Ty*> p3;
   p3.resize(1);
-  vector<Ty*> rP = FieldG_to_pointers(res);
+  vectorGeneric<Ty*> rP = FieldG_to_pointers(res);
   //
   p1[0] = (Ty*)get_data(prop1).data();
   p2[0] = (Ty*)get_data(prop2).data();

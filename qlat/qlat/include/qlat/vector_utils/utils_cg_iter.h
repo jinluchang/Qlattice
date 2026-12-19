@@ -324,7 +324,7 @@ struct cg_iter {
     Qassert(mat.get_mrh() == 1);
     multi_count = 0;
     using Td = typename IsDataContainerType<Tv>::ElementaryType;
-    vector<ComplexT<Td>*> mat_src;
+    vectorGeneric<ComplexT<Td>*> mat_src;
     mat.set_buf_pointers(mat_src, 1);
     // auto& mat_src = mat.mat_src;
     Qassert(mat_src.size() >= 4);

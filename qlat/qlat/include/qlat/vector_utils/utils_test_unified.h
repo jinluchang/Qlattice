@@ -8,7 +8,7 @@ namespace qlat
 {
 
 struct test_unified {
-  qlat::vector<qlat::vector<qlat::ComplexD>> alpha;
+  qlat::vectorGeneric<qlat::vector<qlat::ComplexD>> alpha;
 
   test_unified(Int a)
   {

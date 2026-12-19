@@ -273,10 +273,10 @@ struct API ColorMatrixConstants {
   //
   void check() const;
   //
-  API static const box<ColorMatrixConstants>& get_instance_box()
+  API static const boxGeneric<ColorMatrixConstants>& get_instance_box()
   {
-    static box<ColorMatrixConstants> cmcs =
-        box<ColorMatrixConstants>(ColorMatrixConstants(), MemType::Uvm);
+    static boxGeneric<ColorMatrixConstants> cmcs =
+        boxGeneric<ColorMatrixConstants>(ColorMatrixConstants(), MemType::Uvm);
     return cmcs;
   }
   //

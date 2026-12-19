@@ -68,9 +68,9 @@ struct vector_cs {
   Long btotal;  //  == bfac
   //
   std::vector<qlat::vector_gpu<Ty>> buf_g;  // actual data positions
-  qlat::vector<Ty*> pL;                     //// pointers to data
+  qlat::vectorGeneric<Ty*> pL;              //// pointers to data
   qlat::vector_gpu<Ty> alpha_buf;
-  qlat::vector<Ty*> pointersL;  ////grouped with ni -> btotal
+  qlat::vectorGeneric<Ty*> pointersL;  ////grouped with ni -> btotal
   //
   qlat::vector_gpu<Ty> alphaG;
   qlat::vector_gpu<Ty> norm2_buf;
@@ -2057,7 +2057,7 @@ template <typename Ty>
 struct vector_cs_mat {
   qlat::vector<Ty> mat;
   std::vector<qlat::vector<Ty>> bufs;
-  qlat::vector<Ty*> fmat_src;
+  qlat::vectorGeneric<Ty*> fmat_src;
   Long vsize;
   Int ncount;
   double mass2_neg;
@@ -2132,7 +2132,7 @@ struct vector_cs_mat {
     }
   }
 
-  // inline void get_src(qlat::vector<Ty* >& mat_src_)
+  // inline void get_src(qlat::vectorGeneric <Ty* >& mat_src_)
   //{
   //   mat_src_.resize(5);
   //   if(bufs.size() == 0){init_Ndata(qsqrt( mat.size() ));}
@@ -2228,7 +2228,7 @@ struct vector_cs_small_eig {
   double dslash_flops;
   Long nsum;
   vector<Ty> cmat_buf;
-  qlat::vector<Ty*> fmat_src;
+  qlat::vectorGeneric<Ty*> fmat_src;
   QMEM data_GPU;
 
   vector_cs<Ty> mat;
@@ -2280,7 +2280,7 @@ struct vector_cs_small_eig {
 
   inline double get_flops() { return dslash_flops * count * mrh; }
 
-  inline void set_buf_pointers(vector<Ty*>& cmat_src, const Int mrh_)
+  inline void set_buf_pointers(vectorGeneric<Ty*>& cmat_src, const Int mrh_)
   {
     mrh = mrh_;
     const Long dsize = 4 * vlength() * mrh;
@@ -2297,7 +2297,8 @@ struct vector_cs_small_eig {
   // copies of functions to mimic splitted mat
   inline Long vlength_split() { return vlength(); }
 
-  inline void set_buf_pointers_split(vector<Ty*>& cmat_src, const Int mrh_)
+  inline void set_buf_pointers_split(vectorGeneric<Ty*>& cmat_src,
+                                     const Int mrh_)
   {
     set_buf_pointers(cmat_src, mrh_);
   }

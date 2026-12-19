@@ -324,7 +324,7 @@ void set_multiply_wilson_line_field_partial_comm(
           wlf1 = fs[i];
           const Coordinate nc = coordinate_shifts(c, ps.paths[k]);
           pacc.stops[nc].num_origins -= 1;
-          Handle<FieldM<ColorMatrix, 1>> hf;
+          HandleGeneric<FieldM<ColorMatrix, 1>> hf;
           if (dict.find(nc) == dict.end()) {
             cs.push_back(nc);
             dict[nc] = cs.size() - 1;

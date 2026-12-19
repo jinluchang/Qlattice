@@ -342,10 +342,12 @@ inline void vecE_gamma(Complexq* src, ga_M& ga, Long noden)
   });
 }
 
-inline void get_g_pointer(std::vector<ga_M>& gL, qlat::vector<Complexq*>& gP,
-                          qlat::vector<Int*>& iP)
+inline void get_g_pointer(std::vector<ga_M>& gL,
+                          qlat::vectorGeneric<Complexq*>& gP,
+                          qlat::vectorGeneric<Int*>& iP)
 {
-  /////qlat::vector<Complexq* > gP; qlat::vector<Int* > iP;get_g_pointer(gL, gP,
+  /////qlat::vectorGeneric <Complexq* > gP; qlat::vectorGeneric <Int* >
+  /// iP;get_g_pointer(gL, gP,
   /// iP);
   gP.resize(gL.size());
   iP.resize(gL.size());

@@ -44,7 +44,7 @@ namespace qlat
 {
 
 template <typename Ty>
-void prop_to_vec(qlat::vector<Ty*>& propP, qlat::vector_gpu<Ty>& resTa,
+void prop_to_vec(qlat::vectorGeneric<Ty*>& propP, qlat::vector_gpu<Ty>& resTa,
                  fft_desc_basic& fd)
 {
   TIMERB("Get corr vec");
@@ -115,7 +115,7 @@ void prop_to_vec(qlat::vector<Ty*>& propP, qlat::vector_gpu<Ty>& resTa,
       mL[1 * 16 * 3 + ioff * 3 + 2] = 2;
     }
   //
-  ////qlat::vector<Ty* > propP = EigenM_to_pointers(Eprop, Nxyz);
+  ////qlat::vectorGeneric <Ty* > propP = EigenM_to_pointers(Eprop, Nxyz);
   ////cps to PS
   //
   Ty** p1 = propP.data();
@@ -130,7 +130,7 @@ void prop_to_vec(qlat::vector<Ty*>& propP, qlat::vector_gpu<Ty>& resTa,
   /////add baryon two contractions
   cpy_data_thread(rb, ra, resTa.size() / 2, 1, QTRUE, 1.0);
   //
-  qlat::vector<Ty*> resvP;
+  qlat::vectorGeneric<Ty*> resvP;
   resvP.resize(16 * nmass);
   for (Int iv = 0; iv < 16 * nmass; iv++) {
     resvP[iv] = &ra[iv * NTt * Nxyz];
@@ -151,7 +151,7 @@ void prop_to_vec(std::vector<qlat::vector_gpu<Ty>>& Eprop,
   //
   const Long Nxyz = fd.Nv[0] * fd.Nv[1] * fd.Nv[2];
   ////Eprop, nmass --> 12 * 12 * Nvol
-  qlat::vector<Ty*> propP = EigenM_to_pointers(Eprop, Nxyz);
+  qlat::vectorGeneric<Ty*> propP = EigenM_to_pointers(Eprop, Nxyz);
   prop_to_vec(propP, resTa, fd);
 }
 
@@ -167,7 +167,7 @@ void prop_to_vec(FieldG<Ty>& prop, qlat::vector_gpu<Ty>& resTa)
   buf.resize(1);
   buf[0].set_pointer(prop);
   ////Eprop, nmass --> 12 * 12 * Nvol
-  qlat::vector<Ty*> propP = FieldG_to_pointers(buf, Nxyz);
+  qlat::vectorGeneric<Ty*> propP = FieldG_to_pointers(buf, Nxyz);
   prop_to_vec(propP, resTa, fd);
 }
 
@@ -177,8 +177,8 @@ void prop_to_vec(std::vector<qpropT>& Eprop, qlat::vector_gpu<Ty>& resTa,
 {
   const Long Nxyz = fd.Nv[0] * fd.Nv[1] * fd.Nv[2];
   ////Eprop, nmass --> 12 * 12 * Nvol
-  // qlat::vector<Ty* > propP = EigenM_to_pointers(Eprop, Nxyz);
-  qlat::vector<Ty*> propP = FieldM_to_Tpointers(Eprop, Nxyz);
+  // qlat::vectorGeneric <Ty* > propP = EigenM_to_pointers(Eprop, Nxyz);
+  qlat::vectorGeneric<Ty*> propP = FieldM_to_Tpointers(Eprop, Nxyz);
   prop_to_vec(propP, resTa, fd);
 }
 

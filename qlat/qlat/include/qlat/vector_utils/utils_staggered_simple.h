@@ -151,7 +151,7 @@ struct StaggeredSimpleOperator {
     effective_shift = 4.0 * mass * mass;
     shift = Real(effective_shift);
   }
-  void set_buf_pointers(vector<Complex*>& buffers, Int mrh = 1)
+  void set_buf_pointers(vectorGeneric<Complex*>& buffers, Int mrh = 1)
   {
     if (mrh != 1)
       throw std::invalid_argument(

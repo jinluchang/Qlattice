@@ -437,12 +437,12 @@ cdef class Field{{name}}(FieldBase):
         cc.acc_field(self.xx, sp.xx, geo.xx, psel.xx)
 
     def _cc_merge_fields_ms(self, fields, ms):
-        cdef cc.std_vector[cc.ConstHandle[cc.Field[cc.{{name}}]]] vec
-        cdef cc.ConstHandle[cc.Field[cc.{{name}}]] h
+        cdef cc.std_vector[cc.ConstHandleGeneric[cc.Field[cc.{{name}}]]] vec
+        cdef cc.ConstHandleGeneric[cc.Field[cc.{{name}}]] h
         cdef cc.std_vector[cc.Int] m_vec
         cdef Py_ssize_t i
         for i in range(len(fields)):
-            h = cc.ConstHandle[cc.Field[cc.{{name}}]]()
+            h = cc.ConstHandleGeneric[cc.Field[cc.{{name}}]]()
             h.init((<Field{{name}}>fields[i]).xx)
             vec.push_back(h)
         for i in range(len(ms)):
@@ -450,13 +450,13 @@ cdef class Field{{name}}(FieldBase):
         cc.merge_fields_ms(self.xx, vec, m_vec)
 
     def _cc_fft(self, fields, fft_dirs, fft_is_forwards, mode_fft):
-        cdef cc.std_vector[cc.Handle[cc.Field[cc.{{name}}]]] vec
-        cdef cc.Handle[cc.Field[cc.{{name}}]] h
+        cdef cc.std_vector[cc.HandleGeneric[cc.Field[cc.{{name}}]]] vec
+        cdef cc.HandleGeneric[cc.Field[cc.{{name}}]] h
         cdef cc.std_vector[int] dirs
         cdef cc.std_vector[int] forwards
         cdef Py_ssize_t i
         for i in range(len(fields)):
-            h = cc.Handle[cc.Field[cc.{{name}}]]()
+            h = cc.HandleGeneric[cc.Field[cc.{{name}}]]()
             h.init((<Field{{name}}>fields[i]).xx)
             vec.push_back(h)
         for d in fft_dirs:
@@ -466,21 +466,21 @@ cdef class Field{{name}}(FieldBase):
         cc.py_fft_complex_fields(vec, dirs, forwards, mode_fft)
 
     def _cc_split_fields(self, fields):
-        cdef cc.std_vector[cc.Handle[cc.Field[cc.{{name}}]]] vec
-        cdef cc.Handle[cc.Field[cc.{{name}}]] h
+        cdef cc.std_vector[cc.HandleGeneric[cc.Field[cc.{{name}}]]] vec
+        cdef cc.HandleGeneric[cc.Field[cc.{{name}}]] h
         cdef Py_ssize_t i
         for i in range(len(fields)):
-            h = cc.Handle[cc.Field[cc.{{name}}]]()
+            h = cc.HandleGeneric[cc.Field[cc.{{name}}]]()
             h.init((<Field{{name}}>fields[i]).xx)
             vec.push_back(h)
         cc.split_fields(vec, self.xx)
 
     def _cc_merge_fields(self, fields):
-        cdef cc.std_vector[cc.ConstHandle[cc.Field[cc.{{name}}]]] vec
-        cdef cc.ConstHandle[cc.Field[cc.{{name}}]] h
+        cdef cc.std_vector[cc.ConstHandleGeneric[cc.Field[cc.{{name}}]]] vec
+        cdef cc.ConstHandleGeneric[cc.Field[cc.{{name}}]] h
         cdef Py_ssize_t i
         for i in range(len(fields)):
-            h = cc.ConstHandle[cc.Field[cc.{{name}}]]()
+            h = cc.ConstHandleGeneric[cc.Field[cc.{{name}}]]()
             h.init((<Field{{name}}>fields[i]).xx)
             vec.push_back(h)
         cc.merge_fields(self.xx, vec)

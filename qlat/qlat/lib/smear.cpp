@@ -618,7 +618,7 @@ static void prop_spatial_smear_no_comm_acc(std::vector<FermionField4d>& ff_vec,
   if (num_field == 0) {
     return;
   }
-  vector<FermionField4d> ffv_vec(num_field, MemType::Cpu);
+  vectorGeneric<FermionField4d> ffv_vec(num_field, MemType::Cpu);
   set_zero(ffv_vec);
   qfor(id_field, num_field, {
     Qassert(ff_vec[id_field].geo.get() == geo);
@@ -769,7 +769,7 @@ static void prop_spatial_smear_no_comm_cpu(std::vector<FermionField4d>& ff_vec,
   if (num_field == 0) {
     return;
   }
-  vector<FermionField4d> ffv_vec(num_field, MemType::Cpu);
+  vectorGeneric<FermionField4d> ffv_vec(num_field, MemType::Cpu);
   set_zero(ffv_vec);
   qfor(id_field, num_field, {
     Qassert(ff_vec[id_field].geo.get() == geo);

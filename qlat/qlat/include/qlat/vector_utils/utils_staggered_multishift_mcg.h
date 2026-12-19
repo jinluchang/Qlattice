@@ -831,7 +831,7 @@ struct staggered_mcg_matrix {
     if (precise_matrix) precise_matrix->set_mrh(rhs);
   }
 
-  void set_buf_pointers(vector<T*>& pointers, Int rhs)
+  void set_buf_pointers(vectorGeneric<T*>& pointers, Int rhs)
   {
     set_mrh(rhs);
     pointers.resize(3);
@@ -1513,7 +1513,7 @@ void staggered_multishift_cg_correction_legacy(
     p.residual_type = QUDA_L2_RELATIVE_RESIDUAL;
     p.reliable_delta = 0.1;
     p.use_sloppy_partial_accumulator = 0;
-    qlat::vector<void*> sp(1), rp(1);
+    qlat::vectorGeneric<void*> sp(1), rp(1);
     for (size_t j = 0; j < offsets.size(); ++j) {
       p.mass = std::sqrt(offsets[j] / 4.0);
       for (Int h : active) {
@@ -2447,7 +2447,7 @@ inline StaggeredMCGTypeStats run_staggered_mcg_type_fixed_impl(
             steps = get_staggered_mcg_experiment_iterations(niter);
   const double rho = get_staggered_mcg_type_rho();
   staggered_mcg_matrix<T> matrix(&qinv, rhs, false, native_double);
-  vector<T*> pointers;
+  vectorGeneric<T*> pointers;
   matrix.set_buf_pointers(pointers, rhs);
   T* x = pointers[0];
   T* ap = pointers[1];

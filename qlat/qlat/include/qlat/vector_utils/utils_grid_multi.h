@@ -19,9 +19,10 @@ namespace qlat
   src to res : with civ to original geoA
 */
 template <typename Ty>
-void grid_memory_reshape(qlat::vector<Ty*>& res, qlat::vector<Ty*>& src,
-                         const Int civ, const Geometry& geo1,
-                         const Geometry& geo0, const Geometry& geoA)
+void grid_memory_reshape(qlat::vectorGeneric<Ty*>& res,
+                         qlat::vectorGeneric<Ty*>& src, const Int civ,
+                         const Geometry& geo1, const Geometry& geo0,
+                         const Geometry& geoA)
 {
   TIMERA("grid_memory_reshape");
   Qassert(geoA.node_site != qlat::Coordinate());
@@ -76,7 +77,7 @@ void grid_memory_reshape(qlat::vector<Ty*>& res, qlat::vector<Ty*>& src,
   }
   //
   std::vector<Long> jobA = job_create(biva, bL);
-  qlat::vector<Ty*> bP;
+  qlat::vectorGeneric<Ty*> bP;
   bP.resize(bL);
   for (Int bi = 0; bi < bL; bi++) {
     bP[bi] = &bufP[bi * Vol * civ];
@@ -125,9 +126,10 @@ void grid_memory_reshape(qlat::vector<Ty*>& res, qlat::vector<Ty*>& src,
 }
 
 template <typename Ty>
-void grid_memory_reshape(qlat::vector<Ty*>& res, qlat::vector<Ty*>& src,
-                         const Int civ, const Coordinate& n1,
-                         const Coordinate& n0, const Coordinate& nA)
+void grid_memory_reshape(qlat::vectorGeneric<Ty*>& res,
+                         qlat::vectorGeneric<Ty*>& src, const Int civ,
+                         const Coordinate& n1, const Coordinate& n0,
+                         const Coordinate& nA)
 {
   const Geometry& geoA = get_geo_cache(nA);
   const Geometry& geo0 = get_geo_cache(n0);

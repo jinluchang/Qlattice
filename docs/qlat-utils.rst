@@ -362,6 +362,10 @@ moved definitions and explicit instantiations, ``QLAT_ENABLE_IF``/
 the primary type-trait placements and qlat-level ``type-traits.h``/
 ``IsMpiDataType`` split, ``IsDataContainerType`` conditional values,
 ``IsBasicLatDataType`` primary/six-specialization split, the absent old
+``IsDataVectorType`` utils=8/vector=2, ``IsBasicDataType`` types.h=37
+(generic ``WilsonVectorT<T>`` present, dormant
+``ColorMatrixT<RealDD>`` absent), the generic-base/public-container guard
+split, ``IsMatrixVectorElementType`` exact-four values, the absent old
 element helpers, the absent public codec and ``qlat::latdata``
 namespace, ``DataType::None``, the tagged-error/Cython-handler
 contract, the read-only ``ConstVector``/``get_data_const`` overloads and the

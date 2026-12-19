@@ -321,7 +321,7 @@ void copy_bsize_prop_to_FieldP(std::vector<Fieldy>& res, Ty* src, const LInt nV,
   Ty* psrc = src;
   //
   ////buffers for result pointers
-  qlat::vector<ComplexT<Dy>*> resP;
+  qlat::vectorGeneric<ComplexT<Dy>*> resP;
   resP.resize(0);
   resP.resize(res.size());
   for (unsigned int d0 = 0; d0 < res.size(); d0++) {
@@ -502,7 +502,7 @@ void copy_eigen_prop_to_EigenG(std::vector<qlat::vector_gpu<Ty>>& resG, T* src,
   LInt group = (2 * total) / each;
   //
   ////buffers for result pointers
-  qlat::vector<Ty*> resP;
+  qlat::vectorGeneric<Ty*> resP;
   resP.resize(0);
   resP.resize(resG.size());
   for (unsigned int d0 = 0; d0 < resG.size(); d0++) {
@@ -676,7 +676,7 @@ void copy_color_prop(qlat::vector_gpu<Ty>& res, std::vector<colorFT>& src,
                      Int dir = 1)
 {
   Qassert(src.size() == 3);
-  qlat::vector<Ty*> srcP;
+  qlat::vectorGeneric<Ty*> srcP;
   srcP.resize(3);
   for (Int ic = 0; ic < 3; ic++) {
     Qassert(src[ic].initialized);

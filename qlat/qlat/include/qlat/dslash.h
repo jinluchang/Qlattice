@@ -137,7 +137,7 @@ struct InverterDomainWall {
   FermionAction fa;
   GaugeField gf;
   InverterParams ip;
-  Handle<LowModes> lm;
+  HandleGeneric<LowModes> lm;
   //
   InverterDomainWall() { init(); }
   //

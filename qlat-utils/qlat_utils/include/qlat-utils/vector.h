@@ -360,22 +360,23 @@ inline void displayln_malloc_stats()
 // --------------------
 
 template <typename M>
-struct API vector {
+struct API vectorGeneric {
   // Avoid copy constructor when possible
   // (it is likely not what you think it is)
   // Only used in qacc macros, or if it is already a copy.
   //
-  Vector<M> v;
+  VectorGeneric<M> v;
   mutable MemType mem_type;  // if place data on accelerator memory
   bool is_copy;              // do not free memory if is_copy=true
   //
-  vector(const MemType mem_type_ = get_default_mem_type())
+  vectorGeneric(const MemType mem_type_ = get_default_mem_type())
   {
     qassert(v.p == NULL);
     mem_type = mem_type_;
     is_copy = false;
   }
-  vector(const Long size, const MemType mem_type_ = get_default_mem_type())
+  vectorGeneric(const Long size,
+                const MemType mem_type_ = get_default_mem_type())
   {
     // TIMER("vector::vector(size)")
     qassert(v.p == NULL);
@@ -383,8 +384,8 @@ struct API vector {
     is_copy = false;
     resize(size);
   }
-  vector(const std::vector<M>& vp,
-         const MemType mem_type_ = get_default_mem_type())
+  vectorGeneric(const std::vector<M>& vp,
+                const MemType mem_type_ = get_default_mem_type())
   {
     // TIMER("vector::vector(std::vector&)")
     qassert(v.p == NULL);
@@ -392,7 +393,7 @@ struct API vector {
     is_copy = false;
     *this = vp;
   }
-  vector(const vector<M>& vp)
+  vectorGeneric(const vectorGeneric<M>& vp)
   {
     // TIMER("vector::vector(&)")
 #ifndef QLAT_USE_ACC
@@ -404,7 +405,7 @@ struct API vector {
     mem_type = vp.mem_type;
     v = vp.v;
   }
-  vector(vector<M>&& vp) noexcept
+  vectorGeneric(vectorGeneric<M>&& vp) noexcept
   {
     // TIMER("vector::vector(&&)")
     is_copy = vp.is_copy;
@@ -413,7 +414,7 @@ struct API vector {
     vp.is_copy = true;
   }
   //
-  ~vector()
+  ~vectorGeneric()
   {
     // TIMER("vector::~vector()")
     if (not is_copy) {
@@ -427,7 +428,7 @@ struct API vector {
     if (not is_copy) {
       clear();
     } else {
-      v = Vector<M>();
+      v = VectorGeneric<M>();
     }
     is_copy = false;
   }
@@ -439,7 +440,7 @@ struct API vector {
     if (v.p != NULL) {
       free_mem(v.p, v.n * sizeof(M), mem_type, alignof(M));
     }
-    v = Vector<M>();
+    v = VectorGeneric<M>();
     qassert(v.p == NULL);
   }
   //
@@ -456,7 +457,7 @@ struct API vector {
     }
     {
       TIMER("vector::set_mem_type");
-      vector<M> vec(mem_type_);
+      vectorGeneric<M> vec(mem_type_);
       vec = *this;
       std::swap(mem_type, vec.mem_type);
       std::swap(v.p, vec.v.p);
@@ -465,8 +466,8 @@ struct API vector {
   }
   MemType get_mem_type() const { return mem_type; }
   //
-  void set_view(const Vector<M>& vec) { set_view(vec, mem_type); }
-  void set_view(const Vector<M>& vec, const MemType mem_type_)
+  void set_view(const VectorGeneric<M>& vec) { set_view(vec, mem_type); }
+  void set_view(const VectorGeneric<M>& vec, const MemType mem_type_)
   // does not change mem_type
   {
     init();
@@ -474,7 +475,7 @@ struct API vector {
     is_copy = true;
     v = vec;
   }
-  void set_view(const vector<M>& vec)
+  void set_view(const vectorGeneric<M>& vec)
   {
     init();
     is_copy = true;
@@ -483,15 +484,15 @@ struct API vector {
   }
   //
   template <typename N>
-  void set_view_cast(const Vector<N>& vec)
+  void set_view_cast(const VectorGeneric<N>& vec)
   // does not change mem_type
   {
     init();
     is_copy = true;
-    v.set_cast(vec.v);
+    v.set_cast(vec);
   }
   template <typename N>
-  void set_view_cast(const vector<N>& vec)
+  void set_view_cast(const vectorGeneric<N>& vec)
   {
     init();
     is_copy = true;
@@ -523,7 +524,7 @@ struct API vector {
     }
     {
       TIMER("vector::resize");
-      vector<M> vp(size, mem_type_);
+      vectorGeneric<M> vp(size, mem_type_);
       qswap(*this, vp);
       const Long n_min = std::min(size, vp.v.n);
       copy_mem(v.p, mem_type, vp.v.p, vp.mem_type, n_min * sizeof(M));
@@ -541,7 +542,7 @@ struct API vector {
     set_zero(*this);
   }
   //
-  vector<M>& operator=(const vector<M>& vp)
+  vectorGeneric<M>& operator=(const vectorGeneric<M>& vp)
   // does not change mem_type
   {
     // TIMER("vector::operator=(&)");
@@ -551,7 +552,7 @@ struct API vector {
     copy_mem(v.p, mem_type, vp.v.p, vp.mem_type, v.n * sizeof(M));
     return *this;
   }
-  vector<M>& operator=(vector<M>&& vp) noexcept
+  vectorGeneric<M>& operator=(vectorGeneric<M>&& vp) noexcept
   {
     // TIMER("vector::operator=(&&)");
     is_copy = vp.is_copy;
@@ -560,7 +561,7 @@ struct API vector {
     vp.is_copy = true;
     return *this;
   }
-  vector<M>& operator=(const std::vector<M>& vp)
+  vectorGeneric<M>& operator=(const std::vector<M>& vp)
   {
     // TIMER("vector::operator=(std::vector&)");
     qassert(not is_copy);
@@ -579,14 +580,31 @@ struct API vector {
   qacc const M* data() const { return v.data(); }
 };
 
+template <typename M, QLAT_ENABLE_IF(IsDataValueType<M>::value)>
+struct API vector : vectorGeneric<M> {
+  using Base = vectorGeneric<M>;
+  using Base::Base;
+  vector() = default;
+  vector(const vector&) = default;
+  vector(vector&&) noexcept = default;
+  vector& operator=(const vector&) = default;
+  vector& operator=(vector&&) noexcept = default;
+  ~vector() = default;
+  vector& operator=(const std::vector<M>& vp)
+  {
+    Base::operator=(vp);
+    return *this;
+  }
+};
+
 template <typename M>
-void clear(vector<M>& v)
+void clear(vectorGeneric<M>& v)
 {
   v.clear();
 }
 
 template <typename M>
-qacc void qswap(vector<M>& v1, vector<M>& v2)
+qacc void qswap(vectorGeneric<M>& v1, vectorGeneric<M>& v2)
 {
   qassert(not v1.is_copy);
   qassert(not v2.is_copy);
@@ -595,7 +613,7 @@ qacc void qswap(vector<M>& v1, vector<M>& v2)
 }
 
 template <typename M, typename N>
-qacc void qswap_cast(vector<M>& v1, vector<N>& v2)
+qacc void qswap_cast(vectorGeneric<M>& v1, vectorGeneric<N>& v2)
 {
   qassert(not v1.is_copy);
   qassert(not v2.is_copy);
@@ -616,7 +634,7 @@ qacc void qswap_cast(vector<M>& v1, vector<N>& v2)
 // --------------------
 
 template <typename M>
-qacc bool operator==(const vector<M>& v1, const vector<M>& v2)
+qacc bool operator==(const vectorGeneric<M>& v1, const vectorGeneric<M>& v2)
 {
   if (v1.size() != v2.size()) {
     return false;
@@ -626,7 +644,7 @@ qacc bool operator==(const vector<M>& v1, const vector<M>& v2)
 }
 
 template <typename M>
-qacc bool operator!=(const vector<M>& v1, const vector<M>& v2)
+qacc bool operator!=(const vectorGeneric<M>& v1, const vectorGeneric<M>& v2)
 {
   return not(v1 == v2);
 }
@@ -644,7 +662,7 @@ struct IsDataVectorType<vector<M>> {
 template <typename M>
 qacc Vector<M> get_data(const vector<M>& v)
 {
-  return v.v;
+  return Vector<M>(v.v);
 }
 
 template <typename M>
@@ -658,6 +676,24 @@ qacc Vector<Char> get_data_char(const vector<M>& v)
 {
   Vector<Char> vc((Char*)v.v.p, v.v.data_size());
   return vc;
+}
+
+template <typename M>
+qacc Vector<Char> get_data_char(const vectorGeneric<M>& v)
+{
+  Vector<Char> vc((Char*)v.v.p, v.v.data_size());
+  return vc;
+}
+
+template <typename M>
+qacc void set_zero(vectorGeneric<M>& xx)
+{
+  Vector<Char> vec((Char*)xx.v.p, xx.v.data_size());
+#ifdef QLAT_IN_ACC
+  memset(vec.data(), 0, vec.size());
+#else
+  set_mem(vec.data(), 0, vec.size(), xx.mem_type);
+#endif
 }
 
 template <typename M>
@@ -690,7 +726,7 @@ qacc void set_unit(vector<M>& xx, const ComplexD& coef = 1.0)
 // --------------------
 
 template <typename M>
-struct API box {
+struct API boxGeneric {
   //
   // like a one element vector
   //
@@ -700,16 +736,16 @@ struct API box {
   //
   bool is_copy;              // do not free memory if is_copy=true
   mutable MemType mem_type;  // if place data on accelerator memory
-  Handle<M> v;
+  HandleGeneric<M> v;
   //
-  box()
+  boxGeneric()
   {
     // TIMER("box::box()");
     qassert(v.p == NULL);
     is_copy = false;
     mem_type = get_default_mem_type();
   }
-  box(const box<M>& vp)
+  boxGeneric(const boxGeneric<M>& vp)
   {
     // TIMER("box::box(&)");
 #ifndef QLAT_USE_ACC
@@ -721,7 +757,7 @@ struct API box {
     mem_type = vp.mem_type;
     v = vp.v;
   }
-  box(box<M>&& vp) noexcept
+  boxGeneric(boxGeneric<M>&& vp) noexcept
   {
     // TIMER("box::box(&&)");
     is_copy = vp.is_copy;
@@ -729,7 +765,7 @@ struct API box {
     v = vp.v;
     vp.is_copy = true;
   }
-  box(const M& x, MemType mem_type_ = get_default_mem_type())
+  boxGeneric(const M& x, MemType mem_type_ = get_default_mem_type())
   {
     // TIMER("box::box(x)");
     qassert(v.p == NULL);
@@ -738,7 +774,7 @@ struct API box {
     set(x);
   }
   //
-  ~box()
+  ~boxGeneric()
   {
     // TIMER("box::~box()");
     if (not is_copy) {
@@ -752,7 +788,7 @@ struct API box {
     if (not is_copy) {
       clear();
     } else {
-      v = Handle<M>();
+      v = HandleGeneric<M>();
     }
     is_copy = false;
   }
@@ -763,7 +799,7 @@ struct API box {
     if (v.p != NULL) {
       free_mem(v.p, sizeof(M), mem_type, alignof(M));
     }
-    v = Handle<M>();
+    v = HandleGeneric<M>();
     qassert(v.p == NULL);
   }
   //
@@ -780,7 +816,7 @@ struct API box {
     }
     {
       TIMER("box::set_mem_type");
-      box<M> b;
+      boxGeneric<M> b;
       b.mem_type = mem_type_;
       b = *this;
       std::swap(mem_type, b.mem_type);
@@ -799,14 +835,14 @@ struct API box {
     // 改不改靠自觉
     v.p = const_cast<M*>(&x);
   }
-  void set_view(const Handle<M> h)
+  void set_view(const HandleGeneric<M> h)
   // does not change mem_type
   {
     init();
     is_copy = true;
     v = h;
   }
-  void set_view(const box<M>& b)
+  void set_view(const boxGeneric<M>& b)
   {
     init();
     is_copy = true;
@@ -845,7 +881,7 @@ struct API box {
 #endif
   }
   //
-  box<M>& operator=(const box<M>& vp)
+  boxGeneric<M>& operator=(const boxGeneric<M>& vp)
   {
     // TIMER("box::operator=(&)");
     qassert(not is_copy);
@@ -853,7 +889,7 @@ struct API box {
     copy_mem(v.p, mem_type, vp.v.p, vp.mem_type, sizeof(M));
     return *this;
   }
-  box<M>& operator=(box<M>&& vp) noexcept
+  boxGeneric<M>& operator=(boxGeneric<M>&& vp) noexcept
   {
     // TIMER("box::operator=(&&)");
     is_copy = vp.is_copy;
@@ -869,14 +905,26 @@ struct API box {
   qacc bool null() const { return v.null(); }
 };
 
+template <typename M, QLAT_ENABLE_IF(IsDataValueType<M>::value)>
+struct API box : boxGeneric<M> {
+  using Base = boxGeneric<M>;
+  using Base::Base;
+  box() = default;
+  box(const box&) = default;
+  box(box&&) noexcept = default;
+  box& operator=(const box&) = default;
+  box& operator=(box&&) noexcept = default;
+  ~box() = default;
+};
+
 template <typename M>
-void clear(box<M>& v)
+void clear(boxGeneric<M>& v)
 {
   v.clear();
 }
 
 template <typename M>
-qacc void qswap(box<M>& v1, box<M>& v2)
+qacc void qswap(boxGeneric<M>& v1, boxGeneric<M>& v2)
 {
   qassert(not v1.is_copy);
   qassert(not v2.is_copy);

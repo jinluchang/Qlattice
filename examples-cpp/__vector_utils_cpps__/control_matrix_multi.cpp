@@ -82,13 +82,13 @@ int main(int argc, char* argv[])
   //
   if (test_pointers >= 1) {
     c1.set_zero();
-    qlat::vector<ComplexM*> aP;
+    qlat::vectorGeneric<ComplexM*> aP;
     aP.resize(L);
     ComplexM* A = a.data();
-    qlat::vector<ComplexM*> bP;
+    qlat::vectorGeneric<ComplexM*> bP;
     bP.resize(L);
     ComplexM* B = b.data();
-    qlat::vector<ComplexM*> cP;
+    qlat::vectorGeneric<ComplexM*> cP;
     cP.resize(L);
     ComplexM* C = c1.data();
     // display_mem_type(&aP[0]);
@@ -108,13 +108,13 @@ int main(int argc, char* argv[])
   }
   if (test_pointers >= 2) {
     c1.set_zero();
-    qlat::vector<ComplexM*> aP;
+    qlat::vectorGeneric<ComplexM*> aP;
     aP.resize(L);
     ComplexM* A = a.data();
-    qlat::vector<ComplexM*> bP;
+    qlat::vectorGeneric<ComplexM*> bP;
     bP.resize(L);
     ComplexM* B = b.data();
-    qlat::vector<ComplexM*> cP;
+    qlat::vectorGeneric<ComplexM*> cP;
     cP.resize(L);
     ComplexM* C = c1.data();
     qGPU_for(i, Long(L), true, {

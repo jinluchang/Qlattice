@@ -361,7 +361,7 @@ struct momentum_dat {
     }
     Qassert(resV[0].initialized and geo == resV[0].geo());
     //
-    vector<Ty*> resVP;
+    vectorGeneric<Ty*> resVP;
     resVP.resize(resV.size());
     for (unsigned int si = 0; si < resV.size(); si++) {
       Qassert(resV[si].initialized and resV[si].multiplicity == 1);

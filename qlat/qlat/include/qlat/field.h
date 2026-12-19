@@ -535,7 +535,7 @@ void field_set_elem(Field<M>& f, const Coordinate& xg, const M& val)
 }
 
 template <typename M>
-void split_fields(std::vector<Handle<Field<M>>>& vec, const Field<M>& f)
+void split_fields(std::vector<HandleGeneric<Field<M>>>& vec, const Field<M>& f)
 // fields in vector will be reinitialized to have the same geo and multiplicity
 {
   TIMER("split_fields");
@@ -563,7 +563,8 @@ void split_fields(std::vector<Handle<Field<M>>>& vec, const Field<M>& f)
 }
 
 template <typename M>
-void merge_fields(Field<M>& f, const std::vector<ConstHandle<Field<M>>>& vec)
+void merge_fields(Field<M>& f,
+                  const std::vector<ConstHandleGeneric<Field<M>>>& vec)
 // fields in vector should have the same geo and multiplicity
 {
   TIMER("merge_fields");
@@ -594,7 +595,8 @@ void merge_fields(Field<M>& f, const std::vector<ConstHandle<Field<M>>>& vec)
 }
 
 template <typename M>
-void merge_fields_ms(Field<M>& f, const std::vector<ConstHandle<Field<M>>>& vec,
+void merge_fields_ms(Field<M>& f,
+                     const std::vector<ConstHandleGeneric<Field<M>>>& vec,
                      const std::vector<Int>& m_vec)
 // f.get_elem(x, m) = vec[m].get_elem(x, m_vec[m])
 {
@@ -688,7 +690,7 @@ void vector_field_cast(std::vector<M1>& res, const std::vector<M2>& src)
 }
 
 template <typename M>
-void vector_to_acc(vector<M>& res, const std::vector<M>& src)
+void vector_to_acc(vectorGeneric<M>& res, const std::vector<M>& src)
 {
   res.resize(0);
   if (src.size() == 0) {
@@ -863,12 +865,12 @@ void field_shift_directT(std::vector<Field<M>>& fr,
     }
     Qassert(is_same_comm_mem_type(to_bufL[0].mem_type, mem_comm));
   }
-  vector<vector<M>> bufh;
+  vectorGeneric<vector<M>> bufh;
   vector_to_acc(bufh, to_bufL);
   // copy to send
   {
     TIMER("field_shift_direct copy");
-    vector<Field<M>> fh1;
+    vectorGeneric<Field<M>> fh1;
     vector_to_acc(fh1, fs);
     qmem_for(index, geo.local_volume(), mem_comm, {
       const ConstVector<Long> fsv = f_send_idx.get_elems_const(index);
@@ -929,7 +931,7 @@ void field_shift_directT(std::vector<Field<M>>& fr,
   // copy to f
   {
     TIMER("field_shift_direct copy");
-    vector<Field<M>> fh0;
+    vectorGeneric<Field<M>> fh0;
     vector_to_acc(fh0, fr);
     qmem_for(index, geo.local_volume(), mem_comm, {
       const Coordinate xl = geo.coordinate_from_index(index);
@@ -1073,15 +1075,16 @@ void set_xg_field(Field<Int>& f, const Geometry& geo_);
       Field<TYPENAME> & f, const Coordinate& xg, const TYPENAME& val);        \
                                                                               \
   QLAT_EXTERN template void split_fields<TYPENAME>(                           \
-      std::vector<Handle<Field<TYPENAME>>> & vec, const Field<TYPENAME>& f);  \
+      std::vector<HandleGeneric<Field<TYPENAME>>> & vec,                      \
+      const Field<TYPENAME>& f);                                              \
                                                                               \
   QLAT_EXTERN template void merge_fields<TYPENAME>(                           \
       Field<TYPENAME> & f,                                                    \
-      const std::vector<ConstHandle<Field<TYPENAME>>>& vec);                  \
+      const std::vector<ConstHandleGeneric<Field<TYPENAME>>>& vec);           \
                                                                               \
   QLAT_EXTERN template void merge_fields_ms<TYPENAME>(                        \
       Field<TYPENAME> & f,                                                    \
-      const std::vector<ConstHandle<Field<TYPENAME>>>& vec,                   \
+      const std::vector<ConstHandleGeneric<Field<TYPENAME>>>& vec,            \
       const std::vector<Int>& m_vec);                                         \
                                                                               \
   QLAT_EXTERN template void field_shift_dir<TYPENAME>(                        \

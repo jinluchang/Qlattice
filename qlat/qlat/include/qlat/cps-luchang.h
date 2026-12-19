@@ -406,7 +406,7 @@ struct InverterDomainWallCPS {
   GaugeField gf;
   //
   cps::InverterDomainWallDefault inverter;
-  ConstHandle<LowModesCPS> lm;
+  ConstHandleGeneric<LowModesCPS> lm;
   //
   InverterDomainWallCPS() { init(); }
   //

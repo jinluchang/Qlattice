@@ -3,4 +3,4 @@ from .field_types cimport FieldColorMatrix
 
 cdef class GaugeMomentum(FieldColorMatrix):
 
-    cdef cqlat.Handle[cqlat.GaugeMomentum] xxx(self)
+    cdef cqlat.HandleGeneric[cqlat.GaugeMomentum] xxx(self)

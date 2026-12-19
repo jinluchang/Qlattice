@@ -2126,7 +2126,7 @@ struct multi_shift_cg {
     }
     // Collective even on cache reuse: allocation counts can differ by rank.
 
-    vector<T*> mp;
+    vectorGeneric<T*> mp;
     mat->set_buf_pointers(mp, mrh);
     U* b = w.source.data();
     T* r = w.r.data();

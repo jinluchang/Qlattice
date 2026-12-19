@@ -243,9 +243,9 @@ void fields_operationsGT(std::vector<FieldG<T1>>& pr,
   const Geometry& geor = pr[0].geo();
   const Geometry& geo0 = p0[0].geo();
   const Geometry& geo1 = p1[0].geo();
-  vector<T1*> Pr;
-  vector<T2*> P0;
-  vector<T3*> P1;
+  vectorGeneric<T1*> Pr;
+  vectorGeneric<T2*> P0;
+  vectorGeneric<T3*> P1;
   Pr.resize(nvec);
   P0.resize(nvec);
   P1.resize(nvec);
@@ -496,7 +496,7 @@ template <typename T1>
 void fields_conj(qlat::FieldG<T1>& pr)
 {
   Qassert(pr.initialized);
-  qlat::vector<T1*> src;
+  qlat::vectorGeneric<T1*> src;
   src.resize(1);
   src[0] = (T1*)qlat::get_data(pr).data();
   const Int civ = pr.multiplicity;
@@ -507,7 +507,7 @@ template <typename T1>
 void fields_conj(qlat::Field<T1>& pr)
 {
   Qassert(pr.initialized);
-  qlat::vector<T1*> src;
+  qlat::vectorGeneric<T1*> src;
   src.resize(1);
   src[0] = (T1*)qlat::get_data(pr).data();
   const Int civ = pr.multiplicity;
@@ -521,7 +521,7 @@ void fields_conj(std::vector<qlat::FieldM<T1, civ>>& pr)
   if (nvec == 0) {
     return;
   }
-  qlat::vector<T1*> src;
+  qlat::vectorGeneric<T1*> src;
   src.resize(nvec);
   for (Int si = 0; si < nvec; si++) {
     Qassert(pr[si].initialized);
@@ -565,9 +565,9 @@ void fields_operations_localG(std::vector<qlat::FieldG<T1>>& pr,
   TIMER("fields_operations_localG");
   Qassert(pr.size() == ps.size());
   const Long Nsrc = ps.size();
-  vector<T1*> rP;
+  vectorGeneric<T1*> rP;
   rP.resize(Nsrc);
-  vector<T2*> sP;
+  vectorGeneric<T2*> sP;
   sP.resize(Nsrc);
   for (Long i = 0; i < Nsrc; i++) {
     Qassert(pr[i].initialized and ps[i].initialized);

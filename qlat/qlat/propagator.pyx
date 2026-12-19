@@ -41,9 +41,9 @@ cdef class Prop(FieldWilsonMatrix):
         assert multiplicity == 1
         super().__init__(geo, 1)
 
-    cdef cc.Handle[cc.Prop] xxx(self):
+    cdef cc.HandleGeneric[cc.Prop] xxx(self):
         assert self.xx.multiplicity == 1 or self.xx.multiplicity == 0
-        return cc.Handle[cc.Prop](<cc.Prop&>self.xx)
+        return cc.HandleGeneric[cc.Prop](<cc.Prop&>self.xx)
 
     def get_elem_wm(self, cc.Long index, int m=0):
         cdef WilsonMatrix wm = WilsonMatrix()
@@ -76,9 +76,9 @@ cdef class SelProp(SelectedFieldWilsonMatrix):
         assert multiplicity == 1
         super().__init__(fsel, 1)
 
-    cdef cc.Handle[cc.SelProp] xxx(self):
+    cdef cc.HandleGeneric[cc.SelProp] xxx(self):
         assert self.xx.multiplicity == 1 or self.xx.multiplicity == 0
-        return cc.Handle[cc.SelProp](<cc.SelProp&>self.xx)
+        return cc.HandleGeneric[cc.SelProp](<cc.SelProp&>self.xx)
 
     def get_elem_wm(self, cc.Long idx, int m=0):
         cdef WilsonMatrix wm = WilsonMatrix()
@@ -117,9 +117,9 @@ cdef class PselProp(SelectedPointsWilsonMatrix):
         else:
             assert False
 
-    cdef cc.Handle[cc.PselProp] xxx(self):
+    cdef cc.HandleGeneric[cc.PselProp] xxx(self):
         assert self.xx.multiplicity == 1 or self.xx.multiplicity == 0
-        return cc.Handle[cc.PselProp](<cc.PselProp&>self.xx)
+        return cc.HandleGeneric[cc.PselProp](<cc.PselProp&>self.xx)
 
     def get_elem_wm(self, cc.Long idx, int m=0):
         cdef WilsonMatrix wm = WilsonMatrix()
@@ -146,9 +146,9 @@ cdef class SpinProp(FieldSpinMatrix):
         assert multiplicity == 1
         super().__init__(geo, 1)
 
-    cdef cc.Handle[cc.SpinProp] xxx(self):
+    cdef cc.HandleGeneric[cc.SpinProp] xxx(self):
         assert self.xx.multiplicity == 1 or self.xx.multiplicity == 0
-        return cc.Handle[cc.SpinProp](<cc.SpinProp&>self.xx)
+        return cc.HandleGeneric[cc.SpinProp](<cc.SpinProp&>self.xx)
 
     def get_elem_sm(self, cc.Long index, int m=0):
         cdef SpinMatrix sm = SpinMatrix()
@@ -573,8 +573,8 @@ cdef class FermionField4d(FieldWilsonVector):
         assert multiplicity == 1
         super().__init__(geo, 1)
 
-    cdef cc.Handle[cc.FermionField4d] xxx(self):
+    cdef cc.HandleGeneric[cc.FermionField4d] xxx(self):
         assert self.xx.multiplicity == 1 or self.xx.multiplicity == 0
-        return cc.Handle[cc.FermionField4d](<cc.FermionField4d&>self.xx)
+        return cc.HandleGeneric[cc.FermionField4d](<cc.FermionField4d&>self.xx)
 
 ###

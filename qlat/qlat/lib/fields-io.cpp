@@ -911,7 +911,7 @@ void add_shuffled_fields_writer(ShuffledFieldsWriter& sfw)
   ShuffledFieldsWriterMap& sfwm = get_all_shuffled_fields_writer();
   const Long key = (Long)&sfw;
   Qassert(not has(sfwm, key));
-  sfwm[key] = Handle<ShuffledFieldsWriter>(sfw);
+  sfwm[key] = HandleGeneric<ShuffledFieldsWriter>(sfw);
 }
 
 void remove_shuffled_fields_writer(ShuffledFieldsWriter& sfw)
@@ -929,7 +929,7 @@ void close_all_shuffled_fields_writer()
 {
   TIMER_VERBOSE("close_all_shuffled_fields_writer");
   ShuffledFieldsWriterMap& sfwm = get_all_shuffled_fields_writer();
-  std::vector<Handle<ShuffledFieldsWriter>> sfwv;
+  std::vector<HandleGeneric<ShuffledFieldsWriter>> sfwv;
   for (auto it = sfwm.cbegin(); it != sfwm.cend(); ++it) {
     sfwv.push_back(it->second);
   }
@@ -964,7 +964,7 @@ void add_shuffled_fields_reader(ShuffledFieldsReader& sfr)
   ShuffledFieldsReaderMap& sfrm = get_all_shuffled_fields_reader();
   const Long key = (Long)&sfr;
   Qassert(not has(sfrm, key));
-  sfrm[key] = Handle<ShuffledFieldsReader>(sfr);
+  sfrm[key] = HandleGeneric<ShuffledFieldsReader>(sfr);
 }
 
 void remove_shuffled_fields_reader(ShuffledFieldsReader& sfr)
@@ -982,7 +982,7 @@ void close_all_shuffled_fields_reader()
 {
   TIMER_VERBOSE("close_all_shuffled_fields_reader");
   ShuffledFieldsReaderMap& sfrm = get_all_shuffled_fields_reader();
-  std::vector<Handle<ShuffledFieldsReader>> sfrv;
+  std::vector<HandleGeneric<ShuffledFieldsReader>> sfrv;
   for (auto it = sfrm.cbegin(); it != sfrm.cend(); ++it) {
     sfrv.push_back(it->second);
   }

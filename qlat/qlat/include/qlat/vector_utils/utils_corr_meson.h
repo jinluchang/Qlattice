@@ -159,8 +159,8 @@ void meson_vectorE(std::vector<qpropT>& prop1, std::vector<qpropT>& prop2,
   }
   //
   Qassert(prop1.size() == prop2.size());
-  qlat::vector<Ty*> p1 = FieldM_to_pointers(prop1);
-  qlat::vector<Ty*> p2 = FieldM_to_pointers(prop2);
+  qlat::vectorGeneric<Ty*> p1 = FieldM_to_pointers(prop1);
+  qlat::vectorGeneric<Ty*> p2 = FieldM_to_pointers(prop2);
   //
   for (Int d2 = 0; d2 < 4; d2++)
     for (Int c2 = 0; c2 < 3; c2++)
@@ -542,7 +542,7 @@ void meson_vectorEV(Ty** p1, Ty** p2, Ty** resP, Int nmass,
   for (Int iv = 0; iv < Ngv; iv++) {
     giEG[iv].copy_from(giEL[iv]);
   }
-  qlat::vector<int8_t*> gP = EigenM_to_pointers(giEG);
+  qlat::vectorGeneric<int8_t*> gP = EigenM_to_pointers(giEG);
   int8_t** gPP = gP.data();
   //
   std::vector<qlat::vector_gpu<uint8_t>> oiG;
@@ -550,7 +550,7 @@ void meson_vectorEV(Ty** p1, Ty** p2, Ty** resP, Int nmass,
   for (Int iv = 0; iv < Ngv; iv++) {
     oiG[iv].copy_from(oiL[iv]);
   }
-  qlat::vector<uint8_t*> oP = EigenM_to_pointers(oiG);
+  qlat::vectorGeneric<uint8_t*> oP = EigenM_to_pointers(oiG);
   uint8_t** oPP = oP.data();
   //
   qlat::vector<Int> iv_size;
@@ -648,8 +648,8 @@ void meson_vectorEV(Ty** p1, Ty** p2, Ty** resP, Int nmass,
 //   if(res.size() != resL){qmessage("Size of res wrong. \n");Qassert(false);}
 //   Qassert(prop1.size() == prop2.size());
 //
-//   qlat::vector<Ta* > prop1P = EigenM_to_pointers(prop1);
-//   qlat::vector<Ta* > prop2P = EigenM_to_pointers(prop2);
+//   qlat::vectorGeneric <Ta* > prop1P = EigenM_to_pointers(prop1);
+//   qlat::vectorGeneric <Ta* > prop2P = EigenM_to_pointers(prop2);
 //
 //   Ta** p1 = prop1P.data();
 //   Ta** p2 = prop2P.data();
@@ -688,12 +688,12 @@ void meson_vectorEV(EigenTy& prop1, EigenTy& prop2, qlat::vector_gpu<Ty>& res,
     Qassert(prop2[mi].size() == 12 * 12 * fd.Nvol);
   }
   //
-  qlat::vector<Ty*> prop1P = EigenM_to_pointers(prop1, Nxyz);
-  qlat::vector<Ty*> prop2P = EigenM_to_pointers(prop2, Nxyz);
+  qlat::vectorGeneric<Ty*> prop1P = EigenM_to_pointers(prop1, Nxyz);
+  qlat::vectorGeneric<Ty*> prop2P = EigenM_to_pointers(prop2, Nxyz);
   //
   Ty** p1 = prop1P.data();
   Ty** p2 = prop2P.data();
-  qlat::vector<Ty*> resvP;
+  qlat::vectorGeneric<Ty*> resvP;
   resvP.resize(Ngv * nmass);
   for (Int iv = 0; iv < Ngv * nmass; iv++) {
     resvP[iv] = &res[iv * fd.Nv[3] * Nxyz];
@@ -745,9 +745,9 @@ void meson_vectorEV(std::vector<qlat::FieldG<Ty>>& prop1,
             prop2[mi].mem_order == QLAT_OUTTER);
   }
   //
-  qlat::vector<Ty*> prop1P = FieldG_to_pointers(prop1, Nxyz);
-  qlat::vector<Ty*> prop2P = FieldG_to_pointers(prop2, Nxyz);
-  qlat::vector<Ty*> resP = FieldG_to_pointers(res, fd.Nv[3] * Nxyz);
+  qlat::vectorGeneric<Ty*> prop1P = FieldG_to_pointers(prop1, Nxyz);
+  qlat::vectorGeneric<Ty*> prop2P = FieldG_to_pointers(prop2, Nxyz);
+  qlat::vectorGeneric<Ty*> resP = FieldG_to_pointers(res, fd.Nv[3] * Nxyz);
   //
   Ty** p1 = prop1P.data();
   Ty** p2 = prop2P.data();

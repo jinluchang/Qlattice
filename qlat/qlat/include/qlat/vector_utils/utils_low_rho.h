@@ -302,8 +302,8 @@ inline void reducefM(qlat::vector<Complexq>& fd, Complexq* NabL, Long bufN,
   //   + it*16 + gi];
   // });
   //
-  qlat::vector<Complexq*> gP;
-  qlat::vector<Int*> iP;
+  qlat::vectorGeneric<Complexq*> gP;
+  qlat::vectorGeneric<Int*> iP;
   get_g_pointer(gL, gP, iP);
   /////qacc_for(i0, 1,{
   /////  NabL[0] = gP[0][0];

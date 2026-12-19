@@ -542,7 +542,7 @@ void shift_results_with_phases(
       vector<signed char>& anti_sign = sec.anti_sign;
       // vector<int>& src_t = sec.src_t;
       //
-      vector<Ty*> resP;
+      vectorGeneric<Ty*> resP;
       resP.resize(Nrest);
       for (Long srci = 0; srci < Nsrc_tot; srci++) {
         const bool is_baryon = baryon_list[srci % Nsrc_ops];
@@ -606,8 +606,8 @@ void shift_results_with_phases(
       for (Long j = 0; j < Nops; j++) {
         shift_res[j].set_pointer(curr_res[si * Nops + j]);
       }
-      shift_fields_grid(shift_res, shift_res, pos_new[si][0], -1,
-                        0, max_shift_grid);
+      shift_fields_grid(shift_res, shift_res, pos_new[si][0], -1, 0,
+                        max_shift_grid);
     } else {
       Qassert(false);
       // for(Long j=0;j<Nops;j++){
@@ -619,8 +619,8 @@ void shift_results_with_phases(
       // const int init = fd.init;
       // const Long Nvol = geo.local_volume();
       //
-      // vector<Ty*> resP = FieldG_to_pointers(shift_res);
-      // vector<Ty*> srcP = FieldG_to_pointers(curr_shift_buf[1]);
+      // vectorGeneric <Ty*> resP = FieldG_to_pointers(shift_res);
+      // vectorGeneric <Ty*> srcP = FieldG_to_pointers(curr_shift_buf[1]);
       // vector<int>& src_t_order = sec.src_t_order;
       // vector<int>& src_t = sec.src_t;
       //

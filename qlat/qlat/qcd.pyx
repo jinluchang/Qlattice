@@ -45,9 +45,9 @@ cdef class GaugeField(FieldColorMatrix):
         assert multiplicity == 4
         super().__init__(geo, 4)
 
-    cdef cc.Handle[cc.GaugeField] xxx(self):
+    cdef cc.HandleGeneric[cc.GaugeField] xxx(self):
         assert self.xx.multiplicity == 4 or self.xx.multiplicity == 0
-        return cc.Handle[cc.GaugeField](<cc.GaugeField&>self.xx)
+        return cc.HandleGeneric[cc.GaugeField](<cc.GaugeField&>self.xx)
 
     @q.timer
     def save(self, path):
@@ -103,9 +103,9 @@ cdef class GaugeTransform(FieldColorMatrix):
         assert multiplicity == 1
         super().__init__(geo, 1)
 
-    cdef cc.Handle[cc.GaugeTransform] xxx(self):
+    cdef cc.HandleGeneric[cc.GaugeTransform] xxx(self):
         assert self.xx.multiplicity == 1 or self.xx.multiplicity == 0
-        return cc.Handle[cc.GaugeTransform](<cc.GaugeTransform&>self.xx)
+        return cc.HandleGeneric[cc.GaugeTransform](<cc.GaugeTransform&>self.xx)
 
     @q.timer
     def save(self, path):

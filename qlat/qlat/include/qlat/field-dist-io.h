@@ -313,7 +313,7 @@ Long dist_write_dist_data(const std::vector<DistData<M>>& dds,
 }
 
 template <typename M>
-Long dist_write_fields(const std::vector<ConstHandle<Field<M>>>& fs,
+Long dist_write_fields(const std::vector<ConstHandleGeneric<Field<M>>>& fs,
                        const Int num_node, const std::string& path)
 {
   for (Int k = 0; k < (int)fs.size(); ++k) {
@@ -350,7 +350,7 @@ template <typename M>
 Long dist_write_fields(const std::vector<Field<M>>& fs, const Int num_node,
                        const std::string& path)
 {
-  std::vector<ConstHandle<Field<M>>> fhs(fs.size());
+  std::vector<ConstHandleGeneric<Field<M>>> fhs(fs.size());
   for (size_t i = 0; i < fs.size(); ++i) {
     fhs[i].init(fs[i]);
   }
@@ -363,7 +363,7 @@ Long dist_write_field(const Field<M>& f, const std::string& path)
 {
   TIMER_VERBOSE("dist_write_field");
   qassert(f.geo().is_only_local);
-  std::vector<ConstHandle<Field<M>>> fs(1);
+  std::vector<ConstHandleGeneric<Field<M>>> fs(1);
   fs[0].init(f);
   return dist_write_fields(fs, get_num_node(), path);
 }

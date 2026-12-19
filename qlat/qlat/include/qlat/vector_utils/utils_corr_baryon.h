@@ -65,10 +65,10 @@ void proton_vectorE_gwu(std::vector<qpropT>& prop1, std::vector<qpropT>& prop2,
     Qassert(false);
   }
   //
-  qlat::vector<Ty*> p1 = FieldM_to_pointers(prop1);
+  qlat::vectorGeneric<Ty*> p1 = FieldM_to_pointers(prop1);
   // swap definitions to match qlat, usually p2 = p3
-  qlat::vector<Ty*> p3 = FieldM_to_pointers(prop2);  // up  quark
-  qlat::vector<Ty*> p2 = FieldM_to_pointers(prop3);  // down quark
+  qlat::vectorGeneric<Ty*> p3 = FieldM_to_pointers(prop2);  // up  quark
+  qlat::vectorGeneric<Ty*> p2 = FieldM_to_pointers(prop3);  // down quark
   //
   Ty epsl[3][3];
   for (Int i = 0; i < 3; i++)
@@ -295,9 +295,9 @@ void baryon_vectorE(std::vector<qpropT>& prop1, std::vector<qpropT>& prop2,
     Qassert(false);
   }
   //
-  qlat::vector<Ty*> p1 = FieldM_to_pointers(prop1);
-  qlat::vector<Ty*> p2 = FieldM_to_pointers(prop2);
-  qlat::vector<Ty*> p3 = FieldM_to_pointers(prop3);
+  qlat::vectorGeneric<Ty*> p1 = FieldM_to_pointers(prop1);
+  qlat::vectorGeneric<Ty*> p2 = FieldM_to_pointers(prop2);
+  qlat::vectorGeneric<Ty*> p3 = FieldM_to_pointers(prop3);
   //
   Ty epsl[3][3];
   for (Int i = 0; i < 3; i++)
@@ -435,10 +435,10 @@ void baryon_vectorE(std::vector<qpropT>& prop1, std::vector<qpropT>& prop2,
   //
   /////check_prop_size(resP);
   //
-  qlat::vector<Ty*> p1 = FieldM_to_pointers(prop1);
-  qlat::vector<Ty*> p2 = FieldM_to_pointers(prop2);
-  qlat::vector<Ty*> p3 = FieldM_to_pointers(prop3);
-  qlat::vector<Ty*> rP = FieldM_to_pointers(resP);
+  qlat::vectorGeneric<Ty*> p1 = FieldM_to_pointers(prop1);
+  qlat::vectorGeneric<Ty*> p2 = FieldM_to_pointers(prop2);
+  qlat::vectorGeneric<Ty*> p3 = FieldM_to_pointers(prop3);
+  qlat::vectorGeneric<Ty*> rP = FieldM_to_pointers(resP);
   //
   Ty epsl[3][3];
   for (Int i = 0; i < 3; i++)
@@ -1058,7 +1058,7 @@ void baryon_vectorEV(Ty** p1, Ty** p2, Ty** p3, Ty* resP, Int nmass, ga_M& A,
   for (Int iv = 0; iv < Ngv; iv++) {
     giEG[iv].copy_from(giEL[iv]);
   }
-  qlat::vector<signed char*> gP = EigenM_to_pointers(giEG);
+  qlat::vectorGeneric<signed char*> gP = EigenM_to_pointers(giEG);
   signed char** gPP = gP.data();
   //
   std::vector<qlat::vector_gpu<unsigned char>> oiG;
@@ -1066,7 +1066,7 @@ void baryon_vectorEV(Ty** p1, Ty** p2, Ty** p3, Ty* resP, Int nmass, ga_M& A,
   for (Int iv = 0; iv < Ngv; iv++) {
     oiG[iv].copy_from(oiL[iv]);
   }
-  qlat::vector<unsigned char*> oP = EigenM_to_pointers(oiG);
+  qlat::vectorGeneric<unsigned char*> oP = EigenM_to_pointers(oiG);
   unsigned char** oPP = oP.data();
   //
   qlat::vector<Int> iv_size;
@@ -1231,9 +1231,9 @@ void baryon_vectorEV(EigenTy& prop1, EigenTy& prop2, EigenTy& prop3,
     Qassert(false);
   }
   //
-  qlat::vector<Ty*> prop1P = EigenM_to_pointers(prop1, Nxyz);
-  qlat::vector<Ty*> prop2P = EigenM_to_pointers(prop2, Nxyz);
-  qlat::vector<Ty*> prop3P = EigenM_to_pointers(prop3, Nxyz);
+  qlat::vectorGeneric<Ty*> prop1P = EigenM_to_pointers(prop1, Nxyz);
+  qlat::vectorGeneric<Ty*> prop2P = EigenM_to_pointers(prop2, Nxyz);
+  qlat::vectorGeneric<Ty*> prop3P = EigenM_to_pointers(prop3, Nxyz);
   Ty** p1 = prop1P.data();
   Ty** p2 = prop2P.data();
   Ty** p3 = prop3P.data();

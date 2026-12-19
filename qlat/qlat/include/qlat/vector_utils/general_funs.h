@@ -170,7 +170,7 @@ struct move_index {
 
   // qlat::vector_gpu<int8_t > buf;
   ////size_t buf_size;
-  // qlat::vector<int8_t* > pciv;
+  // qlat::vectorGeneric <int8_t* > pciv;
 
   // move_index(bool GPU_set=false){
   //   #ifndef QLAT_USE_ACC
@@ -1381,10 +1381,10 @@ inline Ty inv_self(const Ty& lam, double m, double rho, Int one_minus_halfD = 1)
 }
 
 template <typename Ty>
-vector<Ty*> EigenM_to_pointers(std::vector<qlat::vector_gpu<Ty>>& src,
-                               Long Nvol = -1)
+vectorGeneric<Ty*> EigenM_to_pointers(std::vector<qlat::vector_gpu<Ty>>& src,
+                                      Long Nvol = -1)
 {
-  vector<Ty*> res;
+  vectorGeneric<Ty*> res;
   const size_t Nvec = src.size();
   if (Nvec == 0) {
     return res;
@@ -1412,9 +1412,10 @@ vector<Ty*> EigenM_to_pointers(std::vector<qlat::vector_gpu<Ty>>& src,
   Nvol small : devide each src into chucks
 */
 template <typename Ty>
-vector<Ty*> FieldG_to_pointers(std::vector<FieldG<Ty>>& src, Long Nvol = -1)
+vectorGeneric<Ty*> FieldG_to_pointers(std::vector<FieldG<Ty>>& src,
+                                      Long Nvol = -1)
 {
-  qlat::vector<Ty*> res;
+  qlat::vectorGeneric<Ty*> res;
   const size_t Nvec = src.size();
   if (Nvec == 0) {
     return res;
@@ -1445,10 +1446,10 @@ vector<Ty*> FieldG_to_pointers(std::vector<FieldG<Ty>>& src, Long Nvol = -1)
 
 // Each FieldM to gpu pointers
 template <typename Ty>
-qlat::vector<Ty*> FieldM_to_pointers(
+qlat::vectorGeneric<Ty*> FieldM_to_pointers(
     std::vector<qlat::FieldM<Ty, 12 * 12>>& src)
 {
-  qlat::vector<Ty*> res;
+  qlat::vectorGeneric<Ty*> res;
   res.resize(src.size());
   for (LInt iv = 0; iv < src.size(); iv++) {
     res[iv] = (Ty*)qlat::get_data(src[iv]).data();
@@ -1458,10 +1459,10 @@ qlat::vector<Ty*> FieldM_to_pointers(
 
 // Each src ant NT to gpu pointers
 template <typename Ty>
-qlat::vector<Ty*> FieldM_to_Tpointers(
+qlat::vectorGeneric<Ty*> FieldM_to_Tpointers(
     std::vector<qlat::FieldM<Ty, 12 * 12>>& src, Long Nvol = -1)
 {
-  qlat::vector<Ty*> res;
+  qlat::vectorGeneric<Ty*> res;
   const size_t Nvec = src.size();
   if (Nvec == 0) {
     return res;
@@ -1490,9 +1491,9 @@ qlat::vector<Ty*> FieldM_to_Tpointers(
 }
 
 template <typename Ty>
-qlat::vector<Ty*> EigenM_to_pointers(std::vector<qlat::vector<Ty>>& src)
+qlat::vectorGeneric<Ty*> EigenM_to_pointers(std::vector<qlat::vector<Ty>>& src)
 {
-  qlat::vector<Ty*> res;
+  qlat::vectorGeneric<Ty*> res;
   res.resize(src.size());
   for (LInt iv = 0; iv < src.size(); iv++) {
     res[iv] = src[iv].data();

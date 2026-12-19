@@ -308,7 +308,7 @@ void set_field_from_data(Field<M>& field, const GeometryNode& geon,
   TIMER("set_field_from_data(field,geon,total_site,data)");
   const Coordinate node_site = total_site / geon.size_node;
   const Long local_volume = volume(node_site);
-  ConstHandle<std::vector<char>> hdata(data);
+  ConstHandleGeneric<std::vector<char>> hdata(data);
   std::vector<char> dc_data;
   if (is_sparse_field) {
     dc_data = bitset_decompress(data, local_volume);
@@ -528,7 +528,8 @@ struct API ShuffledFieldsReader {
 
 std::string show(const ShuffledFieldsWriter& sfw);
 
-using ShuffledFieldsWriterMap = std::map<Long, Handle<ShuffledFieldsWriter>>;
+using ShuffledFieldsWriterMap =
+    std::map<Long, HandleGeneric<ShuffledFieldsWriter>>;
 
 API inline ShuffledFieldsWriterMap& get_all_shuffled_fields_writer()
 {
@@ -548,7 +549,8 @@ void close_all_shuffled_fields_writer();
 
 std::string show(const ShuffledFieldsReader& sfr);
 
-using ShuffledFieldsReaderMap = std::map<Long, Handle<ShuffledFieldsReader>>;
+using ShuffledFieldsReaderMap =
+    std::map<Long, HandleGeneric<ShuffledFieldsReader>>;
 
 API inline ShuffledFieldsReaderMap& get_all_shuffled_fields_reader()
 {

@@ -44,7 +44,7 @@
 
 - `q_alloc_mem_max_size`
 
-  Maximum allocated memory size in MB (per processes) for combined `qlat::vector` and `qlat::vector_acc` allocation. Cache size will be reduced when this limit is reached.
+  Maximum allocated memory size in MB (per processes) for combined `qlat::vector` and `qlat::vectorGeneric` allocation. Cache size will be reduced when this limit is reached.
 
   Default is `256 * 1024` MB.
 

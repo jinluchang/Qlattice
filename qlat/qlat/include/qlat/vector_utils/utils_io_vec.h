@@ -3250,8 +3250,8 @@ void load_qlat_vecs(const char* filename, Td* prop, const Int nvec,
 //   const Int btotal = even.btotal;
 //
 //   Qassert(btotal * b_size == DIM*V/2);
-//   qlat::vector<Ty** > eP;eP.resize(2*ne);
-//   //qlat::vector<Ty** > oP;oP.resize(no);
+//   qlat::vectorGeneric <Ty** > eP;eP.resize(2*ne);
+//   //qlat::vectorGeneric <Ty** > oP;oP.resize(no);
 //   ////Ty** eP = even.get_pointers(ni)
 //   for(Int ei=0;ei<ne;ei++){eP[ei]      = even.get_pointers(ei + e0);}
 //   for(Int oi=0;oi<no;oi++){eP[ne + oi] =  odd.get_pointers(oi + o0);}

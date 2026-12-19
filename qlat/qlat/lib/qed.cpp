@@ -315,7 +315,7 @@ void multiply_m_dwf_qed(Field<ComplexD>& f_out5d, const Field<ComplexD>& f_in5d,
   Qassert(geo.eo == 0);
   Qassert(geo1.eo == 0);
   Qassert(geo_gf1.eo == 0);
-  const box<SpinMatrixConstants>& smc = get_spin_matrix_constants();
+  const boxGeneric<SpinMatrixConstants>& smc = get_spin_matrix_constants();
   Field<ComplexD> in1;
   in1.init(geo1, 4 * ls);
   in1 = f_in5d;

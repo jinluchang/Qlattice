@@ -50,7 +50,33 @@ struct CommaLoader {
 
 // --------------------
 
-template <Int DIMN, typename T>
+template <typename T>
+struct IsMatrixVectorElementType {
+  static constexpr bool value = false;
+};
+
+template <>
+struct IsMatrixVectorElementType<RealD> {
+  static constexpr bool value = true;
+};
+
+template <>
+struct IsMatrixVectorElementType<RealF> {
+  static constexpr bool value = true;
+};
+
+template <>
+struct IsMatrixVectorElementType<ComplexD> {
+  static constexpr bool value = true;
+};
+
+template <>
+struct IsMatrixVectorElementType<ComplexF> {
+  static constexpr bool value = true;
+};
+
+template <Int DIMN, typename T,
+          QLAT_ENABLE_IF(IsMatrixVectorElementType<T>::value)>
 struct API QLAT_ALIGN(sizeof(T) * DIMN * DIMN) MatrixT {
   T p[DIMN * DIMN];
   //
@@ -229,7 +255,8 @@ using AdjointColorMatrixF = AdjointColorMatrixT<RealF>;
 
 // --------------------
 
-template <Int DIMN, typename T>
+template <Int DIMN, typename T,
+          QLAT_ENABLE_IF(IsMatrixVectorElementType<T>::value)>
 struct API QLAT_ALIGN(sizeof(T) * DIMN) MvectorT {
   T p[DIMN];
   //

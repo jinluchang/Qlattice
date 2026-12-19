@@ -1402,8 +1402,8 @@ void fft_fieldM(std::vector<qlat::FieldM<Ty, civ>>& src, bool fftdir = true,
 }
 
 template <typename M>
-void fft_fieldM(std::vector<Handle<qlat::Field<M>>>& src, bool fftdir = true,
-                bool fft4d = false)
+void fft_fieldM(std::vector<HandleGeneric<qlat::Field<M>>>& src,
+                bool fftdir = true, bool fft4d = false)
 {
   if (src.size() < 1) return;
   const Geometry& geo = src[0]().geo();

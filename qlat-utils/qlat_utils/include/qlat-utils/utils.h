@@ -37,6 +37,22 @@ struct IsDataVectorType<Array<M, N>> {
 };
 
 template <typename M>
+struct IsDataVectorType<ConstVector<M>> {
+  using DataType = M;
+  using BasicDataType = typename IsDataValueType<DataType>::BasicDataType;
+  using ElementaryType = typename IsDataValueType<DataType>::ElementaryType;
+  static constexpr bool value = is_data_value_type<DataType>();
+};
+
+template <typename M, std::size_t N>
+struct IsDataVectorType<ConstArray<M, N>> {
+  using DataType = M;
+  using BasicDataType = typename IsDataValueType<DataType>::BasicDataType;
+  using ElementaryType = typename IsDataValueType<DataType>::ElementaryType;
+  static constexpr bool value = is_data_value_type<DataType>();
+};
+
+template <typename M>
 struct IsDataVectorType<Handle<M>> {
   using DataType = M;
   using BasicDataType = typename IsDataValueType<DataType>::BasicDataType;
@@ -231,7 +247,7 @@ qacc Vector<Char> get_data_char(const T& xx)
 template <typename N, typename T,
           typename E1 = typename IsGetDataType<N>::ElementaryType,
           typename E2 = typename IsGetDataType<T>::ElementaryType,
-          QLAT_ENABLE_IF(is_get_data_type<T>())>
+          QLAT_ENABLE_IF(is_get_data_type<T>() and is_data_value_type<N>())>
 qacc Vector<N> get_data_as(const T& xx)
 {
   static_assert(std::is_same_v<typename IsGetDataType<T>::ElementaryType,
@@ -274,7 +290,7 @@ qacc Vector<Long> get_data_long(const T& xx)
 
 // -------------------
 
-template <typename M>
+template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>())>
 qacc Vector<M> get_data_one_elem(const M& x)
 {
   return Vector<M>(&x, 1);
@@ -287,7 +303,7 @@ qacc Vector<Char> get_data_char(const Vector<M> v)
   return v1;
 }
 
-template <typename N, typename M>
+template <typename N, typename M, QLAT_ENABLE_IF(is_data_value_type<N>())>
 qacc Vector<N> get_data_as(const Vector<M> v)
 {
   const Long n = v.data_size() / sizeof(N);

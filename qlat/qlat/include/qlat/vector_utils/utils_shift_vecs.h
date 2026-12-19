@@ -1452,11 +1452,11 @@ void symmetric_shift(shift_vec& svec, std::vector<Propagator4dT<Td>>& src,
   if (buf.size() != src.size()) {
     buf.resize(src.size());
   }
-  qlat::vector<qlat::ComplexT<Td>*> srcP;
+  qlat::vectorGeneric<qlat::ComplexT<Td>*> srcP;
   srcP.resize(src.size(), MemType::Uvm);
-  qlat::vector<qlat::ComplexT<Td>*> resP;
+  qlat::vectorGeneric<qlat::ComplexT<Td>*> resP;
   resP.resize(src.size(), MemType::Uvm);
-  qlat::vector<qlat::ComplexT<Td>*> bufP;
+  qlat::vectorGeneric<qlat::ComplexT<Td>*> bufP;
   bufP.resize(src.size(), MemType::Uvm);
   for (unsigned int i = 0; i < res.size(); i++) {
     if (!res[i].initialized) {
@@ -1703,7 +1703,7 @@ void shift_fields_gridPT(Ty** src, Ty** res, const std::vector<Int>& iDir,
     }
   }
   //
-  qlat::vector<Ty*> sP;
+  qlat::vectorGeneric<Ty*> sP;
   std::vector<Ty*> sPd;
   {
     TIMERB("shift_fields_grid fallback pointer setup");
@@ -1849,8 +1849,8 @@ void shift_fields_grid(Ty* src, Ty* res, const std::vector<Int>& iDir,
                        const Int biva, const Int civ, const Geometry& geo,
                        const Int mode = 0, const Int max_group = -1)
 {
-  vector<Ty*> sP;
-  vector<Ty*> rP;
+  vectorGeneric<Ty*> sP;
+  vectorGeneric<Ty*> rP;
   sP.resize(biva);
   rP.resize(biva);
   const LInt V = geo.local_volume();
@@ -1889,8 +1889,8 @@ void shift_fields_grid(std::vector<FieldG<Ty>>& src,
   const Long V = geo.local_volume();
   Int biva = 0;
   Int civ = 0;
-  vector<Ty*> sP;
-  vector<Ty*> rP;
+  vectorGeneric<Ty*> sP;
+  vectorGeneric<Ty*> rP;
   //
   {
     TIMERB("shift_fields_grid field pointer setup");

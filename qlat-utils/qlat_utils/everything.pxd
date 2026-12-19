@@ -184,6 +184,29 @@ cdef extern from "qlat-utils/handle.h" namespace "qlat":
         void init()
         void init(const T& obj)
         T& val() except +qlat_latdata_handler
+    cdef cppclass HandleGeneric[T]:
+        T* p
+        HandleGeneric()
+        HandleGeneric(T& obj)
+        void init()
+        void init(T& obj)
+        T& val() except +qlat_latdata_handler
+    cdef cppclass ConstHandleGeneric[T]:
+        const T* p
+        ConstHandleGeneric()
+        ConstHandleGeneric(const T& obj)
+        void init()
+        void init(const T& obj)
+        const T& val() except +qlat_latdata_handler
+    cdef cppclass VectorGeneric[T]:
+        T* p
+        Long n
+        VectorGeneric()
+        VectorGeneric(const T* p, const Long n)
+        T& operator[](const Long i) except +qlat_latdata_handler
+        T* data()
+        Long size()
+        Long data_size()
     cdef cppclass Vector[T]:
         T* p
         Long n
@@ -199,7 +222,7 @@ cdef extern from "qlat-utils/vector.h" namespace "qlat":
     cdef cppclass vector[T]:
         bool is_copy
         bool is_acc
-        Vector[T] v
+        VectorGeneric[T] v
         vector()
         void init()
         void resize(const Long size) except +qlat_latdata_handler
@@ -210,7 +233,7 @@ cdef extern from "qlat-utils/vector.h" namespace "qlat":
     cdef cppclass box[T]:
         bool is_copy
         bool is_acc
-        Handle[T] v
+        HandleGeneric[T] v
         box()
         void init()
         bool null() except +qlat_latdata_handler

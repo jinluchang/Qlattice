@@ -100,10 +100,10 @@ void shuffle_selected_points_char(
   qassert(num_selected_points_send == (Long)spc0_vec.size());
   qassert(f_glb_sum(num_selected_points_send) > 0);
   const Int multiplicity = get_multiplicity_from_selected_points(spc0_vec);
-  vector<SelectedPoints<Char>> view0_vec(num_selected_points_send,
-                                         MemType::Comm);
-  vector<SelectedPoints<Char>> view_vec(num_selected_points_recv,
-                                        MemType::Comm);
+  vectorGeneric<SelectedPoints<Char>> view0_vec(num_selected_points_send,
+                                                MemType::Comm);
+  vectorGeneric<SelectedPoints<Char>> view_vec(num_selected_points_recv,
+                                               MemType::Comm);
   set_zero(view0_vec);
   set_zero(view_vec);
   for (Int i = 0; i < num_selected_points_send; ++i) {
@@ -244,10 +244,10 @@ void shuffle_selected_points_back_char(
   qassert(num_selected_points_recv == (Long)spc0_vec.size());
   qassert(f_glb_sum(num_selected_points_recv) > 0);
   const Int multiplicity = get_multiplicity_from_selected_points(spc0_vec);
-  vector<SelectedPoints<Char>> view0_vec(num_selected_points_recv,
-                                         MemType::Comm);
-  vector<SelectedPoints<Char>> view_vec(num_selected_points_send,
-                                        MemType::Comm);
+  vectorGeneric<SelectedPoints<Char>> view0_vec(num_selected_points_recv,
+                                                MemType::Comm);
+  vectorGeneric<SelectedPoints<Char>> view_vec(num_selected_points_send,
+                                               MemType::Comm);
   set_zero(view0_vec);
   set_zero(view_vec);
   for (Int i = 0; i < num_selected_points_recv; ++i) {

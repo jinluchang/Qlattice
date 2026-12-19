@@ -996,7 +996,7 @@ void quda_cf_to_qlat_cf_test(colorFT& qlat_cf, T1* quda_cf)
 // Int dir = 1)
 //{
 //   Qassert(src.size() == 3);
-//   qlat::vector<Ty* > srcP;srcP.resize(3);
+//   qlat::vectorGeneric <Ty* > srcP;srcP.resize(3);
 //   for(Int ic=0;ic<3;ic++){
 //     Qassert(src[ic].initialized);
 //     srcP[ic] = (Ty*) qlat::get_data(src[ic]).data();

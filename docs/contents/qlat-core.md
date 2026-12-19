@@ -54,6 +54,41 @@ struct IsBasicDataType<Geometry> {
 };
 ```
 
+### Data containers
+
+`Handle`, `ConstHandle`, `Vector`, `ConstVector`, `Array`, `ConstArray`, qlat
+`vector` and `box` are public constrained derived classes over the unguarded
+generic bases `HandleGeneric`, `ConstHandleGeneric`, `VectorGeneric`,
+`ConstVectorGeneric`, `ArrayGeneric`, `ConstArrayGeneric`, `vectorGeneric`
+and `boxGeneric`. Their class heads use
+`QLAT_ENABLE_IF(IsDataValueType<M>::value)` with a defaulted bool (third
+parameter after `N` for `Array`/`ConstArray`), inherit constructors with
+`using Base::Base`, default their special members, and provide one-way
+non-const to const conversions. `ConstVector`/`ConstArray` are
+forward-declared with `QLAT_ENABLE_IF` and defined with
+`QLAT_ENABLE_IF_ND(IsDataValueType<M>::value) B`; `Vector::as_const()`
+returns `ConstVector`, `Array::as_const()` returns the new `ConstArray`, and
+`ConstVector`/`ConstArray` `as_const()` return themselves; `ConstHandle(const
+Handle<M>&)`, `ConstVector(const Vector<M>&)` and `ConstArray(const
+Array<M, N>&)` are one-way, with no reverse conversion. `Vector`/`ConstVector`
+are 16-byte views; `Array` is also constructible from/assignable from
+`Vector<M>` (requiring `N == vec.size()`). `Array`/`ConstArray` are
+pointer-sized fixed-`N` views, and
+`ArrayGeneric` is access-only (constructors, `operator[]`, `data`, `size`,
+`data_size`, `as_const`, view assignment; no arithmetic, storage, resize,
+variable-length behavior or `get_data`). `IsDataVectorType` has 10
+specializations: 8 in `utils.h` (`Vector`, `std::vector`, `Array`,
+`ConstVector`, `ConstArray`, `Handle`, `ConstHandle`, `std::string`) and 2 in
+`vector.h` (`vector`, `box`); `IsGetDataType` derives true for `ConstVector`
+and `ConstArray`, but no new `get_data`/`get_data_const` overloads were added.
+Defaulted bool parameters change mangled names (`Vector<M, true>`,
+`ConstArray<M, N, true>`, etc.), requiring a full qlat/Cython/dependent-example
+rebuild; layouts are unchanged. `handle.h` includes `type-traits.h` and needs
+`IsDataValueType<M>` specializations visible before public wrappers are
+instantiated: include `types.h` (or a header that includes it) first; generic
+bases remain usable without data traits. All 27 `box<Geometry>` uses remain on
+public `box`; the 16 concrete non-data boxes use `boxGeneric`.
+
 ### Field
 
 ```c++
@@ -62,8 +97,8 @@ struct Field {
   // Avoid copy constructor when possible
   // (it is likely not be what you think it is)
   bool initialized;
-  box_acc<Geometry> geo;
-  vector_acc<M> field;
+  box<Geometry> geo;
+  vector<M> field;
   //
   Field() { init(); }
   Field(const Field&) = default;
@@ -156,8 +191,8 @@ struct FieldSelection {
       f_local_idx;  // idx of points on this node (-1 if not selected)
   long n_elems;     // num points of this node
   //
-  vector_acc<int64_t> ranks;  // rank of the selected points
-  vector_acc<long> indices;   // local indices of selected points
+  vector<int64_t> ranks;  // rank of the selected points
+  vector<long> indices;   // local indices of selected points
   //
   FieldSelection() { init(); }
   //
@@ -175,8 +210,8 @@ struct SelectedField {
   //
   bool initialized;
   long n_elems;
-  box_acc<Geometry> geo;
-  vector_acc<M> field;  // field.size() == n_elems * multiplicity
+  box<Geometry> geo;
+  vector<M> field;  // field.size() == n_elems * multiplicity
   //
   SelectedField() { init(); }
   SelectedField(const SelectedField&) = default;
@@ -238,9 +273,17 @@ template <typename M>
 ConstVector<M> get_data_const(const SelectedField<M>& sf);
 ```
 
-`ConstVector<M>` is a public 16-byte view type in `handle.h` (the same size as
-`Vector<M>`); `Vector::as_const()` converts one way to `ConstVector`, with no
-reverse conversion. Read-only accessors `get_elems_const` (all four Field /
+`Vector<M>` and `ConstVector<M>` are public constrained derived classes over
+`VectorGeneric<M>`/`ConstVectorGeneric<M>` and are both 16-byte views;
+`Array<M, N>` and `ConstArray<M, N>` are pointer-sized fixed-`N` views over
+the access-only `ArrayGeneric`/`ConstArrayGeneric` (see "Data containers").
+`Vector::as_const()` returns `ConstVector` and `Array::as_const()` returns
+the new `ConstArray`; `ConstArray(const Array<M, N>&)` and
+`ConstVector(const Vector<M>&)` are one-way, with no reverse conversion.
+`ConstVector`/`ConstArray` are `IsDataVectorType` specializations (10 total,
+including them), so `IsGetDataType` derives true, but no new
+`get_data`/`get_data_const` overloads were added. Read-only accessors
+`get_elems_const` (all four Field /
 FieldM / SelectedField / SelectedPoints definitions), `LatDataT<T>`'s
 `lat_data_get_const`, and the 19 `get_data_const` overloads return
 `ConstVector`. The 19 overloads cover: scalar, qlat and `std::array` arrays,
@@ -248,7 +291,9 @@ FieldM / SelectedField / SelectedPoints definitions), `LatDataT<T>`'s
 `Long size` form, `std::string` -> `ConstVector<char>`, `DataView` -> raw-byte
 `ConstVector<Char>`, a `LatDataT<T>` element-typed view, `qlat::vector`, `box`,
 `SelectedPoints`, `Field`, `SelectedField`, `DistData` and `vector_gpu`. The 19 mutable
-`get_data` overloads are unchanged and all write paths keep using `get_data`;
+`get_data` overloads are unchanged; mutable `get_elems` returns `Vector` and
+read-only `get_elems_const` returns `ConstVector`; `Field` signatures are
+unchanged, and all write paths keep using `get_data`;
 `get_data_size` uses `get_data_const`. `qnorm_double(ConstVector,ConstVector)`
 and the `crc32`/`crc32_par` ConstVector overloads support read-only callers.
 Write callers that still obtain `get_data` through a helper boundary or that

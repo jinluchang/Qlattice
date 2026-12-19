@@ -93,9 +93,9 @@ void cf_simple_pion(std::vector<colorFT>& cf0, std::vector<colorFT>& cf1,
   }
   //
   const Int Dim = 3;
-  qlat::vector<Ty*> d0;
+  qlat::vectorGeneric<Ty*> d0;
   d0.resize(Dim);
-  qlat::vector<Ty*> d1;
+  qlat::vectorGeneric<Ty*> d1;
   d1.resize(Dim);
   for (Int c = 0; c < Dim; c++) {
     d0[c] = (Ty*)qlat::get_data(cf0[c]).data();

@@ -605,7 +605,7 @@ void multiply_m_e_e(FermionField5d& out, const FermionField5d& in,
   const SpinMatrix p_p = (ComplexD)0.5 * (unit + gamma5);
   const SpinMatrix p_m = (ComplexD)0.5 * (unit - gamma5);
   FermionField5d in_copy;
-  ConstHandle<FermionField5d> hin;
+  ConstHandleGeneric<FermionField5d> hin;
   if (&out != &in) {
     hin.init(in);
   } else {
@@ -655,7 +655,7 @@ void multiply_mdag_e_e(FermionField5d& out, const FermionField5d& in,
   const SpinMatrix p_p = (ComplexD)0.5 * (unit + gamma5);
   const SpinMatrix p_m = (ComplexD)0.5 * (unit - gamma5);
   FermionField5d in_copy;
-  ConstHandle<FermionField5d> hin;
+  ConstHandleGeneric<FermionField5d> hin;
   if (&out != &in) {
     hin.init(in);
   } else {

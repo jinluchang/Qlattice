@@ -156,7 +156,7 @@ RealD adaptive_simpson_level(const F& f, const RealD a, const RealD b,
 
 template <typename F>
 struct AdaptiveSimpsonToInf {
-  ConstHandle<F> f;
+  ConstHandleGeneric<F> f;
   RealD start;
   //
   RealD operator()(const RealD x) const
@@ -171,7 +171,7 @@ struct AdaptiveSimpsonToInf {
 
 template <typename F>
 struct AdaptiveSimpsonFromInf {
-  ConstHandle<F> f;
+  ConstHandleGeneric<F> f;
   RealD end;
   //
   RealD operator()(const RealD x) const

@@ -92,9 +92,9 @@ struct eigen_ov {
   /////int ncut0,ncut1;
 
   // buf for pointers
-  vector<Complexq*> rpL;
-  vector<Complexq*> EpL;
-  vector<Complexq*> spL;
+  vectorGeneric<Complexq*> rpL;
+  vectorGeneric<Complexq*> EpL;
+  vectorGeneric<Complexq*> spL;
 
   Int Ns_buf;
   Int nprop_buf;
@@ -1315,9 +1315,9 @@ void prop_L_device(eigen_ov& ei, Complexq* src, Complexq* props, Int Ns,
   Complexq* alpha_bfac = ei.alpha_bfac.data();
   Complexq* alpha_list = ei.alpha_list.data();
   Complexq* eval_list = ei.eval_list.data();
-  vector<Complexq*>& rpL = ei.rpL;
-  vector<Complexq*>& EpL = ei.EpL;
-  vector<Complexq*>& spL = ei.spL;
+  vectorGeneric<Complexq*>& rpL = ei.rpL;
+  vectorGeneric<Complexq*>& EpL = ei.EpL;
+  vectorGeneric<Complexq*>& spL = ei.spL;
   //
   const Geometry& geo = ei.geo;
   fft_desc_basic& fd = get_fft_desc_basic_plan(geo);
