@@ -258,7 +258,7 @@ docstring names its page.
 `qlat-utils/` is the C++17/Cython core package (`pname = qlat_utils`).  Its
 tests are a **standard-library `unittest` suite** in `qlat-utils/tests/` — 22
 test modules, **692 tests** (all run by default; 0 skipped, 0 xfailed,
-including the multi-chunk `LatData` encoding round trip, the `DataView` C++ public-field/constructor and tagged-error taxonomy tests, the `MemType::Both` C++ public-API contract (`test_memtype_both.py`/`test_memtype_both.cpp`: CPU-only Cpu-equivalence and CUDA/HIP dual-buffer matrices, public `MemoryView`/`vector`/`box` lifecycle and layouts, standalone `<qlat-utils/memory.h>` and installed internal `memory-device.h` self-containment probes, a public-surface token/inline-policy guard (no inline function definitions or `API inline`; `API` declarations for the moved functions; `qacc` allowlist declared in `memory.h` and defined in `memory-device.h`), a static-state API guard (`test_api_functions_with_static_state_are_out_of_line`: no `API inline`/`API static` function bodies in installed qlat-utils headers; moved state getters are `API` declarations with out-of-line definitions), and expanded Cython/PXD exclusion guards; `get_alignment(MemType::Both)` throws and non-Both alignments are positive; external `adopt_external`/bank-sharing C++ coverage; `Memory` internals are not part of this contract, with internal field/constructor shape guarded by source-token checks), the public `MemoryView`/`vector`/`box` layout/field `static_assert`s (CPU-only `MemoryView` 16, `vector` 24, `box` 16; CUDA/HIP `MemoryView` 24, `vector` 32, `box` 24; `MemoryView` has `memory_index`/`p` and conditional `p_acc` only, standard-layout but not trivially copyable; `vector`/`vectorGeneric` have `memory_view` then `n`; `box`/`boxGeneric` have `memory_view` only and no `n`/size accessor; no direct `memory_index`/`mem_type` in either), external-memory adoption and bank-slot sharing, copy/move transfer, deep-copy assignment, mutation guards, typed-empty slots, strict `p`/`p_acc` access, `get_data` contracts, `test_memtype_conversions_and_both`, `test_sync_and_mutations`, `test_qacc_closures`, and `test_alloc_alignment_and_low_level_api`; the old `MemoryAcc`/mirror/two-TU tests are removed), the
+including the multi-chunk `LatData` encoding round trip, the `DataView` C++ public-field/constructor and tagged-error taxonomy tests, the `MemType::Both` C++ public-API contract (`test_memtype_both.py`/`test_memtype_both.cpp`: CPU-only Cpu-equivalence and CUDA/HIP dual-buffer matrices, public `MemoryView`/`vector`/`box` lifecycle and layouts, standalone `<qlat-utils/memory.h>` and installed internal `memory-device.h` self-containment probes, a public-surface token/inline-policy guard (no inline function definitions or `API inline`; `API` declarations for the moved functions; `qacc` allowlist declared in `memory.h` and defined in `memory-device.h`), a static-state API guard (`test_api_functions_with_static_state_are_out_of_line`: no `API inline`/`API static` function bodies in installed qlat-utils headers; moved state getters are `API` declarations with out-of-line definitions), and expanded Cython/PXD exclusion guards; `get_alignment(MemType::Both)` throws and non-Both alignments are positive; external `adopt_external`/bank-sharing C++ coverage, ownership/`set_mem_type` guards, and `NonPlainElement` shared relocation/exception paths; `Memory` internals are not part of this contract, with internal ownership/constructor/`set_mem_type` shape guarded by source-token checks), the public `MemoryView`/`vector`/`box` layout/field `static_assert`s (CPU-only `MemoryView` 16, `vector` 24, `box` 16; CUDA/HIP `MemoryView` 24, `vector` 32, `box` 24; `MemoryView` has `memory_index`/`p` and conditional `p_acc` only, standard-layout but not trivially copyable; `vector`/`vectorGeneric` have `memory_view` then `n`; `box`/`boxGeneric` have `memory_view` only and no `n`/size accessor; no direct `memory_index`/`mem_type` in either), external-memory adoption and bank-slot sharing, copy/move transfer, deep-copy assignment, mutation guards, typed-empty slots, strict `p`/`p_acc` access, `get_data` contracts, `test_memtype_conversions_and_both`, `test_sync_and_mutations`, `test_qacc_closures`, `test_alloc_alignment_and_low_level_api`, `test_memory_type_change_ownership_rules` and `test_non_plain_vector_shared_type_change`; the old `MemoryAcc`/mirror/two-TU tests are removed), the
 read-only
 `get_data_const`/`ConstVector` C++ contract and static guards, the `lat-data-diff`
 CLI regression test, the DataType order/underlying-type/string-policy checks,
@@ -336,7 +336,9 @@ python3 -m unittest discover -s qlat-utils/tests -t qlat-utils -v
 
 `python3 -m pytest qlat-utils/tests` works from the repository root too.
 
-Measured for the task-262 external-memory and remaining view-API cleanup: the default/CUDA/cudasupport Nix install checks report **692 passed, 3061 subtests passed** in 8.92 s / 36.62 s / 36.53 s, with 0 skipped. The direct one-rank suite reports **692 passed, 3073 subtests** in 8.71 s / 8.57 s / 8.57 s. The full two-rank suite was not rerun; the last default two-rank check ran only `tests/test_mpi.py` and reported **32 passed per rank** (0.35/0.34 s). The previous task-262 API/static audit and MemoryView/view/geometry cleanup Nix checks reported **692 passed, 3061 subtests passed** in 8.86 s / 37.35 s / 37.38 s, with 0 skipped; its direct one-rank suite reported **692 passed** in 9.60 s / 34.38 s / 34.19 s (that direct environment lacked `pytest-subtests`, so no subtest count). The previous task-262 memory-device Nix checks were 691/3061 (8.89 s default/38.34 s CUDA/37.13 s cudasupport) and its direct suite 691/3073 (9.29/34.58/35.65 s), with the earlier two-rank run 184 passed, 566 subtests per rank (default 13.31/13.14 s; CUDA 23.89/23.91 s). Historical task-262 inline-policy Nix checks were 690/3050 (7.78 s default/31.33 s CUDA/31.43 s cudasupport) and its earlier public-surface direct run was 690/7.36 s; task-253 Nix checks were 687/3039 (7.96 s default/31.19 s CUDA); task-250 Nix checks were 11.18 s default/37.50 s CUDA; task-245 direct was 7.24/26.26 s (CUDA Nix 30.17 s) and the task-242 default run was 7.39 s.
+Measured for the task-262 Memory ownership refactor and non-plain vector fix: the default/CUDA/cudasupport Nix install checks report **692 passed, 3061 subtests passed** in 8.87 s / 38.85 s / 38.99 s, with 0 skipped (build logs `tmp/memown-*-build*.log`). The direct one-rank suites report **692 passed** in 11.92 s / 33.85 s / 33.79 s (no subtest count in that direct environment). The full two-rank suite was not rerun; the last default two-rank check ran only `tests/test_mpi.py` and reported **32 passed per rank** (0.35/0.34 s). The full `--group tests` gate was not rerun for this refactor (**gate held**); `lint.py --check` and `git diff --check` were not rerun for this docs-only pass. The C++ `dist-io` and `selected-field` examples passed in default, CUDA and cudasupport (exit 0; `tmp/memown-examples-*`). The previous task-262 external-memory and remaining view-API cleanup Nix checks reported **692 passed, 3061 subtests passed** in 8.92 s / 36.62 s / 36.53 s, with 0 skipped; its direct one-rank suite reported **692 passed, 3073 subtests** in 8.71 s / 8.57 s / 8.57 s; its gate finished in **400.9 s** with exit 0 (all 14 builds).
+
+The previous task-262 API/static audit and MemoryView/view/geometry cleanup Nix checks reported **692 passed, 3061 subtests passed** in 8.86 s / 37.35 s / 37.38 s, with 0 skipped; its direct one-rank suite reported **692 passed** in 9.60 s / 34.38 s / 34.19 s (that direct environment lacked `pytest-subtests`, so no subtest count). The previous task-262 memory-device Nix checks were 691/3061 (8.89 s default/38.34 s CUDA/37.13 s cudasupport) and its direct suite 691/3073 (9.29/34.58/35.65 s), with the earlier two-rank run 184 passed, 566 subtests per rank (default 13.31/13.14 s; CUDA 23.89/23.91 s). Historical task-262 inline-policy Nix checks were 690/3050 (7.78 s default/31.33 s CUDA/31.43 s cudasupport) and its earlier public-surface direct run was 690/7.36 s; task-253 Nix checks were 687/3039 (7.96 s default/31.19 s CUDA); task-250 Nix checks were 11.18 s default/37.50 s CUDA; task-245 direct was 7.24/26.26 s (CUDA Nix 30.17 s) and the task-242 default run was 7.39 s.
 The static guards
 cover the guarded class head, the retained in-class `static_assert`, the
 moved definitions and explicit instantiations, `QLAT_ENABLE_IF`/
@@ -395,7 +397,9 @@ including the static guard tests that pass against the headers,
 Cython/PXD `p_acc` guard, and the new API/static-state out-of-line guard), and
 `test_geometry_cow.py` has 10 Geometry copy-on-write tests (8 static/Cython/
 example guards, a C++ contract compile/run harness, and a Python
-`swap_sp_cast` return/immutability check). With the task-262 external-memory and remaining view-API cleanup, the qlat Nix install check reports **184 passed, 2 skipped, 564 subtests** in 7.16 s default, 21.99 s CUDA and 21.94 s cudasupport, where the two skipped static guards reference the sibling qlat-utils/examples-py trees absent from the qlat-only source build. The direct one-rank suite reports **186 passed, 564 subtests** in 7.84 s default, 7.87 s CUDA and 7.88 s cudasupport. The full two-rank suite was not rerun; the last default two-rank check ran `tests/test_mpi.py` only and reported **32 passed per rank** (0.35/0.34 s). The previous task-262 API/static audit and MemoryView/view/geometry cleanup Nix checks were 183 passed, 2 skipped, 564 subtests (7.13 s default, 21.90 s CUDA, 22.00 s cudasupport), its direct one-rank suite 185 passed (7.88/20.19/20.75 s), and the previous task-262 memory-device Nix checks were 182 passed, 2 skipped, 564 subtests (7.07 s default, 21.76 s CUDA, 21.80 s cudasupport), its direct suite 184 passed, 564 subtests (7.79 s default, 20.57 s CUDA, 22.70 s cudasupport), and its earlier two-rank run 184 passed, 566 subtests per rank (default 13.31/13.14 s; CUDA 23.89/23.91 s). Historical task-262 inline-policy Nix checks were 182+2 skipped/564 subtests (7.12 s default, 22.67 s CUDA, 22.77 s cudasupport), with its earlier public-surface direct run 184/7.74 s. Task-253 Nix
+`swap_sp_cast` return/immutability check). Measured for the task-262 Memory ownership refactor and non-plain vector fix: the qlat Nix install checks report **184 passed, 2 skipped, 564 subtests** (7.07 s default, 21.62 s CUDA, 21.55 s cudasupport), the two skips being the sibling-tree static guards absent from a qlat-only source build (build logs `tmp/memown-*-build*.log`). The direct one-rank suite reports **186 passed** (9.41 s default, 20.36 s CUDA, 20.91 s cudasupport; no subtest count in that direct environment). The full two-rank suite was not rerun; the last default two-rank check ran `tests/test_mpi.py` only and reported **32 passed per rank** (0.35/0.34 s). The full `--group tests` gate was not rerun for this refactor (**gate held**); `lint.py --check` and `git diff --check` were not rerun for this docs-only pass. The C++ `dist-io` and `selected-field` examples passed in default, CUDA and cudasupport (exit 0; `tmp/memown-examples-*`). The previous task-262 external-memory and remaining view-API cleanup Nix checks reported **184 passed, 2 skipped, 564 subtests** (7.16 s default, 21.99 s CUDA, 21.94 s cudasupport) and its direct one-rank suite **186 passed, 564 subtests** (7.84 s default, 7.87 s CUDA, 7.88 s cudasupport).
+
+The previous task-262 API/static audit and MemoryView/view/geometry cleanup Nix checks were 183 passed, 2 skipped, 564 subtests (7.13 s default, 21.90 s CUDA, 22.00 s cudasupport), its direct one-rank suite 185 passed (7.88/20.19/20.75 s), and the previous task-262 memory-device Nix checks were 182 passed, 2 skipped, 564 subtests (7.07 s default, 21.76 s CUDA, 21.80 s cudasupport), its direct suite 184 passed, 564 subtests (7.79 s default, 20.57 s CUDA, 22.70 s cudasupport), and its earlier two-rank run 184 passed, 566 subtests per rank (default 13.31/13.14 s; CUDA 23.89/23.91 s). Historical task-262 inline-policy Nix checks were 182+2 skipped/564 subtests (7.12 s default, 22.67 s CUDA, 22.77 s cudasupport), with its earlier public-surface direct run 184/7.74 s. Task-253 Nix
 checks were
 181+2 skipped/564 (7.59 s default, 25.62 s CUDA); task-250 Nix checks were
 181+2 skipped/564 (8.63 s default, 23.05 s CUDA). A task-245 recheck reported
@@ -500,7 +504,9 @@ decomposition, which a fixed `total_site` would violate).  `tests/test_mpi.py`
 branches on `q.get_num_node()` instead of skipping, so its 32 tests run at one
 rank as well as at two.
 
-Measured for the task-262 external-memory and remaining view-API cleanup: the qlat Nix install checks report **184 passed, 2 skipped, 564 subtests** (7.16 s default, 21.99 s CUDA, 21.94 s cudasupport). The direct one-rank suite reports **186 passed, 564 subtests** in 7.84 s default, 7.87 s CUDA and 7.88 s cudasupport. The full two-rank suite was not rerun; the last default two-rank check ran `tests/test_mpi.py` only and reported **32 passed per rank** (0.35/0.34 s). The previous task-262 API/static audit and MemoryView/view/geometry cleanup Nix checks were 183 passed, 2 skipped, 564 subtests (7.13 s default, 21.90 s CUDA, 22.00 s cudasupport), its direct one-rank suite 185 passed (7.88/20.19/20.75 s), and the previous task-262 memory-device Nix checks were 182 passed, 2 skipped, 564 subtests (7.07 s default, 21.76 s CUDA, 21.80 s cudasupport), its direct suite 184 passed, 564 subtests (7.79 s default, 20.57 s CUDA, 22.70 s cudasupport), and its earlier two-rank run **184 passed, 566 subtests per rank** in both default and CUDA builds (13.31/13.14 s default, 23.89/23.91 s CUDA). Historical task-262 inline-policy Nix checks were 182+2 skipped/564 (7.12 s default, 22.67 s CUDA, 22.77 s cudasupport) and its earlier public-surface direct run was 184/7.74 s. The historical task-243 two-rank run before the geometry tests reported
+Measured for the task-262 Memory ownership refactor and non-plain vector fix: the qlat Nix install checks report **184 passed, 2 skipped, 564 subtests** (7.07 s default, 21.62 s CUDA, 21.55 s cudasupport), the two skips being the sibling-tree static guards absent from a qlat-only source build (build logs `tmp/memown-*-build*.log`). The direct one-rank suite reports **186 passed** (9.41 s default, 20.36 s CUDA, 20.91 s cudasupport; no subtest count in that direct environment). The full two-rank suite was not rerun; the last default two-rank check ran `tests/test_mpi.py` only and reported **32 passed per rank** (0.35/0.34 s). The full `--group tests` gate was not rerun for this refactor (**gate held**); `lint.py --check` and `git diff --check` were not rerun for this docs-only pass. The C++ `dist-io` and `selected-field` examples passed in default, CUDA and cudasupport (exit 0; `tmp/memown-examples-*`). The previous task-262 external-memory and remaining view-API cleanup Nix checks reported **184 passed, 2 skipped, 564 subtests** (7.16 s default, 21.99 s CUDA, 21.94 s cudasupport) and its direct one-rank suite **186 passed, 564 subtests** (7.84 s default, 7.87 s CUDA, 7.88 s cudasupport).
+
+The previous task-262 API/static audit and MemoryView/view/geometry cleanup Nix checks were 183 passed, 2 skipped, 564 subtests (7.13 s default, 21.90 s CUDA, 22.00 s cudasupport), its direct one-rank suite 185 passed (7.88/20.19/20.75 s), and the previous task-262 memory-device Nix checks were 182 passed, 2 skipped, 564 subtests (7.07 s default, 21.76 s CUDA, 21.80 s cudasupport), its direct suite 184 passed, 564 subtests (7.79 s default, 20.57 s CUDA, 22.70 s cudasupport), and its earlier two-rank run **184 passed, 566 subtests per rank** in both default and CUDA builds (13.31/13.14 s default, 23.89/23.91 s CUDA). Historical task-262 inline-policy Nix checks were 182+2 skipped/564 (7.12 s default, 22.67 s CUDA, 22.77 s cudasupport) and its earlier public-surface direct run was 184/7.74 s. The historical task-243 two-rank run before the geometry tests reported
 **174 passed per rank** (0 skipped; 4.69 s and 4.67 s).
 There are no rank-dependent or `qlat_ref`-import skips in the direct full-tree
 runs; the only skips are the two sibling-tree static guards in the qlat-only
@@ -584,16 +590,22 @@ Configuration: `.clang-format` (Google base, Linux braces, left pointers).
 - **Narrow private-member exception (task-254, updated by task-260/task-262):**
   `Memory` in non-installed
   `qlat-utils/qlat_utils/lib/memory-internal.h` has exactly one private data
-  member, its non-negative `Long ref_count`, together with `friend struct
-  MemoryView` and four private `memory_view_*` friend helpers
-  (copy/move/swap/clear); its public fields include
-  `bool is_external_memory = false` after `alignment`, and its public helpers
-  are `get_ref_count()`/`is_owned()`/`is_external()`/`is_empty()`, while the
-  counting mutators are private. This is the sole exception to the
-  all-public rule, is required by the internal memory-bank/`MemoryView` design,
-  and must not be generalized to other records. `Memory` remains a `struct` (not
-  `class`), its other members stay public, and Cython/PXD does not declare
-  `Memory` or the private member at all. See the consolidated
+  member, its non-negative `Long ref_count`, together with private storage/type
+  helpers and `friend struct MemoryView` plus the four `memory_view_*` friend
+  helpers (copy/move/swap/clear); its public fields include
+  `bool is_external_memory = false` after `alignment`, and its public methods
+  include `get_ref_count()`, `is_owned()`, `is_external()`, `is_empty()`, the
+  public refcount mutators (`add_ref`, `increase_ref_count`, `release_ref`,
+  `decrease_ref_count`), the public accessors/storage helpers (`get_p`,
+  `get_p_acc`, `get_size`, `get_mem_type`, `get_alignment`, `data_size`,
+  `set_zero`, `copy_from`, `sync_to_acc`, `sync_to_cpu`, `check_sync_range`),
+  and the copy-deleted/noexcept-move special members. `Memory::set_mem_type` is
+  a private storage-only friend of `MemoryView`; public type changes go through
+  `MemoryView::set_mem_type`/`set_slot_mem_type`. This is the sole exception to
+  the all-public rule, is required by the internal memory-bank/`MemoryView`
+  design, and must not be generalized to other records. `Memory` remains a
+  `struct` (not `class`), its other members stay public, and Cython/PXD does not
+  declare `Memory` or the private member at all. See the consolidated
   `Memory`/`MemoryView` contract below.
 - Order struct elements as: support declarations required by a non-static data
   field (dependency exceptions), non-static data members (preserve their
@@ -695,7 +707,7 @@ Configuration: `.clang-format` (Google base, Linux braces, left pointers).
   helpers are removed (no aliases), and the former `GetBasicDataType` name is
   removed (no alias; use `IsDataContainerType`).
 - `qlat-utils/qlat_utils/include/qlat-utils/memory.h` is the installed,
-  self-contained public memory header (156 lines; listed in
+  self-contained public memory header (162 lines; listed in
   `qlat-utils/qlat_utils/include/qlat-utils/meson.build`). It includes `config.h`, `env.h`, `qacc.h`, `qassert.h`, `timer.h`, `<cstddef>` and, at the end, `<qlat-utils/memory-device.h>` (the installed internal `memory-device.h`, 146 lines, is listed next to `memory.h` in `qlat-utils/qlat_utils/include/qlat-utils/meson.build`, includes `memory.h` and holds the `qacc`/device inline definitions, so both include orders are self-contained and no non-installed header is included by an installed header); the guarded `<malloc.h>` moved with `displayln_malloc_stats` to `lib/cache.cpp` and is no longer in `memory.h`; it does not include `vector.h`, `handle.h`, `utils.h`,
   `qacc-func.h`, `cache.h` or STL containers. It exposes only the public memory
   API (`MemoryView`, MemType/alignment helpers, low-level alloc/free/copy/set,
@@ -1128,9 +1140,9 @@ Current consolidated contract (keep these docs in sync with code):
   `IsBasicLatDataType<T>::dtype`, and the 29 element and 14 split helpers are
   unguarded plain templates.
 - **Memory API and `memory.h`:** the installed `memory.h` is the minimal public
-  memory header (156 lines) and includes `config.h`, `env.h`, `qacc.h`,
+  memory header (162 lines) and includes `config.h`, `env.h`, `qacc.h`,
   `qassert.h`, `timer.h`, `<cstddef>` and, at the end,
-  `<qlat-utils/memory-device.h>` (the installed internal `memory-device.h`, 143
+  `<qlat-utils/memory-device.h>` (the installed internal `memory-device.h`, 146
   lines, is listed next to `memory.h` in
   `qlat-utils/qlat_utils/include/qlat-utils/meson.build`, includes `memory.h`
   and holds the `qacc`/device inline definitions, so both include orders are
@@ -1144,8 +1156,9 @@ Current consolidated contract (keep these docs in sync with code):
   `free_mem` overloads, `copy_mem`, `set_mem`, `MemoryView`,
   `get_copy_exec_mem_type(dst, src)`, `sync_after_write(MemoryView&, exec)` and
   `displayln_malloc_stats`. The non-installed
-  `qlat-utils/qlat_utils/lib/memory-internal.h` owns `Memory` (with private
-  `ref_count` and `friend struct MemoryView`), `MemoryStats`/`get_mem_stats`,
+  `qlat-utils/qlat_utils/lib/memory-internal.h` owns `Memory` (ownership/refcount
+  API, private `ref_count`, `friend struct MemoryView`, private friend
+  `Memory::set_mem_type`), `MemoryStats`/`get_mem_stats`,
   `MemCache`/`mk_mem_cache_vec`/`get_mem_cache`, `alloc_mem_alloc`/
   `free_mem_free`, the tuning/stat helpers (`get_mem_chunk_size`,
   `get_chunked_mem_size`, `get_mem_cache_max_size`, `get_alloc_mem_max_size`,
@@ -1158,7 +1171,7 @@ Current consolidated contract (keep these docs in sync with code):
   `MemType`), `MemoryViewMap`/`get_memory_view_map`, the memory
   bank (`get_memory_bank`, `get_memory_bank_empty_slot_index_list`,
   `get_memory`/`get_memory_const`, `memory_bank_acquire_slot`,
-  `memory_bank_push_empty_slot`, `memory_bank_set_mem_type`,
+  `memory_bank_push_empty_slot` (`memory_bank_set_mem_type` removed),
   `memory_bank_sync`, `memory_bank_refresh_views`,
   `memory_bank_clear_owned_storage`) and the `memory_view_*` lifecycle helpers
   (declared as friends of `Memory`, defined in `lib/vector.cpp`); `lib/vector.cpp`
@@ -1180,7 +1193,7 @@ Current consolidated contract (keep these docs in sync with code):
   guard (no `API inline` or line-leading `inline`; `API` declarations for the
   moved functions; allowlisted `qacc` markers present).
 
-    The installed `memory.h` (156 lines) and the installed internal `memory-device.h`
+    The installed `memory.h` (162 lines) and the installed internal `memory-device.h`
   (146 lines, listed next to `memory.h` in
   `qlat-utils/qlat_utils/include/qlat-utils/meson.build`) split declarations from
   device definitions. `memory.h` keeps the `MemoryView` layout fields and all
@@ -1232,44 +1245,76 @@ Current consolidated contract (keep these docs in sync with code):
   the bank, shares that slot, and installs fresh owned geometry.
   `FieldG`/`SelectedFieldG` raw-pointer and `vector_gpu` overload paths alias
   external memory via `MemoryView::adopt_external` so in-place writes still
-  reach the external buffer; owned paths transfer ownership of the base
-  `Field` storage, and `field_gpu` is a non-owning alias with `is_copy=true`.
-  External aliases never keep the source allocation alive.
-- **`Memory` external-memory record:** `struct API Memory` remains internal to
-  `lib/memory-internal.h`. Its public fields are `p`, conditional `p_acc`,
-  `Long size`, `mutable MemType mem_type`, `Int alignment = 1`, then
-  `bool is_external_memory = false`, followed by one private non-negative
-  `Long ref_count` (the narrow private-member exception; friends `MemoryView`
-  and `memory_view_copy_construct`/`memory_view_move_construct`/
-  `memory_view_swap_impl`/`memory_view_clear_impl`). The layout is now 40 bytes
-  CPU-only and 48 bytes CUDA/HIP (still not part of installed ABI). It has
-  proper default and parameterized constructors (the parameterized constructor
-  creates an owned or external live record with `ref_count=1`), copy/move
-  constructors, copy/move assignment via copy-and-swap, `swap`, `clear` and a
-  destructor; all `Memory` creation goes through constructors.
-  `get_ref_count()` returns the plain non-negative live-reference count;
-  `is_owned()` is `ref_count > 0 and not is_external_memory`, `is_external()`
-  is `ref_count > 0 and is_external_memory`, and `is_empty()` is
-  `ref_count == 0`. On last release an owned slot frees raw storage (both sides
-  for CUDA/HIP dual Both) with `Memory::alignment`; an external slot clears its
-  record without freeing; `p`/`p_acc`/`size` clear and `alignment` resets to
-  1. Alignment remains owned by each record.
-- **`MemoryView`, bank lookup and external adoption:** `MemoryView` keeps its
-  public 16/24-byte CPU/CUDA layout (`memory_index`, `p`, conditional `p_acc`)
-  and the same host/device special-member split; no `is_view` query or view
-  flag remains. The host factories are
-  `adopt_owned(p, p_acc, size, mem_type, alignment)` and the new
-  `adopt_external(p, p_acc, size, mem_type, alignment)`. `adopt_external`
+  reach the external buffer. For owned `field_gpu` storage they allocate fresh
+  owned `MemoryView` storage with `adopt_owned(size, target, alignof(M))`, copy
+  the legacy `field_gpu` data into it, release the legacy `vector_gpu` buffer
+  through its original path, and make `field_gpu` a non-owning alias
+  (`is_copy=true`) of the base storage. External aliases never keep the source
+  allocation alive.
+- **`Memory` ownership record (internal `lib/memory-internal.h`):** `struct API
+  Memory` keeps its public fields `p`, conditional `p_acc`, `Long size`,
+  `mutable MemType mem_type`, `Int alignment = 1`, then
+  `bool is_external_memory = false`, followed by the one private non-negative
+  `Long ref_count` (the narrow private-member exception; friends `MemoryView` and
+  the four `memory_view_*` helpers). Its layout remains 40 bytes CPU-only and
+  48 bytes CUDA/HIP with `alignof(Memory) == 8` (not part of installed ABI).
+  The default constructor is an empty record (`ref_count=0`); the explicit
+  owned constructor `Memory(Long size, MemType, Long alignment=1)` allocates and
+  owns storage (`ref_count=1`; dual Both allocates Cpu+Acc and frees the Cpu
+  side if the Acc allocation fails; zero size allocates nothing and records an
+  owned zero-size typed slot); the explicit-pointer constructor `Memory(void* p,
+  void* p_acc, Long size, MemType, Long alignment=1)` always wraps external
+  storage (`is_external_memory=true`, `ref_count=1`) and never allocates or
+  frees. Copy construction/assignment are deleted; move construction/assignment
+  are `noexcept`, transfer the record and reset the source; the destructor frees
+  owned storage; `swap`, `clear`, `reset` (alias of `clear`) and
+  `clear_storage(target)` are available (`clear`/`reset` release owned storage;
+  `clear_storage` keeps a live zero-size typed slot, preserves the refcount and
+  never frees external storage). Public refcount mutators are
+  `add_ref`/`increase_ref_count` and `release_ref`/`decrease_ref_count`;
+  public accessors are `get_ref_count()`, `get_p()`, `get_p_acc()`, `get_size()`,
+  `get_mem_type()`, `get_alignment()`, `data_size()`, `is_owned()`,
+  `is_external()`, `is_empty()`, `set_zero()`, `copy_from()`, `sync_to_acc()`,
+  `sync_to_cpu()` and `check_sync_range()`. `is_owned()` is `ref_count > 0 and
+  not is_external_memory`, `is_external()` is `ref_count > 0 and
+  is_external_memory`, and `is_empty()` is `ref_count == 0`. On last release an
+  owned slot frees raw storage (both sides for CUDA/HIP dual Both) with
+  `Memory::alignment`; an external slot clears its record without freeing;
+  `p`/`p_acc`/`size` clear and `alignment` resets to 1. Alignment remains owned
+  by each record. `alloc_mem`/`free_mem` are called only by `Memory` (and
+  tests). `Memory::set_mem_type` is a private storage-only friend of
+  `MemoryView` (no bank index/map propagation): external memory is rejected
+  with `qerr` including same-type and zero-size calls, shared owned slots are
+  allowed with the refcount preserved, zero-size or `is_same_mem_type` slots
+  just relabel, and a changed layout allocates/copies a temporary `Memory` and
+  swaps.
+- **`MemoryView`, `set_mem_type`, adoption and bank lookup:** `MemoryView` keeps
+  its public 16/24-byte CPU/CUDA layout (`memory_index`, `p`, conditional
+  `p_acc`) and the same host/device special-member split; no `is_view` query or
+  view flag remains. Its host factories are `adopt_owned(Long size, MemType,
+  Long alignment=1)`, which allocates/owns a fresh slot through `Memory`'s owned
+  constructor, and `adopt_external(p, p_acc, size, mem_type, alignment)`, which
   validates size, positive power-of-two alignment within `Int`, and non-NULL
-  storage for nonempty data, marks `is_external_memory=true` with
-  `ref_count=1`, maps the public pointers, and inserts the bank/index-map
-  slot; it asserts `p_acc == NULL` in CPU-only builds. The bank-facing public
-  methods are `get_slot_mem_type`, `set_slot_mem_type`, `get_slot_size`,
-  `get_slot_ref_count`, `is_slot_owned`, `is_slot_external`, `is_slot_empty`,
-  `can_write_slot`, `get_storage_p`, `get_storage_p_acc`, `sync_to_acc`/
-  `sync_to_cpu`, `clear_owned_storage`, `check_consistency`, static
-  `sync_bank`, and `adopt_owned`/`adopt_external`; `is_slot_borrowed`,
-  `is_view` and `adopt_borrowed` are removed. The public
+  storage for nonempty data, marks `is_external_memory=true` with `ref_count=1`,
+  maps the public pointers, and inserts the bank/index-map slot (asserting
+  `p_acc == NULL` in CPU-only builds). `MemoryView::set_mem_type(mem_type)` is
+  the sole public bank/type-change entry: it validates the live index,
+  registration and refcount-map size, synchronizes the bank, calls the private
+  friend `Memory::set_mem_type` (storage-only: no index/map, rejects external
+  with `qerr` even for same-type/zero-size calls, allows shared owned slots,
+  preserves `ref_count`, relabels zero-size/`is_same_mem_type` slots, and
+  reallocates/copies/swaps for a changed storage layout), refreshes `p`/`p_acc`
+  for every registered `MemoryView` of that slot via
+  `memory_bank_refresh_views`, and revalidates the slot; `set_slot_mem_type` is
+  a backward-compatible alias. The old `memory_bank_set_mem_type` is removed.
+  `vectorGeneric`/`boxGeneric` `set_mem_type` calls this entry: shared owned
+  slots may change in place, external slots are rejected, and no detach path
+  exists. The bank-facing public methods are `get_slot_mem_type`, `set_mem_type`,
+  `set_slot_mem_type`, `get_slot_size`, `get_slot_ref_count`, `is_slot_owned`,
+  `is_slot_external`, `is_slot_empty`, `can_write_slot`, `get_storage_p`,
+  `get_storage_p_acc`, `sync_to_acc`/`sync_to_cpu`, `clear_owned_storage`,
+  `check_consistency`, static `sync_bank`, and `adopt_owned`/`adopt_external`;
+  `is_slot_borrowed`, `is_view` and `adopt_borrowed` are removed. The public
   `memory_view_find_bank_slot(p, size, mem_type, alignment)` declaration lives
   in installed internal `memory-device.h` and is defined out-of-line in
   `lib/vector.cpp`; it scans live bank slots with matching pointer/size/
@@ -1278,6 +1323,22 @@ Current consolidated contract (keep these docs in sync with code):
   metadata, and errors when the pointer is not in the bank.
   `data()`/`data_acc()`/`null()` and the strict host/Acc pointer rules are
   unchanged.
+- **Non-plain `vectorGeneric`/`boxGeneric`:** `vectorGeneric<M>` with non-plain
+  `M` (`!is_plain_vector_element<M>`) uses element-aware relocation in
+  `set_mem_type`: copy-construct the old elements into a temporary CPU-owned
+  `MemoryView`, destroy the old elements, relabel/reallocate the shared slot
+  through `MemoryView::set_mem_type` (the sole bank entry; no detach path), then
+  placement-copy-construct the target elements in the new storage and destroy
+  the temporary. A failure while filling the temporary or constructing the
+  target restores the old type/data in the same slot (refcount and index
+  preserved); a failure during the restore path calls `std::terminate`. Plain
+  `vector` elements just call `MemoryView::set_mem_type`. Non-plain
+  `vectorGeneric` storage is placement-constructed/destroyed, and handle-bearing
+  metadata requested as `Acc`/`CommAcc` uses managed `Uvm` while Cpu/Comm/Uvm
+  targets are kept. `boxGeneric` has no element-lifetime support for non-plain
+  `M`: it performs raw `copy_mem`/storage operations without construction or
+  destruction, so non-plain box use is unsupported and not lifetime-safe; use
+  `vectorGeneric` for non-plain elements.
 - **Index map, bank and ownership states:** `MemoryViewMap` maps a bank index
   to the set of live host `MemoryView*`; the set size equals the plain
   `Memory::ref_count` (equivalently `get_slot_ref_count()`) for live owned or
@@ -1299,9 +1360,9 @@ Current consolidated contract (keep these docs in sync with code):
   `vector` 32 bytes (`memory_view` 0, `n` 24), `box` 24 bytes (`memory_view` 0),
   and measured `Field<Char>` 72, `SelectedField<Char>` 80 and `FieldSelection`
   216. The internal `Memory` record now has a 40-byte CPU-only layout and a
-  48-byte CUDA/HIP layout (`bool is_external_memory = false` follows `Int
-  alignment`, with the private `ref_count` at the end); it is not part of the
-  installed ABI surface. The
+  48-byte CUDA/HIP layout with `alignof(Memory) == 8` (`bool is_external_memory =
+  false` follows `Int alignment`, with the private `ref_count` at the end); it
+  is not part of the installed ABI surface. The
   task-260 ABI break from inline-`Memory` handles, task-253 `MemoryAcc`/handle
   layouts and the task-260 unconditional-`p_acc` layouts (CPU-only `MemoryView`
   24, `vector` 32, `box` 24 and Field/SelectedField/FieldSelection 72/80/216)
@@ -1333,7 +1394,9 @@ Current consolidated contract (keep these docs in sync with code):
   `test_external_memory`, `test_typed_empty_and_clear`,
   `test_strict_access_and_null`, `test_get_data_contracts`,
   `test_memtype_conversions_and_both`, `test_sync_and_mutations`,
-  `test_qacc_closures` and `test_alloc_alignment_and_low_level_api`. `test_memtype_both.py` has six
+  `test_qacc_closures`, `test_alloc_alignment_and_low_level_api`,
+`test_memory_type_change_ownership_rules` and
+`test_non_plain_vector_shared_type_change`. `test_memtype_both.py` has six
   tests: `test_api_functions_with_static_state_are_out_of_line`,
   `test_cython_and_pxd_do_not_reference_p_acc`,
   `test_memory_header_public_surface`, `test_memory_header_self_contained`,
@@ -1346,9 +1409,16 @@ Current consolidated contract (keep these docs in sync with code):
   definitions/`API inline` in both, requires `adopt_external`/
   `is_slot_external` and `memory_view_find_bank_slot` (with no old
   `find_bank_slot`), rejects `is_view`/`set_view`/`adopt_borrowed`/
-  `is_slot_borrowed`, checks `struct Memory` construction/special-member
-  tokens and the non-negative `ref_count`/`is_external_memory` internal shape,
-  and checks the allowlisted `qacc` markers;
+  `is_slot_borrowed`, checks the ownership/constructor/special-member shape
+  (`Memory() = default;`, owned and explicit-pointer constructors, deleted copy
+  construction/assignment, noexcept move construction/assignment, destructor,
+  `swap`/`clear`/`reset`/`clear_storage`, public refcount mutators and storage
+  helpers, private `Memory::set_mem_type` with `qerr` and no `ref_count == 1`,
+  `Long ref_count = 0;`, `bool is_external_memory = false;`, and the
+  `new_memory(...)` constructor tokens), checks that `memory_bank_set_mem_type`
+  and vector `is_view`/`adopt_borrowed` remain absent and that vector
+  relocation uses `relocate_non_plain_elements`, and checks the allowlisted
+  `qacc` markers;
   the new `test_api_functions_with_static_state_are_out_of_line` scans installed
   qlat-utils headers, forbids `API inline` and `API static` function bodies,
   requires `API` on `get_all_caches`, and maps the moved static-state getters
@@ -1650,17 +1720,23 @@ Current consolidated contract (keep these docs in sync with code):
   `vector_share_cast`.
   `set_field_from_pointer` shares an existing bank slot through
   `memory_view_find_bank_slot` and has no `is_copy`; `FieldG`/`SelectedFieldG`
-  raw-pointer paths alias external memory through `adopt_external`, owned paths
-  transfer base `Field` ownership, and `field_gpu` is a non-owning alias with
+  raw-pointer paths alias external memory through `adopt_external`; for owned
+  `field_gpu` storage they allocate fresh owned `MemoryView` storage with
+  `adopt_owned(size, target, alignof(M))`, set the base `Field::n`, copy the
+  legacy `field_gpu` data in, release the legacy `vector_gpu` buffer through
+  its original path, and leave `field_gpu` a non-owning alias with
   `is_copy=true`. External aliases do not keep the source allocation alive.
   Python `copy(is_copying_data=...)` is unchanged.
 - **Legacy single-sided wrappers and unsupported Both paths:**
   `FieldG`/`SelectedFieldG` inherit `Field`/`SelectedField` and own a
   `vector_gpu<M> field_gpu` (GPU/CPU allocation selected by its `GPU` flag
   0/1/-1). `set_ghost_field_pointer` now distinguishes owned and raw-external
-  paths: for an owned `field_gpu` it transfers the allocation into the base
-  `Field` with `adopt_owned` and leaves `field_gpu` as a non-owning alias
-  (`is_copy=true`); for a raw pointer (`set_pointer(M*, ...)`,
+  paths: for an owned `field_gpu` it allocates fresh owned `MemoryView` storage
+  with `adopt_owned(size, target, alignof(M))`, sets the base `Field::n`, copies
+  the legacy `field_gpu` data in (after `MemoryView::sync_bank()` and
+  `copy_mem`), releases the legacy `vector_gpu` buffer through its original
+  path, and leaves `field_gpu` as a non-owning alias (`is_copy=true`); for a raw
+  pointer (`set_pointer(M*, ...)`,
   `set_pointer(FieldG&, ...)`, `set_pointer(Field&, ...)`, the `vector_gpu`
   overloads, and `set_field(Field<M>&, M*, ...)`) it aliases the external
   buffer with `adopt_external`, preserving in-place writeback; `clear_copy`
@@ -1690,20 +1766,29 @@ task-250 `Memory.size`/`vector.n`, for task-253 memory bank/refcount/CUDA
 for task-260 `MemoryView`/index map (removing `MemoryAcc` and the mirror),
 for task-262 conditional `MemoryView::p_acc`/CPU-only layouts and the FieldG
 fallback, the task-262 public-surface simplification, the task-262 memory.h inline-policy follow-up and the task-262 memory-device header split. Clang was not run; cudasupport was built and its selected checks passed.
-The task-262 external-memory and remaining view-API cleanup default, CUDA
-and cudasupport installs exit 0.
-The qlat-utils Nix install checks report **692 passed, 3061 subtests** (8.92 s
-default, 36.62 s CUDA, 36.53 s cudasupport); the qlat Nix install checks report
-**184 passed, 2 skipped, 564 subtests** (7.16 s default, 21.99 s CUDA, 21.94 s
-cudasupport), the two skips being the sibling-tree static guards absent from a
-qlat-only source build. The direct one-rank suites report qlat-utils **692
-passed, 3073 subtests** (8.71 s default, 8.57 s CUDA, 8.57 s cudasupport) and
-qlat **186 passed, 564 subtests** (7.84 s default, 7.87 s CUDA, 7.88 s
-cudasupport). The full two-rank suite was not rerun; the last default two-rank
-check ran `tests/test_mpi.py` only and reported **32 passed per rank**
-(0.35/0.34 s). The full `--group tests` gate finished in **400.9 s** with exit 0
-(all 14 builds; all C++/Python/GPT/CPS/Grid examples and install checks
-passed). `lint.py --check` and `git diff --check` are clean on the final tree.
+The task-262 Memory ownership refactor and non-plain vector fix default, CUDA
+and cudasupport Nix builds/install checks exit 0 (12/12/8 derivations in
+4m18s/10m2s/10m4s; logs `tmp/memown-*-build*.log`). The qlat-utils Nix install
+checks report **692 passed, 3061 subtests** (8.87 s default, 38.85 s CUDA,
+38.99 s cudasupport) and the qlat Nix install checks report **184 passed, 2
+skipped, 564 subtests** (7.07 s default, 21.62 s CUDA, 21.55 s cudasupport), the
+two skips being the sibling-tree static guards absent from a qlat-only source
+build. The direct one-rank suites report qlat-utils **692 passed** (11.92 s
+default, 33.85 s CUDA, 33.79 s cudasupport; no subtest count in that direct
+environment) and qlat **186 passed** (9.41 s default, 20.36 s CUDA, 20.91 s
+cudasupport). The C++ `dist-io` and `selected-field` examples pass in default,
+CUDA and cudasupport (exit 0; `tmp/memown-examples-*`). The full two-rank suite
+was not rerun; the last default two-rank check ran `tests/test_mpi.py` only and
+reported **32 passed per rank** (0.35/0.34 s). The full `--group tests` gate was
+not rerun for this refactor (**gate held**); `lint.py --check` and
+`git diff --check` were not rerun for this docs-only pass. The previous
+task-262 external-memory and remaining view-API cleanup default, CUDA and
+cudasupport installs exit 0; its qlat-utils Nix checks reported **692 passed,
+3061 subtests** (8.92/36.62/36.53 s), its qlat Nix checks **184 passed, 2
+skipped, 564 subtests** (7.16/21.99/21.94 s), its direct qlat-utils suite
+**692 passed, 3073 subtests** (8.71/8.57/8.57 s), its direct qlat suite **186
+passed, 564 subtests** (7.84/7.87/7.88 s), and its gate **400.9 s** (all 14
+builds).
 
 The previous task-262 API/static-audit and MemoryView/view/geometry cleanup
 default, CUDA and cudasupport installs exited 0 with qlat-utils **692 passed,
@@ -1777,7 +1862,7 @@ Cython/PXD guard, and the new `test_api_functions_with_static_state_are_out_of_l
 guard (installed qlat-utils headers forbid `API inline` and `API static`
 function bodies, require `API` on `get_all_caches`, and map the moved
 static-state getters to out-of-line definitions with no inline definitions).
-qlat `test_memtype_both_contract.py` now has six tests: the no-Both-probe/
+With the Memory ownership refactor and non-plain vector fix, the test additionally guards the ownership API and non-plain vector surface: the internal `Memory` default/owned/explicit-pointer constructors, deleted copy construction/assignment, noexcept move construction/assignment, destructor, `swap`/`clear`/`reset`/`clear_storage`, public refcount mutators `add_ref`/`increase_ref_count`/`release_ref`/`decrease_ref_count`, public accessors/storage helpers, private `Memory::set_mem_type` rejecting external storage via `qerr` (including same-type and zero-size; no `ref_count == 1`), `MemoryView::adopt_owned(const Long size...)`, public `set_mem_type`/`set_slot_mem_type`, removal of `memory_bank_set_mem_type`, non-plain relocation via `relocate_non_plain_elements`, and internal `Memory new_memory(...)` constructor tokens; `NonPlainElement` covers shared relocation and exception paths with refcount/index preservation, and non-plain `boxGeneric` has no element-lifetime support (use `vectorGeneric`). qlat `test_memtype_both_contract.py` now has six tests: the no-Both-probe/
 sync-helper guard, the wrapper/FieldG/`vector_gpu` rejection guards and
 Cython/PXD `p_acc` guard, plus the new
 `test_api_functions_with_static_state_are_out_of_line` guard (installed qlat
@@ -1791,9 +1876,10 @@ external sharing); `test_geometry_cow.cpp` also reads `h.memory_view.p`. The pub
 24, `box<int>` 16, `Field<Char>` 56, `SelectedField<Char>` 64 and
 `FieldSelection` 168; CUDA `MemoryView` 24, `vector<int>` 32, `box<int>` 24,
 `Field<Char>` 72, `SelectedField<Char>` 80 and `FieldSelection` 216. The
-internal `Memory` record is 40 bytes CPU-only and 48 bytes CUDA/HIP
-(`bool is_external_memory` follows `Int alignment`, private `ref_count` at the
-end); it is not part of the installed surface.
+internal `Memory` record is 40 bytes CPU-only and 48 bytes CUDA/HIP with
+`alignof(Memory) == 8` (`bool is_external_memory` follows `Int alignment`,
+private `ref_count` at the end, private friend `Memory::set_mem_type`); it is not
+part of the installed surface.
 The task-236
 CPU-only/CUDA wrapper smokes remain recorded and were not rerun through
 task-262; there is no committed qlat runtime wrapper test for CPU-only Both. The
