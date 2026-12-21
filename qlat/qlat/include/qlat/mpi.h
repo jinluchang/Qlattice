@@ -79,25 +79,17 @@ MPI_Datatype get_mpi_datatype()
 
 // ------------------------------
 
-API inline std::vector<Int>& get_id_node_list_for_shuffle()
+API std::vector<Int>& get_id_node_list_for_shuffle();
 // qlat parameter
 // initialized in begin_comm with mk_id_node_list_for_shuffle()
 // return list
 // list[id_node_in_shuffle] = id_node
-{
-  static std::vector<Int> list;
-  return list;
-}
 
-API inline std::vector<Int>& get_id_node_in_shuffle_list()
+API std::vector<Int>& get_id_node_in_shuffle_list();
 // qlat parameter
 // initialized in begin_comm with mk_id_node_in_shuffle_list()
 // return list
 // list[id_node] = id_node_in_shuffle
-{
-  static std::vector<Int> list;
-  return list;
-}
 
 struct API Q_Comm {
   MPI_Comm comm;
@@ -114,17 +106,9 @@ struct API Q_Comm {
   }
 };
 
-API inline std::vector<Q_Comm>& get_comm_list()
-{
-  static std::vector<Q_Comm> comm_list;
-  return comm_list;
-}
+API std::vector<Q_Comm>& get_comm_list();
 
-API inline MPI_Comm& get_comm_internal()
-{
-  static MPI_Comm comm;
-  return comm;
-}
+API MPI_Comm& get_comm_internal();
 
 inline MPI_Comm get_comm() { return get_comm_internal(); }
 
@@ -184,11 +168,7 @@ struct API GeometryNodeNeighbor {
   }
 };
 
-API inline const GeometryNodeNeighbor& get_geometry_node_neighbor()
-{
-  static GeometryNodeNeighbor geonb(true);
-  return geonb;
-}
+API const GeometryNodeNeighbor& get_geometry_node_neighbor();
 
 // -------------------
 
@@ -212,11 +192,7 @@ struct API MpiDataType {
   }
 };
 
-API inline Cache<std::string, MpiDataType>& get_mpi_data_type_cache()
-{
-  static Cache<std::string, MpiDataType> cache("MpiDataTypeCache", 16);
-  return cache;
-}
+API Cache<std::string, MpiDataType>& get_mpi_data_type_cache();
 
 inline const MpiDataType& get_mpi_data_type_contiguous(const Int& size)
 {
@@ -244,16 +220,16 @@ Int mpi_irecv(void* buf, Long count, MPI_Datatype datatype, Int source, Int tag,
 
 Int mpi_waitall(std::vector<MPI_Request>& requests);
 
-Int mpi_alltoallv(const void* sendbuf, const Long* sendcounts,
-                  const Long* sdispls, MPI_Datatype sendtype, void* recvbuf,
-                  const Long* recvcounts, const Long* rdispls,
-                  MPI_Datatype recvtype, MPI_Comm comm);
+API Int mpi_alltoallv(const void* sendbuf, const Long* sendcounts,
+                      const Long* sdispls, MPI_Datatype sendtype, void* recvbuf,
+                      const Long* recvcounts, const Long* rdispls,
+                      MPI_Datatype recvtype, MPI_Comm comm);
 
-Int mpi_bcast(void* buffer, const Long count, MPI_Datatype datatype,
-              const Int root, MPI_Comm comm);
+API Int mpi_bcast(void* buffer, const Long count, MPI_Datatype datatype,
+                  const Int root, MPI_Comm comm);
 
-Int mpi_allreduce(const void* sendbuf, void* recvbuf, const Long count,
-                  MPI_Datatype datatype, MPI_Op op, MPI_Comm comm);
+API Int mpi_allreduce(const void* sendbuf, void* recvbuf, const Long count,
+                      MPI_Datatype datatype, MPI_Op op, MPI_Comm comm);
 
 template <typename M, QLAT_ENABLE_IF(is_mpi_datatype<M>())>
 Int mpi_allreduce(const Vector<M>& sendbuf, Vector<M> recvbuf, MPI_Op op,
@@ -747,7 +723,7 @@ Int bcast_byte_vec_mpi(void* ptr, const Long size, const Int root);
 
 Int allgather_byte_vec_mpi(void* recvbuf, const void* sendbuf, const Long size);
 
-Int allgatherv_byte_vec_mpi(void* recvbuf, const void* sendbuf, const Long size,
-                            const Long* recv_sizes);
+API Int allgatherv_byte_vec_mpi(void* recvbuf, const void* sendbuf,
+                                const Long size, const Long* recv_sizes);
 
 }  // namespace qlat

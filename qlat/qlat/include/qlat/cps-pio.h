@@ -165,13 +165,13 @@ inline void dataReadInfo(const std::vector<DataSizeNmemb>& dsns,
 const Int DATA_READ_WRITE_FILENAME_WIDTH = 10;
 const Int DATA_READ_WRITE_NUMBER_OF_DIRECTORIES = 32;
 
-API inline Int& dataWriteParNumber()
+inline Int& dataWriteParNumber()
 {
   static Int npar = 3;
   return npar;
 }
 
-API inline Int& dataReadParNumber()
+inline Int& dataReadParNumber()
 {
   static Int npar = 3;
   return npar;

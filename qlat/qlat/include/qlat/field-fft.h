@@ -29,12 +29,7 @@ struct API FftComplexFieldPlan {
             const bool is_forward_);
 };
 
-API inline Cache<std::string, FftComplexFieldPlan>& get_fft_plan_cache()
-{
-  static Cache<std::string, FftComplexFieldPlan> cache(
-      "FftComplexFieldPlanCache", 32);
-  return cache;
-}
+API Cache<std::string, FftComplexFieldPlan>& get_fft_plan_cache();
 
 FftComplexFieldPlan& get_fft_plan(const Geometry& geo, const Int mc,
                                   const Int dir, const bool is_forward);

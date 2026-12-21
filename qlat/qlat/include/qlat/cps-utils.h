@@ -555,7 +555,7 @@ struct GeometryNode {
   }
 };
 
-API inline const GeometryNode& getGeometryNode()
+inline const GeometryNode& getGeometryNode()
 {
   static GeometryNode geon(true);
   return geon;
@@ -591,8 +591,8 @@ struct GeometryNodeNeighbor {
   }
 };
 
-API inline Int getDataDirMu(void* recv, void* send, const Long size,
-                            const Int dir, const Int mu)
+inline Int getDataDirMu(void* recv, void* send, const Long size, const Int dir,
+                        const Int mu)
 {
   // dir = 0, 1 for Plus dir or Minus dir
   // 0 <= mu < 4 for different directions
@@ -653,7 +653,7 @@ inline bool DoesFileExist(const std::string& fn)
   return 0 != nfile;
 }
 
-API inline mode_t& defaultDirMode()
+inline mode_t& defaultDirMode()
 {
   static mode_t mode = 0775;
   return mode;
@@ -711,7 +711,7 @@ inline Int Rmdir(const std::string& path)
   return ret;
 }
 
-API inline std::string& jobLock()
+inline std::string& jobLock()
 {
   static std::string lock;
   return lock;
@@ -857,7 +857,7 @@ inline void multiplyPlus(SpinMatrix& m, const SpinMatrix& m1,
 
 inline SpinMatrix gammaInit(const Int dir)
 {
-  static const char* fname = "gammaInit(sm)";
+  const char* fname = "gammaInit(sm)";
   VRB.Result(cname, fname, "dir=%d\n", dir);
   SpinMatrix m;
   setZero(m);
@@ -899,9 +899,9 @@ inline SpinMatrix gammaInit(const Int dir)
   return m;
 }
 
-API inline const SpinMatrix& gamma(const Int dir)
+inline const SpinMatrix& gamma(const Int dir)
 {
-  static const char* fname = "gamma(sm)";
+  const char* fname = "gamma(sm)";
   static SpinMatrix gamma0 = gammaInit(0);
   static SpinMatrix gamma1 = gammaInit(1);
   static SpinMatrix gamma2 = gammaInit(2);
@@ -940,7 +940,7 @@ inline SpinMatrix sigmaInit(const Int dir)
   }
 }
 
-API inline const SpinMatrix& sigma(const Int dir)
+inline const SpinMatrix& sigma(const Int dir)
 {
   static SpinMatrix sigma0 = sigmaInit(0);
   static SpinMatrix sigma1 = sigmaInit(1);

@@ -6,6 +6,18 @@
 namespace qlat
 {  //
 
+bool& is_checking_invert()
+{
+  static bool b = true;
+  return b;
+}
+
+bool& is_cg_verbose()
+{
+  static bool b = false;
+  return b;
+}
+
 Long load_low_modes(LowModes& lm, const std::string& path)
 {
   TIMER_VERBOSE("load_low_modes");

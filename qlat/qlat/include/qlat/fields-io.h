@@ -531,11 +531,7 @@ std::string show(const ShuffledFieldsWriter& sfw);
 using ShuffledFieldsWriterMap =
     std::map<Long, HandleGeneric<ShuffledFieldsWriter>>;
 
-API inline ShuffledFieldsWriterMap& get_all_shuffled_fields_writer()
-{
-  static ShuffledFieldsWriterMap sfwm;
-  return sfwm;
-}
+API ShuffledFieldsWriterMap& get_all_shuffled_fields_writer();
 
 std::vector<std::string> show_all_shuffled_fields_writer();
 
@@ -552,11 +548,7 @@ std::string show(const ShuffledFieldsReader& sfr);
 using ShuffledFieldsReaderMap =
     std::map<Long, HandleGeneric<ShuffledFieldsReader>>;
 
-API inline ShuffledFieldsReaderMap& get_all_shuffled_fields_reader()
-{
-  static ShuffledFieldsReaderMap sfrm;
-  return sfrm;
-}
+API ShuffledFieldsReaderMap& get_all_shuffled_fields_reader();
 
 std::vector<std::string> show_all_shuffled_fields_reader();
 
@@ -572,17 +564,9 @@ typedef Cache<std::string, ShuffledFieldsReader> ShuffledFieldsReaderCache;
 
 typedef Cache<std::string, ShuffledFieldsWriter> ShuffledFieldsWriterCache;
 
-API inline ShuffledFieldsReaderCache& get_shuffled_fields_reader_cache()
-{
-  static ShuffledFieldsReaderCache cache("ShuffledFieldsReaderCache", 4, 1);
-  return cache;
-}
+API ShuffledFieldsReaderCache& get_shuffled_fields_reader_cache();
 
-API inline ShuffledFieldsWriterCache& get_shuffled_fields_writer_cache()
-{
-  static ShuffledFieldsWriterCache cache("ShuffledFieldsWriterCache", 4, 1);
-  return cache;
-}
+API ShuffledFieldsWriterCache& get_shuffled_fields_writer_cache();
 
 ShuffledFieldsReader& get_shuffled_fields_reader(
     const std::string& path, const Coordinate& new_size_node = Coordinate());

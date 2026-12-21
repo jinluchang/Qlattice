@@ -99,7 +99,7 @@ struct fft_desc_basic {
       iniv[i] = gs[i];
     }
     //
-    geoB.set_view(get_geo_cache(geo));
+    geoB = box<Geometry>(get_geo_cache(geo));
     //
     order_ch = order_ch_or;
     set_variable();
@@ -639,11 +639,7 @@ inline bool operator<(const FFTdescKey& x, const FFTdescKey& y)
   return false;
 }
 
-inline Cache<FFTdescKey, fft_desc_basic>& get_fft_desc_basic_cache()
-{
-  static Cache<FFTdescKey, fft_desc_basic> cache("FFTdescKey", 16);
-  return cache;
-}
+API Cache<FFTdescKey, fft_desc_basic>& get_fft_desc_basic_cache();
 
 inline fft_desc_basic& get_fft_desc_basic_plan(const FFTdescKey& fkey)
 {

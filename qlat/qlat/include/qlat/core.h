@@ -17,6 +17,25 @@
 namespace qlat
 {  //
 
+template <typename M, typename N>
+void vector_share_cast(vector<M>& dst, const vector<N>& src)
+// Replaces dst with a cheap share of src's owned bank slot (byte cast).
+{
+  qassert(0 <= src.n);
+  dst.release_memory();
+  dst.n = 0;
+  if (src.memory_view.memory_index >= 0) {
+    const Long total_size = src.memory_view.get_slot_size();
+    qassert(total_size == src.n * (Long)sizeof(N));
+    qassert(total_size % (Long)sizeof(M) == 0);
+    dst.n = total_size / (Long)sizeof(M);
+    qassert(dst.n * (Long)sizeof(M) == total_size);
+    dst.memory_view = src.memory_view;
+  } else {
+    qassert(src.n == 0);
+  }
+}
+
 struct API GeometryNode {
   bool initialized;
   // About node geometry.
@@ -84,11 +103,7 @@ qacc bool operator!=(const GeometryNode& geon1, const GeometryNode& geon2)
   return !(geon1 == geon2);
 }
 
-API inline GeometryNode& get_geometry_node_internal()
-{
-  static GeometryNode geon;
-  return geon;
-}
+API GeometryNode& get_geometry_node_internal();
 
 inline const GeometryNode& get_geometry_node()
 {
@@ -555,9 +570,7 @@ struct API PointsSelection {
   //
   void resize(const Long size);
   //
-  void set_view(const PointsSelection& psel);
-  //
-  SelectedPoints<Coordinate> view_sp() const;
+  SelectedPoints<Coordinate> as_selected_points() const;
   //
   void push_back_slow(const Coordinate& xg);  // Try to avoid. Very inefficient.
 };
@@ -623,48 +636,21 @@ struct API SelectedPoints {
     points.sync_to_cpu(offset, count);
   }
   //
-  void set_view(const SelectedPoints& sp)
-  {
-    TIMER("SelectedPoints::set_view");
-    Qassert(sp.initialized);
-    initialized = sp.initialized;
-    points_dist_type = sp.points_dist_type;
-    multiplicity = sp.multiplicity;
-    n_points = sp.n_points;
-    points.set_view(sp.points);
-  }
-  //
   template <typename N>
-  void set_view_cast(const SelectedPoints<N>& sp)
+  SelectedPoints<N> as_type() const
   {
-    TIMER("SelectedPoints::set_view_cast");
-    Qassert(sp.initialized);
-    const Int total_size = sp.multiplicity * sizeof(N);
-    initialized = sp.initialized;
-    points_dist_type = sp.points_dist_type;
-    multiplicity = total_size / sizeof(M);
-    Qassert(multiplicity * (Int)sizeof(M) == total_size);
-    n_points = sp.n_points;
-    points.set_view_cast(sp.points);
-  }
-  //
-  SelectedPoints view_sp() const
-  {
-    TIMER("SelectedPoints::view_sp");
-    SelectedPoints sp;
-    sp.set_view(*this);
+    TIMER("SelectedPoints::as_type");
+    Qassert(initialized);
+    const Int total_size = multiplicity * sizeof(M);
+    SelectedPoints<N> sp;
+    sp.initialized = initialized;
+    sp.points_dist_type = points_dist_type;
+    sp.multiplicity = total_size / sizeof(N);
+    Qassert(sp.multiplicity * (Int)sizeof(N) == total_size);
+    sp.n_points = n_points;
+    vector_share_cast(sp.points, points);
     return sp;
   }
-  //
-  SelectedPoints<Char> view_as_char() const
-  {
-    TIMER("SelectedPoints::view_as_char");
-    SelectedPoints<Char> sp;
-    sp.set_view_cast(*this);
-    return sp;
-  }
-  //
-  qacc bool is_view() { return points.is_view(); }
   //
   qacc M& get_elem(const Long& idx)
   {
@@ -917,35 +903,26 @@ struct API Field {
     geo.sync_to_cpu();
   }
   //
-  void set_view(const Field& f)
-  {
-    TIMER("Field::set_view");
-    Qassert(f.initialized);
-    initialized = f.initialized;
-    geo.set_view(f.geo);
-    multiplicity = f.multiplicity;
-    mem_order = f.mem_order;
-    field.set_view(f.field);
-  }
-  //
   template <typename N>
-  void set_view_cast(const Field<N>& f)
+  Field<N> as_type() const
   {
-    TIMER("Field::set_view_cast");
-    Qassert(f.initialized);
-    Qassert(f.mem_order == MemOrder::TZYXM);
-    const Int total_size = f.multiplicity * sizeof(N);
-    initialized = f.initialized;
-    multiplicity = total_size / sizeof(M);
-    mem_order = f.mem_order;
-    Qassert(multiplicity * (Int)sizeof(M) == total_size);
-    geo.set_view(f.geo);
-    field.set_view_cast(f.field);
+    TIMER("Field::as_type");
+    Qassert(initialized);
+    Qassert(mem_order == MemOrder::TZYXM);
+    const Int total_size = multiplicity * sizeof(M);
+    Field<N> f;
+    f.initialized = initialized;
+    f.multiplicity = total_size / sizeof(N);
+    f.mem_order = mem_order;
+    Qassert(f.multiplicity * (Int)sizeof(N) == total_size);
+    f.geo = box<Geometry>(geo);
+    vector_share_cast(f.field, field);
+    return f;
   }
   //
-  SelectedPoints<M> view_sp() const
+  SelectedPoints<M> as_selected_points() const
   {
-    TIMER("Field::view_sp");
+    TIMER("Field::as_selected_points");
     const Geometry geo_local = geo.get();
     Qassert(geo_local.is_only_local);
     Qassert(mem_order == MemOrder::TZYXM);
@@ -954,7 +931,7 @@ struct API Field {
     f.points_dist_type = PointsDistType::Full;
     f.multiplicity = multiplicity;
     f.n_points = geo_local.local_volume();
-    f.points.set_view(field);
+    f.points = vector<M>(field);
     return f;
   }
   //
@@ -1390,29 +1367,30 @@ void qswap_cast(Field<M>& f1, Field<N>& f2)
 template <typename M>
 void set_field_from_pointer(Field<M>& f, Vector<M> field, const Geometry& geo,
                             const Int multiplicity, const MemType mem_type,
-                            const MemOrder mem_order = MemOrder::TZYXM,
-                            const bool is_copy = true)
-// `field.p` is the pointer to the data.
-// `field.n` is number of data elements (with type `M`).
-// By default, `is_copy == true`.
-// In this case, the `Field<M>` value `f` will be a view of the pointer.
-// When `f` is deconstructed, it will NOT free the data.
-// If `is_copy == false`, then `f` will assume ownership of the data.
-// In this case, `f` will free the data when it is deconstructed.
+                            const MemOrder mem_order = MemOrder::TZYXM)
+// `field.p` must point into an existing owned Memory bank slot; share that
+// slot with a normal positive ref_count increment.  The pointer must be in the
+// bank and its size, mem_type and alignment must match.
 {
-  f.init();
   Qassert(mem_type != MemType::Both);
+  Qassert(field.n >= 0);
+  Qassert(field.p != NULL or field.n == 0);
+  Qassert(geo.initialized);
+  Qassert(multiplicity >= 0);
+  Qassert((Long)geo.local_volume_expanded() * (Long)multiplicity == field.n);
+  const Long bytes = (Long)field.n * (Long)sizeof(M);
+  MemoryView shared = memory_view_find_bank_slot((void*)field.p, bytes,
+                                                 mem_type, (Long)alignof(M));
+  f.init();
   f.initialized = true;
   f.multiplicity = multiplicity;
   f.mem_order = mem_order;
   set_geo_box(f.geo, geo, mem_type);
-  f.field.set_mem_type(mem_type);
-  if (is_copy) {
-    f.field.set_view(field);
-  } else {
-    f.field.set_view_owned(field, mem_type);
-  }
-  Qassert(f.geo().local_volume_expanded() * f.multiplicity == f.field.size());
+  f.field.memory_view = std::move(shared);
+  f.field.n = field.n;
+  Qassert(f.field.memory_view.get_slot_size() == bytes);
+  Qassert((Long)f.geo().local_volume_expanded() * (Long)f.multiplicity ==
+          f.field.size());
 }
 
 void set_field_m(Field<Char>& f, const Field<Char>& f1, const Int m,
@@ -1426,7 +1404,7 @@ void set_field_m(Field<M>& f, const Field<M>& f1, const Int m, const Int m1)
   Qassert(f1.initialized);
   Field<Char> fc, fc1;
   qswap_cast(fc, f);
-  fc1.set_view_cast(f1);
+  fc1 = f1.template as_type<Char>();
   set_field_m(fc, fc1, m, m1, sizeof_m);
   qswap_cast(f, fc);
 }
@@ -1515,7 +1493,6 @@ struct API FieldSelection {
     indices.sync_to_cpu();
   }
   //
-  void set_view(const FieldSelection& fsel);
 };
 
 void set_psel_from_fsel(PointsSelection& psel, const FieldSelection& fsel);
@@ -1588,39 +1565,31 @@ struct API SelectedField {
     geo.sync_to_cpu();
   }
   //
-  void set_view(const SelectedField& sf)
-  {
-    TIMER("SelectedField::set_view");
-    initialized = sf.initialized;
-    n_elems = sf.n_elems;
-    multiplicity = sf.multiplicity;
-    geo.set_view(sf.geo);
-    field.set_view(sf.field);
-  }
-  //
   template <typename N>
-  void set_view_cast(const SelectedField<N>& sf)
+  SelectedField<N> as_type() const
   {
-    TIMER("SelectedField::set_view_cast");
-    Qassert(sf.initialized);
-    const Int total_size = sf.multiplicity * sizeof(N);
-    initialized = sf.initialized;
-    n_elems = sf.n_elems;
-    multiplicity = total_size / sizeof(M);
-    Qassert(multiplicity * (Int)sizeof(M) == total_size);
-    set_geo_box(geo, sf.get_geo(), sf.geo.get_mem_type());
-    field.set_view_cast(sf.field);
+    TIMER("SelectedField::as_type");
+    Qassert(initialized);
+    const Int total_size = multiplicity * sizeof(M);
+    SelectedField<N> sf;
+    sf.initialized = initialized;
+    sf.n_elems = n_elems;
+    sf.multiplicity = total_size / sizeof(N);
+    Qassert(sf.multiplicity * (Int)sizeof(N) == total_size);
+    set_geo_box(sf.geo, get_geo(), geo.get_mem_type());
+    vector_share_cast(sf.field, field);
+    return sf;
   }
   //
-  SelectedPoints<M> view_sp() const
+  SelectedPoints<M> as_selected_points() const
   {
-    TIMER("SelectedField::view_sp");
+    TIMER("SelectedField::as_selected_points");
     SelectedPoints<M> f;
     f.initialized = initialized;
     f.points_dist_type = PointsDistType::Local;
     f.multiplicity = multiplicity;
     f.n_points = n_elems;
-    f.points.set_view(field);
+    f.points = vector<M>(field);
     return f;
   }
   //

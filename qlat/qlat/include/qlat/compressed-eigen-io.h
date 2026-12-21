@@ -215,11 +215,7 @@ void init_compressed_eigen_system_coefs(
     CompressedEigenSystemCoefs& cesc, const CompressedEigenSystemInfo& cesi,
     const Int id_node, const Coordinate& new_size_node = Coordinate());
 
-API inline Long& get_vbfile_buffer_limit()
-{
-  static Long buffer_limit = 4L * 1024L * 1024L * 1024L;
-  return buffer_limit;
-}
+API Long& get_vbfile_buffer_limit();
 
 struct VBFile
 // virtual bufferred IO (real IO performed during vbflush)

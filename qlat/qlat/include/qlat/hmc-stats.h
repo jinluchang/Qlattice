@@ -93,11 +93,7 @@ inline std::string show_gm_force_magnitudes(const std::vector<RealD>& mag_vec)
   return out.str();
 }
 
-API inline std::vector<std::vector<RealD>>& get_gm_force_magnitudes_list()
-{
-  static std::vector<std::vector<RealD>> gm_force_magnitudes_list;
-  return gm_force_magnitudes_list;
-}
+API std::vector<std::vector<RealD>>& get_gm_force_magnitudes_list();
 
 inline void display_gm_force_magnitudes(const GaugeMomentum& gm_force,
                                         const Int n_elems)

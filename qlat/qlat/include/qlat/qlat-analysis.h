@@ -38,11 +38,7 @@ inline void setup_params()
                           get_start_time() + get_lock_expiration_time_limit()));
 }
 
-inline Long& get_log_idx()
-{
-  static Long idx = -1;
-  return idx;
-}
+API Long& get_log_idx();
 
 inline void setup_log_idx(const std::string& path = ".")
 {
@@ -67,17 +63,9 @@ inline void initialize(const std::string& path = ".")
   setup_log_idx(path);
 }
 
-inline std::string& get_result_path()
-{
-  static std::string path = "";
-  return path;
-}
+API std::string& get_result_path();
 
-inline RngState& get_project_root_rng_state()
-{
-  static RngState rs;
-  return rs;
-}
+API RngState& get_project_root_rng_state();
 
 inline void update_log_rng()
 {

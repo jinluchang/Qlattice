@@ -8,19 +8,11 @@
 namespace qlat
 {  //
 
-API inline bool& is_checking_invert()
+API bool& is_checking_invert();
 // qlat parameter
-{
-  static bool b = true;
-  return b;
-}
 
-API inline bool& is_cg_verbose()
+API bool& is_cg_verbose();
 // qlat parameter
-{
-  static bool b = false;
-  return b;
-}
 
 struct LowModesInfo {
   bool initialized;

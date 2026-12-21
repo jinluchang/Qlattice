@@ -22,4 +22,22 @@ Int get_field_init_from_env()
   }
 }
 
+Int& get_field_init()
+{
+  static Int t = get_field_init_from_env();
+  return t;
+}
+
+Long& get_max_field_shift_direct_msg_size()
+{
+  static Long size = 1024L * 1024L * 1024L;
+  return size;
+}
+
+std::string& get_lock_location()
+{
+  static std::string path;
+  return path;
+}
+
 }  // namespace qlat

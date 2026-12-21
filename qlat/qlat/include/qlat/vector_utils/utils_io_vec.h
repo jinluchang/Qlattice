@@ -118,7 +118,7 @@ struct io_vec {
     Nt = Nv[3];
     //
     // set mapping to global geometry
-    geoB.set_view(get_geo_cache(geo));
+    geoB = box<Geometry>(get_geo_cache(geo));
     //
     vol = nx * ny * nz * nt;
     noden = Nx * Ny * Nz * Nt;
@@ -401,11 +401,7 @@ inline bool operator<(const IOvecKey& x, const IOvecKey& y)
   return false;
 }
 
-inline Cache<IOvecKey, io_vec>& get_io_vec_cache()
-{
-  static Cache<IOvecKey, io_vec> cache("IOvecKey", 16);
-  return cache;
-}
+API Cache<IOvecKey, io_vec>& get_io_vec_cache();
 
 inline io_vec& get_io_vec_plan(const IOvecKey& fkey)
 {
@@ -421,14 +417,7 @@ inline io_vec& get_io_vec_plan(const IOvecKey& fkey)
   return get_io_vec_cache()[fkey];
 }
 
-inline io_vec& get_io_vec_plan(const Geometry& geo, Int ionum_ = 0)
-{
-  static const Long qlat_vecs_io_checksum =
-      get_env_double_default("q_vecs_io_checksum", 1);
-  Qassert(qlat_vecs_io_checksum == 0 or qlat_vecs_io_checksum == 1);
-  IOvecKey fkey(geo, ionum_, qlat_vecs_io_checksum);
-  return get_io_vec_plan(fkey);
-}
+API io_vec& get_io_vec_plan(const Geometry& geo, Int ionum_ = 0);
 
 inline io_vec& get_io_vec_plan_no_checksum(const Geometry& geo, Int ionum_ = 0)
 {

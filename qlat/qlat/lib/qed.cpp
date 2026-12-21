@@ -61,7 +61,7 @@ void invert_qed(SpinProp& sp_sol, const SpinProp& sp_src,
   Qassert(sp_sol.multiplicity == 1);
   Field<ComplexD> sp_sol_c, sp_src_c;
   qswap_cast(sp_sol_c, sp_sol);
-  sp_src_c.set_view_cast(sp_src);
+  sp_src_c = sp_src.as_type<ComplexD>();
   Qassert(sp_sol_c.multiplicity == 4 * 4);
   Qassert(sp_src_c.multiplicity == 4 * 4);
   Field<ComplexD> sol4d, src4d;

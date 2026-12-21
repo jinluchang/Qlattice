@@ -3,6 +3,12 @@
 namespace qlat
 {  //
 
+Long& get_vbfile_buffer_limit()
+{
+  static Long buffer_limit = 4L * 1024L * 1024L * 1024L;
+  return buffer_limit;
+}
+
 template <typename T>
 static void caxpy_single(ComplexT<T>* res, const ComplexT<T>& ca,
                          const ComplexT<T>* x, const ComplexT<T>* y,

@@ -33,22 +33,7 @@ inline int mcg_debug_uncaught_exceptions() noexcept
 #endif
 }
 
-inline int mcg_debug_level()
-{
-  static const int value = [] {
-    const char* s = std::getenv("qlat_mcg_debug");
-    if (!s) return 0;
-    if (std::strcmp(s, "0") == 0) return 0;
-    if (std::strcmp(s, "1") == 0) return 1;
-    if (std::strcmp(s, "2") == 0) return 2;
-    std::fprintf(stderr, "qlat_mcg_debug must be 0, 1, or 2\n");
-    int initialized = 0;
-    MPI_Initialized(&initialized);
-    if (initialized) MPI_Abort(MPI_COMM_WORLD, 97);
-    std::abort();
-  }();
-  return value;
-}
+API int mcg_debug_level();
 struct MCGDebugState {
   bool active = false;
   long solve = 0, next_solve = 0, subcall = -1, rhs = 0, masses = 0, io = 0,
@@ -58,36 +43,7 @@ struct MCGDebugState {
   FILE* events = nullptr;
   char* current = nullptr;
   char record[2048]{};
-  void open()
-  {
-    if (events) return;
-    MPI_Comm_rank(MPI_COMM_WORLD, &rank);
-    static const std::string prefix = [] {
-      const char* s = std::getenv("qlat_mcg_debug_prefix");
-      return std::string(s && *s ? s : "mcg-debug");
-    }();
-    const std::string base = prefix + ".rank" + std::to_string(rank) + ".pid" +
-                             std::to_string(getpid());
-    events = std::fopen((base + ".log").c_str(), "w");
-    int fd =
-        ::open((base + ".current").c_str(), O_RDWR | O_CREAT | O_TRUNC, 0600);
-    if (!events || fd < 0 || ftruncate(fd, 2048) != 0) {
-      std::fprintf(stderr, "MCG_DEBUG cannot create %s: %s\n", base.c_str(),
-                   std::strerror(errno));
-      MPI_Abort(MPI_COMM_WORLD, 97);
-      std::abort();
-    }
-    void* mapping =
-        mmap(nullptr, 2048, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-    close(fd);
-    if (mapping == MAP_FAILED) {
-      std::fprintf(stderr, "MCG_DEBUG mmap failed: %s\n", std::strerror(errno));
-      MPI_Abort(MPI_COMM_WORLD, 97);
-      std::abort();
-    }
-    current = static_cast<char*>(mapping);
-    std::setvbuf(events, nullptr, _IOLBF, 0);
-  }
+  void open();
   bool sampled() const { return iteration <= 2 || iteration % 1024 == 0; }
   void mark(const char* phase, const char* state, bool force = false)
   {
@@ -107,12 +63,7 @@ struct MCGDebugState {
     if (force || sampled()) std::fputs(record, events);
   }
 };
-inline MCGDebugState& mcg_debug_state()
-{
-  // Intentionally process-lived: caches can be destroyed after MPI_Finalize.
-  static auto* state = new MCGDebugState;
-  return *state;
-}
+API MCGDebugState& mcg_debug_state();
 inline bool mcg_debug_active()
 {
   return mcg_debug_level() && mcg_debug_state().active;
@@ -172,11 +123,7 @@ struct MCGDebugGuard {
   int memory;
   std::string name;
 };
-inline std::vector<MCGDebugGuard>& mcg_debug_guards()
-{
-  static auto* guards = new std::vector<MCGDebugGuard>;
-  return *guards;
-}
+API std::vector<MCGDebugGuard>& mcg_debug_guards();
 inline void mcg_debug_copy(void* dst, const void* src, size_t bytes,
                            bool to_device)
 {

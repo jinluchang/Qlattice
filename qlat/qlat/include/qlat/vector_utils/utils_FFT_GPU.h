@@ -1262,11 +1262,7 @@ inline fft_gpu_copy make_fft_gpu_plan(const FFTGPUPlanKey& fkey)
                            fkey.prec);
 }
 
-inline Cache<FFTGPUPlanKey, fft_gpu_copy>& get_fft_gpu_plan_cache()
-{
-  static Cache<FFTGPUPlanKey, fft_gpu_copy> cache("FFTGPUPlanCache", 5);
-  return cache;
-}
+API Cache<FFTGPUPlanKey, fft_gpu_copy>& get_fft_gpu_plan_cache();
 
 inline const fft_gpu_copy& get_fft_gpu_plan(const FFTGPUPlanKey& fkey)
 {

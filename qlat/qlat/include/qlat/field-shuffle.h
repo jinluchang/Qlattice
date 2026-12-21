@@ -439,19 +439,11 @@ void shuffle_field_back(SelectedField<M>& sf, const SelectedField<M>& sf0,
 
 // making shuffle plan generic
 
-API inline Long& get_shuffle_max_msg_size()
+API Long& get_shuffle_max_msg_size();
 // qlat parameter
-{
-  static Long size = 16 * 1024;
-  return size;
-}
 
-API inline Long& get_shuffle_max_pack_size()
+API Long& get_shuffle_max_pack_size();
 // qlat parameter
-{
-  static Long size = 32;
-  return size;
-}
 
 std::vector<GeometryNode> make_dist_io_geons(const Coordinate& new_size_node);
 
@@ -797,11 +789,7 @@ inline bool operator<(const ShufflePlanKey& x, const ShufflePlanKey& y)
 
 ShufflePlan make_shuffle_plan(const ShufflePlanKey& spk);
 
-API inline Cache<ShufflePlanKey, ShufflePlan>& get_shuffle_plan_cache()
-{
-  static Cache<ShufflePlanKey, ShufflePlan> cache("ShufflePlanCache", 16);
-  return cache;
-}
+API Cache<ShufflePlanKey, ShufflePlan>& get_shuffle_plan_cache();
 
 inline const ShufflePlan& get_shuffle_plan(const ShufflePlanKey& spk)
 {

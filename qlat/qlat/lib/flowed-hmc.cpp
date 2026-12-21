@@ -154,9 +154,8 @@ static qacc Int multiplicity_flow_hmc(const bool is_same_mask_as_flow,
   }
 }
 
-const vector<Long>& get_flowed_hmc_indices_mask_flow_size(const Geometry& geo,
-                                                          const Int mask,
-                                                          const Int flow_size)
+static const vector<Long>& get_flowed_hmc_indices_mask_flow_size(
+    const Geometry& geo, const Int mask, const Int flow_size)
 {
   static Cache<std::string, vector<Long>> cache("flowed_hmc_indices_cache", 8,
                                                 2);

@@ -52,14 +52,14 @@ struct API FieldBoxT {
   FieldBoxT(const FieldBoxT<Ty, type>& vp)
   {
     v = vp.v;
-    geo.set_view(vp.geo());
+    geo = box<Geometry>(vp.geo);
     Multiplicity = vp.Multiplicity;
   }
 
   FieldBoxT(FieldBoxT<Ty, type>&& vp) noexcept
   {
     v = vp.v;
-    geo.set_view(vp.geo());
+    geo = box<Geometry>(vp.geo);
     Multiplicity = vp.Multiplicity;
   }
   ~FieldBoxT() { clear(); }
@@ -72,7 +72,7 @@ struct API FieldBoxT {
     Qassert(sizeof(M) % sizeof(Ty) == 0);
     const Int Nd = sizeof(M) / sizeof(Ty);
     v.p = (Ty*)get_data(fr).data();
-    geo.set_view(fr.geo());
+    geo = box<Geometry>(fr.geo);
     Multiplicity = fr.multiplicity * Nd;
     //
     if (type == Su3::u9) {
@@ -95,7 +95,7 @@ struct API FieldBoxT {
     }
     Multiplicity = Multiplicity_;
     v.p = p;
-    geo.set_view(geo_);
+    geo = box<Geometry>(geo_, geo.get_mem_type());
     //
     if (type == Su3::u9) {
       Qassert(Multiplicity % 9 == 0);
@@ -127,15 +127,7 @@ struct API FieldBoxT {
     v = x.v;
     x.v = t;
     //
-    // box<Geometry> g =   geo;
-    // geo   = x.geo;
-    // x.geo = g;
-    //
-    box<Geometry> g;
-    //
-    g.set_view(geo);
-    geo.set_view(x.geo);
-    x.geo.set_view(g);
+    geo.memory_view.swap(x.geo.memory_view);
     //
     int8_t m = x.Multiplicity;
     Multiplicity = x.Multiplicity;
@@ -145,14 +137,14 @@ struct API FieldBoxT {
   FieldBoxT<Ty, type>& operator=(const FieldBoxT<Ty, type>& vp)
   {
     v = vp.v;
-    geo.set_view(vp.geo());
+    geo = box<Geometry>(vp.geo);
     Multiplicity = vp.Multiplicity;
     return *this;
   }
   FieldBoxT<Ty, type>& operator=(FieldBoxT<Ty, type>&& vp) noexcept
   {
     v = vp.v;
-    geo.set_view(vp.geo());
+    geo = box<Geometry>(vp.geo);
     Multiplicity = vp.Multiplicity;
     return *this;
   }

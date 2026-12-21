@@ -48,6 +48,66 @@ class TestMemTypeBothContract(unittest.TestCase):
             encoding="utf-8",
         ).read()
 
+    def test_api_functions_with_static_state_are_out_of_line(self):
+        include_root = os.path.join(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+            "qlat",
+            "include",
+            "qlat",
+        )
+        headers = {}
+        for root, _dirs, files in os.walk(include_root):
+            for name in files:
+                if name.endswith(".h"):
+                    path = os.path.join(root, name)
+                    with open(path, "r", encoding="utf-8") as f:
+                        headers[path] = f.read()
+        self.assertGreater(len(headers), 0)
+        for path, text in headers.items():
+            self.assertNotIn("API inline", text, path)
+            self.assertNotRegex(text, r"API\s+static\b[^;{}]*\{", path)
+        all_text = "".join(headers.values())
+        moved = (
+            "get_field_init",
+            "get_geometry_node_internal",
+            "get_comm_plan_cache",
+            "get_va_matrices",
+            "get_muonline_interps",
+            "get_all_shuffled_fields_writer",
+            "get_gm_force_magnitudes_list",
+            "get_mpi_data_type_cache",
+            "get_log_idx",
+            "get_result_path",
+            "gxxCalc",
+            "psiFromV",
+            "expand_tags",
+            "get_io_vec_cache",
+            "get_smear_gauge_cache",
+            "mcg_signature_enabled",
+        )
+        for name in moved:
+            self.assertRegex(
+                all_text,
+                rf"API\s+(?:static\s+)?[^;{{}}]*\b{name}\s*\(",
+                name,
+            )
+        lib_root = os.path.join(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+            "qlat",
+            "lib",
+        )
+        for root, _dirs, files in os.walk(lib_root):
+            for name in files:
+                if not name.endswith(".cpp"):
+                    continue
+                with open(os.path.join(root, name), "r", encoding="utf-8") as f:
+                    text = f.read()
+                self.assertNotRegex(
+                    text,
+                    r"\binline\b[^;{}]*\b(expand_tags|get_io_vec_cache)\s*\(",
+                    name,
+                )
+
     def test_core_parent_sync_and_acc_accessors(self):
         for name in (
             "sync_to_acc",

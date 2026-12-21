@@ -15,6 +15,7 @@ not need (and does not start) global MPI; the Python wrapper check uses
 rest of the rank-aware suite.
 """
 
+import glob
 import os
 import re
 import shlex
@@ -126,6 +127,30 @@ class TestGeometryCowStaticGuards(unittest.TestCase):
             self.skipTest("qlat-utils source tree is not available")
         with open(vector_path, encoding="utf-8") as f:
             self.assertIn("void swap_box_handles(", f.read())
+
+    def test_no_field_selected_view_apis(self):
+        core_h = _read_source("include/qlat/core.h")
+        core_cpp = _read_source("lib/core.cpp")
+        field_h = _read_source("include/qlat/field.h")
+        self.assertNotIn("set_view", core_h)
+        self.assertNotIn("set_view", field_h)
+        self.assertNotRegex(core_h, r"\bbool\s+is_view\s*\(")
+        self.assertIn("set_field_from_pointer", core_h)
+        self.assertNotRegex(
+            core_h, r"set_field_from_pointer\([^)]*\bis_copy\b", msg="is_copy removed"
+        )
+        self.assertNotIn("PointsSelection::set_view", core_h)
+        self.assertNotIn("FieldSelection::set_view", core_h)
+        self.assertNotIn("SelectedPoints::set_view", core_h)
+        self.assertNotIn("PointsSelection::set_view", core_cpp)
+        self.assertNotIn("FieldSelection::set_view", core_cpp)
+        self.assertIn("SelectedPoints<Coordinate> as_selected_points() const;", core_h)
+        self.assertRegex(core_h, r"SelectedPoints<N>\s+as_type\(\)\s+const")
+        self.assertRegex(core_h, r"Field<N>\s+as_type\(\)\s+const")
+        self.assertRegex(core_h, r"SelectedField<N>\s+as_type\(\)\s+const")
+        self.assertIn("Field::as_type", core_h)
+        self.assertIn("SelectedField::as_type", core_h)
+        self.assertIn("SelectedPoints::as_type", core_h)
 
     def test_no_old_geometry_by_reference_api(self):
         core_h = _read_source("include/qlat/core.h")
@@ -343,6 +368,42 @@ def find_include_and_lib_dirs():
     ]
     return include_dirs, lib_dirs
 
+def find_eigen_include_dirs():
+    candidates = []
+    for env_name in ("CPATH", "CPLUS_INCLUDE_PATH", "C_INCLUDE_PATH"):
+        for path in os.environ.get(env_name, "").split(os.pathsep):
+            if path:
+                candidates.append(path)
+                candidates.append(os.path.join(path, "eigen3"))
+    for path in candidates:
+        if os.path.isfile(os.path.join(path, "Eigen", "Eigen")):
+            return [path]
+    try:
+        output = subprocess.run(
+            ["pkg-config", "--cflags-only-I", "eigen3"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        if output.returncode == 0:
+            found = [
+                flag[2:] for flag in shlex.split(output.stdout) if flag.startswith("-I")
+            ]
+            for path in found:
+                if os.path.isfile(os.path.join(path, "Eigen", "Eigen")):
+                    return [path]
+    except (OSError, subprocess.SubprocessError):
+        pass
+    for pattern in (
+        "/nix/store/*-eigen-*/include/eigen3",
+        "/nix/store/*-eigen-*/include",
+        "/usr/include/eigen3",
+    ):
+        for path in sorted(glob.glob(pattern)):
+            if os.path.isfile(os.path.join(path, "Eigen", "Eigen")):
+                return [path]
+    return []
+
 class TestGeometryCowCppContract(unittest.TestCase):
     """Compile and run the direct C++ Geometry COW contract checks."""
 
@@ -369,6 +430,7 @@ class TestGeometryCowCppContract(unittest.TestCase):
                 "-fno-strict-aliasing",
             ]
             compile_command += [f"-I{d}" for d in include_dirs]
+            compile_command += [f"-I{d}" for d in find_eigen_include_dirs()]
             compile_command += [CPP_SOURCE]
             compile_command += [f"-L{d}" for d in lib_dirs]
             compile_command += [f"-Wl,-rpath,{d}" for d in lib_dirs]

@@ -461,17 +461,9 @@ inline ManyMagneticMomentsCompressed muonLineSymParamsCompressed(
 
 typedef InterpolationBilinearNd<ManyMagneticMomentsCompressed> MuonLineInterp;
 
-API inline std::vector<MuonLineInterp>& get_muonline_interps()
-{
-  static std::vector<MuonLineInterp> interps(1);
-  return interps;
-}
+API std::vector<MuonLineInterp>& get_muonline_interps();
 
-API inline Long& get_default_muonline_interp_idx()
-{
-  static Long idx = IS_USING_MUON_LINE_INTERPOLATION ? 0 : -1;
-  return idx;
-}
+API Long& get_default_muonline_interp_idx();
 
 inline MuonLineInterp& getMuonLineInterp(
     const Long idx = get_default_muonline_interp_idx())
@@ -1315,16 +1307,11 @@ inline std::vector<std::vector<RealD>> get_muon_line_m_extra_weights_default()
   return ret;
 }
 
-API inline std::vector<std::vector<RealD>>& get_muon_line_m_extra_weights()
+API std::vector<std::vector<RealD>>& get_muon_line_m_extra_weights();
 // interface function
 // weight[tag][idx]
 // ->
 // weight for muon-line interpolation of idx for tag in `get_muon_line_m_extra`
-{
-  static std::vector<std::vector<RealD>> weight =
-      get_muon_line_m_extra_weights_default();
-  return weight;
-}
 
 inline void set_muon_line_m_extra_weights(
     const std::vector<std::vector<RealD>>& weights)

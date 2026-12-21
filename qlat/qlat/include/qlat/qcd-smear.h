@@ -86,10 +86,10 @@ void prop_smear_qlat_convention(Propagator4dT<RealF>& prop,
                                 const bool smear_in_time_dir = false,
                                 const Int mode = 1);
 
-void prop_spatial_smear_no_comm(std::vector<FermionField4d>& ff_vec,
-                                const GaugeField& gf, const RealD coef,
-                                const Long step,
-                                const CoordinateD& mom = CoordinateD());
+API void prop_spatial_smear_no_comm(std::vector<FermionField4d>& ff_vec,
+                                    const GaugeField& gf, const RealD coef,
+                                    const Long step,
+                                    const CoordinateD& mom = CoordinateD());
 
 void gf_reduce_half(GaugeField& hgf, const GaugeField& gf);
 

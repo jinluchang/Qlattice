@@ -2,9 +2,22 @@
 
 #include <qlat/core.h>
 #include <qlat/selected-field.h>
+#include <qlat/utils-coordinate.h>
 
 namespace qlat
 {  //
+
+GeometryNode& get_geometry_node_internal()
+{
+  static GeometryNode geon;
+  return geon;
+}
+
+Int epsilon_tensor(const Int a, const Int b, const Int c, const Int d)
+{
+  static EpsilonTensorTable table;
+  return table.tensor[a][b][c][d];
+}
 
 std::string show(const qlat::GeometryNode& geon)
 {
@@ -141,24 +154,15 @@ void PointsSelection::init(const Coordinate& total_site_,
 
 void PointsSelection::resize(const Long n_points) { xgs.resize(n_points); }
 
-void PointsSelection::set_view(const PointsSelection& psel)
+SelectedPoints<Coordinate> PointsSelection::as_selected_points() const
 {
-  TIMER("PointsSelection::set_view");
-  initialized = psel.initialized;
-  points_dist_type = psel.points_dist_type;
-  total_site = psel.total_site;
-  xgs.set_view(psel.xgs);
-}
-
-SelectedPoints<Coordinate> PointsSelection::view_sp() const
-{
-  TIMER("PointsSelection::view_sp");
+  TIMER("PointsSelection::as_selected_points");
   SelectedPoints<Coordinate> f;
   f.initialized = initialized;
   f.points_dist_type = points_dist_type;
   f.multiplicity = 1;
   f.n_points = xgs.size();
-  f.points.set_view(xgs);
+  f.points = vector<Coordinate>(xgs);
   return f;
 }
 
@@ -255,15 +259,6 @@ void FieldSelection::set_mem_type(const MemType mem_type) const
   f_local_idx.set_mem_type(mem_type);
   ranks.set_mem_type(mem_type);
   indices.set_mem_type(mem_type);
-}
-
-void FieldSelection::set_view(const FieldSelection& fsel)
-{
-  f_rank.set_view(fsel.f_rank);
-  n_elems = fsel.n_elems;
-  f_local_idx.set_view(fsel.f_local_idx);
-  ranks.set_view(fsel.ranks);
-  indices.set_view(fsel.indices);
 }
 
 void set_psel_from_fsel(PointsSelection& psel, const FieldSelection& fsel)

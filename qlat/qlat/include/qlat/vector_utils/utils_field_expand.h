@@ -160,15 +160,7 @@ inline std::string expand_plane_dir_tag(const Int dir)
   return std::string("");
 }
 
-inline std::vector<std::string>& expand_tags()
-{
-  static std::vector<std::string> tagL = {
-      "dirmt",   "dirmz", "dirmy", "dirmx",  "dirx",   "diry",   "dirz",
-      "dirt",    "dirL",  "dirR",  "dirT",   "dirZ",   "dirY",   "dirX",
-      "dirxy",   "diryz", "dirxz", "dirxyz", "dirmxy", "dirmyz", "dirmxz",
-      "dirmxyz", "dirXY", "dirYZ", "dirXZ",  "dirXYZ", "dirXYZT"};
-  return tagL;
-}
+API std::vector<std::string>& expand_tags();
 
 struct expand_index_buf {
   qlat::vector<Long> pack_send;
@@ -218,12 +210,7 @@ struct expand_index_Key {
 
 bool operator<(const expand_index_Key& x, const expand_index_Key& y);
 
-inline Cache<expand_index_Key, expand_index_buf>& get_expand_index_buf_cache()
-{
-  static Cache<expand_index_Key, expand_index_buf> cache("expand_index_Key",
-                                                         MAX_EXPAND_BUF + 1);
-  return cache;
-}
+API Cache<expand_index_Key, expand_index_buf>& get_expand_index_buf_cache();
 
 inline expand_index_buf& get_expand_index_buf_plan(const expand_index_Key& ekey)
 {
@@ -246,17 +233,9 @@ inline expand_index_buf& get_expand_index_buf_plan(const Geometry& geo,
 inline void clear_expand_plan_cache() { get_expand_index_buf_cache().clear(); }
 
 // MPIs for expansion
-inline std::vector<MPI_Request>& get_expand_buffer_reqs_send()
-{
-  static std::vector<MPI_Request> reqs_send;
-  return reqs_send;
-}
+API std::vector<MPI_Request>& get_expand_buffer_reqs_send();
 
-inline std::vector<MPI_Request>& get_expand_buffer_reqs_recv()
-{
-  static std::vector<MPI_Request> reqs_recv;
-  return reqs_recv;
-}
+API std::vector<MPI_Request>& get_expand_buffer_reqs_recv();
 
 /*
   buffer for  field expansions
@@ -441,69 +420,11 @@ struct expand_field_buffer {
   }
 };
 
-inline std::vector<expand_field_buffer>& get_expand_buffer_full_list()
-{
-  static std::vector<expand_field_buffer> bufs;
-  if (bufs.size() != MAX_EXPAND_BUF) {
-    bufs.resize(MAX_EXPAND_BUF);
-  };
-  return bufs;
-}
+API std::vector<expand_field_buffer>& get_expand_buffer_full_list();
 
-inline void clean_expand_buffer_vecs()
-{
-  //
-  static const Long max_bytes = Long(
-      get_env_double_default("q_expand_buffer_size", 0.5) * 1024 * 1024 * 1024);
-  std::vector<expand_field_buffer>& bufs = get_expand_buffer_full_list();
-  Long total_size = 0;
-  bool clean = false;
-  //
-  for (unsigned int i = 0; i < bufs.size(); i++) {
-    if (!bufs[i].initialized) {
-      continue;
-    }
-    total_size += bufs[i].buf_size();
-    if (total_size > max_bytes) {
-      clean = true;
-    }
-    if (clean) {
-      TIMER("clean_expand_buffer_vecs");
-      bufs[i].buf_clean();
-    }
-  }
-}
+API void clean_expand_buffer_vecs();
 
-inline void expand_buffer_wait_mpi()
-{
-  TIMER_FLOPS("expand_buffer_wait_mpi");
-  std::vector<expand_field_buffer>& bufs = get_expand_buffer_full_list();
-  std::vector<MPI_Request>& reqs_recv = get_expand_buffer_reqs_recv();
-  std::vector<MPI_Request>& reqs_send = get_expand_buffer_reqs_send();
-  static Int do_comm_step = qlat::get_env_long_default(
-      std::string("qlat_field_expand_buffer_AMD"), 0);
-  Qassert(do_comm_step == 1 or do_comm_step == 0);
-  if (do_comm_step == 0) {
-    mpi_waitall(reqs_recv);  // receive done and write
-    for (Int i = 0; i < MAX_EXPAND_BUF; i++) {
-      timer.flops += bufs[i].get_flops();
-      bufs[i].excute_copy(1);
-    }
-    mpi_waitall(reqs_send);  // send    done and write
-  }
-  // copy after communications to avoid bad news on AMD GPUs...
-  if (do_comm_step == 1) {
-    mpi_waitall(reqs_recv);  // receive done and write
-    mpi_waitall(reqs_send);  // send    done and write
-    for (Int i = 0; i < MAX_EXPAND_BUF; i++) {
-      timer.flops += bufs[i].get_flops();
-      bufs[i].excute_copy(1);
-    }
-  }
-  reqs_send.resize(0);
-  reqs_recv.resize(0);
-  clean_expand_buffer_vecs();
-}
+API void expand_buffer_wait_mpi();
 
 template <typename T>
 inline expand_field_buffer& expand_buffer(const Geometry& geo,

@@ -5,6 +5,30 @@
 namespace qlat
 {  //
 
+ShuffledFieldsWriterMap& get_all_shuffled_fields_writer()
+{
+  static ShuffledFieldsWriterMap sfwm;
+  return sfwm;
+}
+
+ShuffledFieldsReaderMap& get_all_shuffled_fields_reader()
+{
+  static ShuffledFieldsReaderMap sfrm;
+  return sfrm;
+}
+
+ShuffledFieldsReaderCache& get_shuffled_fields_reader_cache()
+{
+  static ShuffledFieldsReaderCache cache("ShuffledFieldsReaderCache", 4, 1);
+  return cache;
+}
+
+ShuffledFieldsWriterCache& get_shuffled_fields_writer_cache()
+{
+  static ShuffledFieldsWriterCache cache("ShuffledFieldsWriterCache", 4, 1);
+  return cache;
+}
+
 void BitSet::set(const void* pbytes, const size_t nbytes)
 {
   Qassert(nbytes == bytes.size());

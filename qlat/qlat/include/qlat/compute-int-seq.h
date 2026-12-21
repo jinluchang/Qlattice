@@ -36,17 +36,7 @@ inline RealD psiFromVSolve(const RealD v)
   return rootFSolver(f, v, 0.0, PI, 1.0e-12, 0.0);
 }
 
-inline RealD psiFromV(const RealD v)
-{
-  if (false == IS_USING_INTERPOLATION) {
-    return psiFromVSolve(v);
-  } else {
-    // ADJUST ME
-    const Int nv = 16 * 1024;
-    static Interpolation fi(psiFromVSolve, PI, 0.0, nv);
-    return fi(v);
-  }
-}
+API RealD psiFromV(const RealD v);
 
 inline RealD uFromTheta(const RealD theta) { return std::cos(theta); }
 

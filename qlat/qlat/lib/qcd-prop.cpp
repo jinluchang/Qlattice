@@ -18,7 +18,7 @@ void set_ff_vec_from_prop(std::vector<FermionField4d>& ff_vec,
     ff_vec[id_field].init();
     ff_vec[id_field].set_mem_type(prop.field.get_mem_type());
     ff_vec[id_field].init(geo);
-    ffv_vec[id_field].set_view(ff_vec[id_field]);
+    ffv_vec[id_field] = FermionField4d(ff_vec[id_field]);
   });
   ffv_vec.set_mem_type(MemType::Acc);
   qacc_for(index, geo.local_volume(), {
@@ -46,7 +46,7 @@ void set_prop_from_ff_vec(Propagator4d& prop,
   set_zero(ffv_vec);
   qfor(id_field, num_field, {
     qassert(ff_vec[id_field].geo.get() == geo);
-    ffv_vec[id_field].set_view(ff_vec[id_field]);
+    ffv_vec[id_field] = FermionField4d(ff_vec[id_field]);
   });
   ffv_vec.set_mem_type(MemType::Acc);
   qacc_for(index, geo.local_volume(), {

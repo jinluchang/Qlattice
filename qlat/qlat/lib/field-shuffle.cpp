@@ -5,6 +5,24 @@
 namespace qlat
 {  //
 
+Long& get_shuffle_max_msg_size()
+{
+  static Long size = 16 * 1024;
+  return size;
+}
+
+Long& get_shuffle_max_pack_size()
+{
+  static Long size = 32;
+  return size;
+}
+
+Cache<ShufflePlanKey, ShufflePlan>& get_shuffle_plan_cache()
+{
+  static Cache<ShufflePlanKey, ShufflePlan> cache("ShufflePlanCache", 16);
+  return cache;
+}
+
 std::vector<GeometryNode> make_dist_io_geons(const Coordinate& new_size_node)
 {
   TIMER("make_dist_io_geons");

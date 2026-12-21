@@ -228,7 +228,7 @@ bool operator<(const Gbox_key& x, const Gbox_key& y)
   return sr;
 }
 
-inline Cache<Gbox_key, box<Geometry>>& get_Gbox_key_cache()
+static Cache<Gbox_key, box<Geometry>>& get_Gbox_key_cache()
 {
   static Cache<Gbox_key, box<Geometry>> cache("Gbox_Key",
                                               QLAT_MAX_GEO_CACHE + 3);

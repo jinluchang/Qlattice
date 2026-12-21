@@ -5,11 +5,7 @@
 namespace qlat
 {  //
 
-inline Long& get_log_idx()
-{
-  static Long idx = -1;
-  return idx;
-}
+API Long& get_log_idx();
 
 inline void setup_log_idx(const std::string& path = "results")
 {
@@ -321,11 +317,7 @@ inline Long load_configuration(GaugeField& gf, const std::string& job_tag,
   return file_size;
 }
 
-inline bool& is_partially_quench_for_48I_and_64I()
-{
-  static bool b = true;
-  return b;
-}
+API bool& is_partially_quench_for_48I_and_64I();
 
 inline std::vector<FermionAction> get_fermion_actions(
     const std::string& job_tag)

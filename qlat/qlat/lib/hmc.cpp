@@ -1,10 +1,17 @@
 #include <qlat-utils/mat-vec.h>
 #include <qlat-utils/mpi-auto.h>
+#include <qlat/hmc-stats.h>
 #include <qlat/hmc.h>
 #include <qlat/qcd-acc.h>
 
 namespace qlat
 {  //
+
+std::vector<std::vector<RealD>>& get_gm_force_magnitudes_list()
+{
+  static std::vector<std::vector<RealD>> gm_force_magnitudes_list;
+  return gm_force_magnitudes_list;
+}
 
 static qacc RealD gf_re_tr_plaq_no_comm(const GaugeField& gf,
                                         const Coordinate& xl, const Int mu,

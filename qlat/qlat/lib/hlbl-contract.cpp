@@ -3,6 +3,25 @@
 namespace qlat
 {  //
 
+std::vector<MuonLineInterp>& get_muonline_interps()
+{
+  static std::vector<MuonLineInterp> interps(1);
+  return interps;
+}
+
+Long& get_default_muonline_interp_idx()
+{
+  static Long idx = IS_USING_MUON_LINE_INTERPOLATION ? 0 : -1;
+  return idx;
+}
+
+std::vector<std::vector<RealD>>& get_muon_line_m_extra_weights()
+{
+  static std::vector<std::vector<RealD>> weight =
+      get_muon_line_m_extra_weights_default();
+  return weight;
+}
+
 #define qacc_for_debug qthread_for
 
 void set_m_z_field_tag(SelectedPoints<RealD>& smf_d,
@@ -19,7 +38,7 @@ void set_m_z_field_tag(SelectedPoints<RealD>& smf_d,
           (int)sizeof(ManyMagneticMoments));
   smf_d.init(psel_d, multiplicity);
   SelectedPoints<ManyMagneticMoments> smf;
-  smf.set_view_cast(smf_d);
+  smf = smf_d.as_type<ManyMagneticMoments>();
   const Coordinate total_site = geo.total_site();
   qthread_for(idx, psel_d.size(), {
     const Coordinate xg_z = psel_d[idx];  // z location
@@ -339,7 +358,7 @@ std::vector<SlTable> contract_four_pair_no_glb_sum(
                           show(total_site).c_str(), (long)r_sq_limit));
   }
   SelectedPoints<ManyMagneticMoments> smf;
-  smf.set_view_cast(smf_d);
+  smf = smf_d.as_type<ManyMagneticMoments>();
   Qassert(psel_d.size() == psel_d_prob_xy.n_points);
   Qassert(psel_d.size() == sc_xy.n_points);
   Qassert(psel_d.size() == sc_yx.n_points);

@@ -5,6 +5,13 @@
 namespace qlat
 {  //
 
+Cache<std::string, FftComplexFieldPlan>& get_fft_plan_cache()
+{
+  static Cache<std::string, FftComplexFieldPlan> cache(
+      "FftComplexFieldPlanCache", 32);
+  return cache;
+}
+
 bool check_fft_plan_key(const Geometry& geo, const Int mc, const Int dir,
                         const bool is_forward)
 {

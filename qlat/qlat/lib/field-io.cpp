@@ -5,6 +5,36 @@
 namespace qlat
 {  //
 
+Int& dist_write_par_limit()
+{
+  static Int npar = get_env_long_default("q_write_par_limit", 16);
+  return npar;
+}
+
+Int& dist_read_par_limit()
+{
+  static Int npar = get_env_long_default("q_read_par_limit", 16);
+  return npar;
+}
+
+Int& get_force_field_write_sizeof_M()
+{
+  static Int sizeof_M = 0;
+  return sizeof_M;
+}
+
+Int& get_incorrect_field_read_sizeof_M()
+{
+  static Int sizeof_M = 0;
+  return sizeof_M;
+}
+
+bool& is_checksum_mismatch()
+{
+  static bool b = true;
+  return b;
+}
+
 bool is_dist_field(const std::string& path)
 {
   TIMER("is_dist_field");

@@ -113,7 +113,7 @@ void shuffle_selected_points(std::vector<SelectedPoints<M>>& sp_vec,
             0 == ssp.n_points_selected_points_send[i]);
     Qassert(sp0_vec[i].points_dist_type == ssp.points_dist_type_send);
     if (sp0_vec[i].n_points > 0) {
-      spc0_vec[i].set_view_cast(sp0_vec[i]);
+      spc0_vec[i] = sp0_vec[i].template as_type<Char>();
     }
   }
   shuffle_selected_points_char(spc_vec, spc0_vec, ssp);
@@ -138,7 +138,7 @@ void shuffle_selected_points_back(std::vector<SelectedPoints<M>>& sp_vec,
     Qassert(sp0_vec[i].n_points == ssp.n_points_selected_points_recv[i]);
     Qassert(sp0_vec[i].points_dist_type == ssp.points_dist_type_recv);
     if (sp0_vec[i].n_points > 0) {
-      spc0_vec[i].set_view_cast(sp0_vec[i]);
+      spc0_vec[i] = sp0_vec[i].template as_type<Char>();
     }
   }
   shuffle_selected_points_back_char(spc_vec, spc0_vec, ssp);
@@ -158,7 +158,7 @@ void shuffle_selected_points(SelectedPoints<M>& sp,
   Qassert(ssp.num_selected_points_recv == 1);
   SelectedPoints<Char> spc;
   SelectedPoints<Char> spc0;
-  spc0.set_view_cast(sp0);
+  spc0 = sp0.template as_type<Char>();
   shuffle_selected_points_char(spc, spc0, ssp);
   qswap_cast(sp, spc);
 }
@@ -173,7 +173,7 @@ void shuffle_selected_points_back(SelectedPoints<M>& sp,
   Qassert(ssp.num_selected_points_recv == 1);
   SelectedPoints<Char> spc;
   SelectedPoints<Char> spc0;
-  spc0.set_view_cast(sp0);
+  spc0 = sp0.template as_type<Char>();
   shuffle_selected_points_back_char(spc, spc0, ssp);
   qswap_cast(sp, spc);
 }
@@ -298,7 +298,8 @@ void shuffle_selected_field(SelectedPoints<M>& sp, const SelectedField<M>& sf0,
   Qassert(ssp.num_selected_points_send == 1);
   Qassert(ssp.num_selected_points_recv == 1);
   SelectedPoints<Char> spc;
-  const SelectedPoints<Char> spc0(sf0.view_sp().view_as_char());
+  const SelectedPoints<Char> spc0(
+      sf0.as_selected_points().template as_type<Char>());
   shuffle_selected_points_char(spc, spc0, ssp);
   qswap_cast(sp, spc);
 }

@@ -65,11 +65,7 @@ struct SmearGauge {
   }
 };
 
-inline Cache<SmearGaugeKey, SmearGauge>& get_smear_gauge_cache()
-{
-  static Cache<SmearGaugeKey, SmearGauge> cache("smear_gauge", 0);
-  return cache;
-}
+API Cache<SmearGaugeKey, SmearGauge>& get_smear_gauge_cache();
 
 inline void clear_smear_gauge_cache() { get_smear_gauge_cache().clear(); }
 inline Long get_smear_gauge_cache_size()
@@ -94,19 +90,7 @@ inline void invalidate_smear_gauge(const GaugeFieldT<Td>& gauge)
   }
 }
 
-inline Long smear_gauge_cache_capacity()
-{
-  static const Long capacity = []() -> Long {
-    const char* setting = std::getenv("q_smear_gauge_cache_size");
-    if (setting == nullptr) return 6;
-    char* end = nullptr;
-    errno = 0;
-    const long value = std::strtol(setting, &end, 10);
-    return (errno == 0 && end != setting && *end == '\0' && value > 0) ? value
-                                                                       : 6;
-  }();
-  return capacity;
-}
+API Long smear_gauge_cache_capacity();
 
 template <typename Td>
 inline std::uint64_t smear_gauge_sample(const GaugeFieldT<Td>& gf)
@@ -1685,11 +1669,7 @@ inline smear_fun_copy make_smear_plan(const SmearPlanKey& skey)
   return make_smear_plan(geo, skey.smear_in_time_dir, skey.prec);
 }
 
-inline Cache<SmearPlanKey, smear_fun_copy>& get_smear_plan_cache()
-{
-  static Cache<SmearPlanKey, smear_fun_copy> cache("SmearPlanKeyCache", 64);
-  return cache;
-}
+API Cache<SmearPlanKey, smear_fun_copy>& get_smear_plan_cache();
 
 inline void clear_smear_plan_cache()
 {

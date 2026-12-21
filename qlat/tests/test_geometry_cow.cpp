@@ -5,10 +5,12 @@
 // GeometryNode, and only local (non-communicating) operations are exercised.
 
 #include <qlat/qlat.h>
+#include <qlat/vector_utils/utils_field_gpu.h>
 #include <qlat/vector_utils/utils_geo_cache.h>
 
 #include <cstdlib>
 #include <iostream>
+#include <vector>
 
 using namespace qlat;
 
@@ -51,38 +53,58 @@ void test_helpers_and_cache()
   const Geometry geo = make_geo(1);
   //
   // A fresh box installs a new owned Geometry and does not write the old
-  // viewed Geometry.
+  // shared Geometry.
   Geometry shared = make_geo(0);
   const Geometry shared_before = shared;
-  box<Geometry> view_box;
-  view_box.set_view(shared);
-  require(view_box.is_view(), "cache test starts from a view");
+  box<Geometry> shared_box(shared);
+  box<Geometry> view_box(shared_box);
+  require(view_box.memory_view.is_slot_owned() and
+              view_box.memory_view.get_slot_ref_count() == 2 and
+              not view_box.can_write_memory(),
+          "cache test starts with shared owned geometry");
+  const Geometry* shared_box_p = (const Geometry*)memory_p(shared_box);
   set_geo_box(view_box, geo, MemType::Cpu);
-  require(not view_box.is_view(), "set_geo_box detaches the target view");
-  require(memory_p(view_box) != &shared, "set_geo_box installs a fresh box");
+  require(view_box.memory_view.is_slot_owned() and
+              view_box.memory_view.get_slot_ref_count() == 1 and
+              view_box.can_write_memory(),
+          "set_geo_box installs owned geometry");
+  require(memory_p(view_box) != shared_box_p,
+          "set_geo_box installs a fresh box");
   require(view_box() == geo, "set_geo_box copies the new Geometry value");
-  require(shared == shared_before,
-          "set_geo_box leaves the viewed Geometry untouched");
+  require(shared_box() == shared_before,
+          "set_geo_box leaves the shared Geometry untouched");
+  require(shared_box.memory_view.get_slot_ref_count() == 1,
+          "set_geo_box releases the old box handle");
   //
-  // View-safe box handle swap.
+  // Safe box handle swap.
   Geometry shared2 = make_geo(2);
   Geometry other = make_geo(0);
   const Geometry shared2_before = shared2;
-  box<Geometry> a;
-  a.set_view(shared2);
+  box<Geometry> shared_box2(shared2);
+  box<Geometry> a(shared_box2);
+  require(a.memory_view.is_slot_owned() and
+              a.memory_view.get_slot_ref_count() == 2 and
+              not a.can_write_memory(),
+          "swap_geo_boxes test starts with a shared box");
   box<Geometry> b;
   b.set_mem_type(MemType::Cpu);
   b.set(other);
   const Geometry* b_ptr = (const Geometry*)memory_p(b);
   swap_geo_boxes(a, b);
-  require(shared2 == shared2_before,
-          "swap_geo_boxes leaves viewed Geometry untouched");
-  require(not a.is_view(), "swap_geo_boxes moves the owned handle to a");
+  require(shared_box2() == shared2_before,
+          "swap_geo_boxes leaves shared Geometry untouched");
+  require(a.memory_view.is_slot_owned() and
+              a.memory_view.get_slot_ref_count() == 1 and a.can_write_memory(),
+          "swap_geo_boxes moves the owned handle to a");
   require(memory_p(a) == b_ptr, "swap_geo_boxes transfers the owned handle");
-  require(b.is_view(), "swap_geo_boxes makes b a view");
-  require(memory_p(b) == &shared2, "swap_geo_boxes keeps the view target");
+  require(b.memory_view.is_slot_owned() and
+              b.memory_view.get_slot_ref_count() == 2 and
+              not b.can_write_memory(),
+          "swap_geo_boxes moves the shared storage to b");
+  require(memory_p(b) == memory_p(shared_box2),
+          "swap_geo_boxes keeps the shared box target");
   //
-  // Cache references stay unchanged and box helpers detach a view target.
+  // Cache references stay unchanged and box helpers detach a shared target.
   clear_geo_cache();
   const Geometry& cached = get_geo_cache(geo);
   const Geometry cached_before = cached;
@@ -99,19 +121,27 @@ void test_helpers_and_cache()
   require(cached == cached_before,
           "Field::set_geo_eo preserves the cached Geometry");
   //
-  box<Geometry> cache_view;
-  cache_view.set_view(cached);
+  box<Geometry> cached_box(cached);
+  box<Geometry> cache_view(cached_box);
+  require(cache_view.memory_view.is_slot_owned() and
+              cache_view.memory_view.get_slot_ref_count() == 2 and
+              not cache_view.can_write_memory(),
+          "cache test starts with a shared box");
   const Geometry& installed = get_geo_cache_resize(
       geo, Coordinate(0, 0, 0, 0), Coordinate(0, 0, 0, 0), cache_view);
-  require(not cache_view.is_view(),
-          "get_geo_cache_resize detaches a view target");
-  require(memory_p(cache_view) != cached_ptr,
+  require(cache_view.memory_view.is_slot_owned() and
+              cache_view.memory_view.get_slot_ref_count() == 1 and
+              cache_view.can_write_memory(),
+          "get_geo_cache_resize detaches a shared target");
+  require(memory_p(cache_view) != memory_p(cached_box),
           "get_geo_cache_resize uses a fresh box");
   require(&installed == &cache_view(),
           "get_geo_cache_resize returns the boxed Geometry");
   require(installed.eo == 1, "get_geo_cache_resize preserves the geometry");
   require(cached == cached_before,
           "get_geo_cache_resize leaves the cache untouched");
+  require(cached_box() == cached_before,
+          "get_geo_cache_resize leaves the shared box untouched");
   require(&get_geo_cache(geo) == cached_ptr,
           "get_geo_cache reuses the cache entry");
   clear_geo_cache();
@@ -125,44 +155,102 @@ void test_field_cow()
   owner.init(geo, 1);
   set_zero(owner);
   owner.get_elem_offset(0) = 11;
-  Field<Char> view;
-  view.set_view(owner);
+  Field<Char> view(owner);
   const Geometry* shared_geo_p = (const Geometry*)memory_p(view.geo);
-  require(view.geo.is_view(), "Field::set_view views the owner geometry");
+  require(view.geo.memory_view.is_slot_owned() and
+              view.geo.memory_view.get_slot_ref_count() == 2 and
+              not view.geo.can_write_memory(),
+          "Field copy construction shares the owner geometry");
+  require(memory_p(view.geo) == memory_p(owner.geo),
+          "Field copy construction shares the geometry slot");
+  require(view.field.memory_view.is_slot_owned() and
+              view.field.memory_view.get_slot_ref_count() == 2 and
+              not view.field.can_write_memory(),
+          "Field copy construction shares the field data slot");
+  require(memory_p(view.field) == memory_p(owner.field),
+          "Field copy construction shares the field data pointer");
   const Geometry owner_geo_before = owner.get_geo();
   view.set_geo_eo(2);
   require(view.get_geo().eo == 2, "view set_geo_eo updates the view geometry");
   require(owner.get_geo() == owner_geo_before,
           "view set_geo_eo leaves the owner geometry");
-  require(not view.geo.is_view(), "view set_geo_eo detaches the geometry box");
+  require(view.geo.memory_view.is_slot_owned() and
+              view.geo.memory_view.get_slot_ref_count() == 1 and
+              view.geo.can_write_memory(),
+          "view set_geo_eo detaches the geometry box");
   require(memory_p(view.geo) != shared_geo_p,
           "view set_geo_eo installs a fresh box");
-  require(view.field.is_view(), "view set_geo_eo keeps the field data view");
+  require(view.field.memory_view.is_slot_owned() and
+              view.field.memory_view.get_slot_ref_count() == 2 and
+              not view.field.can_write_memory(),
+          "view set_geo_eo keeps the field data shared");
   require(view.get_elem_offset(0) == 11,
           "view set_geo_eo keeps the shared field data");
   //
-  // set_field_from_pointer replaces geometry through a fresh box even when the
-  // destination is a view.
-  Field<Char> ptr_view;
-  ptr_view.set_view(owner);
-  const Geometry* old_geo_p = (const Geometry*)memory_p(ptr_view.geo);
+  // A shared Geometry box in a Field detaches through set_geo_eo.
+  Field<Char> geo_owner;
+  set_cpu(geo_owner);
+  geo_owner.init(geo, 1);
+  set_zero(geo_owner);
+  Field<Char> geo_view(geo_owner);
+  const Geometry* geo_owner_p = (const Geometry*)memory_p(geo_owner.geo);
+  require(geo_view.geo.memory_view.is_slot_owned() and
+              geo_view.geo.memory_view.get_slot_ref_count() == 2 and
+              not geo_view.geo.can_write_memory(),
+          "Field copy shares the geometry box");
+  geo_view.set_geo_eo(2);
+  require(geo_view.geo.memory_view.is_slot_owned() and
+              geo_view.geo.memory_view.get_slot_ref_count() == 1 and
+              geo_view.geo.can_write_memory(),
+          "set_geo_eo detaches a shared geometry box");
+  require(memory_p(geo_view.geo) != geo_owner_p,
+          "set_geo_eo installs a fresh geometry box");
+  require(geo_owner.get_geo() == geo, "set_geo_eo leaves the source geometry");
+  require(geo_owner.geo.memory_view.get_slot_ref_count() == 1,
+          "set_geo_eo releases the shared geometry handle");
+  //
+  // set_field_from_pointer shares an existing owned bank slot by pointer.
+  Field<Char> ptr_view(owner);
   vector<Char> data;
   data.resize(geo.local_volume_expanded());
   data.set_mem_type(MemType::Cpu);
   set_zero(data);
-  Vector<Char> h((Char*)data.data(), data.size());
-  set_field_from_pointer(ptr_view, h, geo, 1, MemType::Cpu, MemOrder::TZYXM,
-                         true);
+  const Char* data_p = data.data();
+  Vector<Char> h((Char*)data_p, data.size());
+  set_field_from_pointer(ptr_view, h, geo, 1, MemType::Cpu);
   require(ptr_view.get_geo() == geo,
           "set_field_from_pointer installs the geometry");
-  require(not ptr_view.geo.is_view(),
-          "set_field_from_pointer detaches geometry");
-  require(memory_p(ptr_view.geo) != old_geo_p,
-          "set_field_from_pointer uses a fresh box");
-  require(owner.get_geo() == owner_geo_before,
-          "set_field_from_pointer leaves the owner geometry");
-  require(owner.get_elem_offset(0) == 11,
-          "set_field_from_pointer leaves the owner data");
+  require(ptr_view.geo.memory_view.is_slot_owned() and
+              ptr_view.geo.memory_view.get_slot_ref_count() == 1 and
+              ptr_view.geo.can_write_memory(),
+          "set_field_from_pointer installs fresh owned geometry");
+  require(memory_p(ptr_view.field) == data_p,
+          "set_field_from_pointer shares the bank slot pointer");
+  require(ptr_view.field.memory_view.is_slot_owned() and
+              ptr_view.field.memory_view.get_slot_ref_count() == 2 and
+              not ptr_view.field.can_write_memory(),
+          "set_field_from_pointer increments the bank slot ref_count");
+  require(data.memory_view.get_slot_ref_count() == 2,
+          "set_field_from_pointer registers the shared bank handle");
+  require(
+      owner.get_geo() == owner_geo_before and owner.get_elem_offset(0) == 11,
+      "set_field_from_pointer leaves the owner field untouched");
+  ptr_view.init();
+  require(
+      data.memory_view.get_slot_ref_count() == 1 and data.can_write_memory(),
+      "set_field_from_pointer release decrements the bank ref_count");
+  Field<Char> casted = owner.as_type<Char>();
+  require(memory_p(casted.geo) == memory_p(owner.geo),
+          "Field::as_type shares the geometry slot");
+  require(memory_p(casted.field) == memory_p(owner.field),
+          "Field::as_type shares the field data slot");
+  require(casted.geo.memory_view.is_slot_owned() and
+              casted.field.memory_view.is_slot_owned() and
+              casted.geo.memory_view.get_slot_ref_count() >= 2 and
+              casted.field.memory_view.get_slot_ref_count() >= 2 and
+              not casted.geo.can_write_memory() and
+              not casted.field.can_write_memory(),
+          "Field::as_type is a MemoryView cheap copy");
 }
 
 void test_selected_field_and_selection()
@@ -177,28 +265,36 @@ void test_selected_field_and_selection()
   const Geometry* sf_geo_p = (const Geometry*)memory_p(sf.geo);
   const Geometry sf_geo_before = sf.get_geo();
   //
-  SelectedField<Char> view;
-  view.set_view(sf);
-  require(view.geo.is_view(), "SelectedField::set_view views geometry");
-  view.set_view_cast(sf);
-  require(sf.get_geo() == sf_geo_before,
-          "set_view_cast leaves the source geometry");
-  require(not view.geo.is_view(),
-          "set_view_cast installs a fresh geometry box");
-  require(memory_p(view.geo) != sf_geo_p,
-          "set_view_cast detaches the old geometry");
-  require(view.field.is_view(),
-          "set_view_cast keeps viewing the source field data");
+  SelectedField<Char> view(sf);
+  require(view.geo.memory_view.is_slot_owned() and
+              view.geo.memory_view.get_slot_ref_count() == 2 and
+              not view.geo.can_write_memory(),
+          "SelectedField copy construction shares geometry");
+  require(memory_p(view.geo) == memory_p(sf.geo),
+          "SelectedField copy construction shares the geometry slot");
+  view = sf.as_type<Char>();
+  require(sf.get_geo() == sf_geo_before, "as_type leaves the source geometry");
+  require(view.geo.memory_view.is_slot_owned() and
+              view.geo.memory_view.get_slot_ref_count() == 1 and
+              view.geo.can_write_memory(),
+          "as_type installs a fresh owned geometry box");
+  require(memory_p(view.geo) != sf_geo_p, "as_type detaches the old geometry");
+  require(view.field.memory_view.is_slot_owned() and
+              view.field.memory_view.get_slot_ref_count() == 2 and
+              not view.field.can_write_memory(),
+          "as_type keeps sharing the source field data");
   //
   SelectedField<Int> view_i;
   set_cpu(view_i);
-  view_i.set_view_cast(sf);
+  view_i = sf.as_type<Int>();
   require(view_i.get_geo() == sf_geo_before,
-          "set_view_cast cross-type copies geometry");
-  require(not view_i.geo.is_view(),
-          "set_view_cast cross-type installs fresh geometry");
+          "as_type cross-type copies geometry");
+  require(view_i.geo.memory_view.is_slot_owned() and
+              view_i.geo.memory_view.get_slot_ref_count() == 1 and
+              view_i.geo.can_write_memory(),
+          "as_type cross-type installs fresh owned geometry");
   require(memory_p(view_i.geo) != sf_geo_p,
-          "set_view_cast cross-type uses a fresh box");
+          "as_type cross-type uses a fresh box");
   //
   SelectedField<Char> assigned;
   set_cpu(assigned);
@@ -209,13 +305,39 @@ void test_selected_field_and_selection()
           "SelectedField copy assignment copies geometry");
   require(memory_p(assigned.geo) != sf_geo_p,
           "SelectedField copy assignment uses a fresh box");
-  require(not assigned.geo.is_view(),
+  require(assigned.geo.memory_view.is_slot_owned() and
+              assigned.geo.memory_view.get_slot_ref_count() == 1 and
+              assigned.geo.can_write_memory(),
           "SelectedField copy assignment owns geometry");
   assigned.get_elem(0, 0) = 7;
   require(sf.get_elem(0, 0) == 5,
           "SelectedField copy assignment deep-copies field data");
   require(sf.get_geo() == sf_geo_before,
           "SelectedField copy assignment leaves source geometry");
+  //
+  // SelectedPoints cheap copy and cross-type MemoryView sharing.
+  PointsSelection psel(geo0.total_site(), 2);
+  SelectedPoints<Char> sp;
+  sp.init(psel, (Int)sizeof(Long));
+  set_zero(sp);
+  SelectedPoints<Char> sp_view(sp);
+  require(sp_view.points.memory_view.is_slot_owned() and
+              sp_view.points.memory_view.get_slot_ref_count() == 2 and
+              not sp_view.points.can_write_memory(),
+          "SelectedPoints copy construction shares the points slot");
+  require(memory_p(sp_view.points) == memory_p(sp.points),
+          "SelectedPoints copy construction shares the points pointer");
+  SelectedPoints<Long> sp_cast = sp.as_type<Long>();
+  require(sp_cast.n_points == sp.n_points,
+          "SelectedPoints::as_type keeps n_points");
+  require(sp_cast.multiplicity == 1,
+          "SelectedPoints::as_type converts multiplicity");
+  require(sp_cast.points.memory_view.is_slot_owned() and
+              sp_cast.points.memory_view.get_slot_ref_count() == 3 and
+              not sp_cast.points.can_write_memory(),
+          "SelectedPoints::as_type shares the points slot");
+  require(memory_p(sp_cast.points) == memory_p(sp.points),
+          "SelectedPoints::as_type shares the points pointer");
   //
   // set_field_selection deep-copies FieldRank geometry and data.
   FieldRank f_rank;
@@ -270,13 +392,18 @@ void test_geo_from_psel_and_qswap()
   //
   Geometry shared = make_geo(0);
   const Geometry shared_before = shared;
-  box<Geometry> view_box;
-  view_box.set_view(shared);
+  box<Geometry> shared_box(shared);
+  box<Geometry> view_box(shared_box);
   set_geo_from_psel(view_box, psel);
   require(view_box() == made1, "set_geo_from_psel installs the made Geometry");
-  require(not view_box.is_view(), "set_geo_from_psel detaches a view target");
-  require(shared == shared_before,
-          "set_geo_from_psel leaves the viewed Geometry");
+  require(view_box.memory_view.is_slot_owned() and
+              view_box.memory_view.get_slot_ref_count() == 1 and
+              view_box.can_write_memory(),
+          "set_geo_from_psel detaches a shared target");
+  require(shared_box() == shared_before,
+          "set_geo_from_psel leaves the shared box Geometry");
+  require(shared_box.memory_view.get_slot_ref_count() == 1,
+          "set_geo_from_psel releases the shared handle");
   //
   // qswap_cast Field/SelectedPoints returns a new Geometry and does not write
   // the caller's Geometry argument.
@@ -337,26 +464,111 @@ void test_dslash_shared_geometry()
   set_cpu(out);
   out.init(shared_geo, ls);
   set_zero(out);
-  out.geo.set_view(shared_geo);
-  require(out.geo.is_view(), "dslash test starts with a viewed geometry");
-  FermionField5d observer;
-  observer.set_view(out);
+  require(out.geo.memory_view.is_slot_owned() and
+              out.geo.memory_view.get_slot_ref_count() == 1 and
+              out.geo.can_write_memory(),
+          "dslash test starts with owned geometry");
+  FermionField5d observer(out);
   const Geometry* observer_geo_p = (const Geometry*)memory_p(observer.geo);
-  require(observer_geo_p == &shared_geo, "observer views the shared Geometry");
+  require(observer_geo_p == memory_p(out.geo),
+          "observer shares the output Geometry box");
+  require(observer.geo.memory_view.is_slot_owned() and
+              observer.geo.memory_view.get_slot_ref_count() == 2 and
+              not observer.geo.can_write_memory(),
+          "observer keeps the output Geometry slot shared");
   const FermionAction fa(0.1, ls, 1.0);
   multiply_m_e_e(out, in, fa);
   require(shared_geo == shared_before,
           "dslash leaves the shared Geometry untouched");
   require(shared_geo.eo == 2, "dslash leaves the shared eo unchanged");
   require(observer.get_geo().eo == 2,
-          "dslash leaves a Geometry view untouched");
+          "dslash leaves the observer Geometry untouched");
   require(memory_p(observer.geo) == observer_geo_p,
-          "dslash leaves the view box untouched");
+          "dslash leaves the observer geometry box untouched");
+  require(observer.geo.memory_view.is_slot_owned() and
+              observer.geo.memory_view.get_slot_ref_count() == 1 and
+              observer.geo.can_write_memory(),
+          "dslash detaches the observer old geometry handle");
   require(out.get_geo().eo == 1, "dslash updates the output geometry eo");
-  require(not out.geo.is_view(), "dslash installs a fresh output geometry box");
-  require(memory_p(out.geo) != &shared_geo,
+  require(out.geo.memory_view.is_slot_owned() and
+              out.geo.memory_view.get_slot_ref_count() == 1 and
+              out.geo.can_write_memory(),
+          "dslash installs a fresh owned output geometry box");
+  require(memory_p(out.geo) != observer_geo_p,
           "dslash output geometry is detached");
-  require(observer.field.is_view(), "dslash keeps an observer data view");
+  require(memory_p(out.field) == memory_p(observer.field),
+          "dslash keeps the observer field slot shared");
+  require(observer.field.memory_view.is_slot_owned() and
+              observer.field.memory_view.get_slot_ref_count() == 2 and
+              not observer.field.can_write_memory(),
+          "dslash keeps the observer data shared");
+}
+
+void test_fieldg_external_alias()
+{
+  const Geometry geo = make_geo(1);
+  const Long V = geo.local_volume_expanded();
+  FieldG<ComplexD> owned;
+  owned.init(geo, 1, QMCPU, QLAT_OUTTER);
+  require(owned.initialized, "FieldG owned path initializes");
+  require(owned.field.memory_view.is_slot_owned() and
+              not owned.field.memory_view.is_slot_external() and
+              owned.field.memory_view.get_slot_ref_count() == 1,
+          "FieldG owned path owns the base storage");
+  owned.set_zero();
+  ((ComplexD*)get_data(owned).data())[0] = ComplexD(9.0, 10.0);
+  require(owned.field[0] == ComplexD(9.0, 10.0),
+          "FieldG owned path writes owned storage");
+  owned.clear_copy();
+  require(owned.field.size() == 0 and
+              owned.field.memory_view.get_slot_size() == 0 and
+              not owned.field.memory_view.is_slot_external(),
+          "FieldG owned path releases owned storage");
+  std::vector<ComplexD> raw(V, ComplexD(0.0, 0.0));
+  raw[0] = ComplexD(3.0, 4.0);
+  FieldG<ComplexD> alias;
+  alias.set_pointer((ComplexD*)raw.data(), V, geo, QMCPU, QLAT_OUTTER);
+  require(alias.initialized, "FieldG raw path initializes");
+  require(alias.get_geo() == geo, "FieldG raw path keeps the geometry");
+  require(alias.multiplicity == 1, "FieldG raw path sets multiplicity");
+  require(alias.field.memory_view.is_slot_external() and
+              not alias.field.memory_view.is_slot_owned() and
+              alias.field.memory_view.get_slot_ref_count() == 1 and
+              not alias.field.can_write_memory(),
+          "FieldG raw path aliases external memory");
+  require((void*)get_data(alias).data() == (void*)raw.data(),
+          "FieldG raw path shares the external pointer");
+  require(alias.field[0] == ComplexD(3.0, 4.0),
+          "FieldG raw path reads the external buffer");
+  raw[1] = ComplexD(5.0, 6.0);
+  require(alias.field[1] == ComplexD(5.0, 6.0),
+          "FieldG raw path observes external writes");
+  alias.set_zero();
+  require(raw[0] == ComplexD(0.0, 0.0) and raw[1] == ComplexD(0.0, 0.0),
+          "FieldG set_zero writes the external buffer in place");
+  ((ComplexD*)get_data(alias).data())[2] = ComplexD(7.0, 8.0);
+  require(raw[2] == ComplexD(7.0, 8.0),
+          "FieldG base field writes the external buffer in place");
+  Field<ComplexD> shared_field;
+  Vector<ComplexD> raw_vec(raw.data(), V);
+  set_field_from_pointer(shared_field, raw_vec, geo, 1, MemType::Cpu);
+  require(shared_field.field.memory_view.is_slot_external() and
+              not shared_field.field.memory_view.is_slot_owned() and
+              shared_field.field.memory_view.get_slot_ref_count() == 2,
+          "set_field_from_pointer shares an external bank slot");
+  require((void*)get_data(shared_field).data() == (void*)raw.data(),
+          "set_field_from_pointer external share keeps the pointer");
+  shared_field.init();
+  require(alias.field.memory_view.is_slot_external() and
+              alias.field.memory_view.get_slot_ref_count() == 1,
+          "set_field_from_pointer release keeps the external alias");
+  alias.clear_copy();
+  require(raw[2] == ComplexD(7.0, 8.0),
+          "FieldG release leaves the external buffer intact");
+  require(alias.field.size() == 0 and
+              alias.field.memory_view.get_slot_size() == 0 and
+              not alias.field.memory_view.is_slot_external(),
+          "FieldG release clears the external handle");
 }
 
 }  // namespace
@@ -369,6 +581,7 @@ int main()
     test_selected_field_and_selection();
     test_geo_from_psel_and_qswap();
     test_dslash_shared_geometry();
+    test_fieldg_external_alias();
   } catch (const std::exception& e) {
     std::cerr << "FAILED with exception: " << e.what() << std::endl;
     return 1;

@@ -91,12 +91,7 @@ struct API EpsilonTensorTable {
   }
 };
 
-API inline Int epsilon_tensor(const Int a, const Int b, const Int c,
-                              const Int d)
-{
-  static EpsilonTensorTable table;
-  return table.tensor[a][b][c][d];
-}
+API Int epsilon_tensor(const Int a, const Int b, const Int c, const Int d);
 
 inline Int epsilon_tensor(const Int i, const Int j, const Int k)
 {

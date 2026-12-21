@@ -51,24 +51,9 @@ struct MCGSignature {
 };
 
 // Process control and record format
-inline bool mcg_signature_enabled()
-{
-  static const bool enabled =
-      qlat::get_env_long_default(std::string("qlat_mcg_signature"), 0) != 0;
-  return enabled;
-}
+API bool mcg_signature_enabled();
 
-inline void mcg_signature_config_once()
-{
-  if (!mcg_signature_enabled()) return;
-  static const bool printed = [] {
-    qmessage(
-        "MCG_SIG_CONFIG version=1 basis=coord-normalized probes=phase-signed "
-        "global=1\n");
-    return true;
-  }();
-  (void)printed;
-}
+API void mcg_signature_config_once();
 
 // Coordinate weights and deterministic projections
 inline double mcg_signature_normalized_coordinate(const Coordinate& x,

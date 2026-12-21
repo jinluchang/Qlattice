@@ -1325,11 +1325,7 @@ inline bool operator<(const ShiftVecsKey& x, const ShiftVecsKey& y)
   return false;
 }
 
-inline Cache<ShiftVecsKey, shift_vec>& get_shift_vec_cache()
-{
-  static Cache<ShiftVecsKey, shift_vec> cache("ShiftVecsKey", 16);
-  return cache;
-}
+API Cache<ShiftVecsKey, shift_vec>& get_shift_vec_cache();
 
 inline shift_vec& get_shift_vec_plan(const ShiftVecsKey& fkey)
 {
@@ -1648,7 +1644,6 @@ void shift_fields_gridPT(Ty** src, Ty** res, const std::vector<Int>& iDir,
     Not related to field grid shifts...
   */
   if (mode == 1) {
-    const Int GPU = 1;
     std::vector<Field<Ty>> bs;
     std::vector<Field<Ty>> br;
     bs.resize(biva);
@@ -1661,22 +1656,12 @@ void shift_fields_gridPT(Ty** src, Ty** res, const std::vector<Int>& iDir,
       }
     }
     //
-    const size_t Nd = size_t(V) * civ * sizeof(Ty);
-    VectorGPUKey gkey(0, ssprintf("shift_vec_buf"), GPU);
-    qlat::vector_gpu<char>& tem = get_vector_gpu_plan<char>(gkey);
-    //
-    {
-      TIMERB("shift_fields_grid fast buffer resize");
-      tem.resizeL(2 * biva * Nd);
-    }
     std::vector<vector<Ty>> to_bufL;
     to_bufL.resize(2 * biva);
     {
-      TIMERB("shift_fields_grid fast temp view setup");
+      TIMERB("shift_fields_grid fast buffer setup");
       for (size_t i = 0; i < to_bufL.size(); i++) {
-        Vector<Ty> v((Ty*)&tem[i * Nd], Nd / sizeof(Ty));
-        to_bufL[i].set_mem_type(MemType::Acc);
-        to_bufL[i].set_view(v);
+        to_bufL[i].resize(size_t(V) * civ, MemType::Acc);
       }
     }
     //

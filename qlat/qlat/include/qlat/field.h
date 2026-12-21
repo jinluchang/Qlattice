@@ -724,6 +724,7 @@ void field_shift_steps(Field<M>& f, const Field<M>& f1, const Coordinate& shift)
 
 template <typename M1, typename M2>
 void vector_field_cast(std::vector<M1>& res, const std::vector<M2>& src)
+// Shares the owned bank storage of src elements (byte cast to M1).
 {
   res.resize(0);
   const Long num_field = src.size();
@@ -731,7 +732,22 @@ void vector_field_cast(std::vector<M1>& res, const std::vector<M2>& src)
     return;
   }
   res.resize(num_field);
-  qfor(id_field, num_field, { res[id_field].set_view_cast(src[id_field]); });
+  qfor(id_field, num_field,
+       { vector_share_cast(res[id_field], src[id_field]); });
+}
+
+template <typename M, typename N>
+void vector_field_cast(std::vector<Field<M>>& res,
+                       const std::vector<Field<N>>& src)
+{
+  res.resize(0);
+  const Long num_field = src.size();
+  if (num_field == 0) {
+    return;
+  }
+  res.resize(num_field);
+  qfor(id_field, num_field,
+       { res[id_field] = src[id_field].template as_type<M>(); });
 }
 
 template <typename M>
@@ -743,7 +759,7 @@ void vector_to_acc(vectorGeneric<M>& res, const std::vector<M>& src)
   }
   const Long num_field = src.size();
   res.resize_zero(num_field, MemType::Cpu);
-  qfor(id_field, num_field, { res[id_field].set_view(src[id_field]); });
+  qfor(id_field, num_field, { res[id_field] = M(src[id_field]); });
   res.set_mem_type(src[0].get_mem_type());
 }
 
@@ -760,8 +776,7 @@ void field_shift_local(Field<M>& fr, const Field<M>& fs,
     fr = fs;
     return;
   }
-  Field<M> f0;
-  f0.set_view(fs);
+  Field<M> f0(fs);
   const MemType mem = fs.field.get_mem_type();
   qmem_for(index, geo.local_volume(), mem, {
     const Coordinate xl = geo.coordinate_from_index(index);
@@ -835,21 +850,11 @@ void field_shift_directT(std::vector<Field<M>>& fr,
           get_field_shift_field_ptr(fs[iv])) {
         field_shift_local(fr[iv], fs[iv], shift);
       } else {
-        const Long Nd = MULTI * geo.local_volume();
-        if (to_bufL.size() == 0) {
-          to_bufL.resize(1);
-          to_bufL[0].resize(Nd, mem_comm);
-        }
-        Qassert(to_bufL[0].size() >= Nd);
-        Qassert(is_same_comm_mem_type(to_bufL[0].get_mem_type(), mem_comm));
-        Vector<M> v(get_field_shift_raw_ptr(to_bufL[0]), Nd);
-        //
         Field<M> buf;
-        buf.initialized = true;
-        buf.geo.set_view(geo);
-        buf.multiplicity = MULTI;
-        buf.mem_order = fs[iv].mem_order;
-        buf.field.set_view(v, mem_comm);
+        // Keep the local geometry host+device accessible while the data buffer
+        // uses the communication memory type (Acc/CommAcc has no host pointer).
+        buf.field.set_mem_type(mem_comm);
+        set_geo_box(buf.geo, geo, MemType::Uvm);
         buf = fs[iv];
         field_shift_local(fr[iv], buf, shift);
       }
@@ -1034,8 +1039,8 @@ void field_shift_direct(Field<M>& fr, const Field<M>& fs,
   std::vector<Field<M>> fsL;
   frL.resize(1);
   fsL.resize(1);
-  frL[0].set_view(fr);
-  fsL[0].set_view(fs);
+  frL[0] = Field<M>(fr);
+  fsL[0] = Field<M>(fs);
   std::vector<vector<M>> to_bufL;
   field_shift_direct(frL, fsL, shift, to_bufL);
 }

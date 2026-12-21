@@ -11,41 +11,21 @@ namespace qlat
 
 const Int DATA_READ_WRITE_NUMBER_OF_DIRECTORIES = 32;
 
-API inline Int& dist_write_par_limit()
+API Int& dist_write_par_limit();
 // qlat parameter
-{
-  static Int npar = get_env_long_default("q_write_par_limit", 16);
-  return npar;
-}
 
-API inline Int& dist_read_par_limit()
+API Int& dist_read_par_limit();
 // qlat parameter
-{
-  static Int npar = get_env_long_default("q_read_par_limit", 16);
-  return npar;
-}
 
-API inline Int& get_force_field_write_sizeof_M()
-{
-  static Int sizeof_M = 0;
-  return sizeof_M;
-}
+API Int& get_force_field_write_sizeof_M();
 
-API inline Int& get_incorrect_field_read_sizeof_M()
-{
-  static Int sizeof_M = 0;
-  return sizeof_M;
-}
+API Int& get_incorrect_field_read_sizeof_M();
 
-API inline bool& is_checksum_mismatch()
+API bool& is_checksum_mismatch();
 // qlat parameter
 // if initially false, then will be set to true when checksum check fail
 // if initially true, then the program will crash when checksum fail
 // by default, the program will crash if checksums fail
-{
-  static bool b = true;
-  return b;
-}
 
 inline Int dist_mkdir(const std::string& path, const Int num_node,
                       const mode_t mode = default_dir_mode())

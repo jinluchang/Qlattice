@@ -98,20 +98,7 @@ inline RealD gxxInterpPrime(const RealD lenp, const RealD psi)
   }
 }
 
-inline RealD gxxCalc(const RealD len, const RealD ratio)
-{
-  if (false == IS_USING_INTERPOLATION) {
-    return gxxCalcIntegrate(len, ratio);
-  } else {
-    // ADJUST ME
-    const Int nlen = 512 + 1;
-    const Int nratio = 128 + 1;
-    static Interpolation2d fi(gxxInterpPrime, 1.0, 0.0, nlen, PI, 0.0, nratio);
-    const RealD lenp = len / (1.0 + len);
-    const RealD psi = std::acos(ratio);
-    return fi(lenp, psi);
-  }
-}
+API RealD gxxCalc(const RealD len, const RealD ratio);
 
 inline RealD gxxCalc(const qlat::CoordinateD& c)
 {
@@ -189,18 +176,7 @@ inline RealD hxInterpPrime(const RealD lenp)
   }
 }
 
-inline RealD hxCalc(const RealD len)
-{
-  if (false == IS_USING_INTERPOLATION) {
-    return hxCalcIntegrate(len);
-  } else {
-    // ADJUST ME
-    const Int nlen = 16 * 1024 + 1;
-    static Interpolation fi(hxInterpPrime, 1.0, 0.0, nlen);
-    const RealD lenp = len / (1.0 + len);
-    return fi(lenp);
-  }
-}
+API RealD hxCalc(const RealD len);
 
 inline RealD hxCalc(const qlat::CoordinateD& c)
 {
@@ -268,22 +244,7 @@ inline RealD f1xxInterpPrime(const RealD lenp, const RealD psi)
   }
 }
 
-inline RealD f1xxCalc(const RealD len, const RealD ratio)
-{
-  if (0.0 == len) {
-    return 1000.0;  // ADJUST ME
-  } else if (false == IS_USING_INTERPOLATION) {
-    return 1.0 / len * f1xxCalcIntegrate(len, ratio);
-  } else {
-    // ADJUST ME
-    const Int nlen = 512 + 1;
-    const Int nratio = 128 + 1;
-    static Interpolation2d fi(f1xxInterpPrime, 1.0, 0.0, nlen, PI, 0.0, nratio);
-    const RealD lenp = len / (1.0 + len);
-    const RealD psi = std::acos(ratio);
-    return 1.0 / len * fi(lenp, psi);
-  }
-}
+API RealD f1xxCalc(const RealD len, const RealD ratio);
 
 inline RealD f1xxCalc(const qlat::CoordinateD& c)
 {
@@ -350,22 +311,7 @@ inline RealD g0xxInterpPrime(const RealD lenp, const RealD psi)
   }
 }
 
-inline RealD g0xxCalc(const RealD len, const RealD ratio)
-{
-  if (0.0 == len) {
-    return 10.0;  // ADJUST ME
-  } else if (false == IS_USING_INTERPOLATION) {
-    return 1.0 / len * g0xxCalcIntegrate(len, ratio);
-  } else {
-    // ADJUST ME
-    const Int nlen = 512 + 1;
-    const Int nratio = 128 + 1;
-    static Interpolation2d fi(g0xxInterpPrime, 1.0, 0.0, nlen, PI, 0.0, nratio);
-    const RealD lenp = len / (1.0 + len);
-    const RealD psi = std::acos(ratio);
-    return 1.0 / len * fi(lenp, psi);
-  }
-}
+API RealD g0xxCalc(const RealD len, const RealD ratio);
 
 inline RealD g0xxCalc(const qlat::CoordinateD& c)
 {

@@ -623,7 +623,7 @@ static void prop_spatial_smear_no_comm_acc(std::vector<FermionField4d>& ff_vec,
   qfor(id_field, num_field, {
     Qassert(ff_vec[id_field].geo.get() == geo);
     ff_vec[id_field].set_mem_type(MemType::Acc);
-    ffv_vec[id_field].set_view(ff_vec[id_field]);
+    ffv_vec[id_field] = FermionField4d(ff_vec[id_field]);
   });
   ffv_vec.set_mem_type(MemType::Acc);
   Field<ComplexD> ff, ff1;
@@ -775,7 +775,7 @@ static void prop_spatial_smear_no_comm_cpu(std::vector<FermionField4d>& ff_vec,
   qfor(id_field, num_field, {
     Qassert(ff_vec[id_field].geo.get() == geo);
     ff_vec[id_field].set_mem_type(MemType::Acc);
-    ffv_vec[id_field].set_view(ff_vec[id_field]);
+    ffv_vec[id_field] = FermionField4d(ff_vec[id_field]);
   });
   ffv_vec.set_mem_type(MemType::Acc);
   Field<ComplexD> ff, ff1;

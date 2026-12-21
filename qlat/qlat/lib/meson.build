@@ -1,5 +1,7 @@
 cppsources = files(
   'core.cpp',
+  'compute.cpp',
+  'contract-field.cpp',
   'env.cpp',
   'field.cpp',
   'field-expand.cpp',
@@ -22,11 +24,14 @@ cppsources = files(
   'utils_Matrix_prod.cpp',
   'utils_field_expand.cpp',
   'hlbl-contract.cpp',
+  'qlat-analysis.cpp',
+  'qlat-setup.cpp',
   'commpressed-eigen-io.cpp',
   'dslash.cpp',
   'wilson-flow.cpp',
   'flowed-hmc.cpp',
   'utils_geo_cache.cpp',
+  'vector_utils_state.cpp',
   )
 py3.install_sources(cppsources, subdir: 'qlat/lib')
 

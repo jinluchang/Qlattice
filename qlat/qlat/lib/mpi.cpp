@@ -11,6 +11,42 @@
 namespace qlat
 {
 
+std::vector<Int>& get_id_node_list_for_shuffle()
+{
+  static std::vector<Int> list;
+  return list;
+}
+
+std::vector<Int>& get_id_node_in_shuffle_list()
+{
+  static std::vector<Int> list;
+  return list;
+}
+
+std::vector<Q_Comm>& get_comm_list()
+{
+  static std::vector<Q_Comm> comm_list;
+  return comm_list;
+}
+
+MPI_Comm& get_comm_internal()
+{
+  static MPI_Comm comm;
+  return comm;
+}
+
+const GeometryNodeNeighbor& get_geometry_node_neighbor()
+{
+  static GeometryNodeNeighbor geonb(true);
+  return geonb;
+}
+
+Cache<std::string, MpiDataType>& get_mpi_data_type_cache()
+{
+  static Cache<std::string, MpiDataType> cache("MpiDataTypeCache", 16);
+  return cache;
+}
+
 Int mpi_send(const void* buf, Long count, MPI_Datatype datatype, Int dest,
              Int tag, MPI_Comm comm)
 {

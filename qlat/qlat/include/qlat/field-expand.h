@@ -100,11 +100,7 @@ CommPlan make_comm_plan(const CommMarks& marks);
 
 CommPlan make_comm_plan(const CommPlanKey& cpk);
 
-API inline Cache<std::string, CommPlan>& get_comm_plan_cache()
-{
-  static Cache<std::string, CommPlan> cache("CommPlanCache", 32);
-  return cache;
-}
+API Cache<std::string, CommPlan>& get_comm_plan_cache();
 
 const CommPlan& get_comm_plan(const CommPlanKey& cpk);
 

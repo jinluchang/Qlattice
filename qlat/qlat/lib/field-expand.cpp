@@ -5,6 +5,12 @@
 namespace qlat
 {  //
 
+Cache<std::string, CommPlan>& get_comm_plan_cache()
+{
+  static Cache<std::string, CommPlan> cache("CommPlanCache", 32);
+  return cache;
+}
+
 void set_marks_field_all(CommMarks& marks, const Geometry& geo,
                          const Int multiplicity, const std::string& tag)
 // tag is not used
