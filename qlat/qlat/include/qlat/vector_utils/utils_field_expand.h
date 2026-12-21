@@ -322,7 +322,8 @@ struct expand_field_buffer {
     Qassert(GPU == 1 or GPU == 0);
     //
     if (GPU == 1) {
-      if (bs.mem_type != MemType::Acc or bs.size() < Ns or br.size() < Nr) {
+      if (bs.get_mem_type() != MemType::Acc or bs.size() < Ns or
+          br.size() < Nr) {
         bs.set_mem_type(MemType::Acc);
         br.set_mem_type(MemType::Acc);
         bs.resize(Ns);
@@ -331,7 +332,8 @@ struct expand_field_buffer {
     }
     //
     if (GPU == 0) {
-      if (bs.mem_type != MemType::Cpu or bs.size() < Ns or br.size() < Nr) {
+      if (bs.get_mem_type() != MemType::Cpu or bs.size() < Ns or
+          br.size() < Nr) {
         bs.set_mem_type(MemType::Cpu);
         br.set_mem_type(MemType::Cpu);
         bs.resize(Ns);
@@ -339,7 +341,7 @@ struct expand_field_buffer {
       }
     }
     //
-    Qassert(bs.mem_type == br.mem_type);
+    Qassert(bs.get_mem_type() == br.get_mem_type());
     //
     pres = (int8_t*)res;
     // index = &ebuf;
@@ -360,21 +362,23 @@ struct expand_field_buffer {
   {
     TIMER_FLOPS("expand_field_buffer excute_copy");
     Qassert(initialized);
-    Qassert(bs.size() > 0 and br.size() > 0 and bs.mem_type == br.mem_type);
+    Qassert(bs.size() > 0 and br.size() > 0 and
+            bs.get_mem_type() == br.get_mem_type());
     MemType mem_type = MemType::Acc;
     // Int GPU = 1;
-    if (bs.mem_type == MemType::Cpu or bs.mem_type == MemType::Comm) {
+    if (bs.get_mem_type() == MemType::Cpu or
+        bs.get_mem_type() == MemType::Comm) {
       mem_type = MemType::Cpu;
     }
     //
-    T* sP = (T*)bs.data();
-    const T* rP = (T*)br.data();
+    T* sP = (T*)get_vector_data_ptr(bs);
+    const T* rP = (const T*)get_vector_data_ptr(br);
     T* res = (T*)pres;
     //
     const expand_index_buf& ebuf = get_expand_index_buf_plan(geo, 1, tag);
     // const expand_index_buf& ebuf = *index;
-    const Long* pack_send = (Long*)&ebuf.pack_send[0];
-    const Long* pack_recv = (Long*)&ebuf.pack_recv[0];
+    const Long* pack_send = get_vector_data_ptr(ebuf.pack_send);
+    const Long* pack_recv = get_vector_data_ptr(ebuf.pack_recv);
     //
     const Long Nsend = ebuf.pack_send.size() / 2;
     const Long Nrecv = ebuf.pack_recv.size() / 2;
@@ -595,8 +599,8 @@ void refresh_expanded_GPUT_v0(
   }
   //
   // qlat::vector<long > pack_infos;
-  Long* pack_send = (Long*)&ebuf.pack_send[0];
-  Long* pack_recv = (Long*)&ebuf.pack_recv[0];
+  Long* pack_send = get_vector_data_ptr(ebuf.pack_send);
+  Long* pack_recv = get_vector_data_ptr(ebuf.pack_recv);
   //
   qmem_for(isp, Nsend, mem_type, {
     Long ri = pack_send[isp * 2 + 0] * MULTI;  // offset with multivec
@@ -678,8 +682,8 @@ void refresh_expanded_GPUT(
   expand_field_buffer& efb = expand_buffer(geo, tag, res, MULTI, GPU, idx_buf);
   Qassert(idx_buf >= 0);
   //
-  M* sP = (M*)efb.bs.data();
-  M* rP = (M*)efb.br.data();
+  M* sP = (M*)get_vector_data_ptr(efb.bs);
+  M* rP = (M*)get_vector_data_ptr(efb.br);
   //
   ////setup reciev
   const Int mpi_tag = QLAT_VECTOR_UTILS_MPI_TAG + idx_buf;
@@ -746,7 +750,7 @@ template <typename M>
 void refresh_expanded_GPU(Field<M>& f, Int dir = dirFULL, const Int GPU = 1,
                           const QBOOL dummy = QTRUE)
 {
-  M* res = (M*)qlat::get_data(f).data();
+  M* res = get_vector_data_ptr(f.field);
   refresh_expanded_GPU(res, f.geo(), f.multiplicity, dir, GPU, dummy);
 }
 
@@ -758,7 +762,7 @@ void refresh_expanded_fieldG(std::vector<FieldG<Ty>>& fields,
 {
   for (unsigned int si = 0; si < fields.size(); si++) {
     Qassert(fields[si].initialized);
-    Ty* res = (Ty*)get_data(fields[si]).data();
+    Ty* res = get_vector_data_ptr(fields[si].field);
     refresh_expanded_GPU(res, fields[si].geo(), fields[si].multiplicity, tag,
                          fields[si].field_gpu.GPU, QFALSE);
   }
@@ -777,7 +781,7 @@ void refresh_expanded_fieldG(std::vector<FieldG<Ty>>& fields, const Int dir,
 {
   for (unsigned int si = 0; si < fields.size(); si++) {
     Qassert(fields[si].initialized);
-    Ty* res = (Ty*)get_data(fields[si]).data();
+    Ty* res = get_vector_data_ptr(fields[si].field);
     refresh_expanded_GPU(res, fields[si].geo(), fields[si].multiplicity, dir,
                          fields[si].field_gpu.GPU, QFALSE);
   }

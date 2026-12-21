@@ -72,6 +72,7 @@ struct vector_gpu {
 
   inline void set_mem_type(MemType mem)
   {
+    Qassert(mem != MemType::Both);
     GPU = -1;
     if (mem == MemType::Cpu) {
       GPU = 0;
@@ -242,14 +243,15 @@ struct vector_gpu {
   template <typename T>
   void copy_from(qlat::vector<T>& vp, Int GPU_set = -2)
   {
+    Qassert(vp.get_mem_type() != MemType::Both);
     Int GPU_mem = 0;
     if (GPU_set == -2) {
       GPU_mem = GPU;
     } else {
       GPU_mem = GPU_set;
     }
-    T* src = (T*)qlat::get_data(vp).data();
-    const Int GPU_ori = vp.mem_type == MemType::Cpu ? 0 : 1;
+    T* src = (T*)get_vector_data_ptr(vp);
+    const Int GPU_ori = vp.get_mem_type() == MemType::Cpu ? 0 : 1;
     copy_from(src, vp.size(), GPU_mem, GPU_ori);
   }
 
@@ -354,9 +356,10 @@ struct vector_gpu {
   template <typename T>
   void copy_to(qlat::vector<T>& vp)
   {
+    Qassert(vp.get_mem_type() != MemType::Both);
     vp.resize(size());
-    T* res = (T*)qlat::get_data(vp).data();
-    const Int GPU_ori = vp.mem_type == MemType::Cpu ? 0 : 1;
+    T* res = (T*)get_vector_data_ptr(vp);
+    const Int GPU_ori = vp.get_mem_type() == MemType::Cpu ? 0 : 1;
     copy_to(res, GPU_ori);
   }
 

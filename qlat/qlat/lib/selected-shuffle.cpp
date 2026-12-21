@@ -15,6 +15,63 @@
 namespace qlat
 {  //
 
+namespace
+{
+
+bool vector_has_exec_access(const vector<Char>& v)
+// Whether the vector's storage is accessible from the side that executes the
+// CommAcc qmem_for kernels.  A CPU-only build has a single host side.
+{
+#ifdef QLAT_USE_ACC
+  if (v.n == 0) {
+    return true;
+  }
+  if (get_eff_mem_type(MemType::CommAcc) == MemType::Acc) {
+    return v.memory_view.get_p_acc() != NULL;
+  }
+  return v.memory_view.p != NULL;
+#else
+  (void)v;
+  return true;
+#endif
+}
+
+void init_selected_points_char_stage(SelectedPoints<Char>& dst,
+                                     const SelectedPoints<Char>& src)
+// Stage source points in a communication buffer on the execution side.
+{
+  dst.initialized = src.initialized;
+  dst.points_dist_type = src.points_dist_type;
+  dst.multiplicity = src.multiplicity;
+  dst.n_points = src.n_points;
+  dst.points.set_mem_type(MemType::CommAcc);
+  dst.points = src.points;
+}
+
+const void* get_comm_send_pointer(const vector<Char>& v)
+// MPI is CUDA-aware in the CUDA builds, so a CommAcc buffer maps to its Acc
+// side when q_mem_type_comm_use_acc is enabled.
+{
+#ifdef QLAT_USE_ACC
+  if (get_eff_mem_type(v.get_mem_type()) == MemType::Acc) {
+    return get_data_acc_const(v).data();
+  }
+#endif
+  return get_data_const(v).data();
+}
+
+void* get_comm_recv_pointer(vector<Char>& v)
+{
+#ifdef QLAT_USE_ACC
+  if (get_eff_mem_type(v.get_mem_type()) == MemType::Acc) {
+    return get_data_acc(v).data();
+  }
+#endif
+  return get_data(v).data();
+}
+
+}  // namespace
+
 void SelectedShufflePlan::init()
 {
   points_dist_type_send = PointsDistType::Local;
@@ -100,6 +157,7 @@ void shuffle_selected_points_char(
   qassert(num_selected_points_send == (Long)spc0_vec.size());
   qassert(f_glb_sum(num_selected_points_send) > 0);
   const Int multiplicity = get_multiplicity_from_selected_points(spc0_vec);
+  std::vector<SelectedPoints<Char>> stage0_vec(num_selected_points_send);
   vectorGeneric<SelectedPoints<Char>> view0_vec(num_selected_points_send,
                                                 MemType::Comm);
   vectorGeneric<SelectedPoints<Char>> view_vec(num_selected_points_recv,
@@ -114,12 +172,23 @@ void shuffle_selected_points_char(
     qassert(spc0_vec[i].initialized == true);
     qassert(spc0_vec[i].points_dist_type == ssp.points_dist_type_send);
     qassert(spc0_vec[i].multiplicity == multiplicity);
-    view0_vec[i].set_view(spc0_vec[i]);
+    if (vector_has_exec_access(spc0_vec[i].points)) {
+      view0_vec[i].set_view(spc0_vec[i]);
+    } else {
+      init_selected_points_char_stage(stage0_vec[i], spc0_vec[i]);
+      view0_vec[i].set_view(stage0_vec[i]);
+    }
   }
   spc_vec.resize(num_selected_points_recv);
+  std::vector<MemType> dest_mem_type_vec(num_selected_points_recv,
+                                         get_default_mem_type());
   for (Int i = 0; i < num_selected_points_recv; ++i) {
+    dest_mem_type_vec[i] = spc_vec[i].points.get_mem_type();
     spc_vec[i].init(ssp.n_points_selected_points_recv[i], multiplicity,
                     ssp.points_dist_type_recv);
+    if (not vector_has_exec_access(spc_vec[i].points)) {
+      spc_vec[i].set_mem_type(MemType::CommAcc);
+    }
     view_vec[i].set_view(spc_vec[i]);
   }
   view_vec.set_mem_type(MemType::CommAcc);
@@ -131,15 +200,15 @@ void shuffle_selected_points_char(
   qassert(spi_s.initialized);
   qassert(spi_s.multiplicity == 3);
   qassert(spi_s.n_points == ssp.total_count_send);
-  qassert(spi_s.points.mem_type == MemType::CommAcc);
+  qassert(spi_s.points.get_mem_type() == MemType::CommAcc);
   qassert(spi_r.initialized);
   qassert(spi_r.multiplicity == 3);
   qassert(spi_r.n_points == ssp.total_count_recv);
-  qassert(spi_r.points.mem_type == MemType::CommAcc);
+  qassert(spi_r.points.get_mem_type() == MemType::CommAcc);
   qassert(spi_l.initialized);
   qassert(spi_l.multiplicity == 4);
   qassert(spi_l.n_points == ssp.total_count_local);
-  qassert(spi_l.points.mem_type == MemType::CommAcc);
+  qassert(spi_l.points.get_mem_type() == MemType::CommAcc);
   {
     TIMER_FLOPS("shuffle_selected_points_char-local");
     timer.flops += spi_l.n_points * multiplicity;
@@ -192,10 +261,10 @@ void shuffle_selected_points_char(
     const MpiDataType& mpi_dtype = get_mpi_data_type_contiguous(multiplicity);
     {
       TIMER_FLOPS("shuffle_selected_points_char-mpi_alltoallv");
-      mpi_alltoallv(sp0.points.data(), ssp.sendcounts.data(),
-                    ssp.sdispls.data(), mpi_dtype.mpi_dtype, sp.points.data(),
-                    ssp.recvcounts.data(), ssp.rdispls.data(),
-                    mpi_dtype.mpi_dtype, get_comm());
+      mpi_alltoallv(get_comm_send_pointer(sp0.points), ssp.sendcounts.data(),
+                    ssp.sdispls.data(), mpi_dtype.mpi_dtype,
+                    get_comm_recv_pointer(sp.points), ssp.recvcounts.data(),
+                    ssp.rdispls.data(), mpi_dtype.mpi_dtype, get_comm());
       timer.flops +=
           (ssp.total_count_send + ssp.total_count_recv) / 2 * multiplicity;
     }
@@ -219,6 +288,13 @@ void shuffle_selected_points_char(
           view_vec[idx_selected_points_recv].get_elems(idx_within_field_recv);
       assign(v1_val, v_val);
     });
+  }
+  // Release the destination views before restoring the output memory type.
+  view_vec.clear();
+  for (Int i = 0; i < num_selected_points_recv; ++i) {
+    if (spc_vec[i].points.get_mem_type() != dest_mem_type_vec[i]) {
+      spc_vec[i].set_mem_type(dest_mem_type_vec[i]);
+    }
   }
   timer.flops += ((ssp.total_count_send + ssp.total_count_recv) / 2 +
                   ssp.total_count_local) *
@@ -244,6 +320,7 @@ void shuffle_selected_points_back_char(
   qassert(num_selected_points_recv == (Long)spc0_vec.size());
   qassert(f_glb_sum(num_selected_points_recv) > 0);
   const Int multiplicity = get_multiplicity_from_selected_points(spc0_vec);
+  std::vector<SelectedPoints<Char>> stage0_vec(num_selected_points_recv);
   vectorGeneric<SelectedPoints<Char>> view0_vec(num_selected_points_recv,
                                                 MemType::Comm);
   vectorGeneric<SelectedPoints<Char>> view_vec(num_selected_points_send,
@@ -258,12 +335,23 @@ void shuffle_selected_points_back_char(
     qassert(spc0_vec[i].initialized == true);
     qassert(spc0_vec[i].points_dist_type == ssp.points_dist_type_recv);
     qassert(spc0_vec[i].multiplicity == multiplicity);
-    view0_vec[i].set_view(spc0_vec[i]);
+    if (vector_has_exec_access(spc0_vec[i].points)) {
+      view0_vec[i].set_view(spc0_vec[i]);
+    } else {
+      init_selected_points_char_stage(stage0_vec[i], spc0_vec[i]);
+      view0_vec[i].set_view(stage0_vec[i]);
+    }
   }
   spc_vec.resize(num_selected_points_send);
+  std::vector<MemType> dest_mem_type_vec(num_selected_points_send,
+                                         get_default_mem_type());
   for (Int i = 0; i < num_selected_points_send; ++i) {
+    dest_mem_type_vec[i] = spc_vec[i].points.get_mem_type();
     spc_vec[i].init(ssp.n_points_selected_points_send[i], multiplicity,
                     ssp.points_dist_type_send);
+    if (not vector_has_exec_access(spc_vec[i].points)) {
+      spc_vec[i].set_mem_type(MemType::CommAcc);
+    }
     view_vec[i].set_view(spc_vec[i]);
   }
   view_vec.set_mem_type(MemType::CommAcc);
@@ -333,10 +421,10 @@ void shuffle_selected_points_back_char(
     const MpiDataType& mpi_dtype = get_mpi_data_type_contiguous(multiplicity);
     {
       TIMER_FLOPS("shuffle_selected_points_back_char-mpi_alltoallv");
-      mpi_alltoallv(sp0.points.data(), ssp.recvcounts.data(),
-                    ssp.rdispls.data(), mpi_dtype.mpi_dtype, sp.points.data(),
-                    ssp.sendcounts.data(), ssp.sdispls.data(),
-                    mpi_dtype.mpi_dtype, get_comm());
+      mpi_alltoallv(get_comm_send_pointer(sp0.points), ssp.recvcounts.data(),
+                    ssp.rdispls.data(), mpi_dtype.mpi_dtype,
+                    get_comm_recv_pointer(sp.points), ssp.sendcounts.data(),
+                    ssp.sdispls.data(), mpi_dtype.mpi_dtype, get_comm());
       timer.flops +=
           (ssp.total_count_send + ssp.total_count_recv) / 2 * multiplicity;
     }
@@ -360,6 +448,13 @@ void shuffle_selected_points_back_char(
           view_vec[idx_selected_points_send].get_elems(idx_within_field_send);
       assign(v1_val, v_val);
     });
+  }
+  // Release the destination views before restoring the output memory type.
+  view_vec.clear();
+  for (Int i = 0; i < num_selected_points_send; ++i) {
+    if (spc_vec[i].points.get_mem_type() != dest_mem_type_vec[i]) {
+      spc_vec[i].set_mem_type(dest_mem_type_vec[i]);
+    }
   }
   timer.flops += ((ssp.total_count_send + ssp.total_count_recv) / 2 +
                   ssp.total_count_local) *

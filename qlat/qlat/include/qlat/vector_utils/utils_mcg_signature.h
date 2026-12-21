@@ -108,7 +108,7 @@ inline MCGSignature mcg_signature_global(MCGSignature local)
 {
   double values[5] = {local.l2, local.coord_l2, local.probe0, local.probe1,
                       local.probe2};
-  sum_all_size(values, 5, 0);
+  sum_all_size(values, 5, MemType::Cpu);
   return {values[0], values[1], values[2], values[3], values[4]};
 }
 

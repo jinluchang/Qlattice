@@ -292,7 +292,7 @@ quda_clover_inverter::quda_clover_inverter(const Geometry& geo_,
 {
   TIMER("quda_clover_inverter_constuctor");
   /////set up gauge parameters
-  geo.set(geo_);
+  set_geo_box(geo, geo_, geo.get_mem_type());
   V = geo().local_volume();
   Qassert(num_src_ > 0);
   num_src = num_src_;
@@ -398,13 +398,13 @@ inline void quda_clover_inverter::setup_link_p(qlat::ComplexD* quda_gf)
   //   //print_plaq();
   // }
   ////quda_gf_default = (void *) quda_gf; //required to reload gauge with prec
-  if (quda_gf != quda_gf_default.data()) {
+  if (quda_gf != get_vector_data_ptr(quda_gf_default)) {
     if (quda_gf_default.size() != V * 3 * 3 * 4) {
       quda_gf_default.set_mem_type(MemType::Acc);
       quda_gf_default.resize(V * 3 * 3 * 4);
     }
     // cpy_data_thread(&quda_gf_default[0], quda_gf, V*3*3*4, false);
-    cpy_mem(&quda_gf_default[0], quda_gf, V * 3 * 3 * 4);
+    cpy_mem(get_vector_data_ptr(quda_gf_default), quda_gf, V * 3 * 3 * 4);
     // quda_gf_default.resize(V *3*3*4 );
     // cpy_data_thread(&quda_gf_default[0], quda_gf, V*3*3*4, false);
   }
@@ -414,7 +414,7 @@ inline void quda_clover_inverter::setup_link(
     qlat::vector<qlat::ComplexD>& quda_gf)
 {
   // to CPU to avoid quda error
-  const MemType gmem = quda_gf.mem_type;
+  const MemType gmem = quda_gf.get_mem_type();
   // quda_gf.set_mem_type(MemType::Cpu);
   static Int quda_link_Acc =
       qlat::get_env_long_default(std::string("qlat_quda_link_Acc"), 1);
@@ -423,9 +423,9 @@ inline void quda_clover_inverter::setup_link(
   } else {
     quda_gf.set_mem_type(MemType::Cpu);
   }
-  setup_link_p(quda_gf.data());
+  setup_link_p(get_vector_data_ptr(quda_gf));
   // to Uvm for general operations
-  if (gmem != quda_gf.mem_type) {
+  if (gmem != quda_gf.get_mem_type()) {
     quda_gf.set_mem_type(gmem);
   }
 }

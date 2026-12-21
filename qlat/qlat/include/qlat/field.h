@@ -11,6 +11,51 @@
 namespace qlat
 {  //
 
+template <typename M>
+inline M* get_field_shift_raw_ptr(vector<M>& v)
+{
+#ifdef QLAT_USE_ACC
+  if (v.size() == 0) {
+    return NULL;
+  }
+  if (get_eff_mem_type(v.get_mem_type()) == MemType::Acc) {
+    return (M*)v.data_acc();
+  }
+  if (is_both_dual_mem_type(v.get_mem_type())) {
+    return (M*)v.memory_view.get_p_acc();
+  }
+#endif
+  return (M*)v.data();
+}
+
+template <typename M>
+inline const M* get_field_shift_raw_ptr(const vector<M>& v)
+{
+#ifdef QLAT_USE_ACC
+  if (v.size() == 0) {
+    return NULL;
+  }
+  if (get_eff_mem_type(v.get_mem_type()) == MemType::Acc) {
+    return (const M*)v.data_acc();
+  }
+  if (is_both_dual_mem_type(v.get_mem_type())) {
+    return (const M*)v.memory_view.get_p_acc();
+  }
+#endif
+  return (const M*)v.data();
+}
+
+template <typename M>
+inline void* get_field_shift_field_ptr(const Field<M>& f)
+{
+#ifdef QLAT_USE_ACC
+  if (get_eff_mem_type(f.field.get_mem_type()) == MemType::Acc) {
+    return f.field.memory_view.get_p_acc();
+  }
+#endif
+  return f.field.memory_view.p;
+}
+
 inline CoordinateD lattice_mom_mult(const Coordinate& total_site)
 {
   return 2 * PI / CoordinateD(total_site);
@@ -717,7 +762,7 @@ void field_shift_local(Field<M>& fr, const Field<M>& fs,
   }
   Field<M> f0;
   f0.set_view(fs);
-  const MemType mem = fs.field.mem_type;
+  const MemType mem = fs.field.get_mem_type();
   qmem_for(index, geo.local_volume(), mem, {
     const Coordinate xl = geo.coordinate_from_index(index);
     const Coordinate xl_s = mod(xl + shift, geo.node_site);
@@ -763,7 +808,7 @@ void field_shift_directT(std::vector<Field<M>>& fr,
   const Long MULTI = fs[0].multiplicity;
   for (unsigned int iv = 0; iv < Nvec; iv++) {
     Qassert(fs[iv].geo() == fs[0].geo() and
-            fs[iv].field.mem_type == fs[0].field.mem_type);
+            fs[iv].field.get_mem_type() == fs[0].field.get_mem_type());
     Qassert(fs[iv].multiplicity == fs[0].multiplicity);
     Qassert(fr[iv].initialized);  // in case a bad reference ?
     Qassert(fr[iv].geo() == fs[0].geo() and
@@ -786,7 +831,8 @@ void field_shift_directT(std::vector<Field<M>>& fr,
   }
   if (shift_corrected == Coordinate()) {
     for (unsigned int iv = 0; iv < Nvec; iv++) {
-      if (get_data_const(fr[iv]).data() != get_data_const(fs[iv]).data()) {
+      if (get_field_shift_field_ptr(fr[iv]) !=
+          get_field_shift_field_ptr(fs[iv])) {
         field_shift_local(fr[iv], fs[iv], shift);
       } else {
         const Long Nd = MULTI * geo.local_volume();
@@ -795,15 +841,15 @@ void field_shift_directT(std::vector<Field<M>>& fr,
           to_bufL[0].resize(Nd, mem_comm);
         }
         Qassert(to_bufL[0].size() >= Nd);
-        Qassert(is_same_comm_mem_type(to_bufL[0].mem_type, mem_comm));
-        Vector<M> v(&to_bufL[0][0], Nd);
+        Qassert(is_same_comm_mem_type(to_bufL[0].get_mem_type(), mem_comm));
+        Vector<M> v(get_field_shift_raw_ptr(to_bufL[0]), Nd);
         //
         Field<M> buf;
         buf.initialized = true;
         buf.geo.set_view(geo);
         buf.multiplicity = MULTI;
         buf.mem_order = fs[iv].mem_order;
-        buf.field.set_view(v);
+        buf.field.set_view(v, mem_comm);
         buf = fs[iv];
         field_shift_local(fr[iv], buf, shift);
       }
@@ -859,11 +905,12 @@ void field_shift_directT(std::vector<Field<M>>& fr,
   }
   for (unsigned int iv = 0; iv < to_bufL.size(); iv++) {
     const Long Nd = iv < Nvec ? N_send : N_recv;
-    if (to_bufL[iv].mem_type != mem_comm or to_bufL[iv].size() < Nd * MULTI) {
+    if (to_bufL[iv].get_mem_type() != mem_comm or
+        to_bufL[iv].size() < Nd * MULTI) {
       to_bufL[iv].resize_zero(Nd * MULTI,
                               mem_comm);  // may detach from the given buffer
     }
-    Qassert(is_same_comm_mem_type(to_bufL[0].mem_type, mem_comm));
+    Qassert(is_same_comm_mem_type(to_bufL[0].get_mem_type(), mem_comm));
   }
   vectorGeneric<vector<M>> bufh;
   vector_to_acc(bufh, to_bufL);
@@ -897,13 +944,13 @@ void field_shift_directT(std::vector<Field<M>>& fr,
         const Long off_send = to_send_offset[id_node] * MULTI;
         const Long off_recv = to_recv_offset[id_node] * MULTI;
         if (to_recv_size[id_node] > 0 and id_node != rank) {
-          mpi_irecv(&to_bufL[Nvec + iv][off_recv],
+          mpi_irecv(get_field_shift_raw_ptr(to_bufL[Nvec + iv]) + off_recv,
                     to_recv_size[id_node] * MULTI * sizeof(M), MPI_BYTE,
                     id_node, mpi_tag, get_comm(), reqs_recv);
         }
         //
         if (to_send_size[id_node] > 0 and id_node != rank) {
-          mpi_isend(&to_bufL[iv][off_send],
+          mpi_isend(get_field_shift_raw_ptr(to_bufL[iv]) + off_send,
                     to_send_size[id_node] * MULTI * sizeof(M), MPI_BYTE,
                     id_node, mpi_tag, get_comm(), reqs_send);
         }
@@ -919,8 +966,9 @@ void field_shift_directT(std::vector<Field<M>>& fr,
           const Long off_send = to_send_offset[id_node] * MULTI;
           const Long off_recv = to_recv_offset[id_node] * MULTI;
           Qassert(Nd == to_send_size[id_node] * MULTI * sizeof(M));
-          copy_mem(&to_bufL[Nvec + iv][off_recv], mem_comm,
-                   &to_bufL[iv][off_send], mem_comm, Nd);
+          copy_mem(get_field_shift_raw_ptr(to_bufL[Nvec + iv]) + off_recv,
+                   mem_comm, get_field_shift_raw_ptr(to_bufL[iv]) + off_send,
+                   mem_comm, Nd);
         }
       }
     }

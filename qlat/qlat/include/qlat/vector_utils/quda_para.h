@@ -782,7 +782,7 @@ void applyGaugeFieldScaling_long(
     XL[i] = param->X[i];
   }
   XL.set_mem_type(gmem);
-  const Int* XLp = XL.data();
+  const Int* XLp = qlat::get_vector_data_ptr(XL);
   //
   // rescale Long links by the appropriate coefficient
   if (dslash_type == QUDA_ASQTAD_DSLASH) {

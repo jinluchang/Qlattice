@@ -711,8 +711,7 @@ inline void quda_inverter::init(const Geometry& geo_, QudaTboundary t_boundary)
   TIMER("quda_inverter_constuctor");
   if (resident_gauge_state().owner == this) invalidate_resident_gauge();
   // set up gauge parameters
-  geo.set_mem_type(MemType::Uvm);
-  geo.set(geo_);
+  set_geo_box(geo, geo_, MemType::Uvm);
   V = geo().local_volume();
   // Qassert(num_src_ > 0);
   // num_src = num_src_;
@@ -1019,21 +1018,22 @@ inline void quda_inverter::setup_link_p(qlat::ComplexD* quda_gf,
   const auto hash = quick_checksum_hash(quda_gf, size_t(V) * 36, check_mem_type(quda_gf));
   loadGaugeQuda((void*)quda_gf, &gauge_param);
   if (qinv_twist_link == QTRUE) {
-    if (quda_gf != quda_gf_default_twist.data()) {
+    if (quda_gf != get_vector_data_ptr(quda_gf_default_twist)) {
       if (quda_gf_default_twist.size() != V * 3 * 3 * 4) {
         quda_gf_default_twist.set_mem_type(MemType::Acc);
         quda_gf_default_twist.resize(V * 3 * 3 * 4);
       }
-      cpy_mem(&quda_gf_default_twist[0], quda_gf, V * 3 * 3 * 4);
+      cpy_mem(get_vector_data_ptr(quda_gf_default_twist), quda_gf,
+              V * 3 * 3 * 4);
     }
   } else {
-    if (quda_gf != quda_gf_default.data()) {
+    if (quda_gf != get_vector_data_ptr(quda_gf_default)) {
       if (quda_gf_default.size() != V * 3 * 3 * 4) {
         quda_gf_default.set_mem_type(MemType::Acc);
         quda_gf_default.resize(V * 3 * 3 * 4);
       }
       // cpy_data_thread(&quda_gf_default[0], quda_gf, V*3*3*4, false);
-      cpy_mem(&quda_gf_default[0], quda_gf, V * 3 * 3 * 4);
+      cpy_mem(get_vector_data_ptr(quda_gf_default), quda_gf, V * 3 * 3 * 4);
     }
   }
   parent_gauge_hash = hash;
@@ -1051,7 +1051,7 @@ inline void quda_inverter::setup_link(qlat::vector<qlat::ComplexD>& quda_gf,
                                       const QBOOL twist_link)
 {
   // to CPU to avoid quda error
-  const MemType gmem = quda_gf.mem_type;
+  const MemType gmem = quda_gf.get_mem_type();
   // quda_gf.set_mem_type(MemType::Cpu);
   static Int quda_link_Acc =
       qlat::get_env_long_default(std::string("qlat_quda_link_Acc"), 1);
@@ -1060,9 +1060,10 @@ inline void quda_inverter::setup_link(qlat::vector<qlat::ComplexD>& quda_gf,
   } else {
     quda_gf.set_mem_type(MemType::Cpu);
   }
-  setup_link_p(quda_gf.data(), apply_stag_phase, force_phase, twist_link);
+  setup_link_p(get_vector_data_ptr(quda_gf), apply_stag_phase, force_phase,
+               twist_link);
   // to Uvm for general operations
-  if (gmem != quda_gf.mem_type) {
+  if (gmem != quda_gf.get_mem_type()) {
     quda_gf.set_mem_type(gmem);
   }
 }

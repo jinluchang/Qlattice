@@ -786,7 +786,7 @@ template <typename Ty>
 inline void random_vec(vector<Ty>& buf, Int seed = 0, const Int mode = 0)
 {
   Int GPU = 1;
-  if (buf.mem_type == MemType::Cpu) {
+  if (buf.get_mem_type() == MemType::Cpu) {
     GPU = 0;
   }
   random_Ty((Ty*)buf.data(), buf.size(), GPU, seed, mode);
@@ -823,7 +823,7 @@ inline double norm_vec(vector<Ty>& buf)
     return 0;
   }
   const Long Nd = buf.size();
-  const double r = norm_vec((Ty*)buf.data(), Nd, buf.mem_type);
+  const double r = norm_vec((Ty*)buf.data(), Nd, buf.get_mem_type());
   return r;
 }
 
@@ -867,6 +867,7 @@ template <typename Ty, Int civ>
 inline void random_FieldM(qlat::FieldM<Ty, civ>& a, Int GPU = 0, Int seed = 0)
 {
   Qassert(a.initialized);
+  Qassert(a.get_mem_type() != MemType::Both);
   const Geometry& geo = a.geo();
   Ty* buf = (Ty*)qlat::get_data(a).data();
   random_Ty(buf, geo.local_volume() * civ, GPU, seed);
@@ -876,6 +877,7 @@ template <typename Fieldy>
 inline void random_FieldG(Fieldy& a, Int GPU = 0, Int seed = 0)
 {
   Qassert(a.initialized);
+  Qassert(a.get_mem_type() != MemType::Both);
   Qassert(IsDataContainerType<Fieldy>::value);
   using D = typename IsDataContainerType<Fieldy>::ElementaryType;
   Qassert(IsBasicTypeReal<D>());
@@ -891,6 +893,8 @@ template <typename Ty, Int civ>
 inline void copy_FieldM(qlat::FieldM<Ty, civ>& res, qlat::FieldM<Ty, civ>& src)
 {
   Qassert(src.initialized);
+  Qassert(src.get_mem_type() != MemType::Both);
+  Qassert(res.get_mem_type() != MemType::Both);
   const Geometry& geo = src.geo();
   if (!res.initialized) {
     res.init(geo);
@@ -905,6 +909,7 @@ template <typename Ty>
 inline double norm_FieldG(qlat::FieldG<Ty>& a)
 {
   Qassert(a.initialized);
+  Qassert(a.get_mem_type() != MemType::Both);
   const Geometry& geo = a.geo();
   const Int civ = a.multiplicity;
   // Ty* buf = (Ty*) qlat::get_data(a).data();
@@ -923,6 +928,7 @@ template <typename Ty, Int civ>
 inline Ty norm_FieldM(qlat::FieldM<Ty, civ>& a)
 {
   Qassert(a.initialized);
+  Qassert(a.get_mem_type() != MemType::Both);
   const Geometry& geo = a.geo();
   // Ty* buf = (Ty*) qlat::get_data(a).data();
   const Long V = geo.local_volume();
@@ -1421,6 +1427,9 @@ vectorGeneric<Ty*> FieldG_to_pointers(std::vector<FieldG<Ty>>& src,
     return res;
   }
   //
+  for (size_t iv = 0; iv < Nvec; ++iv) {
+    Qassert(src[iv].get_mem_type() != MemType::Both);
+  }
   Qassert(src.size() > 0 and src[0].initialized);
   const Geometry& geo = src[0].geo();
   const Long Nd = geo.local_volume() * src[0].multiplicity;
@@ -1452,6 +1461,7 @@ qlat::vectorGeneric<Ty*> FieldM_to_pointers(
   qlat::vectorGeneric<Ty*> res;
   res.resize(src.size());
   for (LInt iv = 0; iv < src.size(); iv++) {
+    Qassert(src[iv].get_mem_type() != MemType::Both);
     res[iv] = (Ty*)qlat::get_data(src[iv]).data();
   }
   return res;
@@ -1469,6 +1479,7 @@ qlat::vectorGeneric<Ty*> FieldM_to_Tpointers(
   }
   for (size_t iv = 0; iv < Nvec; iv++) {
     Qassert(src[iv].initialized);
+    Qassert(src[iv].get_mem_type() != MemType::Both);
   }
   const Geometry& geo = src[0].geo();
   const long V = geo.local_volume();
@@ -1606,12 +1617,13 @@ inline void Reduce_mrh(Td* res, Ty* buf, const Long Ndata, const Int mrh,
   if (GPU == 1) tmp.set_mem_type(MemType::Acc);
   tmp.resize(mrh);
   set_zero(tmp);
-  reduce_vecs(buf, (Ty*)tmp.data(), Ndata, mrh, GPU);
+  Ty* tmp_p = (Ty*)get_vector_data_ptr(tmp);
+  reduce_vecs(buf, tmp_p, Ndata, mrh, GPU);
   if (!single_node_vecs) {
-    sum_all_size((Ty*)tmp.data(), mrh);
+    sum_all_size(tmp_p, mrh);
   }
   const Int GPU_res = check_mem_type(res) == MemType::Acc ? 1 : 0;
-  cpy_GPU(res, tmp.data(), mrh, GPU_res, GPU);
+  cpy_GPU(res, tmp_p, mrh, GPU_res, GPU);
 }
 
 template <typename Ty>
@@ -1622,7 +1634,7 @@ inline Ty Reduce(Ty* buf, const Long Ndata, const Int GPU = 1,
   vector<Ty> rsum;
   rsum.resize(1);
   rsum[0] = 0.0;
-  reduce_vecs(buf, rsum.data(), Ndata, 1, GPU);
+  reduce_vecs(buf, (Ty*)get_vector_data_ptr(rsum), Ndata, 1, GPU);
   Ty tmp = rsum[0];
   if (!single_node_vecs) {
     sum_all_size(&tmp, 1, MemType::Cpu);

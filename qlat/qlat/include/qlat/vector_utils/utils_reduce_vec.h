@@ -12,6 +12,8 @@
 #include <qlat/qcd.h>
 #include <qlat-utils/cache.h>
 
+#include "utils_float_type.h"
+
 ////add support for addition
 #ifdef QLAT_USE_ACC
 template <unsigned int blockSize, typename Ty, bool clear>
@@ -207,6 +209,9 @@ inline void reduce_gpu2d_6(const Ty* src, Ty* res, Long n, Int nv = 1,
   (void)thread_pow2;
   (void)divide;
   (void)fac;
+  if (n <= 0) {
+    return;
+  }
 #ifdef QLAT_USE_ACC
   // Long nthreads = qlat::qacc_num_threads();
   Long nthreads = 32;
@@ -230,7 +235,7 @@ inline void reduce_gpu2d_6(const Ty* src, Ty* res, Long n, Int nv = 1,
   qlat::vector<Ty> buf0(MemType::Acc), buf1(MemType::Acc);
   buf0.resize(nv * Ny0);
   buf1.resize(nv * Ny1);
-  pres = &buf0[0];
+  pres = get_vector_data_ptr(buf0);
   //
   if (n <= cutN) {
     // for(Int i=0;i<nv;i++)reduce_cpu(&src[i*n],res[i],n);return;
@@ -245,8 +250,8 @@ inline void reduce_gpu2d_6(const Ty* src, Ty* res, Long n, Int nv = 1,
   //
   reduce_T_global6<Ty, true>(src, pres, n, nv, nt, Ny0);
   ////Nres0 = Ny;
-  psrc = &buf0[0];
-  pres = &buf1[0];
+  psrc = get_vector_data_ptr(buf0);
+  pres = get_vector_data_ptr(buf1);
   //
   // for(Int i=0;i<nv;i++)reduce_cpu(&psrc[i*Ny0],res[i],Ny0);return;
   //
@@ -344,11 +349,11 @@ inline void reduce_gpu(const Ty* src, Ty* res, const Long n, const Int nv = 1,
   //
   qlat::vector<Ty> buf0, buf1;
   buf0.resize(nv * Ny);
-  pres = &buf0[0];
+  pres = get_vector_data_ptr(buf0);
   Nres = reduce_T(src, pres, n, nv, Ld);
-  psrc = &buf0[0];
+  psrc = get_vector_data_ptr(buf0);
   buf1.resize(nv * Nres);
-  pres = &buf1[0];
+  pres = get_vector_data_ptr(buf1);
   //
   for (Int si = 0; si < 1000; si++) {
     if (Nres <= cutN) {
@@ -398,11 +403,11 @@ Ty* reduce_vec_scratch(Long elements, MemType memory, vector<Ty>& temporary)
         buffer.resize(bytes, memory);
         slot.first = device;
       }
-      return reinterpret_cast<Ty*>(buffer.data());
+      return reinterpret_cast<Ty*>(get_vector_data_ptr(buffer));
     }
   }
   temporary.resize(elements, memory);
-  return temporary.data();
+  return get_vector_data_ptr(temporary);
 }
 
 inline const auto& reduce_vec_launch_settings()
@@ -420,6 +425,9 @@ void reduce_vecs(const Ty* src, Ty* res, const Long n, const Int nv,
                  Int GPU = 1)
 {
   TIMERA("reduce_vec");
+  if (n <= 0) {
+    return;
+  }
   if (GPU == 0) {
     reduce_cpu<Ty, overwrite>(src, res, n, nv);
   }
@@ -492,14 +500,18 @@ void reduce_vecs(const Ty* src, Ty* res, const Long n, const Int nv,
 template <typename Ty>
 Ty reduce_vecs(const vector<Ty>& src)
 {
+  if (src.size() == 0) {
+    return Ty();
+  }
   Int GPU = 1;
-  if (src.mem_type == MemType::Cpu) {
+  if (src.get_mem_type() == MemType::Cpu) {
     GPU = 0;
   }
   vector<Ty> res;
   res.resize(1);  // unified memeory
   // res.set_mem_type(src.mem_type);
-  reduce_vecs(src.data(), &res[0], src.size(), 1, GPU);
+  reduce_vecs(get_vector_data_ptr(src), get_vector_data_ptr(res), src.size(), 1,
+              GPU);
   return res[0];
 }
 

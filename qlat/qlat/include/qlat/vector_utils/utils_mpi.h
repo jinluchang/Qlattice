@@ -496,13 +496,18 @@ void bcast_all_size(vector<Ty>& src, Int root = 0, MPI_Comm* commp = NULL)
     nvec = 0;
   }
   sum_all_size(&nvec, 1);
+  if (nvec == 0) {
+    src.resize(0);
+    return;
+  }
   if (get_id_node() != root) {
     src.resize(nvec);
   }
-  const MemType gmem = check_mem_type(&src[0]);
+  Ty* src_p = get_vector_data_ptr(src);
+  const MemType gmem = check_mem_type(src_p);
   const MemType a = get_eff_mem_type(gmem);
   if (a == MemType::Cpu or a == MemType::Acc) {
-    bcast_all_size(&src[0], src.size(), root, commp);
+    bcast_all_size(src_p, src.size(), root, commp);
   }
   if (a == MemType::Uvm) {
     vector_gpu<Ty> tmp;
@@ -892,6 +897,7 @@ inline void sum_all_mpi(RealDD* src, const Long size, const MPI_Comm* commp)
   vector<double> bufr;
   const MemType gmem =
       check_mem_type(src) != MemType::Cpu ? MemType::Acc : MemType::Cpu;
+  const Int src_gpu = gmem == MemType::Acc ? 1 : 0;
   bufs.set_mem_type(gmem);
   bufr.set_mem_type(gmem);
   bufs.resize(size * 2);
@@ -900,8 +906,18 @@ inline void sum_all_mpi(RealDD* src, const Long size, const MPI_Comm* commp)
     bufs[si * 2 + 0] = src[si].X();
     bufs[si * 2 + 1] = src[si].Y();
   });
-  gather_all_size(bufr.data(), bufs.data(), size * 2, 0, &comm);
+  // MPI works on host buffers; stage Acc/Uvm buffers through Cpu.
+  vector<double> bufs_cpu;
+  bufs_cpu.set_mem_type(MemType::Cpu);
+  bufs_cpu.resize(size * 2);
+  cpy_GPU(bufs_cpu.data(), get_vector_data_ptr(bufs), size * 2, 0, src_gpu);
+  vector<double> bufr_cpu;
+  bufr_cpu.set_mem_type(MemType::Cpu);
+  bufr_cpu.resize(ranks * size * 2);
+  gather_all_size(bufr_cpu.data(), bufs_cpu.data(), size * 2, 0, &comm);
   if (rank == 0) {
+    cpy_GPU(get_vector_data_ptr(bufr), bufr_cpu.data(), ranks * size * 2,
+            src_gpu, 0);
     qmem_for(si, size, gmem, {
       RealDD sum = 0.0;
       for (int r = 0; r < ranks; ++r) {
@@ -914,7 +930,10 @@ inline void sum_all_mpi(RealDD* src, const Long size, const MPI_Comm* commp)
       bufs[si * 2 + 1] = sum.Y();
     });
   }
-  bcast_all_size(bufs.data(), size * 2, 0, &comm);
+  // Broadcast the summed result from host staging as well.
+  cpy_GPU(bufs_cpu.data(), get_vector_data_ptr(bufs), size * 2, 0, src_gpu);
+  bcast_all_size(bufs_cpu.data(), size * 2, 0, &comm);
+  cpy_GPU(get_vector_data_ptr(bufs), bufs_cpu.data(), size * 2, src_gpu, 0);
   qmem_for(si, size, gmem, {
     src[si].X() = bufs[si * 2 + 0];
     src[si].Y() = bufs[si * 2 + 1];
