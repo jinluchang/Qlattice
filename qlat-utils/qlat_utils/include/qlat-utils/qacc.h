@@ -52,6 +52,7 @@ enum struct MemType : Int {
   Cpu,      // CPU main memory
   Acc,      // Accelerator
   Uvm,      // Uniform virtual memory
+  Both,     // Dual Cpu + Acc storage (owning containers only)
   Comm,     // For communication on CPU
   CommAcc,  // For communication on ACC
   SIZE,
@@ -61,10 +62,11 @@ std::string show(const MemType mem_type);
 
 MemType read_mem_type(const std::string& mem_type_str);
 
+MemType read_default_mem_type();
+
 API inline MemType& get_default_mem_type()
 {
-  static MemType mem_type =
-      read_mem_type(get_env_default("q_default_mem_type", "uvm"));
+  static MemType mem_type = read_default_mem_type();
   return mem_type;
 }
 

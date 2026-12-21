@@ -1,0 +1,249 @@
+"""C++ contract checks for explicit MemType::Both containers."""
+
+import os
+import subprocess
+import tempfile
+import unittest
+
+from tests.test_vector_cpp import find_cxx, find_include_and_lib_dirs
+
+TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
+CPP_SOURCE = os.path.join(TESTS_DIR, "test_memtype_both.cpp")
+
+class TestMemTypeBoth(unittest.TestCase):
+    def test_cython_and_pxd_do_not_reference_p_acc(self):
+        package_dir = os.path.join(os.path.dirname(TESTS_DIR), "qlat_utils")
+        suffixes = (".pyx", ".pxd", ".pyx.in", ".pxd.in")
+        checked = 0
+        for root, _dirs, files in os.walk(package_dir):
+            for filename in files:
+                if not filename.endswith(suffixes):
+                    continue
+                path = os.path.join(root, filename)
+                checked += 1
+                with open(path, "r", encoding="utf-8") as f:
+                    text = f.read()
+                self.assertNotIn("p_acc", text, path)
+                self.assertNotIn("memory_bank_alignment", text, path)
+                self.assertNotIn("memory_bank_", text, path)
+                self.assertNotIn("memory_index", text, path)
+                self.assertNotIn("MemoryView", text, path)
+                self.assertNotIn("cppclass Memory", text, path)
+        self.assertGreater(checked, 0)
+
+    def test_memory_header_public_surface(self):
+        include_dir, _lib_dir = find_include_and_lib_dirs()
+        path = os.path.join(include_dir, "qlat-utils", "memory.h")
+        if not os.path.isfile(path):
+            self.skipTest(f"qlat-utils memory.h not available at {path}")
+        with open(path, "r", encoding="utf-8") as f:
+            text = f.read()
+        forbidden = (
+            "struct Memory",
+            "MemoryViewMap",
+            "get_memory_bank",
+            "memory_bank_",
+            "get_memory_view_map",
+            "MemCache",
+            "MemoryStats",
+            "alloc_mem_alloc",
+            "free_mem_free",
+            "get_mem_cache",
+            "mk_mem_cache_vec",
+            "memory_view_copy_construct",
+            "memory_view_move_construct",
+            "memory_view_swap_impl",
+            "memory_view_clear_impl",
+            "get_mem_stats",
+            "get_mem_chunk_size",
+            "get_chunked_mem_size",
+            "get_mem_cache_max_size",
+            "get_alloc_mem_max_size",
+            "get_effective_alignment",
+            "return get_alignment(MemType::Cpu)",
+        )
+        for token in forbidden:
+            self.assertNotIn(token, text, token)
+        required = (
+            "struct API MemoryView",
+            "alloc_mem",
+            "free_mem",
+            "copy_mem",
+            "set_mem",
+            "get_alignment",
+            "get_eff_mem_type",
+            "get_comm_mem_type",
+            "is_same_comm_mem_type",
+            "get_copy_exec_mem_type",
+            "sync_after_write",
+            "clear_mem_cache",
+            "clear_all_caches",
+            "displayln_malloc_stats",
+        )
+        for token in required:
+            self.assertIn(token, text, token)
+        for header in (
+            "vector.h",
+            "handle.h",
+            "utils.h",
+            "qacc-func.h",
+            "cache.h",
+        ):
+            self.assertNotIn(f"#include <qlat-utils/{header}>", text, header)
+        # Non-template functions are out-of-line unless explicitly allowlisted
+        # as qacc/hot accessors.  There must be no raw inline definitions or
+        # API inline declarations left in the installed header.
+        self.assertNotRegex(text, r"\bAPI\s+inline\b")
+        self.assertNotRegex(text, r"(?m)^\s*inline\b")
+        moved_inline = (
+            "get_alignment",
+            "get_mem_type_comm_use_acc",
+            "is_same_mem_type",
+            "get_eff_mem_type",
+            "get_comm_mem_type",
+            "is_same_comm_mem_type",
+            "get_copy_exec_mem_type",
+            "sync_after_write",
+            "displayln_malloc_stats",
+        )
+        for name in moved_inline:
+            self.assertRegex(text, rf"API\s+[^;{{}}]*\b{name}\s*\(", name)
+            self.assertNotRegex(
+                text, rf"(?m)^\s*(API\s+)?inline\s+[^;{{}}]*\b{name}\s*\(", name
+            )
+        for allowed in (
+            "qacc bool is_both_dual_mem_type",
+            "qacc MemType get_storage_mem_type",
+            "qacc void* data() const",
+            "qacc void* data_acc() const",
+            "qacc void* get_p_acc() const",
+            "qacc bool null() const",
+            "qacc_no_inline MemoryView",
+        ):
+            self.assertIn(allowed, text, allowed)
+
+    def test_memory_header_self_contained(self):
+        compiler = find_cxx()
+        if compiler is None:
+            self.skipTest("no C++ compiler available for the memory header probe")
+        include_dir, _lib_dir = find_include_and_lib_dirs()
+        header = os.path.join(include_dir, "qlat-utils", "memory.h")
+        if not os.path.isfile(header):
+            self.skipTest(f"qlat-utils memory.h not available at {header}")
+        probe = (
+            "#include <qlat-utils/memory.h>\n"
+            "\n"
+            "using namespace qlat;\n"
+            "\n"
+            "void probe()\n"
+            "{\n"
+            "  MemoryView mv;\n"
+            "  mv.clear();\n"
+            "  void* p = alloc_mem(64, MemType::Cpu, 64);\n"
+            "  set_mem(p, 1, 64, MemType::Cpu);\n"
+            "  copy_mem(p, MemType::Cpu, p, MemType::Cpu, 64);\n"
+            "  free_mem(p, 64, MemType::Cpu, 64);\n"
+            "  const MemType mt = get_eff_mem_type(MemType::Both);\n"
+            "  (void)mt;\n"
+            "  (void)get_alignment(MemType::Cpu);\n"
+            "  (void)get_mem_type_comm_use_acc();\n"
+            "  (void)is_same_mem_type(MemType::Cpu, MemType::Cpu);\n"
+            "  (void)is_both_dual_mem_type(MemType::Both);\n"
+            "  (void)get_storage_mem_type(MemType::Cpu);\n"
+            "  (void)get_comm_mem_type(MemType::Cpu);\n"
+            "  (void)is_same_comm_mem_type(MemType::Cpu, MemType::Cpu);\n"
+            "  (void)get_copy_exec_mem_type(MemType::Cpu, MemType::Cpu);\n"
+            "  if (false) {\n"
+            "    sync_after_write(mv, MemType::Cpu);\n"
+            "  }\n"
+            "}\n"
+        )
+        with tempfile.TemporaryDirectory(prefix="qlat-utils-memory-header-") as tmpdir:
+            source = os.path.join(tmpdir, "memory-probe.cpp")
+            obj = os.path.join(tmpdir, "memory-probe.o")
+            with open(source, "w", encoding="utf-8") as f:
+                f.write(probe)
+            command = compiler + [
+                "-std=c++17",
+                "-O0",
+                "-fno-strict-aliasing",
+                f"-I{include_dir}",
+                "-c",
+                source,
+                "-o",
+                obj,
+            ]
+            result = subprocess.run(
+                command, capture_output=True, text=True, timeout=120
+            )
+            self.assertEqual(
+                result.returncode,
+                0,
+                "memory.h self-containment probe failed:\n"
+                f"command: {command}\n{result.stdout}\n{result.stderr}",
+            )
+
+    def test_memtype_both_cpp_contract(self):
+        self.assertTrue(os.path.isfile(CPP_SOURCE), CPP_SOURCE)
+        compiler = find_cxx()
+        if compiler is None:
+            self.skipTest("no C++ compiler available for the Both C++ test")
+        include_dir, lib_dir = find_include_and_lib_dirs()
+        header = os.path.join(include_dir, "qlat-utils", "handle.h")
+        library = os.path.join(lib_dir, "libqlat-utils.so")
+        if not os.path.isfile(header):
+            self.skipTest(f"qlat-utils C++ headers not available at {header}")
+        if not os.path.isfile(library):
+            self.skipTest(f"libqlat-utils.so not available at {library}")
+        with tempfile.TemporaryDirectory(prefix="qlat-utils-both-cpp-") as tmpdir:
+            executable = os.path.join(tmpdir, "memtype-both")
+            compile_command = compiler + [
+                "-std=c++17",
+                "-O0",
+                "-fno-strict-aliasing",
+                f"-I{include_dir}",
+                CPP_SOURCE,
+                f"-L{lib_dir}",
+                f"-Wl,-rpath,{lib_dir}",
+                "-lqlat-utils",
+                "-lz",
+                "-o",
+                executable,
+            ]
+            compiled = subprocess.run(
+                compile_command,
+                capture_output=True,
+                text=True,
+                timeout=240,
+            )
+            self.assertEqual(
+                compiled.returncode,
+                0,
+                "Both C++ test compilation failed:\n"
+                f"command: {compile_command}\n"
+                f"stdout:\n{compiled.stdout}\n"
+                f"stderr:\n{compiled.stderr}",
+            )
+            env = os.environ.copy()
+            old_ld_path = env.get("LD_LIBRARY_PATH")
+            env["LD_LIBRARY_PATH"] = lib_dir + (
+                ":" + old_ld_path if old_ld_path else ""
+            )
+            run_result = subprocess.run(
+                [executable],
+                capture_output=True,
+                text=True,
+                timeout=60,
+                env=env,
+            )
+            self.assertEqual(
+                run_result.returncode,
+                0,
+                "Both C++ contract checks failed:\n"
+                f"stdout:\n{run_result.stdout}\n"
+                f"stderr:\n{run_result.stderr}",
+            )
+            self.assertIn("Both C++ contract checks passed", run_result.stdout)
+
+if __name__ == "__main__":
+    unittest.main()

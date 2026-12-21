@@ -2,536 +2,504 @@
 
 #include <qlat-utils/config.h>
 #include <qlat-utils/handle.h>
+#include <qlat-utils/memory.h>
 #include <qlat-utils/qacc-func.h>
 #include <qlat-utils/utils.h>
-#include <unistd.h>
 
 #include <cstdlib>
 #include <cstring>
-#include <unordered_map>
-
-#ifdef QLAT_USE_MALLOC_STATS
-#include <malloc.h>
-#endif
+#include <new>
+#include <type_traits>
+#include <utility>
 
 namespace qlat
 {  //
 
-void clear_mem_cache();
-
-void clear_all_caches();
-
-// --------------------
-
-API inline Long& get_alignment(const MemType mem_type)
-// qlat parameter
-//
-// Should NOT change in the middle of the run.
-//
-// mem_type identified as same type by `is_same_mem_type` should have the same
-// chunk_size.
-{
-#ifdef QLAT_USE_ACC
-  static Long v = get_env_long_default("q_alignment", 256);
-  static Long v_cpu = get_env_long_default("q_alignment_cpu", v);
-  static Long v_acc = get_env_long_default("q_alignment_acc", v);
-  static Long v_uvm = get_env_long_default("q_alignment_uvm", v);
-  static Long v_comm = get_env_long_default("q_alignment_comm", v);
-  static Long v_comm_acc = get_env_long_default("q_alignment_comm_acc", v);
-  if (mem_type == MemType::Cpu) {
-    return v_cpu;
-  } else if (mem_type == MemType::Acc) {
-    return v_acc;
-  } else if (mem_type == MemType::Uvm) {
-    return v_uvm;
-  } else if (mem_type == MemType::Comm) {
-    return v_comm;
-  } else if (mem_type == MemType::CommAcc) {
-    return v_comm_acc;
-  } else {
-    qassert(false);
-    return v;
-  }
-#else
-  static Long v = get_env_long_default("q_alignment", 256);
-  static Long v_comm = get_env_long_default("q_alignment_comm", v);
-  if (mem_type == MemType::Cpu) {
-    return v;
-  } else if (mem_type == MemType::Acc) {
-    return v;
-  } else if (mem_type == MemType::Uvm) {
-    return v;
-  } else if (mem_type == MemType::Comm) {
-    return v_comm;
-  } else if (mem_type == MemType::CommAcc) {
-    return v_comm;
-  } else {
-    qassert(false);
-    return v;
-  }
-#endif
-}
-
-API inline Long get_effective_alignment(const MemType mem_type,
-                                        const Long min_alignment)
-// Alignment actually used for an allocation: the configured alignment
-// (get_alignment()) raised to at least min_alignment (usually alignof(M) of
-// the element type), so no env setting can under-align over-aligned elements.
-// Both values must be nonzero powers of two; min_alignment divides the result.
-{
-  qassert(min_alignment > 0);
-  qassert((min_alignment & (min_alignment - 1)) == 0);
-  const Long alignment = get_alignment(mem_type);
-  qassert(alignment > 0);
-  qassert((alignment & (alignment - 1)) == 0);
-  if (alignment < min_alignment) {
-    return min_alignment;
-  }
-  return alignment;
-}
-
-API inline Long& get_mem_chunk_size(const MemType mem_type)
-// qlat parameter
-//
-// Should NOT change in the middle of the run.
-//
-// mem_type identified as same type by `is_same_mem_type` should have the same
-// chunk_size.
-{
-#ifdef QLAT_USE_ACC
-  static Long v = get_env_long_default("q_mem_chunk_size", 512);
-  static Long v_cpu = get_env_long_default("q_mem_chunk_size_cpu", v);
-  static Long v_acc = get_env_long_default("q_mem_chunk_size_acc", 1);
-  static Long v_uvm = get_env_long_default("q_mem_chunk_size_uvm", v);
-  static Long v_comm = get_env_long_default("q_mem_chunk_size_comm", 1);
-  static Long v_comm_acc = get_env_long_default("q_mem_chunk_size_comm_acc", 1);
-  if (mem_type == MemType::Cpu) {
-    return v_cpu;
-  } else if (mem_type == MemType::Acc) {
-    return v_acc;
-  } else if (mem_type == MemType::Uvm) {
-    return v_uvm;
-  } else if (mem_type == MemType::Comm) {
-    return v_comm;
-  } else if (mem_type == MemType::CommAcc) {
-    return v_comm_acc;
-  } else {
-    qassert(false);
-    return v;
-  }
-#else
-  static Long v = get_env_long_default("q_mem_chunk_size", 512);
-  static Long v_comm = get_env_long_default("q_mem_chunk_size_comm", 1);
-  if (mem_type == MemType::Cpu) {
-    return v;
-  } else if (mem_type == MemType::Acc) {
-    return v;
-  } else if (mem_type == MemType::Uvm) {
-    return v;
-  } else if (mem_type == MemType::Comm) {
-    return v_comm;
-  } else if (mem_type == MemType::CommAcc) {
-    return v_comm;
-  } else {
-    qassert(false);
-    return v;
-  }
-#endif
-}
-
-API inline bool& get_mem_type_comm_use_acc()
-// qlat parameter
-//
-// Should NOT change in the middle of the run.
-{
-  static bool v = get_env_default("q_mem_type_comm_use_acc", "true") == "true";
-  return v;
-}
-
-inline bool is_same_mem_type(const MemType t1, const MemType t2)
-{
-  if (t1 == t2) {
-    return true;
-  } else {
-#ifdef QLAT_USE_ACC
-    if (get_mem_type_comm_use_acc()) {
-      return false;
-    } else if (t1 == MemType::Comm) {
-      return t2 == MemType::CommAcc;
-    } else if (t1 == MemType::CommAcc) {
-      return t2 == MemType::Comm;
-    } else {
-      return false;
-    }
-#else
-    if (t1 == MemType::Comm or t1 == MemType::CommAcc) {
-      return (t2 == MemType::Comm or t2 == MemType::CommAcc);
-    } else if (t2 == MemType::Comm or t2 == MemType::CommAcc) {
-      return (t1 == MemType::Comm or t1 == MemType::CommAcc);
-    } else {
-      return true;
-    }
-#endif
-  }
-}
-
-inline MemType get_eff_mem_type(const MemType mem_type)
-// Return only Cpu, Acc, Uvm
-{
-  if (mem_type == MemType::Comm) {
-    return MemType::Cpu;
-  } else if (mem_type == MemType::CommAcc) {
-    if (get_mem_type_comm_use_acc()) {
-      return MemType::Acc;
-    } else {
-      return MemType::Cpu;
-    }
-  }
-  return mem_type;
-}
-
-// assume always have Acc memeory to compare even on CPU
-inline MemType get_comm_mem_type(const MemType mem_type)
-{
-  if (!get_mem_type_comm_use_acc()) {
-    return MemType::Cpu;
-  } else {
-    MemType b = get_eff_mem_type(mem_type);
-    if (b == MemType::Cpu) {
-      return MemType::Cpu;
-    } else {
-      return MemType::Acc;
-    }
-  }
-}
-
-inline bool is_same_comm_mem_type(const MemType t1, const MemType t2)
-{
-  if (get_comm_mem_type(t1) == get_comm_mem_type(t2)) {
-    return true;
-  }
-  return false;
-}
-
-inline Long get_chunked_mem_size(const Long chunk_size, const Long min_size)
-{
-  const Long n_elem = 1 + (min_size - 1) / chunk_size;
-  const Long size = n_elem * chunk_size;
-  return size;
-}
-
-API inline Long& get_mem_cache_max_size(const MemType mem_type)
-// qlat parameter
-//
-// environment variable in unit in MB
-{
-  static Long v = get_env_long_default("q_mem_cache_max_size", 512);
-  static Long v_cpu =
-      get_env_long_default("q_mem_cache_max_size_cpu", v) * 1024L * 1024L;
-  static Long v_acc =
-      get_env_long_default("q_mem_cache_max_size_acc", v) * 1024L * 1024L;
-  static Long v_uvm =
-      get_env_long_default("q_mem_cache_max_size_uvm", v) * 1024L * 1024L;
-  static Long v_comm =
-      get_env_long_default("q_mem_cache_max_size_comm", v) * 1024L * 1024L;
-  static Long v_comm_acc =
-      get_env_long_default("q_mem_cache_max_size_comm_acc", v) * 1024L * 1024L;
-  if (mem_type == MemType::Cpu) {
-    return v_cpu;
-  } else if (mem_type == MemType::Acc) {
-    return v_acc;
-  } else if (mem_type == MemType::Uvm) {
-    return v_uvm;
-  } else if (mem_type == MemType::Comm) {
-    return v_comm;
-  } else if (mem_type == MemType::CommAcc) {
-    return v_comm_acc;
-  } else {
-    qassert(false);
-    return v;
-  }
-}
-
-API inline Long& get_alloc_mem_max_size()
-// qlat parameter
-// unit in MB
-{
-  static Long max_size =
-      get_env_long_default("q_alloc_mem_max_size", 256L * 1024L) * 1024L *
-      1024L;
-  return max_size;
-}
-
-struct MemoryStats {
-  Long alloc[static_cast<Int>(MemType::SIZE)];
-  Long cache[static_cast<Int>(MemType::SIZE)];
-  //
-  MemoryStats() { init(); }
-  //
-  void init()
-  {
-    for (Int i = 0; i < static_cast<Int>(MemType::SIZE); ++i) {
-      alloc[i] = 0;
-      cache[i] = 0;
-    }
-  }
-  //
-  Long total()
-  // total memory include the size of the cache
-  {
-    Long total = 0;
-    for (Int i = 0; i < static_cast<Int>(MemType::SIZE); ++i) {
-      total += alloc[i] + cache[i];
-    }
-    return total;
-  }
-};
-
-API inline MemoryStats& get_mem_stats()
-{
-  static MemoryStats ms;
-  return ms;
-}
-
-void* alloc_mem_alloc(const Long size, const MemType mem_type);
-
-void free_mem_free(void* ptr, const Long size, const MemType mem_type);
-
-struct API MemCache {
-  MemType mem_type;
-  Long mem_cache_max_size;
-  Long mem_cache_size;
-  std::unordered_multimap<Long, void*> db;
-  // Conservative lower bound of the alignment of each cached block, so a
-  // block allocated for a weakly aligned type is never reused for an
-  // over-aligned element type.
-  std::unordered_map<void*, Long> db_alignment;
-  //
-  MemCache(const MemType mem_type_ = get_default_mem_type(),
-           const Long mem_cache_max_size_ = -1)
-  {
-    init(mem_type_, mem_cache_max_size_);
-  }
-  ~MemCache() { gc(); }
-  //
-  void init(const MemType mem_type_ = get_default_mem_type(),
-            const Long mem_cache_max_size_ = -1);
-  void add(void* ptr, const Long size, const Long alignment = 1);
-  void* del(const Long size, const Long min_alignment = 1);
-  void gc();
-};
-
-std::vector<MemCache> mk_mem_cache_vec();
-
-API inline MemCache& get_mem_cache(
-    const MemType mem_type = get_default_mem_type())
-{
-  static std::vector<MemCache> cache_vec = mk_mem_cache_vec();
-  return cache_vec[static_cast<Int>(mem_type)];
-}
-
-void* alloc_mem(const Long min_size, const MemType mem_type);
-
-// Same, but guarantee that the returned memory is aligned to at least
-// min_alignment bytes (normally alignof(M) of the element type); the
-// configured q_alignment* value is raised to it when it is smaller.
-void* alloc_mem(const Long min_size, const MemType mem_type,
-                const Long min_alignment);
-
-void free_mem(void* ptr, const Long min_size, const MemType mem_type);
-
-void free_mem(void* ptr, const Long min_size, const MemType mem_type,
-              const Long min_alignment);
-
-void copy_mem(void* dst, const MemType mem_type_dst, const void* src,
-              const MemType mem_type_src, const Long size);
-
-void set_mem(void* ptr, const Int v, const Long size, const MemType mem_type);
-
-// --------------------
-
-inline void displayln_malloc_stats()
-{
-#ifdef QLAT_USE_MALLOC_STATS
-  malloc_stats();
-#endif
-}
-
 // --------------------
 
 template <typename M>
+struct is_plain_vector_element
+    : std::integral_constant<bool,
+                             std::is_trivially_copyable<M>::value and
+                                 std::is_trivially_destructible<M>::value> {
+};
+
+template <typename M>
 struct API vectorGeneric {
-  // Avoid copy constructor when possible
-  // (it is likely not what you think it is)
-  // Only used in qacc macros, or if it is already a copy.
+  static constexpr bool is_plain_element = is_plain_vector_element<M>::value;
+  static MemType get_vector_storage_mem_type(const MemType type)
+  // Non-data containers hold host handle metadata; keep it in host-accessible
+  // memory (managed Uvm for a device request) so elements can be constructed
+  // and destroyed while device code can still read them.
+  {
+    if constexpr (not is_plain_element) {
+      if (type != MemType::Both and get_eff_mem_type(type) == MemType::Acc) {
+        return MemType::Uvm;
+      }
+    }
+    return type;
+  }
+
+  // The view owns the index-map registration; n is the only local metadata.
+  // Copies share the slot, moves transfer the registration, copy assignment
+  // is a deep copy.
   //
-  VectorGeneric<M> v;
-  mutable MemType mem_type;  // if place data on accelerator memory
-  bool is_copy;              // do not free memory if is_copy=true
+  MemoryView memory_view;
+  Long n = 0;
   //
   vectorGeneric(const MemType mem_type_ = get_default_mem_type())
   {
-    qassert(v.p == NULL);
-    mem_type = mem_type_;
-    is_copy = false;
+    if (mem_type_ != get_default_mem_type()) {
+      create_empty_typed_slot(get_vector_storage_mem_type(mem_type_));
+    }
   }
   vectorGeneric(const Long size,
                 const MemType mem_type_ = get_default_mem_type())
   {
     // TIMER("vector::vector(size)")
-    qassert(v.p == NULL);
-    mem_type = mem_type_;
-    is_copy = false;
-    resize(size);
+    if (size == 0) {
+      const MemType target = get_vector_storage_mem_type(mem_type_);
+      if (target != get_default_mem_type()) {
+        create_empty_typed_slot(target);
+      }
+    } else {
+      resize(size, mem_type_);
+    }
   }
   vectorGeneric(const std::vector<M>& vp,
                 const MemType mem_type_ = get_default_mem_type())
   {
     // TIMER("vector::vector(std::vector&)")
-    qassert(v.p == NULL);
-    mem_type = mem_type_;
-    is_copy = false;
+    set_mem_type(mem_type_);
     *this = vp;
   }
-  vectorGeneric(const vectorGeneric<M>& vp)
+  qacc vectorGeneric(const vectorGeneric<M>& vp)
+      : memory_view(vp.memory_view), n(vp.n)
   {
     // TIMER("vector::vector(&)")
-#ifndef QLAT_USE_ACC
-    qassert(vp.is_copy);
-#endif
-    is_copy = true;
-    const MemType eff_mem_type = get_eff_mem_type(vp.mem_type);
-    qassert(eff_mem_type == MemType::Uvm or eff_mem_type == MemType::Acc);
-    mem_type = vp.mem_type;
-    v = vp.v;
   }
-  vectorGeneric(vectorGeneric<M>&& vp) noexcept
+  qacc vectorGeneric(vectorGeneric<M>&& vp) noexcept
+      : memory_view(std::move(vp.memory_view)), n(vp.n)
   {
     // TIMER("vector::vector(&&)")
-    is_copy = vp.is_copy;
-    mem_type = vp.mem_type;
-    v = vp.v;
-    vp.is_copy = true;
+    vp.n = 0;
   }
   //
-  ~vectorGeneric()
+  qacc ~vectorGeneric()
   {
     // TIMER("vector::~vector()")
-    if (not is_copy) {
-      clear();
+#ifndef QLAT_IN_ACC
+    release_memory();
+#endif
+  }
+  //
+  Long get_memory_index() const { return memory_view.memory_index; }
+  bool can_write_memory() const
+  {
+    if (memory_view.memory_index < 0) {
+      return true;
+    }
+    return memory_view.can_write_slot();
+  }
+  void release_memory()
+  {
+    if (memory_view.memory_index >= 0) {
+      if constexpr (not is_plain_element) {
+        if (memory_view.can_write_slot() and memory_view.get_slot_size() != 0) {
+          MemoryView::sync_bank();
+          const Long bytes = memory_view.get_slot_size();
+          qassert(memory_view.get_storage_p() != NULL);
+          qassert(bytes % (Long)sizeof(M) == 0);
+          destroy_elements(memory_view.get_storage_p(),
+                           bytes / (Long)sizeof(M));
+        }
+      }
+      memory_view.clear();
+    }
+  }
+  void create_empty_typed_slot(const MemType target)
+  // `this` must be empty; a zero-size owned slot remembers the target type.
+  {
+    qassert(memory_view.memory_index < 0);
+    memory_view = MemoryView::adopt_owned(NULL, NULL, 0, target, 1);
+    n = 0;
+  }
+  void clear_to_target_type(const MemType target)
+  // Public clear/init/resize(0): does not lose the memory type.
+  {
+    n = 0;
+    if (memory_view.memory_index < 0) {
+      if (target != get_default_mem_type()) {
+        create_empty_typed_slot(target);
+      }
+      return;
+    }
+    if (memory_view.can_write_slot()) {
+      if constexpr (not is_plain_element) {
+        const Long bytes = memory_view.get_slot_size();
+        if (bytes != 0 and memory_view.get_storage_p() != NULL) {
+          MemoryView::sync_bank();
+          qassert(bytes % (Long)sizeof(M) == 0);
+          destroy_elements(memory_view.get_storage_p(),
+                           bytes / (Long)sizeof(M));
+        }
+      }
+      memory_view.clear_owned_storage(target);
+    } else {
+      memory_view.clear();
+      if (target != get_default_mem_type()) {
+        create_empty_typed_slot(target);
+      }
+    }
+  }
+  void construct_elements(void* p, const Long count)
+  {
+    if constexpr (not is_plain_element) {
+      M* ptr = (M*)p;
+      Long constructed = 0;
+      try {
+        for (; constructed < count; ++constructed) {
+          new (ptr + constructed) M();
+        }
+      } catch (...) {
+        for (Long i = constructed; i > 0; --i) {
+          ptr[i - 1].~M();
+        }
+        throw;
+      }
+    }
+  }
+  void destroy_elements(void* p, const Long count) const
+  {
+    if constexpr (not is_plain_element) {
+      M* ptr = (M*)p;
+      for (Long i = count; i > 0; --i) {
+        ptr[i - 1].~M();
+      }
+    }
+  }
+  void copy_construct_elements(void* p, const M* src, const Long count)
+  {
+    if constexpr (not is_plain_element) {
+      M* ptr = (M*)p;
+      for (Long i = 0; i < count; ++i) {
+        ptr[i].~M();
+        new (ptr + i) M(src[i]);
+      }
+    }
+  }
+  //
+  void allocate_owned_storage(const Long bytes, const MemType type)
+  // `this` must be empty; bytes > 0.
+  {
+    qassert(memory_view.memory_index < 0);
+    qassert(bytes > 0);
+    const MemType type_ = get_vector_storage_mem_type(type);
+    if (is_both_dual_mem_type(type_)) {
+      qassert(is_data_value_type<M>());
+    }
+    void* p = NULL;
+    void* p_acc = NULL;
+    try {
+      if (is_both_dual_mem_type(type_)) {
+        p = alloc_mem(bytes, MemType::Cpu, alignof(M));
+        try {
+          p_acc = alloc_mem(bytes, MemType::Acc, alignof(M));
+        } catch (...) {
+          free_mem(p, bytes, MemType::Cpu, alignof(M));
+          throw;
+        }
+      } else {
+        p = alloc_mem(bytes, get_storage_mem_type(type_), alignof(M));
+      }
+    } catch (...) {
+      throw;
+    }
+    qassert(p != NULL);
+    const Long count = bytes / (Long)sizeof(M);
+    qassert(count * (Long)sizeof(M) == bytes);
+    try {
+      construct_elements(p, count);
+    } catch (...) {
+      if (p != NULL) {
+        free_mem(p, bytes,
+                 is_both_dual_mem_type(type_) ? MemType::Cpu
+                                              : get_storage_mem_type(type_),
+                 alignof(M));
+      }
+      if (p_acc != NULL) {
+        free_mem(p_acc, bytes, MemType::Acc, alignof(M));
+      }
+      throw;
+    }
+    try {
+      memory_view = MemoryView::adopt_owned(p, p_acc, bytes, type_, alignof(M));
+    } catch (...) {
+      if constexpr (not is_plain_element) {
+        destroy_elements(p, count);
+      }
+      if (p != NULL) {
+        free_mem(p, bytes,
+                 is_both_dual_mem_type(type_) ? MemType::Cpu
+                                              : get_storage_mem_type(type_),
+                 alignof(M));
+      }
+      if (p_acc != NULL) {
+        free_mem(p_acc, bytes, MemType::Acc, alignof(M));
+      }
+      throw;
     }
   }
   //
   void init()
   // does not change mem_type
   {
-    if (not is_copy) {
-      clear();
-    } else {
-      v = VectorGeneric<M>();
-    }
-    is_copy = false;
+    clear_to_target_type(get_mem_type());
   }
   //
   void clear()
   // does not change mem_type
   {
-    qassert(not is_copy);
-    if (v.p != NULL) {
-      free_mem(v.p, v.n * sizeof(M), mem_type, alignof(M));
+    clear_to_target_type(get_mem_type());
+  }
+  //
+  void copy_prefix_from(const vectorGeneric<M>& src, const Long n_)
+  // `this` must already own n_ elements on the target side(s).
+  {
+    qassert(can_write_memory());
+    qassert(0 <= n_ and n_ <= size() and n_ <= src.size());
+    if (n_ == 0) {
+      return;
     }
-    v = VectorGeneric<M>();
-    qassert(v.p == NULL);
+    qassert(memory_view.memory_index >= 0);
+    qassert(src.memory_view.memory_index >= 0);
+    if constexpr (not is_plain_element) {
+      void* dp = memory_view.get_storage_p();
+      const void* sp = src.memory_view.get_storage_p();
+      qassert(dp != NULL);
+      qassert(sp != NULL);
+      copy_construct_elements(dp, (const M*)sp, n_);
+      return;
+    }
+    const MemType dst_type = memory_view.get_slot_mem_type();
+    const MemType src_type = src.memory_view.get_slot_mem_type();
+    void* const dp = memory_view.get_storage_p();
+    void* const dpa = memory_view.get_storage_p_acc();
+    void* const sp = src.memory_view.get_storage_p();
+    void* const spa = src.memory_view.get_storage_p_acc();
+    qassert(dp != NULL);
+    const Long bytes = n_ * (Long)sizeof(M);
+    if (is_both_dual_mem_type(dst_type)) {
+      qassert(dpa != NULL);
+      if (is_both_dual_mem_type(src_type)) {
+        qassert(sp != NULL and spa != NULL);
+        copy_mem(dp, MemType::Cpu, sp, MemType::Cpu, bytes);
+        copy_mem(dpa, MemType::Acc, spa, MemType::Acc, bytes);
+      } else {
+        const MemType eff_src = get_eff_mem_type(src_type);
+        if (eff_src == MemType::Cpu) {
+          copy_mem(dp, MemType::Cpu, sp, MemType::Cpu, bytes);
+          copy_mem(dpa, MemType::Acc, sp, MemType::Cpu, bytes);
+        } else if (eff_src == MemType::Acc) {
+          copy_mem(dp, MemType::Cpu, sp, MemType::Acc, bytes);
+          copy_mem(dpa, MemType::Acc, sp, MemType::Acc, bytes);
+        } else {
+          qassert(eff_src == MemType::Uvm);
+          copy_mem(dp, MemType::Cpu, sp, MemType::Uvm, bytes);
+          copy_mem(dpa, MemType::Acc, sp, MemType::Uvm, bytes);
+        }
+      }
+    } else {
+      if (is_both_dual_mem_type(src_type)) {
+        const MemType eff_dst = get_eff_mem_type(dst_type);
+        if (eff_dst == MemType::Acc) {
+          qassert(spa != NULL);
+          copy_mem(dp, dst_type, spa, MemType::Acc, bytes);
+        } else {
+          copy_mem(dp, dst_type, sp, MemType::Cpu, bytes);
+        }
+      } else {
+        copy_mem(dp, get_storage_mem_type(dst_type), sp,
+                 get_storage_mem_type(src_type), bytes);
+      }
+    }
   }
   //
   void set_mem_type(const MemType mem_type_) const
   {
-    qassert(not is_copy);
-    if (NULL == v.p) {
-      mem_type = mem_type_;
+    qassert(can_write_memory());
+    const MemType target = get_vector_storage_mem_type(mem_type_);
+    if (target == MemType::Both) {
+      qassert(is_data_value_type<M>());
+    }
+    vectorGeneric<M>* self = const_cast<vectorGeneric<M>*>(this);
+    if (self->memory_view.memory_index < 0) {
+      if (target != get_default_mem_type()) {
+        self->create_empty_typed_slot(target);
+      }
       return;
     }
-    if (is_same_mem_type(mem_type, mem_type_)) {
-      mem_type = mem_type_;
+    const Long slot_size = self->memory_view.get_slot_size();
+    const MemType old_type = self->memory_view.get_slot_mem_type();
+    if (slot_size == 0 and self->memory_view.get_storage_p() == NULL and
+        self->memory_view.get_storage_p_acc() == NULL) {
+      if (old_type != target) {
+        self->memory_view.set_slot_mem_type(target);
+      }
+      return;
+    }
+    if (is_same_mem_type(old_type, target)) {
+      if (old_type != target) {
+        self->memory_view.set_slot_mem_type(target);
+      }
       return;
     }
     {
       TIMER("vector::set_mem_type");
-      vectorGeneric<M> vec(mem_type_);
+      vectorGeneric<M> vec;
+      vec.set_mem_type(target);
       vec = *this;
-      std::swap(mem_type, vec.mem_type);
-      std::swap(v.p, vec.v.p);
-      qassert(mem_type == mem_type_);
+      qassert(vec.n == self->n);
+      qassert(vec.memory_view.get_slot_size() == slot_size);
+      self->memory_view.swap(vec.memory_view);
+      std::swap(self->n, vec.n);
     }
   }
-  MemType get_mem_type() const { return mem_type; }
-  //
-  void set_view(const VectorGeneric<M>& vec) { set_view(vec, mem_type); }
-  void set_view(const VectorGeneric<M>& vec, const MemType mem_type_)
-  // does not change mem_type
+  MemType get_mem_type() const
   {
-    init();
-    set_mem_type(mem_type_);
-    is_copy = true;
-    v = vec;
+    if (memory_view.memory_index < 0) {
+      return get_default_mem_type();
+    }
+    return memory_view.get_slot_mem_type();
+  }
+  bool is_view() const
+  {
+    if (memory_view.memory_index < 0) {
+      return false;
+    }
+    return memory_view.is_view();
+  }
+  //
+  void set_view(const VectorGeneric<M>& vec, const MemType mem_type_)
+  // creates a borrowed external view slot with the given memory type
+  {
+    qassert(mem_type_ != MemType::Both);
+    qassert(0 <= vec.n);
+    qassert(vec.p != NULL or vec.n == 0);
+    release_memory();
+    n = vec.n;
+    const Long bytes = vec.n * (Long)sizeof(M);
+    memory_view = MemoryView::adopt_borrowed(vec.p, bytes, mem_type_);
+  }
+  void set_view(const VectorGeneric<M>& vec) { set_view(vec, get_mem_type()); }
+  void set_view_owned(const VectorGeneric<M>& vec, const MemType mem_type_)
+  // creates an owned slot that takes ownership of the external pointer
+  {
+    qassert(mem_type_ != MemType::Both);
+    qassert(0 <= vec.n);
+    qassert(vec.p != NULL or vec.n == 0);
+    release_memory();
+    n = vec.n;
+    const Long bytes = vec.n * (Long)sizeof(M);
+    memory_view =
+        MemoryView::adopt_owned(vec.p, NULL, bytes, mem_type_, alignof(M));
   }
   void set_view(const vectorGeneric<M>& vec)
   {
-    init();
-    is_copy = true;
-    mem_type = vec.mem_type;
-    v = vec.v;
+    qassert(0 <= vec.n);
+    release_memory();
+    n = vec.n;
+    if (vec.memory_view.memory_index >= 0) {
+      memory_view = vec.memory_view;
+    } else {
+      qassert(n == 0);
+      const MemType target = vec.get_mem_type();
+      memory_view = MemoryView::adopt_borrowed(NULL, 0, target);
+    }
   }
   //
   template <typename N>
   void set_view_cast(const VectorGeneric<N>& vec)
   // does not change mem_type
   {
-    init();
-    is_copy = true;
-    v.set_cast(vec);
+    const MemType target = get_mem_type();
+    qassert(target != MemType::Both);
+    release_memory();
+    if (vec.p == NULL) {
+      qassert(vec.n == 0);
+      n = 0;
+      memory_view = MemoryView::adopt_borrowed(NULL, 0, target);
+    } else {
+      qassert(0 <= vec.n);
+      const Long total_size = vec.n * (Long)sizeof(N);
+      n = total_size / (Long)sizeof(M);
+      qassert(n * (Long)sizeof(M) == total_size);
+      memory_view = MemoryView::adopt_borrowed(vec.p, total_size, target);
+    }
   }
   template <typename N>
   void set_view_cast(const vectorGeneric<N>& vec)
   {
-    init();
-    is_copy = true;
-    mem_type = vec.mem_type;
-    v.set_cast(vec.v);
+    qassert(0 <= vec.n);
+    if (vec.memory_view.memory_index >= 0) {
+      const Long total_size = vec.memory_view.get_slot_size();
+      qassert(total_size == vec.n * (Long)sizeof(N));
+      release_memory();
+      n = total_size / (Long)sizeof(M);
+      qassert(n * (Long)sizeof(M) == total_size);
+      memory_view = vec.memory_view;
+    } else {
+      qassert(vec.n == 0);
+      const MemType target = vec.get_mem_type();
+      release_memory();
+      n = 0;
+      memory_view = MemoryView::adopt_borrowed(NULL, 0, target);
+    }
   }
   //
-  void resize(const Long size) { resize(size, mem_type); }
+  void resize(const Long size) { resize(size, get_mem_type()); }
   void resize(const Long size, const MemType mem_type_)
   {
-    qassert(not is_copy);
+    qassert(can_write_memory());
     qassert(0 <= size);
-    if (v.p == NULL) {
-      v.p = (M*)alloc_mem(size * sizeof(M), mem_type_, alignof(M));
-      v.n = size;
-      mem_type = mem_type_;
-      return;
+    if (mem_type_ == MemType::Both) {
+      qassert(is_data_value_type<M>());
     }
-    if (size == v.n) {
-      if (mem_type != mem_type_) {
-        set_mem_type(mem_type_);
-      }
-      return;
-    }
+    const MemType target = get_vector_storage_mem_type(mem_type_);
     if (size == 0) {
-      clear();
-      mem_type = mem_type_;
+      clear_to_target_type(target);
+      return;
+    }
+    if (memory_view.memory_index < 0) {
+      allocate_owned_storage(size * (Long)sizeof(M), target);
+      n = size;
+      return;
+    }
+    const Long slot_size = memory_view.get_slot_size();
+    if (slot_size == 0 and memory_view.get_storage_p() == NULL and
+        memory_view.get_storage_p_acc() == NULL) {
+      release_memory();
+      allocate_owned_storage(size * (Long)sizeof(M), target);
+      n = size;
+      return;
+    }
+    if (size == n) {
+      if (memory_view.get_slot_mem_type() != target) {
+        set_mem_type(target);
+      }
       return;
     }
     {
       TIMER("vector::resize");
-      vectorGeneric<M> vp(size, mem_type_);
-      qswap(*this, vp);
-      const Long n_min = std::min(size, vp.v.n);
-      copy_mem(v.p, mem_type, vp.v.p, vp.mem_type, n_min * sizeof(M));
+      vectorGeneric<M> vp(size, target);
+      const Long n_min = std::min(size, n);
+      vp.copy_prefix_from(*this, n_min);
+      memory_view.swap(vp.memory_view);
+      std::swap(n, vp.n);
     }
   }
   //
-  void resize_zero(const Long size) { resize_zero(size, mem_type); }
+  void resize_zero(const Long size) { resize_zero(size, get_mem_type()); }
   void resize_zero(const Long size, const MemType mem_type_)
   {
     resize(0);
@@ -539,45 +507,120 @@ struct API vectorGeneric {
       return;
     }
     resize(size, mem_type_);
-    set_zero(*this);
+    if constexpr (is_plain_element) {
+      set_zero(*this);
+    }
   }
   //
   vectorGeneric<M>& operator=(const vectorGeneric<M>& vp)
-  // does not change mem_type
+  // does not change mem_type; deep copy
   {
     // TIMER("vector::operator=(&)");
-    qassert(not is_copy);
-    clear();
-    resize(vp.size());
-    copy_mem(v.p, mem_type, vp.v.p, vp.mem_type, v.n * sizeof(M));
+    qassert(can_write_memory());
+    if (this == &vp) {
+      return *this;
+    }
+    const Long vp_size = vp.size();
+    if (memory_view.memory_index < 0 or n != vp_size or
+        is_both_dual_mem_type(get_mem_type()) or
+        is_both_dual_mem_type(vp.get_mem_type())) {
+      resize(vp_size);
+    }
+    copy_prefix_from(vp, vp_size);
     return *this;
   }
   vectorGeneric<M>& operator=(vectorGeneric<M>&& vp) noexcept
   {
-    // TIMER("vector::operator=(&&)");
-    is_copy = vp.is_copy;
-    mem_type = vp.mem_type;
-    v = vp.v;
-    vp.is_copy = true;
+    // TIMER("vector::operator=(&&)")
+    if (this == &vp) {
+      return *this;
+    }
+    release_memory();
+    memory_view = std::move(vp.memory_view);
+    n = vp.n;
+    vp.n = 0;
     return *this;
   }
   vectorGeneric<M>& operator=(const std::vector<M>& vp)
   {
-    // TIMER("vector::operator=(std::vector&)");
-    qassert(not is_copy);
-    clear();
+    // TIMER("vector::operator=(std::vector&)")
+    qassert(can_write_memory());
     resize(vp.size());
-    copy_mem(v.p, mem_type, vp.data(), MemType::Cpu, v.n * sizeof(M));
+    if constexpr (not is_plain_element) {
+      if (vp.size() != 0) {
+        void* p = memory_view.get_storage_p();
+        qassert(p != NULL);
+        copy_construct_elements(p, vp.data(), vp.size());
+      }
+      return *this;
+    }
+    if (vp.size() != 0) {
+      const MemType mem_type = memory_view.get_slot_mem_type();
+      void* p = memory_view.get_storage_p();
+      qassert(p != NULL);
+      if (is_both_dual_mem_type(mem_type)) {
+        void* p_acc = memory_view.get_storage_p_acc();
+        qassert(p_acc != NULL);
+        copy_mem(p, MemType::Cpu, vp.data(), MemType::Cpu,
+                 vp.size() * sizeof(M));
+        copy_mem(p_acc, MemType::Acc, vp.data(), MemType::Cpu,
+                 vp.size() * sizeof(M));
+      } else {
+        copy_mem(p, get_storage_mem_type(mem_type), vp.data(), MemType::Cpu,
+                 vp.size() * sizeof(M));
+      }
+    }
     return *this;
   }
   //
-  qacc const M& operator[](const Long i) const { return v[i]; }
-  qacc M& operator[](const Long i) { return v[i]; }
+  Long check_sync_range(const Long offset, const Long count) const
+  {
+    qassert(0 <= offset and offset <= n);
+    const Long count_ = count < 0 ? n - offset : count;
+    qassert(0 <= count_ and count_ <= n - offset);
+    return count_;
+  }
+  void sync_to_acc(const Long offset = 0, const Long count = -1) const
+  {
+    const Long count_ = check_sync_range(offset, count);
+    if (count_ == 0 or memory_view.memory_index < 0) {
+      return;
+    }
+    memory_view.sync_to_acc(offset * (Long)sizeof(M), count_ * (Long)sizeof(M));
+  }
   //
-  qacc Long size() const { return v.size(); }
+  void sync_to_cpu(const Long offset = 0, const Long count = -1) const
+  {
+    const Long count_ = check_sync_range(offset, count);
+    if (count_ == 0 or memory_view.memory_index < 0) {
+      return;
+    }
+    memory_view.sync_to_cpu(offset * (Long)sizeof(M), count_ * (Long)sizeof(M));
+  }
   //
-  qacc M* data() { return v.data(); }
-  qacc const M* data() const { return v.data(); }
+  qacc const M& operator[](const Long i) const { return data()[i]; }
+  qacc M& operator[](const Long i) { return data()[i]; }
+  //
+  qacc Long size() const { return n; }
+  qacc Long data_size() const { return n * (Long)sizeof(M); }
+  qacc void check_consistency() const
+  {
+    qassert(0 <= n);
+#ifdef QLAT_IN_ACC
+    qassert(n == 0 or memory_view.p != NULL or memory_view.get_p_acc() != NULL);
+#else
+    if (memory_view.memory_index < 0) {
+      qassert(n == 0);
+      return;
+    }
+    memory_view.check_consistency(n * (Long)sizeof(M));
+#endif
+  }
+  //
+  qacc M* data() { return (M*)memory_view.data(); }
+  qacc const M* data() const { return (const M*)memory_view.data(); }
+  qacc M* data_acc() { return (M*)memory_view.data_acc(); }
+  qacc const M* data_acc() const { return (const M*)memory_view.data_acc(); }
 };
 
 template <typename M, QLAT_ENABLE_IF(IsDataValueType<M>::value)>
@@ -604,31 +647,50 @@ void clear(vectorGeneric<M>& v)
 }
 
 template <typename M>
-qacc void qswap(vectorGeneric<M>& v1, vectorGeneric<M>& v2)
+void qswap(vectorGeneric<M>& v1, vectorGeneric<M>& v2)
 {
-  qassert(not v1.is_copy);
-  qassert(not v2.is_copy);
-  std::swap(v1.mem_type, v2.mem_type);
-  std::swap(v1.v, v2.v);
+  if (&v1 == &v2) {
+    return;
+  }
+  v1.memory_view.swap(v2.memory_view);
+  std::swap(v1.n, v2.n);
 }
 
 template <typename M, typename N>
-qacc void qswap_cast(vectorGeneric<M>& v1, vectorGeneric<N>& v2)
+void qswap_cast(vectorGeneric<M>& v1, vectorGeneric<N>& v2)
 {
-  qassert(not v1.is_copy);
-  qassert(not v2.is_copy);
-  const Long data_size1 = v2.v.data_size();
-  const Long data_size2 = v1.v.data_size();
-  const Long size1 = data_size1 / sizeof(M);
-  const Long size2 = data_size2 / sizeof(N);
+  if ((const void*)&v1 == (const void*)&v2) {
+    return;
+  }
+  auto check_both = [](const auto& v) {
+    if (v.memory_view.memory_index < 0) {
+      return;
+    }
+    const MemType t = v.memory_view.get_slot_mem_type();
+    if (is_both_dual_mem_type(t)) {
+      qassert((v.memory_view.get_storage_p() == NULL) ==
+              (v.memory_view.get_storage_p_acc() == NULL));
+    } else {
+      qassert(v.memory_view.get_storage_p_acc() == NULL);
+    }
+  };
+  check_both(v1);
+  check_both(v2);
+  auto get_size = [](const auto& v) -> Long {
+    if (v.memory_view.memory_index < 0) {
+      return 0;
+    }
+    return v.memory_view.get_slot_size();
+  };
+  const Long data_size1 = get_size(v2);
+  const Long data_size2 = get_size(v1);
+  const Long size1 = data_size1 / (Long)sizeof(M);
+  const Long size2 = data_size2 / (Long)sizeof(N);
   qassert(size1 * (Long)sizeof(M) == data_size1);
   qassert(size2 * (Long)sizeof(N) == data_size2);
-  void* p_tmp = (void*)v1.v.p;
-  v1.v.p = (M*)v2.v.p;
-  v2.v.p = (N*)p_tmp;
-  v1.v.n = size1;
-  v2.v.n = size2;
-  std::swap(v1.mem_type, v2.mem_type);
+  v1.memory_view.swap(v2.memory_view);
+  v1.n = size1;
+  v2.n = size2;
 }
 
 // --------------------
@@ -638,6 +700,9 @@ qacc bool operator==(const vectorGeneric<M>& v1, const vectorGeneric<M>& v2)
 {
   if (v1.size() != v2.size()) {
     return false;
+  }
+  if (v1.size() == 0) {
+    return true;
   }
   const Int cmp = std::memcmp(v1.data(), v2.data(), v1.size() * sizeof(M));
   return cmp == 0;
@@ -662,55 +727,142 @@ struct IsDataVectorType<vector<M>> {
 template <typename M>
 qacc Vector<M> get_data(const vector<M>& v)
 {
-  return Vector<M>(v.v);
+  if (v.n == 0) {
+    return Vector<M>();
+  }
+  return Vector<M>((M*)v.data(), v.n);
 }
 
 template <typename M>
 qacc ConstVector<M> get_data_const(const vector<M>& v)
 {
-  return ConstVector<M>(v.v);
+  if (v.n == 0) {
+    return ConstVector<M>();
+  }
+  return ConstVector<M>((const M*)v.data(), v.n);
 }
 
 template <typename M>
 qacc Vector<Char> get_data_char(const vector<M>& v)
 {
-  Vector<Char> vc((Char*)v.v.p, v.v.data_size());
-  return vc;
+  if (v.n == 0) {
+    return Vector<Char>();
+  }
+  return Vector<Char>((Char*)v.data(), v.n * (Long)sizeof(M));
 }
 
 template <typename M>
 qacc Vector<Char> get_data_char(const vectorGeneric<M>& v)
 {
-  Vector<Char> vc((Char*)v.v.p, v.v.data_size());
-  return vc;
+  if (v.n == 0) {
+    return Vector<Char>();
+  }
+  return Vector<Char>((Char*)v.data(), v.n * (Long)sizeof(M));
 }
 
 template <typename M>
 qacc void set_zero(vectorGeneric<M>& xx)
 {
-  Vector<Char> vec((Char*)xx.v.p, xx.v.data_size());
+  if constexpr (not is_plain_vector_element<M>::value) {
+#ifndef QLAT_IN_ACC
+    if (xx.memory_view.memory_index >= 0) {
+      const Long bytes = xx.memory_view.get_slot_size();
+      if (bytes != 0) {
+        void* p = xx.memory_view.get_storage_p();
+        qassert(p != NULL);
+        M* ptr = (M*)p;
+        const Long count = bytes / (Long)sizeof(M);
+        for (Long i = 0; i < count; ++i) {
+          ptr[i].~M();
+          new (ptr + i) M();
+        }
+      }
+    }
+#endif
+    return;
+  }
 #ifdef QLAT_IN_ACC
-  memset(vec.data(), 0, vec.size());
+  if (xx.n == 0) {
+    return;
+  }
+  Vector<Char> vec = get_data_char(xx);
+  if (vec.size() != 0) {
+    memset(vec.data(), 0, vec.size());
+  }
 #else
-  set_mem(vec.data(), 0, vec.size(), xx.mem_type);
+  if (xx.memory_view.memory_index < 0) {
+    return;
+  }
+  const Long bytes = xx.memory_view.get_slot_size();
+  if (bytes == 0) {
+    return;
+  }
+  const MemType mem_type = xx.memory_view.get_slot_mem_type();
+  void* p = xx.memory_view.get_storage_p();
+  void* p_acc = xx.memory_view.get_storage_p_acc();
+  if (is_both_dual_mem_type(mem_type)) {
+    if (p != NULL) {
+      set_mem((void*)p, 0, bytes, MemType::Cpu);
+    }
+    if (p_acc != NULL) {
+      set_mem((void*)p_acc, 0, bytes, MemType::Acc);
+    }
+  } else if (p != NULL) {
+    set_mem((void*)p, 0, bytes, get_storage_mem_type(mem_type));
+  }
 #endif
 }
 
 template <typename M>
 qacc void set_zero(vector<M>& xx)
 {
-  Vector<Char> vec = get_data_char(xx);
 #ifdef QLAT_IN_ACC
-  memset(vec.data(), 0, vec.size());
+  if (xx.n == 0) {
+    return;
+  }
+  Vector<Char> vec = get_data_char(xx);
+  if (vec.size() != 0) {
+    memset(vec.data(), 0, vec.size());
+  }
 #else
-  set_mem(vec.data(), 0, vec.size(), xx.mem_type);
+  set_zero(static_cast<vectorGeneric<M>&>(xx));
 #endif
+}
+
+template <typename M>
+qacc Vector<M> get_data_acc(const vector<M>& v)
+{
+  if (v.n == 0) {
+    return Vector<M>();
+  }
+  return Vector<M>((M*)v.data_acc(), v.n);
+}
+
+template <typename M>
+qacc ConstVector<M> get_data_acc_const(const vector<M>& v)
+{
+  if (v.n == 0) {
+    return ConstVector<M>();
+  }
+  return ConstVector<M>((const M*)v.data_acc(), v.n);
+}
+
+template <typename M>
+qacc Vector<Char> get_data_char_acc(const vector<M>& v)
+{
+  if (v.n == 0) {
+    return Vector<Char>();
+  }
+  return Vector<Char>((Char*)v.data_acc(), v.n * (Long)sizeof(M));
 }
 
 template <typename M>
 void set_unit_no_acc(vector<M>& xx, const ComplexD& coef = 1.0)
 {
-  qmem_for(idx, xx.size(), xx.mem_type, { set_unit(xx[idx], coef); });
+  qmem_for(idx, xx.size(), xx.get_mem_type(), { set_unit(xx[idx], coef); });
+  if (xx.memory_view.memory_index >= 0) {
+    sync_after_write(xx.memory_view, xx.get_mem_type());
+  }
 }
 
 template <typename M>
@@ -730,179 +882,349 @@ struct API boxGeneric {
   //
   // like a one element vector
   //
-  // Avoid copy constructor when possible
-  // (it is likely not what you think it is)
-  // Only used in qacc macros, or if it is already a copy.
+  MemoryView memory_view;
   //
-  bool is_copy;              // do not free memory if is_copy=true
-  mutable MemType mem_type;  // if place data on accelerator memory
-  HandleGeneric<M> v;
-  //
-  boxGeneric()
+  boxGeneric() {}
+  qacc boxGeneric(const boxGeneric<M>& vp) : memory_view(vp.memory_view)
   {
-    // TIMER("box::box()");
-    qassert(v.p == NULL);
-    is_copy = false;
-    mem_type = get_default_mem_type();
+    // TIMER("box::box(&)")
   }
-  boxGeneric(const boxGeneric<M>& vp)
+  qacc boxGeneric(boxGeneric<M>&& vp) noexcept
+      : memory_view(std::move(vp.memory_view))
   {
-    // TIMER("box::box(&)");
-#ifndef QLAT_USE_ACC
-    qassert(vp.is_copy);
-#endif
-    is_copy = true;
-    const MemType eff_mem_type = get_eff_mem_type(vp.mem_type);
-    qassert(eff_mem_type == MemType::Uvm or eff_mem_type == MemType::Acc);
-    mem_type = vp.mem_type;
-    v = vp.v;
-  }
-  boxGeneric(boxGeneric<M>&& vp) noexcept
-  {
-    // TIMER("box::box(&&)");
-    is_copy = vp.is_copy;
-    mem_type = vp.mem_type;
-    v = vp.v;
-    vp.is_copy = true;
+    // TIMER("box::box(&&)")
   }
   boxGeneric(const M& x, MemType mem_type_ = get_default_mem_type())
   {
-    // TIMER("box::box(x)");
-    qassert(v.p == NULL);
-    is_copy = false;
-    mem_type = mem_type_;
+    // TIMER("box::box(x)")
+    set_mem_type(mem_type_);
     set(x);
   }
   //
-  ~boxGeneric()
+  qacc ~boxGeneric()
   {
-    // TIMER("box::~box()");
-    if (not is_copy) {
-      clear();
+    // TIMER("box::~box()")
+  }
+  //
+  Long get_memory_index() const { return memory_view.memory_index; }
+  bool can_write_memory() const
+  {
+    if (memory_view.memory_index < 0) {
+      return true;
+    }
+    return memory_view.can_write_slot();
+  }
+  void release_memory() { memory_view.clear(); }
+  void create_empty_typed_slot(const MemType target)
+  // `this` must be empty; a zero-size owned slot remembers the target type.
+  {
+    qassert(memory_view.memory_index < 0);
+    memory_view = MemoryView::adopt_owned(NULL, NULL, 0, target, 1);
+  }
+  void clear_to_target_type(const MemType target)
+  // Public clear/init: does not lose the memory type.
+  {
+    if (memory_view.memory_index < 0) {
+      if (target != get_default_mem_type()) {
+        create_empty_typed_slot(target);
+      }
+      return;
+    }
+    if (memory_view.can_write_slot()) {
+      memory_view.clear_owned_storage(target);
+    } else {
+      memory_view.clear();
+      if (target != get_default_mem_type()) {
+        create_empty_typed_slot(target);
+      }
+    }
+  }
+  void allocate_owned_storage(const MemType type)
+  {
+    qassert(memory_view.memory_index < 0);
+    if (is_both_dual_mem_type(type)) {
+      qassert(is_data_value_type<M>());
+    }
+    void* p = NULL;
+    void* p_acc = NULL;
+    try {
+      if (is_both_dual_mem_type(type)) {
+        p = alloc_mem(sizeof(M), MemType::Cpu, alignof(M));
+        try {
+          p_acc = alloc_mem(sizeof(M), MemType::Acc, alignof(M));
+        } catch (...) {
+          free_mem(p, sizeof(M), MemType::Cpu, alignof(M));
+          throw;
+        }
+      } else {
+        p = alloc_mem(sizeof(M), get_storage_mem_type(type), alignof(M));
+      }
+    } catch (...) {
+      throw;
+    }
+    qassert(p != NULL);
+    try {
+      memory_view =
+          MemoryView::adopt_owned(p, p_acc, (Long)sizeof(M), type, alignof(M));
+    } catch (...) {
+      if (p != NULL) {
+        free_mem(p, sizeof(M),
+                 is_both_dual_mem_type(type) ? MemType::Cpu
+                                             : get_storage_mem_type(type),
+                 alignof(M));
+      }
+      if (p_acc != NULL) {
+        free_mem(p_acc, sizeof(M), MemType::Acc, alignof(M));
+      }
+      throw;
     }
   }
   //
   void init()
   // does not change mem_type
   {
-    if (not is_copy) {
-      clear();
-    } else {
-      v = HandleGeneric<M>();
-    }
-    is_copy = false;
+    clear_to_target_type(get_mem_type());
   }
   //
   void clear()
+  // does not change mem_type
   {
-    qassert(not is_copy);
-    if (v.p != NULL) {
-      free_mem(v.p, sizeof(M), mem_type, alignof(M));
-    }
-    v = HandleGeneric<M>();
-    qassert(v.p == NULL);
+    clear_to_target_type(get_mem_type());
   }
   //
   void set_mem_type(const MemType mem_type_) const
   {
-    qassert(not is_copy);
-    if (NULL == v.p) {
-      mem_type = mem_type_;
+    qassert(can_write_memory());
+    if (mem_type_ == MemType::Both) {
+      qassert(is_data_value_type<M>());
+    }
+    boxGeneric<M>* self = const_cast<boxGeneric<M>*>(this);
+    if (self->memory_view.memory_index < 0) {
+      if (mem_type_ != get_default_mem_type()) {
+        self->create_empty_typed_slot(mem_type_);
+      }
       return;
     }
-    if (is_same_mem_type(mem_type, mem_type_)) {
-      mem_type = mem_type_;
+    const Long slot_size = self->memory_view.get_slot_size();
+    const MemType old_type = self->memory_view.get_slot_mem_type();
+    if (slot_size == 0 and self->memory_view.get_storage_p() == NULL and
+        self->memory_view.get_storage_p_acc() == NULL) {
+      if (old_type != mem_type_) {
+        self->memory_view.set_slot_mem_type(mem_type_);
+      }
+      return;
+    }
+    if (is_same_mem_type(old_type, mem_type_)) {
+      if (old_type != mem_type_) {
+        self->memory_view.set_slot_mem_type(mem_type_);
+      }
       return;
     }
     {
       TIMER("box::set_mem_type");
       boxGeneric<M> b;
-      b.mem_type = mem_type_;
+      b.set_mem_type(mem_type_);
       b = *this;
-      std::swap(mem_type, b.mem_type);
-      std::swap(v.p, b.v.p);
-      qassert(mem_type == mem_type_);
+      self->memory_view.swap(b.memory_view);
     }
+  }
+  MemType get_mem_type() const
+  {
+    if (memory_view.memory_index < 0) {
+      return get_default_mem_type();
+    }
+    return memory_view.get_slot_mem_type();
+  }
+  bool is_view() const
+  {
+    if (memory_view.memory_index < 0) {
+      return false;
+    }
+    return memory_view.is_view();
   }
   //
   void set_view(const M& x)
-  // does not change mem_type
+  // creates a borrowed host-accessible external view
   {
-    qassert(mem_type != MemType::Acc);
-    init();
-    is_copy = true;
-    // Be cautious about the const property
-    // 改不改靠自觉
-    v.p = const_cast<M*>(&x);
+    const MemType target = get_mem_type();
+    qassert(target != MemType::Acc);
+    qassert(target != MemType::Both);
+    release_memory();
+    memory_view =
+        MemoryView::adopt_borrowed(const_cast<M*>(&x), (Long)sizeof(M), target);
   }
   void set_view(const HandleGeneric<M> h)
-  // does not change mem_type
+  // creates a borrowed external view with the current memory type
   {
-    init();
-    is_copy = true;
-    v = h;
+    const MemType target = get_mem_type();
+    qassert(target != MemType::Both);
+    release_memory();
+    memory_view = MemoryView::adopt_borrowed(
+        h.p, h.p == NULL ? 0 : (Long)sizeof(M), target);
   }
   void set_view(const boxGeneric<M>& b)
   {
-    init();
-    is_copy = true;
-    mem_type = b.mem_type;
-    v = b.v;
+    release_memory();
+    if (b.memory_view.memory_index >= 0) {
+      memory_view = b.memory_view;
+    } else {
+      const MemType target = b.get_mem_type();
+      memory_view = MemoryView::adopt_borrowed(NULL, 0, target);
+    }
   }
   //
   void alloc()
   {
-    qassert(not is_copy);
-    if (v.p == NULL) {
-      v.p = (M*)alloc_mem(sizeof(M), mem_type, alignof(M));
+    qassert(can_write_memory());
+    if (memory_view.memory_index < 0) {
+      allocate_owned_storage(get_mem_type());
+      return;
+    }
+    void* p = memory_view.get_storage_p();
+    void* p_acc = memory_view.get_storage_p_acc();
+    if (p != NULL or p_acc != NULL) {
+      qassert(memory_view.get_slot_size() == (Long)sizeof(M));
+      const MemType mem_type = memory_view.get_slot_mem_type();
+      if (is_both_dual_mem_type(mem_type)) {
+        qassert((p == NULL) == (p_acc == NULL));
+      } else {
+        qassert(p_acc == NULL);
+      }
+      return;
+    }
+    // Typed empty owned slot: allocate storage with the same memory type.
+    const MemType target = memory_view.get_slot_mem_type();
+    memory_view.clear();
+    allocate_owned_storage(target);
+  }
+  //
+  void copy_value_from(const boxGeneric<M>& src)
+  {
+    qassert(can_write_memory());
+    qassert(memory_view.memory_index >= 0);
+    qassert(src.memory_view.memory_index >= 0);
+    const MemType dst_type = memory_view.get_slot_mem_type();
+    const MemType src_type = src.memory_view.get_slot_mem_type();
+    void* const dp = memory_view.get_storage_p();
+    void* const dpa = memory_view.get_storage_p_acc();
+    void* const sp = src.memory_view.get_storage_p();
+    void* const spa = src.memory_view.get_storage_p_acc();
+    qassert(dp != NULL);
+    const Long bytes = sizeof(M);
+    if (is_both_dual_mem_type(dst_type)) {
+      qassert(dpa != NULL);
+      if (is_both_dual_mem_type(src_type)) {
+        qassert(sp != NULL and spa != NULL);
+        copy_mem(dp, MemType::Cpu, sp, MemType::Cpu, bytes);
+        copy_mem(dpa, MemType::Acc, spa, MemType::Acc, bytes);
+      } else {
+        const MemType eff_src = get_eff_mem_type(src_type);
+        if (eff_src == MemType::Cpu) {
+          copy_mem(dp, MemType::Cpu, sp, MemType::Cpu, bytes);
+          copy_mem(dpa, MemType::Acc, sp, MemType::Cpu, bytes);
+        } else if (eff_src == MemType::Acc) {
+          copy_mem(dp, MemType::Cpu, sp, MemType::Acc, bytes);
+          copy_mem(dpa, MemType::Acc, sp, MemType::Acc, bytes);
+        } else {
+          qassert(eff_src == MemType::Uvm);
+          copy_mem(dp, MemType::Cpu, sp, MemType::Uvm, bytes);
+          copy_mem(dpa, MemType::Acc, sp, MemType::Uvm, bytes);
+        }
+      }
+    } else {
+      if (is_both_dual_mem_type(src_type)) {
+        const MemType eff_dst = get_eff_mem_type(dst_type);
+        if (eff_dst == MemType::Acc) {
+          qassert(spa != NULL);
+          copy_mem(dp, dst_type, spa, MemType::Acc, bytes);
+        } else {
+          copy_mem(dp, dst_type, sp, MemType::Cpu, bytes);
+        }
+      } else {
+        copy_mem(dp, get_storage_mem_type(dst_type), sp,
+                 get_storage_mem_type(src_type), bytes);
+      }
     }
   }
   //
   void set(const M& x)
   {
     alloc();
-    copy_mem(v.p, mem_type, &x, MemType::Cpu, sizeof(M));
+    const MemType mem_type = memory_view.get_slot_mem_type();
+    void* p = memory_view.get_storage_p();
+    if (is_both_dual_mem_type(mem_type)) {
+      void* p_acc = memory_view.get_storage_p_acc();
+      copy_mem(p, MemType::Cpu, &x, MemType::Cpu, sizeof(M));
+      copy_mem(p_acc, MemType::Acc, &x, MemType::Cpu, sizeof(M));
+    } else {
+      copy_mem(p, get_storage_mem_type(mem_type), &x, MemType::Cpu, sizeof(M));
+    }
   }
   //
   qacc M get() const
   {
-    qassert(not v.null());
-#ifdef QLAT_USE_ACC
-#ifdef QLAT_IN_ACC
-    assert(mem_type == MemType::Acc or mem_type == MemType::Uvm);
-    return v();
-#else
-    M x;
-    copy_mem(&x, MemType::Cpu, v.p, mem_type, sizeof(M));
-    return x;
-#endif
-#else
-    return v();
-#endif
+    qassert(not null());
+    return *((const M*)memory_view.data());
   }
+  //
+  void sync_to_acc() const
+  {
+    if (memory_view.memory_index >= 0) {
+      memory_view.sync_to_acc();
+    }
+  }
+  void sync_to_cpu() const
+  {
+    if (memory_view.memory_index >= 0) {
+      memory_view.sync_to_cpu();
+    }
+  }
+  //
+  qacc M* data_acc() { return (M*)memory_view.data_acc(); }
+  qacc const M* data_acc() const { return (const M*)memory_view.data_acc(); }
   //
   boxGeneric<M>& operator=(const boxGeneric<M>& vp)
   {
-    // TIMER("box::operator=(&)");
-    qassert(not is_copy);
+    // TIMER("box::operator=(&)")
+    qassert(can_write_memory());
+    if (this == &vp) {
+      return *this;
+    }
+    if (vp.null()) {
+      const MemType target = get_mem_type();
+      release_memory();
+      if (target != get_default_mem_type()) {
+        create_empty_typed_slot(target);
+      }
+      return *this;
+    }
     alloc();
-    copy_mem(v.p, mem_type, vp.v.p, vp.mem_type, sizeof(M));
+    copy_value_from(vp);
     return *this;
   }
   boxGeneric<M>& operator=(boxGeneric<M>&& vp) noexcept
   {
-    // TIMER("box::operator=(&&)");
-    is_copy = vp.is_copy;
-    mem_type = vp.mem_type;
-    v = vp.v;
-    vp.is_copy = true;
+    // TIMER("box::operator=(&&)")
+    if (this == &vp) {
+      return *this;
+    }
+    release_memory();
+    memory_view = std::move(vp.memory_view);
     return *this;
   }
   //
-  qacc const M& operator()() const { return v(); }
-  qacc M& operator()() { return v(); }
+  qacc const M& operator()() const
+  {
+    qassert(not null());
+    return *((const M*)memory_view.data());
+  }
+  qacc M& operator()()
+  {
+    qassert(not null());
+    return *((M*)memory_view.data());
+  }
   //
-  qacc bool null() const { return v.null(); }
+  qacc bool null() const { return memory_view.null(); }
 };
 
 template <typename M, QLAT_ENABLE_IF(IsDataValueType<M>::value)>
@@ -924,12 +1246,25 @@ void clear(boxGeneric<M>& v)
 }
 
 template <typename M>
-qacc void qswap(boxGeneric<M>& v1, boxGeneric<M>& v2)
+void qswap(boxGeneric<M>& v1, boxGeneric<M>& v2)
 {
-  qassert(not v1.is_copy);
-  qassert(not v2.is_copy);
-  std::swap(v1.mem_type, v2.mem_type);
-  std::swap(v1.v, v2.v);
+  if (&v1 == &v2) {
+    return;
+  }
+  v1.memory_view.swap(v2.memory_view);
+}
+
+template <typename M>
+void swap_box_handles(box<M>& v1, box<M>& v2)
+// Exchange box handles without writing any boxed value.  Works for owning
+// boxes, views and any mixture; move-transfer leaves moved-from handles empty.
+{
+  if (&v1 == &v2) {
+    return;
+  }
+  box<M> tmp = std::move(v1);
+  v1 = std::move(v2);
+  v2 = std::move(tmp);
 }
 
 // --------------------
@@ -946,7 +1281,7 @@ template <typename M>
 qacc Vector<M> get_data(const box<M>& v)
 {
   if (not v.null()) {
-    return get_data(v());
+    return Vector<M>((M*)v.memory_view.data(), 1);
   } else {
     return Vector<M>();
   }
@@ -956,9 +1291,102 @@ template <typename M>
 qacc ConstVector<M> get_data_const(const box<M>& v)
 {
   if (not v.null()) {
-    return get_data_const(v());
+    return ConstVector<M>((const M*)v.memory_view.data(), 1);
   } else {
     return ConstVector<M>();
+  }
+}
+
+template <typename M>
+qacc Vector<M> get_data_acc(const box<M>& v)
+{
+  if (not v.null()) {
+    return Vector<M>((M*)v.memory_view.data_acc(), 1);
+  } else {
+    return Vector<M>();
+  }
+}
+
+template <typename M>
+qacc ConstVector<M> get_data_acc_const(const box<M>& v)
+{
+  if (not v.null()) {
+    return ConstVector<M>((const M*)v.memory_view.data_acc(), 1);
+  } else {
+    return ConstVector<M>();
+  }
+}
+
+template <typename M>
+qacc Vector<Char> get_data_char_acc(const box<M>& v)
+{
+  if (not v.null()) {
+    return Vector<Char>((Char*)v.memory_view.data_acc(), (Long)sizeof(M));
+  } else {
+    return Vector<Char>();
+  }
+}
+
+template <typename M>
+qacc void set_zero(boxGeneric<M>& xx)
+{
+#ifdef QLAT_IN_ACC
+  if (not xx.null()) {
+    void* ptr = xx.memory_view.data();
+    if (ptr != NULL) {
+      memset(ptr, 0, sizeof(M));
+    }
+  }
+#else
+  if (xx.memory_view.memory_index < 0) {
+    return;
+  }
+  const Long bytes = xx.memory_view.get_slot_size();
+  if (bytes == 0) {
+    return;
+  }
+  const MemType mem_type = xx.memory_view.get_slot_mem_type();
+  void* p = xx.memory_view.get_storage_p();
+  void* p_acc = xx.memory_view.get_storage_p_acc();
+  if (is_both_dual_mem_type(mem_type)) {
+    if (p != NULL) {
+      set_mem((void*)p, 0, bytes, MemType::Cpu);
+    }
+    if (p_acc != NULL) {
+      set_mem((void*)p_acc, 0, bytes, MemType::Acc);
+    }
+  } else if (p != NULL) {
+    set_mem((void*)p, 0, bytes, get_storage_mem_type(mem_type));
+  }
+#endif
+}
+
+template <typename M>
+qacc void set_zero(box<M>& xx)
+{
+  set_zero(static_cast<boxGeneric<M>&>(xx));
+}
+
+template <typename M, typename N>
+inline MemType get_copy_exec_mem_type(const vectorGeneric<M>& dst,
+                                      const vectorGeneric<N>& src)
+{
+  return get_copy_exec_mem_type(dst.get_mem_type(), src.get_mem_type());
+}
+
+template <typename M>
+inline void sync_after_write(vectorGeneric<M>& dst, const MemType exec_mem_type)
+{
+  if (dst.memory_view.memory_index >= 0) {
+    sync_after_write(dst.memory_view, exec_mem_type);
+  }
+}
+
+template <typename M>
+inline void sync_after_write(boxGeneric<M>& dst, const MemType exec_mem_type)
+{
+  if (dst.memory_view.memory_index >= 0) {
+    sync_after_write(dst.memory_view, exec_mem_type);
   }
 }
 

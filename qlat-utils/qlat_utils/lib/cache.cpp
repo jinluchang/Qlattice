@@ -1,5 +1,11 @@
 #include <qlat-utils/cache.h>
 
+#ifdef QLAT_USE_MALLOC_STATS
+#include <malloc.h>
+#endif
+
+#include "memory-internal.h"
+
 namespace qlat
 {  //
 
@@ -9,6 +15,9 @@ void clear_mem_cache()
   Long total_bytes = 0;
   for (Int i = 0; i < static_cast<Int>(MemType::SIZE); ++i) {
     MemType mem_type = static_cast<MemType>(i);
+    if (mem_type == MemType::Both) {
+      continue;
+    }
     const Long bytes = get_mem_cache(mem_type).mem_cache_size;
     total_bytes += bytes;
     get_mem_cache(mem_type).gc();
@@ -35,6 +44,13 @@ void clear_all_caches()
     (*it)->clear();
   }
   clear_mem_cache();
+}
+
+void displayln_malloc_stats()
+{
+#ifdef QLAT_USE_MALLOC_STATS
+  malloc_stats();
+#endif
 }
 
 }  // namespace qlat

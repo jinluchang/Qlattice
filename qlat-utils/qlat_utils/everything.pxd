@@ -220,20 +220,16 @@ cdef extern from "qlat-utils/handle.h" namespace "qlat":
 cdef extern from "qlat-utils/vector.h" namespace "qlat":
 
     cdef cppclass vector[T]:
-        bool is_copy
-        bool is_acc
-        VectorGeneric[T] v
+        Long n
         vector()
         void init()
         void resize(const Long size) except +qlat_latdata_handler
         void resize_zero(const Long size) except +qlat_latdata_handler
         Long size() except +qlat_latdata_handler
+        Long data_size() except +qlat_latdata_handler
         T* data() except +qlat_latdata_handler
         T& operator[](const Long i) except +qlat_latdata_handler
     cdef cppclass box[T]:
-        bool is_copy
-        bool is_acc
-        HandleGeneric[T] v
         box()
         void init()
         bool null() except +qlat_latdata_handler
@@ -674,10 +670,10 @@ cdef extern from "qlat-utils/qar.h" namespace "qlat":
 cdef extern from "qlat-utils/cache.h" namespace "qlat":
 
     std_vector[std_string] get_all_caches_info() except +qlat_latdata_handler
+
+cdef extern from "qlat-utils/memory.h" namespace "qlat":
+
     void displayln_malloc_stats() except +qlat_latdata_handler
-
-cdef extern from "qlat-utils/vector.h" namespace "qlat":
-
     void clear_mem_cache() except +qlat_latdata_handler
     void clear_all_caches() except +qlat_latdata_handler
 
