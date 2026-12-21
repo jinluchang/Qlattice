@@ -206,8 +206,7 @@ The memory helpers (`get_eff_mem_type` among them), both `alloc_mem`/both
 `free_mem` overloads, `copy_mem`, `set_mem`, `get_copy_exec_mem_type`,
 `sync_after_write`, `clear_mem_cache`/`clear_all_caches`,
 `displayln_malloc_stats` and `MemoryView` live in the installed minimal
-`memory.h` (252 lines; includes only `config.h`, `env.h`, `qacc.h`,
-`qassert.h`, `timer.h` and `<cstddef>`; the guarded `<malloc.h>` moved with `displayln_malloc_stats` to `lib/cache.cpp` and is no longer in `memory.h`; it does not
+`memory.h` (155 lines; includes `config.h`, `env.h`, `qacc.h`, `qassert.h`, `timer.h`, `<cstddef>` and, at the end, `<qlat-utils/memory-device.h>` (the installed internal `memory-device.h`, 143 lines, is listed next to `memory.h` in `qlat-utils/qlat_utils/include/qlat-utils/meson.build`, includes `memory.h` and holds the `qacc`/device inline definitions, so both include orders are self-contained and no non-installed header is included by an installed header); the guarded `<malloc.h>` moved with `displayln_malloc_stats` to `lib/cache.cpp` and is no longer in `memory.h`; it does not
 include `vector.h`, `handle.h`, `utils.h`, `qacc-func.h`, `cache.h` or STL
 containers). `MemoryStats`/`MemCache`, `alloc_mem_alloc`/`free_mem_free`, the
 tuning helpers (`get_mem_chunk_size`, `get_chunked_mem_size`,
@@ -222,7 +221,37 @@ include `memory.h` (`cache.h` no longer includes `vector.h`); the old
 `Memory` cppclass and keeps only the `memory.h` extern block with
 `displayln_malloc_stats`, `clear_mem_cache` and `clear_all_caches`.
 
-  The installed `memory.h` has no raw `inline` token (no `API inline` and no line-leading `inline` declarations). Only the allowlisted `qacc`/device items remain header-defined: `qacc bool is_both_dual_mem_type`, `qacc MemType get_storage_mem_type`, and `MemoryView`'s `qacc` `data()`, `data_acc()`, `get_p_acc()` and `null()`. Device-pass special members (default/copy/move constructor, copy/move assignment, destructor and `swap`) are header-defined under `#ifdef QLAT_IN_ACC` with `qacc_no_inline`; host special members are `API` declarations in `memory.h` with definitions in `lib/vector.cpp` guarded by `#ifndef QLAT_IN_ACC`; host `clear()` is out-of-line as well. All other non-template functions are out-of-line `API` declarations: `get_alignment`, `get_mem_type_comm_use_acc`, `is_same_mem_type`, `get_eff_mem_type`, `get_comm_mem_type`, `is_same_comm_mem_type`, `get_copy_exec_mem_type(MemType, MemType)` and `sync_after_write(MemoryView&, MemType)` are defined in `lib/vector.cpp`; `displayln_malloc_stats` is defined in `lib/cache.cpp` and its guarded `<malloc.h>` include moved there from `memory.h`. `clear_mem_cache`/`clear_all_caches`, `alloc_mem`/`free_mem`/`copy_mem`/`set_mem` and the `MemoryView` clear/bank/adopt methods were already out-of-line. `get_alignment` unconditionally `qassert(mem_type != MemType::Both)`; its old Both forwarding/conditional handling is removed, non-Both env behavior is unchanged, low-level `alloc_mem`/`free_mem`/`copy_mem`/`set_mem` already assert Both, and container storage maps through `get_storage_mem_type()`.
+    The installed `memory.h` (155 lines) and the installed internal `memory-device.h`
+  (143 lines, listed next to `memory.h` in
+  `qlat-utils/qlat_utils/include/qlat-utils/meson.build`) split declarations from
+  device definitions. `memory.h` keeps the `MemoryView` layout fields and all
+  public declarations, includes `<qlat-utils/memory-device.h>` at the end, and
+  `memory-device.h` includes `<qlat-utils/memory.h>`; both include orders are
+  self-contained and no non-installed header is included by an installed header.
+  The allowlisted `qacc` items are declared in `memory.h` and defined inline in
+  `memory-device.h`: `qacc bool is_both_dual_mem_type`, `qacc MemType get_storage_mem_type`,
+  and `MemoryView`'s `qacc` `data()`, `data_acc()`, `get_p_acc()` and `null()`.
+  Device-pass special members (default/copy/move constructor, copy/move
+  assignment, destructor and `swap`) are `qacc` declarations under
+  `#ifdef QLAT_IN_ACC` in `memory.h` and out-of-class `qacc` definitions in
+  `memory-device.h` (raw/no-map, with conditional `p_acc` copies/moves/swaps);
+  host special members are `API` declarations in `memory.h` with definitions in
+  `lib/vector.cpp` guarded by `#ifndef QLAT_IN_ACC`; host `clear()` is
+  out-of-line as well. Neither header has inline function definitions or
+  `API inline` declarations (the word `inline` appears only in comments); the
+  public-surface guard rejects `API inline` and line-leading `inline`. All other
+  non-template functions are out-of-line `API` declarations: `get_alignment`,
+  `get_mem_type_comm_use_acc`, `is_same_mem_type`, `get_eff_mem_type`,
+  `get_comm_mem_type`, `is_same_comm_mem_type`, `get_copy_exec_mem_type(MemType, MemType)`
+  and `sync_after_write(MemoryView&, MemType)` are defined in `lib/vector.cpp`;
+  `displayln_malloc_stats` is defined in `lib/cache.cpp` and its guarded
+  `<malloc.h>` include moved there from `memory.h`. `clear_mem_cache`/
+  `clear_all_caches`, `alloc_mem`/`free_mem`/`copy_mem`/`set_mem` and the
+  `MemoryView` clear/bank/adopt methods were already out-of-line. `get_alignment`
+  unconditionally `qassert(mem_type != MemType::Both)`; its old Both
+  forwarding/conditional handling is removed, non-Both env behavior is unchanged,
+  low-level `alloc_mem`/`free_mem`/`copy_mem`/`set_mem` already assert Both, and
+  container storage maps through `get_storage_mem_type()`.
 `struct API Memory` is internal to `lib/memory-internal.h`; it keeps `p`,
 conditional `p_acc`, `Long size`, `mem_type`, `Int alignment = 1` and the
 private signed `ref_count` (friends `MemoryView` and the four
@@ -233,7 +262,7 @@ layout is unchanged (32 bytes CPU-only, alignment at 20; 40 bytes CUDA/HIP,
 alignment at 28). `MemoryView` has exactly public `Long memory_index = -1`,
 `void* p` (host side) and `void* p_acc` only under `#ifdef QLAT_USE_ACC`
 (accelerator side; CPU-only has no `p_acc` member); no `mem_type`/`size`/`n`;
-standard-layout, not trivially copyable. Its allowlisted `qacc` device accessors are `data()`, `data_acc()`, `get_p_acc()` and `null()`; device-pass special members are raw/no-map under `QLAT_IN_ACC` with `qacc_no_inline`; host default/copy/move/assignment/destructor/swap and `clear()` are declared in `memory.h` and defined out-of-line in `lib/vector.cpp`; there is no raw `inline` token; the bank-facing `get_slot_mem_type`,
+standard-layout, not trivially copyable. Its allowlisted `qacc` device accessors (`data()`, `data_acc()`, `get_p_acc()` and `null()`) are declared in `memory.h` and defined in installed internal `memory-device.h`; device-pass special members are `qacc` declarations under `QLAT_IN_ACC` in `memory.h` and raw/no-map out-of-class `qacc` definitions in `memory-device.h`; host default/copy/move/assignment/destructor/swap and `clear()` are declared in `memory.h` and defined out-of-line in `lib/vector.cpp`; neither header has inline function definitions or `API inline` declarations (the word `inline` appears only in comments); the bank-facing `get_slot_mem_type`,
 `set_slot_mem_type`, `get_slot_size`, `get_slot_ref_count`,
 `is_slot_owned`, `is_slot_borrowed`, `is_slot_empty`, `can_write_slot`,
 `is_view`, `get_storage_p`, `get_storage_p_acc`, `sync_to_acc`, `sync_to_cpu`,
@@ -301,11 +330,10 @@ FieldSelection 56/64/168 CPU-only and 72/80/216 CUDA/HIP. `test_memtype_both.cpp
   includes `memory.h` before `vector.h` and asserts the public layouts and
   lifecycle/strict-access/Both/qacc/alloc-alignment/low-level API contract
   (including `get_alignment(MemType::Both)` throws and non-Both alignments are
-  positive), not a `Memory` layout; `test_memtype_both.py` has four tests (C++
-  contract, public-surface token/inline-policy guard checking no `API inline`
-  or line-leading `inline`, `API` declarations for moved functions and
-  allowlisted `qacc` markers, standalone `memory.h` compile probe exercising
-  moved declarations, expanded Cython/PXD guard). The task-260 ABI break from inline-`Memory` handles and
+  positive), not a `Memory` layout; `test_memtype_both.py` has five tests (C++ contract, public-surface
+  token/inline-policy guard over installed `memory.h` + `memory-device.h`,
+  standalone `memory.h` compile probe, `test_memory_device_header_self_contained` (`memory-device.h` self-contained probe)
+  for the alone/both include orders, expanded Cython/PXD guard). The task-260 ABI break from inline-`Memory` handles and
 earlier `MemoryAcc`/unconditional-`p_acc` layouts remains historical.
 
 `MemType::Both` is a container-only label: in CUDA/HIP builds it owns dual

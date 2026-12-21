@@ -96,8 +96,10 @@ and the cache/tuning helpers (`get_mem_cache`, `get_mem_cache_max_size`,
 defined out-of-line in `lib/cache.cpp` (which carries the guarded `<malloc.h>`
 include removed from `memory.h`), `get_alignment` is defined in
 `lib/vector.cpp` and rejects `MemType::Both` in all builds, and installed
-`memory.h` has no raw `inline` token (only the allowlisted `qacc`/
-`qacc_no_inline` items remain header-defined); `MemCache` and the cache/tuning
+`memory.h` declares the allowlisted `qacc` items whose definitions live in the
+installed internal `memory-device.h` (the two headers include each other and
+both include orders are self-contained; neither has inline function
+definitions or `API inline` declarations); `MemCache` and the cache/tuning
 helpers stay internal.
 
 ---

@@ -148,9 +148,9 @@ Cython/PXD ``p_acc`` guard), and
 ``test_geometry_cow.py`` has 9 Geometry copy-on-write tests (7 static/Cython/
 example guards, a C++ contract compile/run harness, and a Python
 ``swap_sp_cast`` return/immutability check); all static guard tests pass
-against the headers. In the fresh task-262 memory.h inline-policy environment the qlat Nix install check reports **182 passed, 2 skipped, 564 subtests** in 7.12 s default, 22.67 s CUDA and 22.77 s cudasupport, where the two skipped static guards reference the sibling qlat-utils/examples-py trees absent from the qlat-only source build. The inline-policy direct default one-rank suite was not rerun; the earlier task-262 public-surface direct run reports **184 passed** in 7.74 s (no subtest count in the jhub environment). The task-262 two-rank suite
+against the headers. In the task-262 memory-device environment the qlat Nix install check reports **182 passed, 2 skipped, 564 subtests** in 7.07 s default, 21.76 s CUDA and 21.80 s cudasupport, where the two skipped static guards reference the sibling qlat-utils/examples-py trees absent from the qlat-only source build. The direct one-rank suite reports **184 passed, 564 subtests** in 7.79 s default, 20.57 s CUDA and 22.70 s cudasupport (the jhub environment lacks pytest-subtests for older direct runs). The current two-rank suite
 was not rerun; the earlier task-262 two-rank run reported **184 passed, 566
-subtests per rank** (default 13.31/13.14 s; CUDA 23.89/23.91 s). Task-253 Nix checks were 181+2 skipped/564 (7.59 s default,
+subtests per rank** (default 13.31/13.14 s; CUDA 23.89/23.91 s). Historical task-262 inline-policy Nix checks were 182+2 skipped/564 (7.12 s default, 22.67 s CUDA, 22.77 s cudasupport), with its earlier public-surface direct run 184/7.74 s. Task-253 Nix checks were 181+2 skipped/564 (7.59 s default,
 25.62 s CUDA); task-250 Nix checks were 181+2 skipped/564 (8.63 s default,
 23.05 s CUDA); a task-245 recheck reported 183 passed, 564
 subtests (8.00 s default, 22.02 s CUDA) and 181 passed, 2 skipped, 564 subtests
@@ -228,7 +228,7 @@ or, from the repository root::
 
     python3 -m unittest discover -s qlat/tests -t qlat -v
 
-Measured in the task-262 memory.h inline-policy environment: the qlat Nix install check reports **182 passed, 2 skipped, 564 subtests** (7.12 s default, 22.67 s CUDA, 22.77 s cudasupport). The inline-policy direct default one-rank suite was not rerun; the earlier task-262 public-surface direct run reports **184 passed** in 7.74 s (no subtest count in the jhub environment). The two skips are the static guards that reference the sibling qlat-utils/examples-py source trees absent from the qlat-only build. The task-262 two-rank suite was not
+Measured in the task-262 memory-device environment: the qlat Nix install check reports **182 passed, 2 skipped, 564 subtests** (7.07 s default, 21.76 s CUDA, 21.80 s cudasupport). The direct one-rank suite reports **184 passed, 564 subtests** in 7.79 s default, 20.57 s CUDA and 22.70 s cudasupport (the jhub environment lacks pytest-subtests for older runs). The two skips are the static guards that reference the sibling qlat-utils/examples-py source trees absent from the qlat-only build. Historical task-262 inline-policy Nix checks were 182+2 skipped/564 (7.12 s default, 22.67 s CUDA, 22.77 s cudasupport) with its earlier public-surface direct run 184/7.74 s. The current two-rank suite was not
 rerun; the earlier task-262 two-rank run reported **184 passed, 566 subtests per
 rank** in both default and CUDA builds (13.31/13.14 s default, 23.89/23.91 s
 CUDA).  Task-253

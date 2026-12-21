@@ -198,15 +198,18 @@ Example code::
     val = cache_x.get(key)
     val = cache_x.pop(key, None)
 
-The C++ ``clear_all_caches``/``clear_mem_cache``/``displayln_malloc_stats`` declarations and the public MemType/alignment helpers live in the installed 252-line ``qlat-utils/memory.h``; ``get_alignment`` and the public MemType/copy/sync helpers are defined out-of-line in ``lib/vector.cpp``, while ``clear_all_caches``/``clear_mem_cache``/``displayln_malloc_stats`` are defined in ``lib/cache.cpp`` (``displayln_malloc_stats`` brings the guarded ``<malloc.h>`` include). ``get_alignment`` rejects ``MemType::Both`` in all builds via ``qassert``; the internal chunk/cache helpers retain the CPU-only Both mapping. ``MemCache`` and the chunk/cache-size tuning helpers live in non-installed ``lib/memory-internal.h``. ``vector.h`` and ``cache.h`` include ``memory.h`` (``cache.h`` no longer includes ``vector.h``). The Python API above is unchanged.
+The C++ ``clear_all_caches``/``clear_mem_cache``/``displayln_malloc_stats`` declarations and the public MemType/alignment helpers live in the installed 155-line ``qlat-utils/memory.h``, with the installed internal 143-line ``memory-device.h`` holding the ``qacc``/device definitions (both include each other so either include order is self-contained); ``get_alignment`` and the public MemType/copy/sync helpers are defined out-of-line in ``lib/vector.cpp``, while ``clear_all_caches``/``clear_mem_cache``/``displayln_malloc_stats`` are defined in ``lib/cache.cpp`` (``displayln_malloc_stats`` brings the guarded ``<malloc.h>`` include). ``get_alignment`` rejects ``MemType::Both`` in all builds via ``qassert``; the internal chunk/cache helpers retain the CPU-only Both mapping. ``MemCache`` and the chunk/cache-size tuning helpers live in non-installed ``lib/memory-internal.h``. ``vector.h`` and ``cache.h`` include ``memory.h`` (``cache.h`` no longer includes ``vector.h``). The Python API above is unchanged.
 
-The installed ``memory.h`` has no raw ``inline`` token; only the allowlisted
-``qacc``/device accessors (``is_both_dual_mem_type``, ``get_storage_mem_type``
-and ``MemoryView``'s ``data()``/``data_acc()``/``get_p_acc()``/``null()``) and
-the ``QLAT_IN_ACC`` device-pass special members (with ``qacc_no_inline``)
-remain header-defined. Host special members and all other non-template
-functions are out-of-line; see the C++ structure guide for the full
-moved-function list.
+The installed ``memory.h`` declares the allowlisted ``qacc`` items
+(``is_both_dual_mem_type``, ``get_storage_mem_type`` and ``MemoryView``'s
+``data()``/``data_acc()``/``get_p_acc()``/``null()``) and the
+``QLAT_IN_ACC`` device-pass special members; their definitions live in the
+installed internal ``memory-device.h``, which includes ``memory.h`` and is
+included at the end of ``memory.h`` so both include orders are
+self-contained. Neither header has inline function definitions or ``API
+inline`` declarations (the word ``inline`` appears only in comments). Host
+special members and all other non-template functions are out-of-line; see the
+C++ structure guide for the full moved-function list.
 
 Matrix for QCD
 --------------
@@ -317,7 +320,7 @@ Self-Checks
 -----------
 
 The tests are a standard-library ``unittest`` suite in ``qlat-utils/tests/`` —
-**22 test modules, 690 tests** (all run by default; 0 skipped, 0 xfailed,
+**22 test modules, 691 tests** (all run by default; 0 skipped, 0 xfailed,
 including the multi-chunk ``LatData`` encoding round trip, the ``DataView``
 C++ public-field/constructor and tagged-error taxonomy tests, the read-only
 ``get_data_const``/``ConstVector`` C++ contract and static guards, the
@@ -372,23 +375,28 @@ or, from the repository root::
 
     python3 -m unittest discover -s qlat-utils/tests -t qlat-utils -v
 
-Measured in the task-262 memory.h inline-policy environment: the
-default/CUDA/cudasupport Nix install checks report **690 passed, 3050 subtests
-passed** in 7.78 s / 31.33 s / 31.43 s, with 0 skipped. The inline-policy direct
-default one-rank suite was not rerun; the earlier task-262 public-surface direct
-run reports **690 passed** in 7.36 s (the ``result-py-local`` jhub environment
-lacks ``pytest-subtests``, so that direct run has no subtest count). The
-task-262 two-rank suite was not rerun; the earlier task-262 two-rank run
+Measured in the task-262 memory-device environment: the
+default/CUDA/cudasupport Nix install checks report **691 passed, 3061 subtests
+passed** in 8.89 s / 38.34 s / 37.13 s, with 0 skipped. The direct one-rank
+suites report **691 passed, 3073 subtests** in 9.29 s / 34.58 s / 35.65 s.
+The current two-rank suite was not rerun; the earlier task-262 two-rank run
 reported 184 passed, 566 subtests per rank (default 13.31/13.14 s; CUDA
-23.89/23.91 s). Task-253 Nix checks were 687/3039 (7.96 s default/31.19 s
-CUDA); task-250 Nix checks were 11.18 s default/37.50 s CUDA; task-245 direct
-was 7.24/26.26 s (CUDA Nix 30.17 s) and the task-242 default run was 7.39 s.
-Earlier task-262 public-surface Nix install checks were 690/3050 (7.71 s
-default, 31.51 s CUDA, 31.43 s cudasupport), with a direct default run of 690
-passed in 7.36 s. The inline-policy full ``--group tests`` gate finished in
-254.3 s (all 10 builds); selected ``selected-shuffle --cuda`` and C++
-``selected-field --cudasupport`` passed. Earlier public-surface selected
+23.89/23.91 s). The full ``--group tests`` gate finished in 399.5 s for the
+memory-device update (all 14 builds); selected ``selected-shuffle
+--cudasupport`` and C++ ``vector-utils --cudasupport`` passed. Historical
+task-262 inline-policy Nix install checks were 690/3050 (7.78 s default,
+31.33 s CUDA, 31.43 s cudasupport), with the earlier public-surface direct
+default run 690 passed in 7.36 s (the ``result-py-local`` jhub environment
+lacks ``pytest-subtests``, so those direct runs have no subtest count), direct
+inline-policy suite not rerun, selected ``selected-shuffle --cuda`` and C++
+``selected-field --cudasupport``, and its full ``--group tests`` gate
+254.3 s (all 10 builds). Earlier task-262 public-surface Nix install checks were
+690/3050 (7.71 s default, 31.51 s CUDA, 31.43 s cudasupport), with a direct
+default run of 690 passed in 7.36 s; earlier public-surface selected
 ``gpt-qlat-auto-simple --cudasupport`` passed and its gate finished in 250.8 s.
+Task-253 Nix checks were 687/3039 (7.96 s default/31.19 s CUDA); task-250 Nix
+checks were 11.18 s default/37.50 s CUDA; task-245 direct was 7.24/26.26 s
+(CUDA Nix 30.17 s) and the task-242 default run was 7.39 s.
 ``test_memtype_both.cpp`` asserts the public ``MemoryView``/``vector``/``box``
 layouts (CPU-only 16/24/16, CUDA/HIP 24/32/24; ``MemoryView`` has
 ``memory_index``/``p`` and conditional ``p_acc`` only, is standard-layout and
@@ -401,14 +409,18 @@ Its sections are ``test_basic_lifecycle``, ``test_borrowed_and_views``,
 ``test_typed_empty_and_clear``, ``test_strict_access_and_null``,
 ``test_get_data_contracts``, ``test_memtype_conversions_and_both``,
 ``test_sync_and_mutations``, ``test_qacc_closures`` and
-``test_alloc_alignment_and_low_level_api``. ``test_memtype_both.py`` has four
+``test_alloc_alignment_and_low_level_api``. ``test_memtype_both.py`` has five
 tests: ``test_memtype_both_cpp_contract``,
 ``test_memory_header_public_surface``,
-``test_memory_header_self_contained`` and
-``test_cython_and_pxd_do_not_reference_p_acc``. Its guard requires ``API``
-declarations for the moved functions, rejects ``API inline`` and line-leading
-``inline``, and checks the allowlisted ``qacc`` markers; the standalone
-``memory.h`` probe exercises the moved declarations. The old
+``test_memory_header_self_contained``,
+``test_memory_device_header_self_contained`` and
+``test_cython_and_pxd_do_not_reference_p_acc``. Its public-surface guard
+reads both installed headers, requires the declaration/definition split and
+include orders, requires ``API`` declarations for the moved functions,
+rejects inline definitions/``API inline`` and forbidden includes, and checks
+the allowlisted ``qacc`` markers; the standalone probes compile ``memory.h``
+and ``memory-device.h`` alone and both include orders and exercise the moved
+accessors and predicates. The old
 ``MemoryAcc``/mirror/two-TU files and tests are removed.
 The static guards
 cover the guarded class head, the retained in-class ``static_assert``, the
@@ -432,7 +444,7 @@ signatures.  The ``test_cli.py`` CLI regression,
 (including its ``memory.h``-before-``vector.h`` include, public-surface
 token/inline-policy guard and standalone ``memory.h`` compile probe) and the DataType
 order/uint32/string-policy guards pass in the fresh environment (not skipped).
-The fresh Nix build install checks also run this suite and pass.  All 690
+The fresh Nix build install checks also run this suite and pass.  All 691
 tests run by default; there is no opt-in slow-test gate.
 
 ``qlat-ref`` is a *test-time* dependency only: the reference-parity checks

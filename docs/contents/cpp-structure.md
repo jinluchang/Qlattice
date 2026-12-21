@@ -44,9 +44,8 @@ derives `true` with no direct specialization.
 ## Memory header and include graph
 
 The installed public memory header is
-`qlat-utils/qlat_utils/include/qlat-utils/memory.h` (252 lines, listed in
-`qlat-utils/qlat_utils/include/qlat-utils/meson.build`). It includes only
-`config.h`, `env.h`, `qacc.h`, `qassert.h`, `timer.h` and `<cstddef>`; the guarded `<malloc.h>` moved with `displayln_malloc_stats` to `lib/cache.cpp` and is no longer in `memory.h`; it does **not** include `vector.h`, `handle.h`,
+`qlat-utils/qlat_utils/include/qlat-utils/memory.h` (155 lines, listed in
+`qlat-utils/qlat_utils/include/qlat-utils/meson.build`). It includes `config.h`, `env.h`, `qacc.h`, `qassert.h`, `timer.h`, `<cstddef>` and, at the end, `<qlat-utils/memory-device.h>` (the installed internal `memory-device.h`, 143 lines, is listed next to `memory.h` in `qlat-utils/qlat_utils/include/qlat-utils/meson.build`, includes `memory.h` and holds the `qacc`/device inline definitions, so both include orders are self-contained and no non-installed header is included by an installed header); the guarded `<malloc.h>` moved with `displayln_malloc_stats` to `lib/cache.cpp` and is no longer in `memory.h`; it does **not** include `vector.h`, `handle.h`,
 `utils.h`, `qacc-func.h`, `cache.h` or STL containers. It declares
 `clear_mem_cache`/`clear_all_caches`, `get_alignment`, the MemType helpers
 `get_mem_type_comm_use_acc`, `is_same_mem_type`, `is_both_dual_mem_type`,
@@ -76,14 +75,44 @@ still see it transitively. Cython's `everything.pxd` no longer declares the
 `vector.h` block keeps the minimal `vector`/`box` declarations and the
 `cache.h` block keeps `get_all_caches_info`.
 
-The installed `memory.h` has no raw `inline` token (no `API inline` and no line-leading `inline` declarations). Only the allowlisted `qacc`/device items remain header-defined: `qacc bool is_both_dual_mem_type`, `qacc MemType get_storage_mem_type`, and `MemoryView`'s `qacc` `data()`, `data_acc()`, `get_p_acc()` and `null()`. Device-pass special members (default/copy/move constructor, copy/move assignment, destructor and `swap`) are header-defined under `#ifdef QLAT_IN_ACC` with `qacc_no_inline`; host special members are `API` declarations in `memory.h` with definitions in `lib/vector.cpp` guarded by `#ifndef QLAT_IN_ACC`; host `clear()` is out-of-line as well. All other non-template functions are out-of-line `API` declarations: `get_alignment`, `get_mem_type_comm_use_acc`, `is_same_mem_type`, `get_eff_mem_type`, `get_comm_mem_type`, `is_same_comm_mem_type`, `get_copy_exec_mem_type(MemType, MemType)` and `sync_after_write(MemoryView&, MemType)` are defined in `lib/vector.cpp`; `displayln_malloc_stats` is defined in `lib/cache.cpp` and its guarded `<malloc.h>` include moved there from `memory.h`. `clear_mem_cache`/`clear_all_caches`, `alloc_mem`/`free_mem`/`copy_mem`/`set_mem` and the `MemoryView` clear/bank/adopt methods were already out-of-line. `get_alignment` unconditionally `qassert(mem_type != MemType::Both)`; its old Both forwarding/conditional handling is removed, non-Both env behavior is unchanged, low-level `alloc_mem`/`free_mem`/`copy_mem`/`set_mem` already assert Both, and container storage maps through `get_storage_mem_type()`.
+The installed `memory.h` (155 lines) and the installed internal `memory-device.h`
+(143 lines, listed next to `memory.h` in
+`qlat-utils/qlat_utils/include/qlat-utils/meson.build`) split declarations from
+device definitions. `memory.h` keeps the `MemoryView` layout fields and all
+public declarations, includes `<qlat-utils/memory-device.h>` at the end, and
+`memory-device.h` includes `<qlat-utils/memory.h>`; both include orders are
+self-contained and no non-installed header is included by an installed header.
+The allowlisted `qacc` items are declared in `memory.h` and defined inline in
+`memory-device.h`: `qacc bool is_both_dual_mem_type`, `qacc MemType get_storage_mem_type`,
+and `MemoryView`'s `qacc` `data()`, `data_acc()`, `get_p_acc()` and `null()`.
+Device-pass special members (default/copy/move constructor, copy/move
+assignment, destructor and `swap`) are `qacc` declarations under
+`#ifdef QLAT_IN_ACC` in `memory.h` and out-of-class `qacc` definitions in
+`memory-device.h` (raw/no-map, with conditional `p_acc` copies/moves/swaps);
+host special members are `API` declarations in `memory.h` with definitions in
+`lib/vector.cpp` guarded by `#ifndef QLAT_IN_ACC`; host `clear()` is
+out-of-line as well. Neither header has inline function definitions or
+`API inline` declarations (the word `inline` appears only in comments); the
+public-surface guard rejects `API inline` and line-leading `inline`. All other
+non-template functions are out-of-line `API` declarations: `get_alignment`,
+`get_mem_type_comm_use_acc`, `is_same_mem_type`, `get_eff_mem_type`,
+`get_comm_mem_type`, `is_same_comm_mem_type`, `get_copy_exec_mem_type(MemType, MemType)`
+and `sync_after_write(MemoryView&, MemType)` are defined in `lib/vector.cpp`;
+`displayln_malloc_stats` is defined in `lib/cache.cpp` and its guarded
+`<malloc.h>` include moved there from `memory.h`. `clear_mem_cache`/
+`clear_all_caches`, `alloc_mem`/`free_mem`/`copy_mem`/`set_mem` and the
+`MemoryView` clear/bank/adopt methods were already out-of-line. `get_alignment`
+unconditionally `qassert(mem_type != MemType::Both)`; its old Both
+forwarding/conditional handling is removed, non-Both env behavior is unchanged,
+low-level `alloc_mem`/`free_mem`/`copy_mem`/`set_mem` already assert Both, and
+container storage maps through `get_storage_mem_type()`.
 
 `struct API MemoryView` remains installed in `memory.h` with exactly public
 `Long memory_index = -1`, `void* p = NULL` (the host-accessible pointer) and
 `void* p_acc = NULL` only under `#ifdef QLAT_USE_ACC` (the accelerator
 pointer; CPU-only builds have no `p_acc` member at all). It has no `mem_type`,
 `size`, `n`, refcount or map node; it is standard-layout and not trivially
-copyable. The `qacc` allowlist is `is_both_dual_mem_type`/`get_storage_mem_type` plus `MemoryView`'s `data()`, `data_acc()`, `get_p_acc()` and `null()`; device-pass special members are raw/no-map under `QLAT_IN_ACC` with `qacc_no_inline`. Host default/copy/move/assignment/destructor/swap and `clear()` are declared in `memory.h` and defined out-of-line in `lib/vector.cpp`, maintaining the index map; there is no raw `inline` token. The bank-facing methods are also
+copyable. The `qacc` allowlist (`is_both_dual_mem_type`/`get_storage_mem_type` plus `MemoryView`'s `data()`, `data_acc()`, `get_p_acc()` and `null()`) is declared in `memory.h` and defined in installed internal `memory-device.h`; device-pass special members are `qacc` declarations under `QLAT_IN_ACC` in `memory.h` and raw/no-map out-of-class `qacc` definitions in `memory-device.h`. Host default/copy/move/assignment/destructor/swap and `clear()` are declared in `memory.h` and defined out-of-line in `lib/vector.cpp`, maintaining the index map; neither header has inline function definitions or `API inline` declarations (the word `inline` appears only in comments). The bank-facing methods are also
 public declarations in `memory.h` with out-of-line definitions in
 `lib/vector.cpp`: `get_slot_mem_type`, `set_slot_mem_type`, `get_slot_size`,
 `get_slot_ref_count`, `is_slot_owned`, `is_slot_borrowed`, `is_slot_empty`,
@@ -309,19 +338,24 @@ alignments are positive). Its C++ sections are `test_basic_lifecycle`,
 `test_strict_access_and_null`, `test_get_data_contracts`,
 `test_memtype_conversions_and_both`, `test_sync_and_mutations`,
 `test_qacc_closures` and `test_alloc_alignment_and_low_level_api`.
-`test_memtype_both.py` has four tests:
+`test_memtype_both.py` has five tests:
 `test_cython_and_pxd_do_not_reference_p_acc`,
-`test_memory_header_public_surface`, `test_memory_header_self_contained` and
-`test_memtype_both_cpp_contract`; the public-surface test rejects internal
-tokens in installed `memory.h`, requires the public tokens, rejects includes
-of vector/handle/utils/qacc-func/cache, rejects `API inline` and line-leading
-`inline`, requires `API` declarations for the moved functions and checks the
-allowlisted `qacc` markers; the self-contained test compiles a standalone
-`<qlat-utils/memory.h>` translation unit exercising the moved declarations. The old mirror/two-TU
-test files are gone. qlat's `test_memtype_both_contract.py` has 5 tests
-(including its Cython/PXD `p_acc` guard) and `test_geometry_cow.py` keeps 9
-(its C++ COW harness reads `h.memory_view.p`), so counts are qlat-utils 690
-and qlat 184 (Nix 182 passed, 2 skipped, 564 subtests).
+`test_memory_header_public_surface`, `test_memory_header_self_contained`,
+`test_memory_device_header_self_contained` and
+`test_memtype_both_cpp_contract`; the public-surface test reads installed
+`memory.h` and installed internal `memory-device.h`, requires `memory.h`'s
+include of `memory-device.h` and declarations only, requires the device
+definitions and `#ifdef QLAT_IN_ACC` special-member definitions in
+`memory-device.h`, rejects internal tokens/forbidden includes and inline
+definitions/`API inline` in both, and checks the allowlisted `qacc` markers;
+the `memory.h` probe compiles a standalone translation unit and exercises the
+moved accessors, while `test_memory_device_header_self_contained` compiles
+`memory-device.h` alone and both include orders and calls the predicates/
+accessors. The old mirror/two-TU test files are gone. qlat's
+`test_memtype_both_contract.py` has 5 tests (including its Cython/PXD `p_acc`
+guard) and `test_geometry_cow.py` keeps 9 (its C++ COW harness reads
+`h.memory_view.p`), so counts are qlat-utils 691 and qlat 184 (Nix 182 passed,
+2 skipped, 564 subtests).
 
 ## Generic storage bases: vector and box
 
@@ -723,28 +757,40 @@ task-250 `Memory.size`/`vector.n`, for task-253 memory bank/refcount/CUDA
 `memory_bank_acc`, for task-257 Acc-memory `memory_bank_acc` (no UVM mirror),
 for task-260 `MemoryView`/index map (removing `MemoryAcc` and the mirror),
 for task-262 conditional `MemoryView::p_acc`/CPU-only layouts and the FieldG
-fallback, and for the task-262 public-surface simplification. Clang was not
+fallback, for the task-262 public-surface simplification, the task-262 memory.h inline-policy follow-up and the task-262 memory-device header split. Clang was not
 run; cudasupport was built and its selected checks passed.
-The task-262 memory.h inline-policy default, CUDA and cudasupport installs exit
-0. The qlat-utils Nix install checks report **690 passed, 3050 subtests** (7.78 s
-default, 31.33 s CUDA, 31.43 s cudasupport); the qlat Nix install checks report
-182 passed, 2 skipped, 564 subtests (7.12 s default, 22.67 s CUDA, 22.77 s
+The task-262 memory-device default, CUDA and cudasupport installs exit 0.
+The qlat-utils Nix install checks report **691 passed, 3061 subtests** (8.89 s
+default, 38.34 s CUDA, 37.13 s cudasupport); the qlat Nix install checks report
+182 passed, 2 skipped, 564 subtests (7.07 s default, 21.76 s CUDA, 21.80 s
 cudasupport), the two skips being the sibling-tree static guards absent from a
-qlat-only source build. The inline-policy direct one-rank suite was not rerun;
-the earlier task-262 public-surface direct default run reported qlat-utils 690
-passed (7.36 s) and qlat 184 passed (7.74 s); the `result-py-local` jhub
-environment lacks `pytest-subtests`, so direct runs report no subtest count.
-The task-262 two-rank suite was not rerun; the earlier task-262 two-rank run
-reported 184 passed, 566 subtests per rank (default 13.31/13.14 s; CUDA
-23.89/23.91 s). The selected inline-policy example checks `selected-shuffle`
-with `--cuda` and C++ `selected-field` with `--cudasupport` passed. The full
-`--group tests` gate finished in 254.3 s for the inline-policy update (all 10
-builds; all C++/Python/GPT/CPS/Grid examples and install checks passed). Earlier
-task-262 public-surface default/CUDA/cudasupport installs reported qlat-utils
-690 passed, 3050 subtests (7.71 s default, 31.51 s CUDA, 31.43 s cudasupport)
-and qlat 182 passed, 2 skipped, 564 subtests (7.14 s default, 22.33 s CUDA,
-22.39 s cudasupport); its direct default run reported qlat-utils 690 passed
-(7.36 s) and qlat 184 passed (7.74 s), its selected checks included
+qlat-only source build. The direct one-rank suites report qlat-utils 691 passed,
+3073 subtests (9.29 s default, 34.58 s CUDA, 35.65 s cudasupport) and qlat 184
+passed, 564 subtests (7.79 s default, 20.57 s CUDA, 22.70 s cudasupport); the
+`result-py-local` jhub environment lacks `pytest-subtests` only for the earlier
+historical runs noted below. The current two-rank suite was not rerun; the
+earlier task-262 two-rank run reported 184 passed, 566 subtests per rank
+(default 13.31/13.14 s; CUDA 23.89/23.91 s). The selected memory-device example
+checks `selected-shuffle` with `--cudasupport` and C++ `vector-utils` with
+`--cudasupport` passed. The full `--group tests` gate finished in 399.5 s for
+the memory-device update (all 14 builds; all C++/Python/GPT/CPS/Grid examples
+and install checks passed).
+
+The historical task-262 memory.h inline-policy default, CUDA and cudasupport
+installs reported qlat-utils 690 passed, 3050 subtests (7.78 s default, 31.33 s
+CUDA, 31.43 s cudasupport) and qlat 182 passed, 2 skipped, 564 subtests (7.12 s
+default, 22.67 s CUDA, 22.77 s cudasupport); its direct one-rank suite was not
+rerun (the earlier task-262 public-surface direct default run reported
+qlat-utils 690 passed in 7.36 s and qlat 184 passed in 7.74 s; the
+`result-py-local` jhub environment lacks `pytest-subtests`, so direct runs
+report no subtest count), its selected checks were `selected-shuffle` with
+`--cuda` and C++ `selected-field` with `--cudasupport`, and its `--group tests`
+gate finished in 254.3 s (all 10 builds).
+Earlier task-262 public-surface default/CUDA/cudasupport installs reported
+qlat-utils 690 passed, 3050 subtests (7.71 s default, 31.51 s CUDA, 31.43 s
+cudasupport) and qlat 182 passed, 2 skipped, 564 subtests (7.14 s default,
+22.33 s CUDA, 22.39 s cudasupport); its direct default run reported qlat-utils
+690 passed (7.36 s) and qlat 184 passed (7.74 s), its selected checks included
 `gpt-qlat-auto-simple` with `--cudasupport`, and its `--group tests` gate
 finished in 250.8 s. Earlier task-262 follow-up default/CUDA installs reported
 qlat-utils 688 passed, 3039 subtests (7.79 s default, 35.15 s CUDA) and qlat
@@ -758,20 +804,28 @@ qlat-utils 687/3039 (11.18 s default, 37.50 s CUDA) and qlat 181+2 skipped/564
 (7.24/26.26 s) and qlat 183/564 (8.00/22.02 s), with qlat Nix 181+2 skipped/564
 (7.12/24.59 s) and CUDA qlat-utils Nix 687/3039; task-242 direct was qlat-utils
 687/3051 and qlat 174/564 with Nix checks 687/3039 and 174/564. Gate history is
+399.5 s for the memory-device update, 254.3 s for the inline-policy update,
 409.1 s for the earlier task-262 follow-up, 436.4 s for task-260 (14/14 builds;
 its snapshot predates only the CUDA-only test fix and helper `noexcept`
 cleanup), 350.3 s for task-257, 282.3 s for task-253, 305.0 s for task-242,
 422.0 s for task-245 (13 derivations), 255.2 s for task-250 and 250.8 s for the
-task-262 public-surface update. The inline-policy qlat-utils tests add the
-public-surface token and inline-policy guard (no `API inline` or line-leading
-`inline`; `API` declarations for every moved function; the allowlisted `qacc`
-markers present) and the standalone `memory.h` compile probe now exercises the
-moved declarations; `test_memtype_both.cpp` is the public-API contract
+task-262 public-surface update. The memory-device qlat-utils tests add the
+public-surface token and inline-policy guard over installed `memory.h` and
+installed internal `memory-device.h` (no inline function definitions or
+`API inline`; `API` declarations for every moved function; `memory.h`'s include
+of `memory-device.h`; declarations in `memory.h` versus out-of-class `qacc`
+definitions and `#ifdef QLAT_IN_ACC` special members in `memory-device.h`; the
+allowlisted `qacc` markers declared in `memory.h` and defined in
+`memory-device.h`), the standalone `memory.h` probe now exercises the moved
+accessors, and `test_memory_device_header_self_contained` compiles
+`memory-device.h` alone and both include orders and calls the predicates and
+accessors; `test_memtype_both.cpp` is the public-API contract
 (`MemoryView`/vector/box layouts and lifecycle, borrowed views, typed-empty,
 strict access, get_data, Both, sync/mutations, qacc closures, alloc alignment
 and low-level API; `get_alignment(MemType::Both)` throws and non-Both
 alignments are positive; no `Memory` layout), and `test_memtype_both.py` has
-four tests (C++ contract, public-surface token/inline-policy guard, standalone compile probe,
+five tests (C++ contract, public-surface token/inline-policy guard,
+standalone `memory.h` compile probe, `memory-device.h` self-contained probe,
 expanded Cython/PXD guard). qlat `test_memtype_both_contract.py` keeps 5 tests
 (including the no-Both-probe/sync-helper guard and qlat's `p_acc` guard); qlat
 counts are 184 (Nix 182+2 skipped/564). `test_geometry_cow.cpp` reads
