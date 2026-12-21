@@ -387,15 +387,19 @@ properties of `Field`, `SelectedField`, `SelectedPoints`, `PointsSelection`
 and `FieldSelection` also return detached `Geometry` copies; editing such a
 copy does not change the underlying field or selection.
 
-On the C++ side `Field` and `SelectedField` store `box<Geometry>`, but updates
-install a fresh owning `Geometry` rather than mutating geometry reachable
-through a shared, cached or viewing handle.  `set_geo`/`set_geo_eo` (C++ only)
-validate and reinstall the geometry; `Field::init`/`init_zero`,
-`SelectedField` copy assignment and `set_view_cast`, `set_field_from_pointer`
-and the geometry cache box helpers likewise allocate fresh geometry.
-Geometry cache getters return `const Geometry&`, and `make_geo_from_psel` /
-`set_geo_from_psel` keep `PointsSelection` geometry interop independent of
-the source storage.
+On the C++ side `Field` and `SelectedField` store `box<Geometry>`. Cheap
+copies (including `Field`/`SelectedField` copy construction and
+`copy-on-write`-style handle reuse via `box<Geometry>`/`swap_box_handles`)
+share the geometry through `MemoryView`, but updates install a fresh owning
+`Geometry` rather than mutating geometry reachable through a shared, cached or
+aliased handle. `set_geo`/`set_geo_eo` (C++ only) validate and reinstall the
+geometry; `Field::init`/`init_zero`, `SelectedField` copy assignment and
+`as_type`, `set_field_from_pointer` and the geometry cache box helpers likewise
+allocate fresh geometry. `set_field_from_pointer` has no `is_copy`: it shares an
+existing bank slot found by `memory_view_find_bank_slot` and installs fresh
+geometry. Geometry cache getters return `const Geometry&`, and
+`make_geo_from_psel` / `set_geo_from_psel` keep `PointsSelection` geometry
+interop independent of the source storage.
 
 `Field`/`SelectedField` `swap_sp_cast(f1, geo=None)` follows the same rule:
 it returns the resulting `Geometry` (the caller rebinds the variable), and

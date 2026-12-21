@@ -85,7 +85,7 @@
 
   There is no `q_alignment_both`, `q_mem_chunk_size_both` or other `_both`
   memory knob: `MemType::Both` reuses the existing Cpu and Acc alignment,
-  chunk-size and cache settings (and the existing Cpu/Acc caches). `get_alignment` rejects Both in all builds (`qassert(mem_type != MemType::Both)`), with no Both forwarding. In CPU-only builds the internal `get_mem_chunk_size`, `get_mem_cache_max_size`, `get_mem_cache` and `MemCache::init` map Both to the Cpu settings/cache; in CUDA/HIP builds those helper/cache queries reject Both. Low-level alloc/free/copy/set/memset and the internal `MemCache`
+  chunk-size and cache settings (and the existing Cpu/Acc caches). `get_alignment` rejects Both in all builds (`qassert(mem_type != MemType::Both)`), with no Both forwarding. The tuning/cache helpers `get_mem_chunk_size`, `get_mem_cache_max_size`, `get_mem_cache` and `MemCache::init` are declared `API` in non-installed `qlat-utils/qlat_utils/lib/memory-internal.h` and defined out-of-line in `lib/vector.cpp`; they reject dual Both (`qassert(not is_both_dual_mem_type)`) while CPU-only Both maps to Cpu through `get_storage_mem_type`. Low-level alloc/free/copy/set/memset and the internal `MemCache`
   add/del/gc reject Both in all builds.
 
 - `q_num_threads`

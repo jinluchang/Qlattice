@@ -139,25 +139,41 @@ Self-Checks
 -----------
 
 The tests are a standard-library ``unittest`` suite in ``qlat/tests/`` — **8
-test modules, 184 tests** (45 + 16 + 32 + 15 + 57 + 5 + 5 + 9);
+test modules, 186 tests** (45 + 16 + 32 + 15 + 57 + 5 + 6 + 10);
 ``test_lat_data.py`` has 57 tests, ``test_constvector_contract.py`` has 5
 ``ConstVector``/``get_data_const`` contract tests and
-``test_memtype_both_contract.py`` has 5 ``MemType::Both`` static guard tests
-(including the task-242 no-Both-probe/sync-helper guard and the task-262
-Cython/PXD ``p_acc`` guard), and
-``test_geometry_cow.py`` has 9 Geometry copy-on-write tests (7 static/Cython/
-example guards, a C++ contract compile/run harness, and a Python
-``swap_sp_cast`` return/immutability check); all static guard tests pass
-against the headers. In the task-262 memory-device environment the qlat Nix install check reports **182 passed, 2 skipped, 564 subtests** in 7.07 s default, 21.76 s CUDA and 21.80 s cudasupport, where the two skipped static guards reference the sibling qlat-utils/examples-py trees absent from the qlat-only source build. The direct one-rank suite reports **184 passed, 564 subtests** in 7.79 s default, 20.57 s CUDA and 22.70 s cudasupport (the jhub environment lacks pytest-subtests for older direct runs). The current two-rank suite
-was not rerun; the earlier task-262 two-rank run reported **184 passed, 566
-subtests per rank** (default 13.31/13.14 s; CUDA 23.89/23.91 s). Historical task-262 inline-policy Nix checks were 182+2 skipped/564 (7.12 s default, 22.67 s CUDA, 22.77 s cudasupport), with its earlier public-surface direct run 184/7.74 s. Task-253 Nix checks were 181+2 skipped/564 (7.59 s default,
+``test_memtype_both_contract.py`` has 6 ``MemType::Both`` static guard tests
+(including the task-242 no-Both-probe/sync-helper guard, the task-262
+Cython/PXD ``p_acc`` guard, and the new ``test_api_functions_with_static_state_are_out_of_line`` guard), and
+``test_geometry_cow.py`` has 10 Geometry copy-on-write tests (8 static/Cython/
+example guards including ``test_no_field_selected_view_apis``, a C++ contract
+compile/run harness, and a Python ``swap_sp_cast`` return/immutability check);
+all static guard tests pass against the headers. With the task-262
+external-memory and remaining view-API cleanup, the qlat Nix install check
+reports **184 passed, 2 skipped, 564 subtests** in 7.16 s default, 21.99 s CUDA
+and 21.94 s cudasupport, where the two skipped static guards reference the
+sibling qlat-utils/examples-py trees absent from the qlat-only source build. The
+direct one-rank suite reports **186 passed, 564 subtests** in 7.84 s default,
+7.87 s CUDA and 7.88 s cudasupport. The full two-rank suite was not rerun; the
+last default two-rank check ran only ``tests/test_mpi.py`` and reported **32
+passed per rank** (0.35/0.34 s). The previous task-262 API/static audit and
+MemoryView/view/geometry cleanup Nix checks reported 183 passed, 2 skipped, 564
+subtests (7.13 s default, 21.90 s CUDA, 22.00 s cudasupport), its direct
+one-rank suite 185 passed (7.88/20.19/20.75 s), and its gate 404.3 s (all 14
+builds). The earlier task-262 memory-device Nix checks were 182 passed, 2
+skipped, 564 subtests (7.07 s default, 21.76 s CUDA, 21.80 s cudasupport), its
+direct suite 184 passed, 564 subtests (7.79 s default, 20.57 s CUDA, 22.70 s
+cudasupport), and its earlier two-rank run **184 passed, 566 subtests per
+rank** (default 13.31/13.14 s; CUDA 23.89/23.91 s). Historical task-262
+inline-policy Nix checks were 182+2 skipped/564 (7.12 s default, 22.67 s CUDA,
+22.77 s cudasupport), with its earlier public-surface direct run 184/7.74 s. Task-253 Nix checks were 181+2 skipped/564 (7.59 s default,
 25.62 s CUDA); task-250 Nix checks were 181+2 skipped/564 (8.63 s default,
 23.05 s CUDA); a task-245 recheck reported 183 passed, 564
 subtests (8.00 s default, 22.02 s CUDA) and 181 passed, 2 skipped, 564 subtests
 (7.12 s default, 24.59 s CUDA). A task-243 two-rank run before the geometry tests
 reported **174 passed per rank** (0 skipped; 4.69 s and 4.67 s; that
 environment lacks pytest-subtests, so it reports no subtest counts); the
-follow-up did not rerun the two-rank suite; the earlier task-262 run reported
+follow-up did not rerun the two-rank suite; the earlier task-262 memory-device run reported
 184 passed, 566 subtests per rank in both builds. The modules cover: 45
 numerical parity tests against the pure-NumPy
 ``qlat_ref`` (``test_ref_parity.py``), 16 interface-parity tests
@@ -170,10 +186,11 @@ wrappers, and the Cython/C++ static guards, including enum-order,
 underlying-type, member-name pickle/string-policy, and the
 ``TestFieldSelectedGuardContract`` Field/Selected class-head and Geometry
 basic-type checks), 5 ``ConstVector``/``get_data_const`` contract tests
-(``test_constvector_contract.py``), 5 ``MemType::Both`` static guard tests in
+(``test_constvector_contract.py``), 6 ``MemType::Both`` static guard tests in
 ``test_memtype_both_contract.py`` (3 wrapper/FieldG/``vector_gpu`` rejection
-guards plus the task-242 no-Both-probe/sync-helper guard and the task-262
-Cython/PXD ``p_acc`` guard), and 9 Geometry COW
+guards plus the task-242 no-Both-probe/sync-helper guard, the task-262
+Cython/PXD ``p_acc`` guard, and the new ``test_api_functions_with_static_state_are_out_of_line`` guard), and
+10 Geometry COW
 tests (``test_geometry_cow.py``).
 These are the cross-checks that used to live in ``qlat-ref/tests/``; ``qlat``
 owns them because it is the package that depends on ``qlat_ref``, now as an
@@ -228,10 +245,7 @@ or, from the repository root::
 
     python3 -m unittest discover -s qlat/tests -t qlat -v
 
-Measured in the task-262 memory-device environment: the qlat Nix install check reports **182 passed, 2 skipped, 564 subtests** (7.07 s default, 21.76 s CUDA, 21.80 s cudasupport). The direct one-rank suite reports **184 passed, 564 subtests** in 7.79 s default, 20.57 s CUDA and 22.70 s cudasupport (the jhub environment lacks pytest-subtests for older runs). The two skips are the static guards that reference the sibling qlat-utils/examples-py source trees absent from the qlat-only build. Historical task-262 inline-policy Nix checks were 182+2 skipped/564 (7.12 s default, 22.67 s CUDA, 22.77 s cudasupport) with its earlier public-surface direct run 184/7.74 s. The current two-rank suite was not
-rerun; the earlier task-262 two-rank run reported **184 passed, 566 subtests per
-rank** in both default and CUDA builds (13.31/13.14 s default, 23.89/23.91 s
-CUDA).  Task-253
+Measured for the task-262 external-memory and remaining view-API cleanup: the qlat Nix install check reports **184 passed, 2 skipped, 564 subtests** (7.16 s default, 21.99 s CUDA, 21.94 s cudasupport). The direct one-rank suite reports **186 passed, 564 subtests** in 7.84 s default, 7.87 s CUDA and 7.88 s cudasupport. The two skips are the static guards that reference the sibling qlat-utils/examples-py source trees absent from the qlat-only build. The full two-rank suite was not rerun; the last default two-rank check ran ``tests/test_mpi.py`` only and reported **32 passed per rank** (0.35/0.34 s). The previous task-262 API/static audit and MemoryView/view/geometry cleanup Nix checks reported 183 passed, 2 skipped, 564 subtests (7.13 s default, 21.90 s CUDA, 22.00 s cudasupport), its direct suite 185 passed (7.88/20.19/20.75 s), and its gate 404.3 s (all 14 builds). The earlier task-262 memory-device Nix checks were 182 passed, 2 skipped, 564 subtests (7.07 s default, 21.76 s CUDA, 21.80 s cudasupport), its direct suite 184 passed, 564 subtests (7.79 s default, 20.57 s CUDA, 22.70 s cudasupport), and its earlier two-rank run reported **184 passed, 566 subtests per rank** in both default and CUDA builds (13.31/13.14 s default, 23.89/23.91 s CUDA). Historical task-262 inline-policy Nix checks were 182+2 skipped/564 (7.12 s default, 22.67 s CUDA, 22.77 s cudasupport) with its earlier public-surface direct run 184/7.74 s.  Task-253
 Nix checks were 181+2 skipped/564 (7.59 s default, 25.62 s
 CUDA); task-250 Nix checks were 181+2 skipped/564 (8.63 s default, 23.05 s
 CUDA); task-245 reported 183 passed, 564 subtests (8.00 s default, 22.02 s

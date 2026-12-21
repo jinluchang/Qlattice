@@ -90,17 +90,25 @@ the C++-level cache via `c.clear_all_caches()`. Timed with `@timer`.
 The C++ `clear_all_caches`/`clear_mem_cache` declarations and the public
 MemType helpers are in the installed minimal `qlat-utils/memory.h`; `MemCache`
 and the cache/tuning helpers (`get_mem_cache`, `get_mem_cache_max_size`,
-`get_mem_chunk_size`, etc.) moved to non-installed
-`qlat-utils/qlat_utils/lib/memory-internal.h`. `cache.h` includes `memory.h`
-(not `vector.h`). The Python API is unchanged. `displayln_malloc_stats` is
-defined out-of-line in `lib/cache.cpp` (which carries the guarded `<malloc.h>`
-include removed from `memory.h`), `get_alignment` is defined in
-`lib/vector.cpp` and rejects `MemType::Both` in all builds, and installed
-`memory.h` declares the allowlisted `qacc` items whose definitions live in the
-installed internal `memory-device.h` (the two headers include each other and
-both include orders are self-contained; neither has inline function
-definitions or `API inline` declarations); `MemCache` and the cache/tuning
-helpers stay internal.
+`get_mem_chunk_size`, etc.) are declared `API` in non-installed
+`qlat-utils/qlat_utils/lib/memory-internal.h` and defined out-of-line in
+`lib/vector.cpp` (`get_mem_chunk_size`, `get_mem_cache_max_size` and
+`get_mem_cache` reject dual Both and map CPU-only Both through
+`get_storage_mem_type`, while `get_effective_alignment` rejects Both through
+`get_alignment`). `get_all_caches` is now an out-of-line definition in
+`lib/cache.cpp` (declared `API` in `cache.h`; the former `API inline` was
+removed).
+`cache.h` includes `memory.h` (not `vector.h`). The Python API is unchanged.
+`displayln_malloc_stats` is defined out-of-line in `lib/cache.cpp` (which
+carries the guarded `<malloc.h>` include removed from `memory.h`),
+`get_alignment` is defined in `lib/vector.cpp` and rejects `MemType::Both` in
+all builds, and installed `memory.h` declares the allowlisted `qacc` items
+whose definitions live in the installed internal `memory-device.h` (the two
+headers include each other and both include orders are self-contained; neither
+has inline function definitions or `API inline` declarations). The task-262
+API/static policy requires stateful getters to be `API` declarations with
+out-of-line definitions (no `API inline`/`API static` function bodies); the
+`test_api_functions_with_static_state_are_out_of_line` guard enforces it.
 
 ---
 

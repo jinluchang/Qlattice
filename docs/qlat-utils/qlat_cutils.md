@@ -150,7 +150,10 @@ is in `qlat-utils/qlat_utils/lib/cache.cpp`, which carries the guarded
 items whose definitions are in the installed internal `memory-device.h` (both
 include orders are self-contained; neither header has inline function
 definitions or `API inline` declarations) and `get_alignment` rejects
-`MemType::Both`.
+`MemType::Both`. `get_all_caches` is an out-of-line definition in `lib/cache.cpp`
+(declared `API` in `cache.h`; its former `API inline` was removed), and the task-262
+API/static policy forbids `API inline`/`API static` function bodies in installed
+headers (enforced by `test_api_functions_with_static_state_are_out_of_line`).
 
 ---
 
