@@ -8,6 +8,7 @@
 
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <new>
 #include <type_traits>
 #include <utility>
@@ -121,7 +122,7 @@ struct API vectorGeneric {
   // `this` must be empty; a zero-size owned slot remembers the target type.
   {
     qassert(memory_view.memory_index < 0);
-    memory_view = MemoryView::adopt_owned(NULL, NULL, 0, target, 1);
+    memory_view = MemoryView::adopt_owned(0, target, 1);
     n = 0;
   }
   void clear_to_target_type(const MemType target)
@@ -188,6 +189,104 @@ struct API vectorGeneric {
       }
     }
   }
+  void relocate_non_plain_elements(const MemType target)
+  // Element-aware storage relocation inside the existing shared slot.
+  // `MemoryView::set_mem_type` remains the only bank/memory-type entry: the
+  // old elements are copied to a temporary Memory-owned buffer, destroyed,
+  // the slot is reallocated through Memory (raw dead-storage relocation), and
+  // the target objects are constructed in the new shared storage.  All
+  // MemoryView handles of the slot are refreshed by MemoryView::set_mem_type.
+  {
+    qassert(n >= 0);
+    const Long count = n;
+    if (count == 0) {
+      memory_view.set_mem_type(target);
+      return;
+    }
+    const Long bytes = memory_view.get_slot_size();
+    qassert(bytes == count * (Long)sizeof(M));
+    const MemType old_type = memory_view.get_slot_mem_type();
+    qassert(not is_same_mem_type(old_type, target));
+    MemoryView::sync_bank();
+    void* const old_p_void = memory_view.get_storage_p();
+    qassert(old_p_void != NULL);
+    M* const old_p = (M*)old_p_void;
+    MemoryView temp_mv =
+        MemoryView::adopt_owned(bytes, MemType::Cpu, alignof(M));
+    M* const temp_p = (M*)temp_mv.get_storage_p();
+    qassert(temp_p != NULL);
+    Long temp_count = 0;
+    try {
+      for (; temp_count < count; ++temp_count) {
+        new (temp_p + temp_count) M(old_p[temp_count]);
+      }
+    } catch (...) {
+      for (Long i = temp_count; i > 0; --i) {
+        temp_p[i - 1].~M();
+      }
+      temp_mv.clear();
+      throw;
+    }
+    auto clear_temp = [&]() {
+      for (Long i = count; i > 0; --i) {
+        temp_p[i - 1].~M();
+      }
+      temp_mv.clear();
+    };
+    auto restore_old = [&]() {
+      qassert(memory_view.get_slot_mem_type() == old_type);
+      void* const p_void = memory_view.get_storage_p();
+      qassert(p_void != NULL);
+      M* const p = (M*)p_void;
+      Long constructed = 0;
+      try {
+        for (; constructed < count; ++constructed) {
+          new (p + constructed) M(temp_p[constructed]);
+        }
+      } catch (...) {
+        for (Long i = constructed; i > 0; --i) {
+          p[i - 1].~M();
+        }
+        throw;
+      }
+    };
+    destroy_elements(old_p, count);
+    try {
+      memory_view.set_mem_type(target);
+    } catch (...) {
+      try {
+        restore_old();
+      } catch (...) {
+        clear_temp();
+        std::terminate();
+      }
+      clear_temp();
+      throw;
+    }
+    void* const new_p_void = memory_view.get_storage_p();
+    qassert(new_p_void != NULL);
+    M* const new_p = (M*)new_p_void;
+    Long new_count = 0;
+    try {
+      for (; new_count < count; ++new_count) {
+        new (new_p + new_count) M(temp_p[new_count]);
+      }
+    } catch (...) {
+      for (Long i = new_count; i > 0; --i) {
+        new_p[i - 1].~M();
+      }
+      try {
+        memory_view.set_mem_type(old_type);
+        restore_old();
+      } catch (...) {
+        clear_temp();
+        std::terminate();
+      }
+      clear_temp();
+      throw;
+    }
+    clear_temp();
+  }
   //
   void allocate_owned_storage(const Long bytes, const MemType type)
   // `this` must be empty; bytes > 0.
@@ -198,56 +297,18 @@ struct API vectorGeneric {
     if (is_both_dual_mem_type(type_)) {
       qassert(is_data_value_type<M>());
     }
-    void* p = NULL;
-    void* p_acc = NULL;
-    try {
-      if (is_both_dual_mem_type(type_)) {
-        p = alloc_mem(bytes, MemType::Cpu, alignof(M));
-        try {
-          p_acc = alloc_mem(bytes, MemType::Acc, alignof(M));
-        } catch (...) {
-          free_mem(p, bytes, MemType::Cpu, alignof(M));
-          throw;
-        }
-      } else {
-        p = alloc_mem(bytes, get_storage_mem_type(type_), alignof(M));
-      }
-    } catch (...) {
-      throw;
-    }
-    qassert(p != NULL);
     const Long count = bytes / (Long)sizeof(M);
     qassert(count * (Long)sizeof(M) == bytes);
-    try {
-      construct_elements(p, count);
-    } catch (...) {
-      if (p != NULL) {
-        free_mem(p, bytes,
-                 is_both_dual_mem_type(type_) ? MemType::Cpu
-                                              : get_storage_mem_type(type_),
-                 alignof(M));
+    memory_view = MemoryView::adopt_owned(bytes, type_, alignof(M));
+    if constexpr (not is_plain_element) {
+      void* p = memory_view.get_storage_p();
+      qassert(p != NULL);
+      try {
+        construct_elements(p, count);
+      } catch (...) {
+        memory_view.clear();
+        throw;
       }
-      if (p_acc != NULL) {
-        free_mem(p_acc, bytes, MemType::Acc, alignof(M));
-      }
-      throw;
-    }
-    try {
-      memory_view = MemoryView::adopt_owned(p, p_acc, bytes, type_, alignof(M));
-    } catch (...) {
-      if constexpr (not is_plain_element) {
-        destroy_elements(p, count);
-      }
-      if (p != NULL) {
-        free_mem(p, bytes,
-                 is_both_dual_mem_type(type_) ? MemType::Cpu
-                                              : get_storage_mem_type(type_),
-                 alignof(M));
-      }
-      if (p_acc != NULL) {
-        free_mem(p_acc, bytes, MemType::Acc, alignof(M));
-      }
-      throw;
     }
   }
   //
@@ -327,7 +388,8 @@ struct API vectorGeneric {
   //
   void set_mem_type(const MemType mem_type_) const
   {
-    qassert(can_write_memory());
+    // Shared owned slots may change type in place; external slots may not.
+    qassert(memory_view.memory_index < 0 or memory_view.is_slot_owned());
     const MemType target = get_vector_storage_mem_type(mem_type_);
     if (target == MemType::Both) {
       qassert(is_data_value_type<M>());
@@ -344,25 +406,24 @@ struct API vectorGeneric {
     if (slot_size == 0 and self->memory_view.get_storage_p() == NULL and
         self->memory_view.get_storage_p_acc() == NULL) {
       if (old_type != target) {
-        self->memory_view.set_slot_mem_type(target);
+        self->memory_view.set_mem_type(target);
       }
+      return;
+    }
+    if (old_type == target) {
       return;
     }
     if (is_same_mem_type(old_type, target)) {
-      if (old_type != target) {
-        self->memory_view.set_slot_mem_type(target);
-      }
+      self->memory_view.set_mem_type(target);
       return;
     }
-    {
+    if constexpr (is_plain_element) {
+      self->memory_view.set_mem_type(target);
+      return;
+    } else {
       TIMER("vector::set_mem_type");
-      vectorGeneric<M> vec;
-      vec.set_mem_type(target);
-      vec = *this;
-      qassert(vec.n == self->n);
-      qassert(vec.memory_view.get_slot_size() == slot_size);
-      self->memory_view.swap(vec.memory_view);
-      std::swap(self->n, vec.n);
+      self->relocate_non_plain_elements(target);
+      return;
     }
   }
   MemType get_mem_type() const
@@ -824,7 +885,7 @@ struct API boxGeneric {
   // `this` must be empty; a zero-size owned slot remembers the target type.
   {
     qassert(memory_view.memory_index < 0);
-    memory_view = MemoryView::adopt_owned(NULL, NULL, 0, target, 1);
+    memory_view = MemoryView::adopt_owned(0, target, 1);
   }
   void clear_to_target_type(const MemType target)
   // Public clear/init: does not lose the memory type.
@@ -850,39 +911,7 @@ struct API boxGeneric {
     if (is_both_dual_mem_type(type)) {
       qassert(is_data_value_type<M>());
     }
-    void* p = NULL;
-    void* p_acc = NULL;
-    try {
-      if (is_both_dual_mem_type(type)) {
-        p = alloc_mem(sizeof(M), MemType::Cpu, alignof(M));
-        try {
-          p_acc = alloc_mem(sizeof(M), MemType::Acc, alignof(M));
-        } catch (...) {
-          free_mem(p, sizeof(M), MemType::Cpu, alignof(M));
-          throw;
-        }
-      } else {
-        p = alloc_mem(sizeof(M), get_storage_mem_type(type), alignof(M));
-      }
-    } catch (...) {
-      throw;
-    }
-    qassert(p != NULL);
-    try {
-      memory_view =
-          MemoryView::adopt_owned(p, p_acc, (Long)sizeof(M), type, alignof(M));
-    } catch (...) {
-      if (p != NULL) {
-        free_mem(p, sizeof(M),
-                 is_both_dual_mem_type(type) ? MemType::Cpu
-                                             : get_storage_mem_type(type),
-                 alignof(M));
-      }
-      if (p_acc != NULL) {
-        free_mem(p_acc, sizeof(M), MemType::Acc, alignof(M));
-      }
-      throw;
-    }
+    memory_view = MemoryView::adopt_owned((Long)sizeof(M), type, alignof(M));
   }
   //
   void init()
@@ -899,7 +928,8 @@ struct API boxGeneric {
   //
   void set_mem_type(const MemType mem_type_) const
   {
-    qassert(can_write_memory());
+    // Shared owned slots may change type in place; external slots may not.
+    qassert(memory_view.memory_index < 0 or memory_view.is_slot_owned());
     if (mem_type_ == MemType::Both) {
       qassert(is_data_value_type<M>());
     }
@@ -915,22 +945,12 @@ struct API boxGeneric {
     if (slot_size == 0 and self->memory_view.get_storage_p() == NULL and
         self->memory_view.get_storage_p_acc() == NULL) {
       if (old_type != mem_type_) {
-        self->memory_view.set_slot_mem_type(mem_type_);
+        self->memory_view.set_mem_type(mem_type_);
       }
       return;
     }
-    if (is_same_mem_type(old_type, mem_type_)) {
-      if (old_type != mem_type_) {
-        self->memory_view.set_slot_mem_type(mem_type_);
-      }
-      return;
-    }
-    {
-      TIMER("box::set_mem_type");
-      boxGeneric<M> b;
-      b.set_mem_type(mem_type_);
-      b = *this;
-      self->memory_view.swap(b.memory_view);
+    if (old_type != mem_type_) {
+      self->memory_view.set_mem_type(mem_type_);
     }
   }
   MemType get_mem_type() const

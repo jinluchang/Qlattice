@@ -971,16 +971,13 @@ static void test_memtype_conversions_and_both()
       vector<int> v(3, old_mt);
       write_vector_any(v, expected);
       const Long old_idx = v.get_memory_index();
-      const MemType old_type = v.get_mem_type();
-      const bool same_type = is_same_mem_type(old_type, target);
       v.set_mem_type(target);
       CHECK(v.get_mem_type() == target);
-      if (same_type) {
-        CHECK(v.get_memory_index() == old_idx);
-        CHECK(v.memory_view.get_slot_mem_type() == target);
-      } else {
-        CHECK(v.get_memory_index() != old_idx);
-      }
+      // Memory::set_mem_type reallocates inside the same bank slot.
+      CHECK(v.get_memory_index() == old_idx);
+      CHECK(v.memory_view.get_slot_mem_type() == target);
+      CHECK(v.memory_view.is_slot_owned());
+      CHECK(v.memory_view.get_slot_ref_count() == 1);
       CHECK(read_vector_any(v) == expected);
       check_vector_contract(v, 3);
     }
@@ -988,16 +985,10 @@ static void test_memtype_conversions_and_both()
     for (const MemType target : mem_types) {
       box<int> b(15, old_mt);
       const Long old_idx = b.get_memory_index();
-      const MemType old_type = b.get_mem_type();
-      const bool same_type = is_same_mem_type(old_type, target);
       b.set_mem_type(target);
       CHECK(b.get_mem_type() == target);
-      if (same_type) {
-        CHECK(b.get_memory_index() == old_idx);
-        CHECK(b.memory_view.get_slot_mem_type() == target);
-      } else {
-        CHECK(b.get_memory_index() != old_idx);
-      }
+      CHECK(b.get_memory_index() == old_idx);
+      CHECK(b.memory_view.get_slot_mem_type() == target);
       CHECK(read_box_any(b) == 15);
       if (get_eff_mem_type(target) == MemType::Cpu) {
         CHECK(b.get() == 15);
@@ -1138,17 +1129,32 @@ static void test_sync_and_mutations()
   {
     vector<int> a(2, MemType::Cpu);
     a[0] = 1;
+    a[1] = 2;
     vector<int> shared = a;
+    const Long old_idx = a.get_memory_index();
+    a.set_mem_type(MemType::Comm);
+    CHECK(a.get_memory_index() == old_idx);
+    CHECK(shared.get_memory_index() == old_idx);
+    CHECK(a.memory_view.get_slot_ref_count() == 2);
+    CHECK(a.get_mem_type() == MemType::Comm);
+    CHECK(shared.get_mem_type() == MemType::Comm);
+    CHECK(a[0] == 1 and a[1] == 2 and shared[0] == 1 and shared[1] == 2);
     CHECK(throws([&]() { a.resize(4); }));
-    CHECK(throws([&]() { a.set_mem_type(MemType::Comm); }));
     CHECK(throws([&]() { a.resize_zero(4); }));
     CHECK(throws([&]() { a.operator=(std::vector<int>{3, 4}); }));
     CHECK(a.get_memory_index() == shared.get_memory_index());
     CHECK(a[0] == 1);
     box<int> b(5, MemType::Cpu);
     box<int> bshared = b;
+    const Long old_b_idx = b.get_memory_index();
+    b.set_mem_type(MemType::Comm);
+    CHECK(b.get_memory_index() == old_b_idx);
+    CHECK(bshared.get_memory_index() == old_b_idx);
+    CHECK(b.memory_view.get_slot_ref_count() == 2);
+    CHECK(b.get_mem_type() == MemType::Comm);
+    CHECK(bshared.get_mem_type() == MemType::Comm);
+    CHECK(b.get() == 5 and bshared.get() == 5);
     CHECK(throws([&]() { b.set(7); }));
-    CHECK(throws([&]() { b.set_mem_type(MemType::Comm); }));
     CHECK(throws([&]() { b = bshared; }));
     CHECK(b.get() == 5);
     box<int> typed;
@@ -1364,6 +1370,246 @@ static void test_external_memory()
   }
 }
 
+static void test_memory_type_change_ownership_rules()
+{
+  alignas(64) unsigned char raw[64];
+  for (int i = 0; i < 64; ++i) {
+    raw[i] = (unsigned char)i;
+  }
+  {
+    MemoryView mv = MemoryView::adopt_external(raw, NULL, 64, MemType::Cpu, 64);
+    MemoryView copy(mv);
+    CHECK(mv.get_slot_ref_count() == 2);
+    // External memory rejects set_mem_type entirely, including relabel,
+    // same-type calls, and dual Both requests.
+    CHECK(throws([&]() { mv.set_mem_type(MemType::Cpu); }));
+    CHECK(throws([&]() { mv.set_mem_type(MemType::Comm); }));
+    CHECK(throws([&]() { mv.set_mem_type(MemType::Both); }));
+    CHECK(mv.get_slot_mem_type() == MemType::Cpu);
+    CHECK(copy.get_slot_mem_type() == MemType::Cpu);
+    CHECK(mv.is_slot_external() and copy.is_slot_external());
+    CHECK(mv.get_storage_p() == (void*)raw);
+    CHECK(mv.data() == (void*)raw);
+    CHECK(mv.get_slot_ref_count() == 2);
+    raw[1] = 77;
+    CHECK(((unsigned char*)copy.data())[1] == 77);
+#ifdef QLAT_USE_ACC
+    alignas(64) unsigned char raw_acc[64] = {};
+    MemoryView both =
+        MemoryView::adopt_external(raw, raw_acc, 64, MemType::Both, 64);
+    CHECK(both.is_slot_external());
+    CHECK(both.get_storage_p() == (void*)raw);
+    CHECK(both.get_storage_p_acc() == (void*)raw_acc);
+    // External dual Both storage also rejects conversion and same-type calls.
+    CHECK(throws([&]() { both.set_mem_type(MemType::Cpu); }));
+    CHECK(throws([&]() { both.set_mem_type(MemType::Both); }));
+    CHECK(both.get_slot_mem_type() == MemType::Both);
+    CHECK(both.is_slot_external());
+    both.clear();
+    CHECK(raw[1] == 77);
+#endif
+    mv.clear();
+    copy.clear();
+  }
+  CHECK(raw[0] == 0 and raw[1] == 77);
+  {
+    MemoryView mv = MemoryView::adopt_external(NULL, NULL, 0, MemType::Acc, 1);
+    CHECK(throws([&]() { mv.set_mem_type(MemType::Cpu); }));
+    CHECK(throws([&]() { mv.set_mem_type(MemType::Acc); }));
+    CHECK(mv.is_slot_external());
+    CHECK(mv.get_slot_mem_type() == MemType::Acc);
+    CHECK(mv.get_storage_p() == NULL);
+    mv.clear();
+  }
+  {
+    MemoryView mv;
+    CHECK(mv.memory_index < 0);
+    CHECK(throws([&]() { mv.set_mem_type(MemType::Cpu); }));
+  }
+  {
+    vector<int> v(2, MemType::Cpu);
+    v[0] = 5;
+    v[1] = 6;
+    const Long old_idx = v.get_memory_index();
+    MemoryView copy(v.memory_view);
+    CHECK(v.memory_view.get_slot_ref_count() == 2);
+    // A view with a live slot index but no registration must be rejected
+    // before mutating the slot.
+    MemoryView unregistered;
+    unregistered.memory_index = old_idx;
+    CHECK(throws([&]() { unregistered.set_mem_type(MemType::Uvm); }));
+    unregistered.memory_index = -1;
+    CHECK(v.memory_view.get_slot_mem_type() == MemType::Cpu);
+    CHECK(v[0] == 5 and v[1] == 6);
+    // Shared owned storage converts in place; all views see the new type,
+    // pointer(s), data, index and refcount.
+    v.memory_view.set_mem_type(MemType::Uvm);
+    CHECK(v.get_memory_index() == old_idx);
+    CHECK(v.memory_view.get_slot_mem_type() == MemType::Uvm);
+    CHECK(copy.get_slot_mem_type() == MemType::Uvm);
+    CHECK(v.memory_view.get_slot_ref_count() == 2);
+    CHECK(copy.get_slot_ref_count() == 2);
+    CHECK(copy.p == v.memory_view.p);
+    CHECK(v[0] == 5 and v[1] == 6);
+    CHECK(((int*)copy.data())[0] == 5);
+    copy.set_mem_type(MemType::Both);
+    CHECK(v.get_memory_index() == old_idx);
+    CHECK(v.memory_view.get_slot_mem_type() == MemType::Both);
+    CHECK(copy.get_slot_mem_type() == MemType::Both);
+    CHECK(v.memory_view.get_slot_ref_count() == 2);
+    CHECK(copy.get_slot_ref_count() == 2);
+    CHECK(copy.p == v.memory_view.p);
+    CHECK(v[0] == 5 and v[1] == 6);
+#ifdef QLAT_USE_ACC
+    CHECK(v.memory_view.get_p_acc() != NULL);
+    CHECK(copy.get_p_acc() == v.memory_view.get_p_acc());
+    int acc_val = 0;
+    copy_mem(&acc_val, MemType::Cpu, copy.get_p_acc(), MemType::Acc,
+             sizeof(int));
+    CHECK(acc_val == 5);
+#endif
+    v.memory_view.set_mem_type(MemType::Cpu);
+    CHECK(v.get_memory_index() == old_idx);
+    CHECK(v.memory_view.get_slot_mem_type() == MemType::Cpu);
+    CHECK(copy.get_slot_mem_type() == MemType::Cpu);
+    CHECK(v.memory_view.get_slot_ref_count() == 2);
+    CHECK(copy.p == v.memory_view.p);
+    CHECK(v[0] == 5 and v[1] == 6);
+    CHECK(((int*)copy.data())[0] == 5);
+    v.memory_view.set_slot_mem_type(MemType::Comm);
+    CHECK(v.memory_view.get_slot_mem_type() == MemType::Comm);
+    CHECK(copy.get_slot_mem_type() == MemType::Comm);
+    CHECK(v[0] == 5 and v[1] == 6);
+    copy.clear();
+    CHECK(v.memory_view.get_slot_ref_count() == 1);
+    CHECK(v[0] == 5);
+  }
+}
+
+struct NonPlainElement {
+  static inline Long live_count = 0;
+  static inline int copies_until_throw = -1;
+  Long value = 0;
+  NonPlainElement() { ++live_count; }
+  explicit NonPlainElement(const Long value_) : value(value_) { ++live_count; }
+  NonPlainElement(const NonPlainElement& other) : value(other.value)
+  {
+    if (copies_until_throw == 0) {
+      copies_until_throw = -1;
+      throw std::runtime_error("planned non-plain copy failure");
+    }
+    if (copies_until_throw > 0) {
+      --copies_until_throw;
+    }
+    ++live_count;
+  }
+  NonPlainElement(NonPlainElement&& other) noexcept : value(other.value)
+  {
+    other.value = -1;
+    ++live_count;
+  }
+  NonPlainElement& operator=(const NonPlainElement& other)
+  {
+    value = other.value;
+    return *this;
+  }
+  ~NonPlainElement()
+  {
+    --live_count;
+    value = -1;
+  }
+};
+
+static_assert(!is_plain_vector_element<NonPlainElement>::value);
+
+static void test_non_plain_vector_shared_type_change()
+{
+  CHECK(!is_plain_vector_element<NonPlainElement>::value);
+  NonPlainElement::live_count = 0;
+  NonPlainElement::copies_until_throw = -1;
+  {
+    vectorGeneric<NonPlainElement> v(3, MemType::Cpu);
+    v[0].value = 11;
+    v[1].value = 22;
+    v[2].value = 33;
+    CHECK(NonPlainElement::live_count == 3);
+    const Long old_idx = v.get_memory_index();
+    MemoryView copy(v.memory_view);
+    vectorGeneric<NonPlainElement> other(v);
+    CHECK(v.memory_view.get_slot_ref_count() == 3);
+    // Shared non-plain vectors relocate element-aware inside the same slot;
+    // all handles must see the new storage/type and live elements.
+    other.set_mem_type(MemType::Comm);
+    CHECK(v.get_memory_index() == old_idx);
+    CHECK(other.get_memory_index() == old_idx);
+    CHECK(v.memory_view.get_slot_ref_count() == 3);
+    CHECK(copy.get_slot_ref_count() == 3);
+    CHECK(v.get_mem_type() == MemType::Comm);
+    CHECK(other.get_mem_type() == MemType::Comm);
+    CHECK(copy.get_slot_mem_type() == MemType::Comm);
+    CHECK(copy.get_storage_p() == v.memory_view.get_storage_p());
+    CHECK(v[0].value == 11 and v[1].value == 22 and v[2].value == 33);
+    CHECK(other[1].value == 22);
+    CHECK(((NonPlainElement*)copy.data())[1].value == 22);
+    CHECK(NonPlainElement::live_count == 3);
+    // Conversion through another registered handle updates every view.
+    v.set_mem_type(MemType::Uvm);
+    CHECK(v.get_memory_index() == old_idx);
+    CHECK(v.memory_view.get_slot_ref_count() == 3);
+    CHECK(copy.get_slot_ref_count() == 3);
+    CHECK(v.get_mem_type() == MemType::Uvm);
+    CHECK(other.get_mem_type() == MemType::Uvm);
+    CHECK(copy.get_slot_mem_type() == MemType::Uvm);
+    CHECK(copy.get_storage_p() == v.memory_view.get_storage_p());
+    CHECK(v[0].value == 11 and v[1].value == 22 and v[2].value == 33);
+    CHECK(other[2].value == 33);
+    CHECK(((NonPlainElement*)copy.data())[2].value == 33);
+    CHECK(NonPlainElement::live_count == 3);
+    other.set_mem_type(MemType::Cpu);
+    CHECK(v.get_memory_index() == old_idx);
+    CHECK(v.memory_view.get_slot_ref_count() == 3);
+    CHECK(copy.get_slot_ref_count() == 3);
+    CHECK(v.get_mem_type() == MemType::Cpu);
+    CHECK(other.get_mem_type() == MemType::Cpu);
+    CHECK(copy.get_slot_mem_type() == MemType::Cpu);
+    CHECK(copy.get_storage_p() == v.memory_view.get_storage_p());
+    CHECK(v[0].value == 11 and v[1].value == 22 and v[2].value == 33);
+    CHECK(other[0].value == 11);
+    CHECK(((NonPlainElement*)copy.data())[0].value == 11);
+    CHECK(NonPlainElement::live_count == 3);
+    // A copy failure while filling the temporary buffer leaves the old slot
+    // untouched (type, pointer, data and refcount).
+    NonPlainElement::copies_until_throw = 1;
+    CHECK(throws([&]() { other.set_mem_type(MemType::Comm); }));
+    CHECK(NonPlainElement::copies_until_throw == -1);
+    CHECK(v.get_memory_index() == old_idx);
+    CHECK(v.memory_view.get_slot_ref_count() == 3);
+    CHECK(v.get_mem_type() == MemType::Cpu);
+    CHECK(other.get_mem_type() == MemType::Cpu);
+    CHECK(copy.get_slot_mem_type() == MemType::Cpu);
+    CHECK(copy.get_storage_p() == v.memory_view.get_storage_p());
+    CHECK(v[0].value == 11 and v[1].value == 22 and v[2].value == 33);
+    CHECK(NonPlainElement::live_count == 3);
+    // A copy failure while constructing the target elements restores the old
+    // type and data in the same shared slot.
+    NonPlainElement::copies_until_throw = 3;
+    CHECK(throws([&]() { v.set_mem_type(MemType::Comm); }));
+    CHECK(NonPlainElement::copies_until_throw == -1);
+    CHECK(v.get_memory_index() == old_idx);
+    CHECK(v.memory_view.get_slot_ref_count() == 3);
+    CHECK(v.get_mem_type() == MemType::Cpu);
+    CHECK(other.get_mem_type() == MemType::Cpu);
+    CHECK(copy.get_slot_mem_type() == MemType::Cpu);
+    CHECK(copy.get_storage_p() == v.memory_view.get_storage_p());
+    CHECK(v[0].value == 11 and v[1].value == 22 and v[2].value == 33);
+    CHECK(NonPlainElement::live_count == 3);
+    copy.clear();
+    CHECK(v.memory_view.get_slot_ref_count() == 2);
+    CHECK(v[0].value == 11);
+  }
+  CHECK(NonPlainElement::live_count == 0);
+}
+
 int main()
 {
   const MemType default_mt = get_default_mem_type();
@@ -1384,6 +1630,8 @@ int main()
     test_qacc_closures();
     test_alloc_alignment_and_low_level_api();
     test_external_memory();
+    test_memory_type_change_ownership_rules();
+    test_non_plain_vector_shared_type_change();
     test_ok = true;
   } catch (const std::exception& e) {
     std::printf("Unexpected exception: %s\n", e.what());

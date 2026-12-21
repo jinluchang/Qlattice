@@ -657,7 +657,8 @@ static void memory_view_mapping(const MemType mem_type, void* storage_p,
 
 static void memory_view_mapping(const Memory& m, void*& host_p, void*& acc_p)
 {
-  memory_view_mapping(m.mem_type, m.p, m.get_p_acc(), host_p, acc_p);
+  memory_view_mapping(m.get_mem_type(), m.get_p(), m.get_p_acc(), host_p,
+                      acc_p);
 }
 
 static void memory_view_check_slot(const Long memory_index)
@@ -739,7 +740,7 @@ void memory_view_copy_construct(MemoryView* self, const MemoryView& other)
 #ifdef QLAT_USE_ACC
   self->p_acc = other.p_acc;
 #endif
-  m.increase_ref_count();
+  m.add_ref();
   qassert((Long)it->second.size() == m.get_ref_count());
 }
 
@@ -822,14 +823,14 @@ void memory_view_clear_impl(MemoryView* self)
     qassert(it->second.empty());
     mp.erase(it);
     memory_bank_sync();
-    const bool emptied = m.decrease_ref_count();
+    const bool emptied = m.release_ref();
     qassert(emptied);
     qassert(m.is_empty());
     get_memory_bank_empty_slot_index_list().push_back(memory_index);
     qassert(get_memory_view_map().find(memory_index) ==
             get_memory_view_map().end());
   } else {
-    const bool emptied = m.decrease_ref_count();
+    const bool emptied = m.release_ref();
     qassert(not emptied);
     qassert((Long)it->second.size() == old_count - 1);
     qassert((Long)it->second.size() == m.get_ref_count());
@@ -884,26 +885,14 @@ void MemoryView::swap(MemoryView& other) noexcept
 
 #endif
 
-MemoryView MemoryView::adopt_owned(void* p, void* p_acc, const Long size,
-                                   const MemType mem_type, const Long alignment)
+static MemoryView memory_view_adopt_new_memory(Memory&& new_memory)
 {
-  qassert(size >= 0);
-  qassert(alignment > 0);
-  qassert((alignment & (alignment - 1)) == 0);
-  qassert(alignment <= (Long)std::numeric_limits<Int>::max());
-  qassert(size == 0 or p != NULL);
-  qassert(not is_both_dual_mem_type(mem_type) or size == 0 or
-          (p != NULL and p_acc != NULL));
-#ifndef QLAT_USE_ACC
-  qassert(p_acc == NULL);
-#endif
-  Memory new_memory(p, p_acc, size, mem_type, alignment, false, 1);
   const Long memory_index = memory_bank_acquire_slot();
   qassert(0 <= memory_index and memory_index < (Long)get_memory_bank().size());
   MemoryView self;
   void* vp = NULL;
   void* va = NULL;
-  memory_view_mapping(mem_type, p, p_acc, vp, va);
+  memory_view_mapping(new_memory, vp, va);
   try {
     memory_view_map_insert_new(&self, memory_index);
   } catch (...) {
@@ -923,43 +912,19 @@ MemoryView MemoryView::adopt_owned(void* p, void* p_acc, const Long size,
   return self;
 }
 
+MemoryView MemoryView::adopt_owned(const Long size, const MemType mem_type,
+                                   const Long alignment)
+{
+  Memory new_memory(size, mem_type, alignment);
+  return memory_view_adopt_new_memory(std::move(new_memory));
+}
+
 MemoryView MemoryView::adopt_external(void* p, void* p_acc, const Long size,
                                       const MemType mem_type,
                                       const Long alignment)
 {
-  qassert(size >= 0);
-  qassert(alignment > 0);
-  qassert((alignment & (alignment - 1)) == 0);
-  qassert(alignment <= (Long)std::numeric_limits<Int>::max());
-  qassert(size == 0 or p != NULL);
-  qassert(not is_both_dual_mem_type(mem_type) or size == 0 or
-          (p != NULL and p_acc != NULL));
-#ifndef QLAT_USE_ACC
-  qassert(p_acc == NULL);
-#endif
-  Memory new_memory(p, p_acc, size, mem_type, alignment, true, 1);
-  const Long memory_index = memory_bank_acquire_slot();
-  qassert(0 <= memory_index and memory_index < (Long)get_memory_bank().size());
-  MemoryView self;
-  void* vp = NULL;
-  void* va = NULL;
-  memory_view_mapping(mem_type, p, p_acc, vp, va);
-  try {
-    memory_view_map_insert_new(&self, memory_index);
-  } catch (...) {
-    memory_bank_push_empty_slot(memory_index);
-    throw;
-  }
-  self.memory_index = memory_index;
-  self.p = vp;
-#ifdef QLAT_USE_ACC
-  self.p_acc = va;
-#endif
-  Memory& m = get_memory(memory_index);
-  qassert(m.is_empty());
-  qassert(m.p == NULL and m.get_p_acc() == NULL and m.size == 0);
-  m = std::move(new_memory);
-  return self;
+  Memory new_memory(p, p_acc, size, mem_type, alignment);
+  return memory_view_adopt_new_memory(std::move(new_memory));
 }
 
 MemoryView memory_view_find_bank_slot(void* p, const Long size,
@@ -980,15 +945,16 @@ MemoryView memory_view_find_bank_slot(void* p, const Long size,
     if (m.is_empty()) {
       continue;
     }
-    if (m.p != p) {
+    if (m.get_p() != p) {
       continue;
     }
     pointer_seen = true;
     qassert(m.is_owned() or m.is_external());
-    if (m.mem_type != mem_type or m.size != size or
-        not(m.alignment > 0 and (m.alignment & (m.alignment - 1)) == 0 and
-            m.alignment >= alignment and
-            ((uintptr_t)p % (uintptr_t)m.alignment) == 0 and
+    const Long m_alignment = m.get_alignment();
+    if (m.get_mem_type() != mem_type or m.get_size() != size or
+        not(m_alignment > 0 and (m_alignment & (m_alignment - 1)) == 0 and
+            m_alignment >= alignment and
+            ((uintptr_t)p % (uintptr_t)m_alignment) == 0 and
             ((uintptr_t)p % (uintptr_t)alignment) == 0)) {
       continue;
     }
@@ -1026,20 +992,28 @@ MemType MemoryView::get_slot_mem_type() const
     return get_default_mem_type();
   }
   qassert(0 <= memory_index and memory_index < (Long)get_memory_bank().size());
-  return get_memory(memory_index).mem_type;
+  return get_memory(memory_index).get_mem_type();
 }
 
-void MemoryView::set_slot_mem_type(const MemType mem_type) const
+void MemoryView::set_mem_type(const MemType mem_type) const
 {
   qassert(0 <= memory_index and memory_index < (Long)get_memory_bank().size());
   Memory& m = get_memory(memory_index);
   qassert(not m.is_empty());
+  const MemoryViewMap& mp = get_memory_view_map();
+  const auto it = mp.find(memory_index);
+  qassert(it != mp.end());
+  qassert(it->second.find(const_cast<MemoryView*>(this)) != it->second.end());
+  qassert((Long)it->second.size() == m.get_ref_count());
   memory_bank_sync();
-  Memory new_memory(m.p, m.get_p_acc(), m.size, mem_type, m.alignment,
-                    m.is_external_memory, m.get_ref_count());
-  m = std::move(new_memory);
+  m.set_mem_type(mem_type);
   memory_bank_refresh_views(memory_index);
   memory_view_check_slot(memory_index);
+}
+
+void MemoryView::set_slot_mem_type(const MemType mem_type) const
+{
+  set_mem_type(mem_type);
 }
 
 Long MemoryView::get_slot_size() const
@@ -1048,7 +1022,7 @@ Long MemoryView::get_slot_size() const
     return 0;
   }
   qassert(0 <= memory_index and memory_index < (Long)get_memory_bank().size());
-  return get_memory(memory_index).size;
+  return get_memory(memory_index).get_size();
 }
 
 Long MemoryView::get_slot_ref_count() const
@@ -1103,7 +1077,7 @@ void* MemoryView::get_storage_p() const
     return NULL;
   }
   qassert(0 <= memory_index and memory_index < (Long)get_memory_bank().size());
-  return get_memory(memory_index).p;
+  return get_memory(memory_index).get_p();
 }
 
 void* MemoryView::get_storage_p_acc() const
@@ -1144,7 +1118,7 @@ void MemoryView::check_consistency(const Long bytes) const
   qassert(0 <= memory_index and memory_index < (Long)get_memory_bank().size());
   const Memory& m = get_memory(memory_index);
   qassert(not m.is_empty());
-  qassert(m.size == bytes);
+  qassert(m.get_size() == bytes);
   memory_view_check_slot(memory_index);
 }
 
@@ -1190,7 +1164,8 @@ void memory_bank_refresh_views(const Long memory_index)
 void memory_bank_clear_owned_storage(const Long memory_index,
                                      const MemType mem_type)
 // Release the owned storage of a sole-owned slot while keeping its MemoryView
-// registration, refcount and map entry as a zero-size typed slot.
+// registration, refcount and map entry as a zero-size typed slot.  External
+// slots are never freed; their external ownership is preserved.
 {
   qassert(0 <= memory_index and memory_index < (Long)get_memory_bank().size());
   Memory& m = get_memory(memory_index);
@@ -1201,21 +1176,7 @@ void memory_bank_clear_owned_storage(const Long memory_index,
   qassert(it != mp.end());
   qassert(it->second.size() == 1);
   memory_bank_sync();
-  const Long alignment = m.alignment;
-  qassert(alignment > 0);
-  if (not m.is_external_memory) {
-    if (is_both_dual_mem_type(m.mem_type)) {
-      if (m.p != NULL) {
-        free_mem(m.p, m.size, MemType::Cpu, alignment);
-      }
-      if (m.get_p_acc() != NULL) {
-        free_mem(m.get_p_acc(), m.size, MemType::Acc, alignment);
-      }
-    } else if (m.p != NULL) {
-      free_mem(m.p, m.size, get_storage_mem_type(m.mem_type), alignment);
-    }
-  }
-  m = Memory(NULL, NULL, 0, mem_type, 1, false, 1);
+  m.clear_storage(mem_type);
   memory_bank_refresh_views(memory_index);
   memory_view_check_slot(memory_index);
 }
@@ -1255,19 +1216,6 @@ void memory_bank_push_empty_slot(const Long memory_index)
           get_memory_view_map().end());
   m = Memory();
   get_memory_bank_empty_slot_index_list().push_back(memory_index);
-}
-
-void memory_bank_set_mem_type(const Long memory_index, const MemType mem_type)
-{
-  qassert(0 <= memory_index and memory_index < (Long)get_memory_bank().size());
-  Memory& m = get_memory(memory_index);
-  qassert(not m.is_empty());
-  memory_bank_sync();
-  Memory new_memory(m.p, m.get_p_acc(), m.size, mem_type, m.alignment,
-                    m.is_external_memory, m.get_ref_count());
-  m = std::move(new_memory);
-  memory_bank_refresh_views(memory_index);
-  memory_view_check_slot(memory_index);
 }
 
 Long get_effective_alignment(const MemType mem_type, const Long min_alignment)

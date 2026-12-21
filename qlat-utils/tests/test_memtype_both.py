@@ -185,6 +185,15 @@ class TestMemTypeBoth(unittest.TestCase):
         self.assertNotIn("set_view", vector_text)
         self.assertNotIn("adopt_borrowed", vector_text)
         self.assertNotIn("is_slot_borrowed", vector_text)
+        self.assertNotIn("alloc_mem(", vector_text)
+        self.assertNotIn("free_mem(", vector_text)
+        self.assertNotIn("adopt_owned(NULL", vector_text)
+        self.assertIn("Shared owned slots may change type in place", vector_text)
+        self.assertIn("memory_view.set_mem_type", vector_text)
+        self.assertNotIn("memory_view.set_slot_mem_type", vector_text)
+        self.assertIn("relocate_non_plain_elements", vector_text)
+        self.assertNotIn("vec = *this;", vector_text)
+        self.assertNotIn("self->memory_view.swap(vec.memory_view)", vector_text)
         source_internal = os.path.join(
             os.path.dirname(TESTS_DIR), "qlat_utils", "lib", "memory-internal.h"
         )
@@ -197,13 +206,41 @@ class TestMemTypeBoth(unittest.TestCase):
             self.assertNotIn("borrowed", internal_text)
             self.assertIn("Long ref_count = 0;", internal_text)
             self.assertIn("bool is_external_memory = false;", internal_text)
-            self.assertIn("Memory(", internal_text)
-            self.assertIn("Memory(const Memory& other)", internal_text)
+            self.assertIn("Memory() = default;", internal_text)
+            self.assertIn("explicit Memory(const Long size_", internal_text)
+            self.assertIn(
+                "Memory(void* p_, void* p_acc_, const Long size_", internal_text
+            )
+            self.assertIn("Memory(const Memory&) = delete;", internal_text)
+            self.assertIn("Memory& operator=(const Memory&) = delete;", internal_text)
             self.assertIn("Memory(Memory&& other) noexcept", internal_text)
-            self.assertIn("operator=(const Memory& other)", internal_text)
-            self.assertIn("operator=(Memory&& other) noexcept", internal_text)
+            self.assertIn("Memory& operator=(Memory&& other) noexcept", internal_text)
+            self.assertIn("~Memory() { free_owned_storage(); }", internal_text)
             self.assertIn("void swap(Memory& other) noexcept", internal_text)
             self.assertIn("void clear()", internal_text)
+            self.assertIn("void reset()", internal_text)
+            self.assertIn("void clear_storage(const MemType target)", internal_text)
+            self.assertIn("void add_ref()", internal_text)
+            self.assertIn("bool release_ref()", internal_text)
+            self.assertIn("void increase_ref_count()", internal_text)
+            self.assertIn("bool decrease_ref_count()", internal_text)
+            self.assertIn("void set_mem_type(const MemType target)", internal_text)
+            self.assertIn("void set_zero() const", internal_text)
+            self.assertIn("void copy_from(const Memory& src", internal_text)
+            self.assertNotIn("Memory(const Memory& other)", internal_text)
+            self.assertNotIn("operator=(const Memory& other)", internal_text)
+            self.assertNotIn("is_external_memory_(true)", internal_text)
+            set_mem_type_start = internal_text.index(
+                "void set_mem_type(const MemType target)"
+            )
+            set_mem_type_end = internal_text.index(
+                "friend struct MemoryView;", set_mem_type_start
+            )
+            set_mem_type_text = internal_text[set_mem_type_start:set_mem_type_end]
+            self.assertLess(internal_text.index("private:"), set_mem_type_start)
+            self.assertIn("is_external_memory", set_mem_type_text)
+            self.assertIn("qerr(", set_mem_type_text)
+            self.assertNotIn("ref_count == 1", set_mem_type_text)
         source_vector = os.path.join(
             os.path.dirname(TESTS_DIR), "qlat_utils", "lib", "vector.cpp"
         )
@@ -218,8 +255,28 @@ class TestMemTypeBoth(unittest.TestCase):
             self.assertIn("MemoryView::adopt_external", vector_source_text)
             self.assertIn("memory_view_find_bank_slot", vector_source_text)
             self.assertIn("is_slot_external", vector_source_text)
+            self.assertIn("MemoryView::adopt_owned(const Long size", vector_source_text)
+            self.assertIn("m.add_ref()", vector_source_text)
+            self.assertIn("m.release_ref()", vector_source_text)
+            self.assertIn("m.set_mem_type(mem_type)", vector_source_text)
+            self.assertIn("m.clear_storage(mem_type)", vector_source_text)
+            self.assertIn("void MemoryView::set_mem_type(", vector_source_text)
+            self.assertIn("memory_bank_refresh_views(memory_index)", vector_source_text)
+            self.assertNotIn("memory_bank_set_mem_type", vector_source_text)
+            self.assertIn(
+                "Memory new_memory(size, mem_type, alignment)", vector_source_text
+            )
+            self.assertIn(
+                "Memory new_memory(p, p_acc, size, mem_type, alignment)",
+                vector_source_text,
+            )
+            self.assertNotIn("MemoryView::adopt_owned(void*", vector_source_text)
+            self.assertNotIn("free_mem(m.p", vector_source_text)
+            self.assertNotIn("is_external_memory,", vector_source_text)
         self.assertIn("#include <qlat-utils/memory-device.h>", text)
         self.assertIn("#include <qlat-utils/memory.h>", device_text)
+        self.assertIn("API void set_mem_type(const MemType mem_type) const;", text)
+        self.assertIn("API void set_slot_mem_type(const MemType mem_type) const;", text)
         # memory.h holds declarations only for the device/qacc items; the
         # installed internal memory-device.h holds their inline definitions.
         for label, header_text in (

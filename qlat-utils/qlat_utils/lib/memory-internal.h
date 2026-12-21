@@ -6,6 +6,7 @@
 
 #include <qlat-utils/memory.h>
 
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <limits>
@@ -123,25 +124,33 @@ struct API Memory {
   // qlat on the last MemoryView release.
   bool is_external_memory = false;
   //
-  // Proper construction/special members.  A default-constructed Memory is an
-  // empty bank record.  The parameterized constructor creates a live record
-  // with the given storage ownership (is_external_memory=false frees on last
-  // release; true never frees) and ref_count (default one live handle).
-  Memory()
+  // Empty bank record: allocates nothing and owns nothing.
+  Memory() = default;
+  // Owned allocation constructor: allocates the storage (including both sides
+  // for a dual Both slot) and owns it.  Size zero creates an owned zero-size
+  // typed slot without allocating.
+  explicit Memory(const Long size_, const MemType mem_type_,
+                  const Long alignment_ = 1)
       : p(NULL),
 #ifdef QLAT_USE_ACC
         p_acc(NULL),
 #endif
-        size(0),
-        mem_type(get_default_mem_type()),
-        alignment(1),
+        size(size_),
+        mem_type(mem_type_),
+        alignment((Int)alignment_),
         is_external_memory(false),
-        ref_count(0)
+        ref_count(1)
   {
+    check_metadata(size_, mem_type_, alignment_);
+    if (size > 0) {
+      allocate_owned_storage();
+    }
   }
+  // Explicit-pointer constructor: the pointer(s) always wrap external memory.
+  // It never allocates and never frees; is_external_memory is unconditionally
+  // true.
   Memory(void* p_, void* p_acc_, const Long size_, const MemType mem_type_,
-         const Long alignment_, const bool is_external_memory_ = false,
-         const Long ref_count_ = 1)
+         const Long alignment_ = 1)
       : p(p_),
 #ifdef QLAT_USE_ACC
         p_acc(p_acc_),
@@ -149,31 +158,23 @@ struct API Memory {
         size(size_),
         mem_type(mem_type_),
         alignment((Int)alignment_),
-        is_external_memory(is_external_memory_),
-        ref_count(ref_count_)
+        is_external_memory(true),
+        ref_count(1)
   {
+    check_metadata(size_, mem_type_, alignment_);
 #ifndef QLAT_USE_ACC
     qassert(p_acc_ == NULL);
 #else
     (void)p_acc_;
 #endif
-    qassert(size_ >= 0);
-    qassert(alignment_ > 0);
-    qassert(alignment_ <= (Long)std::numeric_limits<Int>::max());
-    qassert(ref_count_ > 0);
+    qassert(size == 0 or p != NULL);
+    qassert(get_p_acc() == NULL or is_both_dual_mem_type(mem_type));
+    qassert(not is_both_dual_mem_type(mem_type) or size == 0 or
+            (p != NULL and get_p_acc() != NULL));
   }
-  Memory(const Memory& other)
-      : p(other.p),
-#ifdef QLAT_USE_ACC
-        p_acc(other.p_acc),
-#endif
-        size(other.size),
-        mem_type(other.mem_type),
-        alignment(other.alignment),
-        is_external_memory(other.is_external_memory),
-        ref_count(other.ref_count)
-  {
-  }
+  // A Memory is the unique owner of its slot: copying would double-free.
+  Memory(const Memory&) = delete;
+  Memory& operator=(const Memory&) = delete;
   Memory(Memory&& other) noexcept
       : p(other.p),
 #ifdef QLAT_USE_ACC
@@ -185,15 +186,7 @@ struct API Memory {
         is_external_memory(other.is_external_memory),
         ref_count(other.ref_count)
   {
-    other.clear();
-  }
-  Memory& operator=(const Memory& other)
-  {
-    if (this != &other) {
-      Memory tmp(other);
-      swap(tmp);
-    }
-    return *this;
+    other.reset_moved_from();
   }
   Memory& operator=(Memory&& other) noexcept
   {
@@ -203,7 +196,7 @@ struct API Memory {
     }
     return *this;
   }
-  ~Memory() = default;
+  ~Memory() { free_owned_storage(); }
   void swap(Memory& other) noexcept
   {
     if (this == &other) {
@@ -219,20 +212,57 @@ struct API Memory {
     std::swap(is_external_memory, other.is_external_memory);
     std::swap(ref_count, other.ref_count);
   }
+  // Release owned storage (if any) and return to the empty default record.
   void clear()
   {
     Memory tmp;
     swap(tmp);
   }
+  void reset() { clear(); }
+  // Release owned storage while keeping the live slot registration/refcount
+  // as a zero-size typed slot.  External ownership is preserved, never freed.
+  void clear_storage(const MemType target)
+  {
+    qassert(ref_count > 0);
+    Memory fresh(0, target, 1);
+    fresh.ref_count = ref_count;
+    fresh.is_external_memory = is_external_memory;
+    swap(fresh);
+  }
   //
-  // Reference count helpers.  `ref_count` is the plain non-negative count of
-  // live MemoryView handles; ownership is recorded by `is_external_memory`.
+  // Reference-count operations.  `ref_count` is the plain non-negative count
+  // of live MemoryView handles; ownership is recorded by is_external_memory.
+  // MemoryView copy/clear delegates to add_ref/release_ref; the last release
+  // clears the slot through Memory's storage release path.
+  void add_ref()
+  {
+    qassert(ref_count > 0);
+    ++ref_count;
+  }
+  void increase_ref_count() { add_ref(); }
+  bool release_ref()
+  // Returns true iff the count reached zero (slot is now empty).
+  {
+    qassert(ref_count > 0);
+    --ref_count;
+    if (ref_count != 0) {
+      return false;
+    }
+    clear();
+    return true;
+  }
+  bool decrease_ref_count() { return release_ref(); }
   Long get_ref_count() const { return ref_count; }
   bool is_owned() const { return ref_count > 0 and not is_external_memory; }
   bool is_external() const { return ref_count > 0 and is_external_memory; }
   bool is_empty() const { return ref_count == 0; }
   //
+  // Simple state accessors (the fields remain public for internal callers).
+  void* get_p() const { return p; }
   qacc Long data_size() const { return size; }
+  Long get_size() const { return size; }
+  MemType get_mem_type() const { return mem_type; }
+  Long get_alignment() const { return (Long)alignment; }
   //
   qacc void* get_p_acc() const
   {
@@ -240,6 +270,72 @@ struct API Memory {
     return p_acc;
 #else
     return NULL;
+#endif
+  }
+  //
+  // Raw storage helpers.  Higher-level execution policy (which side to use
+  // for element loops) stays in get_copy_exec_mem_type/sync_after_write.
+  void set_zero() const
+  {
+    if (size == 0) {
+      return;
+    }
+    qassert(p != NULL);
+#ifdef QLAT_USE_ACC
+    if (is_both_dual_mem_type(mem_type)) {
+      qassert(p_acc != NULL);
+      set_mem(p, 0, size, MemType::Cpu);
+      set_mem(p_acc, 0, size, MemType::Acc);
+      return;
+    }
+#endif
+    set_mem(p, 0, size, get_storage_mem_type(mem_type));
+  }
+  void copy_from(const Memory& src, const Long offset = 0,
+                 const Long count = -1)
+  {
+    const Long count_ = src.check_sync_range(offset, count);
+    qassert(0 <= offset and offset + count_ <= size);
+    if (count_ == 0) {
+      return;
+    }
+    qassert(p != NULL and src.p != NULL);
+#ifdef QLAT_USE_ACC
+    if (is_both_dual_mem_type(mem_type)) {
+      qassert(p != NULL and p_acc != NULL);
+      if (is_both_dual_mem_type(src.mem_type)) {
+        qassert(src.p != NULL and src.get_p_acc() != NULL);
+        copy_mem((char*)p + offset, MemType::Cpu, (const char*)src.p + offset,
+                 MemType::Cpu, count_);
+        copy_mem((char*)p_acc + offset, MemType::Acc,
+                 (const char*)src.get_p_acc() + offset, MemType::Acc, count_);
+      } else {
+        const MemType src_type = get_storage_mem_type(src.mem_type);
+        copy_mem((char*)p + offset, MemType::Cpu, (const char*)src.p + offset,
+                 src_type, count_);
+        copy_mem((char*)p_acc + offset, MemType::Acc,
+                 (const char*)src.p + offset, src_type, count_);
+      }
+    } else {
+      qassert(p != NULL);
+      const MemType dst_type = get_storage_mem_type(mem_type);
+      if (is_both_dual_mem_type(src.mem_type)) {
+        qassert(src.p != NULL and src.get_p_acc() != NULL);
+        if (get_eff_mem_type(mem_type) == MemType::Acc) {
+          copy_mem((char*)p + offset, dst_type,
+                   (const char*)src.get_p_acc() + offset, MemType::Acc, count_);
+        } else {
+          copy_mem((char*)p + offset, dst_type, (const char*)src.p + offset,
+                   MemType::Cpu, count_);
+        }
+      } else {
+        qassert(src.p != NULL);
+        copy_mem((char*)p + offset, dst_type, (const char*)src.p + offset,
+                 get_storage_mem_type(src.mem_type), count_);
+      }
+    }
+#else
+    std::memcpy((char*)p + offset, (const char*)src.p + offset, count_);
 #endif
   }
   //
@@ -291,34 +387,103 @@ struct API Memory {
   // single documented exception to the AGENTS all-public struct rule
   // (task-254).
   Long ref_count = 0;
-  void increase_ref_count()
+  static void check_metadata(const Long size_, const MemType mem_type_,
+                             const Long alignment_)
   {
-    qassert(ref_count > 0);
-    ++ref_count;
+    (void)mem_type_;
+    qassert(size_ >= 0);
+    qassert(alignment_ > 0);
+    qassert((alignment_ & (alignment_ - 1)) == 0);
+    qassert(alignment_ <= (Long)std::numeric_limits<Int>::max());
   }
-  bool decrease_ref_count()
-  // Returns true iff the count reached zero (slot is now empty).
+  void allocate_owned_storage()
   {
-    qassert(ref_count > 0);
-    --ref_count;
-    if (ref_count != 0) {
-      return false;
+#ifdef QLAT_USE_ACC
+    if (is_both_dual_mem_type(mem_type)) {
+      p = alloc_mem(size, MemType::Cpu, alignment);
+      qassert(p != NULL);
+      try {
+        p_acc = alloc_mem(size, MemType::Acc, alignment);
+      } catch (...) {
+        free_mem(p, size, MemType::Cpu, alignment);
+        p = NULL;
+        throw;
+      }
+      qassert(p_acc != NULL);
+      qassert(((uintptr_t)p) % (uintptr_t)alignment == 0);
+      qassert(((uintptr_t)p_acc) % (uintptr_t)alignment == 0);
+      return;
     }
-    if (not is_external_memory) {
-      const Long bytes = size;
+#endif
+    p = alloc_mem(size, get_storage_mem_type(mem_type), alignment);
+    qassert(p != NULL);
+    qassert(((uintptr_t)p) % (uintptr_t)alignment == 0);
+  }
+  void free_owned_storage()
+  {
+    if (is_external_memory) {
+      return;
+    }
+    if (size > 0) {
       if (is_both_dual_mem_type(mem_type)) {
         if (p != NULL) {
-          free_mem(p, bytes, MemType::Cpu, alignment);
+          free_mem(p, size, MemType::Cpu, alignment);
         }
         if (get_p_acc() != NULL) {
-          free_mem(get_p_acc(), bytes, MemType::Acc, alignment);
+          free_mem(get_p_acc(), size, MemType::Acc, alignment);
         }
       } else if (p != NULL) {
-        free_mem(p, bytes, get_storage_mem_type(mem_type), alignment);
+        free_mem(p, size, get_storage_mem_type(mem_type), alignment);
       }
     }
-    clear();
-    return true;
+    p = NULL;
+#ifdef QLAT_USE_ACC
+    p_acc = NULL;
+#endif
+  }
+  void reset_moved_from() noexcept
+  {
+    p = NULL;
+#ifdef QLAT_USE_ACC
+    p_acc = NULL;
+#endif
+    size = 0;
+    mem_type = get_default_mem_type();
+    alignment = 1;
+    is_external_memory = false;
+    ref_count = 0;
+  }
+  // Memory-owned type conversion: storage operation only (no bank index, no
+  // view/map propagation).  External memory is immutable here: any call
+  // rejects without allocation, free, copy or relabel.  Owned storage
+  // (sole-owned or shared; refcount preserved) is reallocated in place when
+  // the storage layout changes (data, size, alignment and refcount preserved)
+  // and old storage is destroyed through the temporary's destructor;
+  // zero-size/equivalence cases only relabel.  Only friend MemoryView (via
+  // its set_mem_type entry point) may call this.
+  void set_mem_type(const MemType target)
+  {
+    qassert(ref_count > 0);
+    if (is_external_memory) {
+      qerr("Memory::set_mem_type: external memory cannot change memory type");
+    }
+    if (mem_type == target) {
+      return;
+    }
+    if (size == 0) {
+      qassert(not is_both_dual_mem_type(target) or
+              (p == NULL and get_p_acc() == NULL));
+      mem_type = target;
+      return;
+    }
+    if (is_same_mem_type(mem_type, target)) {
+      mem_type = target;
+      return;
+    }
+    Memory new_memory(size, target, alignment);
+    new_memory.ref_count = ref_count;
+    new_memory.copy_from(*this);
+    swap(new_memory);
   }
   friend struct MemoryView;
   friend void memory_view_copy_construct(MemoryView* self,
@@ -344,8 +509,6 @@ API Memory& get_memory(const Long memory_index);
 API const Memory& get_memory_const(const Long memory_index);
 API Long memory_bank_acquire_slot();
 API void memory_bank_push_empty_slot(const Long memory_index);
-API void memory_bank_set_mem_type(const Long memory_index,
-                                  const MemType mem_type);
 API void memory_bank_sync();
 API void memory_bank_refresh_views(const Long memory_index);
 API void memory_bank_clear_owned_storage(const Long memory_index,

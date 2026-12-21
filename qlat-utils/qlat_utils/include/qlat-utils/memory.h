@@ -117,6 +117,12 @@ struct API MemoryView {
   //
   // Bank-facing metadata helpers, defined in lib/vector.cpp.
   API MemType get_slot_mem_type() const;
+  // Entry point for changing a slot's memory type: uses memory_index, calls
+  // the slot's Memory::set_mem_type(target), and refreshes p/p_acc for every
+  // registered MemoryView handle of that slot.  Rejects unregistered/negative
+  // indexes and external memory; shared owned slots are allowed.
+  API void set_mem_type(const MemType mem_type) const;
+  // Backward-compatible alias of set_mem_type.
   API void set_slot_mem_type(const MemType mem_type) const;
   API Long get_slot_size() const;
   API Long get_slot_ref_count() const;
@@ -131,9 +137,9 @@ struct API MemoryView {
   API void clear_owned_storage(const MemType target);
   API void check_consistency(const Long bytes) const;
   API static void sync_bank();
-  API static MemoryView adopt_owned(void* p, void* p_acc, const Long size,
-                                    const MemType mem_type,
-                                    const Long alignment);
+  // Allocate and own a fresh slot through Memory's owned constructor.
+  API static MemoryView adopt_owned(const Long size, const MemType mem_type,
+                                    const Long alignment = 1);
   // Attach externally allocated storage (not freed on last release).
   API static MemoryView adopt_external(void* p, void* p_acc, const Long size,
                                        const MemType mem_type,
