@@ -198,7 +198,7 @@ Example code::
     val = cache_x.get(key)
     val = cache_x.pop(key, None)
 
-The C++ ``clear_all_caches``/``clear_mem_cache``/``displayln_malloc_stats`` declarations and the public MemType/alignment helpers live in the installed 155-line ``qlat-utils/memory.h``, with the installed internal 143-line ``memory-device.h`` holding the ``qacc``/device definitions (both include each other so either include order is self-contained); ``get_alignment`` and the public MemType/copy/sync helpers are defined out-of-line in ``lib/vector.cpp``, while ``clear_all_caches``/``clear_mem_cache``/``displayln_malloc_stats`` are defined in ``lib/cache.cpp`` (``displayln_malloc_stats`` brings the guarded ``<malloc.h>`` include). ``get_alignment`` rejects ``MemType::Both`` in all builds via ``qassert``; the internal chunk/cache helpers retain the CPU-only Both mapping. ``MemCache`` and the chunk/cache-size tuning helpers live in non-installed ``lib/memory-internal.h``. ``vector.h`` and ``cache.h`` include ``memory.h`` (``cache.h`` no longer includes ``vector.h``). The Python API above is unchanged.
+The C++ ``clear_all_caches``/``clear_mem_cache``/``displayln_malloc_stats`` declarations and the public MemType/alignment helpers live in the installed 162-line ``qlat-utils/memory.h``, with the installed internal 146-line ``memory-device.h`` holding the ``qacc``/device definitions (both include each other so either include order is self-contained); ``get_alignment`` and the public MemType/copy/sync helpers are defined out-of-line in ``lib/vector.cpp``, while ``clear_all_caches``/``clear_mem_cache``/``displayln_malloc_stats`` are defined in ``lib/cache.cpp`` (``displayln_malloc_stats`` brings the guarded ``<malloc.h>`` include). ``get_alignment`` rejects ``MemType::Both`` in all builds via ``qassert``; the internal chunk/cache helpers retain the CPU-only Both mapping. ``MemCache`` and the chunk/cache-size tuning helpers live in non-installed ``lib/memory-internal.h``. ``vector.h`` and ``cache.h`` include ``memory.h`` (``cache.h`` no longer includes ``vector.h``). The Python API above is unchanged.
 
 The installed ``memory.h`` declares the allowlisted ``qacc`` items
 (``is_both_dual_mem_type``, ``get_storage_mem_type`` and ``MemoryView``'s
@@ -378,14 +378,23 @@ or, from the repository root::
 
     python3 -m unittest discover -s qlat-utils/tests -t qlat-utils -v
 
-Measured for the task-262 external-memory and remaining view-API cleanup: the
+Measured for the task-262 Memory ownership refactor and non-plain vector fix: the
 default/CUDA/cudasupport Nix install checks report **692 passed, 3061 subtests
-passed** in 8.92 s / 36.62 s / 36.53 s, with 0 skipped. The direct one-rank
-suites report **692 passed, 3073 subtests** in 8.71 s / 8.57 s / 8.57 s. The
-full two-rank suite was not rerun; the last default two-rank check ran only
+passed** in 8.87 s / 38.85 s / 38.99 s, with 0 skipped (build logs
+``tmp/memown-*-build*.log``). The direct one-rank suites report **692 passed**
+in 11.92 s / 33.85 s / 33.79 s (no subtest count in that direct environment).
+The full two-rank suite was not rerun; the last default two-rank check ran only
 ``tests/test_mpi.py`` and reported **32 passed per rank** (0.35/0.34 s). The
-full ``--group tests`` gate finished in **400.9 s** with exit 0 (all 14 builds);
-``lint.py --check`` and ``git diff --check`` are clean. The previous task-262
+full ``--group tests`` gate was not rerun for this refactor (**gate held**);
+``lint.py --check`` and ``git diff --check`` were not rerun for this docs-only
+pass. The C++ ``dist-io`` and ``selected-field`` examples passed in default,
+CUDA and cudasupport (exit 0; ``tmp/memown-examples-*``). The previous
+task-262 external-memory and remaining view-API cleanup Nix install checks
+reported **692 passed, 3061 subtests** in 8.92 s / 36.62 s / 36.53 s, with 0
+skipped; its direct one-rank suites **692 passed, 3073 subtests** in 8.71 s /
+8.57 s / 8.57 s; its gate finished in **400.9 s** (all 14 builds).
+
+The previous task-262
 API/static audit and MemoryView/view/geometry cleanup Nix checks reported
 **692 passed, 3061 subtests** in 8.86 s / 37.35 s / 37.38 s, with 0 skipped,
 its direct one-rank suites **692 passed** in 9.60 s / 34.38 s / 34.19 s (no
@@ -421,8 +430,9 @@ closures, and alloc alignment/low-level API (including ``get_alignment(MemType::
 Its sections are ``test_basic_lifecycle``, ``test_external_memory``,
 ``test_typed_empty_and_clear``, ``test_strict_access_and_null``,
 ``test_get_data_contracts``, ``test_memtype_conversions_and_both``,
-``test_sync_and_mutations``, ``test_qacc_closures`` and
-``test_alloc_alignment_and_low_level_api``. ``test_memtype_both.py`` has six
+``test_sync_and_mutations``, ``test_qacc_closures``, ``test_alloc_alignment_and_low_level_api``,
+``test_memory_type_change_ownership_rules`` and
+``test_non_plain_vector_shared_type_change``. ``test_memtype_both.py`` has six
 tests: ``test_api_functions_with_static_state_are_out_of_line``,
 ``test_memtype_both_cpp_contract``,
 ``test_memory_header_public_surface``,
@@ -435,8 +445,14 @@ rejects inline definitions/``API inline`` and forbidden includes, and checks
 the allowlisted ``qacc`` markers; it requires ``adopt_external``/
 ``is_slot_external``/``memory_view_find_bank_slot``, rejects
 ``is_view``/``set_view``/``adopt_borrowed``/``is_slot_borrowed``, and checks the
-internal ``Memory`` constructor/special-member and non-negative-``ref_count``/
-``is_external_memory`` shape; the new API/static guard scans installed
+ownership/constructor/special-member shape (default/owned/explicit-pointer
+constructors, deleted copy, noexcept move, destructor,
+``swap``/``clear``/``reset``/``clear_storage``, public refcount mutators and
+storage helpers, private ``Memory::set_mem_type`` with ``qerr`` and no
+``ref_count == 1``, ``Long ref_count = 0;`` and
+``bool is_external_memory = false;``, plus the ``new_memory(...)`` constructor
+tokens), requires ``memory_bank_set_mem_type`` absent and vector relocation via
+``relocate_non_plain_elements``; the new API/static guard scans installed
 qlat-utils headers, forbids ``API inline`` and ``API static`` function bodies,
 requires ``API`` on ``get_all_caches``, and maps the moved static-state getters
 to out-of-line definitions; the standalone probes compile ``memory.h``
