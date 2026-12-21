@@ -87,6 +87,19 @@ Return a human-readable string representation of a `cache_keys` tuple, e.g.
 Clean the Python-level cache (`clean_cache` + `cache.clear()`) and then clear
 the C++-level cache via `c.clear_all_caches()`. Timed with `@timer`.
 
+The C++ `clear_all_caches`/`clear_mem_cache` declarations and the public
+MemType helpers are in the installed minimal `qlat-utils/memory.h`; `MemCache`
+and the cache/tuning helpers (`get_mem_cache`, `get_mem_cache_max_size`,
+`get_mem_chunk_size`, etc.) moved to non-installed
+`qlat-utils/qlat_utils/lib/memory-internal.h`. `cache.h` includes `memory.h`
+(not `vector.h`). The Python API is unchanged. `displayln_malloc_stats` is
+defined out-of-line in `lib/cache.cpp` (which carries the guarded `<malloc.h>`
+include removed from `memory.h`), `get_alignment` is defined in
+`lib/vector.cpp` and rejects `MemType::Both` in all builds, and installed
+`memory.h` has no raw `inline` token (only the allowlisted `qacc`/
+`qacc_no_inline` items remain header-defined); `MemCache` and the cache/tuning
+helpers stay internal.
+
 ---
 
 ## Examples

@@ -187,8 +187,14 @@ each class) use `QLAT_ENABLE_IF_ND(IsDataValueType<M>::value)`/`... B` with
 `GaugeFieldT`, and the other derived templates keep their heads and inherit
 the base guard, while Cython/pxd one-argument declarations are unchanged.
 Default uses mangle as `Field<M, true>`, `SelectedField<M, true>`, and
-`SelectedPoints<M, true>`; layouts are unchanged, and a full qlat/Cython
-rebuild plus dependent C++ example rebuild is required. Invalid `M` is
+`SelectedPoints<M, true>`; their own data members are unchanged, but their
+embedded owning containers carry the task-260 `MemoryView` layouts
+(`vectorGeneric`: `MemoryView memory_view`, `Long n`, CPU-only 24 bytes and
+CUDA/HIP 32 bytes; `boxGeneric`: `MemoryView memory_view`, CPU-only 16 bytes and
+CUDA/HIP 24 bytes; no inline `Memory`), so the
+`Field`/`SelectedField`/`SelectedPoints`/`FieldSelection`/`PointsSelection`
+layouts changed (see the layout paragraph below) and a full qlat/Cython rebuild
+plus dependent C++ example rebuild is required. Invalid `M` is
 SFINAE-rejected for the guarded classes; invalid `M` through unguarded
 derived `FieldM<M, ...>` remains a hard base-class error.
 
@@ -196,39 +202,130 @@ Public data containers follow the same constrained-derived pattern.
 `handle.h` provides the unguarded generic bases `HandleGeneric`,
 `ConstHandleGeneric`, `VectorGeneric`, `ConstVectorGeneric`, `ArrayGeneric`
 and `ConstArrayGeneric`; `vector.h` provides `vectorGeneric`/`boxGeneric`.
-The public wrappers `Handle<M, B>`, `ConstHandle<M, B>`, `Vector<M, B>`,
-`ConstVector<M, B>`, `Array<M, N, B>`, `ConstArray<M, N, B>`, `vector<M, B>`
-and `box<M, B>` are guarded derived classes with B defaulted true and class
-head `QLAT_ENABLE_IF(IsDataValueType<M>::value)` (third parameter after `N`
-for arrays); `ConstVector`/`ConstArray` are forward-declared defaulted IF and
-defined with `QLAT_ENABLE_IF_ND(IsDataValueType<M>::value) B`, and
-`Vector::as_const()`/`Array::as_const()` are out-of-line ND definitions. They
-inherit constructors with `using Base::Base`, default their special members
-and add explicit base conversions. `ConstHandle(const Handle<M>&)`,
-`ConstVector(const Vector<M>&)`/assignment and
-`ConstArray(const Array<M, N>&)`/assignment are one-way conversions;
-`Vector::as_const()` returns `ConstVector`, `Array::as_const()` returns the
-new `ConstArray`, and `ConstVector`/`ConstArray` `as_const()` return themselves;
-there is no reverse conversion. `Array` is also constructible from and
-assignable from `Vector<M>` (requiring `N == vec.size()`), as is
-`ArrayGeneric`. Public `Vector`/`ConstVector` remain 16-byte views; public
-`Array`/`ConstArray` are pointer-sized standard-layout views
-with `offsetof(..., p)==0`. `ArrayGeneric` is access-only: a fixed-`N`
-non-owning view with constructors, `operator[]`, `data`, `size`,
-`data_size`, `as_const` and view assignment, but no arithmetic, storage,
-resize, variable-length behavior or `get_data`. Default uses mangle as
-`Handle<M, true>`, `ConstHandle<M, true>`, `Vector<M, true>`,
-`ConstVector<M, true>`, `Array<M, N, true>`, `ConstArray<M, N, true>`,
-`vector<M, true>` and `box<M, true>`; layouts are unchanged, but a full
-qlat/Cython/dependent-example rebuild is required. `handle.h` includes
-`type-traits.h` and needs the `IsDataValueType<M>` specializations visible
-before public wrappers are instantiated: include `types.h` (or a header that
-includes it) first; the generic bases remain usable without data traits.
-Cython/pxd declarations expose the generic bases for non-data uses
-(`vector[T].v` is `VectorGeneric[T]`, `box[T].v` is `HandleGeneric[T]`);
-external/Cython code passing `.v` to a public `Vector<M>` parameter constructs
-`Vector<M>(v.p, v.n)` explicitly. All 27 `box<Geometry>` uses remain on public
-`box`; the 16 concrete non-data boxes use `boxGeneric`.
+The memory helpers (`get_eff_mem_type` among them), both `alloc_mem`/both
+`free_mem` overloads, `copy_mem`, `set_mem`, `get_copy_exec_mem_type`,
+`sync_after_write`, `clear_mem_cache`/`clear_all_caches`,
+`displayln_malloc_stats` and `MemoryView` live in the installed minimal
+`memory.h` (252 lines; includes only `config.h`, `env.h`, `qacc.h`,
+`qassert.h`, `timer.h` and `<cstddef>`; the guarded `<malloc.h>` moved with `displayln_malloc_stats` to `lib/cache.cpp` and is no longer in `memory.h`; it does not
+include `vector.h`, `handle.h`, `utils.h`, `qacc-func.h`, `cache.h` or STL
+containers). `MemoryStats`/`MemCache`, `alloc_mem_alloc`/`free_mem_free`, the
+tuning helpers (`get_mem_chunk_size`, `get_chunked_mem_size`,
+`get_mem_cache_max_size`, `get_alloc_mem_max_size`,
+`get_effective_alignment`, `get_mem_cache`), `MemoryViewMap`/
+`get_memory_view_map` and the memory bank are now in non-installed
+`qlat-utils/qlat_utils/lib/memory-internal.h`; `lib/vector.cpp` and
+`lib/cache.cpp` include it. `vector.h` includes `memory.h` and retains
+`vector`/`box` using public `MemoryView` methods; `qacc-func.h` and `cache.h`
+include `memory.h` (`cache.h` no longer includes `vector.h`); the old
+`get_memory()` methods are removed. `everything.pxd` no longer declares the
+`Memory` cppclass and keeps only the `memory.h` extern block with
+`displayln_malloc_stats`, `clear_mem_cache` and `clear_all_caches`.
+
+  The installed `memory.h` has no raw `inline` token (no `API inline` and no line-leading `inline` declarations). Only the allowlisted `qacc`/device items remain header-defined: `qacc bool is_both_dual_mem_type`, `qacc MemType get_storage_mem_type`, and `MemoryView`'s `qacc` `data()`, `data_acc()`, `get_p_acc()` and `null()`. Device-pass special members (default/copy/move constructor, copy/move assignment, destructor and `swap`) are header-defined under `#ifdef QLAT_IN_ACC` with `qacc_no_inline`; host special members are `API` declarations in `memory.h` with definitions in `lib/vector.cpp` guarded by `#ifndef QLAT_IN_ACC`; host `clear()` is out-of-line as well. All other non-template functions are out-of-line `API` declarations: `get_alignment`, `get_mem_type_comm_use_acc`, `is_same_mem_type`, `get_eff_mem_type`, `get_comm_mem_type`, `is_same_comm_mem_type`, `get_copy_exec_mem_type(MemType, MemType)` and `sync_after_write(MemoryView&, MemType)` are defined in `lib/vector.cpp`; `displayln_malloc_stats` is defined in `lib/cache.cpp` and its guarded `<malloc.h>` include moved there from `memory.h`. `clear_mem_cache`/`clear_all_caches`, `alloc_mem`/`free_mem`/`copy_mem`/`set_mem` and the `MemoryView` clear/bank/adopt methods were already out-of-line. `get_alignment` unconditionally `qassert(mem_type != MemType::Both)`; its old Both forwarding/conditional handling is removed, non-Both env behavior is unchanged, low-level `alloc_mem`/`free_mem`/`copy_mem`/`set_mem` already assert Both, and container storage maps through `get_storage_mem_type()`.
+`struct API Memory` is internal to `lib/memory-internal.h`; it keeps `p`,
+conditional `p_acc`, `Long size`, `mem_type`, `Int alignment = 1` and the
+private signed `ref_count` (friends `MemoryView` and the four
+`memory_view_*` helpers), public `get_ref_count()`/`is_owned()`/
+`is_borrowed()`/`is_empty()`, and private counting mutators. Alignment is
+owned by each internal `Memory` record and reset to 1 on last release; its
+layout is unchanged (32 bytes CPU-only, alignment at 20; 40 bytes CUDA/HIP,
+alignment at 28). `MemoryView` has exactly public `Long memory_index = -1`,
+`void* p` (host side) and `void* p_acc` only under `#ifdef QLAT_USE_ACC`
+(accelerator side; CPU-only has no `p_acc` member); no `mem_type`/`size`/`n`;
+standard-layout, not trivially copyable. Its allowlisted `qacc` device accessors are `data()`, `data_acc()`, `get_p_acc()` and `null()`; device-pass special members are raw/no-map under `QLAT_IN_ACC` with `qacc_no_inline`; host default/copy/move/assignment/destructor/swap and `clear()` are declared in `memory.h` and defined out-of-line in `lib/vector.cpp`; there is no raw `inline` token; the bank-facing `get_slot_mem_type`,
+`set_slot_mem_type`, `get_slot_size`, `get_slot_ref_count`,
+`is_slot_owned`, `is_slot_borrowed`, `is_slot_empty`, `can_write_slot`,
+`is_view`, `get_storage_p`, `get_storage_p_acc`, `sync_to_acc`, `sync_to_cpu`,
+`clear_owned_storage`, `check_consistency`, static `sync_bank`,
+`adopt_owned(p, p_acc, size, mem_type, alignment)` and
+`adopt_borrowed(p, size, mem_type)` (no `memory_index` argument) are public
+declarations with out-of-line definitions. `adopt_owned` validates alignment
+(positive, power of two, fits `Int`), stores it and asserts `p_acc` is NULL in
+CPU-only builds; `adopt_borrowed` rejects Both and stores alignment 1.
+`MemoryView` provides only `get_p_acc()` for raw pointer access (NULL
+CPU-only); host out-of-line paths read/write/swap `p_acc` directly under
+`#ifdef QLAT_USE_ACC`; `data()` uses `p` on the host and `get_p_acc()` on the
+device, `data_acc()` requires `p_acc` and errors in CPU-only builds, and
+`null()` checks `p == NULL and get_p_acc() == NULL`.
+`vectorGeneric<M>` has `MemoryView memory_view; Long n = 0;` (CPU-only 24
+bytes, CUDA/HIP 32 bytes) and `boxGeneric<M>` has `MemoryView memory_view;`
+only (CPU-only 16 bytes, CUDA/HIP 24 bytes); no local `mem_type` and no direct
+`memory_index`/`mem_type` fields. `get_memory_index()` returns
+`memory_view.memory_index`; host-only `get_mem_type()`/`is_view()` read the
+slot through public `MemoryView` methods. Copy registers/increments, move
+transfers registration and leaves the source empty, `qswap`/`qswap_cast`
+swap `MemoryView`/`n`; deep copy assignment and `std::vector` assignment
+require an empty or sole-owned destination. `clear()`/`init()`/`resize(0)`
+and `set_mem_type()` preserve types through bank-backed zero-size typed-empty
+slots; default-type empty may remain slotless. The host bank is the single
+out-of-line `std::vector<Memory>&`; empty indices are reused LIFO;
+`memory_bank_sync()` is wait-only, `memory_bank_refresh_views(index)`
+recomputes and propagates `p`/`p_acc`, and
+`memory_bank_clear_owned_storage` frees with `Memory.alignment`, resets it to
+1 and retains typed-empty slots. The DSO-local index map is
+`MemoryViewMap = std::map<Long, std::set<MemoryView*>>`, exposed read-only by
+`get_memory_view_map()` (host-only); a live owned/borrowed slot with magnitude
+N has exactly N registered live host views (equivalently
+`MemoryView::get_slot_ref_count()`); empty slots and index -1 are absent;
+device copies are not registered. Strict access: host uses `p`, device uses
+`get_p_acc()`/`p_acc`; a missing required pointer gives a tagged host error
+or device assert with no fallback and no `MemType`/Both probe; Cpu/Comm have
+host only, Acc/CommAcc have Acc only in CUDA/HIP (CPU-only `get_p_acc()` is
+NULL), Uvm has both in CUDA (host only in CPU-only), Both has host+Acc in
+CUDA (host only in CPU-only); typed empty/default direct data access errors,
+while zero-element `get_data*` returns an empty `Vector`. All `MemoryAcc`,
+`get_memory_bank_acc*`, `memory_bank_acc*`, per-TU symbol/helper,
+`get_memory_acc` and `qacc_memory_*` mirror APIs are removed; the old
+mirror/two-TU test files are removed; `qacc_forNB` launches directly,
+`qacc_for` keeps `qacc_barrier`, and no RDC is required. `qacc_forNB` is
+asynchronous: callers must not mutate/free captured slots until synchronized;
+last release/`set_mem_type` wait, other mutations need caller sync. User
+`MemType::Uvm` storage and `qacc_MallocManaged` are unchanged and unrelated to
+the removed bank mirror. `Field` assignment uses
+`get_copy_exec_mem_type`/`sync_after_write`; `set_field_from_pointer` keeps its
+`is_copy` flag; `FieldG`/`SelectedFieldG` Base `field` is a borrowed bank view
+of `field_gpu`, which keeps ownership/`is_copy`; its host code reads through
+the public `MemoryView`/`data()`. `FieldG::set_ghost_field`/
+`SelectedFieldG::set_ghost_field` copy path (`copy_data`) uses `data_acc()`
+under `QLAT_USE_ACC` and `data()` in CPU-only builds (where `data_acc()` would
+error because there is no `p_acc` member).
+No bank, map or `MemoryView` internals are exposed to Cython; Cython code uses
+`data()`/`size()`/`get_memory_index()` and never `.memory`. A source-wide
+audit of 83 `.pyx`/`.pxd`/`.pyx.in`/`.pxd.in` files finds zero `p_acc`,
+`memory_bank_alignment`, `memory_bank_`, `memory_index`, `MemoryView` or
+`cppclass Memory`; the qlat-utils guard checks all six tokens in its package,
+and the qlat guard checks `p_acc`. The public layouts remain `MemoryView`
+16/24, `vector` 24/32, `box` 16/24 and measured Field/SelectedField/
+FieldSelection 56/64/168 CPU-only and 72/80/216 CUDA/HIP. `test_memtype_both.cpp`
+  includes `memory.h` before `vector.h` and asserts the public layouts and
+  lifecycle/strict-access/Both/qacc/alloc-alignment/low-level API contract
+  (including `get_alignment(MemType::Both)` throws and non-Both alignments are
+  positive), not a `Memory` layout; `test_memtype_both.py` has four tests (C++
+  contract, public-surface token/inline-policy guard checking no `API inline`
+  or line-leading `inline`, `API` declarations for moved functions and
+  allowlisted `qacc` markers, standalone `memory.h` compile probe exercising
+  moved declarations, expanded Cython/PXD guard). The task-260 ABI break from inline-`Memory` handles and
+earlier `MemoryAcc`/unconditional-`p_acc` layouts remains historical.
+
+`MemType::Both` is a container-only label: in CUDA/HIP builds it owns dual
+Cpu + Acc storage in the internal `Memory` record (`p`/`p_acc`;
+`get_eff_mem_type(Both)` is `Acc`), while in CPU-only builds it behaves as Cpu
+(one Cpu allocation in the internal `Memory` record's `p`, no `p_acc` field,
+`get_eff_mem_type(Both)` is `Cpu`, explicit acc accessors require `p_acc`
+(absent; `get_p_acc()` NULL) and error, sync is a range-validated no-op); never
+Uvm. It has `show`/`read` `"both"`, `q_default_mem_type=both` rejected, no
+`_both` knobs/caches (reuse Cpu/Acc), strict explicit-only
+`sync_to_acc`/`sync_to_cpu` that are safe for every MemType (copy only for
+CUDA/HIP dual Both, no Both-requiring assert) and explicit
+`data_acc`/`get_data_acc*` requiring `p_acc` (absent in CPU-only builds); raw
+views reject Both, and Field/selection wrappers call sync unconditionally
+without probing Both. See `docs/contents/cpp-structure.md` and
+`docs/contents/qlat-core.md` for the full API and Field/Selected propagation.
+`handle.h` includes `type-traits.h` and needs the `IsDataValueType<M>`
+specializations visible before public wrappers are instantiated: include
+`types.h` (or a header that includes it) first; the generic bases remain usable
+without data traits.
 
 `IsMatrixVectorElementType<T>` in `mat-vec.h` is true exactly for `RealD`,
 `RealF`, `ComplexD` and `ComplexF`; `MatrixT` and `MvectorT` class heads use

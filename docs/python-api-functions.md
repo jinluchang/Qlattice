@@ -13,7 +13,11 @@ This reference is for users of the installed packages and for maintainers who ne
 (about-basis)=
 ### Extraction basis
 
-- **Packages:** `qlat_utils`, `qlat`, and `qlat_ref`, each version `1.22`, from the workspace sources (Python 3.14.10). The `qlat_utils` Python API was refreshed from the current-tree build and its DataType/DataView, removed-wrapper-class and enum-order/string-policy entries were updated from the current sources; the `qlat` and `qlat_ref` public surface is unchanged from the last installed extraction (2026-12-15). Test counts and timings for qlat-utils come from the fresh final task-210 default Nix environment: qlat-utils 686 tests / 3039 direct subtests (Nix install check 3027 subtests; 0 skipped; 5.78 s). qlat counts/timings come from the fresh final task-214 default Nix environment: qlat 170 tests / 564 subtests at one rank and 566 per rank at two ranks (3.20 s / 4.53 s and 4.54 s); its Nix install check reports 170 passed, 564 subtests. qlat-ref remains 423 tests / 226 subtests (unchanged; its 41.74 s timing was measured in the fresh task-130 environment; see the package Self-Checks pages).
+- **Packages:** `qlat_utils`, `qlat`, and `qlat_ref`, each version `1.22`, from the workspace sources (Python 3.14.10). The `qlat_utils` Python API was refreshed from the current-tree build and its DataType/DataView, removed-wrapper-class and enum-order/string-policy entries were updated from the current sources; the `qlat` and `qlat_ref` public surface is unchanged from the last installed extraction (2026-12-15) apart from task-245's `Field`/`SelectedField` `swap_sp_cast` signature `(f1, geo=None)` returning the resulting Geometry and its geometry copy-on-write behavior (no in-place Geometry mutation; `.geo` properties return detached copies). Test counts and timings for qlat-utils: 690 tests / 3050 subtests in the task-262 memory.h inline-policy Nix install checks (7.78 s default, 31.33 s CUDA, 31.43 s cudasupport; 0 skipped). The inline-policy direct one-rank suite was not rerun; the earlier task-262 public-surface direct run reported 690 passed in 7.36 s (the result-py-local jhub environment lacks pytest-subtests, so that run reports no subtest count; task-245 7.24/26.26 s; task-242 default 7.39 s). qlat: 182 passed, 2 skipped, 564 subtests in the task-262 memory.h inline-policy Nix checks (7.12 s default, 22.67 s CUDA, 22.77 s cudasupport). The inline-policy direct one-rank suite was not rerun; the earlier task-262 public-surface direct run reported 184 passed in 7.74 s (no subtest count in the jhub environment; task-245 8.00/22.02 s); the two skipped static guards reference sibling qlat-utils/examples-py trees absent from the qlat-only build. The task-262 two-rank suite was not rerun; the earlier task-262 two-rank run reported 184 passed, 566 subtests per rank (default 13.31/13.14 s; CUDA 23.89/23.91 s). A task-243 two-rank run before the 9 geometry tests passed 174 per rank (0 skipped; 4.69 s and 4.67 s; no pytest-subtests counts in that environment). The task-262 public-surface simplification and inline-policy follow-up make installed `memory.h` the minimal public header (252 lines, minimal includes, public `MemoryView`/MemType/alloc helpers/`get_copy_exec_mem_type`/`sync_after_write`/cache-clear/malloc-stat declarations) and moves `Memory`, `MemoryStats`/`MemCache`, tuning helpers, `alloc_mem_alloc`/`free_mem_free`, `MemoryViewMap`/`get_memory_view_map`, the host bank and `memory_view_*` helpers to non-installed `qlat-utils/qlat_utils/lib/memory-internal.h`. `everything.pxd` no longer declares the `Memory` cppclass and keeps only the minimal `memory.h` extern block; Cython/PXD and installed headers use public `MemoryView` methods (the old `get_memory()` methods are removed).
+
+  The installed `memory.h` has no raw `inline` token (no `API inline` and no line-leading `inline` declarations). Only the allowlisted `qacc`/device items remain header-defined: `qacc bool is_both_dual_mem_type`, `qacc MemType get_storage_mem_type`, and `MemoryView`'s `qacc` `data()`, `data_acc()`, `get_p_acc()` and `null()`. Device-pass special members (default/copy/move constructor, copy/move assignment, destructor and `swap`) are header-defined under `#ifdef QLAT_IN_ACC` with `qacc_no_inline`; host special members are `API` declarations in `memory.h` with definitions in `lib/vector.cpp` guarded by `#ifndef QLAT_IN_ACC`; host `clear()` is out-of-line as well. All other non-template functions are out-of-line `API` declarations: `get_alignment`, `get_mem_type_comm_use_acc`, `is_same_mem_type`, `get_eff_mem_type`, `get_comm_mem_type`, `is_same_comm_mem_type`, `get_copy_exec_mem_type(MemType, MemType)` and `sync_after_write(MemoryView&, MemType)` are defined in `lib/vector.cpp`; `displayln_malloc_stats` is defined in `lib/cache.cpp` and its guarded `<malloc.h>` include moved there from `memory.h`. `clear_mem_cache`/`clear_all_caches`, `alloc_mem`/`free_mem`/`copy_mem`/`set_mem` and the `MemoryView` clear/bank/adopt methods were already out-of-line. `get_alignment` unconditionally `qassert(mem_type != MemType::Both)`; its old Both forwarding/conditional handling is removed, non-Both env behavior is unchanged, low-level `alloc_mem`/`free_mem`/`copy_mem`/`set_mem` already assert Both, and container storage maps through `get_storage_mem_type()`.
+
+  The public layouts remain CPU-only `MemoryView` 16, `vector` 24, `box` 16 and CUDA/HIP `MemoryView` 24, `vector` 32, `box` 24; the internal `Memory` record remains 32/40 and is not part of the installed surface. This is an internal/ABI change that does not change the Python API; `MemoryAcc` and the mirror are removed. The Python tests include the qlat-utils `MemoryView`/`vector`/`box` public-API contract and public layouts, a standalone `memory.h` compile probe, a public-surface token/inline-policy guard (no `API inline` or line-leading `inline`; `API` declarations for the moved functions; allowlisted `qacc` markers present), expanded Cython/PXD exclusion guards, typed-empty/strict-access/get_data contracts, `get_alignment(MemType::Both)` throws/non-Both positive checks, `test_alloc_alignment_and_low_level_api`, qacc closures and `test_sync_and_mutations`; the qlat no-Both-probe/sync-helper guard and Cython/PXD `p_acc` guard (5 qlat contract tests), and 9 Geometry copy-on-write tests in `test_geometry_cow.py`. The task-239 `memory.h` header split and the task-245/250/253/257/260/262 C++ memory changes left the Python API surface unchanged; task-262 now has qlat-utils 690 tests (its `test_memtype_both.py` has four methods) and qlat 184 (5 contract tests). qlat-ref remains 423 tests / 226 subtests (unchanged; its 41.74 s timing was measured in the fresh task-130 environment; see the package Self-Checks pages).
 - **Enumeration:** public submodules were enumerated with `pkgutil`/`importlib`; functions and methods were inspected with runtime `inspect.signature()` (the Cython build uses `binding=True, embedsignature=True`); `qlat_ref.__all__` (96 entries) is authoritative for the `qlat_ref` top level. `qlat` and `qlat_utils` define no top-level `__all__`; their real public surface was derived by filtering runtime exports to package-owned objects (`__module__` inside the package), dropping internal module-local `class q` helpers and leaked third-party imports.
 - **Cython constructors:** constructor signatures for Cython `cdef` classes come from the workspace `.pyx`/`.pyx.in` source (`__init__`, then `__cinit__`, or the implicit no-argument constructor), with Cython type annotations and `not None` constraints omitted so signatures read as normal Python signatures. Pure-Python class constructors come from `inspect.signature()`. `QFile` and `QarFile` are keyword-only in source and were runtime-verified to reject positional arguments (their installed Cython class docstrings show a stale positional-first form).
 - **Descriptions:** class/function purposes and caveats come from runtime docstrings and the repository docs (`docs/qlat-utils/`, `docs/qlat/`, `docs/qlat-ref/`). No package source was modified for this inventory.
@@ -1606,6 +1610,7 @@ Base field containers, the generated 16-type `Field`/`SelectedField`/`SelectedPo
 - **Constructor:** `Field{T}(*args)` (`__init__` in `qlat/qlat/field_types.pyx.in`). Accepted forms: `Field{T}()`; `Field{T}(geo)`; `Field{T}(geo, multiplicity)` (delegates to `init_from_geo(geo=None, multiplicity=0)`).
 - **Module:** `qlat.field_types` · **Inheritance:** each `Field{T}` derives directly from `FieldBase`, which derives from `object`.
 - **Purpose:** Typed lattice fields defined on every site of a `Geometry` (one class per element type); generated from `qlat/qlat/field_types.pyx.in`.
+- **Geometry copy-on-write:** the `.geo` property returns a detached `Geometry` copy (editing it does not alter the field); `swap_sp_cast(f1, geo=None)` swaps field data and returns the resulting `Geometry` without modifying the supplied `geo` Geometry in place.
 - **Inherited methods:** all 22 public methods of `FieldBase` (listed in the `FieldBase` block above) are inherited unchanged.
 
 **Classes in the family**
@@ -1653,7 +1658,7 @@ Base field containers, the generated 16-type `Field`/`SelectedField`/`SelectedPo
 | `shift` | `(shift=None, is_reflect=False)` | all 16 |
 | `swap` | `(f1)` | all 16 |
 | `swap_cast` | `(f1)` | all 16 |
-| `swap_sp_cast` | `(f1, geo)` | all 16 |
+| `swap_sp_cast` | `(f1, geo=None)` | all 16; returns resulting `Geometry`, input `geo` not modified |
 | `write_direct` | `(fn, new_size_node=None)` | all 16 |
 | `write_sfw_direct` | `(sfw, fn, *, skip_if_exist=False)` | all 16 |
 | `glb_max` | `()` | 6 types: `FieldRealD`, `FieldRealF`, `FieldLong`, `FieldInt`, `FieldInt64t`, `FieldInt32t` |
@@ -1665,6 +1670,7 @@ Base field containers, the generated 16-type `Field`/`SelectedField`/`SelectedPo
 - **Constructor:** `SelectedField{T}(*args)` (`__init__` in `qlat/qlat/selected_field_types.pyx.in`). Accepted forms: `SelectedField{T}()`; `SelectedField{T}(fsel)` (stores `fsel`, leaves storage uninitialized); `SelectedField{T}(fsel, multiplicity)` (allocates storage when `multiplicity > 0`).
 - **Module:** `qlat.selected_field_types` · **Inheritance:** each `SelectedField{T}` derives directly from `SelectedFieldBase`, which derives from `object`.
 - **Purpose:** Typed fields stored only on the sites selected by a `FieldSelection` (one class per element type); generated from `qlat/qlat/selected_field_types.pyx.in`.
+- **Geometry copy-on-write:** the `.geo` property returns a detached `Geometry` copy (editing it does not alter the field); `swap_sp_cast(f1, geo=None)` swaps field data and returns the resulting `Geometry` without modifying the supplied `geo` Geometry in place.
 - **Inherited methods:** all 18 public methods of `SelectedFieldBase` (listed in the `SelectedFieldBase` block above) are inherited unchanged.
 
 **Classes in the family**
@@ -1705,7 +1711,7 @@ Base field containers, the generated 16-type `Field`/`SelectedField`/`SelectedPo
 | `shift` | `(shift=None, is_reflect=False)` | all 16 |
 | `swap` | `(f1)` | all 16 |
 | `swap_cast` | `(f1)` | all 16 |
-| `swap_sp_cast` | `(f1, geo)` | all 16 |
+| `swap_sp_cast` | `(f1, geo=None)` | all 16; returns resulting `Geometry`, input `geo` not modified |
 | `write_direct` | `(fn)` | all 16 |
 | `write_sfw_direct` | `(sfw, fn, *, skip_if_exist=False)` | all 16 |
 
@@ -4088,10 +4094,14 @@ consequences noted here: the array-level `get_unitarity_error` superset vs
 single-process `glb_sum`/no MPI, CGFHMC's `is_reverse_test` raising
 `NotImplementedError`, facade defaulted `dirs`, and `_fix_gauge`'s extra
 iterated-field return.  The live interface-parity tests
-(`test_ref_interface_parity.py`, 16 tests) passed in the fresh final task-214
-default Nix environment; the suite still collects 16 interface-parity tests,
-and the full 170-test suite passes with **564 subtests** at one rank and **566
-subtests per rank** at two ranks.  The inventory was checked
+(`test_ref_interface_parity.py`, 16 tests) passed in the fresh final task-250
+default environment; the suite still collects 16 interface-parity tests. The
+follow-up did not rerun the two-rank suite; the earlier task-262 run reported
+**184 passed, 566 subtests per rank** in both default and CUDA builds
+(13.31/13.14 s default; 23.89/23.91 s CUDA). The inline-policy direct one-rank suite was not rerun; the earlier task-262 public-surface direct one-rank default run reported **184 passed** in 7.74 s (no subtest count in the jhub environment); the earlier task-262 follow-up reported 184 passed, 564 subtests
+at one rank (8.07 s default, 23.12 s CUDA); a task-243 two-rank run
+before the 9 geometry tests reported 174 passed per rank at two ranks with no
+subtest counts available in that environment.  The inventory was checked
 mechanically against its contract tables (all shared names, extras, topic
 modules, type interfaces and type extras represented).
 

@@ -141,6 +141,15 @@ In an MPI environment, all ranks must agree on the filesystem state before proce
 | `clear_all_caches()` | Clear all internal caches (directory, mem, etc.). |
 | `clear_mem_cache()` | Clear only the memory buffer cache. |
 
+The C++ declarations of `clear_mem_cache` and `clear_all_caches` (and
+`displayln_malloc_stats`) live in the installed `qlat-utils/memory.h`;
+`everything.pxd` binds them in its `memory.h` extern block. The Python names
+above and their behavior are unchanged. The `displayln_malloc_stats` definition
+is in `qlat-utils/qlat_utils/lib/cache.cpp`, which carries the guarded
+`<malloc.h>` include; installed `memory.h` has no raw `inline` token (only the
+allowlisted `qacc`/`qacc_no_inline` items are header-defined) and
+`get_alignment` rejects `MemType::Both`.
+
 ---
 
 ## Diagnostics

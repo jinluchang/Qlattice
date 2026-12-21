@@ -61,7 +61,7 @@ sf = SelectedFieldRealD(fsel, multiplicity) # with given multiplicity
 | `total_site` | `Coordinate` | Total lattice dimensions |
 | `multiplicity` | `int` | Number of elements per site |
 | `sizeof_m` | `int` | Size of one element in bytes |
-| `geo` | `Geometry` | The lattice geometry |
+| `geo` | `Geometry` | Detached copy of the lattice geometry; editing it does not alter the field |
 
 ## Assignment and Copying
 
@@ -79,7 +79,16 @@ sf  @= sp                   # SelectedField ← SelectedPoints
 | `set_zero()` | Set all elements to zero |
 | `swap(f1)` | Swap contents with another `SelectedField` of the same type |
 | `swap_cast(f1)` | Swap raw bytes with a `SelectedFieldChar` |
-| `swap_sp_cast(sp, geo)` | Swap raw bytes with a `SelectedPointsChar` (does not affect `psel`/`fsel`) |
+| `swap_sp_cast(sp, geo=None)` | Swap raw bytes (and optional geometry) with a `SelectedPointsChar`; returns the resulting `Geometry`; the input `geo` is not modified and `psel`/`fsel` are unaffected |
+
+```python
+geo = sf.swap_sp_cast(sp)          # swap field data; returns resulting geometry
+geo = sf.swap_sp_cast(sp, geo)     # optional geometry swap; rebind the result
+```
+
+Geometry updates use copy-on-write internally, so a `Geometry` reachable
+through another field or a cache is not mutated; the `.geo` property is a
+detached copy.
 
 ## Mutation Operations
 

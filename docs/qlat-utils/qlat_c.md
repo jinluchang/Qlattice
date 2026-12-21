@@ -41,6 +41,65 @@ object.
 
 The path is resolved relative to the package directory under `lib/`.
 
+### Cython/PXD Header Bindings
+
+`everything.pxd` follows the C++ public header split: only
+`clear_mem_cache`, `clear_all_caches` and `displayln_malloc_stats` are declared
+in the `cdef extern from "qlat-utils/memory.h"` block, while the `vector.h`
+block keeps `vector`/`box` and the `cache.h` block keeps `get_all_caches_info`.
+The installed `memory.h` is the minimal public memory header (252 lines; includes
+only `config.h`, `env.h`, `qacc.h`, `qassert.h`, `timer.h` and `<cstddef>`; the guarded `<malloc.h>` moved with `displayln_malloc_stats` to `lib/cache.cpp` and is no longer in `memory.h`); it exposes `MemoryView`, `get_alignment`, the MemType
+helpers, `alloc_mem`/`free_mem`/`copy_mem`/`set_mem`, `get_copy_exec_mem_type`,
+`sync_after_write`, the cache-clear functions and the malloc-stat helper.
+
+The installed `memory.h` has no raw `inline` token (no `API inline` and no line-leading `inline` declarations). Only the allowlisted `qacc`/device items remain header-defined: `qacc bool is_both_dual_mem_type`, `qacc MemType get_storage_mem_type`, and `MemoryView`'s `qacc` `data()`, `data_acc()`, `get_p_acc()` and `null()`. Device-pass special members (default/copy/move constructor, copy/move assignment, destructor and `swap`) are header-defined under `#ifdef QLAT_IN_ACC` with `qacc_no_inline`; host special members are `API` declarations in `memory.h` with definitions in `lib/vector.cpp` guarded by `#ifndef QLAT_IN_ACC`; host `clear()` is out-of-line as well. All other non-template functions are out-of-line `API` declarations: `get_alignment`, `get_mem_type_comm_use_acc`, `is_same_mem_type`, `get_eff_mem_type`, `get_comm_mem_type`, `is_same_comm_mem_type`, `get_copy_exec_mem_type(MemType, MemType)` and `sync_after_write(MemoryView&, MemType)` are defined in `lib/vector.cpp`; `displayln_malloc_stats` is defined in `lib/cache.cpp` and its guarded `<malloc.h>` include moved there from `memory.h`. `clear_mem_cache`/`clear_all_caches`, `alloc_mem`/`free_mem`/`copy_mem`/`set_mem` and the `MemoryView` clear/bank/adopt methods were already out-of-line. `get_alignment` unconditionally `qassert(mem_type != MemType::Both)`; its old Both forwarding/conditional handling is removed, non-Both env behavior is unchanged, low-level `alloc_mem`/`free_mem`/`copy_mem`/`set_mem` already assert Both, and container storage maps through `get_storage_mem_type()`.
+`Memory` (with `p`, conditional `p_acc`, `Long size`, `MemType mem_type`,
+`Int alignment = 1`, private signed `Long ref_count`), `MemoryStats`/`MemCache`,
+`alloc_mem_alloc`/`free_mem_free`, the tuning helpers, `MemoryViewMap`/
+`get_memory_view_map`, the host memory bank and the `memory_view_*` lifecycle
+helpers now live in non-installed
+`qlat-utils/qlat_utils/lib/memory-internal.h`; `lib/vector.cpp` and
+`lib/cache.cpp` include it. The `Memory` cppclass is removed from
+`everything.pxd`; `vector[T]` exposes `Long n` plus its methods (no
+`memory_index`), and `box[T]` exposes no fields (no `memory_index`, `n` or size
+accessor); no memory-bank, index-map, `MemoryView` or `MemoryAcc` mirror API is
+exposed to Cython. Cython code uses `data()`/`size()`/`get_memory_index()` and
+never `.memory` (for example `qm_action.pyx`).
+`MemoryView` keeps public `memory_index`/`p` and conditional `p_acc`
+(`#ifdef QLAT_USE_ACC`; CPU-only 16 bytes, CUDA/HIP 24 bytes), is
+standard-layout and not trivially copyable, and is not declared to Cython. Its allowlisted `qacc` device accessors are `data()`, `data_acc()`, `get_p_acc()` and `null()`; device-pass special members are raw/no-map under `QLAT_IN_ACC` with `qacc_no_inline`; host default/copy/move/assignment/destructor/swap and `clear()` are declared in `memory.h` and defined out-of-line in `lib/vector.cpp`; there is no raw `inline` token. The bank-facing `get_slot_mem_type`,
+`set_slot_mem_type`, `get_slot_size`, `get_slot_ref_count`, `is_slot_owned`,
+`is_slot_borrowed`, `is_slot_empty`, `can_write_slot`, `is_view`,
+`get_storage_p`, `get_storage_p_acc`, `sync_to_acc`, `sync_to_cpu`,
+`clear_owned_storage`, `check_consistency`, static `sync_bank`,
+`adopt_owned(p, p_acc, size, mem_type, alignment)` and
+`adopt_borrowed(p, size, mem_type)` are public declarations with out-of-line
+definitions. `adopt_owned` validates alignment (positive, power of two, fits
+`Int`), stores it and asserts `p_acc` is NULL in CPU-only builds;
+`adopt_borrowed` rejects Both and stores alignment 1. Host out-of-line paths
+read/write/swap `p_acc` directly under `#ifdef QLAT_USE_ACC`; `data()` uses `p`
+on the host and `get_p_acc()` on the device, `data_acc()` requires `p_acc` and
+errors in CPU-only builds, and `null()` checks
+`p == NULL and get_p_acc() == NULL`. Host `qacc_for`/`qacc_forNB` `[=]` closure
+copies register/increment in the index map; device copies copy raw fields with
+no map/refcount work. All `MemoryAcc`, `get_memory_bank_acc*`, `memory_bank_acc*`,
+per-TU symbol, `get_memory_acc` and `qacc_memory_*` mirror APIs are removed.
+A source-wide audit of 83 `.pyx`/`.pxd`/`.pyx.in`/`.pxd.in` files finds zero
+`p_acc`, `memory_bank_alignment`, `memory_bank_`, `memory_index`, `MemoryView`
+or `cppclass Memory`; the qlat-utils guard checks all six tokens in its package,
+and the qlat guard checks `p_acc`. The qlat-utils `test_memtype_both.py` has four tests (the C++ public-API
+contract, the public-surface token/inline-policy guard checking no `API inline`
+or line-leading `inline`, `API` declarations for the moved functions and the
+allowlisted `qacc` markers, the standalone `memory.h` compile probe exercising
+the moved declarations, and the expanded Cython/PXD guard); `get_alignment(MemType::Both)`
+throws and non-Both alignments are positive. The public layouts remain `MemoryView` 16/24,
+`vector` 24/32, `box` 16/24 and measured Field/SelectedField/FieldSelection
+56/64/168 CPU-only and 72/80/216 CUDA/HIP; the internal `Memory` record retains
+32/40 bytes and is not part of the installed surface.
+No Python name or signature changes; see
+[the C++ structure guide](../contents/cpp-structure.md) for the header
+ownership and include graph.
+
 ### Coordinate Operations
 
 Functions for mapping between lattice coordinates and linear indices, and for

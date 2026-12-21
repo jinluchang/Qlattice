@@ -143,7 +143,8 @@ Get or set the total lattice dimensions.
 
 ### `geo -> Geometry`
 
-A `Geometry` constructed from `total_site` with no halo expansion.
+A new `Geometry` constructed from `total_site` with no halo expansion; it is a
+detached copy, so editing it does not affect the selection.
 
 ### `n_points -> int`
 
@@ -305,7 +306,8 @@ Create from a `PointsSelection`. Requires `psel.points_dist_type in ["l", "f", "
 
 ### `geo -> Geometry`
 
-The geometry of the underlying rank field.
+A detached `Geometry` copy of the underlying rank field; editing it does not
+change the selection or its field.
 
 ### `total_site -> Coordinate`
 

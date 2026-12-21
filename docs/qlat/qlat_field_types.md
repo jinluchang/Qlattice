@@ -90,7 +90,7 @@ The second argument specifies how many elements per site.
 
 | Property | Type | Description |
 |---|---|---|
-| `geo` | `Geometry` | The lattice geometry of the field |
+| `geo` | `Geometry` | Detached copy of the field's lattice geometry; editing it does not alter the field |
 | `total_site` | `Coordinate` | Total lattice dimensions |
 | `n_sites` | `int` | Number of local sites stored on this node |
 | `multiplicity` | `int` | Number of elements per site |
@@ -179,8 +179,15 @@ Other assignment methods:
 f2 = f.copy(is_copying_data=True)  # deep copy (or shallow if False)
 f.swap(f1)                         # swap data with another Field{Type}
 f.swap_cast(f1)                    # swap with FieldChar (byte-cast)
-f.swap_sp_cast(sp, geo)            # swap with SelectedPointsChar (byte-cast)
+geo = f.swap_sp_cast(sp)           # swap with SelectedPointsChar; return resulting geometry
+geo = f.swap_sp_cast(sp, geo)      # optional geometry swap; geo input is not modified
 ```
+
+`swap_sp_cast(f1, geo=None)` returns the resulting `Geometry`; rebind the
+variable (`geo = f.swap_sp_cast(sp, geo)`).  The supplied `geo` is copied and
+never modified in place, and the field's `.geo` property is a detached copy.
+Geometry updates use copy-on-write internally, so a `Geometry` reachable
+through another field or a cache is not mutated.
 
 ## NumPy Buffer Protocol
 

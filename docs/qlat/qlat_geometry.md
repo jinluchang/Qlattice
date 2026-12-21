@@ -16,7 +16,8 @@ Source: `qlat/qlat/geometry.pyx`
 3. [Empty Geometry — the Empty-But-Safe Contract](#empty-geometry--the-empty-but-safe-contract)
 4. [`geo_resize` Function](#geo_resize-function)
 5. [`geo_eo` Function](#geo_eo-function)
-6. [Examples](#examples)
+6. [Geometry Ownership and Copy-on-Write](#geometry-ownership-and-copy-on-write)
+7. [Examples](#examples)
 
 ---
 
@@ -375,6 +376,33 @@ geo_odd = q.geo_eo(geo_base, 1)
 print(geo_odd.eo)              # 1
 print(geo_odd.local_volume)    # 256 (half of 512)
 ```
+
+---
+
+## Geometry Ownership and Copy-on-Write
+
+`Geometry` has value semantics at the Python boundary: `geo_resize` and
+`geo_eo` return a new `Geometry` and never modify the source.  The `.geo`
+properties of `Field`, `SelectedField`, `SelectedPoints`, `PointsSelection`
+and `FieldSelection` also return detached `Geometry` copies; editing such a
+copy does not change the underlying field or selection.
+
+On the C++ side `Field` and `SelectedField` store `box<Geometry>`, but updates
+install a fresh owning `Geometry` rather than mutating geometry reachable
+through a shared, cached or viewing handle.  `set_geo`/`set_geo_eo` (C++ only)
+validate and reinstall the geometry; `Field::init`/`init_zero`,
+`SelectedField` copy assignment and `set_view_cast`, `set_field_from_pointer`
+and the geometry cache box helpers likewise allocate fresh geometry.
+Geometry cache getters return `const Geometry&`, and `make_geo_from_psel` /
+`set_geo_from_psel` keep `PointsSelection` geometry interop independent of
+the source storage.
+
+`Field`/`SelectedField` `swap_sp_cast(f1, geo=None)` follows the same rule:
+it returns the resulting `Geometry` (the caller rebinds the variable), and
+the optional `geo` input is copied and never modified.  See
+[qlat-core](../contents/qlat-core.md) and
+[C++ structure](../contents/cpp-structure.md) for the full
+contract and the static/C++ test coverage.
 
 ---
 

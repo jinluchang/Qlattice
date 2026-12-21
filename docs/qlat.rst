@@ -138,15 +138,28 @@ Utilities
 Self-Checks
 -----------
 
-The tests are a standard-library ``unittest`` suite in ``qlat/tests/`` — **6
-test modules, 170 tests** (45 + 16 + 32 + 15 + 57 + 5);
-``test_lat_data.py`` has 57 tests and ``test_constvector_contract.py`` has 5
-``ConstVector``/``get_data_const`` contract tests, including the static guard
-tests that pass against the headers. In the fresh final task-214 default Nix
-environment the suite reports **170 passed** at one rank with **564 subtests**,
-and **170 passed per rank** at two ranks with **566 subtests per rank** (the
-extra two are rank-dependent subtests in ``test_lat_data.py``); 0 skipped at
-both ranks. The modules cover: 45 numerical parity tests against the pure-NumPy
+The tests are a standard-library ``unittest`` suite in ``qlat/tests/`` — **8
+test modules, 184 tests** (45 + 16 + 32 + 15 + 57 + 5 + 5 + 9);
+``test_lat_data.py`` has 57 tests, ``test_constvector_contract.py`` has 5
+``ConstVector``/``get_data_const`` contract tests and
+``test_memtype_both_contract.py`` has 5 ``MemType::Both`` static guard tests
+(including the task-242 no-Both-probe/sync-helper guard and the task-262
+Cython/PXD ``p_acc`` guard), and
+``test_geometry_cow.py`` has 9 Geometry copy-on-write tests (7 static/Cython/
+example guards, a C++ contract compile/run harness, and a Python
+``swap_sp_cast`` return/immutability check); all static guard tests pass
+against the headers. In the fresh task-262 memory.h inline-policy environment the qlat Nix install check reports **182 passed, 2 skipped, 564 subtests** in 7.12 s default, 22.67 s CUDA and 22.77 s cudasupport, where the two skipped static guards reference the sibling qlat-utils/examples-py trees absent from the qlat-only source build. The inline-policy direct default one-rank suite was not rerun; the earlier task-262 public-surface direct run reports **184 passed** in 7.74 s (no subtest count in the jhub environment). The task-262 two-rank suite
+was not rerun; the earlier task-262 two-rank run reported **184 passed, 566
+subtests per rank** (default 13.31/13.14 s; CUDA 23.89/23.91 s). Task-253 Nix checks were 181+2 skipped/564 (7.59 s default,
+25.62 s CUDA); task-250 Nix checks were 181+2 skipped/564 (8.63 s default,
+23.05 s CUDA); a task-245 recheck reported 183 passed, 564
+subtests (8.00 s default, 22.02 s CUDA) and 181 passed, 2 skipped, 564 subtests
+(7.12 s default, 24.59 s CUDA). A task-243 two-rank run before the geometry tests
+reported **174 passed per rank** (0 skipped; 4.69 s and 4.67 s; that
+environment lacks pytest-subtests, so it reports no subtest counts); the
+follow-up did not rerun the two-rank suite; the earlier task-262 run reported
+184 passed, 566 subtests per rank in both builds. The modules cover: 45
+numerical parity tests against the pure-NumPy
 ``qlat_ref`` (``test_ref_parity.py``), 16 interface-parity tests
 (``test_ref_interface_parity.py``), 32 MPI tests including 7
 ``TestMpiAutoError`` tests (``test_mpi.py``), 15 tests of the import guard itself
@@ -156,9 +169,12 @@ Cython preflight, PointsSelection/SelectedPoints adapters, ``contract_*``
 wrappers, and the Cython/C++ static guards, including enum-order,
 underlying-type, member-name pickle/string-policy, and the
 ``TestFieldSelectedGuardContract`` Field/Selected class-head and Geometry
-basic-type checks), and 5
-``ConstVector``/``get_data_const`` contract tests
-(``test_constvector_contract.py``).
+basic-type checks), 5 ``ConstVector``/``get_data_const`` contract tests
+(``test_constvector_contract.py``), 5 ``MemType::Both`` static guard tests in
+``test_memtype_both_contract.py`` (3 wrapper/FieldG/``vector_gpu`` rejection
+guards plus the task-242 no-Both-probe/sync-helper guard and the task-262
+Cython/PXD ``p_acc`` guard), and 9 Geometry COW
+tests (``test_geometry_cow.py``).
 These are the cross-checks that used to live in ``qlat-ref/tests/``; ``qlat``
 owns them because it is the package that depends on ``qlat_ref``, now as an
 unconditional check-time dependency.  The suite is part of the source tree and
@@ -195,8 +211,10 @@ with ``-n 0`` (one interpreter per rank under ``mpiexec``)::
     mpiexec -n 2 --oversubscribe --bind-to none python3 -m pytest -n 0 tests/test_mpi.py
 
 The suite is rank-aware (``q.Geometry`` picks a ``1x1x1xN`` decomposition at
-``N`` ranks and the suite derives ``total_site`` from it), so the whole suite
-also passes at two ranks.  ``tests/test_mpi.py`` branches on
+``N`` ranks and the suite derives ``total_site`` from it): the task-243
+two-rank run before the geometry tests passed 174 per rank; the earlier
+task-262 run reported 184 passed, 566 subtests per rank in both builds.
+``tests/test_mpi.py`` branches on
 ``q.get_num_node()`` instead of skipping, so its 32 tests run at both one and
 two ranks.  For a plain pip install without the test extra (no xdist), the
 equivalent override is ``-o addopts= -o required_plugins= -p no:cacheprovider``.
@@ -210,11 +228,17 @@ or, from the repository root::
 
     python3 -m unittest discover -s qlat/tests -t qlat -v
 
-Measured in the fresh final task-214 default Nix environment: the one-rank run
-reports **170 passed, 564 subtests** (0 skipped; 3.20 s); the two-rank run
-reports **170 passed per rank** and **566 subtests per rank** (0 skipped at
-both ranks; 4.53 s and 4.54 s).  The fresh Nix build install check reports
-**170 passed, 564 subtests** and passes.  There are no rank-dependent or ``qlat_ref``-import skips.
+Measured in the task-262 memory.h inline-policy environment: the qlat Nix install check reports **182 passed, 2 skipped, 564 subtests** (7.12 s default, 22.67 s CUDA, 22.77 s cudasupport). The inline-policy direct default one-rank suite was not rerun; the earlier task-262 public-surface direct run reports **184 passed** in 7.74 s (no subtest count in the jhub environment). The two skips are the static guards that reference the sibling qlat-utils/examples-py source trees absent from the qlat-only build. The task-262 two-rank suite was not
+rerun; the earlier task-262 two-rank run reported **184 passed, 566 subtests per
+rank** in both default and CUDA builds (13.31/13.14 s default, 23.89/23.91 s
+CUDA).  Task-253
+Nix checks were 181+2 skipped/564 (7.59 s default, 25.62 s
+CUDA); task-250 Nix checks were 181+2 skipped/564 (8.63 s default, 23.05 s
+CUDA); task-245 reported 183 passed, 564 subtests (8.00 s default, 22.02 s
+CUDA) and 181 passed, 2 skipped, 564 subtests (7.12 s default, 24.59 s CUDA).
+A task-243 two-rank run before the geometry tests reported **174 passed per
+rank** (0 skipped; 4.69 s and 4.67 s).  There are no rank-dependent
+or ``qlat_ref``-import skips in the direct full-tree runs.
 The parity modules import ``qlat_ref``
 unconditionally, so a missing package is a collection error rather than a skip.
 

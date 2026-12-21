@@ -36,9 +36,22 @@
 
   Default is `512` MB.
 
+  The public MemType/low-level allocation helpers are in the installed minimal
+  `memory.h`; `MemCache` and the cache/tuning declarations (`get_mem_cache`,
+  `get_mem_cache_max_size`, `get_mem_chunk_size`, `get_chunked_mem_size`,
+  `get_alloc_mem_max_size`, `get_effective_alignment`, `get_mem_stats`) live in
+  the non-installed `qlat-utils/qlat_utils/lib/memory-internal.h`. `vector.h`
+  includes `memory.h`.
+
 - `q_mem_cache_max_size_acc`
 
   Memory cache size in MB (per processes) for `qlat::vector` allocation with `mem_type=MemType::Acc`.
+
+  In CUDA/HIP builds (`QLAT_USE_ACC` defined) the Acc copy of a `MemType::Both`
+  container uses this cache size and the existing Acc cache; its Cpu copy uses
+  `q_mem_cache_max_size` and the Cpu cache. In CPU-only builds (`QLAT_USE_ACC`
+  undefined) Both has no Acc copy and maps to the Cpu cache and size. There is
+  no `q_mem_cache_max_size_both` and no separate Both cache.
 
   Default is the same as `q_mem_cache_max_size`.
 
@@ -69,6 +82,11 @@
   Default is the value of `q_alignment` (`256`).
 
   In `QLAT_USE_ACC` builds the related knobs `q_alignment_cpu`, `q_alignment_acc`, `q_alignment_uvm` and `q_alignment_comm_acc` are also available, each defaulting to `q_alignment`.
+
+  There is no `q_alignment_both`, `q_mem_chunk_size_both` or other `_both`
+  memory knob: `MemType::Both` reuses the existing Cpu and Acc alignment,
+  chunk-size and cache settings (and the existing Cpu/Acc caches). `get_alignment` rejects Both in all builds (`qassert(mem_type != MemType::Both)`), with no Both forwarding. In CPU-only builds the internal `get_mem_chunk_size`, `get_mem_cache_max_size`, `get_mem_cache` and `MemCache::init` map Both to the Cpu settings/cache; in CUDA/HIP builds those helper/cache queries reject Both. Low-level alloc/free/copy/set/memset and the internal `MemCache`
+  add/del/gc reject Both in all builds.
 
 - `q_num_threads`
 
@@ -155,6 +173,9 @@
 - `q_default_mem_type`
 
   Default is `uvm`. Possible values include `cpu`, `acc`, `comm`, `uvm`.
+  `both` is rejected: `MemType::Both` is explicit-only and valid only on
+  owning containers, never as the process default (setting
+  `q_default_mem_type=both` fails).
 
 ## Useful options
 

@@ -73,9 +73,12 @@ Parameters:
 | `multiplicity` | `int` | Number of elements per point |
 | `sizeof_m` | `int` | Size of one element in bytes |
 | `points_dist_type` | `str` | Distribution type: `"g"`, `"l"`, or `"r"` |
-| `geo` | `Geometry` | Geometry from `psel` |
+| `geo` | `Geometry` | Detached `Geometry` copy from `psel`; editing it does not alter `psel` |
 
 The `points_dist_type` property is read/write.
+`SelectedPoints` stores no `Geometry` member of its own; `.geo` and the
+`Field`/`SelectedField` `swap_sp_cast` geometry interop are value-returning
+and never mutate a shared or cached `Geometry`.
 
 ## Assignment and Copying
 
