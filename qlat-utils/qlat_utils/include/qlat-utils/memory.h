@@ -34,29 +34,14 @@ API bool& get_mem_type_comm_use_acc();
 
 API bool is_same_mem_type(const MemType t1, const MemType t2);
 
-qacc bool is_both_dual_mem_type(const MemType mem_type)
+qacc bool is_both_dual_mem_type(const MemType mem_type);
 // CUDA/HIP builds keep Both as a dual Cpu + Acc container.  CPU-only builds
 // use a single Cpu allocation and treat Both as Cpu for storage.
-{
-#ifdef QLAT_USE_ACC
-  return mem_type == MemType::Both;
-#else
-  (void)mem_type;
-  return false;
-#endif
-}
 
-qacc MemType get_storage_mem_type(const MemType mem_type)
+qacc MemType get_storage_mem_type(const MemType mem_type);
 // The single allocation/copy/free label for a container.  CPU-only Both uses
 // Cpu storage; CUDA/HIP keep the caller's label (Both is handled by the
 // dual-buffer branches).
-{
-#ifdef QLAT_USE_ACC
-  return mem_type;
-#else
-  return mem_type == MemType::Both ? MemType::Cpu : mem_type;
-#endif
-}
 
 API MemType get_eff_mem_type(const MemType mem_type);
 // Return only Cpu, Acc, Uvm.
@@ -104,74 +89,16 @@ struct API MemoryView {
   void* p_acc = NULL;
 #endif
   //
+  // Device-pass special members are defined inline in memory-device.h; host
+  // special members are defined out-of-line in lib/vector.cpp.
 #ifdef QLAT_IN_ACC
-  qacc_no_inline MemoryView() {}
-  qacc_no_inline MemoryView(const MemoryView& other)
-  {
-    memory_index = other.memory_index;
-    p = other.p;
-#ifdef QLAT_USE_ACC
-    p_acc = other.p_acc;
-#endif
-  }
-  qacc_no_inline MemoryView(MemoryView&& other) noexcept
-  {
-    memory_index = other.memory_index;
-    p = other.p;
-#ifdef QLAT_USE_ACC
-    p_acc = other.p_acc;
-#endif
-    other.memory_index = -1;
-    other.p = NULL;
-#ifdef QLAT_USE_ACC
-    other.p_acc = NULL;
-#endif
-  }
-  qacc_no_inline MemoryView& operator=(const MemoryView& other)
-  {
-    if (this != &other) {
-      memory_index = other.memory_index;
-      p = other.p;
-#ifdef QLAT_USE_ACC
-      p_acc = other.p_acc;
-#endif
-    }
-    return *this;
-  }
-  qacc_no_inline MemoryView& operator=(MemoryView&& other) noexcept
-  {
-    if (this != &other) {
-      memory_index = other.memory_index;
-      p = other.p;
-#ifdef QLAT_USE_ACC
-      p_acc = other.p_acc;
-#endif
-      other.memory_index = -1;
-      other.p = NULL;
-#ifdef QLAT_USE_ACC
-      other.p_acc = NULL;
-#endif
-    }
-    return *this;
-  }
-  qacc_no_inline ~MemoryView() {}
-  qacc_no_inline void swap(MemoryView& other) noexcept
-  {
-    if (this == &other) {
-      return;
-    }
-    const Long tmp_memory_index = memory_index;
-    memory_index = other.memory_index;
-    other.memory_index = tmp_memory_index;
-    void* tmp_p = p;
-    p = other.p;
-    other.p = tmp_p;
-#ifdef QLAT_USE_ACC
-    void* tmp_p_acc = p_acc;
-    p_acc = other.p_acc;
-    other.p_acc = tmp_p_acc;
-#endif
-  }
+  qacc MemoryView();
+  qacc MemoryView(const MemoryView& other);
+  qacc MemoryView(MemoryView&& other) noexcept;
+  qacc MemoryView& operator=(const MemoryView& other);
+  qacc MemoryView& operator=(MemoryView&& other) noexcept;
+  qacc ~MemoryView();
+  qacc void swap(MemoryView& other) noexcept;
 #else
   API MemoryView();
   API MemoryView(const MemoryView& other);
@@ -183,36 +110,10 @@ struct API MemoryView {
 #endif
   API void clear();
   //
-  qacc void* data() const
-  {
-#ifdef QLAT_IN_ACC
-    void* ptr = get_p_acc();
-    qassert(ptr != NULL);
-    return ptr;
-#else
-    qassert(p != NULL);
-    return p;
-#endif
-  }
-  qacc void* data_acc() const
-  {
-#ifdef QLAT_USE_ACC
-    qassert(p_acc != NULL);
-    return p_acc;
-#else
-    qassert(false);
-    return NULL;
-#endif
-  }
-  qacc void* get_p_acc() const
-  {
-#ifdef QLAT_USE_ACC
-    return p_acc;
-#else
-    return NULL;
-#endif
-  }
-  qacc bool null() const { return p == NULL and get_p_acc() == NULL; }
+  qacc void* data() const;
+  qacc void* data_acc() const;
+  qacc void* get_p_acc() const;
+  qacc bool null() const;
   //
   // Bank-facing metadata helpers, defined in lib/vector.cpp.
   API MemType get_slot_mem_type() const;
@@ -250,3 +151,5 @@ API void sync_after_write(MemoryView& dst, const MemType exec_mem_type);
 API void displayln_malloc_stats();
 
 }  // namespace qlat
+
+#include <qlat-utils/memory-device.h>

@@ -64,6 +64,7 @@ header_files = files(
   'matrix.h',
   'matrix-hmc.h',
   'mat-vec.h',
+  'memory-device.h',
   'memory.h',
   'mpi-auto.h',
   'mvector.h',

@@ -10,6 +10,25 @@ from tests.test_vector_cpp import find_cxx, find_include_and_lib_dirs
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 CPP_SOURCE = os.path.join(TESTS_DIR, "test_memtype_both.cpp")
 
+def compile_header_probe(compiler, include_dir, source):
+    with tempfile.TemporaryDirectory(prefix="qlat-utils-memory-header-") as tmpdir:
+        source_path = os.path.join(tmpdir, "memory-probe.cpp")
+        obj = os.path.join(tmpdir, "memory-probe.o")
+        with open(source_path, "w", encoding="utf-8") as f:
+            f.write(source)
+        command = compiler + [
+            "-std=c++17",
+            "-O0",
+            "-fno-strict-aliasing",
+            f"-I{include_dir}",
+            "-c",
+            source_path,
+            "-o",
+            obj,
+        ]
+        result = subprocess.run(command, capture_output=True, text=True, timeout=120)
+        return command, result
+
 class TestMemTypeBoth(unittest.TestCase):
     def test_cython_and_pxd_do_not_reference_p_acc(self):
         package_dir = os.path.join(os.path.dirname(TESTS_DIR), "qlat_utils")
@@ -34,10 +53,17 @@ class TestMemTypeBoth(unittest.TestCase):
     def test_memory_header_public_surface(self):
         include_dir, _lib_dir = find_include_and_lib_dirs()
         path = os.path.join(include_dir, "qlat-utils", "memory.h")
+        device_path = os.path.join(include_dir, "qlat-utils", "memory-device.h")
         if not os.path.isfile(path):
             self.skipTest(f"qlat-utils memory.h not available at {path}")
+        self.assertTrue(
+            os.path.isfile(device_path),
+            f"installed memory-device.h not available at {device_path}",
+        )
         with open(path, "r", encoding="utf-8") as f:
             text = f.read()
+        with open(device_path, "r", encoding="utf-8") as f:
+            device_text = f.read()
         forbidden = (
             "struct Memory",
             "MemoryViewMap",
@@ -64,6 +90,7 @@ class TestMemTypeBoth(unittest.TestCase):
         )
         for token in forbidden:
             self.assertNotIn(token, text, token)
+            self.assertNotIn(token, device_text, token)
         required = (
             "struct API MemoryView",
             "alloc_mem",
@@ -90,11 +117,17 @@ class TestMemTypeBoth(unittest.TestCase):
             "cache.h",
         ):
             self.assertNotIn(f"#include <qlat-utils/{header}>", text, header)
-        # Non-template functions are out-of-line unless explicitly allowlisted
-        # as qacc/hot accessors.  There must be no raw inline definitions or
-        # API inline declarations left in the installed header.
-        self.assertNotRegex(text, r"\bAPI\s+inline\b")
-        self.assertNotRegex(text, r"(?m)^\s*inline\b")
+            self.assertNotIn(f"#include <qlat-utils/{header}>", device_text, header)
+        self.assertIn("#include <qlat-utils/memory-device.h>", text)
+        self.assertIn("#include <qlat-utils/memory.h>", device_text)
+        # memory.h holds declarations only for the device/qacc items; the
+        # installed internal memory-device.h holds their inline definitions.
+        for label, header_text in (
+            ("memory.h", text),
+            ("memory-device.h", device_text),
+        ):
+            self.assertNotRegex(header_text, r"\bAPI\s+inline\b", label)
+            self.assertNotRegex(header_text, r"(?m)^\s*inline\b", label)
         moved_inline = (
             "get_alignment",
             "get_mem_type_comm_use_acc",
@@ -111,16 +144,49 @@ class TestMemTypeBoth(unittest.TestCase):
             self.assertNotRegex(
                 text, rf"(?m)^\s*(API\s+)?inline\s+[^;{{}}]*\b{name}\s*\(", name
             )
-        for allowed in (
-            "qacc bool is_both_dual_mem_type",
-            "qacc MemType get_storage_mem_type",
-            "qacc void* data() const",
-            "qacc void* data_acc() const",
-            "qacc void* get_p_acc() const",
-            "qacc bool null() const",
-            "qacc_no_inline MemoryView",
+        for declaration in (
+            "qacc bool is_both_dual_mem_type(const MemType mem_type);",
+            "qacc MemType get_storage_mem_type(const MemType mem_type);",
+            "qacc void* data() const;",
+            "qacc void* data_acc() const;",
+            "qacc void* get_p_acc() const;",
+            "qacc bool null() const;",
+            "qacc MemoryView();",
+            "API MemoryView();",
+            "#ifdef QLAT_IN_ACC",
         ):
-            self.assertIn(allowed, text, allowed)
+            self.assertIn(declaration, text, declaration)
+        for token in (
+            "MemoryView::",
+            "return mem_type == MemType::Both;",
+            "return mem_type == MemType::Both ? MemType::Cpu : mem_type;",
+            "qassert(ptr != NULL);",
+            "qassert(p != NULL);",
+            "qassert(p_acc != NULL);",
+            "memory_index = other.memory_index;",
+            "tmp_memory_index",
+            "tmp_p_acc",
+        ):
+            self.assertNotIn(
+                token, text, f"memory.h still contains inline body: {token}"
+            )
+        for definition in (
+            "qacc bool is_both_dual_mem_type(const MemType mem_type)",
+            "qacc MemType get_storage_mem_type(const MemType mem_type)",
+            "qacc void* MemoryView::data() const",
+            "qacc void* MemoryView::data_acc() const",
+            "qacc void* MemoryView::get_p_acc() const",
+            "qacc bool MemoryView::null() const",
+            "qacc MemoryView::MemoryView()",
+            "qacc MemoryView::MemoryView(const MemoryView& other)",
+            "qacc MemoryView::MemoryView(MemoryView&& other) noexcept",
+            "qacc MemoryView& MemoryView::operator=(const MemoryView& other)",
+            "qacc MemoryView& MemoryView::operator=(MemoryView&& other) noexcept",
+            "qacc MemoryView::~MemoryView()",
+            "qacc void MemoryView::swap(MemoryView& other) noexcept",
+            "#ifdef QLAT_IN_ACC",
+        ):
+            self.assertIn(definition, device_text, definition)
 
     def test_memory_header_self_contained(self):
         compiler = find_cxx()
@@ -154,6 +220,12 @@ class TestMemTypeBoth(unittest.TestCase):
             "  (void)is_same_comm_mem_type(MemType::Cpu, MemType::Cpu);\n"
             "  (void)get_copy_exec_mem_type(MemType::Cpu, MemType::Cpu);\n"
             "  if (false) {\n"
+            "    (void)mv.data();\n"
+            "    (void)mv.data_acc();\n"
+            "    (void)mv.get_p_acc();\n"
+            "    (void)mv.null();\n"
+            "  }\n"
+            "  if (false) {\n"
             "    sync_after_write(mv, MemType::Cpu);\n"
             "  }\n"
             "}\n"
@@ -180,6 +252,58 @@ class TestMemTypeBoth(unittest.TestCase):
                 result.returncode,
                 0,
                 "memory.h self-containment probe failed:\n"
+                f"command: {command}\n{result.stdout}\n{result.stderr}",
+            )
+
+    def test_memory_device_header_self_contained(self):
+        compiler = find_cxx()
+        if compiler is None:
+            self.skipTest("no C++ compiler available for the memory device probe")
+        include_dir, _lib_dir = find_include_and_lib_dirs()
+        header = os.path.join(include_dir, "qlat-utils", "memory-device.h")
+        if not os.path.isfile(header):
+            self.skipTest(f"qlat-utils memory-device.h not available at {header}")
+        body = (
+            "using namespace qlat;\n"
+            "\n"
+            "void probe()\n"
+            "{\n"
+            "  MemoryView mv;\n"
+            "  mv.clear();\n"
+            "  (void)is_both_dual_mem_type(MemType::Both);\n"
+            "  (void)get_storage_mem_type(MemType::Cpu);\n"
+            "  if (false) {\n"
+            "    (void)mv.data();\n"
+            "    (void)mv.data_acc();\n"
+            "    (void)mv.get_p_acc();\n"
+            "    (void)mv.null();\n"
+            "  }\n"
+            "}\n"
+        )
+        for label, includes in (
+            ("memory-device.h", "#include <qlat-utils/memory-device.h>\n"),
+            (
+                "memory-device-first",
+                (
+                    "#include <qlat-utils/memory-device.h>\n"
+                    "#include <qlat-utils/memory.h>\n"
+                ),
+            ),
+            (
+                "memory-first",
+                (
+                    "#include <qlat-utils/memory.h>\n"
+                    "#include <qlat-utils/memory-device.h>\n"
+                ),
+            ),
+        ):
+            command, result = compile_header_probe(
+                compiler, include_dir, includes + "\n" + body
+            )
+            self.assertEqual(
+                result.returncode,
+                0,
+                f"{label} self-containment probe failed:\n"
                 f"command: {command}\n{result.stdout}\n{result.stderr}",
             )
 
