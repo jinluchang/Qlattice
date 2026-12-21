@@ -5,6 +5,15 @@
 namespace qlat
 {  //
 
+namespace
+{
+
+void mk_grid_field_selection_cpu(FieldRank& f_rank,
+                                 const Coordinate& total_site,
+                                 const Long n_per_tslice_, const RngState& rs);
+
+}  // namespace
+
 void mk_field_selection(FieldRank& f_rank, const Geometry& geo_,
                         const int64_t val)
 // interface function
@@ -17,10 +26,12 @@ void mk_field_selection(FieldRank& f_rank, const Geometry& geo_,
   f_rank.init();
   f_rank.init(geo, 1);
   qassert(f_rank.geo().is_only_local);
-  qacc_for(index, geo.local_volume(), {
+  const MemType exec_mem_type = f_rank.field.get_mem_type();
+  qmem_for(index, geo.local_volume(), exec_mem_type, {
     int64_t& rank = f_rank.get_elem(index);
     rank = val;
   });
+  sync_after_write(f_rank.field, exec_mem_type);
 }
 
 void mk_field_selection(FieldRank& f_rank, const Coordinate& total_site,
@@ -47,6 +58,7 @@ void mk_field_selection(FieldRank& f_rank, const Coordinate& total_site,
 void set_selected_gindex(SelectedField<Long>& sfgi, const FieldSelection& fsel)
 {
   TIMER_VERBOSE("set_selected_gindex");
+  fsel.sync_to_cpu();
   const Geometry& geo = fsel.f_rank.geo();
   const Coordinate total_site = geo.total_site();
   sfgi.init(fsel, 1);
@@ -57,6 +69,7 @@ void set_selected_gindex(SelectedField<Long>& sfgi, const FieldSelection& fsel)
     const Long gindex = index_from_coordinate(xg, total_site);
     sfgi.get_elem(idx) = gindex;
   });
+  sfgi.sync_to_acc();
 }
 
 void mk_grid_field_selection(FieldRank& f_rank, const Coordinate& total_site,
@@ -66,6 +79,26 @@ void mk_grid_field_selection(FieldRank& f_rank, const Coordinate& total_site,
 // 0 to "n_per_tslice - 1" in random order (different per time slice)
 {
   TIMER_VERBOSE("mk_grid_field_selection");
+  // The grid selection builder is a host-side mixed-phase path (shuffle/FFT
+  // helpers read host pointers). Always build in a host-only temporary, then
+  // copy into the target through the Memory-aware Field assignment and sync.
+  FieldRank tmp;
+  tmp.set_mem_type(MemType::Cpu);
+  mk_grid_field_selection_cpu(tmp, total_site, n_per_tslice_, rs);
+  f_rank.init();
+  f_rank = tmp;
+  f_rank.sync_to_cpu();
+  return;
+}
+
+namespace
+{
+
+void mk_grid_field_selection_cpu(FieldRank& f_rank,
+                                 const Coordinate& total_site,
+                                 const Long n_per_tslice_, const RngState& rs)
+{
+  TIMER_VERBOSE("mk_grid_field_selection_cpu");
   const Long spatial_vol = total_site[0] * total_site[1] * total_site[2];
   const Long n_per_tslice = n_per_tslice_ == -1 ? spatial_vol : n_per_tslice_;
   qassert(n_per_tslice > 0);
@@ -165,6 +198,8 @@ void mk_grid_field_selection(FieldRank& f_rank, const Coordinate& total_site,
   shuffle_field_back(f_rank, fs, new_size_node);
 }
 
+}  // namespace
+
 void mk_field_selection(FieldRank& f_rank, const Coordinate& total_site,
                         const Long n_per_tslice, const RngState& rs)
 // interface function
@@ -188,7 +223,8 @@ void add_field_selection(FieldRank& f_rank, const PointsSelection& psel,
 {
   TIMER_VERBOSE("add_field_selection(f_rank,psel,rank_psel)");
   const Geometry& geo = f_rank.geo();
-  qthread_for(i, (Long)psel.size(), {
+  const MemType exec_mem_type = get_copy_exec_mem_type(f_rank.field, psel.xgs);
+  qmem_for(i, (Long)psel.size(), exec_mem_type, {
     const Coordinate xl = geo.coordinate_l_from_g(psel[i]);
     if (geo.is_local(xl)) {
       int64_t& rank = f_rank.get_elem(xl);
@@ -197,6 +233,7 @@ void add_field_selection(FieldRank& f_rank, const PointsSelection& psel,
       }
     }
   });
+  sync_after_write(f_rank.field, exec_mem_type);
 }
 
 void add_field_selection(FieldRank& f_rank, const FieldSelection& fsel)
@@ -205,7 +242,9 @@ void add_field_selection(FieldRank& f_rank, const FieldSelection& fsel)
 // add fsel points to f_rank. (only lower rank if already selected)
 {
   TIMER_VERBOSE("add_field_selection(f_rank,fsel)");
-  qacc_for(idx, fsel.n_elems, {
+  const MemType exec_mem_type =
+      get_copy_exec_mem_type(f_rank.field, fsel.indices);
+  qmem_for(idx, fsel.n_elems, exec_mem_type, {
     const Long index = fsel.indices[idx];
     const int64_t rank_fsel = fsel.ranks[idx];
     int64_t& rank = f_rank.get_elem(index);
@@ -213,6 +252,7 @@ void add_field_selection(FieldRank& f_rank, const FieldSelection& fsel)
       rank = rank_fsel;
     }
   });
+  sync_after_write(f_rank.field, exec_mem_type);
 }
 
 void select_rank_range(FieldRank& f_rank, const Long rank_start,
@@ -225,13 +265,15 @@ void select_rank_range(FieldRank& f_rank, const Long rank_start,
   const Geometry& geo = f_rank.geo();
   qassert(geo.is_only_local);
   // const Coordinate total_site = geo.total_site();
-  qacc_for(index, geo.local_volume(), {
+  const MemType exec_mem_type = f_rank.field.get_mem_type();
+  qmem_for(index, geo.local_volume(), exec_mem_type, {
     int64_t& rank = f_rank.get_elem(index);
     if (not((rank_start <= rank) and
             ((rank < rank_stop) or (rank_stop == -1)))) {
       rank = -1;
     }
   });
+  sync_after_write(f_rank.field, exec_mem_type);
 }
 
 void select_t_range(FieldRank& f_rank, const Long t_start, const Long t_stop)
@@ -244,7 +286,8 @@ void select_t_range(FieldRank& f_rank, const Long t_start, const Long t_stop)
   const Geometry& geo = f_rank.geo();
   qassert(geo.is_only_local);
   // const Coordinate total_site = geo.total_site();
-  qacc_for(index, geo.local_volume(), {
+  const MemType exec_mem_type = f_rank.field.get_mem_type();
+  qmem_for(index, geo.local_volume(), exec_mem_type, {
     const Coordinate xl = geo.coordinate_from_index(index);
     const Coordinate xg = geo.coordinate_g_from_l(xl);
     const Int t = xg[3];
@@ -253,6 +296,7 @@ void select_t_range(FieldRank& f_rank, const Long t_start, const Long t_stop)
       rank = -1;
     }
   });
+  sync_after_write(f_rank.field, exec_mem_type);
 }
 
 void set_n_per_tslice(FieldRank& f_rank, const Long n_per_tslice)
@@ -275,7 +319,8 @@ void set_n_per_tslice(FieldRank& f_rank, const Long n_per_tslice)
   const Long spatial_vol = total_site[0] * total_site[1] * total_site[2];
   qassert(n_per_tslice == -1 or
           (0 <= n_per_tslice and n_per_tslice <= spatial_vol));
-  qacc_for(index, geo.local_volume(), {
+  const MemType exec_mem_type = f_rank.field.get_mem_type();
+  qmem_for(index, geo.local_volume(), exec_mem_type, {
     int64_t& rank = f_rank.get_elem(index);
     if (n_per_tslice == -1 and rank < 0) {
       rank = spatial_vol;
@@ -283,6 +328,7 @@ void set_n_per_tslice(FieldRank& f_rank, const Long n_per_tslice)
       rank = -1;
     }
   });
+  sync_after_write(f_rank.field, exec_mem_type);
 }
 
 void update_field_selection(FieldSelection& fsel)
@@ -316,6 +362,7 @@ void update_field_selection(FieldSelection& fsel)
       fsel.indices[idx] = index;
     }
   });
+  fsel.sync_to_acc();
 }
 
 void set_grid_field_selection(FieldSelection& fsel,
@@ -332,8 +379,11 @@ void set_field_selection(FieldSelection& fsel, const FieldRank& f_rank)
 // strictly follow f_rank on selection
 {
   TIMER("set_field_selection(fsel,f_rank)");
+  Qassert(f_rank.initialized);
   fsel.init();
-  fsel.f_rank = f_rank;
+  FieldRank& dst = fsel.f_rank;
+  dst = f_rank;
+  dst.sync_to_cpu();
   update_field_selection(fsel);
 }
 
@@ -369,6 +419,8 @@ void set_field_selection(FieldSelection& fsel, const Coordinate& total_site,
 bool is_matching_fsel(const FieldSelection& fsel1, const FieldSelection& fsel2)
 // only check selection, does not check rank or parameter
 {
+  fsel1.sync_to_cpu();
+  fsel2.sync_to_cpu();
   const Long n_elems = fsel1.n_elems;
   if (n_elems != fsel2.n_elems) {
     return false;
@@ -391,6 +443,8 @@ bool is_containing(const PointsSelection& psel,
 // local checking
 {
   TIMER("is_containing(psel,fsel_small)");
+  psel.sync_to_cpu();
+  fsel_small.sync_to_cpu();
   const Geometry& geo = fsel_small.f_rank.geo();
   const Long n_points0 = psel.size();
   Long n_missing_points = 0;
@@ -430,6 +484,8 @@ bool is_containing(const PointsSelection& psel,
 // local checking
 {
   TIMER("is_containing(psel,psel_small)");
+  psel.sync_to_cpu();
+  psel_small.sync_to_cpu();
   if (psel.points_dist_type != psel_small.points_dist_type) {
     return false;
   }
@@ -469,6 +525,8 @@ bool is_containing(const FieldSelection& fsel, const FieldSelection& fsel_small)
 // local checking
 {
   TIMER("is_containing(fsel,fsel_small)");
+  fsel.sync_to_cpu();
+  fsel_small.sync_to_cpu();
   Long n_missing_points = 0;
   qthread_for(idx, fsel_small.indices.size(), {
     const Long index = fsel_small.indices[idx];
@@ -488,6 +546,8 @@ bool is_containing(const FieldSelection& fsel,
 // local checking
 {
   TIMER("is_containing(fsel,psel_small)");
+  fsel.sync_to_cpu();
+  psel_small.sync_to_cpu();
   const Geometry& geo = fsel.f_rank.geo();
   qassert(geo.is_only_local);
   Long n_missing_points = 0;
@@ -509,6 +569,8 @@ bool is_containing(const FieldSelection& fsel,
 void intersect_with(FieldSelection& fsel, const FieldSelection& fsel1)
 {
   TIMER("intersect_with(fsel,fsel1)");
+  fsel.sync_to_cpu();
+  fsel1.sync_to_cpu();
   const Geometry& geo = fsel.f_rank.geo();
   Qassert(geo == fsel1.f_rank.geo());
   qthread_for(idx, fsel.indices.size(), {
@@ -518,6 +580,7 @@ void intersect_with(FieldSelection& fsel, const FieldSelection& fsel1)
       fsel.f_rank.get_elem(index) = -1;
     }
   });
+  fsel.f_rank.sync_to_acc();
   update_field_selection(fsel);
 }
 
@@ -525,6 +588,8 @@ PointsSelection intersect(const FieldSelection& fsel,
                           const PointsSelection& psel)
 {
   TIMER("intersect(fsel,psel)");
+  fsel.sync_to_cpu();
+  psel.sync_to_cpu();
   const Geometry& geo = fsel.f_rank.geo();
   qassert(geo.is_only_local);
   qassert(geo.total_site() == psel.total_site);
@@ -556,12 +621,14 @@ PointsSelection intersect(const FieldSelection& fsel,
       n_points += 1;
     }
   });
+  psel_new.sync_to_acc();
   return psel_new;
 }
 
 PointsSelection psel_from_fsel(const FieldSelection& fsel)
 {
   TIMER("psel_from_fsel")
+  fsel.sync_to_cpu();
   const Geometry& geo = fsel.f_rank.geo();
   const Coordinate total_site = geo.total_site();
   const Long n_elems = fsel.n_elems;
@@ -592,12 +659,14 @@ PointsSelection psel_from_fsel(const FieldSelection& fsel)
     Long gindex = vec_gindex[idx];
     psel[idx] = coordinate_from_index(gindex, total_site);
   });
+  psel.sync_to_acc();
   return psel;
 }
 
 PointsSelection psel_from_fsel_local(const FieldSelection& fsel)
 {
   TIMER("psel_from_fsel_local")
+  fsel.sync_to_cpu();
   const Geometry& geo = fsel.f_rank.geo();
   const Coordinate total_site = geo.total_site();
   const Long n_elems = fsel.n_elems;
@@ -609,6 +678,7 @@ PointsSelection psel_from_fsel_local(const FieldSelection& fsel)
     const Coordinate xg = geo.coordinate_g_from_l(xl);
     psel[idx] = xg;
   });
+  psel.sync_to_acc();
   return psel;
 }
 

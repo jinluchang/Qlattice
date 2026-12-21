@@ -132,7 +132,7 @@ def V_qm_action(QMAction qma, x0=0.0, x1=0.0, t=0):
     x_v.resize(2)
     x_v[0] = x0
     x_v[1] = x1
-    cdef cc.Vector[cc.RealD] x_vec = cc.Vector[cc.RealD](x_v.v.p, x_v.v.n)
+    cdef cc.Vector[cc.RealD] x_vec = cc.Vector[cc.RealD](x_v.data(), x_v.size())
     return qma.xx.V(x_vec, t)
 
 def dV_qm_action(QMAction qma, x0=0.0, x1=0.0, t=0, idx=0):
@@ -140,7 +140,7 @@ def dV_qm_action(QMAction qma, x0=0.0, x1=0.0, t=0, idx=0):
     x_v.resize(2)
     x_v[0] = x0
     x_v[1] = x1
-    cdef cc.Vector[cc.RealD] x_vec = cc.Vector[cc.RealD](x_v.v.p, x_v.v.n)
+    cdef cc.Vector[cc.RealD] x_vec = cc.Vector[cc.RealD](x_v.data(), x_v.size())
     return qma.xx.dV(x_vec, t, idx)
 
 def get_alpha_qm_action(QMAction qma):

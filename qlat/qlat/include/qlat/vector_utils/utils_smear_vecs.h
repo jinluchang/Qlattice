@@ -1745,7 +1745,7 @@ void pack_smear_links(T* resE, const GaugeFieldT<Td>& gf,
   // set_left_expanded_gauge_field(gf1, gf);
   //
   const Int dir_limit = 4;
-  const Long* index_mapT = (Long*)index_map.data();
+  const Long* index_mapT = (const Long*)get_data_const(index_map).data();
   qlat::vector<Long> index_mapR;
   const Long Nvol = geo.local_volume();
   if (index_map.size() == 0) {
@@ -1816,7 +1816,7 @@ void extend_links_to_vecs(
     momF = (qlat::ComplexD*)qlat::get_data(mom_factors).data();
   }
   //
-  const Long* index_mapT = (Long*)index_map.data();
+  const Long* index_mapT = (const Long*)get_data_const(index_map).data();
   qlat::vector<Long> index_mapR;
   const Long Nvol = geo.local_volume();
   if (index_map.size() == 0) {

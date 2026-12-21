@@ -16,6 +16,8 @@ template <typename Ta, typename Tb>
 double diff_gauge_extended(GaugeFieldT<Ta>& g0, GaugeFieldT<Tb>& g1)
 {
   TIMER("diff_gauge_extended");
+  Qassert(g0.get_mem_type() != MemType::Both);
+  Qassert(g1.get_mem_type() != MemType::Both);
   const Geometry& geo = g0.geo();
   const Long V = geo.local_volume_expanded();
   //
@@ -180,6 +182,7 @@ void diff_prop(Propagator4dT<Ta>& p0, Propagator4dT<Tb>& p1, double err = 1e-15)
 template <typename Ty, Int civ>
 void print_norm2(qlat::FieldM<Ty, civ>& p0)
 {
+  Qassert(p0.get_mem_type() != MemType::Both);
   const Long V = p0.geo().local_volume() * civ;
   Ty* src = (Ty*)qlat::get_data(p0).data();
   qlat::vector_gpu<Ty> buf;
@@ -190,6 +193,7 @@ void print_norm2(qlat::FieldM<Ty, civ>& p0)
 template <typename Ty>
 double get_norm2(qlat::FieldG<Ty>& p0)
 {
+  Qassert(p0.get_mem_type() != MemType::Both);
   const Long V = p0.geo().local_volume() * p0.multiplicity;
   Ty* src = (Ty*)qlat::get_data(p0).data();
   qlat::vector_gpu<Ty> buf;
@@ -202,6 +206,7 @@ template <typename Ty, Int civ>
 bool check_field_nan(qlat::FieldM<Ty, civ>& p0)
 {
   TIMERA("check_field_nan");
+  Qassert(p0.get_mem_type() != MemType::Both);
   using M1 = typename IsBasicDataType<Ty>::ElementaryType;
   const Long Ndata1 = sizeof(Ty) / sizeof(M1);
   // const Long V = p0.geo().local_volume() * civ * Ndata1;
@@ -209,7 +214,7 @@ bool check_field_nan(qlat::FieldM<Ty, civ>& p0)
   M1* src = (M1*)qlat::get_data(p0).data();
   const Long Bfac = 64;
   const Long Neach = (V + Bfac - 1) / Bfac;
-  const MemType mem_type = p0.field.mem_type;
+  const MemType mem_type = p0.field.get_mem_type();
   qlat::vector<double> buf;
   buf.resize(Neach, mem_type);
   // const MemType gmem = check_mem_type(src);

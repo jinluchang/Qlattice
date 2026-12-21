@@ -16,7 +16,7 @@ void set_ff_vec_from_prop(std::vector<FermionField4d>& ff_vec,
   set_zero(ffv_vec);
   qfor(id_field, num_field, {
     ff_vec[id_field].init();
-    ff_vec[id_field].set_mem_type(prop.field.mem_type);
+    ff_vec[id_field].set_mem_type(prop.field.get_mem_type());
     ff_vec[id_field].init(geo);
     ffv_vec[id_field].set_view(ff_vec[id_field]);
   });
@@ -40,7 +40,7 @@ void set_prop_from_ff_vec(Propagator4d& prop,
   const Geometry geo = ff_vec[0].geo.get();
   qassert(geo.is_only_local);
   prop.init();
-  prop.set_mem_type(ff_vec[0].field.mem_type);
+  prop.set_mem_type(ff_vec[0].field.get_mem_type());
   prop.init(geo);
   vectorGeneric<FermionField4d> ffv_vec(num_field, MemType::Cpu);
   set_zero(ffv_vec);

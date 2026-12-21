@@ -128,7 +128,7 @@ uint32_t fieldChecksumSum32(const Field<M>& f)
   f_local = f;
   Qassert(sizeof(M) % sizeof(uint32_t) == 0);
   Long sum = 0;
-  const uint32_t* data = (const uint32_t*)f_local.field.data();
+  const uint32_t* data = (const uint32_t*)get_data_const(f_local.field).data();
   const Long size = f_local.field.size() * sizeof(M) / sizeof(uint32_t);
   for (Long i = 0; i < size; ++i) {
     sum += data[i];
@@ -334,7 +334,7 @@ void sophisticated_serial_read(qlat::Field<M>& destination,
     if (get_id_node() % cycle_limit == cycle) {
       std::cout << "Reading STARTED:  Node Number =\t" << get_id_node()
                 << std::endl;
-      M* ptr = field_send.field.data();
+      M* ptr = get_data(field_send.field).data();
       Long size = sizeof(M) * geo_only_local.local_volume() * multiplicity;
       Qassert(!fseek(input, size * get_id_node(), SEEK_CUR));
       timer_fread((char*)ptr, size, input);
@@ -413,7 +413,7 @@ void sophisticated_serial_read(qlat::Field<M>& destination,
 //
 #else
   //
-  M* ptr = field_rslt.field.data();
+  M* ptr = get_data(field_rslt.field).data();
   Long size = geo_only_local.local_volume() * multiplicity;
   //	printf("read = %d\n", fread((char*)ptr, sizeof(M), size, input));
   fread((char*)ptr, sizeof(M), size, input);

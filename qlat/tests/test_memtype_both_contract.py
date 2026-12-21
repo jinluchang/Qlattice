@@ -1,0 +1,126 @@
+"""Static guards for explicit MemType::Both wrapper support and rejections."""
+
+import os
+import re
+import unittest
+
+class TestMemTypeBothContract(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        package_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        cls.core_text = open(
+            os.path.join(package_root, "qlat", "include", "qlat", "core.h"),
+            "r",
+            encoding="utf-8",
+        ).read()
+        cls.field_gpu_text = open(
+            os.path.join(
+                package_root,
+                "qlat",
+                "include",
+                "qlat",
+                "vector_utils",
+                "utils_field_gpu.h",
+            ),
+            "r",
+            encoding="utf-8",
+        ).read()
+        cls.vector_gpu_text = open(
+            os.path.join(
+                package_root,
+                "qlat",
+                "include",
+                "qlat",
+                "vector_utils",
+                "utils_vector_GPU.h",
+            ),
+            "r",
+            encoding="utf-8",
+        ).read()
+        cls.selected_field_text = open(
+            os.path.join(package_root, "qlat", "lib", "selected-field.cpp"),
+            "r",
+            encoding="utf-8",
+        ).read()
+        cls.core_lib_text = open(
+            os.path.join(package_root, "qlat", "lib", "core.cpp"),
+            "r",
+            encoding="utf-8",
+        ).read()
+
+    def test_core_parent_sync_and_acc_accessors(self):
+        for name in (
+            "sync_to_acc",
+            "sync_to_cpu",
+            "get_data_acc",
+            "get_data_acc_const",
+        ):
+            self.assertGreaterEqual(
+                len(re.findall(rf"\b{name}\s*\(", self.core_text)), 4, name
+            )
+        for name in (
+            "get_elems_acc",
+            "get_elems_acc_const",
+            "data_acc",
+        ):
+            self.assertIn(name, self.core_text)
+        self.assertIn("FieldRank", self.core_text)
+        self.assertIn("struct API FieldSelection", self.core_text)
+        self.assertIn("struct API PointsSelection", self.core_text)
+
+    def test_field_gpu_wrappers_reject_both(self):
+        self.assertGreaterEqual(self.field_gpu_text.count("MemType::Both"), 8)
+        self.assertIn(
+            "Qassert(mem_type != MemType::Both);",
+            self.field_gpu_text,
+        )
+        self.assertIn(
+            "Qassert(f.get_mem_type() != MemType::Both);",
+            self.field_gpu_text,
+        )
+        self.assertIn(
+            "Qassert(type != MemType::Both);",
+            self.field_gpu_text,
+        )
+
+    def test_vector_gpu_rejects_both(self):
+        self.assertIn(
+            "Qassert(mem != MemType::Both);",
+            self.vector_gpu_text,
+        )
+        self.assertGreaterEqual(
+            self.vector_gpu_text.count("vp.get_mem_type() != MemType::Both"), 2
+        )
+
+    def test_wrappers_do_not_probe_both(self):
+        self.assertNotRegex(self.core_text, r"\.(field|geo)\.mem_type\b")
+        self.assertNotIn("field.mem_type", self.core_text)
+        self.assertNotIn("qassert(field.mem_type", self.core_text)
+        self.assertIn("get_mem_type()", self.core_text)
+        self.assertEqual(self.selected_field_text.count("MemType::Both"), 0)
+        self.assertEqual(self.core_lib_text.count("MemType::Both"), 0)
+        self.assertNotRegex(self.selected_field_text, r"\.(field|geo)\.mem_type\b")
+        self.assertNotRegex(self.core_lib_text, r"\.mem_type\b")
+        self.assertIn("sync_after_write", self.selected_field_text)
+        self.assertIn("qmem_for", self.selected_field_text)
+        self.assertIn("sync_after_write", self.core_text)
+        self.assertIn("get_copy_exec_mem_type", self.core_text)
+
+    def test_cython_and_pxd_do_not_reference_p_acc(self):
+        package_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        package_dir = os.path.join(package_root, "qlat")
+        suffixes = (".pyx", ".pxd", ".pyx.in", ".pxd.in")
+        checked = 0
+        for root, _dirs, files in os.walk(package_dir):
+            for filename in files:
+                if not filename.endswith(suffixes):
+                    continue
+                path = os.path.join(root, filename)
+                checked += 1
+                with open(path, "r", encoding="utf-8") as f:
+                    text = f.read()
+                self.assertNotIn("p_acc", text, path)
+        self.assertGreater(checked, 0)
+
+if __name__ == "__main__":
+    unittest.main()

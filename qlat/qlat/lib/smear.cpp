@@ -731,6 +731,7 @@ static void prop_spatial_smear_no_comm_acc(std::vector<FermionField4d>& ff_vec,
     }
   });
   // Can remove this when set_mem_type is used extensively.
+  ffv_vec.clear();
   qfor(id_field, num_field,
        { ff_vec[id_field].set_mem_type(get_default_mem_type()); });
 }
@@ -864,6 +865,7 @@ static void prop_spatial_smear_no_comm_cpu(std::vector<FermionField4d>& ff_vec,
     }
   });
   // Can remove this when set_mem_type is used extensively.
+  ffv_vec.clear();
   qfor(id_field, num_field,
        { ff_vec[id_field].set_mem_type(get_default_mem_type()); });
 }
