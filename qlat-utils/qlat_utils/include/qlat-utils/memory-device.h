@@ -9,6 +9,15 @@
 namespace qlat
 {  //
 
+// Internal helper used by qlat's set_field_from_pointer (not part of the
+// stable public memory.h surface): find an existing live bank slot (owned or
+// external) by storage pointer and return a new registered handle, incrementing
+// ref_count normally.  Validates size, mem_type and alignment; errors if not
+// found.
+API MemoryView memory_view_find_bank_slot(void* p, const Long size,
+                                          const MemType mem_type,
+                                          const Long alignment);
+
 qacc bool is_both_dual_mem_type(const MemType mem_type)
 {
 #ifdef QLAT_USE_ACC
@@ -21,11 +30,9 @@ qacc bool is_both_dual_mem_type(const MemType mem_type)
 
 qacc MemType get_storage_mem_type(const MemType mem_type)
 {
-#ifdef QLAT_USE_ACC
-  return mem_type;
-#else
-  return mem_type == MemType::Both ? MemType::Cpu : mem_type;
-#endif
+  return (mem_type == MemType::Both and not is_both_dual_mem_type(mem_type))
+             ? MemType::Cpu
+             : mem_type;
 }
 
 qacc void* MemoryView::data() const
@@ -42,13 +49,9 @@ qacc void* MemoryView::data() const
 
 qacc void* MemoryView::data_acc() const
 {
-#ifdef QLAT_USE_ACC
-  qassert(p_acc != NULL);
-  return p_acc;
-#else
-  qassert(false);
-  return NULL;
-#endif
+  void* ptr = get_p_acc();
+  qassert(ptr != NULL);
+  return ptr;
 }
 
 qacc void* MemoryView::get_p_acc() const

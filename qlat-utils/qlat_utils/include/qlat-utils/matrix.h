@@ -535,7 +535,7 @@ struct API SpinMatrixConstantsT {
     }
   }
   //
-  API static const boxGeneric<SpinMatrixConstantsT<T>>& get_instance_box()
+  static const boxGeneric<SpinMatrixConstantsT<T>>& get_instance_box()
   {
     static boxGeneric<SpinMatrixConstantsT<T>> smcs =
         boxGeneric<SpinMatrixConstantsT<T>>(SpinMatrixConstantsT<T>(),
@@ -543,13 +543,13 @@ struct API SpinMatrixConstantsT {
     return smcs;
   }
   //
-  API static const SpinMatrixConstantsT<T>& get_instance()
+  static const SpinMatrixConstantsT<T>& get_instance()
   {
     return get_instance_box()();
   }
   //
-  API static const SpinMatrixT<T>& get_unit() { return get_instance().unit; }
-  API static const SpinMatrixT<T>& get_gamma(Int mu)
+  static const SpinMatrixT<T>& get_unit() { return get_instance().unit; }
+  static const SpinMatrixT<T>& get_gamma(Int mu)
   {
     if (0 <= mu and mu < 4) {
       const SpinMatrix& gamma_mu = get_instance().gammas[mu];
@@ -560,7 +560,7 @@ struct API SpinMatrixConstantsT {
       return gamma5;
     }
   }
-  API static const SpinMatrixT<T>& get_cps_gamma(Int mu)
+  static const SpinMatrixT<T>& get_cps_gamma(Int mu)
   {
     if (0 <= mu and mu < 4) {
       const SpinMatrix& gamma_mu = get_instance().cps_gammas[mu];
@@ -571,39 +571,36 @@ struct API SpinMatrixConstantsT {
       return gamma5;
     }
   }
-  API static const array<SpinMatrixT<T>, 4>& get_gammas()
+  static const array<SpinMatrixT<T>, 4>& get_gammas()
   {
     return get_instance().gammas;
   }
-  API static const array<SpinMatrixT<T>, 4>& get_cps_gammas()
+  static const array<SpinMatrixT<T>, 4>& get_cps_gammas()
   {
     return get_instance().cps_gammas;
   }
-  API static const array<SpinMatrixT<T>, 16>& get_gms()
+  static const array<SpinMatrixT<T>, 16>& get_gms()
   {
     return get_instance().gms;
   }
-  API static const array<SpinMatrixT<T>, 16>& get_cps_gms()
+  static const array<SpinMatrixT<T>, 16>& get_cps_gms()
   {
     return get_instance().cps_gms;
   }
-  API static const SpinMatrixT<T>& get_gamma5()
-  {
-    return get_instance().gamma5;
-  }
-  API static const SpinMatrixT<T>& get_cap_sigma(Int i)
+  static const SpinMatrixT<T>& get_gamma5() { return get_instance().gamma5; }
+  static const SpinMatrixT<T>& get_cap_sigma(Int i)
   {
     return get_instance().cap_sigmas[i];
   }
-  API static const array<SpinMatrixT<T>, 3>& get_cap_sigmas()
+  static const array<SpinMatrixT<T>, 3>& get_cap_sigmas()
   {
     return get_instance().cap_sigmas;
   }
-  API static const array<SpinMatrixT<T>, 3>& get_cps_cap_sigmas()
+  static const array<SpinMatrixT<T>, 3>& get_cps_cap_sigmas()
   {
     return get_instance().cps_cap_sigmas;
   }
-  API static const SpinMatrixT<T> get_cps_sigmas(Int i, Int j)
+  static const SpinMatrixT<T> get_cps_sigmas(Int i, Int j)
   {
     const SpinMatrixConstantsT<T>& instance = get_instance();
     return (instance.cps_gammas[i] * instance.cps_gammas[j] -

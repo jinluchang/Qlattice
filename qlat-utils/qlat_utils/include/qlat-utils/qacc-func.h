@@ -10,12 +10,8 @@
 namespace qlat
 {  //
 
-API inline Int& qacc_num_threads()
+API Int& qacc_num_threads();
 // qlat parameter
-{
-  static Int nt = get_env_long_default("q_acc_num_threads", 32);
-  return nt;
-}
 
 #ifdef QLAT_USE_ACC
 
@@ -52,7 +48,7 @@ inline void qacc_Err(qacc_Error err, const char* file, Int line)
 
 #endif
 
-API inline MemType check_mem_type(const void* ptr)
+inline MemType check_mem_type(const void* ptr)
 {
   MemType mem_type;
 #ifdef QLAT_USE_ACC
@@ -84,7 +80,7 @@ API inline MemType check_mem_type(const void* ptr)
   return mem_type;
 }
 
-API inline void display_mem_type(const void* p)
+inline void display_mem_type(const void* p)
 {
   displayln_info(ssprintf("mem type %s", show(check_mem_type(p)).c_str()));
 }

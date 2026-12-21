@@ -52,19 +52,11 @@ API std::string mpi_auto_error(const std::string& local_error,
 
 // -------------------
 
-API inline RngState& get_sync_node_rs_local()
-{
-  static RngState rs("sync_node_local");
-  return rs;
-}
+API RngState& get_sync_node_rs_local();
 
 using RngStatePtr = RngState*;
 
-API inline RngStatePtr& get_sync_node_rs_ptr()
-{
-  static RngStatePtr ptr = &get_sync_node_rs_local();
-  return ptr;
-}
+API RngStatePtr& get_sync_node_rs_ptr();
 
 inline RngState& get_sync_node_rs() { return *get_sync_node_rs_ptr(); }
 
@@ -76,11 +68,7 @@ using MpiSumFuncPtr = Int (*)(void*, const Long);  // size is the data size.
 
 Int glb_sum_long_vec_local(void* ptr, const Long size);
 
-API inline MpiSumFuncPtr& get_glb_sum_long_vec_ptr()
-{
-  static MpiSumFuncPtr ptr = glb_sum_long_vec_local;
-  return ptr;
-}
+API MpiSumFuncPtr& get_glb_sum_long_vec_ptr();
 
 Int glb_sum_long_vec(void* ptr, const Long size);
 
@@ -92,11 +80,7 @@ Int glb_sum_val(Long& x);
 
 Int glb_sum_int_vec_local(void* ptr, const Long size);
 
-API inline MpiSumFuncPtr& get_glb_sum_int_vec_ptr()
-{
-  static MpiSumFuncPtr ptr = glb_sum_int_vec_local;
-  return ptr;
-}
+API MpiSumFuncPtr& get_glb_sum_int_vec_ptr();
 
 Int glb_sum_int_vec(void* ptr, const Long size);
 
@@ -108,11 +92,7 @@ Int glb_sum_val(Int& x);
 
 Int glb_sum_real_d_vec_local(void* ptr, const Long size);
 
-API inline MpiSumFuncPtr& get_glb_sum_real_d_vec_ptr()
-{
-  static MpiSumFuncPtr ptr = glb_sum_real_d_vec_local;
-  return ptr;
-}
+API MpiSumFuncPtr& get_glb_sum_real_d_vec_ptr();
 
 Int glb_sum_real_d_vec(void* ptr, const Long size);
 
@@ -124,11 +104,7 @@ Int glb_sum_val(RealD& x);
 
 Int glb_sum_real_f_vec_local(void* ptr, const Long size);
 
-API inline MpiSumFuncPtr& get_glb_sum_real_f_vec_ptr()
-{
-  static MpiSumFuncPtr ptr = glb_sum_real_f_vec_local;
-  return ptr;
-}
+API MpiSumFuncPtr& get_glb_sum_real_f_vec_ptr();
 
 Int glb_sum_real_f_vec(void* ptr, const Long size);
 
@@ -153,11 +129,7 @@ Int glb_sum_val(ComplexF& x);
 
 Int glb_sum_byte_vec_local(void* ptr, const Long size);
 
-API inline MpiSumFuncPtr& get_glb_sum_byte_vec_ptr()
-{
-  static MpiSumFuncPtr ptr = glb_sum_byte_vec_local;
-  return ptr;
-}
+API MpiSumFuncPtr& get_glb_sum_byte_vec_ptr();
 
 Int glb_sum_byte_vec(void* ptr, const Long size);
 
@@ -173,11 +145,7 @@ using MpiAllgatherFuncPtr = Int (*)(void* recvbuf, const void* sendbuf,
 Int allgather_byte_vec_local(void* recvbuf, const void* sendbuf,
                              const Long size);
 
-API inline MpiAllgatherFuncPtr& get_allgather_byte_vec_ptr()
-{
-  static MpiAllgatherFuncPtr ptr = allgather_byte_vec_local;
-  return ptr;
-}
+API MpiAllgatherFuncPtr& get_allgather_byte_vec_ptr();
 
 Int allgather_byte_vec(void* recvbuf, const void* sendbuf, const Long size);
 
@@ -189,11 +157,7 @@ using MpiAllgathervFuncPtr = Int (*)(void* recvbuf, const void* sendbuf,
 Int allgatherv_byte_vec_local(void* recvbuf, const void* sendbuf,
                               const Long size, const Long* recv_sizes);
 
-API inline MpiAllgathervFuncPtr& get_allgatherv_byte_vec_ptr()
-{
-  static MpiAllgathervFuncPtr ptr = allgatherv_byte_vec_local;
-  return ptr;
-}
+API MpiAllgathervFuncPtr& get_allgatherv_byte_vec_ptr();
 
 Int allgatherv_byte_vec(void* recvbuf, const void* sendbuf, const Long size,
                         const Long* recv_sizes);
@@ -205,11 +169,7 @@ using MpiBcastFuncPtr = Int (*)(void*, const Long,
 
 Int bcast_byte_vec_local(void* ptr, const Long size, const Int root);
 
-API inline MpiBcastFuncPtr& get_bcast_byte_vec_ptr()
-{
-  static MpiBcastFuncPtr ptr = bcast_byte_vec_local;
-  return ptr;
-}
+API MpiBcastFuncPtr& get_bcast_byte_vec_ptr();
 
 Int bcast_byte_vec(void* ptr, const Long size, const Int root);
 

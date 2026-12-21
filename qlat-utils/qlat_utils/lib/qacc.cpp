@@ -1,3 +1,4 @@
+#include <qlat-utils/qacc-func.h>
 #include <qlat-utils/qacc.h>
 #include <qlat-utils/qassert.h>
 #include <qlat-utils/timer.h>
@@ -53,6 +54,18 @@ MemType read_default_mem_type()
     qerr("q_default_mem_type=both is not supported; Both is explicit-only");
   }
   return mem_type;
+}
+
+MemType& get_default_mem_type()
+{
+  static MemType mem_type = read_default_mem_type();
+  return mem_type;
+}
+
+Int& qacc_num_threads()
+{
+  static Int nt = get_env_long_default("q_acc_num_threads", 32);
+  return nt;
 }
 
 }  // namespace qlat

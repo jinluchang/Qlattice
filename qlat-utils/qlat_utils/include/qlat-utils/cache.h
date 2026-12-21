@@ -55,11 +55,7 @@ struct API CacheBase {
   }
 };
 
-API inline std::set<CacheBase*>& get_all_caches()
-{
-  static std::set<CacheBase*> all_caches;
-  return all_caches;
-}
+API std::set<CacheBase*>& get_all_caches();
 
 inline std::vector<std::string> get_all_caches_info()
 {

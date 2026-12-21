@@ -123,17 +123,9 @@ RealD simpson(const F& f, const RealD a, const RealD b)
   return 1.0 / 6.0 * (f(a) + 4 * f(0.5 * (a + b)) + f(b)) * (b - a);
 }
 
-API inline Int adaptive_simpson_min_level()
-{
-  static Int level = 6;
-  return level;
-}
+API Int adaptive_simpson_min_level();
 
-API inline Int adaptive_simpson_max_level()
-{
-  static Int level = 20;
-  return level;
-}
+API Int adaptive_simpson_max_level();
 
 template <typename F>
 RealD adaptive_simpson_level(const F& f, const RealD a, const RealD b,

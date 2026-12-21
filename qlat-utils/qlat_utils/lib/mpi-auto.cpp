@@ -458,4 +458,64 @@ Int bcast_val(std::vector<std::vector<RealD>>& data, const Int root)
   return 0;
 }
 
+RngState& get_sync_node_rs_local()
+{
+  static RngState rs("sync_node_local");
+  return rs;
+}
+
+RngStatePtr& get_sync_node_rs_ptr()
+{
+  static RngStatePtr ptr = &get_sync_node_rs_local();
+  return ptr;
+}
+
+MpiSumFuncPtr& get_glb_sum_long_vec_ptr()
+{
+  static MpiSumFuncPtr ptr = glb_sum_long_vec_local;
+  return ptr;
+}
+
+MpiSumFuncPtr& get_glb_sum_int_vec_ptr()
+{
+  static MpiSumFuncPtr ptr = glb_sum_int_vec_local;
+  return ptr;
+}
+
+MpiSumFuncPtr& get_glb_sum_real_d_vec_ptr()
+{
+  static MpiSumFuncPtr ptr = glb_sum_real_d_vec_local;
+  return ptr;
+}
+
+MpiSumFuncPtr& get_glb_sum_real_f_vec_ptr()
+{
+  static MpiSumFuncPtr ptr = glb_sum_real_f_vec_local;
+  return ptr;
+}
+
+MpiSumFuncPtr& get_glb_sum_byte_vec_ptr()
+{
+  static MpiSumFuncPtr ptr = glb_sum_byte_vec_local;
+  return ptr;
+}
+
+MpiAllgatherFuncPtr& get_allgather_byte_vec_ptr()
+{
+  static MpiAllgatherFuncPtr ptr = allgather_byte_vec_local;
+  return ptr;
+}
+
+MpiAllgathervFuncPtr& get_allgatherv_byte_vec_ptr()
+{
+  static MpiAllgathervFuncPtr ptr = allgatherv_byte_vec_local;
+  return ptr;
+}
+
+MpiBcastFuncPtr& get_bcast_byte_vec_ptr()
+{
+  static MpiBcastFuncPtr ptr = bcast_byte_vec_local;
+  return ptr;
+}
+
 }  // namespace qlat

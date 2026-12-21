@@ -273,28 +273,20 @@ struct API ColorMatrixConstants {
   //
   void check() const;
   //
-  API static const boxGeneric<ColorMatrixConstants>& get_instance_box()
-  {
-    static boxGeneric<ColorMatrixConstants> cmcs =
-        boxGeneric<ColorMatrixConstants>(ColorMatrixConstants(), MemType::Uvm);
-    return cmcs;
-  }
+  API static const boxGeneric<ColorMatrixConstants>& get_instance_box();
   //
-  API static const ColorMatrixConstants& get_instance()
+  static const ColorMatrixConstants& get_instance()
   {
     return get_instance_box()();
   }
   //
-  API static const ColorMatrix& get_unit() { return get_instance().unit; }
+  static const ColorMatrix& get_unit() { return get_instance().unit; }
   //
-  API static const array<ColorMatrix, 8>& get_ts() { return get_instance().ts; }
+  static const array<ColorMatrix, 8>& get_ts() { return get_instance().ts; }
   //
-  API static const AdjointColorMatrix& get_aunit()
-  {
-    return get_instance().aunit;
-  }
+  static const AdjointColorMatrix& get_aunit() { return get_instance().aunit; }
   //
-  API static const array<AdjointColorMatrix, 8>& get_f()
+  static const array<AdjointColorMatrix, 8>& get_f()
   {
     return get_instance().f;
   }

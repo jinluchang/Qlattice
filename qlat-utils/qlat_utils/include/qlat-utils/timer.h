@@ -75,24 +75,16 @@ inline RealD get_time()
   return ((RealD)tp.tv_sec + (RealD)tp.tv_usec * 1e-6);
 }
 
-API inline RealD& get_actual_start_time()
+API RealD& get_actual_start_time();
 // not affected by Timer::reset()
-{
-  static RealD time = get_time();
-  return time;
-}
 
 inline RealD get_actual_total_time()
 {
   return get_time() - get_actual_start_time();
 }
 
-API inline RealD& get_start_time()
+API RealD& get_start_time();
 // will be reset by Timer::reset()
-{
-  static RealD time = get_actual_start_time();
-  return time;
-}
 
 inline RealD get_remaining_time()
 {
@@ -119,31 +111,19 @@ inline Int get_id_thread()
 #endif
 }
 
-API inline Int& get_id_node_in_shuffle_internal()
+API Int& get_id_node_in_shuffle_internal();
 // initialized in begin_comm in qlat/mpi.h
-{
-  static Int id_node_in_shuffle = 0;
-  return id_node_in_shuffle;
-}
 
 inline Int get_id_node_in_shuffle()
 {
   return get_id_node_in_shuffle_internal();
 }
 
-API inline Int& get_num_node_internal()
+API Int& get_num_node_internal();
 // initialized in begin_comm in qlat/mpi.h
-{
-  static Int num_node = 1;
-  return num_node;
-}
 
-API inline Int& get_id_node_internal()
+API Int& get_id_node_internal();
 // initialized in begin_comm in qlat/mpi.h
-{
-  static Int id_node = 0;
-  return id_node;
-}
 
 inline Int get_num_node() { return get_num_node_internal(); }
 
@@ -243,20 +223,7 @@ bool has(const std::map<K, M>& m, const K& key)
   return it != m.end();
 }
 
-API inline void initialize_papi()
-{
-#ifdef USE_PAPI
-  static bool initialized = false;
-  if (initialized) {
-    return;
-  }
-  displayln_info(0, "PAPI::initialize_papi Start.");
-  PAPI_library_init(PAPI_VER_CURRENT);
-  PAPI_thread_init((uint64_t (*)(void))(omp_get_thread_num));
-  initialized = true;
-  displayln_info(0, "PAPI::initialize_papi Finish.");
-#endif
-}
+API void initialize_papi();
 
 struct API TimerInfo {
   std::string fname;
@@ -316,42 +283,18 @@ struct API Timer {
     is_using_total_flops = is_using_total_flops_;
   }
   //
-  API static std::map<std::string, Long>& get_timer_info_index_map()
-  {
-    static std::map<std::string, Long> timer_info_index_map;
-    return timer_info_index_map;
-  }
+  API static std::map<std::string, Long>& get_timer_info_index_map();
   //
-  API static std::vector<TimerInfo>& get_timer_database()
-  {
-    static std::vector<TimerInfo> timer_database;
-    return timer_database;
-  }
+  API static std::vector<TimerInfo>& get_timer_database();
   //
-  API static std::vector<std::vector<TimerInfo>>& get_timer_database_history()
-  {
-    static std::vector<std::vector<TimerInfo>> timer_database_history;
-    return timer_database_history;
-  }
+  API static std::vector<std::vector<TimerInfo>>& get_timer_database_history();
   //
-  API static std::vector<RealD>& get_start_time_history()
-  {
-    static std::vector<RealD> history;
-    return history;
-  }
+  API static std::vector<RealD>& get_start_time_history();
   //
   API static std::vector<Long>&
-  get_max_call_times_for_always_show_info_history()
-  {
-    static std::vector<Long> history;
-    return history;
-  }
+  get_max_call_times_for_always_show_info_history();
   //
-  API static std::vector<Long>& get_timer_stack()
-  {
-    static std::vector<Long> stack;
-    return stack;
-  }
+  API static std::vector<Long>& get_timer_stack();
   //
   API static void reset(const Long max_call_times_for_always_show_info_ = -1);
   //
@@ -359,45 +302,27 @@ struct API Timer {
   //
   API static void merge();
   //
-  API static RealD& minimum_autodisplay_interval()
+  API static RealD& minimum_autodisplay_interval();
   // qlat parameter
-  {
-    static RealD time =
-        get_env_double_default("q_timer_mini_auto_display", 5.0 * 60.0);
-    return time;
-  }
   //
-  API static RealD& minimum_duration_for_show_info()
+  API static RealD& minimum_duration_for_show_info();
   // qlat parameter
-  {
-    static RealD time = get_env_double_default("q_timer_mini_auto_show", 1.0);
-    return time;
-  }
   //
-  API static RealD& minimum_duration_for_show_stop_info()
+  static RealD& minimum_duration_for_show_stop_info()
   {
     return minimum_duration_for_show_info();
   }
   //
-  API static RealD& minimum_duration_for_show_start_info()
+  static RealD& minimum_duration_for_show_start_info()
   {
     return minimum_duration_for_show_info();
   }
   //
-  API static Long& max_call_times_for_always_show_info()
+  API static Long& max_call_times_for_always_show_info();
   // qlat parameter
-  {
-    static Long max_call_times =
-        get_env_long_default("q_timer_max_always_show", 2);
-    return max_call_times;
-  }
   //
-  API static Long& max_function_name_length_shown()
+  API static Long& max_function_name_length_shown();
   // qlat parameter
-  {
-    static Long max_len = get_env_long_default("q_timer_max_func_name_len", 75);
-    return max_len;
-  }
   //
   void init();
   //
@@ -417,7 +342,7 @@ struct API Timer {
   //
   API static void display_stack_always();
   //
-  API static void display_stack()
+  static void display_stack()
   // only display if id_node == 0 and thread_num == 0
   {
     if (0 == get_id_node() && 0 == get_id_thread()) {

@@ -71,11 +71,9 @@ bool& get_mem_type_comm_use_acc()
 
 bool is_same_mem_type(const MemType t1, const MemType t2)
 {
-#ifdef QLAT_USE_ACC
-  if (t1 == MemType::Both or t2 == MemType::Both) {
+  if (is_both_dual_mem_type(t1) or is_both_dual_mem_type(t2)) {
     return t1 == t2;
   }
-#endif
   if (t1 == t2) {
     return true;
   } else {
@@ -110,11 +108,7 @@ MemType get_eff_mem_type(const MemType mem_type)
 // get_storage_mem_type().
 {
   if (mem_type == MemType::Both) {
-#ifdef QLAT_USE_ACC
-    return MemType::Acc;
-#else
-    return MemType::Cpu;
-#endif
+    return is_both_dual_mem_type(mem_type) ? MemType::Acc : MemType::Cpu;
   } else if (mem_type == MemType::Comm) {
     return MemType::Cpu;
   } else if (mem_type == MemType::CommAcc) {
@@ -350,13 +344,8 @@ void free_mem_free(void* ptr, const Long size, const MemType mem_type)
 
 void MemCache::init(const MemType mem_type_, const Long mem_cache_max_size_)
 {
-#ifdef QLAT_USE_ACC
-  qassert(mem_type_ != MemType::Both);
-  mem_type = mem_type_;
-#else
-  // CPU-only Both storage is Cpu, so the cache view is the Cpu cache.
-  mem_type = mem_type_ == MemType::Both ? MemType::Cpu : mem_type_;
-#endif
+  qassert(not is_both_dual_mem_type(mem_type_));
+  mem_type = get_storage_mem_type(mem_type_);
   mem_cache_max_size = mem_cache_max_size_;
   if (mem_cache_max_size < 0) {
     mem_cache_max_size = get_mem_cache_max_size(mem_type);
@@ -795,42 +784,14 @@ void memory_view_swap_impl(MemoryView* self, MemoryView* other)
   }
   const Long ia = self->memory_index;
   const Long ib = other->memory_index;
-  if (ia < 0 and ib < 0) {
-    std::swap(self->memory_index, other->memory_index);
-    std::swap(self->p, other->p);
-#ifdef QLAT_USE_ACC
-    std::swap(self->p_acc, other->p_acc);
-#endif
-    return;
-  }
-  if (ia >= 0 and ia == ib) {
-    std::swap(self->memory_index, other->memory_index);
-    std::swap(self->p, other->p);
-#ifdef QLAT_USE_ACC
-    std::swap(self->p_acc, other->p_acc);
-#endif
-    return;
-  }
-  if (ia >= 0 and ib < 0) {
+  if (ia >= 0 and ib >= 0 and ia != ib) {
     memory_view_map_replace_ptr(ia, self, other);
-    std::swap(self->memory_index, other->memory_index);
-    std::swap(self->p, other->p);
-#ifdef QLAT_USE_ACC
-    std::swap(self->p_acc, other->p_acc);
-#endif
-    return;
-  }
-  if (ia < 0 and ib >= 0) {
     memory_view_map_replace_ptr(ib, other, self);
-    std::swap(self->memory_index, other->memory_index);
-    std::swap(self->p, other->p);
-#ifdef QLAT_USE_ACC
-    std::swap(self->p_acc, other->p_acc);
-#endif
-    return;
+  } else if (ia >= 0 and ib < 0) {
+    memory_view_map_replace_ptr(ia, self, other);
+  } else if (ia < 0 and ib >= 0) {
+    memory_view_map_replace_ptr(ib, other, self);
   }
-  memory_view_map_replace_ptr(ia, self, other);
-  memory_view_map_replace_ptr(ib, other, self);
   std::swap(self->memory_index, other->memory_index);
   std::swap(self->p, other->p);
 #ifdef QLAT_USE_ACC
@@ -863,7 +824,7 @@ void memory_view_clear_impl(MemoryView* self)
     memory_bank_sync();
     const bool emptied = m.decrease_ref_count();
     qassert(emptied);
-    m.mem_type = get_default_mem_type();
+    qassert(m.is_empty());
     get_memory_bank_empty_slot_index_list().push_back(memory_index);
     qassert(get_memory_view_map().find(memory_index) ==
             get_memory_view_map().end());
@@ -926,8 +887,6 @@ void MemoryView::swap(MemoryView& other) noexcept
 MemoryView MemoryView::adopt_owned(void* p, void* p_acc, const Long size,
                                    const MemType mem_type, const Long alignment)
 {
-  const Long memory_index = memory_bank_acquire_slot();
-  qassert(0 <= memory_index and memory_index < (Long)get_memory_bank().size());
   qassert(size >= 0);
   qassert(alignment > 0);
   qassert((alignment & (alignment - 1)) == 0);
@@ -938,9 +897,9 @@ MemoryView MemoryView::adopt_owned(void* p, void* p_acc, const Long size,
 #ifndef QLAT_USE_ACC
   qassert(p_acc == NULL);
 #endif
-  Memory& m = get_memory(memory_index);
-  qassert(m.is_empty());
-  qassert(m.p == NULL and m.get_p_acc() == NULL and m.size == 0);
+  Memory new_memory(p, p_acc, size, mem_type, alignment, false, 1);
+  const Long memory_index = memory_bank_acquire_slot();
+  qassert(0 <= memory_index and memory_index < (Long)get_memory_bank().size());
   MemoryView self;
   void* vp = NULL;
   void* va = NULL;
@@ -957,56 +916,107 @@ MemoryView MemoryView::adopt_owned(void* p, void* p_acc, const Long size,
 #ifdef QLAT_USE_ACC
   self.p_acc = va;
 #endif
-  m.p = p;
-#ifdef QLAT_USE_ACC
-  m.p_acc = p_acc;
-#endif
-  m.size = size;
-  m.mem_type = mem_type;
-  m.alignment = (Int)alignment;
-  m.ref_count = 1;
-  return self;
-}
-
-MemoryView MemoryView::adopt_borrowed(void* p, const Long size,
-                                      const MemType mem_type)
-{
-  const Long memory_index = memory_bank_acquire_slot();
-  qassert(mem_type != MemType::Both);
-  qassert(0 <= memory_index and memory_index < (Long)get_memory_bank().size());
-  qassert(size >= 0);
-  qassert(size == 0 or p != NULL);
   Memory& m = get_memory(memory_index);
   qassert(m.is_empty());
   qassert(m.p == NULL and m.get_p_acc() == NULL and m.size == 0);
+  m = std::move(new_memory);
+  return self;
+}
+
+MemoryView MemoryView::adopt_external(void* p, void* p_acc, const Long size,
+                                      const MemType mem_type,
+                                      const Long alignment)
+{
+  qassert(size >= 0);
+  qassert(alignment > 0);
+  qassert((alignment & (alignment - 1)) == 0);
+  qassert(alignment <= (Long)std::numeric_limits<Int>::max());
+  qassert(size == 0 or p != NULL);
+  qassert(not is_both_dual_mem_type(mem_type) or size == 0 or
+          (p != NULL and p_acc != NULL));
+#ifndef QLAT_USE_ACC
+  qassert(p_acc == NULL);
+#endif
+  Memory new_memory(p, p_acc, size, mem_type, alignment, true, 1);
+  const Long memory_index = memory_bank_acquire_slot();
+  qassert(0 <= memory_index and memory_index < (Long)get_memory_bank().size());
   MemoryView self;
   void* vp = NULL;
-#ifdef QLAT_USE_ACC
   void* va = NULL;
-  memory_view_mapping(mem_type, p, NULL, vp, va);
-#else
-  vp = p;
-#endif
+  memory_view_mapping(mem_type, p, p_acc, vp, va);
   try {
     memory_view_map_insert_new(&self, memory_index);
   } catch (...) {
     memory_bank_push_empty_slot(memory_index);
     throw;
   }
-  // Commit fields and bank state without further throwing operations.
   self.memory_index = memory_index;
   self.p = vp;
 #ifdef QLAT_USE_ACC
   self.p_acc = va;
 #endif
-  m.p = p;
-#ifdef QLAT_USE_ACC
-  m.p_acc = NULL;
-#endif
-  m.size = size;
-  m.mem_type = mem_type;
-  m.alignment = 1;
-  m.ref_count = -1;
+  Memory& m = get_memory(memory_index);
+  qassert(m.is_empty());
+  qassert(m.p == NULL and m.get_p_acc() == NULL and m.size == 0);
+  m = std::move(new_memory);
+  return self;
+}
+
+MemoryView memory_view_find_bank_slot(void* p, const Long size,
+                                      const MemType mem_type,
+                                      const Long alignment)
+{
+  qassert(mem_type != MemType::Both);
+  qassert(size >= 0);
+  qassert(alignment > 0);
+  qassert((alignment & (alignment - 1)) == 0);
+  qassert(p != NULL);
+  const std::vector<Memory>& bank = get_memory_bank();
+  Long owned_found = -1;
+  Long external_found = -1;
+  bool pointer_seen = false;
+  for (Long i = 0; i < (Long)bank.size(); ++i) {
+    const Memory& m = bank[i];
+    if (m.is_empty()) {
+      continue;
+    }
+    if (m.p != p) {
+      continue;
+    }
+    pointer_seen = true;
+    qassert(m.is_owned() or m.is_external());
+    if (m.mem_type != mem_type or m.size != size or
+        not(m.alignment > 0 and (m.alignment & (m.alignment - 1)) == 0 and
+            m.alignment >= alignment and
+            ((uintptr_t)p % (uintptr_t)m.alignment) == 0 and
+            ((uintptr_t)p % (uintptr_t)alignment) == 0)) {
+      continue;
+    }
+    if (m.is_owned()) {
+      qassert(owned_found < 0);
+      owned_found = i;
+    } else if (external_found < 0) {
+      external_found = i;
+    }
+  }
+  const Long found = owned_found >= 0 ? owned_found : external_found;
+  if (found < 0) {
+    if (pointer_seen) {
+      qerr(
+          ssprintf("memory_view_find_bank_slot: pointer %p (size=%ld, "
+                   "mem_type=%d) matches only slots with different metadata",
+                   p, size, (int)mem_type));
+    }
+    qerr(
+        ssprintf("memory_view_find_bank_slot: pointer %p (size=%ld) is not "
+                 "present in the memory bank",
+                 p, size));
+  }
+  memory_view_check_slot(found);
+  const MemoryViewMap& mp = get_memory_view_map();
+  const auto it = mp.find(found);
+  qassert(it != mp.end() and not it->second.empty());
+  MemoryView self(*(*it->second.begin()));
   return self;
 }
 
@@ -1025,7 +1035,9 @@ void MemoryView::set_slot_mem_type(const MemType mem_type) const
   Memory& m = get_memory(memory_index);
   qassert(not m.is_empty());
   memory_bank_sync();
-  m.mem_type = mem_type;
+  Memory new_memory(m.p, m.get_p_acc(), m.size, mem_type, m.alignment,
+                    m.is_external_memory, m.get_ref_count());
+  m = std::move(new_memory);
   memory_bank_refresh_views(memory_index);
   memory_view_check_slot(memory_index);
 }
@@ -1057,13 +1069,13 @@ bool MemoryView::is_slot_owned() const
   return get_memory(memory_index).is_owned();
 }
 
-bool MemoryView::is_slot_borrowed() const
+bool MemoryView::is_slot_external() const
 {
   if (memory_index < 0) {
     return false;
   }
   qassert(0 <= memory_index and memory_index < (Long)get_memory_bank().size());
-  return get_memory(memory_index).is_borrowed();
+  return get_memory(memory_index).is_external();
 }
 
 bool MemoryView::is_slot_empty() const
@@ -1083,16 +1095,6 @@ bool MemoryView::can_write_slot() const
   qassert(0 <= memory_index and memory_index < (Long)get_memory_bank().size());
   const Memory& m = get_memory(memory_index);
   return m.is_owned() and m.get_ref_count() == 1;
-}
-
-bool MemoryView::is_view() const
-{
-  if (memory_index < 0) {
-    return false;
-  }
-  qassert(0 <= memory_index and memory_index < (Long)get_memory_bank().size());
-  const Memory& m = get_memory(memory_index);
-  return m.is_borrowed() or m.get_ref_count() > 1;
 }
 
 void* MemoryView::get_storage_p() const
@@ -1192,7 +1194,7 @@ void memory_bank_clear_owned_storage(const Long memory_index,
 {
   qassert(0 <= memory_index and memory_index < (Long)get_memory_bank().size());
   Memory& m = get_memory(memory_index);
-  qassert(m.is_owned());
+  qassert(not m.is_empty());
   qassert(m.get_ref_count() == 1);
   MemoryViewMap& mp = get_memory_view_map_mut();
   auto it = mp.find(memory_index);
@@ -1201,23 +1203,19 @@ void memory_bank_clear_owned_storage(const Long memory_index,
   memory_bank_sync();
   const Long alignment = m.alignment;
   qassert(alignment > 0);
-  if (is_both_dual_mem_type(m.mem_type)) {
-    if (m.p != NULL) {
-      free_mem(m.p, m.size, MemType::Cpu, alignment);
+  if (not m.is_external_memory) {
+    if (is_both_dual_mem_type(m.mem_type)) {
+      if (m.p != NULL) {
+        free_mem(m.p, m.size, MemType::Cpu, alignment);
+      }
+      if (m.get_p_acc() != NULL) {
+        free_mem(m.get_p_acc(), m.size, MemType::Acc, alignment);
+      }
+    } else if (m.p != NULL) {
+      free_mem(m.p, m.size, get_storage_mem_type(m.mem_type), alignment);
     }
-    if (m.get_p_acc() != NULL) {
-      free_mem(m.get_p_acc(), m.size, MemType::Acc, alignment);
-    }
-  } else if (m.p != NULL) {
-    free_mem(m.p, m.size, get_storage_mem_type(m.mem_type), alignment);
   }
-  m.p = NULL;
-#ifdef QLAT_USE_ACC
-  m.p_acc = NULL;
-#endif
-  m.size = 0;
-  m.mem_type = mem_type;
-  m.alignment = 1;
+  m = Memory(NULL, NULL, 0, mem_type, 1, false, 1);
   memory_bank_refresh_views(memory_index);
   memory_view_check_slot(memory_index);
 }
@@ -1235,8 +1233,7 @@ Long memory_bank_acquire_slot()
     qassert(m.p == NULL and m.get_p_acc() == NULL and m.size == 0);
     qassert(get_memory_view_map().find(memory_index) ==
             get_memory_view_map().end());
-    m.mem_type = get_default_mem_type();
-    m.alignment = 1;
+    m = Memory();
     return memory_index;
   }
   const Long memory_index = (Long)bank.size();
@@ -1245,8 +1242,6 @@ Long memory_bank_acquire_slot()
   qassert(m.is_empty());
   qassert(get_memory_view_map().find(memory_index) ==
           get_memory_view_map().end());
-  m.mem_type = get_default_mem_type();
-  m.alignment = 1;
   return memory_index;
 }
 
@@ -1258,8 +1253,7 @@ void memory_bank_push_empty_slot(const Long memory_index)
   qassert(m.p == NULL and m.get_p_acc() == NULL and m.size == 0);
   qassert(get_memory_view_map().find(memory_index) ==
           get_memory_view_map().end());
-  m.alignment = 1;
-  m.mem_type = get_default_mem_type();
+  m = Memory();
   get_memory_bank_empty_slot_index_list().push_back(memory_index);
 }
 
@@ -1269,9 +1263,122 @@ void memory_bank_set_mem_type(const Long memory_index, const MemType mem_type)
   Memory& m = get_memory(memory_index);
   qassert(not m.is_empty());
   memory_bank_sync();
-  m.mem_type = mem_type;
+  Memory new_memory(m.p, m.get_p_acc(), m.size, mem_type, m.alignment,
+                    m.is_external_memory, m.get_ref_count());
+  m = std::move(new_memory);
   memory_bank_refresh_views(memory_index);
   memory_view_check_slot(memory_index);
+}
+
+Long get_effective_alignment(const MemType mem_type, const Long min_alignment)
+{
+  qassert(min_alignment > 0);
+  qassert((min_alignment & (min_alignment - 1)) == 0);
+  const Long alignment = get_alignment(mem_type);
+  qassert(alignment > 0);
+  qassert((alignment & (alignment - 1)) == 0);
+  if (alignment < min_alignment) {
+    return min_alignment;
+  }
+  return alignment;
+}
+
+Long& get_mem_chunk_size(const MemType mem_type)
+{
+  qassert(not is_both_dual_mem_type(mem_type));
+  const MemType storage_mem_type = get_storage_mem_type(mem_type);
+#ifdef QLAT_USE_ACC
+  static Long v = get_env_long_default("q_mem_chunk_size", 512);
+  static Long v_cpu = get_env_long_default("q_mem_chunk_size_cpu", v);
+  static Long v_acc = get_env_long_default("q_mem_chunk_size_acc", 1);
+  static Long v_uvm = get_env_long_default("q_mem_chunk_size_uvm", v);
+  static Long v_comm = get_env_long_default("q_mem_chunk_size_comm", 1);
+  static Long v_comm_acc = get_env_long_default("q_mem_chunk_size_comm_acc", 1);
+  if (storage_mem_type == MemType::Cpu) {
+    return v_cpu;
+  } else if (storage_mem_type == MemType::Acc) {
+    return v_acc;
+  } else if (storage_mem_type == MemType::Uvm) {
+    return v_uvm;
+  } else if (storage_mem_type == MemType::Comm) {
+    return v_comm;
+  } else if (storage_mem_type == MemType::CommAcc) {
+    return v_comm_acc;
+  } else {
+    qassert(false);
+    return v;
+  }
+#else
+  static Long v = get_env_long_default("q_mem_chunk_size", 512);
+  static Long v_comm = get_env_long_default("q_mem_chunk_size_comm", 1);
+  if (storage_mem_type == MemType::Cpu) {
+    return v;
+  } else if (storage_mem_type == MemType::Acc) {
+    return v;
+  } else if (storage_mem_type == MemType::Uvm) {
+    return v;
+  } else if (storage_mem_type == MemType::Comm) {
+    return v_comm;
+  } else if (storage_mem_type == MemType::CommAcc) {
+    return v_comm;
+  } else {
+    qassert(false);
+    return v;
+  }
+#endif
+}
+
+Long& get_mem_cache_max_size(const MemType mem_type)
+{
+  qassert(not is_both_dual_mem_type(mem_type));
+  const MemType storage_mem_type = get_storage_mem_type(mem_type);
+  static Long v = get_env_long_default("q_mem_cache_max_size", 512);
+  static Long v_cpu =
+      get_env_long_default("q_mem_cache_max_size_cpu", v) * 1024L * 1024L;
+  static Long v_acc =
+      get_env_long_default("q_mem_cache_max_size_acc", v) * 1024L * 1024L;
+  static Long v_uvm =
+      get_env_long_default("q_mem_cache_max_size_uvm", v) * 1024L * 1024L;
+  static Long v_comm =
+      get_env_long_default("q_mem_cache_max_size_comm", v) * 1024L * 1024L;
+  static Long v_comm_acc =
+      get_env_long_default("q_mem_cache_max_size_comm_acc", v) * 1024L * 1024L;
+  if (storage_mem_type == MemType::Cpu) {
+    return v_cpu;
+  } else if (storage_mem_type == MemType::Acc) {
+    return v_acc;
+  } else if (storage_mem_type == MemType::Uvm) {
+    return v_uvm;
+  } else if (storage_mem_type == MemType::Comm) {
+    return v_comm;
+  } else if (storage_mem_type == MemType::CommAcc) {
+    return v_comm_acc;
+  } else {
+    qassert(false);
+    return v;
+  }
+}
+
+Long& get_alloc_mem_max_size()
+{
+  static Long max_size =
+      get_env_long_default("q_alloc_mem_max_size", 256L * 1024L) * 1024L *
+      1024L;
+  return max_size;
+}
+
+MemoryStats& get_mem_stats()
+{
+  static MemoryStats ms;
+  return ms;
+}
+
+MemCache& get_mem_cache(const MemType mem_type)
+{
+  qassert(not is_both_dual_mem_type(mem_type));
+  const MemType storage_mem_type = get_storage_mem_type(mem_type);
+  static std::vector<MemCache> cache_vec = mk_mem_cache_vec();
+  return cache_vec[static_cast<Int>(storage_mem_type)];
 }
 
 }  // namespace qlat

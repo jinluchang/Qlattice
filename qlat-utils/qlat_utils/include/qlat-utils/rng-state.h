@@ -90,11 +90,7 @@ struct API RngState {
   }
 };
 
-API inline RngState& get_global_rng_state()
-{
-  static RngState rs;
-  return rs;
-}
+API RngState& get_global_rng_state();
 
 template <typename M>
 void random_permute(std::vector<M>& vec, const RngState& rs_)

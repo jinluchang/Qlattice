@@ -4,6 +4,24 @@
 namespace qlat
 {  //
 
+Cache<std::string, bool>& get_is_directory_cache()
+{
+  static Cache<std::string, bool> cache("IsDirectoryCache", 1024, 128);
+  return cache;
+}
+
+Int& is_sigterm_received()
+{
+  static Int n = 0;
+  return n;
+}
+
+RealD& get_last_sigint_time()
+{
+  static RealD time = 0.0;
+  return time;
+}
+
 static std::vector<std::string> qls_aux(const std::string& path,
                                         const bool is_sort = true)
 {

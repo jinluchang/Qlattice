@@ -3,6 +3,24 @@
 namespace qlat
 {  //
 
+QFileMap& get_all_qfile()
+{
+  static QFileMap all_qfile;
+  return all_qfile;
+}
+
+QarFileMap& get_all_qar_file_map()
+{
+  static QarFileMap qar_map;
+  return qar_map;
+}
+
+Cache<std::string, QarFile>& get_qar_read_cache()
+{
+  static Cache<std::string, QarFile> cache("QarReadCache", 64, 1);
+  return cache;
+}
+
 const std::string qar_header = "#!/usr/bin/env qar-glimpse\n\n";
 
 const std::string qar_idx_header = "#!/usr/bin/env qar-idx-glimpse\n\n";

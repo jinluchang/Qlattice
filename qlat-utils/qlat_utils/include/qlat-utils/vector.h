@@ -372,91 +372,6 @@ struct API vectorGeneric {
     }
     return memory_view.get_slot_mem_type();
   }
-  bool is_view() const
-  {
-    if (memory_view.memory_index < 0) {
-      return false;
-    }
-    return memory_view.is_view();
-  }
-  //
-  void set_view(const VectorGeneric<M>& vec, const MemType mem_type_)
-  // creates a borrowed external view slot with the given memory type
-  {
-    qassert(mem_type_ != MemType::Both);
-    qassert(0 <= vec.n);
-    qassert(vec.p != NULL or vec.n == 0);
-    release_memory();
-    n = vec.n;
-    const Long bytes = vec.n * (Long)sizeof(M);
-    memory_view = MemoryView::adopt_borrowed(vec.p, bytes, mem_type_);
-  }
-  void set_view(const VectorGeneric<M>& vec) { set_view(vec, get_mem_type()); }
-  void set_view_owned(const VectorGeneric<M>& vec, const MemType mem_type_)
-  // creates an owned slot that takes ownership of the external pointer
-  {
-    qassert(mem_type_ != MemType::Both);
-    qassert(0 <= vec.n);
-    qassert(vec.p != NULL or vec.n == 0);
-    release_memory();
-    n = vec.n;
-    const Long bytes = vec.n * (Long)sizeof(M);
-    memory_view =
-        MemoryView::adopt_owned(vec.p, NULL, bytes, mem_type_, alignof(M));
-  }
-  void set_view(const vectorGeneric<M>& vec)
-  {
-    qassert(0 <= vec.n);
-    release_memory();
-    n = vec.n;
-    if (vec.memory_view.memory_index >= 0) {
-      memory_view = vec.memory_view;
-    } else {
-      qassert(n == 0);
-      const MemType target = vec.get_mem_type();
-      memory_view = MemoryView::adopt_borrowed(NULL, 0, target);
-    }
-  }
-  //
-  template <typename N>
-  void set_view_cast(const VectorGeneric<N>& vec)
-  // does not change mem_type
-  {
-    const MemType target = get_mem_type();
-    qassert(target != MemType::Both);
-    release_memory();
-    if (vec.p == NULL) {
-      qassert(vec.n == 0);
-      n = 0;
-      memory_view = MemoryView::adopt_borrowed(NULL, 0, target);
-    } else {
-      qassert(0 <= vec.n);
-      const Long total_size = vec.n * (Long)sizeof(N);
-      n = total_size / (Long)sizeof(M);
-      qassert(n * (Long)sizeof(M) == total_size);
-      memory_view = MemoryView::adopt_borrowed(vec.p, total_size, target);
-    }
-  }
-  template <typename N>
-  void set_view_cast(const vectorGeneric<N>& vec)
-  {
-    qassert(0 <= vec.n);
-    if (vec.memory_view.memory_index >= 0) {
-      const Long total_size = vec.memory_view.get_slot_size();
-      qassert(total_size == vec.n * (Long)sizeof(N));
-      release_memory();
-      n = total_size / (Long)sizeof(M);
-      qassert(n * (Long)sizeof(M) == total_size);
-      memory_view = vec.memory_view;
-    } else {
-      qassert(vec.n == 0);
-      const MemType target = vec.get_mem_type();
-      release_memory();
-      n = 0;
-      memory_view = MemoryView::adopt_borrowed(NULL, 0, target);
-    }
-  }
-  //
   void resize(const Long size) { resize(size, get_mem_type()); }
   void resize(const Long size, const MemType mem_type_)
   {
@@ -816,17 +731,7 @@ qacc void set_zero(vectorGeneric<M>& xx)
 template <typename M>
 qacc void set_zero(vector<M>& xx)
 {
-#ifdef QLAT_IN_ACC
-  if (xx.n == 0) {
-    return;
-  }
-  Vector<Char> vec = get_data_char(xx);
-  if (vec.size() != 0) {
-    memset(vec.data(), 0, vec.size());
-  }
-#else
   set_zero(static_cast<vectorGeneric<M>&>(xx));
-#endif
 }
 
 template <typename M>
@@ -1035,44 +940,6 @@ struct API boxGeneric {
     }
     return memory_view.get_slot_mem_type();
   }
-  bool is_view() const
-  {
-    if (memory_view.memory_index < 0) {
-      return false;
-    }
-    return memory_view.is_view();
-  }
-  //
-  void set_view(const M& x)
-  // creates a borrowed host-accessible external view
-  {
-    const MemType target = get_mem_type();
-    qassert(target != MemType::Acc);
-    qassert(target != MemType::Both);
-    release_memory();
-    memory_view =
-        MemoryView::adopt_borrowed(const_cast<M*>(&x), (Long)sizeof(M), target);
-  }
-  void set_view(const HandleGeneric<M> h)
-  // creates a borrowed external view with the current memory type
-  {
-    const MemType target = get_mem_type();
-    qassert(target != MemType::Both);
-    release_memory();
-    memory_view = MemoryView::adopt_borrowed(
-        h.p, h.p == NULL ? 0 : (Long)sizeof(M), target);
-  }
-  void set_view(const boxGeneric<M>& b)
-  {
-    release_memory();
-    if (b.memory_view.memory_index >= 0) {
-      memory_view = b.memory_view;
-    } else {
-      const MemType target = b.get_mem_type();
-      memory_view = MemoryView::adopt_borrowed(NULL, 0, target);
-    }
-  }
-  //
   void alloc()
   {
     qassert(can_write_memory());

@@ -30,6 +30,57 @@ def compile_header_probe(compiler, include_dir, source):
         return command, result
 
 class TestMemTypeBoth(unittest.TestCase):
+    def test_api_functions_with_static_state_are_out_of_line(self):
+        include_dir, _lib_dir = find_include_and_lib_dirs()
+        if not os.path.isdir(include_dir):
+            self.skipTest(f"qlat-utils headers not available at {include_dir}")
+        header_dir = os.path.join(include_dir, "qlat-utils")
+        headers = []
+        for name in os.listdir(header_dir):
+            if name.endswith(".h"):
+                path = os.path.join(header_dir, name)
+                with open(path, "r", encoding="utf-8") as f:
+                    text = f.read()
+                headers.append((name, text))
+        self.assertGreater(len(headers), 0)
+        for name, text in headers:
+            self.assertNotIn("API inline", text, name)
+            self.assertNotRegex(text, r"API\s+static\b[^;{}]*\{", name)
+        all_text = "".join(text for _name, text in headers)
+        self.assertIn("API std::set<CacheBase*>& get_all_caches();", all_text)
+        source_dir = os.path.join(os.path.dirname(TESTS_DIR), "qlat_utils", "lib")
+        source = {}
+        if os.path.isdir(source_dir):
+            for name in os.listdir(source_dir):
+                if name.endswith(".cpp"):
+                    with open(
+                        os.path.join(source_dir, name), "r", encoding="utf-8"
+                    ) as f:
+                        source[name] = f.read()
+        if source:
+            names = {
+                "get_all_caches": "cache.cpp",
+                "get_verbose_level": "env.cpp",
+                "get_default_mem_type": "qacc.cpp",
+                "qacc_num_threads": "qacc.cpp",
+                "get_all_qfile": "qar.cpp",
+                "get_global_rng_state": "rng-state.cpp",
+                "get_display_ptr": "utils.cpp",
+                "get_is_directory_cache": "utils-io.cpp",
+                "get_mem_chunk_size": "vector.cpp",
+                "get_mem_stats": "vector.cpp",
+                "get_timer_database": "timer.cpp",
+                "get_instance_box": "matrix-hmc.cpp",
+                "get_sync_node_rs_local": "mpi-auto.cpp",
+            }
+            for func, filename in names.items():
+                self.assertIn(filename, source)
+                self.assertNotRegex(
+                    source[filename],
+                    rf"\binline\b[^;{{}}]*\b{func}\s*\(",
+                    f"{filename}: {func}",
+                )
+
     def test_cython_and_pxd_do_not_reference_p_acc(self):
         package_dir = os.path.join(os.path.dirname(TESTS_DIR), "qlat_utils")
         suffixes = (".pyx", ".pxd", ".pyx.in", ".pxd.in")
@@ -87,10 +138,18 @@ class TestMemTypeBoth(unittest.TestCase):
             "get_alloc_mem_max_size",
             "get_effective_alignment",
             "return get_alignment(MemType::Cpu)",
+            "is_view",
+            "set_view",
+            "adopt_borrowed",
+            "is_slot_borrowed",
         )
         for token in forbidden:
             self.assertNotIn(token, text, token)
             self.assertNotIn(token, device_text, token)
+        self.assertNotIn("find_bank_slot", text)
+        self.assertIn("memory_view_find_bank_slot", device_text)
+        self.assertIn("adopt_external", text)
+        self.assertIn("is_slot_external", text)
         required = (
             "struct API MemoryView",
             "alloc_mem",
@@ -118,6 +177,47 @@ class TestMemTypeBoth(unittest.TestCase):
         ):
             self.assertNotIn(f"#include <qlat-utils/{header}>", text, header)
             self.assertNotIn(f"#include <qlat-utils/{header}>", device_text, header)
+        vector_path = os.path.join(include_dir, "qlat-utils", "vector.h")
+        self.assertTrue(os.path.isfile(vector_path), vector_path)
+        with open(vector_path, "r", encoding="utf-8") as f:
+            vector_text = f.read()
+        self.assertNotIn("is_view", vector_text)
+        self.assertNotIn("set_view", vector_text)
+        self.assertNotIn("adopt_borrowed", vector_text)
+        self.assertNotIn("is_slot_borrowed", vector_text)
+        source_internal = os.path.join(
+            os.path.dirname(TESTS_DIR), "qlat_utils", "lib", "memory-internal.h"
+        )
+        if os.path.isfile(source_internal):
+            with open(source_internal, "r", encoding="utf-8") as f:
+                internal_text = f.read()
+            self.assertNotRegex(internal_text, r"ref_count\s*<\s*0")
+            self.assertNotRegex(internal_text, r"return\s*-\s*ref_count")
+            self.assertNotRegex(internal_text, r"ref_count\s*=\s*-")
+            self.assertNotIn("borrowed", internal_text)
+            self.assertIn("Long ref_count = 0;", internal_text)
+            self.assertIn("bool is_external_memory = false;", internal_text)
+            self.assertIn("Memory(", internal_text)
+            self.assertIn("Memory(const Memory& other)", internal_text)
+            self.assertIn("Memory(Memory&& other) noexcept", internal_text)
+            self.assertIn("operator=(const Memory& other)", internal_text)
+            self.assertIn("operator=(Memory&& other) noexcept", internal_text)
+            self.assertIn("void swap(Memory& other) noexcept", internal_text)
+            self.assertIn("void clear()", internal_text)
+        source_vector = os.path.join(
+            os.path.dirname(TESTS_DIR), "qlat_utils", "lib", "vector.cpp"
+        )
+        if os.path.isfile(source_vector):
+            with open(source_vector, "r", encoding="utf-8") as f:
+                vector_source_text = f.read()
+            self.assertNotIn("MemoryView::is_view", vector_source_text)
+            self.assertNotIn("MemoryView::adopt_borrowed", vector_source_text)
+            self.assertNotIn("is_slot_borrowed", vector_source_text)
+            self.assertNotIn("m.borrowed", vector_source_text)
+            self.assertNotIn("m.ref_count = -1", vector_source_text)
+            self.assertIn("MemoryView::adopt_external", vector_source_text)
+            self.assertIn("memory_view_find_bank_slot", vector_source_text)
+            self.assertIn("is_slot_external", vector_source_text)
         self.assertIn("#include <qlat-utils/memory-device.h>", text)
         self.assertIn("#include <qlat-utils/memory.h>", device_text)
         # memory.h holds declarations only for the device/qacc items; the

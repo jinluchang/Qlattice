@@ -99,4 +99,47 @@ Long get_qar_multi_vol_max_size_default()
   return size;
 }
 
+Long& get_verbose_level()
+{
+  static Long level = get_verbose_level_default();
+  return level;
+}
+
+RealD& get_time_limit()
+{
+  static RealD limit = get_time_limit_default();
+  return limit;
+}
+
+RealD& get_time_budget()
+{
+  static RealD budget = get_time_budget_default();
+  return budget;
+}
+
+Long& get_qar_multi_vol_max_size()
+{
+  static Long size = get_qar_multi_vol_max_size_default();
+  return size;
+}
+
+mode_t& default_dir_mode()
+{
+  static mode_t mode = 0775;
+  return mode;
+}
+
+Long& write_from_qfile_chunk_size()
+{
+  static Long size =
+      get_env_long_default("q_write_from_qfile_chunk_size", 4L * 1024L * 1024L);
+  return size;
+}
+
+std::string& get_fftw_plan_flag()
+{
+  static std::string flag = get_env_default("q_fftw_plan_flag", "estimate");
+  return flag;
+}
+
 }  // namespace qlat

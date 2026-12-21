@@ -76,7 +76,7 @@ void set_mem(void* ptr, const Int v, const Long size, const MemType mem_type);
 
 // --------------------
 
-// Host-counted view of a memory slot.  p is the host-accessible pointer (NULL
+// Host-counted handle to a memory slot.  p is the host-accessible pointer (NULL
 // if the data has no host side).  p_acc (QLAT_USE_ACC builds only) is the
 // accelerator-accessible pointer; CPU-only builds have no p_acc member and
 // get_p_acc() returns NULL.  The special members maintain the slot map;
@@ -121,10 +121,9 @@ struct API MemoryView {
   API Long get_slot_size() const;
   API Long get_slot_ref_count() const;
   API bool is_slot_owned() const;
-  API bool is_slot_borrowed() const;
+  API bool is_slot_external() const;
   API bool is_slot_empty() const;
   API bool can_write_slot() const;
-  API bool is_view() const;
   API void* get_storage_p() const;
   API void* get_storage_p_acc() const;
   API void sync_to_acc(const Long offset = 0, const Long count = -1) const;
@@ -135,8 +134,10 @@ struct API MemoryView {
   API static MemoryView adopt_owned(void* p, void* p_acc, const Long size,
                                     const MemType mem_type,
                                     const Long alignment);
-  API static MemoryView adopt_borrowed(void* p, const Long size,
-                                       const MemType mem_type);
+  // Attach externally allocated storage (not freed on last release).
+  API static MemoryView adopt_external(void* p, void* p_acc, const Long size,
+                                       const MemType mem_type,
+                                       const Long alignment);
 };
 
 // --------------------

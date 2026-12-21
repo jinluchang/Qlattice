@@ -64,10 +64,6 @@ MemType read_mem_type(const std::string& mem_type_str);
 
 MemType read_default_mem_type();
 
-API inline MemType& get_default_mem_type()
-{
-  static MemType mem_type = read_default_mem_type();
-  return mem_type;
-}
+API MemType& get_default_mem_type();
 
 }  // namespace qlat

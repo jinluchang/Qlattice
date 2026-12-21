@@ -1,3 +1,4 @@
+#include <qlat-utils/utils-extra.h>
 #include <qlat-utils/utils.h>
 
 #include <limits>
@@ -6,9 +7,27 @@
 namespace qlat
 {  //
 
+DisplayPtr& get_display_ptr()
+{
+  static DisplayPtr ptr = display_c_stdout;
+  return ptr;
+}
+
+Int adaptive_simpson_min_level()
+{
+  static Int level = 6;
+  return level;
+}
+
+Int adaptive_simpson_max_level()
+{
+  static Int level = 20;
+  return level;
+}
+
 namespace
 {  //
-
+//
 inline std::size_t data_view_dtype_itemsize(const DataType dtype) noexcept
 {
   switch (dtype) {
@@ -28,7 +47,7 @@ inline std::size_t data_view_dtype_itemsize(const DataType dtype) noexcept
       return 0;
   }
 }
-
+//
 }  // namespace
 
 Vector<char> get_data(const std::string& str)

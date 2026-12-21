@@ -18,79 +18,20 @@
 namespace qlat
 {  //
 
-API inline Long get_effective_alignment(const MemType mem_type,
-                                        const Long min_alignment)
+API Long get_effective_alignment(const MemType mem_type,
+                                 const Long min_alignment);
 // Alignment actually used for an allocation: the configured alignment
 // (get_alignment()) raised to at least min_alignment (usually alignof(M) of
 // the element type), so no env setting can under-align over-aligned elements.
 // Both values must be nonzero powers of two; min_alignment divides the result.
-{
-  qassert(min_alignment > 0);
-  qassert((min_alignment & (min_alignment - 1)) == 0);
-  const Long alignment = get_alignment(mem_type);
-  qassert(alignment > 0);
-  qassert((alignment & (alignment - 1)) == 0);
-  if (alignment < min_alignment) {
-    return min_alignment;
-  }
-  return alignment;
-}
 
-API inline Long& get_mem_chunk_size(const MemType mem_type)
+API Long& get_mem_chunk_size(const MemType mem_type);
 // qlat parameter
 //
 // Should NOT change in the middle of the run.
 //
 // mem_type identified as same type by `is_same_mem_type` should have the same
 // chunk_size.
-{
-#ifdef QLAT_USE_ACC
-  qassert(mem_type != MemType::Both);
-#else
-  if (mem_type == MemType::Both) {
-    return get_mem_chunk_size(MemType::Cpu);
-  }
-#endif
-#ifdef QLAT_USE_ACC
-  static Long v = get_env_long_default("q_mem_chunk_size", 512);
-  static Long v_cpu = get_env_long_default("q_mem_chunk_size_cpu", v);
-  static Long v_acc = get_env_long_default("q_mem_chunk_size_acc", 1);
-  static Long v_uvm = get_env_long_default("q_mem_chunk_size_uvm", v);
-  static Long v_comm = get_env_long_default("q_mem_chunk_size_comm", 1);
-  static Long v_comm_acc = get_env_long_default("q_mem_chunk_size_comm_acc", 1);
-  if (mem_type == MemType::Cpu) {
-    return v_cpu;
-  } else if (mem_type == MemType::Acc) {
-    return v_acc;
-  } else if (mem_type == MemType::Uvm) {
-    return v_uvm;
-  } else if (mem_type == MemType::Comm) {
-    return v_comm;
-  } else if (mem_type == MemType::CommAcc) {
-    return v_comm_acc;
-  } else {
-    qassert(false);
-    return v;
-  }
-#else
-  static Long v = get_env_long_default("q_mem_chunk_size", 512);
-  static Long v_comm = get_env_long_default("q_mem_chunk_size_comm", 1);
-  if (mem_type == MemType::Cpu) {
-    return v;
-  } else if (mem_type == MemType::Acc) {
-    return v;
-  } else if (mem_type == MemType::Uvm) {
-    return v;
-  } else if (mem_type == MemType::Comm) {
-    return v_comm;
-  } else if (mem_type == MemType::CommAcc) {
-    return v_comm;
-  } else {
-    qassert(false);
-    return v;
-  }
-#endif
-}
 
 inline Long get_chunked_mem_size(const Long chunk_size, const Long min_size)
 {
@@ -99,54 +40,14 @@ inline Long get_chunked_mem_size(const Long chunk_size, const Long min_size)
   return size;
 }
 
-API inline Long& get_mem_cache_max_size(const MemType mem_type)
+API Long& get_mem_cache_max_size(const MemType mem_type);
 // qlat parameter
 //
 // environment variable in unit in MB
-{
-#ifdef QLAT_USE_ACC
-  qassert(mem_type != MemType::Both);
-#else
-  if (mem_type == MemType::Both) {
-    return get_mem_cache_max_size(MemType::Cpu);
-  }
-#endif
-  static Long v = get_env_long_default("q_mem_cache_max_size", 512);
-  static Long v_cpu =
-      get_env_long_default("q_mem_cache_max_size_cpu", v) * 1024L * 1024L;
-  static Long v_acc =
-      get_env_long_default("q_mem_cache_max_size_acc", v) * 1024L * 1024L;
-  static Long v_uvm =
-      get_env_long_default("q_mem_cache_max_size_uvm", v) * 1024L * 1024L;
-  static Long v_comm =
-      get_env_long_default("q_mem_cache_max_size_comm", v) * 1024L * 1024L;
-  static Long v_comm_acc =
-      get_env_long_default("q_mem_cache_max_size_comm_acc", v) * 1024L * 1024L;
-  if (mem_type == MemType::Cpu) {
-    return v_cpu;
-  } else if (mem_type == MemType::Acc) {
-    return v_acc;
-  } else if (mem_type == MemType::Uvm) {
-    return v_uvm;
-  } else if (mem_type == MemType::Comm) {
-    return v_comm;
-  } else if (mem_type == MemType::CommAcc) {
-    return v_comm_acc;
-  } else {
-    qassert(false);
-    return v;
-  }
-}
 
-API inline Long& get_alloc_mem_max_size()
+API Long& get_alloc_mem_max_size();
 // qlat parameter
 // unit in MB
-{
-  static Long max_size =
-      get_env_long_default("q_alloc_mem_max_size", 256L * 1024L) * 1024L *
-      1024L;
-  return max_size;
-}
 
 struct MemoryStats {
   Long alloc[static_cast<Int>(MemType::SIZE)];
@@ -173,11 +74,7 @@ struct MemoryStats {
   }
 };
 
-API inline MemoryStats& get_mem_stats()
-{
-  static MemoryStats ms;
-  return ms;
-}
+API MemoryStats& get_mem_stats();
 
 void* alloc_mem_alloc(const Long size, const MemType mem_type);
 
@@ -209,19 +106,7 @@ struct API MemCache {
 
 std::vector<MemCache> mk_mem_cache_vec();
 
-API inline MemCache& get_mem_cache(
-    const MemType mem_type = get_default_mem_type())
-{
-#ifdef QLAT_USE_ACC
-  qassert(mem_type != MemType::Both);
-#else
-  if (mem_type == MemType::Both) {
-    return get_mem_cache(MemType::Cpu);
-  }
-#endif
-  static std::vector<MemCache> cache_vec = mk_mem_cache_vec();
-  return cache_vec[static_cast<Int>(mem_type)];
-}
+API MemCache& get_mem_cache(const MemType mem_type = get_default_mem_type());
 
 struct API Memory {
   void* p = NULL;
@@ -231,18 +116,120 @@ struct API Memory {
   Long size = 0;  // bytes per copy/side
   mutable MemType mem_type = get_default_mem_type();
   // Alignment in bytes (a positive power of two) used for the owned storage;
-  // 1 for empty/borrowed slots and reset to 1 when owned storage is released.
-  // Stored as Int (rather than a side vector<Long>) so it fits in the existing
-  // padding after mem_type without changing the Memory layout.
+  // 1 for empty slots and reset to 1 when owned storage is released.
+  // Stored as Int (rather than a side vector<Long>).
   Int alignment = 1;
+  // True when p/p_acc are externally allocated and must never be freed by
+  // qlat on the last MemoryView release.
+  bool is_external_memory = false;
   //
-  // Reference count helpers.  The private signed count is:
-  //   > 0: bank-owned allocation, magnitude = live handle count
-  //   < 0: borrowed external view, magnitude = live handle count
-  //   0  : empty bank slot
-  Long get_ref_count() const { return ref_count < 0 ? -ref_count : ref_count; }
-  bool is_owned() const { return ref_count > 0; }
-  bool is_borrowed() const { return ref_count < 0; }
+  // Proper construction/special members.  A default-constructed Memory is an
+  // empty bank record.  The parameterized constructor creates a live record
+  // with the given storage ownership (is_external_memory=false frees on last
+  // release; true never frees) and ref_count (default one live handle).
+  Memory()
+      : p(NULL),
+#ifdef QLAT_USE_ACC
+        p_acc(NULL),
+#endif
+        size(0),
+        mem_type(get_default_mem_type()),
+        alignment(1),
+        is_external_memory(false),
+        ref_count(0)
+  {
+  }
+  Memory(void* p_, void* p_acc_, const Long size_, const MemType mem_type_,
+         const Long alignment_, const bool is_external_memory_ = false,
+         const Long ref_count_ = 1)
+      : p(p_),
+#ifdef QLAT_USE_ACC
+        p_acc(p_acc_),
+#endif
+        size(size_),
+        mem_type(mem_type_),
+        alignment((Int)alignment_),
+        is_external_memory(is_external_memory_),
+        ref_count(ref_count_)
+  {
+#ifndef QLAT_USE_ACC
+    qassert(p_acc_ == NULL);
+#else
+    (void)p_acc_;
+#endif
+    qassert(size_ >= 0);
+    qassert(alignment_ > 0);
+    qassert(alignment_ <= (Long)std::numeric_limits<Int>::max());
+    qassert(ref_count_ > 0);
+  }
+  Memory(const Memory& other)
+      : p(other.p),
+#ifdef QLAT_USE_ACC
+        p_acc(other.p_acc),
+#endif
+        size(other.size),
+        mem_type(other.mem_type),
+        alignment(other.alignment),
+        is_external_memory(other.is_external_memory),
+        ref_count(other.ref_count)
+  {
+  }
+  Memory(Memory&& other) noexcept
+      : p(other.p),
+#ifdef QLAT_USE_ACC
+        p_acc(other.p_acc),
+#endif
+        size(other.size),
+        mem_type(other.mem_type),
+        alignment(other.alignment),
+        is_external_memory(other.is_external_memory),
+        ref_count(other.ref_count)
+  {
+    other.clear();
+  }
+  Memory& operator=(const Memory& other)
+  {
+    if (this != &other) {
+      Memory tmp(other);
+      swap(tmp);
+    }
+    return *this;
+  }
+  Memory& operator=(Memory&& other) noexcept
+  {
+    if (this != &other) {
+      Memory tmp(std::move(other));
+      swap(tmp);
+    }
+    return *this;
+  }
+  ~Memory() = default;
+  void swap(Memory& other) noexcept
+  {
+    if (this == &other) {
+      return;
+    }
+    std::swap(p, other.p);
+#ifdef QLAT_USE_ACC
+    std::swap(p_acc, other.p_acc);
+#endif
+    std::swap(size, other.size);
+    std::swap(mem_type, other.mem_type);
+    std::swap(alignment, other.alignment);
+    std::swap(is_external_memory, other.is_external_memory);
+    std::swap(ref_count, other.ref_count);
+  }
+  void clear()
+  {
+    Memory tmp;
+    swap(tmp);
+  }
+  //
+  // Reference count helpers.  `ref_count` is the plain non-negative count of
+  // live MemoryView handles; ownership is recorded by `is_external_memory`.
+  Long get_ref_count() const { return ref_count; }
+  bool is_owned() const { return ref_count > 0 and not is_external_memory; }
+  bool is_external() const { return ref_count > 0 and is_external_memory; }
   bool is_empty() const { return ref_count == 0; }
   //
   qacc Long data_size() const { return size; }
@@ -300,27 +287,24 @@ struct API Memory {
   }
 
  private:
-  // Signed live-handle count; see public helpers above.  This is the single
-  // documented exception to the AGENTS all-public struct rule (task-254).
+  // Non-negative live-handle count; see public helpers above.  This is the
+  // single documented exception to the AGENTS all-public struct rule
+  // (task-254).
   Long ref_count = 0;
   void increase_ref_count()
   {
-    qassert(ref_count != 0);
-    if (ref_count > 0) {
-      ++ref_count;
-    } else {
-      --ref_count;
-    }
+    qassert(ref_count > 0);
+    ++ref_count;
   }
   bool decrease_ref_count()
   // Returns true iff the count reached zero (slot is now empty).
   {
-    qassert(ref_count != 0);
-    if (ref_count > 0) {
-      --ref_count;
-      if (ref_count != 0) {
-        return false;
-      }
+    qassert(ref_count > 0);
+    --ref_count;
+    if (ref_count != 0) {
+      return false;
+    }
+    if (not is_external_memory) {
       const Long bytes = size;
       if (is_both_dual_mem_type(mem_type)) {
         if (p != NULL) {
@@ -332,25 +316,8 @@ struct API Memory {
       } else if (p != NULL) {
         free_mem(p, bytes, get_storage_mem_type(mem_type), alignment);
       }
-      p = NULL;
-#ifdef QLAT_USE_ACC
-      p_acc = NULL;
-#endif
-      size = 0;
-      alignment = 1;
-      return true;
     }
-    ++ref_count;
-    if (ref_count != 0) {
-      return false;
-    }
-    // Borrowed external storage is owned by the caller; only clear the record.
-    p = NULL;
-#ifdef QLAT_USE_ACC
-    p_acc = NULL;
-#endif
-    size = 0;
-    alignment = 1;
+    clear();
     return true;
   }
   friend struct MemoryView;
@@ -361,8 +328,8 @@ struct API Memory {
   friend void memory_view_clear_impl(MemoryView* self);
 };
 
-// One map entry per live bank slot; set size equals the magnitude of the
-// slot's signed ref_count.  Entries are created/erased only by MemoryView
+// One map entry per live bank slot; set size equals the slot's non-negative
+// live-reference count.  Entries are created/erased only by MemoryView
 // lifecycle helpers.  Read-only accessor, host C++ only (not in Cython/PXD).
 using MemoryViewMap = std::map<Long, std::set<MemoryView*>>;
 API const MemoryViewMap& get_memory_view_map();

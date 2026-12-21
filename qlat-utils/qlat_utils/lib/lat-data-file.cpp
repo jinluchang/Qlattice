@@ -252,7 +252,7 @@ std::uint64_t parse_uint64_line(const std::string& line, const char* what)
   return value;
 }
 
-std::uint32_t parse_crc_line(const std::string& line)
+static std::uint32_t parse_crc_line(const std::string& line)
 {
   static const char* prefix = "crc32: ";
   const size_t prefix_len = 7;

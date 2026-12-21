@@ -3,6 +3,113 @@
 namespace qlat
 {  //
 
+RealD& get_actual_start_time()
+{
+  static RealD time = get_time();
+  return time;
+}
+
+RealD& get_start_time()
+{
+  static RealD time = get_actual_start_time();
+  return time;
+}
+
+Int& get_id_node_in_shuffle_internal()
+{
+  static Int id_node_in_shuffle = 0;
+  return id_node_in_shuffle;
+}
+
+Int& get_num_node_internal()
+{
+  static Int num_node = 1;
+  return num_node;
+}
+
+Int& get_id_node_internal()
+{
+  static Int id_node = 0;
+  return id_node;
+}
+
+void initialize_papi()
+{
+#ifdef USE_PAPI
+  static bool initialized = false;
+  if (initialized) {
+    return;
+  }
+  displayln_info(0, "PAPI::initialize_papi Start.");
+  PAPI_library_init(PAPI_VER_CURRENT);
+  PAPI_thread_init((uint64_t (*)(void))(omp_get_thread_num));
+  initialized = true;
+  displayln_info(0, "PAPI::initialize_papi Finish.");
+#endif
+}
+
+std::map<std::string, Long>& Timer::get_timer_info_index_map()
+{
+  static std::map<std::string, Long> timer_info_index_map;
+  return timer_info_index_map;
+}
+
+std::vector<TimerInfo>& Timer::get_timer_database()
+{
+  static std::vector<TimerInfo> timer_database;
+  return timer_database;
+}
+
+std::vector<std::vector<TimerInfo>>& Timer::get_timer_database_history()
+{
+  static std::vector<std::vector<TimerInfo>> timer_database_history;
+  return timer_database_history;
+}
+
+std::vector<RealD>& Timer::get_start_time_history()
+{
+  static std::vector<RealD> history;
+  return history;
+}
+
+std::vector<Long>& Timer::get_max_call_times_for_always_show_info_history()
+{
+  static std::vector<Long> history;
+  return history;
+}
+
+std::vector<Long>& Timer::get_timer_stack()
+{
+  static std::vector<Long> stack;
+  return stack;
+}
+
+RealD& Timer::minimum_autodisplay_interval()
+{
+  static RealD time =
+      get_env_double_default("q_timer_mini_auto_display", 5.0 * 60.0);
+  return time;
+}
+
+RealD& Timer::minimum_duration_for_show_info()
+{
+  static RealD time = get_env_double_default("q_timer_mini_auto_show", 1.0);
+  return time;
+}
+
+Long& Timer::max_call_times_for_always_show_info()
+{
+  static Long max_call_times =
+      get_env_long_default("q_timer_max_always_show", 2);
+  return max_call_times;
+}
+
+Long& Timer::max_function_name_length_shown()
+{
+  static Long max_len = get_env_long_default("q_timer_max_func_name_len", 75);
+  return max_len;
+}
+
 void TimerInfo::reset()
 {
   dtime = 0.0 / 0.0;

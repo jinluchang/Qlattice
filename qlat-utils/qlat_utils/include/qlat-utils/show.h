@@ -506,11 +506,7 @@ inline void displayln_c_stdout(const std::string& str)
 
 using DisplayPtr = void (*)(const std::string& str);
 
-API inline DisplayPtr& get_display_ptr()
-{
-  static DisplayPtr ptr = display_c_stdout;
-  return ptr;
-}
+API DisplayPtr& get_display_ptr();
 
 inline void set_display_ptr() { get_display_ptr() = display_c_stdout; }
 

@@ -99,6 +99,64 @@ struct has_alignment<T, std::void_t<decltype(std::declval<T>().alignment)>>
     : std::true_type {
 };
 
+template <typename T, typename = void>
+struct has_is_view : std::false_type {
+};
+
+template <typename T>
+struct has_is_view<T, std::void_t<decltype(std::declval<T>().is_view())>>
+    : std::true_type {
+};
+
+template <typename T, typename = void>
+struct has_set_view : std::false_type {
+};
+
+template <typename T>
+struct has_set_view<T, std::void_t<decltype(std::declval<T&>().set_view(
+                           std::declval<const T&>()))>> : std::true_type {
+};
+
+template <typename T, typename = void>
+struct has_set_view_cast : std::false_type {
+};
+
+template <typename T>
+struct has_set_view_cast<T,
+                         std::void_t<decltype(std::declval<T&>().set_view_cast(
+                             std::declval<const T&>()))>> : std::true_type {
+};
+
+template <typename T, typename = void>
+struct has_set_view_owned : std::false_type {
+};
+
+template <typename T>
+struct has_set_view_owned<
+    T, std::void_t<decltype(std::declval<T&>().set_view_owned(
+           std::declval<const T&>()))>> : std::true_type {
+};
+
+template <typename T, typename = void>
+struct has_adopt_borrowed : std::false_type {
+};
+
+template <typename T>
+struct has_adopt_borrowed<T, std::void_t<decltype(T::adopt_borrowed(
+                                 (void*)nullptr, 0L, MemType::Cpu))>>
+    : std::true_type {
+};
+
+template <typename T, typename = void>
+struct has_is_slot_borrowed : std::false_type {
+};
+
+template <typename T>
+struct has_is_slot_borrowed<
+    T, std::void_t<decltype(std::declval<const T&>().is_slot_borrowed())>>
+    : std::true_type {
+};
+
 #ifdef QLAT_USE_ACC
 static_assert(sizeof(MemoryView) == 24, "CUDA/HIP MemoryView layout changed");
 static_assert(sizeof(vector<int>) == 32, "CUDA/HIP vector layout changed");
@@ -156,6 +214,31 @@ static_assert(std::is_standard_layout<MemoryView>::value,
               "MemoryView must have standard layout");
 static_assert(not std::is_trivially_copyable<MemoryView>::value,
               "MemoryView must maintain the slot map");
+static_assert(not has_is_view<MemoryView>::value,
+              "MemoryView has no is_view query");
+static_assert(not has_is_view<vectorGeneric<int>>::value,
+              "vectorGeneric has no is_view query");
+static_assert(not has_is_view<boxGeneric<int>>::value,
+              "boxGeneric has no is_view query");
+static_assert(not has_is_view<vector<int>>::value,
+              "vector has no is_view query");
+static_assert(not has_is_view<box<int>>::value, "box has no is_view query");
+static_assert(not has_set_view<MemoryView>::value,
+              "MemoryView has no set_view");
+static_assert(not has_set_view<vectorGeneric<int>>::value,
+              "vectorGeneric has no set_view");
+static_assert(not has_set_view<boxGeneric<int>>::value,
+              "boxGeneric has no set_view");
+static_assert(not has_set_view<vector<int>>::value, "vector has no set_view");
+static_assert(not has_set_view<box<int>>::value, "box has no set_view");
+static_assert(not has_set_view_cast<vector<int>>::value,
+              "vector has no set_view_cast");
+static_assert(not has_set_view_owned<vector<int>>::value,
+              "vector has no set_view_owned");
+static_assert(not has_adopt_borrowed<MemoryView>::value,
+              "MemoryView has no adopt_borrowed");
+static_assert(not has_is_slot_borrowed<MemoryView>::value,
+              "MemoryView has no is_slot_borrowed");
 
 template <typename F>
 static bool throws(F f)
@@ -376,7 +459,7 @@ static void test_basic_lifecycle()
     CHECK(v.n == 0 and v.size() == 0 and v.data_size() == 0);
     CHECK(v.get_memory_index() == -1);
     CHECK(v.get_mem_type() == default_mt);
-    CHECK(not v.is_view());
+    CHECK(v.memory_view.is_slot_empty());
     CHECK(v.memory_view.null());
     CHECK(throws([&]() { v.data(); }));
     v.set_mem_type(default_mt);
@@ -392,20 +475,22 @@ static void test_basic_lifecycle()
       a[i] = i + 1;
     }
     check_vector_contract(a, 5);
-    CHECK(not a.is_view());
+    CHECK(a.memory_view.can_write_slot());
     CHECK(a.memory_view.is_slot_owned());
     CHECK(a.memory_view.get_slot_ref_count() == 1);
     vector<int> b = a;
     CHECK(b.get_memory_index() == a.get_memory_index());
     CHECK(b.memory_view.get_slot_ref_count() == 2);
-    CHECK(a.is_view() and b.is_view());
+    CHECK(a.memory_view.is_slot_owned() and b.memory_view.is_slot_owned());
+    CHECK(not a.memory_view.can_write_slot() and
+          not b.memory_view.can_write_slot());
     CHECK(b[0] == 1 and b[4] == 5);
     b.clear();
     CHECK(b.get_memory_index() == -1);
     check_cleared_vector(b, default_mt);
     CHECK(a.get_memory_index() >= 0);
     CHECK(a.memory_view.get_slot_ref_count() == 1);
-    CHECK(not a.is_view());
+    CHECK(a.memory_view.can_write_slot());
     CHECK(a[0] == 1 and a[4] == 5);
   }
   {
@@ -442,7 +527,9 @@ static void test_basic_lifecycle()
     box<int> d = c;
     CHECK(d.get_memory_index() == c.get_memory_index());
     CHECK(d.memory_view.get_slot_ref_count() == 2);
-    CHECK(d.is_view() and c.is_view());
+    CHECK(d.memory_view.is_slot_owned() and c.memory_view.is_slot_owned());
+    CHECK(not d.memory_view.can_write_slot() and
+          not c.memory_view.can_write_slot());
     d.clear();
     CHECK(d.null());
     CHECK(d.get_memory_index() == -1);
@@ -454,89 +541,6 @@ static void test_basic_lifecycle()
     CHECK(c.null());
     CHECK(c.get_memory_index() == -1);
     CHECK(c.memory_view.null());
-  }
-}
-
-static void test_borrowed_and_views()
-{
-  int ext[3] = {10, 20, 30};
-  {
-    vector<int> v;
-    v.set_mem_type(MemType::Cpu);
-    v.set_view(Vector<int>(ext, 3), MemType::Cpu);
-    check_vector_contract(v, 3);
-    CHECK(v.get_memory_index() >= 0);
-    CHECK(v.memory_view.is_slot_borrowed());
-    CHECK(v.memory_view.get_slot_ref_count() == 1);
-    CHECK(v.memory_view.get_storage_p() == ext);
-    CHECK(v.memory_view.get_slot_mem_type() == MemType::Cpu);
-    CHECK(v.data() == ext);
-    CHECK(v[0] == 10 and v[1] == 20 and v[2] == 30);
-    CHECK(v.is_view());
-    CHECK(throws([&]() { v.data_acc(); }));
-    vector<int> v2;
-    v2.set_view(v);
-    CHECK(v2.get_memory_index() == v.get_memory_index());
-    CHECK(v.memory_view.get_slot_ref_count() == 2);
-    v2.clear();
-    CHECK(v.memory_view.get_slot_ref_count() == 1);
-    CHECK(v[0] == 10);
-    v.clear();
-    CHECK(v.memory_view.null());
-    check_cleared_vector(v, MemType::Cpu);
-    CHECK(ext[0] == 10 and ext[2] == 30);
-  }
-  {
-    int* p = (int*)alloc_mem(3 * (Long)sizeof(int), MemType::Cpu, alignof(int));
-    p[0] = 4;
-    p[1] = 5;
-    p[2] = 6;
-    vector<int> v;
-    v.set_mem_type(MemType::Cpu);
-    v.set_view_owned(Vector<int>(p, 3), MemType::Cpu);
-    check_vector_contract(v, 3);
-    CHECK(v.memory_view.is_slot_owned());
-    CHECK(v.memory_view.get_slot_ref_count() == 1);
-    CHECK(v.memory_view.get_storage_p() == p);
-    CHECK(v[0] == 4 and v[2] == 6);
-    v.clear();
-    CHECK(v.memory_view.null());
-    check_cleared_vector(v, MemType::Cpu);
-  }
-  {
-    int x = 4;
-    box<int> b;
-    b.set_mem_type(MemType::Cpu);
-    b.set_view(x);
-    CHECK(not b.null());
-    CHECK(b.get() == 4);
-    CHECK(b.memory_view.is_slot_borrowed());
-    CHECK(b.memory_view.get_storage_p() == &x);
-    CHECK(throws([&]() { b.set(9); }));
-    CHECK(throws([&]() { b.set_mem_type(MemType::Comm); }));
-    b.clear();
-    CHECK(b.null());
-    check_cleared_box(b, MemType::Cpu);
-  }
-  {
-    vector<int> empty;
-    empty.set_view(Vector<int>(), MemType::Cpu);
-    CHECK(empty.size() == 0);
-    CHECK(empty.get_mem_type() == MemType::Cpu);
-    CHECK(empty.get_memory_index() >= 0);
-    CHECK(empty.memory_view.is_slot_borrowed());
-    CHECK(empty.memory_view.null());
-    empty.clear();
-    CHECK(empty.memory_view.null());
-    check_cleared_vector(empty, MemType::Cpu);
-  }
-  {
-    box<int> empty;
-    empty.set_view(box<int>());
-    CHECK(empty.null());
-    CHECK(empty.get_memory_index() >= 0);
-    empty.clear();
-    CHECK(empty.get_memory_index() == -1);
   }
 }
 
@@ -612,7 +616,7 @@ static void test_typed_empty_and_clear()
     check_cleared_vector(b, default_mt);
     CHECK(a.get_memory_index() >= 0);
     CHECK(a.memory_view.get_slot_ref_count() == 1);
-    CHECK(not b.is_view());
+    CHECK(b.memory_view.is_slot_empty());
   }
   {
     vector<int> a;
@@ -656,15 +660,6 @@ static void test_typed_empty_and_clear()
     CHECK(a.memory_view.get_slot_size() == 2 * (Long)sizeof(int));
     write_vector_any(a, std::vector<int>{21, 22});
     CHECK(read_vector_any(a) == (std::vector<int>{21, 22}));
-  }
-  {
-    vector<int> b;
-    b.set_mem_type(MemType::Cpu);
-    int ext[2] = {7, 8};
-    b.set_view(Vector<int>(ext, 2), MemType::Cpu);
-    b.clear();
-    check_cleared_vector(b, MemType::Cpu);
-    CHECK(b.get_memory_index() >= 0);
   }
   {
     box<int> b;
@@ -843,27 +838,6 @@ static void test_strict_access_and_null()
     CHECK(throws([&]() { b.data_acc(); }));
 #endif
   }
-  {
-    int x = 4;
-    box<int> b;
-    b.set_mem_type(MemType::Cpu);
-    b.set_view(x);
-    CHECK(not b.null());
-    CHECK(b.get() == 4);
-    CHECK(throws([&]() { b.data_acc(); }));
-    b.clear();
-    CHECK(b.null());
-    b.set_mem_type(MemType::Uvm);
-    b.set_view(x);
-    CHECK(not b.null());
-    CHECK(b.get() == 4);
-#ifdef QLAT_USE_ACC
-    CHECK(b.data_acc() == &x);
-#else
-    CHECK(throws([&]() { b.data_acc(); }));
-#endif
-    b.clear();
-  }
 }
 
 static void test_get_data_contracts()
@@ -1038,11 +1012,14 @@ static void test_memtype_conversions_and_both()
       both[i] = i + 1;
     }
     both.sync_to_acc();
-    CHECK(both.is_view() == false);
+    CHECK(both.memory_view.can_write_slot());
     CHECK(both.memory_view.is_slot_owned());
     vector<int> copy = both;
     CHECK(copy.memory_view.get_slot_ref_count() == 2);
-    CHECK(both.is_view() and copy.is_view());
+    CHECK(both.memory_view.is_slot_owned() and
+          copy.memory_view.is_slot_owned());
+    CHECK(not both.memory_view.can_write_slot() and
+          not copy.memory_view.can_write_slot());
     copy.clear();
     CHECK(both.memory_view.get_slot_ref_count() == 1);
     CHECK(both[0] == 1 and both[3] == 4);
@@ -1174,20 +1151,6 @@ static void test_sync_and_mutations()
     CHECK(throws([&]() { b.set_mem_type(MemType::Comm); }));
     CHECK(throws([&]() { b = bshared; }));
     CHECK(b.get() == 5);
-    int ext[2] = {1, 2};
-    vector<int> borrowed;
-    borrowed.set_mem_type(MemType::Cpu);
-    borrowed.set_view(Vector<int>(ext, 2), MemType::Cpu);
-    CHECK(throws([&]() { borrowed.resize(3); }));
-    CHECK(throws([&]() { borrowed.set_mem_type(MemType::Comm); }));
-    CHECK(throws([&]() { borrowed.operator=(std::vector<int>{5, 6}); }));
-    CHECK(borrowed[0] == 1);
-    box<int> bx;
-    bx.set_mem_type(MemType::Cpu);
-    bx.set_view(ext[0]);
-    CHECK(throws([&]() { bx.set(9); }));
-    CHECK(throws([&]() { bx.set_mem_type(MemType::Comm); }));
-    CHECK(bx.get() == 1);
     box<int> typed;
     typed.set_mem_type(MemType::Both);
     box<int> empty;
@@ -1348,11 +1311,56 @@ static void test_alloc_alignment_and_low_level_api()
     CHECK(mv.null());
     CHECK(mv.is_slot_empty());
     CHECK(not mv.is_slot_owned());
-    CHECK(not mv.is_slot_borrowed());
     CHECK(mv.get_slot_size() == 0);
     CHECK(mv.get_slot_ref_count() == 0);
     CHECK(mv.get_storage_p() == NULL);
     CHECK(mv.get_storage_p_acc() == NULL);
+  }
+}
+
+static void test_external_memory()
+{
+  alignas(64) unsigned char raw[64];
+  for (int i = 0; i < 64; ++i) {
+    raw[i] = (unsigned char)i;
+  }
+  {
+    MemoryView mv = MemoryView::adopt_external(raw, NULL, 64, MemType::Cpu, 64);
+    CHECK(mv.is_slot_external());
+    CHECK(not mv.is_slot_owned());
+    CHECK(not mv.is_slot_empty());
+    CHECK(mv.get_slot_ref_count() == 1);
+    CHECK(not mv.can_write_slot());
+    CHECK(mv.get_storage_p() == (void*)raw);
+    CHECK(mv.data() == (void*)raw);
+    CHECK(mv.get_slot_size() == 64);
+    CHECK(mv.get_slot_mem_type() == MemType::Cpu);
+    MemoryView copy(mv);
+    CHECK(copy.is_slot_external());
+    CHECK(not copy.is_slot_owned());
+    CHECK(copy.get_slot_ref_count() == 2);
+    CHECK(mv.get_slot_ref_count() == 2);
+    raw[0] = 123;
+    CHECK(((unsigned char*)copy.data())[0] == 123);
+    mv.clear();
+    CHECK(mv.is_slot_empty());
+    CHECK(not mv.is_slot_external());
+    CHECK(not mv.is_slot_owned());
+    CHECK(copy.is_slot_external());
+    CHECK(copy.get_slot_ref_count() == 1);
+    copy.clear();
+    CHECK(copy.is_slot_empty());
+  }
+  CHECK(raw[0] == 123 and raw[63] == 63);
+  {
+    MemoryView mv = MemoryView::adopt_external(NULL, NULL, 0, MemType::Acc, 1);
+    CHECK(mv.is_slot_external());
+    CHECK(not mv.is_slot_owned());
+    CHECK(mv.get_slot_ref_count() == 1);
+    CHECK(mv.get_storage_p() == NULL);
+    CHECK(mv.get_slot_size() == 0);
+    CHECK(mv.get_slot_mem_type() == MemType::Acc);
+    mv.clear();
   }
 }
 
@@ -1368,7 +1376,6 @@ int main()
   bool test_ok = false;
   try {
     test_basic_lifecycle();
-    test_borrowed_and_views();
     test_typed_empty_and_clear();
     test_strict_access_and_null();
     test_get_data_contracts();
@@ -1376,6 +1383,7 @@ int main()
     test_sync_and_mutations();
     test_qacc_closures();
     test_alloc_alignment_and_low_level_api();
+    test_external_memory();
     test_ok = true;
   } catch (const std::exception& e) {
     std::printf("Unexpected exception: %s\n", e.what());

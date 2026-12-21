@@ -52,12 +52,8 @@ void flush();
 
 // --------------------------
 
-API inline Cache<std::string, bool>& get_is_directory_cache()
+API Cache<std::string, bool>& get_is_directory_cache();
 // Note: key should end with '/'.
-{
-  static Cache<std::string, bool> cache("IsDirectoryCache", 1024, 128);
-  return cache;
-}
 
 inline void clear_is_directory_cache() { get_is_directory_cache().clear(); }
 
@@ -215,17 +211,9 @@ inline std::vector<std::string> qgetlines(FILE* fp)
   return ret;
 }
 
-API inline Int& is_sigterm_received()
-{
-  static Int n = 0;
-  return n;
-}
+API Int& is_sigterm_received();
 
-API inline RealD& get_last_sigint_time()
-{
-  static RealD time = 0.0;
-  return time;
-}
+API RealD& get_last_sigint_time();
 
 inline void qhandler_sig(const Int signum)
 {

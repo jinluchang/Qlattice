@@ -9,6 +9,12 @@
 namespace qlat
 {  //
 
+std::set<CacheBase*>& get_all_caches()
+{
+  static std::set<CacheBase*> all_caches;
+  return all_caches;
+}
+
 void clear_mem_cache()
 {
   TIMER_VERBOSE_FLOPS("clear_mem_cache");

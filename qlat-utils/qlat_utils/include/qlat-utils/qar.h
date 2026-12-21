@@ -115,7 +115,7 @@ struct QFileObjCFile : QFileBase {
   Int seek(const Long offset, const Int whence);
   Long read(void* ptr, const Long size, const Long nmemb);
   Long write(const void* ptr, const Long size, const Long nmemb);
-  const std::string& content();
+  API const std::string& content();
 };
 
 // ---------------------
@@ -223,13 +223,9 @@ struct QFileObj : QFileBase {
 
 using QFileMap = std::map<Long, std::weak_ptr<QFileObj>>;
 
-API inline QFileMap& get_all_qfile()
+API QFileMap& get_all_qfile();
 // get_all_qfile()[key] -> std::weak_ptr<QFileObj>
 // key = (Long)&qfile_internal
-{
-  static QFileMap all_qfile;
-  return all_qfile;
-}
 
 // ---------------------
 
@@ -590,12 +586,8 @@ std::string show(const QarFile& qar);
 
 using QarFileMap = std::map<Long, HandleGeneric<QarFile>>;
 
-API inline QarFileMap& get_all_qar_file_map()
+API QarFileMap& get_all_qar_file_map();
 // Note: key be the location of the QarFile converted to Long
-{
-  static QarFileMap qar_map;
-  return qar_map;
-}
 
 std::vector<std::string> show_all_qar_file();
 
@@ -607,13 +599,9 @@ void close_all_qar_file();
 
 // -------------------
 
-API inline Cache<std::string, QarFile>& get_qar_read_cache()
+API Cache<std::string, QarFile>& get_qar_read_cache();
 // key should be the path prefix of the contents of the qar file.
 // Note: key should end with '/'.
-{
-  static Cache<std::string, QarFile> cache("QarReadCache", 64, 1);
-  return cache;
-}
 
 void update_qar_cache_due_to_change_of_qar_file(const std::string& path);
 

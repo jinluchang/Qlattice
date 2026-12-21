@@ -36,6 +36,12 @@
 namespace qlat
 {  //
 
+RngState& get_global_rng_state()
+{
+  static RngState rs;
+  return rs;
+}
+
 void set_type(RngState& rs, const uint64_t type)
 {
   qassert(ULONG_MAX == rs.type);
