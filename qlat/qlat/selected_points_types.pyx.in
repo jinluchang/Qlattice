@@ -199,7 +199,10 @@ cdef class SelectedPoints{{name}}(SelectedPointsBase):
         cdef Buffer buf = Buffer(self, ndim)
         buf.format = ElemType{{name}}.format()
         buf.itemsize = ElemType{{name}}.itemsize()
-        buf.buf = <char*>(self.xx.points.data())
+        if self.xx.points.size() > 0:
+            buf.buf = <char*>(self.xx.points.data())
+        else:
+            buf.buf = <char*>0
         buf.set_dim_size(0, self.xx.n_points)
         buf.set_dim_size(1, self.xx.multiplicity)
         cdef cc.std_vector[Py_ssize_t] vec = ElemType{{name}}.shape()

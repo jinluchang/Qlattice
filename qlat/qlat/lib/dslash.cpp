@@ -280,7 +280,7 @@ void deflate(FermionField5d& out, const FermionField5d& in, LowModes& lm)
   }
   deflate(hv, hv, lm);
   if (is_initialized(out) and out.geo().eo == 3 - geo.eo) {
-    out.geo().eo = geo.eo;
+    out.set_geo_eo(geo.eo);
   }
   out.init(geo, in.multiplicity);
   Qassert(out.geo().eo == geo.eo);
@@ -595,7 +595,7 @@ void multiply_m_e_e(FermionField5d& out, const FermionField5d& in,
 {
   TIMER("multiply_m_e_e");
   if (is_initialized(out) and out.geo().eo == 3 - in.geo().eo) {
-    out.geo().eo = in.geo().eo;
+    out.set_geo_eo(in.geo().eo);
   }
   out.init(geo_resize(in.geo()), in.multiplicity);
   Qassert(is_matching_geo(out.geo(), in.geo()));
@@ -645,7 +645,7 @@ void multiply_mdag_e_e(FermionField5d& out, const FermionField5d& in,
 {
   TIMER("multiply_mdag_e_e");
   if (is_initialized(out) and out.geo().eo == 3 - in.geo().eo) {
-    out.geo().eo = in.geo().eo;
+    out.set_geo_eo(in.geo().eo);
   }
   out.init(geo_resize(in.geo()), in.multiplicity);
   Qassert(is_matching_geo(out.geo(), in.geo()));
@@ -698,7 +698,7 @@ void multiply_m_e_e_inv(FermionField5d& out, const FermionField5d& in,
 {
   TIMER("multiply_m_e_e_inv");
   if (is_initialized(out) and out.geo().eo == 3 - in.geo().eo) {
-    out.geo().eo = in.geo().eo;
+    out.set_geo_eo(in.geo().eo);
   }
   out.init(geo_resize(in.geo()), in.multiplicity);
   Qassert(is_matching_geo(out.geo(), in.geo()));
@@ -775,7 +775,7 @@ void multiply_mdag_e_e_inv(FermionField5d& out, const FermionField5d& in,
 {
   TIMER("multiply_mdag_e_e_inv");
   if (is_initialized(out) and out.geo().eo == 3 - in.geo().eo) {
-    out.geo().eo = in.geo().eo;
+    out.set_geo_eo(in.geo().eo);
   }
   out.init(geo_resize(in.geo()), in.multiplicity);
   Qassert(is_matching_geo(out.geo(), in.geo()));
@@ -871,7 +871,7 @@ void multiply_wilson_d_e_o_no_comm(FermionField5d& out,
   Geometry geo = geo_resize(in.geo());
   geo.eo = 3 - in.geo().eo;
   if (is_initialized(out) and out.geo().eo == 3 - geo.eo) {
-    out.geo().eo = geo.eo;
+    out.set_geo_eo(geo.eo);
   }
   out.init(geo, in.multiplicity);
   set_zero(out);
@@ -922,7 +922,7 @@ void multiply_wilson_ddag_e_o_no_comm(FermionField5d& out,
   Geometry geo = geo_resize(in.geo());
   geo.eo = 3 - in.geo().eo;
   if (is_initialized(out) and out.geo().eo == 3 - geo.eo) {
-    out.geo().eo = geo.eo;
+    out.set_geo_eo(geo.eo);
   }
   out.init(geo, in.multiplicity);
   set_zero(out);
@@ -1030,7 +1030,7 @@ void multiply_mdag_e_o(FermionField5d& out, const FermionField5d& in,
   multiply_wilson_ddag_e_o_no_comm(out1, in1, gf);
   in1.init();
   if (is_initialized(out) and out.geo().eo == 3 - geo.eo) {
-    out.geo().eo = geo.eo;
+    out.set_geo_eo(geo.eo);
   }
   out.init(geo, in.multiplicity);
 #pragma omp parallel for
@@ -1111,7 +1111,7 @@ void multiply_mpc_sym2(FermionField5d& out, const FermionField5d& in,
   multiply_m_e_e_inv(tmp, tmp, fa);
   multiply_m_e_o(tmp, tmp, gf, fa);
   if (is_initialized(out) and out.geo().eo == 3 - in.geo().eo) {
-    out.geo().eo = in.geo().eo;
+    out.set_geo_eo(in.geo().eo);
   }
   out.init(geo_resize(in.geo()), in.multiplicity);
   out = in;
@@ -1130,7 +1130,7 @@ void multiply_mpcdag_sym2(FermionField5d& out, const FermionField5d& in,
   multiply_mdag_e_o(tmp, tmp, gf, fa);
   multiply_mdag_e_e_inv(tmp, tmp, fa);
   if (is_initialized(out) and out.geo().eo == 3 - in.geo().eo) {
-    out.geo().eo = in.geo().eo;
+    out.set_geo_eo(in.geo().eo);
   }
   out.init(geo_resize(in.geo()), in.multiplicity);
   out = in;

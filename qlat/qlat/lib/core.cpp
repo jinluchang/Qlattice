@@ -167,6 +167,7 @@ void PointsSelection::push_back_slow(const Coordinate& xg)
   const Long n_points = xgs.size();
   xgs.resize(n_points + 1);
   xgs[n_points] = xg;
+  xgs.sync_to_acc();
 }
 
 void qswap(PointsSelection& f1, PointsSelection& f2)
@@ -233,6 +234,7 @@ void set_field_m(Field<Char>& f, const Field<Char>& f1, const Int m,
     Vector<Char> vs(v.p + m_c, sizeof_m);
     assign(vs, v1s);
   });
+  f.sync_to_cpu();
   timer.flops += local_volume * sizeof_m;
 }
 
@@ -269,6 +271,7 @@ void set_psel_from_fsel(PointsSelection& psel, const FieldSelection& fsel)
 {
   TIMER("set_psel_from_fsel(psel,fsel)");
   Qassert(fsel.f_rank.initialized);
+  fsel.sync_to_cpu();
   const Geometry& geo = fsel.f_rank.geo();
   const Coordinate total_site = geo.total_site();
   const Long n_points = fsel.n_elems;
@@ -280,6 +283,7 @@ void set_psel_from_fsel(PointsSelection& psel, const FieldSelection& fsel)
     const Coordinate xg = geo.coordinate_g_from_l(xl);
     psel[idx] = xg;
   });
+  psel.sync_to_acc();
 }
 
 void set_fsel_from_psel(FieldSelection& fsel, const PointsSelection& psel,
@@ -297,6 +301,7 @@ void set_fsel_from_psel(FieldSelection& fsel, const PointsSelection& psel,
   Qassert(psel.total_site == geo.total_site());
   fsel.init();
   mk_field_selection(fsel.f_rank, geo, -1);
+  psel.sync_to_cpu();
   qthread_for(idx, psel.size(), {
     const Coordinate xg = psel[idx];
     const Coordinate xl = geo.coordinate_l_from_g(xg);
@@ -306,6 +311,7 @@ void set_fsel_from_psel(FieldSelection& fsel, const PointsSelection& psel,
       qassert(psel.points_dist_type == PointsDistType::Global);
     }
   });
+  fsel.f_rank.sync_to_acc();
   update_field_selection(fsel);
   if ((psel.points_dist_type == PointsDistType::Local) or
       (psel.points_dist_type == PointsDistType::Full)) {
@@ -313,18 +319,20 @@ void set_fsel_from_psel(FieldSelection& fsel, const PointsSelection& psel,
   }
 }
 
-void set_geo_from_psel(Geometry& geo, const PointsSelection& psel)
+Geometry make_geo_from_psel(const PointsSelection& psel)
 {
-  TIMER("set_geo_from_psel");
+  TIMER("make_geo_from_psel");
   Qassert(psel.points_dist_type == PointsDistType::Full);
-  psel.set_mem_type(MemType::Cpu);
   const Coordinate total_site = psel.total_site;
   const Long n_points = psel.size();
   Qassert(n_points > 0);
-  Coordinate left = psel.xgs[0];
-  Coordinate right = psel.xgs[n_points - 1];
+  vector<Coordinate> xgs;
+  xgs.set_mem_type(MemType::Cpu);
+  xgs = psel.xgs;
+  Coordinate left = xgs[0];
+  Coordinate right = xgs[n_points - 1];
   qfor(idx, n_points, {
-    const Coordinate& xg = psel.xgs[idx];
+    const Coordinate& xg = xgs[idx];
     for (Int m = 0; m < 4; ++m) {
       if (xg[m] < left[m]) {
         left[m] = xg[m];
@@ -343,9 +351,16 @@ void set_geo_from_psel(Geometry& geo, const PointsSelection& psel)
     Qassert(size_node[m] * node_site[m] == total_site[m]);
     Qassert(coor_node[m] * node_site[m] == left[m]);
   }
+  Geometry geo;
   geo.init(coor_node, size_node, node_site);
   Qassert(geo.local_volume() == n_points);
-  psel.set_mem_type(get_default_mem_type());
+  return geo;
+}
+
+void set_geo_from_psel(box<Geometry>& geo_box, const PointsSelection& psel)
+{
+  TIMER("set_geo_from_psel");
+  set_geo_box(geo_box, make_geo_from_psel(psel), geo_box.get_mem_type());
 }
 
 }  // namespace qlat

@@ -171,7 +171,7 @@ cdef extern from "qlat/core.h" namespace "qlat":
         Geometry get_geo() except +qlat_latdata_handler
     void set_psel_from_fsel(PointsSelection& psel, const FieldSelection& fsel) except +qlat_latdata_handler
     void set_fsel_from_psel(FieldSelection& fsel, const PointsSelection& psel, const Geometry& geo, const Long rank_psel) except +qlat_latdata_handler
-    void set_geo_from_psel(Geometry& geo, const PointsSelection& psel) except +qlat_latdata_handler
+    Geometry make_geo_from_psel(const PointsSelection& psel) except +qlat_latdata_handler
     cdef cppclass SelectedField[T]:
         Long n_elems;
         Int multiplicity
@@ -194,8 +194,10 @@ cdef extern from "qlat/core.h" namespace "qlat":
     void qswap_cast[M](PointsSelection& f1, SelectedPoints[M]& f2, Coordinate& total_site2) except +qlat_latdata_handler
     void qswap_cast[M,N](Field[M]& f1, Field[N]& f2) except +qlat_latdata_handler
     void qswap_cast[M,N](SelectedField[M]& f1, SelectedField[N]& f2) except +qlat_latdata_handler
-    void qswap_cast[M,N](Field[M]& f1, SelectedPoints[N]& f2, Geometry& geo2) except +qlat_latdata_handler
-    void qswap_cast[M,N](SelectedField[M]& f1, SelectedPoints[N]& f2, Geometry& geo2) except +qlat_latdata_handler
+    Geometry qswap_cast[M,N](Field[M]& f1, SelectedPoints[N]& f2) except +qlat_latdata_handler
+    Geometry qswap_cast[M,N](Field[M]& f1, SelectedPoints[N]& f2, const Geometry& geo2) except +qlat_latdata_handler
+    Geometry qswap_cast[M,N](SelectedField[M]& f1, SelectedPoints[N]& f2) except +qlat_latdata_handler
+    Geometry qswap_cast[M,N](SelectedField[M]& f1, SelectedPoints[N]& f2, const Geometry& geo2) except +qlat_latdata_handler
     void qswap_cast[M,N](SelectedPoints[M]& f1, SelectedPoints[N]& f2) except +qlat_latdata_handler
     cdef cppclass SelProp(SelectedField[WilsonMatrix]):
         pass

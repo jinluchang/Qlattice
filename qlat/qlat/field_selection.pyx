@@ -541,18 +541,18 @@ cdef class SelectedShufflePlan:
             src.swap_cast(spc_src)
         elif isinstance(src, SelectedFieldBase):
             geo = Geometry()
-            src.swap_sp_cast(spc_src, geo)
+            geo = src.swap_sp_cast(spc_src, geo)
             if geo_send is not None:
                 assert geo == geo_send
             spc_dst = self.shuffle(spc_src, is_reverse=is_reverse)
-            src.swap_sp_cast(spc_src, geo)
+            geo = src.swap_sp_cast(spc_src, geo)
         elif isinstance(src, FieldBase):
             geo = Geometry()
-            src.swap_sp_cast(spc_src, geo)
+            geo = src.swap_sp_cast(spc_src, geo)
             if geo_send is not None:
                 assert geo == geo_send
             spc_dst = self.shuffle(spc_src, is_reverse=is_reverse)
-            src.swap_sp_cast(spc_src, geo)
+            geo = src.swap_sp_cast(spc_src, geo)
         else:
             assert False
         dst = cls()
@@ -568,7 +568,7 @@ cdef class SelectedShufflePlan:
             assert len(psel_list) == 1
             dst.psel = psel_list[0]
         elif isinstance(src, SelectedFieldBase):
-            dst.swap_sp_cast(spc_dst, geo)
+            geo = dst.swap_sp_cast(spc_dst, geo)
             if is_reverse:
                 fsel_list = self.fsel_send_list
             else:
@@ -576,7 +576,7 @@ cdef class SelectedShufflePlan:
             if len(fsel_list) == 1:
                 dst.fsel = fsel_list[0]
         elif isinstance(src, FieldBase):
-            dst.swap_sp_cast(spc_dst, geo)
+            geo = dst.swap_sp_cast(spc_dst, geo)
         else:
             assert False
         return dst
@@ -629,7 +629,7 @@ cdef class SelectedShufflePlan:
                 if src.psel is not None:
                     assert src.psel == psel_send_list[idx]
             elif isinstance(src, SelectedFieldBase):
-                src.swap_sp_cast(spc_src, geo_src)
+                geo_src = src.swap_sp_cast(spc_src, geo_src)
                 assert geo_send is not None
                 assert geo_src == geo_send
                 if is_reverse:
@@ -641,7 +641,7 @@ cdef class SelectedShufflePlan:
                     if src.fsel is not fsel_list[idx]:
                         assert PointsSelection(src.fsel) == self.psel_send_list[idx]
             elif isinstance(src, FieldBase):
-                src.swap_sp_cast(spc_src, geo_src)
+                geo_src = src.swap_sp_cast(spc_src, geo_src)
                 assert geo_send is not None
                 assert geo_src == geo_send
                 assert spc_src.n_points == geo_send.local_volume_expanded
@@ -656,9 +656,9 @@ cdef class SelectedShufflePlan:
             if isinstance(src, SelectedPointsBase):
                 src.swap_cast(spc_src)
             elif isinstance(src, SelectedFieldBase):
-                src.swap_sp_cast(spc_src, geo_src)
+                geo_src = src.swap_sp_cast(spc_src, geo_src)
             elif isinstance(src, FieldBase):
-                src.swap_sp_cast(spc_src, geo_src)
+                geo_src = src.swap_sp_cast(spc_src, geo_src)
             else:
                 assert False
         dst_list = []
@@ -671,7 +671,7 @@ cdef class SelectedShufflePlan:
             elif isinstance(src, SelectedFieldBase):
                 assert geo_recv is not None
                 geo = geo_recv.copy()
-                dst.swap_sp_cast(spc_dst, geo)
+                geo = dst.swap_sp_cast(spc_dst, geo)
                 if is_reverse:
                     fsel_list = self.fsel_send_list
                 else:
@@ -682,7 +682,7 @@ cdef class SelectedShufflePlan:
                 assert geo_recv is not None
                 geo = geo_recv.copy()
                 assert geo.local_volume_expanded == spc_dst.n_points
-                dst.swap_sp_cast(spc_dst, geo)
+                geo = dst.swap_sp_cast(spc_dst, geo)
             else:
                 assert False
             dst_list.append(dst)
@@ -1166,7 +1166,10 @@ cdef class FieldSelection:
         cdef Buffer buf = Buffer(self, ndim)
         buf.format = 'q'
         buf.itemsize = sizeof(cc.Int64t)
-        buf.buf = <char*>(self.xx.f_rank.field.data())
+        if self.xx.f_rank.field.size() > 0:
+            buf.buf = <char*>(self.xx.f_rank.field.data())
+        else:
+            buf.buf = <char*>0
         cdef int multiplicity = self.xx.f_rank.multiplicity
         assert multiplicity == 1
         buf.set_dim_size(0, self.xx.f_rank.field.size())

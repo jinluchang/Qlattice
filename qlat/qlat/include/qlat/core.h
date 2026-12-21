@@ -10,6 +10,8 @@
 #include <qlat/config.h>
 #include <qlat/env.h>
 
+#include <utility>
+
 #include "qlat-utils/types.h"
 
 namespace qlat
@@ -459,6 +461,23 @@ qacc bool is_matching_geo_included(const Geometry& geo1, const Geometry& geo2)
   return include;
 }
 
+inline void set_geo_box(box<Geometry>& geo_box, const Geometry& geo_new,
+                        const MemType mem_type)
+// Replace the box handle with a fresh owning Geometry.  The old boxed
+// Geometry (which may be shared/cached and viewed) is never written through.
+{
+  box<Geometry> new_box;
+  new_box.set_mem_type(mem_type);
+  new_box.set(geo_new);
+  geo_box = std::move(new_box);
+}
+
+inline void swap_geo_boxes(box<Geometry>& geo_box1, box<Geometry>& geo_box2)
+// View-safe geometry box handle swap (does not write boxed Geometry values).
+{
+  swap_box_handles(geo_box1, geo_box2);
+}
+
 // --------------------
 
 template <typename M, QLAT_ENABLE_IF(IsDataValueType<M>::value)>
@@ -513,10 +532,23 @@ struct API PointsSelection {
   {
     xgs.set_mem_type(mem_type);
   }
+  void sync_to_acc(const Long offset = 0, const Long count = -1) const
+  {
+    xgs.sync_to_acc(offset, count);
+  }
+  void sync_to_cpu(const Long offset = 0, const Long count = -1) const
+  {
+    xgs.sync_to_cpu(offset, count);
+  }
   //
   qacc Long size() const { return xgs.size(); }
-  qacc const Coordinate* data() const { return xgs.data(); }
-  qacc Coordinate* data() { return xgs.data(); }
+  qacc const Coordinate* data() const { return get_data(xgs).data(); }
+  qacc Coordinate* data() { return get_data(xgs).data(); }
+  qacc const Coordinate* data_acc() const
+  {
+    return get_data_acc_const(xgs).data();
+  }
+  qacc Coordinate* data_acc() { return get_data_acc(xgs).data(); }
   //
   qacc const Coordinate& operator[](const Long i) const { return xgs[i]; }
   qacc Coordinate& operator[](const Long i) { return xgs[i]; }
@@ -535,6 +567,16 @@ void qswap(PointsSelection& f1, PointsSelection& f2);
 bool operator==(const PointsSelection& psel1, const PointsSelection& psel2);
 
 bool operator!=(const PointsSelection& psel1, const PointsSelection& psel2);
+
+qacc Vector<Coordinate> get_data_acc(const PointsSelection& psel)
+{
+  return get_data_acc(psel.xgs);
+}
+
+qacc ConstVector<Coordinate> get_data_acc_const(const PointsSelection& psel)
+{
+  return get_data_acc_const(psel.xgs);
+}
 
 // --------------------
 
@@ -571,6 +613,14 @@ struct API SelectedPoints {
   void set_mem_type(const MemType mem_type) const
   {
     points.set_mem_type(mem_type);
+  }
+  void sync_to_acc(const Long offset = 0, const Long count = -1) const
+  {
+    points.sync_to_acc(offset, count);
+  }
+  void sync_to_cpu(const Long offset = 0, const Long count = -1) const
+  {
+    points.sync_to_cpu(offset, count);
   }
   //
   void set_view(const SelectedPoints& sp)
@@ -614,7 +664,7 @@ struct API SelectedPoints {
     return sp;
   }
   //
-  qacc bool is_view() { return points.is_copy; }
+  qacc bool is_view() { return points.is_view(); }
   //
   qacc M& get_elem(const Long& idx)
   {
@@ -645,6 +695,16 @@ struct API SelectedPoints {
   qacc ConstVector<M> get_elems_const(const Long idx) const
   {
     return ConstVector<M>(&points[idx * multiplicity], multiplicity);
+  }
+  qacc Vector<M> get_elems_acc(const Long idx)
+  {
+    return Vector<M>(get_data_acc(points).data() + idx * multiplicity,
+                     multiplicity);
+  }
+  qacc ConstVector<M> get_elems_acc_const(const Long idx) const
+  {
+    return ConstVector<M>(
+        get_data_acc_const(points).data() + idx * multiplicity, multiplicity);
   }
 };
 
@@ -734,6 +794,31 @@ ConstVector<M> get_data_const(const SelectedPoints<M>& sp)
 }
 
 template <typename M>
+qacc Vector<M> get_data_acc(const SelectedPoints<M>& sp)
+{
+  return get_data_acc(sp.points);
+}
+
+template <typename M>
+qacc ConstVector<M> get_data_acc_const(const SelectedPoints<M>& sp)
+{
+  return get_data_acc_const(sp.points);
+}
+
+template <typename M>
+qacc Vector<M> get_elems_acc(SelectedPoints<M>& sp, const Long idx)
+{
+  return sp.get_elems_acc(idx);
+}
+
+template <typename M>
+qacc ConstVector<M> get_elems_acc_const(const SelectedPoints<M>& sp,
+                                        const Long idx)
+{
+  return sp.get_elems_acc_const(idx);
+}
+
+template <typename M>
 void set_zero(SelectedPoints<M>& sp)
 {
   TIMER("set_zero(SelectedPoints)");
@@ -820,7 +905,17 @@ struct API Field {
     geo.set_mem_type(mem_type);
     field.set_mem_type(mem_type);
   }
-  MemType get_mem_type() const { return field.mem_type; }
+  MemType get_mem_type() const { return field.get_mem_type(); }
+  void sync_to_acc(const Long offset = 0, const Long count = -1) const
+  {
+    field.sync_to_acc(offset, count);
+    geo.sync_to_acc();
+  }
+  void sync_to_cpu(const Long offset = 0, const Long count = -1) const
+  {
+    field.sync_to_cpu(offset, count);
+    geo.sync_to_cpu();
+  }
   //
   void set_view(const Field& f)
   {
@@ -864,6 +959,28 @@ struct API Field {
   }
   //
   qacc Geometry get_geo() const { return geo.get(); }
+  //
+  void set_geo(const Geometry& geo_new)
+  // Replace the geometry metadata with a fresh box.  The field data is not
+  // resized; the new geometry must describe the same expanded data layout.
+  {
+    Qassert(initialized);
+    const Geometry geo_old = get_geo();
+    Qassert(geo_new.initialized);
+    Qassert(is_matching_geo(geo_new, geo_old));
+    Qassert(geo_new.expansion_left == geo_old.expansion_left);
+    Qassert(geo_new.expansion_right == geo_old.expansion_right);
+    Qassert(geo_new.node_site_expanded == geo_old.node_site_expanded);
+    Qassert(geo_new.is_only_local == geo_old.is_only_local);
+    Qassert(geo_new.local_volume_expanded() * multiplicity == field.size());
+    set_geo_box(geo, geo_new, geo.get_mem_type());
+  }
+  void set_geo_eo(const Int eo_new)
+  {
+    Geometry geo_new = get_geo();
+    geo_new.eo = eo_new;
+    set_geo(geo_new);
+  }
   //
   qacc M& get_elem_offset(const Long offset)
   {
@@ -975,6 +1092,38 @@ struct API Field {
     qassert(geo().is_only_local);
     return ConstVector<M>(&field[index * multiplicity], multiplicity);
   }
+  //
+  qacc Vector<M> get_elems_acc(const Coordinate& x)
+  {
+    qassert(mem_order == MemOrder::TZYXM);
+    const Geometry& geo_v = geo();
+    qassert(geo_v.is_on_node(x));
+    const Long offset = geo_v.offset_from_coordinate(x, multiplicity);
+    return Vector<M>(get_data_acc(field).data() + offset, multiplicity);
+  }
+  qacc ConstVector<M> get_elems_acc_const(const Coordinate& x) const
+  {
+    qassert(mem_order == MemOrder::TZYXM);
+    const Geometry& geo_v = geo();
+    qassert(geo_v.is_on_node(x));
+    const Long offset = geo_v.offset_from_coordinate(x, multiplicity);
+    return ConstVector<M>(get_data_acc_const(field).data() + offset,
+                          multiplicity);
+  }
+  qacc Vector<M> get_elems_acc(const Long index)
+  {
+    qassert(mem_order == MemOrder::TZYXM);
+    qassert(geo().is_only_local);
+    return Vector<M>(get_data_acc(field).data() + index * multiplicity,
+                     multiplicity);
+  }
+  qacc ConstVector<M> get_elems_acc_const(const Long index) const
+  {
+    qassert(mem_order == MemOrder::TZYXM);
+    qassert(geo().is_only_local);
+    return ConstVector<M>(
+        get_data_acc_const(field).data() + index * multiplicity, multiplicity);
+  }
 };
 
 template <typename M, Int multiplicity>
@@ -1039,7 +1188,7 @@ void Field<M, B>::init(const Geometry& geo_, const Int multiplicity_)
     TIMER("Field::init(geo,mult)");
     init();
     initialized = true;
-    geo.set(geo_);
+    set_geo_box(geo, geo_, geo.get_mem_type());
     multiplicity = multiplicity_;
     mem_order = MemOrder::TZYXM;
     field.resize(geo_.local_volume_expanded() * multiplicity);
@@ -1062,10 +1211,26 @@ void Field<M, B>::init(const Field<M, B>& f)
     (*this) = f;
   } else {
     TIMER("Field::init(f)");
+    if (geo.get_mem_type() == get_default_mem_type() and
+        field.get_mem_type() == get_default_mem_type()) {
+      // An uninitialized default target adopts the source labels (including
+      // Both), then deep-copies the content. A target with an explicitly
+      // pre-set non-default label keeps that label.
+      if (f.geo.get_mem_type() != geo.get_mem_type()) {
+        geo.set_mem_type(f.geo.get_mem_type());
+      }
+      if (f.field.get_mem_type() != field.get_mem_type()) {
+        field.set_mem_type(f.field.get_mem_type());
+      }
+    }
     initialized = f.initialized;
     multiplicity = f.multiplicity;
     mem_order = f.mem_order;
-    geo = f.geo;
+    if (f.initialized) {
+      set_geo_box(geo, f.get_geo(), geo.get_mem_type());
+    } else {
+      geo.init();
+    }
     field = f.field;
   }
 }
@@ -1093,7 +1258,7 @@ void Field<M, B>::init_zero(const Geometry& geo_, const Int multiplicity_)
     initialized = true;
     multiplicity = multiplicity_;
     mem_order = MemOrder::TZYXM;
-    geo.set(geo_);
+    set_geo_box(geo, geo_, geo.get_mem_type());
     field.resize(geo_.local_volume_expanded() * multiplicity);
     set_zero(*this);
   }
@@ -1115,7 +1280,8 @@ Field<M, B>& Field<M, B>::operator=(const Field<M, B>& f)
   const Geometry geo_local = geo_resize(f.geo.get());
   init(geo_local, f.multiplicity);
   Field<M, B>& f0 = *this;
-  qacc_for(index, geo_local.local_volume(), {
+  const MemType exec_mem_type = get_copy_exec_mem_type(f0.field, f.field);
+  qmem_for(index, geo_local.local_volume(), exec_mem_type, {
     const Geometry& geo_v = f0.geo();
     const Coordinate xl = geo_v.coordinate_from_index(index);
     const ConstVector<M> v = f.get_elems_const(xl);
@@ -1124,7 +1290,8 @@ Field<M, B>& Field<M, B>::operator=(const Field<M, B>& f)
       v0[m] = v[m];
     }
   });
-  timer.flops += get_data_const(f0).data_size();
+  sync_after_write(f0.field, exec_mem_type);
+  timer.flops += f0.field.data_size();
   return *this;
 }
 
@@ -1140,7 +1307,7 @@ void set_unit(Field<M>& f, const ComplexD& coef = 1.0)
 {
   TIMER("set_unit(Field)");
   vector<M>& xx = f.field;
-  qmem_for(idx, xx.size(), xx.mem_type, { set_unit(xx[idx], coef); });
+  qmem_for(idx, xx.size(), xx.get_mem_type(), { set_unit(xx[idx], coef); });
 }
 
 template <typename M>
@@ -1156,6 +1323,42 @@ qacc ConstVector<M> get_data_const(const Field<M>& f)
 }
 
 template <typename M>
+qacc Vector<M> get_data_acc(const Field<M>& f)
+{
+  return get_data_acc(f.field);
+}
+
+template <typename M>
+qacc ConstVector<M> get_data_acc_const(const Field<M>& f)
+{
+  return get_data_acc_const(f.field);
+}
+
+template <typename M>
+qacc Vector<M> get_elems_acc(Field<M>& f, const Coordinate& x)
+{
+  return f.get_elems_acc(x);
+}
+
+template <typename M>
+qacc ConstVector<M> get_elems_acc_const(const Field<M>& f, const Coordinate& x)
+{
+  return f.get_elems_acc_const(x);
+}
+
+template <typename M>
+qacc Vector<M> get_elems_acc(Field<M>& f, const Long index)
+{
+  return f.get_elems_acc(index);
+}
+
+template <typename M>
+qacc ConstVector<M> get_elems_acc_const(const Field<M>& f, const Long index)
+{
+  return f.get_elems_acc_const(index);
+}
+
+template <typename M>
 void qswap(Field<M>& f1, Field<M>& f2)
 {
   if (&f1 == &f2) {
@@ -1164,7 +1367,7 @@ void qswap(Field<M>& f1, Field<M>& f2)
   std::swap(f1.initialized, f2.initialized);
   std::swap(f1.multiplicity, f2.multiplicity);
   std::swap(f1.mem_order, f2.mem_order);
-  qswap(f1.geo, f2.geo);
+  swap_geo_boxes(f1.geo, f2.geo);
   qswap(f1.field, f2.field);
 }
 
@@ -1180,7 +1383,7 @@ void qswap_cast(Field<M>& f1, Field<N>& f2)
   Qassert(f2.multiplicity * (Long)sizeof(N) == data_size2);
   Qassert(f1.mem_order == MemOrder::TZYXM);
   Qassert(f2.mem_order == MemOrder::TZYXM);
-  qswap(f1.geo, f2.geo);
+  swap_geo_boxes(f1.geo, f2.geo);
   qswap_cast(f1.field, f2.field);
 }
 
@@ -1198,14 +1401,17 @@ void set_field_from_pointer(Field<M>& f, Vector<M> field, const Geometry& geo,
 // In this case, `f` will free the data when it is deconstructed.
 {
   f.init();
+  Qassert(mem_type != MemType::Both);
   f.initialized = true;
   f.multiplicity = multiplicity;
   f.mem_order = mem_order;
-  f.geo.set_mem_type(mem_type);
-  f.geo.set(geo);
+  set_geo_box(f.geo, geo, mem_type);
   f.field.set_mem_type(mem_type);
-  f.field.set_view(field);
-  f.field.is_copy = is_copy;
+  if (is_copy) {
+    f.field.set_view(field);
+  } else {
+    f.field.set_view_owned(field, mem_type);
+  }
   Qassert(f.geo().local_volume_expanded() * f.multiplicity == f.field.size());
 }
 
@@ -1294,6 +1500,21 @@ struct API FieldSelection {
   //
   void set_mem_type(const MemType mem_type) const;
   //
+  void sync_to_acc() const
+  {
+    f_rank.sync_to_acc();
+    f_local_idx.sync_to_acc();
+    ranks.sync_to_acc();
+    indices.sync_to_acc();
+  }
+  void sync_to_cpu() const
+  {
+    f_rank.sync_to_cpu();
+    f_local_idx.sync_to_cpu();
+    ranks.sync_to_cpu();
+    indices.sync_to_cpu();
+  }
+  //
   void set_view(const FieldSelection& fsel);
 };
 
@@ -1304,7 +1525,8 @@ void set_fsel_from_psel(FieldSelection& fsel, const PointsSelection& psel,
                         const Long rank_psel = 1024L * 1024L * 1024L * 1024L *
                                                1024L);
 
-void set_geo_from_psel(Geometry& geo, const PointsSelection& psel);
+Geometry make_geo_from_psel(const PointsSelection& psel);
+void set_geo_from_psel(box<Geometry>& geo_box, const PointsSelection& psel);
 
 // --------------------
 
@@ -1331,7 +1553,22 @@ struct API SelectedField {
                  const Int multiplicity_);
   void init_zero(const FieldSelection& fsel, const Int multiplicity_);
   //
-  SelectedField& operator=(const SelectedField&) = default;
+  SelectedField& operator=(const SelectedField& sf)
+  {
+    if (this == &sf) {
+      return *this;
+    }
+    initialized = sf.initialized;
+    n_elems = sf.n_elems;
+    multiplicity = sf.multiplicity;
+    if (sf.initialized and not sf.geo.null()) {
+      set_geo_box(geo, sf.get_geo(), geo.get_mem_type());
+    } else {
+      geo.init();
+    }
+    field = sf.field;
+    return *this;
+  }
   SelectedField& operator=(SelectedField&&) noexcept = default;
   //
   void set_mem_type(const MemType mem_type) const
@@ -1339,7 +1576,17 @@ struct API SelectedField {
     geo.set_mem_type(mem_type);
     field.set_mem_type(mem_type);
   }
-  MemType get_mem_type() const { return field.mem_type; }
+  MemType get_mem_type() const { return field.get_mem_type(); }
+  void sync_to_acc(const Long offset = 0, const Long count = -1) const
+  {
+    field.sync_to_acc(offset, count);
+    geo.sync_to_acc();
+  }
+  void sync_to_cpu(const Long offset = 0, const Long count = -1) const
+  {
+    field.sync_to_cpu(offset, count);
+    geo.sync_to_cpu();
+  }
   //
   void set_view(const SelectedField& sf)
   {
@@ -1355,12 +1602,13 @@ struct API SelectedField {
   void set_view_cast(const SelectedField<N>& sf)
   {
     TIMER("SelectedField::set_view_cast");
+    Qassert(sf.initialized);
     const Int total_size = sf.multiplicity * sizeof(N);
     initialized = sf.initialized;
     n_elems = sf.n_elems;
     multiplicity = total_size / sizeof(M);
     Qassert(multiplicity * (Int)sizeof(M) == total_size);
-    geo.set(sf.geo());
+    set_geo_box(geo, sf.get_geo(), sf.geo.get_mem_type());
     field.set_view_cast(sf.field);
   }
   //
@@ -1377,6 +1625,28 @@ struct API SelectedField {
   }
   //
   qacc Geometry get_geo() const { return geo.get(); }
+  //
+  void set_geo(const Geometry& geo_new)
+  // Replace the geometry metadata with a fresh box.  The selected field data
+  // is not resized; the new geometry must describe the same expanded layout.
+  {
+    Qassert(initialized);
+    const Geometry geo_old = get_geo();
+    Qassert(geo_new.initialized);
+    Qassert(is_matching_geo(geo_new, geo_old));
+    Qassert(geo_new.expansion_left == geo_old.expansion_left);
+    Qassert(geo_new.expansion_right == geo_old.expansion_right);
+    Qassert(geo_new.node_site_expanded == geo_old.node_site_expanded);
+    Qassert(geo_new.is_only_local == geo_old.is_only_local);
+    Qassert(n_elems * multiplicity == field.size());
+    set_geo_box(geo, geo_new, geo.get_mem_type());
+  }
+  void set_geo_eo(const Int eo_new)
+  {
+    Geometry geo_new = get_geo();
+    geo_new.eo = eo_new;
+    set_geo(geo_new);
+  }
   //
   qacc M& get_elem(const Long idx)
   {
@@ -1407,6 +1677,16 @@ struct API SelectedField {
   {
     return ConstVector<M>(&field[idx * multiplicity], multiplicity);
   }
+  qacc Vector<M> get_elems_acc(const Long idx)
+  {
+    return Vector<M>(get_data_acc(field).data() + idx * multiplicity,
+                     multiplicity);
+  }
+  qacc ConstVector<M> get_elems_acc_const(const Long idx) const
+  {
+    return ConstVector<M>(get_data_acc_const(field).data() + idx * multiplicity,
+                          multiplicity);
+  }
 };
 
 template <typename M, QLAT_ENABLE_IF_ND(IsDataValueType<M>::value) B>
@@ -1434,7 +1714,7 @@ void SelectedField<M, B>::init(const Geometry& geo_, const Long n_elems_,
     Qassert(multiplicity_ != 0);
     init();
     initialized = true;
-    geo.set(geo_);
+    set_geo_box(geo, geo_, geo.get_mem_type());
     n_elems = n_elems_;
     multiplicity = multiplicity_;
     field.resize(n_elems * multiplicity);
@@ -1469,7 +1749,7 @@ void SelectedField<M, B>::init_zero(const Geometry& geo_, const Long n_elems_,
     Qassert(multiplicity_ != 0);
     init();
     initialized = true;
-    geo.set(geo_);
+    set_geo_box(geo, geo_, geo.get_mem_type());
     n_elems = n_elems_;
     multiplicity = multiplicity_;
     field.resize(n_elems * multiplicity);
@@ -1497,6 +1777,31 @@ ConstVector<M> get_data_const(const SelectedField<M>& sf)
 }
 
 template <typename M>
+qacc Vector<M> get_data_acc(const SelectedField<M>& sf)
+{
+  return get_data_acc(sf.field);
+}
+
+template <typename M>
+qacc ConstVector<M> get_data_acc_const(const SelectedField<M>& sf)
+{
+  return get_data_acc_const(sf.field);
+}
+
+template <typename M>
+qacc Vector<M> get_elems_acc(SelectedField<M>& sf, const Long idx)
+{
+  return sf.get_elems_acc(idx);
+}
+
+template <typename M>
+qacc ConstVector<M> get_elems_acc_const(const SelectedField<M>& sf,
+                                        const Long idx)
+{
+  return sf.get_elems_acc_const(idx);
+}
+
+template <typename M>
 void set_zero(SelectedField<M>& sf)
 {
   TIMER("set_zero(SelectedField)");
@@ -1512,7 +1817,7 @@ void qswap(SelectedField<M>& f1, SelectedField<M>& f2)
   std::swap(f1.initialized, f2.initialized);
   std::swap(f1.n_elems, f2.n_elems);
   std::swap(f1.multiplicity, f2.multiplicity);
-  qswap(f1.geo, f2.geo);
+  swap_geo_boxes(f1.geo, f2.geo);
   qswap(f1.field, f2.field);
 }
 
@@ -1527,7 +1832,7 @@ void qswap_cast(SelectedField<M>& f1, SelectedField<N>& f2)
   f2.multiplicity = data_size2 / sizeof(N);
   Qassert(f1.multiplicity * (Long)sizeof(M) == data_size1);
   Qassert(f2.multiplicity * (Long)sizeof(N) == data_size2);
-  qswap(f1.geo, f2.geo);
+  swap_geo_boxes(f1.geo, f2.geo);
   qswap_cast(f1.field, f2.field);
 }
 
@@ -1549,7 +1854,7 @@ void qswap_cast(Field<M>& f1, SelectedPoints<N>& f2, box<Geometry>& geo2)
   f2.multiplicity = data_size2 / sizeof(N);
   Qassert(f1.multiplicity * (Long)sizeof(M) == data_size1);
   Qassert(f2.multiplicity * (Long)sizeof(N) == data_size2);
-  qswap(f1.geo, geo2);
+  swap_geo_boxes(f1.geo, geo2);
   qswap_cast(f1.field, f2.points);
   if (f1.initialized) {
     Qassert(f1.geo().local_volume_expanded() * f1.multiplicity ==
@@ -1563,19 +1868,24 @@ void qswap_cast(Field<M>& f1, SelectedPoints<N>& f2, box<Geometry>& geo2)
 }
 
 template <typename M, typename N>
-void qswap_cast(Field<M>& f1, SelectedPoints<N>& f2, Geometry& geo2)
+Geometry qswap_cast(Field<M>& f1, SelectedPoints<N>& f2, const Geometry& geo2)
 {
   box<Geometry> bgeo2;
-  bgeo2.set_mem_type(f2.points.mem_type);
+  bgeo2.set_mem_type(f2.points.get_mem_type());
   if (geo2.initialized) {
     bgeo2.set(geo2);
   }
   qswap_cast(f1, f2, bgeo2);
   if (bgeo2.null()) {
-    geo2.init();
-  } else {
-    geo2 = bgeo2.get();
+    return Geometry();
   }
+  return bgeo2.get();
+}
+
+template <typename M, typename N>
+Geometry qswap_cast(Field<M>& f1, SelectedPoints<N>& f2)
+{
+  return qswap_cast(f1, f2, Geometry());
 }
 
 template <typename M, typename N>
@@ -1583,7 +1893,8 @@ void qswap_cast(SelectedField<M>& f1, SelectedPoints<N>& f2,
                 box<Geometry>& geo2)
 {
   if (f2.initialized) {
-    Qassert(f2.points_dist_type == PointsDistType::Local);
+    Qassert(f2.points_dist_type == PointsDistType::Local or
+            f2.points_dist_type == PointsDistType::Full);
   }
   std::swap(f1.initialized, f2.initialized);
   std::swap(f1.n_elems, f2.n_points);
@@ -1593,7 +1904,7 @@ void qswap_cast(SelectedField<M>& f1, SelectedPoints<N>& f2,
   f2.multiplicity = data_size2 / sizeof(N);
   Qassert(f1.multiplicity * (Long)sizeof(M) == data_size1);
   Qassert(f2.multiplicity * (Long)sizeof(N) == data_size2);
-  qswap(f1.geo, geo2);
+  swap_geo_boxes(f1.geo, geo2);
   qswap_cast(f1.field, f2.points);
   if (f1.initialized) {
     Qassert(f1.n_elems * f1.multiplicity == f1.field.size());
@@ -1605,19 +1916,25 @@ void qswap_cast(SelectedField<M>& f1, SelectedPoints<N>& f2,
 }
 
 template <typename M, typename N>
-void qswap_cast(SelectedField<M>& f1, SelectedPoints<N>& f2, Geometry& geo2)
+Geometry qswap_cast(SelectedField<M>& f1, SelectedPoints<N>& f2,
+                    const Geometry& geo2)
 {
   box<Geometry> bgeo2;
-  bgeo2.set_mem_type(f2.points.mem_type);
+  bgeo2.set_mem_type(f2.points.get_mem_type());
   if (geo2.initialized) {
     bgeo2.set(geo2);
   }
   qswap_cast(f1, f2, bgeo2);
   if (bgeo2.null()) {
-    geo2.init();
-  } else {
-    geo2 = bgeo2.get();
+    return Geometry();
   }
+  return bgeo2.get();
+}
+
+template <typename M, typename N>
+Geometry qswap_cast(SelectedField<M>& f1, SelectedPoints<N>& f2)
+{
+  return qswap_cast(f1, f2, Geometry());
 }
 
 // --------------------

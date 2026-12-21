@@ -40,10 +40,12 @@ inline bool compare_geo(const Geometry& g0, const Geometry& g1)
 }
 
 void Get_geo_local(const qlat::Geometry& geo, Geometry& geo_l);
-Geometry& get_geo_cache(const Coordinate& tot, box<Geometry>& geo_BOX);
-Geometry& get_geo_resize(const Geometry& geo, const Coordinate& gl,
-                         const Coordinate& gr, box<Geometry>& geo_BOX);
-Geometry& get_geo_local(const Geometry& geo, box<Geometry>& geo_BOX);
+const Geometry& get_geo_cache(const Coordinate& tot, box<Geometry>& geo_BOX);
+const Geometry& get_geo_cache_resize(const Geometry& geo, const Coordinate& gl,
+                                     const Coordinate& gr,
+                                     box<Geometry>& geo_BOX);
+const Geometry& get_geo_cache_local(const Geometry& geo,
+                                    box<Geometry>& geo_BOX);
 
 // read geo into vectors
 void geo_to_nv(const Geometry& geo, std::vector<Int>& nv, std::vector<Int>& Nv,
@@ -64,11 +66,11 @@ struct Gbox_key {
 
 bool operator<(const Gbox_key& x, const Gbox_key& y);
 
-Geometry& get_geo_cache(const Coordinate& Lat);
-Geometry& get_geo_cache(const Geometry& geo);
-Geometry& get_geo_cache(const Geometry& geo, const Coordinate& gl,
-                        const Coordinate& gr);
-Geometry& get_geo_local(const Geometry& geo);
+const Geometry& get_geo_cache(const Coordinate& Lat);
+const Geometry& get_geo_cache(const Geometry& geo);
+const Geometry& get_geo_cache(const Geometry& geo, const Coordinate& gl,
+                              const Coordinate& gr);
+const Geometry& get_geo_local(const Geometry& geo);
 void clear_geo_cache();
 
 }  // namespace qlat

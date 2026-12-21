@@ -93,7 +93,7 @@ struct GaugeTransformInverter
     inv.init(inv_);
     gt = gt_;
     gt_invert(gt_inv, gt);
-    geo.set(inv().geo());
+    set_geo_box(geo, inv().geo(), geo.get_mem_type());
     fa = inv().fa;
     gf = inv().gf;
   }

@@ -94,9 +94,15 @@ cdef class Field{{name}}(FieldBase):
         cdef Buffer buf = Buffer(self, ndim)
         buf.format = ElemType{{name}}.format()
         buf.itemsize = ElemType{{name}}.itemsize()
-        buf.buf = <char*>(self.xx.field.data())
         cdef cc.Int multiplicity = self.xx.multiplicity
-        buf.set_dim_size(0, self.xx.field.size() // multiplicity)
+        if self.xx.field.size() > 0:
+            buf.buf = <char*>(self.xx.field.data())
+        else:
+            buf.buf = <char*>0
+        if multiplicity > 0:
+            buf.set_dim_size(0, self.xx.field.size() // multiplicity)
+        else:
+            buf.set_dim_size(0, 0)
         buf.set_dim_size(1, multiplicity)
         cdef cc.std_vector[Py_ssize_t] vec = ElemType{{name}}.shape()
         cdef cc.Int dim_size = vec.size()
@@ -151,11 +157,20 @@ cdef class Field{{name}}(FieldBase):
     def swap_cast(self, FieldChar f1):
         cc.qswap_cast(self.xx, f1.xx)
 
-    def swap_sp_cast(self, SelectedPointsChar f1, Geometry geo):
+    def swap_sp_cast(self, SelectedPointsChar f1, Geometry geo=None):
         """
         Only swap data. Does NOT affect f1.psel at all.
+        #
+        Return a new Geometry carrying the previous field geometry (or the
+        swapped-in geometry when `geo` is supplied).  The input `geo` is not
+        modified; rebind with `geo = f.swap_sp_cast(sp, geo)`.
         """
-        cc.qswap_cast(self.xx, f1.xx, geo.xx)
+        cdef Geometry geo_new = Geometry()
+        if geo is None:
+            geo_new.xx = cc.qswap_cast(self.xx, f1.xx)
+        else:
+            geo_new.xx = cc.qswap_cast(self.xx, f1.xx, geo.xx)
+        return geo_new
 
     @property
     def total_site(self):

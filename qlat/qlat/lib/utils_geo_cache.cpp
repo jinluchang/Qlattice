@@ -166,27 +166,28 @@ void Get_geo_local(const qlat::Geometry& geo, Geometry& geo_l)
   geo_l.init(total_site);
 }
 
-Geometry& get_geo_cache(const Coordinate& tot, box<Geometry>& geo_BOX)
+const Geometry& get_geo_cache(const Coordinate& tot, box<Geometry>& geo_BOX)
 {
   Geometry geo_tmp;
   geo_tmp.init(tot);
-  geo_BOX.set(geo_tmp);
+  set_geo_box(geo_BOX, geo_tmp, geo_BOX.get_mem_type());
   return geo_BOX();
 }
 
-Geometry& get_geo_cache_resize(const Geometry& geo, const Coordinate& gl,
-                               const Coordinate& gr, box<Geometry>& geo_BOX)
+const Geometry& get_geo_cache_resize(const Geometry& geo, const Coordinate& gl,
+                                     const Coordinate& gr,
+                                     box<Geometry>& geo_BOX)
 {
   Geometry geo_ex = geo_resize(geo, gl, gr);
-  geo_BOX.set(geo_ex);
+  set_geo_box(geo_BOX, geo_ex, geo_BOX.get_mem_type());
   return geo_BOX();
 }
 
-Geometry& get_geo_cache_local(const Geometry& geo, box<Geometry>& geo_BOX)
+const Geometry& get_geo_cache_local(const Geometry& geo, box<Geometry>& geo_BOX)
 {
   Geometry geo_local;
   Get_geo_local(geo, geo_local);
-  geo_BOX.set(geo_local);
+  set_geo_box(geo_BOX, geo_local, geo_BOX.get_mem_type());
   return geo_BOX();
 }
 
@@ -234,7 +235,7 @@ inline Cache<Gbox_key, box<Geometry>>& get_Gbox_key_cache()
   return cache;
 }
 
-Geometry& get_geo_cache(const Geometry& geo)
+const Geometry& get_geo_cache(const Geometry& geo)
 {
   TIMERA("get_geo_cache");
   Gbox_key ekey(geo);
@@ -246,19 +247,19 @@ Geometry& get_geo_cache(const Geometry& geo)
     gbox.set_mem_type(MemType::Uvm);
     gbox.set(geo);
   }
-  Geometry& geo_buf = get_Gbox_key_cache()[ekey]();
+  const Geometry& geo_buf = get_Gbox_key_cache()[ekey]();
   return geo_buf;
 }
 
-Geometry& get_geo_cache(const Coordinate& Lat)
+const Geometry& get_geo_cache(const Coordinate& Lat)
 {
   Geometry geo;
   geo.init(Lat);
   return get_geo_cache(geo);
 }
 
-Geometry& get_geo_cache(const Geometry& geo, const Coordinate& gl,
-                        const Coordinate& gr)
+const Geometry& get_geo_cache(const Geometry& geo, const Coordinate& gl,
+                              const Coordinate& gr)
 {
   Geometry geo_ex = geo_resize(geo, gl, gr);
   // if(get_id_node() == 0){
@@ -267,7 +268,7 @@ Geometry& get_geo_cache(const Geometry& geo, const Coordinate& gl,
   return get_geo_cache(geo_ex);
 }
 
-Geometry& get_geo_local(const Geometry& geo)
+const Geometry& get_geo_local(const Geometry& geo)
 {
   Geometry geo_local;
   Get_geo_local(geo, geo_local);
