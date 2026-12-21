@@ -77,22 +77,25 @@ struct API FieldG : Field<M> {
       Field<M>::field.n = n;
       field_gpu.p = srcp;
     } else {
-      // Owned field_gpu buffer: transfer ownership into the base Field.
+      // Owned field_gpu buffer: allocate owned Memory storage for the base
+      // Field, copy the data across, then release the legacy field_gpu buffer.
       void* const p = field_gpu.p;
       Field<M>::field.init();
       Field<M>::initialized = false;
+      Field<M>::field.memory_view = MemoryView::adopt_owned(
+          p == NULL ? 0 : bytes, target, p == NULL ? 1 : alignof(M));
+      Field<M>::field.n = p == NULL ? 0 : n;
       if (p != NULL) {
-        Field<M>::field.memory_view =
-            MemoryView::adopt_owned(p, NULL, bytes, target, alignof(M));
-        Field<M>::field.n = n;
-        field_gpu.p = (M*)p;
-      } else {
-        Qassert(n == 0);
-        Field<M>::field.memory_view =
-            MemoryView::adopt_owned(NULL, NULL, 0, target, 1);
-        Field<M>::field.n = 0;
-        field_gpu.p = NULL;
+        void* const dst_p = Field<M>::field.memory_view.get_storage_p();
+        Qassert(dst_p != NULL);
+        MemoryView::sync_bank();
+        copy_mem(dst_p, target, p, target, bytes);
       }
+      if (not field_gpu.is_copy) {
+        field_gpu.clear();
+      }
+      field_gpu.p = (M*)Field<M>::field.memory_view.get_storage_p();
+      field_gpu.n = Field<M>::field.n;
     }
     field_gpu.is_copy = true;
     Field<M>::initialized = true;
@@ -346,21 +349,25 @@ struct API SelectedFieldG : SelectedField<M> {
       SelectedField<M>::field.n = n;
       field_gpu.p = srcp;
     } else {
+      // Owned field_gpu buffer: allocate owned Memory storage for the base
+      // SelectedField, copy the data across, then release the legacy buffer.
       void* const p = field_gpu.p;
       SelectedField<M>::field.init();
       SelectedField<M>::initialized = false;
+      SelectedField<M>::field.memory_view = MemoryView::adopt_owned(
+          p == NULL ? 0 : bytes, target, p == NULL ? 1 : alignof(M));
+      SelectedField<M>::field.n = p == NULL ? 0 : n;
       if (p != NULL) {
-        SelectedField<M>::field.memory_view =
-            MemoryView::adopt_owned(p, NULL, bytes, target, alignof(M));
-        SelectedField<M>::field.n = n;
-        field_gpu.p = (M*)p;
-      } else {
-        Qassert(n == 0);
-        SelectedField<M>::field.memory_view =
-            MemoryView::adopt_owned(NULL, NULL, 0, target, 1);
-        SelectedField<M>::field.n = 0;
-        field_gpu.p = NULL;
+        void* const dst_p = SelectedField<M>::field.memory_view.get_storage_p();
+        Qassert(dst_p != NULL);
+        MemoryView::sync_bank();
+        copy_mem(dst_p, target, p, target, bytes);
       }
+      if (not field_gpu.is_copy) {
+        field_gpu.clear();
+      }
+      field_gpu.p = (M*)SelectedField<M>::field.memory_view.get_storage_p();
+      field_gpu.n = SelectedField<M>::field.n;
     }
     field_gpu.is_copy = true;
     SelectedField<M>::initialized = true;
