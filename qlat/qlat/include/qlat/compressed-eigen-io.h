@@ -143,7 +143,10 @@ struct HalfVector : FieldT<ComplexF> {
 
 void init_half_vector(HalfVector& hv, const Geometry& geo, const Int ls);
 
-struct CompressedEigenSystemData : FieldT<uint8_t> {
+// Raw compressed byte payload.  It uses the canonical Char field element so
+// the container is a regular FieldT<Char>; the byte I/O below accesses the
+// same storage through uint8_t views in commpressed-eigen-io.cpp.
+struct CompressedEigenSystemData : FieldT<Char> {
   CompressedEigenSystemInfo cesi;
   Long block_vol_eo;
   Int ls;

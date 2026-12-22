@@ -294,13 +294,17 @@ installed `IsBasicFieldType<M>` trait (primary in `type-traits.h` with
 `SpinMatrix`, `WilsonVector`, `ComplexD`, `ComplexF`, `RealD`, `RealF`,
 `Long`, `Int`, `Char`, `Coordinate`, `CoordinateD`) and internal compatibility
 specializations with `dtype=None` (`array<M,N>` partial, `AdjointColorMatrix`,
-`uint8_t`, seven `*F` matrix/vector variants); qlat adds
+seven `*F` matrix/vector variants); qlat adds
 `ManyMagneticMoments` in `projection.h` and the qlat-local
 compatibility-only `RngState` specialization in `field-rng.h` (`value=true`,
 `is_complex=false`, `dtype=DataType::None`, `ElementaryType=RngState`,
 `get_type_name()=="RngState"`; not one of the 15 canonical tags and not
 exposed through the Python Field classes). Only the 15 canonical members are
-public field tags.
+public field tags. `uint8_t` is not an `IsBasicFieldType`/`FieldT` element
+(`IsBasicFieldType<uint8_t>` is removed): `IsBasicDataType<uint8_t>` remains
+for raw bytes, while raw-byte field storage uses `FieldT<Char>` and
+`CompressedEigenSystemData` now derives from `FieldT<Char>` (its byte I/O
+views that storage through `uint8_t`). The regression guard asserts `IsBasicDataType<uint8_t>::value && !IsBasicFieldType<uint8_t>::value && IsBasicFieldType<uint8_t>::dtype == DataType::None`.
 Unsupported types have `value=false`, `dtype=DataType::None`,
 `ElementaryType=IsBasicDataType<M>::ElementaryType` (`char` maps to `Char`)
 and `get_type_name()=="unknown_type"`; because `DataType::None` is an enum

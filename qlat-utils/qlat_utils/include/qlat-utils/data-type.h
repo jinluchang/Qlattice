@@ -155,10 +155,11 @@ struct IsBasicFieldType<array<M, N>> {
   static std::string get_type_name() { return "array"; }
 };
 
-// Internal container compatibility types.  These are instantiated by existing
-// qlat code (AdjointColorMatrix forces in flowed-hmc.cpp; uint8_t storage in
-// compressed-eigen-io.h) but are not part of the public DataType/type-erased
-// field element set; they therefore carry DataType::None.
+// Internal container compatibility type.  This is instantiated by existing
+// qlat code (AdjointColorMatrix forces in flowed-hmc.cpp) but is not part of
+// the public DataType/type-erased field element set; it therefore carries
+// DataType::None.  Raw byte storage in qlat uses the canonical FieldT<Char>
+// element rather than a separate uint8_t field element type.
 template <>
 struct IsBasicFieldType<AdjointColorMatrix> {
   static constexpr bool value = true;
@@ -166,15 +167,6 @@ struct IsBasicFieldType<AdjointColorMatrix> {
   static constexpr DataType dtype = DataType::None;
   using ElementaryType = RealD;
   static std::string get_type_name() { return "AdjointColorMatrix"; }
-};
-
-template <>
-struct IsBasicFieldType<uint8_t> {
-  static constexpr bool value = true;
-  static constexpr bool is_complex = false;
-  static constexpr DataType dtype = DataType::None;
-  using ElementaryType = uint8_t;
-  static std::string get_type_name() { return "UInt8t"; }
 };
 
 // Single-precision matrix/vector variants are not part of the public DataType

@@ -544,7 +544,8 @@ void load_block_data(CompressedEigenSystemData& cesd, const Coordinate& xl,
                      const Coordinate& xl_file)
 {
   TIMER("load_block_data");
-  Vector<uint8_t> data = cesd.get_elems(xl);
+  Vector<Char> data_char = cesd.get_elems(xl);
+  Vector<uint8_t> data((uint8_t*)data_char.data(), data_char.size());
   const Int block_idx = index_from_coordinate(xl_file, cesi.node_block);
   const Int block_size = volume(cesi.node_block);
   vseek(fp, 0, SEEK_END);
@@ -581,7 +582,9 @@ void save_block_data(const CompressedEigenSystemData& cesd,
                      const CompressedEigenSystemInfo& cesi, VFile& fp)
 {
   TIMER("load_block_data");
-  const ConstVector<uint8_t> data = cesd.get_elems_const(xl);
+  const ConstVector<Char> data_char = cesd.get_elems_const(xl);
+  const ConstVector<uint8_t> data((const uint8_t*)data_char.data(),
+                                  data_char.size());
   const Int block_idx = index_from_coordinate(xl, cesi.node_block);
   const Int block_size = volume(cesi.node_block);
   const Long bases_offset_single = block_size * cesd.bases_offset_single;
@@ -617,7 +620,9 @@ crc32_t block_data_crc(const CompressedEigenSystemData& cesd,
 {
   TIMER("block_data_crc");
   crc32_t crc = 0;
-  const ConstVector<uint8_t> data = cesd.get_elems_const(xl);
+  const ConstVector<Char> data_char = cesd.get_elems_const(xl);
+  const ConstVector<uint8_t> data((const uint8_t*)data_char.data(),
+                                  data_char.size());
   const Int block_idx = index_from_coordinate(xl_file, cesi.node_block);
   const Int block_size = volume(cesi.node_block);
   const Long file_size = block_size * cesd.end_offset;
@@ -759,7 +764,9 @@ void load_block(CompressedEigenSystemBases& cesb,
   TIMER_VERBOSE("load_block");
   Vector<ComplexF> bases = cesb.get_elems(xl);
   Vector<ComplexF> coefs = cesc.get_elems(xl);
-  const ConstVector<uint8_t> data = cesd.get_elems_const(xl);
+  const ConstVector<Char> data_char = cesd.get_elems_const(xl);
+  const ConstVector<uint8_t> data((const uint8_t*)data_char.data(),
+                                  data_char.size());
   {
     const Long c_size = cesi.nkeep_single * cesb.c_size_vec;
     const Long d_size = c_size * sizeof(ComplexF);

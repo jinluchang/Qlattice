@@ -146,9 +146,15 @@ field-element trait used by `FieldT`/`SelectedFieldT`/`SelectedPointsT`
   and `get_type_name()` equal to the member name.
 - Internal compatibility specializations set `dtype = DataType::None` and are
   not public field tags: `array<M,N>` partial (`value = IsDataValueType<M>::value`),
-  `AdjointColorMatrix`, `uint8_t`, and the single-precision variants
+  `AdjointColorMatrix`, and the single-precision variants
   `ColorMatrixF`, `WilsonMatrixF`, `NonRelWilsonMatrixF`, `IsospinMatrixF`,
-  `SpinMatrixF`, `WilsonVectorF`, `AdjointColorMatrixF`. Qlat additionally
+  `SpinMatrixF`, `WilsonVectorF`, `AdjointColorMatrixF`. Only the 15 canonical
+  specializations plus these internals and qlat's `ManyMagneticMoments` /
+  `RngState` are field traits; `uint8_t` is not an `IsBasicFieldType`/`FieldT`
+  element (`IsBasicFieldType<uint8_t>` is removed). `IsBasicDataType<uint8_t>`
+  remains for raw bytes, while raw-byte field storage uses `FieldT<Char>` and
+  `CompressedEigenSystemData` now derives from `FieldT<Char>` (its byte I/O
+  views that storage through `uint8_t`). The regression guard asserts `IsBasicDataType<uint8_t>::value && !IsBasicFieldType<uint8_t>::value && IsBasicFieldType<uint8_t>::dtype == DataType::None`. Qlat additionally
   specializes `IsBasicFieldType<ManyMagneticMoments>` in `projection.h`
   (`value=true`, `dtype=None`, internal SelectedPoints element only). Qlat
   additionally defines a local compatibility-only specialization

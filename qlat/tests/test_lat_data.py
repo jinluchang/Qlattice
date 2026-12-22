@@ -1673,9 +1673,7 @@ class TestSelectedPointsAdapter(unittest.TestCase):
                             expected.size, dtype=np.float64
                         ).reshape(expected.shape)
                     np.asarray(sp)[...] = expected
-                    path = os.path.join(
-                        directory, f"sp-{name}-{multiplicity}.lati"
-                    )
+                    path = os.path.join(directory, f"sp-{name}-{multiplicity}.lati")
                     sp.save(path)
                     q.get_comm().Barrier()
                     # ``@=`` with the same PointsSelection shares the C++
@@ -2009,15 +2007,16 @@ class TestCoordinateContainers(unittest.TestCase):
                 self.assertEqual(elem_type.py_shape(), (4,))
                 self.assertEqual(elem_type.py_ndim(), 1)
                 self.assertTrue(hasattr(qu, "ElemType" + name))
-                from qlat import field_types as qft
-                from qlat import field_base as qfb
-                from qlat import selected_field_types as qsft
-                from qlat import selected_points_types as qspt
                 from qlat.field_type_dict import (
                     field_type_dict,
                     selected_field_type_dict,
                     selected_points_type_dict,
                 )
+                #
+                from qlat import field_base as qfb
+                from qlat import field_types as qft
+                from qlat import selected_field_types as qsft
+                from qlat import selected_points_types as qspt
                 #
                 # The per-element concrete classes are removed; only the
                 # generic classes remain and the registries no longer map any
@@ -2100,10 +2099,11 @@ class TestCoordinateContainers(unittest.TestCase):
             "SelectedPointsWilsonMatrix",
             "SelectedPointsCoordinate",
         )
+        from qlat import field_type_dict as qftd
         from qlat import field_types as qft
         from qlat import selected_field_types as qsft
         from qlat import selected_points_types as qspt
-        from qlat import field_type_dict as qftd
+        #
         for name in removed:
             self.assertFalse(hasattr(q, name), name)
             self.assertFalse(hasattr(qft, name), name)
@@ -2371,8 +2371,9 @@ class TestDataTypeCppContract(unittest.TestCase):
             dtype_header.count("static constexpr bool is_complex = true;"), 2
         )
         self.assertEqual(
-            dtype_header.count("static constexpr bool is_complex = false;"), 6
+            dtype_header.count("static constexpr bool is_complex = false;"), 5
         )
+        self.assertNotIn("struct IsBasicFieldType<uint8_t>", dtype_header)
         for elem in ("ComplexD", "RealD", "ComplexF", "RealF", "Long", "Int"):
             self.assertIn(f"struct IsBasicLatDataType<{elem}> {{", dtype_header)
             self.assertIn(

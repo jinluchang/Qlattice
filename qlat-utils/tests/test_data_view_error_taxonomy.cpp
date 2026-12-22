@@ -151,6 +151,11 @@ static_assert(
         IsBasicFieldType<RealDD>::dtype == DataType::None,
     "IsBasicFieldType primary must remain false/None for unsupported types.");
 
+static_assert(
+    IsBasicDataType<uint8_t>::value && !IsBasicFieldType<uint8_t>::value &&
+        IsBasicFieldType<uint8_t>::dtype == DataType::None,
+    "uint8_t remains a raw byte data type, not a field element type.");
+
 namespace
 {  //
 

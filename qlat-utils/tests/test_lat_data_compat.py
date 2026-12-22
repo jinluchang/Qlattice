@@ -651,12 +651,13 @@ class TestStaticConformance(QlatUtilsTestCase):
         self.assertNotIn("struct IsBasicLatDataType {", dtype_header)
         self.assertNotIn("struct IsBasicLatDataType<", type_traits_header)
         self.assertEqual(dtype_header.count("struct IsBasicLatDataType<"), 6)
-        self.assertEqual(dtype_header.count("static constexpr bool value = true;"), 10)
+        self.assertEqual(dtype_header.count("static constexpr bool value = true;"), 9)
+        self.assertNotIn("struct IsBasicFieldType<uint8_t>", dtype_header)
         self.assertEqual(
             dtype_header.count("static constexpr bool is_complex = true;"), 2
         )
         self.assertEqual(
-            dtype_header.count("static constexpr bool is_complex = false;"), 6
+            dtype_header.count("static constexpr bool is_complex = false;"), 5
         )
         for elem, dtype, is_complex in (
             ("ComplexD", "ComplexD", True),
