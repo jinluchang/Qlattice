@@ -505,6 +505,62 @@ class TestLatDataDtypeModel(QlatUtilsTestCase):
 
 ### -------------------------------------------------------------------
 
+class TestExtendedDataTypeClass(QlatUtilsTestCase):
+    """Extended DataType values, aliases, and derived DataView metadata."""
+
+    EXTENDED_MEMBER_INFO = (
+        ("ColorMatrix", "complex128", "Zd", 16, (3, 3)),
+        ("WilsonMatrix", "complex128", "Zd", 16, (12, 12)),
+        ("NonRelWilsonMatrix", "complex128", "Zd", 16, (6, 6)),
+        ("IsospinMatrix", "complex128", "Zd", 16, (2, 2)),
+        ("SpinMatrix", "complex128", "Zd", 16, (4, 4)),
+        ("WilsonVector", "complex128", "Zd", 16, (12,)),
+        ("Char", "int8", "b", 1, ()),
+        ("Coordinate", "int32", "i", 4, (4,)),
+        ("CoordinateD", "float64", "d", 8, (4,)),
+    )
+
+    def test_extended_members_and_derived_metadata(self):
+        for (
+            name,
+            numpy_name,
+            fmt,
+            itemsize,
+            shape,
+        ) in self.EXTENDED_MEMBER_INFO:
+            dt = getattr(qu.DataType, name)
+            with self.subTest(name=name):
+                self.assertIsInstance(dt, qu.DataType)
+                self.assertEqual(dt.to_str(), name)
+                self.assertIs(qu.DataType.from_str(name), dt)
+                self.assertEqual(dt.to_numpy(), np.dtype(numpy_name))
+                self.assertEqual(dt.to_format(), fmt)
+                self.assertEqual(dt.to_itemsize(), itemsize)
+                self.assertEqual(dt.to_shape(), shape)
+                self.assertNotIn(dt, qu.SUPPORTED_DTYPES)
+
+    def test_extended_aliases_and_latdata_rejection(self):
+        for alias, canonical in (
+            ("Int64t", "Long"),
+            ("Int32t", "Int"),
+            ("Int8t", "Char"),
+        ):
+            with self.subTest(alias=alias):
+                self.assertIs(
+                    getattr(qu.DataType, alias),
+                    getattr(qu.DataType, canonical),
+                )
+                self.assertIs(
+                    qu.DataType.from_str(alias), getattr(qu.DataType, canonical)
+                )
+        for name, *_ in self.EXTENDED_MEMBER_INFO:
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                qu.LatData(dtype=getattr(qu.DataType, name))
+        self.assertEqual(
+            tuple(dt.to_str() for dt in qu.SUPPORTED_DTYPES),
+            ("ComplexD", "RealD", "ComplexF", "RealF", "Long", "Int"),
+        )
+
 class TestLatDataShapeModel(QlatUtilsTestCase):
     """Scalar, empty and regular shapes are mutually exclusive and complete."""
 

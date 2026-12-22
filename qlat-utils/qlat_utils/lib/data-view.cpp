@@ -14,29 +14,9 @@ namespace qlat
 namespace
 {  //
 
-std::size_t dtype_itemsize(const DataType dtype)
-{
-  switch (dtype) {
-    case DataType::ComplexD:
-      return sizeof(ComplexD);
-    case DataType::RealD:
-      return sizeof(RealD);
-    case DataType::ComplexF:
-      return sizeof(ComplexF);
-    case DataType::RealF:
-      return sizeof(RealF);
-    case DataType::Int:
-      return sizeof(Int);
-    case DataType::Long:
-      return sizeof(Long);
-    default:
-      return 0;
-  }
-}
-
 void validate_dtype(const DataType dtype)
 {
-  if (dtype_itemsize(dtype) == 0) {
+  if (not is_valid_dtype(dtype)) {
     throw std::invalid_argument("ValueError: DataView: invalid dtype");
   }
 }
@@ -68,6 +48,17 @@ void validate_shape(const std::vector<Long>& shape)
       count *= n;
     }
   }
+}
+
+std::vector<Long> make_full_shape(const DataType dtype,
+                                  const std::vector<Long>& logical_shape)
+{
+  validate_dtype(dtype);
+  std::vector<Long> shape = logical_shape;
+  const std::vector<Long> elem_shape = dtype_shape(dtype);
+  shape.insert(shape.end(), elem_shape.begin(), elem_shape.end());
+  validate_shape(shape);
+  return shape;
 }
 
 std::size_t shape_count(const std::vector<Long>& shape)
@@ -115,7 +106,8 @@ DataView::DataView() noexcept
       element_count(0),
       itemsize(0),
       shape(),
-      strides()
+      strides(),
+      format()
 {
 }
 
@@ -124,13 +116,13 @@ DataView::DataView(const void* data, const DataType dtype,
     : dtype(dtype),
       data(data),
       data_mut(nullptr),
-      element_count(shape_count(shape_)),
+      element_count(shape_count(make_full_shape(dtype, shape_))),
       itemsize(dtype_itemsize(dtype)),
-      shape(shape_),
-      strides(shape_strides(shape_, itemsize))
+      shape(make_full_shape(dtype, shape_)),
+      strides(
+          shape_strides(make_full_shape(dtype, shape_), dtype_itemsize(dtype))),
+      format(dtype_format(dtype))
 {
-  validate_dtype(dtype);
-  validate_shape(shape_);
 }
 
 DataView::DataView(void* data, const DataType dtype,
@@ -138,13 +130,24 @@ DataView::DataView(void* data, const DataType dtype,
     : dtype(dtype),
       data(data),
       data_mut(data),
-      element_count(shape_count(shape_)),
+      element_count(shape_count(make_full_shape(dtype, shape_))),
       itemsize(dtype_itemsize(dtype)),
-      shape(shape_),
-      strides(shape_strides(shape_, itemsize))
+      shape(make_full_shape(dtype, shape_)),
+      strides(
+          shape_strides(make_full_shape(dtype, shape_), dtype_itemsize(dtype))),
+      format(dtype_format(dtype))
 {
-  validate_dtype(dtype);
-  validate_shape(shape_);
+}
+
+void check_dataview_mem_type(const MemType mem_type)
+{
+  if (mem_type != MemType::Cpu and mem_type != MemType::Both and
+      mem_type != MemType::Uvm) {
+    throw std::invalid_argument(
+        std::string("ValueError: DataView: memory type must be Cpu, Both or "
+                    "Uvm; got ") +
+        show(mem_type));
+  }
 }
 
 DataView LatData::view()
@@ -158,7 +161,8 @@ DataView LatData::view()
   }
   void* p = std::visit(
       [](auto& x) -> void* {
-        return x.res.empty() ? nullptr : static_cast<void*>(x.res.data());
+        check_dataview_mem_type(x.res.get_mem_type());
+        return x.res.size() == 0 ? nullptr : static_cast<void*>(x.res.data());
       },
       data);
   return DataView(p, dtype, shape);
@@ -175,7 +179,9 @@ DataView LatData::view() const
   }
   const void* p = std::visit(
       [](const auto& x) -> const void* {
-        return x.res.empty() ? nullptr : static_cast<const void*>(x.res.data());
+        check_dataview_mem_type(x.res.get_mem_type());
+        return x.res.size() == 0 ? nullptr
+                                 : static_cast<const void*>(x.res.data());
       },
       data);
   return DataView(p, dtype, shape);

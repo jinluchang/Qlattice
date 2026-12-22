@@ -350,7 +350,7 @@ static void check_cleared_box(const box<int>& v, const MemType target)
   CHECK(v.get_mem_type() == target);
   CHECK(v.memory_view.null());
   if (v.get_memory_index() < 0) {
-    CHECK(target == get_default_mem_type());
+    CHECK(target == MemType::Both or target == get_default_mem_type());
     CHECK(v.memory_view.is_slot_empty());
   } else {
     const MemoryView& mv = v.memory_view;
@@ -514,12 +514,14 @@ static void test_basic_lifecycle()
     box<int> b;
     CHECK(b.null());
     CHECK(b.get_memory_index() == -1);
-    CHECK(b.get_mem_type() == default_mt);
+    // box/boxGeneric default to MemType::Both; vectors keep the default.
+    CHECK(b.get_mem_type() == MemType::Both);
     CHECK(throws([&]() { b.get(); }));
     CHECK(get_data(b).size() == 0);
     box<int> c(7);
     CHECK(not c.null());
     CHECK(c.get() == 7 and c() == 7);
+    CHECK(c.get_mem_type() == MemType::Both);
     CHECK(c.get_memory_index() >= 0);
     CHECK(c.memory_view.get_slot_size() == (Long)sizeof(int));
     CHECK(c.memory_view.is_slot_owned());
@@ -533,7 +535,7 @@ static void test_basic_lifecycle()
     d.clear();
     CHECK(d.null());
     CHECK(d.get_memory_index() == -1);
-    check_cleared_box(d, default_mt);
+    check_cleared_box(d, MemType::Both);
     CHECK(c.get() == 7);
     CHECK(c.memory_view.get_slot_ref_count() == 1);
     box<int> e = std::move(c);

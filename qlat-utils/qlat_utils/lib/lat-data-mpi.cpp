@@ -189,7 +189,7 @@ std::uint64_t expected_payload_bytes(const LatInfo& info, const DataType dtype)
 
 std::string encode_metadata_blob(const LatInfo& info, const DataType dtype)
 {
-  if (not is_valid_dtype(dtype)) {
+  if (not is_lat_data_dtype(dtype)) {
     detail::throw_invalid(LatDataErrorKind::InvalidDtype,
                           "MPI metadata: invalid dtype value.");
   }
@@ -429,7 +429,7 @@ void reduce_payload_in_work(LatData& work)
       break;
     case DataType::ComplexD: {
       LatDataT<ComplexD>& view = work.as_typed<ComplexD>();
-      if (not view.res.empty()) {
+      if (view.res.size() > 0) {
         rc = glb_sum_real_d_vec(view.res.data(),
                                 (Long)view.res.size() * (Long)sizeof(ComplexD));
       }
@@ -437,7 +437,7 @@ void reduce_payload_in_work(LatData& work)
     }
     case DataType::RealD: {
       LatDataT<RealD>& view = work.as_typed<RealD>();
-      if (not view.res.empty()) {
+      if (view.res.size() > 0) {
         rc = glb_sum_real_d_vec(view.res.data(),
                                 (Long)view.res.size() * (Long)sizeof(RealD));
       }
@@ -445,7 +445,7 @@ void reduce_payload_in_work(LatData& work)
     }
     case DataType::ComplexF: {
       LatDataT<ComplexF>& view = work.as_typed<ComplexF>();
-      if (not view.res.empty()) {
+      if (view.res.size() > 0) {
         rc = glb_sum_real_f_vec(view.res.data(),
                                 (Long)view.res.size() * (Long)sizeof(ComplexF));
       }
@@ -453,7 +453,7 @@ void reduce_payload_in_work(LatData& work)
     }
     case DataType::RealF: {
       LatDataT<RealF>& view = work.as_typed<RealF>();
-      if (not view.res.empty()) {
+      if (view.res.size() > 0) {
         rc = glb_sum_real_f_vec(view.res.data(),
                                 (Long)view.res.size() * (Long)sizeof(RealF));
       }
@@ -461,7 +461,7 @@ void reduce_payload_in_work(LatData& work)
     }
     case DataType::Int: {
       LatDataT<Int>& view = work.as_typed<Int>();
-      if (not view.res.empty()) {
+      if (view.res.size() > 0) {
         rc = glb_sum_int_vec(view.res.data(),
                              (Long)view.res.size() * (Long)sizeof(Int));
       }
@@ -469,7 +469,7 @@ void reduce_payload_in_work(LatData& work)
     }
     case DataType::Long: {
       LatDataT<Long>& view = work.as_typed<Long>();
-      if (not view.res.empty()) {
+      if (view.res.size() > 0) {
         rc = glb_sum_long_vec(view.res.data(),
                               (Long)view.res.size() * (Long)sizeof(Long));
       }
@@ -499,7 +499,7 @@ GlbSumResult collective_glb_sum_core(const LatData& ld,
   std::string local_metadata;
   std::string local_payload;
   try {
-    if (not is_valid_dtype(dtype)) {
+    if (not is_lat_data_dtype(dtype)) {
       set_local_error(local_error, 1, "glb_sum: invalid local dtype.");
     } else {
       local_info = ld.info();
@@ -524,7 +524,7 @@ GlbSumResult collective_glb_sum_core(const LatData& ld,
   } catch (...) {
     set_local_error(local_error, 1, "glb_sum: invalid local data.");
   }
-  desc.dtype = is_valid_dtype(dtype) ? (std::uint8_t)dtype : 0;
+  desc.dtype = is_lat_data_dtype(dtype) ? (std::uint8_t)dtype : 0;
   desc.ndim = (std::uint32_t)local_info.size();
   desc.payload_len = (std::uint64_t)local_payload.size();
   desc.metadata_len =
@@ -541,7 +541,7 @@ GlbSumResult collective_glb_sum_core(const LatData& ld,
     raise_local_selection(descs, selected, local_error.message);
   }
   const DataType agreed_dtype = (DataType)descs[0].dtype;
-  if (not is_valid_dtype(agreed_dtype)) {
+  if (not is_lat_data_dtype(agreed_dtype)) {
     throw_collective_status(3, "glb_sum: root dtype is invalid.");
   }
   for (std::size_t ii = 1; ii < descs.size(); ++ii) {
@@ -618,7 +618,11 @@ GlbSumResult collective_glb_sum_core(const LatData& ld,
     }
   }
   // Phase 3: one dtype-appropriate bulk Allreduce of the payload.
-  LatData work = ld;
+  // LatData copy construction shares the typed vector payload; use the deep
+  // copy assignment so the Allreduce works on an independent payload and
+  // never mutates a const caller (or any alias of ld).
+  LatData work;
+  work = ld;
   reduce_payload_in_work(work);
   GlbSumResult result;
   result.dtype = agreed_dtype;
@@ -671,7 +675,9 @@ Int glb_sum_in_place(LatData& ld)
               LatDataErrorKind::InvalidState,
               "glb_sum_in_place: reduced payload size changed unexpectedly.");
         }
-        std::copy(src.res.begin(), src.res.end(), dst.res.begin());
+        if (src.res.size() > 0) {
+          std::copy_n(src.res.data(), src.res.size(), dst.res.data());
+        }
       },
       ld.data);
   return 0;
@@ -688,7 +694,8 @@ static void load_core(LatData& ld, const std::string& path,
 {
   const Int id = get_id_node();
   LocalError local_error;
-  const bool target_valid = (not target.has_value()) or is_valid_dtype(*target);
+  const bool target_valid =
+      (not target.has_value()) or is_lat_data_dtype(*target);
   const std::uint8_t target_code =
       target_valid and target.has_value() ? (std::uint8_t)(*target) : 0;
   if (not target_valid) {
@@ -783,7 +790,7 @@ static void load_core(LatData& ld, const std::string& path,
     raise_local_selection(descs, selected, local_error.message);
   }
   const DataType root_dtype = (DataType)descs[0].dtype;
-  if (not is_valid_dtype(root_dtype) or (id == 0 and not have_source)) {
+  if (not is_lat_data_dtype(root_dtype) or (id == 0 and not have_source)) {
     throw_collective_status(3, "load: root source data is invalid.");
   }
   bool same_target = true;
@@ -796,7 +803,7 @@ static void load_core(LatData& ld, const std::string& path,
   for (std::size_t ii = 0; ii < descs.size(); ++ii) {
     const std::uint8_t code = descs[ii].target_dtype;
     if (code != 0) {
-      if (not is_valid_dtype((DataType)code) or
+      if (not is_lat_data_dtype((DataType)code) or
           not can_cast(root_dtype, (DataType)code, false)) {
         illegal_conversion = true;
       }
@@ -896,7 +903,7 @@ static void bcast_core(LatData& ld, const Int root)
   std::string metadata;
   std::uint64_t expected = 0;
   try {
-    if (not is_valid_dtype(dtype)) {
+    if (not is_lat_data_dtype(dtype)) {
       set_local_error(local_error, 1, "bcast: invalid local dtype.");
     } else {
       info = ld.info();
@@ -915,7 +922,7 @@ static void bcast_core(LatData& ld, const Int root)
   } catch (...) {
     set_local_error(local_error, 1, "bcast: invalid local data.");
   }
-  desc.dtype = is_valid_dtype(dtype) ? (std::uint8_t)dtype : 0;
+  desc.dtype = is_lat_data_dtype(dtype) ? (std::uint8_t)dtype : 0;
   desc.ndim = (std::uint32_t)info.size();
   desc.payload_len = expected;
   desc.metadata_len =
@@ -958,7 +965,7 @@ static void bcast_core(LatData& ld, const Int root)
   }
   const Int src_root = (Int)root_code;
   const LatDataMpiDescriptor& root_desc = descs[(std::size_t)src_root];
-  if (not is_valid_dtype((DataType)root_desc.dtype)) {
+  if (not is_lat_data_dtype((DataType)root_desc.dtype)) {
     throw_collective_status(3, "bcast: root dtype is invalid.");
   }
   const std::uint32_t metadata_len = root_desc.metadata_len;

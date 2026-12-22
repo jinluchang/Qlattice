@@ -3,6 +3,7 @@
 #include <qlat-utils/complex.h>
 #include <qlat-utils/data-type.h>
 #include <qlat-utils/type-traits.h>
+#include <qlat-utils/vector.h>
 
 #include <optional>
 #include <string>
@@ -37,19 +38,31 @@ typedef std::vector<LatDim> LatInfo;
 template <typename T, QLAT_ENABLE_IF(IsBasicLatDataType<T>::value)>
 struct API LatDataT {
   LatInfo info;
-  std::vector<T> res;
+  vector<T> res;
   //
   static_assert(IsBasicLatDataType<T>::value,
                 "LatDataT<T> requires T to be ComplexD, RealD, ComplexF, "
                 "RealF, Long, or Int");
   //
   LatDataT();
+  LatDataT(const LatDataT&) = default;
+  LatDataT(LatDataT&&) noexcept = default;
+  ~LatDataT() = default;
+  LatDataT& operator=(const LatDataT& other);
+  LatDataT& operator=(LatDataT&&) noexcept = default;
   //
   void init();
   //
   Int ndim() const;
   T* data();
   const T* data() const;
+  //
+  // CPU-accessible memory view of the payload.  Only Cpu and Both memory are
+  // accepted; other memory types throw std::invalid_argument with a
+  // "ValueError: DataView: ..." tag.  The view is non-owning.
+  DataView view();
+  //
+  DataView view() const;
 };
 
 // ------------------------------------------

@@ -369,29 +369,11 @@ cdef class LatData:
 
     def __getbuffer__(self, Py_buffer *buffer, int flags):
         cdef cc.DataView view = self.xx.view()
-        cdef cc.DataType dt = view.dtype
         cdef int ndim = int(view.shape.size())
         cdef Buffer buf = Buffer(self, ndim)
-        cdef Py_ssize_t dim
-        buf.buf = <char*>view.data_mut
-        buf.itemsize = view.itemsize
-        if dt == cc.DataType.ComplexD:
-            buf.format = "Zd"
-        elif dt == cc.DataType.RealD:
-            buf.format = "d"
-        elif dt == cc.DataType.ComplexF:
-            buf.format = "Zf"
-        elif dt == cc.DataType.RealF:
-            buf.format = "f"
-        elif dt == cc.DataType.Int:
-            buf.format = "i"
-        else:
-            buf.format = "q"
+        buf.set_data_view(view)
         if self.xx.is_empty():
             buf.buf = PyBytes_AS_STRING(_EMPTY_BUFFER_BYTES)
-        for dim in range(ndim):
-            buf.set_dim_size(dim, view.shape[dim])
-        buf.update_strides_from_shape()
         buf.set_buffer(buffer, flags)
         self.view_count += 1
 

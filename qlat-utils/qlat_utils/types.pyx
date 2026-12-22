@@ -12,6 +12,7 @@ Documentation: ``docs/qlat-utils/qlat_types.md``\n
 from . cimport everything as cc
 from cpython cimport Py_buffer
 from cpython.buffer cimport PyBUF_FORMAT
+from cpython.bytes cimport PyBytes_AS_STRING
 from cpython.exc cimport PyErr_GetRaisedException, PyErr_SetRaisedException
 from cpython.object cimport PyObject
 from cpython.pyport cimport PY_SSIZE_T_MAX
@@ -35,6 +36,7 @@ cdef class Buffer:
         self.ndim = ndim
         self.shape_strides.resize(ndim * 2)
         self.format = fmt
+        self.format_holder = None
         self.itemsize = itemsize
         self.buf = buf
         # need to set shape with self.set_dim_size(dim, dim_size)
@@ -73,6 +75,22 @@ cdef class Buffer:
 
     cdef void set_dim_size(self, int dim, Py_ssize_t dim_size):
         self.shape_strides[dim] = dim_size
+
+    cdef void set_dim_stride(self, int dim, Py_ssize_t dim_stride):
+        self.shape_strides[self.ndim + dim] = dim_stride
+
+    cdef void set_data_view(self, cc.DataView view) except *:
+        cdef bytes fmt = cc.as_bytes_std(view.format)
+        cdef int dim
+        if len(fmt) == 0:
+            fmt = b"B"
+        self.buf = <char*>view.data_mut
+        self.itemsize = view.itemsize
+        self.format_holder = fmt
+        self.format = PyBytes_AS_STRING(fmt)
+        for dim in range(min(self.ndim, <int>view.shape.size())):
+            self.set_dim_size(dim, <Py_ssize_t>view.shape[dim])
+            self.set_dim_stride(dim, <Py_ssize_t>view.strides[dim])
 
     cdef void update_strides_from_shape(self):
         cdef Py_ssize_t* shape = NULL
@@ -573,6 +591,76 @@ cdef class ElemTypeChar(ElemType):
     def py_size():
         return ElemTypeChar.size()
 
+cdef class ElemTypeCoordinate(ElemType):
+    name = "Coordinate"
+    sizeof_m = sizeof(cc.Coordinate)
+    @staticmethod
+    cdef char* format():
+        cdef char* fmt = 'i'
+        return fmt
+    @staticmethod
+    cdef Py_ssize_t itemsize():
+        return sizeof(cc.Int)
+    @staticmethod
+    cdef int ndim():
+        return 1
+    @staticmethod
+    cdef cc.std_vector[Py_ssize_t] shape():
+        return cc.std_vector[Py_ssize_t](1, 4)
+    @staticmethod
+    cdef Py_ssize_t size():
+        return sizeof(cc.Coordinate)
+    @staticmethod
+    def py_format():
+        return cc.as_str_c(ElemTypeCoordinate.format())
+    @staticmethod
+    def py_itemsize():
+        return ElemTypeCoordinate.itemsize()
+    @staticmethod
+    def py_ndim():
+        return ElemTypeCoordinate.ndim()
+    @staticmethod
+    def py_shape():
+        return tuple(ElemTypeCoordinate.shape())
+    @staticmethod
+    def py_size():
+        return ElemTypeCoordinate.size()
+
+cdef class ElemTypeCoordinateD(ElemType):
+    name = "CoordinateD"
+    sizeof_m = sizeof(cc.CoordinateD)
+    @staticmethod
+    cdef char* format():
+        cdef char* fmt = 'd'
+        return fmt
+    @staticmethod
+    cdef Py_ssize_t itemsize():
+        return sizeof(cc.RealD)
+    @staticmethod
+    cdef int ndim():
+        return 1
+    @staticmethod
+    cdef cc.std_vector[Py_ssize_t] shape():
+        return cc.std_vector[Py_ssize_t](1, 4)
+    @staticmethod
+    cdef Py_ssize_t size():
+        return sizeof(cc.CoordinateD)
+    @staticmethod
+    def py_format():
+        return cc.as_str_c(ElemTypeCoordinateD.format())
+    @staticmethod
+    def py_itemsize():
+        return ElemTypeCoordinateD.itemsize()
+    @staticmethod
+    def py_ndim():
+        return ElemTypeCoordinateD.ndim()
+    @staticmethod
+    def py_shape():
+        return tuple(ElemTypeCoordinateD.shape())
+    @staticmethod
+    def py_size():
+        return ElemTypeCoordinateD.size()
+
 cdef class ElemTypeInt64t(ElemType):
     name = "Int64t"
     sizeof_m = sizeof(cc.Int64t)
@@ -703,6 +791,24 @@ cdef int _data_type_enum_int(cqlat_utils.DataType value):
         return 5
     elif value == cqlat_utils.DataType.Int:
         return 6
+    elif value == cqlat_utils.DataType.ColorMatrix:
+        return 7
+    elif value == cqlat_utils.DataType.WilsonMatrix:
+        return 8
+    elif value == cqlat_utils.DataType.NonRelWilsonMatrix:
+        return 9
+    elif value == cqlat_utils.DataType.IsospinMatrix:
+        return 10
+    elif value == cqlat_utils.DataType.SpinMatrix:
+        return 11
+    elif value == cqlat_utils.DataType.WilsonVector:
+        return 12
+    elif value == cqlat_utils.DataType.Char:
+        return 13
+    elif value == cqlat_utils.DataType.Coordinate:
+        return 14
+    elif value == cqlat_utils.DataType.CoordinateD:
+        return 15
     raise ValueError("DataType: invalid C++ enum value")
 
 class _DataTypeMember:
@@ -724,8 +830,13 @@ def _unpickle_data_type(name):
 cdef class DataType:
     """Singleton element/data type selector mirroring ``qlat::DataType``.\n
     Values: ``ComplexD``, ``RealD``, ``ComplexF``, ``RealF``, ``Long``,
-    ``Int``.  ``to_str()``/``from_str()`` use these member names;
-    ``to_numpy()``/``from_numpy()`` are the bridge to canonical NumPy dtypes.
+    ``Int``, ``ColorMatrix``, ``WilsonMatrix``, ``NonRelWilsonMatrix``,
+    ``IsospinMatrix``, ``SpinMatrix``, ``WilsonVector``, ``Char``,
+    ``Coordinate``, ``CoordinateD`` (plus the ``Int64t``/``Int32t``/
+    ``Int8t`` aliases of ``Long``/``Int``/``Char``).  ``to_str()``/
+    ``from_str()`` use these member names; ``to_numpy()``/``from_numpy()``
+    bridge the leaf NumPy dtypes; ``to_format()``/``to_itemsize()``/
+    ``to_shape()`` expose the leaf buffer metadata.
     """
 
     ComplexD = _DataTypeMember("ComplexD")
@@ -734,13 +845,24 @@ cdef class DataType:
     RealF = _DataTypeMember("RealF")
     Long = _DataTypeMember("Long")
     Int = _DataTypeMember("Int")
+    ColorMatrix = _DataTypeMember("ColorMatrix")
+    WilsonMatrix = _DataTypeMember("WilsonMatrix")
+    NonRelWilsonMatrix = _DataTypeMember("NonRelWilsonMatrix")
+    IsospinMatrix = _DataTypeMember("IsospinMatrix")
+    SpinMatrix = _DataTypeMember("SpinMatrix")
+    WilsonVector = _DataTypeMember("WilsonVector")
+    Char = _DataTypeMember("Char")
+    Coordinate = _DataTypeMember("Coordinate")
+    CoordinateD = _DataTypeMember("CoordinateD")
+    Int64t = _DataTypeMember("Int64t")
+    Int32t = _DataTypeMember("Int32t")
+    Int8t = _DataTypeMember("Int8t")
 
     def __cinit__(self, token=None):
         if token is not _DTYPE_CTOR_TOKEN:
             raise TypeError(
-                "DataType values are singletons; use DataType.ComplexD, "
-                "DataType.RealD, DataType.ComplexF, DataType.RealF, "
-                "DataType.Long, or DataType.Int")
+                "DataType values are singletons; use a DataType class "
+                "attribute such as DataType.ComplexD or DataType.Char")
         self.value = cqlat_utils.DataType.ComplexD
 
     def __init__(self, token=None):
@@ -775,7 +897,8 @@ cdef class DataType:
         except KeyError:
             raise ValueError(
                 "DataType.from_str: unsupported DataType name %r; expected "
-                "one of ComplexD, RealD, ComplexF, RealF, Long, Int" % value
+                "a DataType member name such as ComplexD, Char, or "
+                "Coordinate" % value
             ) from None
 
     @classmethod
@@ -801,8 +924,8 @@ cdef class DataType:
         except KeyError:
             raise ValueError(
                 "DataType.from_numpy: unsupported NumPy dtype %r; supported "
-                "DataType values are ComplexD, RealD, ComplexF, RealF, "
-                "Long, Int" % (value,)
+                "leaf NumPy dtypes map to ComplexD, RealD, ComplexF, RealF, "
+                "Long, Int, or Char" % (value,)
             ) from None
 
     def to_str(self):
@@ -818,6 +941,24 @@ cdef class DataType:
             return "Int"
         elif self.value == cqlat_utils.DataType.Long:
             return "Long"
+        elif self.value == cqlat_utils.DataType.ColorMatrix:
+            return "ColorMatrix"
+        elif self.value == cqlat_utils.DataType.WilsonMatrix:
+            return "WilsonMatrix"
+        elif self.value == cqlat_utils.DataType.NonRelWilsonMatrix:
+            return "NonRelWilsonMatrix"
+        elif self.value == cqlat_utils.DataType.IsospinMatrix:
+            return "IsospinMatrix"
+        elif self.value == cqlat_utils.DataType.SpinMatrix:
+            return "SpinMatrix"
+        elif self.value == cqlat_utils.DataType.WilsonVector:
+            return "WilsonVector"
+        elif self.value == cqlat_utils.DataType.Char:
+            return "Char"
+        elif self.value == cqlat_utils.DataType.Coordinate:
+            return "Coordinate"
+        elif self.value == cqlat_utils.DataType.CoordinateD:
+            return "CoordinateD"
         raise RuntimeError("DataType: invalid internal enum value")
 
     def to_numpy(self):
@@ -827,6 +968,15 @@ cdef class DataType:
             raise RuntimeError(
                 "DataType.to_numpy: invalid internal DataType value"
             ) from None
+
+    def to_format(self):
+        return cc.as_str_std(cqlat_utils.dtype_format(self.value))
+
+    def to_itemsize(self):
+        return int(cqlat_utils.dtype_itemsize(self.value))
+
+    def to_shape(self):
+        return tuple(cqlat_utils.dtype_shape(self.value))
 
     def __repr__(self):
         return "DataType." + self.to_str()
@@ -857,7 +1007,7 @@ cdef class DataType:
     def __deepcopy__(self, memo):
         return self
 
-# Six singleton values; these are the only instances that can be created.
+# Canonical singleton values (the alias names resolve to the same singletons).
 _DATA_TYPE_BY_NAME = {
     "ComplexD": DataType.from_enum(cqlat_utils.DataType.ComplexD),
     "RealD": DataType.from_enum(cqlat_utils.DataType.RealD),
@@ -865,7 +1015,20 @@ _DATA_TYPE_BY_NAME = {
     "RealF": DataType.from_enum(cqlat_utils.DataType.RealF),
     "Long": DataType.from_enum(cqlat_utils.DataType.Long),
     "Int": DataType.from_enum(cqlat_utils.DataType.Int),
+    "ColorMatrix": DataType.from_enum(cqlat_utils.DataType.ColorMatrix),
+    "WilsonMatrix": DataType.from_enum(cqlat_utils.DataType.WilsonMatrix),
+    "NonRelWilsonMatrix": DataType.from_enum(
+        cqlat_utils.DataType.NonRelWilsonMatrix),
+    "IsospinMatrix": DataType.from_enum(cqlat_utils.DataType.IsospinMatrix),
+    "SpinMatrix": DataType.from_enum(cqlat_utils.DataType.SpinMatrix),
+    "WilsonVector": DataType.from_enum(cqlat_utils.DataType.WilsonVector),
+    "Char": DataType.from_enum(cqlat_utils.DataType.Char),
+    "Coordinate": DataType.from_enum(cqlat_utils.DataType.Coordinate),
+    "CoordinateD": DataType.from_enum(cqlat_utils.DataType.CoordinateD),
 }
+for _alias_name, _canonical_name in (
+        ("Int64t", "Long"), ("Int32t", "Int"), ("Int8t", "Char")):
+    _DATA_TYPE_BY_NAME[_alias_name] = _DATA_TYPE_BY_NAME[_canonical_name]
 
 _DATA_TYPE_SINGLETONS = {
     1: _DATA_TYPE_BY_NAME["ComplexD"],
@@ -874,6 +1037,15 @@ _DATA_TYPE_SINGLETONS = {
     4: _DATA_TYPE_BY_NAME["RealF"],
     5: _DATA_TYPE_BY_NAME["Long"],
     6: _DATA_TYPE_BY_NAME["Int"],
+    7: _DATA_TYPE_BY_NAME["ColorMatrix"],
+    8: _DATA_TYPE_BY_NAME["WilsonMatrix"],
+    9: _DATA_TYPE_BY_NAME["NonRelWilsonMatrix"],
+    10: _DATA_TYPE_BY_NAME["IsospinMatrix"],
+    11: _DATA_TYPE_BY_NAME["SpinMatrix"],
+    12: _DATA_TYPE_BY_NAME["WilsonVector"],
+    13: _DATA_TYPE_BY_NAME["Char"],
+    14: _DATA_TYPE_BY_NAME["Coordinate"],
+    15: _DATA_TYPE_BY_NAME["CoordinateD"],
 }
 
 _DATA_TYPE_BY_NUMPY_NAME = {
@@ -883,6 +1055,7 @@ _DATA_TYPE_BY_NUMPY_NAME = {
     "float32": _DATA_TYPE_BY_NAME["RealF"],
     "int64": _DATA_TYPE_BY_NAME["Long"],
     "int32": _DATA_TYPE_BY_NAME["Int"],
+    "int8": _DATA_TYPE_BY_NAME["Char"],
 }
 
 _DATA_TYPE_TO_NUMPY = {
@@ -892,4 +1065,13 @@ _DATA_TYPE_TO_NUMPY = {
     _DATA_TYPE_BY_NAME["RealF"]: np.dtype("float32"),
     _DATA_TYPE_BY_NAME["Long"]: np.dtype("int64"),
     _DATA_TYPE_BY_NAME["Int"]: np.dtype("int32"),
+    _DATA_TYPE_BY_NAME["ColorMatrix"]: np.dtype("complex128"),
+    _DATA_TYPE_BY_NAME["WilsonMatrix"]: np.dtype("complex128"),
+    _DATA_TYPE_BY_NAME["NonRelWilsonMatrix"]: np.dtype("complex128"),
+    _DATA_TYPE_BY_NAME["IsospinMatrix"]: np.dtype("complex128"),
+    _DATA_TYPE_BY_NAME["SpinMatrix"]: np.dtype("complex128"),
+    _DATA_TYPE_BY_NAME["WilsonVector"]: np.dtype("complex128"),
+    _DATA_TYPE_BY_NAME["Char"]: np.dtype("int8"),
+    _DATA_TYPE_BY_NAME["Coordinate"]: np.dtype("int32"),
+    _DATA_TYPE_BY_NAME["CoordinateD"]: np.dtype("float64"),
 }

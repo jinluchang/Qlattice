@@ -75,6 +75,8 @@ __all__ += [
     "ElemTypeColorMatrix",
     "ElemTypeComplexD",
     "ElemTypeComplexF",
+    "ElemTypeCoordinate",
+    "ElemTypeCoordinateD",
     "ElemTypeInt",
     "ElemTypeInt8t",
     "ElemTypeInt32t",

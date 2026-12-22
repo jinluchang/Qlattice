@@ -860,7 +860,7 @@ struct API boxGeneric {
   {
     // TIMER("box::box(&&)")
   }
-  boxGeneric(const M& x, MemType mem_type_ = get_default_mem_type())
+  boxGeneric(const M& x, MemType mem_type_ = MemType::Both)
   {
     // TIMER("box::box(x)")
     set_mem_type(mem_type_);
@@ -891,7 +891,7 @@ struct API boxGeneric {
   // Public clear/init: does not lose the memory type.
   {
     if (memory_view.memory_index < 0) {
-      if (target != get_default_mem_type()) {
+      if (target != MemType::Both) {
         create_empty_typed_slot(target);
       }
       return;
@@ -900,7 +900,7 @@ struct API boxGeneric {
       memory_view.clear_owned_storage(target);
     } else {
       memory_view.clear();
-      if (target != get_default_mem_type()) {
+      if (target != MemType::Both) {
         create_empty_typed_slot(target);
       }
     }
@@ -935,7 +935,7 @@ struct API boxGeneric {
     }
     boxGeneric<M>* self = const_cast<boxGeneric<M>*>(this);
     if (self->memory_view.memory_index < 0) {
-      if (mem_type_ != get_default_mem_type()) {
+      if (mem_type_ != MemType::Both) {
         self->create_empty_typed_slot(mem_type_);
       }
       return;
@@ -956,7 +956,7 @@ struct API boxGeneric {
   MemType get_mem_type() const
   {
     if (memory_view.memory_index < 0) {
-      return get_default_mem_type();
+      return MemType::Both;
     }
     return memory_view.get_slot_mem_type();
   }
@@ -1080,7 +1080,7 @@ struct API boxGeneric {
     if (vp.null()) {
       const MemType target = get_mem_type();
       release_memory();
-      if (target != get_default_mem_type()) {
+      if (target != MemType::Both) {
         create_empty_typed_slot(target);
       }
       return *this;

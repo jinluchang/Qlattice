@@ -68,6 +68,24 @@ std::string dtype_name_internal(const DataType dtype)
       return "Long";
     case DataType::Int:
       return "Int";
+    case DataType::ColorMatrix:
+      return "ColorMatrix";
+    case DataType::WilsonMatrix:
+      return "WilsonMatrix";
+    case DataType::NonRelWilsonMatrix:
+      return "NonRelWilsonMatrix";
+    case DataType::IsospinMatrix:
+      return "IsospinMatrix";
+    case DataType::SpinMatrix:
+      return "SpinMatrix";
+    case DataType::WilsonVector:
+      return "WilsonVector";
+    case DataType::Char:
+      return "Char";
+    case DataType::Coordinate:
+      return "Coordinate";
+    case DataType::CoordinateD:
+      return "CoordinateD";
     default:
       return "invalid";
   }
@@ -96,6 +114,9 @@ uint64_t element_byte_size(const DataType dtype)
 //
 int dtype_kind_rank(const DataType dtype)
 {
+  if (not is_lat_data_dtype(dtype)) {
+    return -1;
+  }
   if (dtype_is_integer(dtype)) {
     return 0;
   } else if (dtype == DataType::RealF or dtype == DataType::RealD) {
@@ -192,7 +213,7 @@ bool check_payload_size_limits(const uint64_t logical_count,
                                const DataType dtype,
                                std::string* error_message) noexcept
 {
-  if (not is_valid_dtype(dtype)) {
+  if (not is_lat_data_dtype(dtype)) {
     set_error(error_message, "invalid dtype value");
     return false;
   }

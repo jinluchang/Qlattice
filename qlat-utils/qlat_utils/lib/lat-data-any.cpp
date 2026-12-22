@@ -1,6 +1,7 @@
 #include <qlat-utils/lat-data-func.h>
 #include <qlat-utils/type-traits.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <limits>
@@ -272,7 +273,10 @@ LatData make_zero_lat_data_typed(const LatInfo& info, const std::uint64_t count)
 {
   LatDataT<Elem> raw;
   raw.info = info;
-  raw.res.assign((std::size_t)count, Elem(0));
+  raw.res.resize((Long)count);
+  if (count > 0) {
+    std::fill_n(raw.res.data(), (Long)count, Elem(0));
+  }
   return LatData::from_typed<Elem>(raw);
 }
 
@@ -281,7 +285,7 @@ LatData make_zero_lat_data_typed(const LatInfo& info, const std::uint64_t count)
 void LatData::validate_payload(const LatDataPayload& payload,
                                const DataType dtype_arg)
 {
-  if (not is_valid_dtype(dtype_arg)) {
+  if (not is_lat_data_dtype(dtype_arg)) {
     detail::throw_invalid(LatDataErrorKind::InvalidDtype,
                           "LatData: invalid dtype value.");
   }
@@ -331,7 +335,7 @@ void LatData::validate_payload(const LatDataPayload& payload,
 
 LatDataPayload LatData::make_scalar_payload(const DataType dtype_arg)
 {
-  if (not is_valid_dtype(dtype_arg)) {
+  if (not is_lat_data_dtype(dtype_arg)) {
     detail::throw_invalid(LatDataErrorKind::InvalidDtype,
                           "LatData: invalid dtype value.");
   }
@@ -371,7 +375,7 @@ LatData::LatData(const DataType dtype_arg)
 
 LatData LatData::from_info(const LatInfo& info, const DataType dtype_arg)
 {
-  if (not is_valid_dtype(dtype_arg)) {
+  if (not is_lat_data_dtype(dtype_arg)) {
     detail::throw_invalid(LatDataErrorKind::InvalidDtype,
                           "LatData::from_info: invalid dtype value.");
   }
@@ -420,9 +424,17 @@ LatData::LatData(LatData&& other) noexcept
 LatData& LatData::operator=(const LatData& other)
 {
   if (this != &other) {
-    LatData tmp(other);
-    std::swap(data, tmp.data);
-    std::swap(dtype, tmp.dtype);
+    LatDataPayload new_data = std::visit(
+        [](const auto& src) -> LatDataPayload {
+          using T = std::decay_t<decltype(src)>;
+          T copy;
+          copy.info = src.info;
+          copy.res = src.res;
+          return LatDataPayload(std::move(copy));
+        },
+        other.data);
+    data = std::move(new_data);
+    dtype = other.dtype;
   }
   return *this;
 }
@@ -469,7 +481,7 @@ LatInfo LatData::info() const
 bool can_cast(const DataType from, const DataType to,
               const bool is_unsafe) noexcept
 {
-  if (not is_valid_dtype(from) or not is_valid_dtype(to)) {
+  if (not is_lat_data_dtype(from) or not is_lat_data_dtype(to)) {
     return false;
   }
   if (is_unsafe) {
@@ -505,11 +517,11 @@ LatData cast_typed(const LatData& ld, const LatInfo& logical, const DataType to)
 LatData cast(const LatData& ld, const DataType to, const bool is_unsafe)
 {
   const DataType from = ld.dtype;
-  if (not is_valid_dtype(from)) {
+  if (not is_lat_data_dtype(from)) {
     detail::throw_invalid(LatDataErrorKind::InvalidDtype,
                           "cast: invalid source dtype value.");
   }
-  if (not is_valid_dtype(to)) {
+  if (not is_lat_data_dtype(to)) {
     detail::throw_invalid(LatDataErrorKind::InvalidDtype,
                           "cast: invalid target dtype value.");
   }
@@ -560,7 +572,7 @@ std::string encode_payload_checked(const LatData& ld, const LatInfo& logical)
 std::string encode_payload(const LatData& ld)
 {
   const DataType dtype = ld.dtype;
-  if (not is_valid_dtype(dtype)) {
+  if (not is_lat_data_dtype(dtype)) {
     detail::throw_invalid(LatDataErrorKind::InvalidDtype,
                           "encode_payload: invalid dtype value.");
   }
@@ -588,7 +600,7 @@ std::string encode_payload(const LatData& ld)
 LatData decode_payload(const LatInfo& info, const DataType dtype,
                        const std::string& payload)
 {
-  if (not is_valid_dtype(dtype)) {
+  if (not is_lat_data_dtype(dtype)) {
     detail::throw_invalid(LatDataErrorKind::InvalidDtype,
                           "decode_payload: invalid dtype value.");
   }
@@ -638,7 +650,7 @@ LatData decode_payload(const LatInfo& info, const DataType dtype,
 RealD qnorm(const LatData& ld)
 {
   const DataType dtype = ld.dtype;
-  if (not is_valid_dtype(dtype)) {
+  if (not is_lat_data_dtype(dtype)) {
     detail::throw_invalid(LatDataErrorKind::InvalidDtype,
                           "qnorm: invalid dtype value.");
   }

@@ -28,11 +28,28 @@ LatDataT<T, B>::LatDataT()
 }
 
 template <typename T, QLAT_ENABLE_IF_ND(IsBasicLatDataType<T>::value) B>
+LatDataT<T, B>& LatDataT<T, B>::operator=(const LatDataT<T, B>& other)
+{
+  if (this != &other) {
+    info = other.info;
+    if (res.get_memory_index() < 0) {
+      res.resize(other.res.size(), MemType::Cpu);
+    }
+    res = other.res;
+  }
+  return *this;
+}
+
+template <typename T, QLAT_ENABLE_IF_ND(IsBasicLatDataType<T>::value) B>
 void LatDataT<T, B>::init()
 {
   clear(info);
-  clear(res);
-  res.resize(1);
+  if (res.get_memory_index() < 0) {
+    res.resize(1, MemType::Cpu);
+  } else {
+    res.init();
+    res.resize(1);
+  }
   res[0] = T(0);
 }
 
@@ -45,13 +62,40 @@ Int LatDataT<T, B>::ndim() const
 template <typename T, QLAT_ENABLE_IF_ND(IsBasicLatDataType<T>::value) B>
 T* LatDataT<T, B>::data()
 {
-  return res.data();
+  return res.size() == 0 ? nullptr : res.data();
 }
 
 template <typename T, QLAT_ENABLE_IF_ND(IsBasicLatDataType<T>::value) B>
 const T* LatDataT<T, B>::data() const
 {
-  return res.data();
+  return res.size() == 0 ? nullptr : res.data();
+}
+
+template <typename T, QLAT_ENABLE_IF_ND(IsBasicLatDataType<T>::value) B>
+DataView LatDataT<T, B>::view()
+{
+  check_dataview_mem_type(res.get_mem_type());
+  std::vector<Long> shape;
+  shape.reserve(info.size());
+  for (const LatDim& dim : info) {
+    shape.push_back(dim.size);
+  }
+  void* p = res.size() == 0 ? nullptr : static_cast<void*>(res.data());
+  return DataView(p, IsBasicLatDataType<T>::dtype, shape);
+}
+
+template <typename T, QLAT_ENABLE_IF_ND(IsBasicLatDataType<T>::value) B>
+DataView LatDataT<T, B>::view() const
+{
+  check_dataview_mem_type(res.get_mem_type());
+  std::vector<Long> shape;
+  shape.reserve(info.size());
+  for (const LatDim& dim : info) {
+    shape.push_back(dim.size);
+  }
+  const void* p =
+      res.size() == 0 ? nullptr : static_cast<const void*>(res.data());
+  return DataView(p, IsBasicLatDataType<T>::dtype, shape);
 }
 
 template <typename T>
@@ -100,7 +144,9 @@ ConstVector<T> get_data_const(const LatDataT<T>& ld)
 template <typename T>
 void set_zero(LatDataT<T>& ld)
 {
-  std::fill_n(ld.res.data(), ld.res.size(), T{});
+  if (ld.res.size() > 0) {
+    std::fill_n(ld.res.data(), ld.res.size(), T{});
+  }
 }
 
 template <typename T>
@@ -126,7 +172,11 @@ ConstVector<T> lat_data_get_const(const LatDataT<T>& ld)
 template <typename T>
 void lat_data_alloc(LatDataT<T>& ld)
 {
-  ld.res.resize(lat_data_size(ld));
+  if (ld.res.get_memory_index() < 0) {
+    ld.res.resize(lat_data_size(ld), MemType::Cpu);
+  } else {
+    ld.res.resize(lat_data_size(ld));
+  }
 }
 
 template <typename T>
@@ -157,7 +207,20 @@ Int bcast(LatDataT<T>& ld, const Int root)
     ld.info = read_lat_info(info_str);
     lat_data_alloc(ld);
   }
-  ret = bcast_val(ld.res, root);
+  Long n = ld.res.size();
+  ret = bcast_val(n, root);
+  if (ret != 0) {
+    return ret;
+  }
+  if (get_id_node() == root) {
+    Qassert((Long)ld.res.size() == n);
+  } else {
+    ld.res.resize(n);
+  }
+  if (n > 0) {
+    Vector<Char> vec((Char*)ld.res.data(), n * (Long)sizeof(T));
+    ret = bcast_vec(vec, root);
+  }
   return ret;
 }
 

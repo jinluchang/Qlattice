@@ -1,4 +1,5 @@
 #include <qlat-utils/data-type.h>
+#include <qlat-utils/lat-data.h>
 #include <qlat-utils/type-traits.h>
 #include <qlat-utils/types.h>
 #include <qlat-utils/utils.h>
@@ -107,6 +108,49 @@ static_assert(
                    Vector<Char>>,
     "get_data(DataView) must return a raw byte Vector.");
 
+static_assert(static_cast<std::uint32_t>(DataType::ColorMatrix) == 7 &&
+                  static_cast<std::uint32_t>(DataType::WilsonMatrix) == 8 &&
+                  static_cast<std::uint32_t>(DataType::NonRelWilsonMatrix) ==
+                      9 &&
+                  static_cast<std::uint32_t>(DataType::IsospinMatrix) == 10 &&
+                  static_cast<std::uint32_t>(DataType::SpinMatrix) == 11 &&
+                  static_cast<std::uint32_t>(DataType::WilsonVector) == 12 &&
+                  static_cast<std::uint32_t>(DataType::Char) == 13 &&
+                  static_cast<std::uint32_t>(DataType::Coordinate) == 14 &&
+                  static_cast<std::uint32_t>(DataType::CoordinateD) == 15,
+              "Extended DataType member values must be stable.");
+
+static_assert(
+    IsBasicFieldType<ColorMatrix>::value &&
+        IsBasicFieldType<ColorMatrix>::dtype == DataType::ColorMatrix &&
+        IsBasicFieldType<WilsonMatrix>::value &&
+        IsBasicFieldType<WilsonMatrix>::dtype == DataType::WilsonMatrix &&
+        IsBasicFieldType<NonRelWilsonMatrix>::value &&
+        IsBasicFieldType<NonRelWilsonMatrix>::dtype ==
+            DataType::NonRelWilsonMatrix &&
+        IsBasicFieldType<IsospinMatrix>::value &&
+        IsBasicFieldType<IsospinMatrix>::dtype == DataType::IsospinMatrix &&
+        IsBasicFieldType<SpinMatrix>::value &&
+        IsBasicFieldType<SpinMatrix>::dtype == DataType::SpinMatrix &&
+        IsBasicFieldType<WilsonVector>::value &&
+        IsBasicFieldType<WilsonVector>::dtype == DataType::WilsonVector &&
+        IsBasicFieldType<Char>::value &&
+        IsBasicFieldType<Char>::dtype == DataType::Char &&
+        IsBasicFieldType<Coordinate>::value &&
+        IsBasicFieldType<Coordinate>::dtype == DataType::Coordinate &&
+        IsBasicFieldType<CoordinateD>::value &&
+        IsBasicFieldType<CoordinateD>::dtype == DataType::CoordinateD &&
+        IsBasicFieldType<ComplexD>::value &&
+        IsBasicFieldType<ComplexD>::is_complex &&
+        !IsBasicFieldType<Coordinate>::is_complex &&
+        !IsBasicFieldType<Char>::is_complex,
+    "IsBasicFieldType must cover all public field element types.");
+
+static_assert(
+    !IsBasicFieldType<RealDD>::value &&
+        IsBasicFieldType<RealDD>::dtype == DataType::None,
+    "IsBasicFieldType primary must remain false/None for unsupported types.");
+
 namespace
 {  //
 
@@ -161,7 +205,7 @@ void test_constructor_validation()
   expect_throw<std::invalid_argument>(
       "invalid dtype mutable",
       [&] {
-        const DataView view(mutable_data, static_cast<DataType>(7), shape);
+        const DataView view(mutable_data, static_cast<DataType>(99), shape);
         (void)view;
       },
       "ValueError: DataView: invalid dtype");
@@ -389,6 +433,136 @@ void test_basic_lat_data_type_trait()
          IsBasicLatDataType<RealDD>::get_type_name() == "unknown_type");
 }
 
+void test_extended_dtype_helpers()
+{
+  expect("color matrix shape",
+         dtype_shape(DataType::ColorMatrix) == std::vector<Long>({3, 3}));
+  expect("wilson matrix shape",
+         dtype_shape(DataType::WilsonMatrix) == std::vector<Long>({12, 12}));
+  expect("nonrel matrix shape", dtype_shape(DataType::NonRelWilsonMatrix) ==
+                                    std::vector<Long>({6, 6}));
+  expect("isospin matrix shape",
+         dtype_shape(DataType::IsospinMatrix) == std::vector<Long>({2, 2}));
+  expect("spin matrix shape",
+         dtype_shape(DataType::SpinMatrix) == std::vector<Long>({4, 4}));
+  expect("wilson vector shape",
+         dtype_shape(DataType::WilsonVector) == std::vector<Long>({12}));
+  expect("coordinate shape",
+         dtype_shape(DataType::Coordinate) == std::vector<Long>({4}));
+  expect("coordinateD shape",
+         dtype_shape(DataType::CoordinateD) == std::vector<Long>({4}));
+  expect("char shape", dtype_shape(DataType::Char).empty());
+  expect("color matrix itemsize",
+         dtype_itemsize(DataType::ColorMatrix) == sizeof(ComplexD));
+  expect("wilson matrix itemsize",
+         dtype_itemsize(DataType::WilsonMatrix) == sizeof(ComplexD));
+  expect("char itemsize", dtype_itemsize(DataType::Char) == sizeof(Char));
+  expect("coordinate itemsize",
+         dtype_itemsize(DataType::Coordinate) == sizeof(Int));
+  expect("coordinateD itemsize",
+         dtype_itemsize(DataType::CoordinateD) == sizeof(RealD));
+  expect("color matrix format", dtype_format(DataType::ColorMatrix) == "Zd");
+  expect("wilson vector format", dtype_format(DataType::WilsonVector) == "Zd");
+  expect("char format", dtype_format(DataType::Char) == "b");
+  expect("coordinate format", dtype_format(DataType::Coordinate) == "i");
+  expect("coordinateD format", dtype_format(DataType::CoordinateD) == "d");
+  expect("color matrix byte size",
+         dtype_byte_size(DataType::ColorMatrix) == sizeof(ColorMatrix));
+  expect("wilson matrix byte size",
+         dtype_byte_size(DataType::WilsonMatrix) == sizeof(WilsonMatrix));
+  expect("nonrel matrix byte size",
+         dtype_byte_size(DataType::NonRelWilsonMatrix) ==
+             sizeof(NonRelWilsonMatrix));
+  expect("isospin matrix byte size",
+         dtype_byte_size(DataType::IsospinMatrix) == sizeof(IsospinMatrix));
+  expect("spin matrix byte size",
+         dtype_byte_size(DataType::SpinMatrix) == sizeof(SpinMatrix));
+  expect("wilson vector byte size",
+         dtype_byte_size(DataType::WilsonVector) == sizeof(WilsonVector));
+  expect("coordinate byte size",
+         dtype_byte_size(DataType::Coordinate) == sizeof(Coordinate));
+  expect("coordinateD byte size",
+         dtype_byte_size(DataType::CoordinateD) == sizeof(CoordinateD));
+  expect("char byte size", dtype_byte_size(DataType::Char) == sizeof(Char));
+  expect("color matrix complex", dtype_is_complex(DataType::ColorMatrix));
+  expect("wilson vector complex", dtype_is_complex(DataType::WilsonVector));
+  expect("char not complex", !dtype_is_complex(DataType::Char));
+  expect("coordinate integer", dtype_is_integer(DataType::Coordinate));
+  expect("coordinateD not integer", !dtype_is_integer(DataType::CoordinateD));
+  expect("scalar lat data dtype", is_lat_data_dtype(DataType::ComplexD));
+  expect("matrix not lat data dtype",
+         !is_lat_data_dtype(DataType::ColorMatrix));
+  expect("char not lat data dtype", !is_lat_data_dtype(DataType::Char));
+  expect("coordinate not lat data dtype",
+         !is_lat_data_dtype(DataType::Coordinate));
+  expect("int8 alias", dtype_from_name("Int8t") == DataType::Char);
+  expect("int64 alias", dtype_from_name("Int64t") == DataType::Long);
+  expect("int32 alias", dtype_from_name("Int32t") == DataType::Int);
+  expect("color matrix name",
+         dtype_name(DataType::ColorMatrix) == "ColorMatrix");
+  expect("coordinateD name",
+         dtype_name(DataType::CoordinateD) == "CoordinateD");
+  expect("field type name",
+         IsBasicFieldType<Coordinate>::get_type_name() == "Coordinate");
+  expect("color matrix field type name",
+         IsBasicFieldType<ColorMatrix>::get_type_name() == "ColorMatrix");
+  expect("unsupported field type name",
+         IsBasicFieldType<RealDD>::get_type_name() == "unknown_type");
+  const std::vector<Long> logical_shape = {2};
+  DataView color_view(static_cast<const void*>(nullptr), DataType::ColorMatrix,
+                      logical_shape);
+  expect("color view expanded shape",
+         color_view.shape == std::vector<Long>({2, 3, 3}));
+  expect("color view element count", color_view.element_count == 18);
+  expect("color view itemsize", color_view.itemsize == 16);
+  expect("color view format", color_view.format == "Zd");
+  expect("color view strides",
+         color_view.strides == std::vector<Long>({144, 48, 16}));
+  DataView coordinate_view(static_cast<const void*>(nullptr),
+                           DataType::Coordinate, std::vector<Long>{2});
+  expect("coordinate view shape",
+         coordinate_view.shape == std::vector<Long>({2, 4}));
+  expect("coordinate view itemsize", coordinate_view.itemsize == 4);
+  expect("coordinate view format", coordinate_view.format == "i");
+  DataView char_view(static_cast<const void*>(nullptr), DataType::Char,
+                     std::vector<Long>{2});
+  expect("char view shape", char_view.shape == std::vector<Long>({2}));
+  expect("char view format", char_view.format == "b");
+}
+
+void test_lat_data_view_cpu_policy()
+{
+  {
+    LatDataT<ComplexD> ld;
+    ld.init();
+    expect("LatDataT default mem type", ld.res.get_mem_type() == MemType::Cpu);
+    const DataView view = ld.view();
+    expect("LatDataT default view dtype", view.dtype == DataType::ComplexD);
+    expect("LatDataT default view itemsize", view.itemsize == 16);
+    expect("LatDataT default view count", view.element_count == 1);
+  }
+  {
+    LatDataT<ComplexD> ld;
+    ld.res.resize(1, MemType::Uvm);
+    ld.init();
+    expect("LatDataT explicit Uvm preserved",
+           ld.res.get_mem_type() == MemType::Uvm);
+    expect("LatDataT Uvm view allowed", ld.view().dtype == DataType::ComplexD);
+    const LatDataT<ComplexD>& cld = ld;
+    expect("LatDataT Uvm const view allowed",
+           cld.view().dtype == DataType::ComplexD);
+  }
+  {
+    LatDataT<ComplexD> ld;
+    ld.res.resize(1, MemType::Both);
+    ld.init();
+    expect("LatDataT explicit Both preserved",
+           ld.res.get_mem_type() == MemType::Both);
+    const DataView view = ld.view();
+    expect("LatDataT Both view allowed", view.dtype == DataType::ComplexD);
+  }
+}
+
 }  // namespace
 
 int main()
@@ -403,6 +577,8 @@ int main()
   test_raw_get_data<Long>();
   test_raw_get_data<Int>();
   test_basic_lat_data_type_trait();
+  test_extended_dtype_helpers();
+  test_lat_data_view_cpu_policy();
   test_get_data_empty();
   test_get_data_errors();
   if (failures != 0) {

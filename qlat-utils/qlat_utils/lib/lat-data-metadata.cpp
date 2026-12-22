@@ -19,6 +19,30 @@ bool is_valid_dtype(const DataType dtype) noexcept
     case DataType::RealF:
     case DataType::Int:
     case DataType::Long:
+    case DataType::ColorMatrix:
+    case DataType::WilsonMatrix:
+    case DataType::NonRelWilsonMatrix:
+    case DataType::IsospinMatrix:
+    case DataType::SpinMatrix:
+    case DataType::WilsonVector:
+    case DataType::Char:
+    case DataType::Coordinate:
+    case DataType::CoordinateD:
+      return true;
+    default:
+      return false;
+  }
+}
+
+bool is_lat_data_dtype(const DataType dtype) noexcept
+{
+  switch (dtype) {
+    case DataType::ComplexD:
+    case DataType::RealD:
+    case DataType::ComplexF:
+    case DataType::RealF:
+    case DataType::Int:
+    case DataType::Long:
       return true;
     default:
       return false;
@@ -27,12 +51,32 @@ bool is_valid_dtype(const DataType dtype) noexcept
 
 bool dtype_is_complex(const DataType dtype) noexcept
 {
-  return dtype == DataType::ComplexD or dtype == DataType::ComplexF;
+  switch (dtype) {
+    case DataType::ComplexD:
+    case DataType::ComplexF:
+    case DataType::ColorMatrix:
+    case DataType::WilsonMatrix:
+    case DataType::NonRelWilsonMatrix:
+    case DataType::IsospinMatrix:
+    case DataType::SpinMatrix:
+    case DataType::WilsonVector:
+      return true;
+    default:
+      return false;
+  }
 }
 
 bool dtype_is_integer(const DataType dtype) noexcept
 {
-  return dtype == DataType::Int or dtype == DataType::Long;
+  switch (dtype) {
+    case DataType::Int:
+    case DataType::Long:
+    case DataType::Char:
+    case DataType::Coordinate:
+      return true;
+    default:
+      return false;
+  }
 }
 
 std::string dtype_name(const DataType dtype)
@@ -58,8 +102,151 @@ DataType dtype_from_name(const std::string& name) noexcept
     return DataType::Long;
   } else if (name == "Int") {
     return DataType::Int;
+  } else if (name == "ColorMatrix") {
+    return DataType::ColorMatrix;
+  } else if (name == "WilsonMatrix") {
+    return DataType::WilsonMatrix;
+  } else if (name == "NonRelWilsonMatrix") {
+    return DataType::NonRelWilsonMatrix;
+  } else if (name == "IsospinMatrix") {
+    return DataType::IsospinMatrix;
+  } else if (name == "SpinMatrix") {
+    return DataType::SpinMatrix;
+  } else if (name == "WilsonVector") {
+    return DataType::WilsonVector;
+  } else if (name == "Char" or name == "Int8t") {
+    return DataType::Char;
+  } else if (name == "Int64t") {
+    return DataType::Long;
+  } else if (name == "Int32t") {
+    return DataType::Int;
+  } else if (name == "Coordinate") {
+    return DataType::Coordinate;
+  } else if (name == "CoordinateD") {
+    return DataType::CoordinateD;
   }
   return DataType::None;
+}
+
+std::size_t dtype_itemsize(const DataType dtype) noexcept
+{
+  switch (dtype) {
+    case DataType::ComplexD:
+    case DataType::ColorMatrix:
+    case DataType::WilsonMatrix:
+    case DataType::NonRelWilsonMatrix:
+    case DataType::IsospinMatrix:
+    case DataType::SpinMatrix:
+    case DataType::WilsonVector:
+      return sizeof(ComplexD);
+    case DataType::ComplexF:
+      return sizeof(ComplexF);
+    case DataType::RealD:
+    case DataType::CoordinateD:
+      return sizeof(RealD);
+    case DataType::RealF:
+      return sizeof(RealF);
+    case DataType::Long:
+      return sizeof(Long);
+    case DataType::Int:
+      return sizeof(Int);
+    case DataType::Char:
+      return sizeof(Char);
+    case DataType::Coordinate:
+      return sizeof(Int);
+    default:
+      return 0;
+  }
+}
+
+std::string dtype_format(const DataType dtype)
+{
+  if (not is_valid_dtype(dtype)) {
+    detail::throw_invalid(LatDataErrorKind::InvalidDtype,
+                          "dtype_format: invalid dtype value.");
+  }
+  switch (dtype) {
+    case DataType::ComplexD:
+    case DataType::ColorMatrix:
+    case DataType::WilsonMatrix:
+    case DataType::NonRelWilsonMatrix:
+    case DataType::IsospinMatrix:
+    case DataType::SpinMatrix:
+    case DataType::WilsonVector:
+      return "Zd";
+    case DataType::ComplexF:
+      return "Zf";
+    case DataType::RealD:
+    case DataType::CoordinateD:
+      return "d";
+    case DataType::RealF:
+      return "f";
+    case DataType::Long:
+      return "q";
+    case DataType::Int:
+    case DataType::Coordinate:
+      return "i";
+    case DataType::Char:
+      return "b";
+    default:
+      break;
+  }
+  detail::throw_invalid(LatDataErrorKind::InvalidDtype,
+                        "dtype_format: invalid dtype value.");
+}
+
+std::vector<Long> dtype_shape(const DataType dtype)
+{
+  if (not is_valid_dtype(dtype)) {
+    detail::throw_invalid(LatDataErrorKind::InvalidDtype,
+                          "dtype_shape: invalid dtype value.");
+  }
+  switch (dtype) {
+    case DataType::ColorMatrix:
+      return {3, 3};
+    case DataType::WilsonMatrix:
+      return {12, 12};
+    case DataType::NonRelWilsonMatrix:
+      return {6, 6};
+    case DataType::IsospinMatrix:
+      return {2, 2};
+    case DataType::SpinMatrix:
+      return {4, 4};
+    case DataType::WilsonVector:
+      return {12};
+    case DataType::Coordinate:
+    case DataType::CoordinateD:
+      return {4};
+    default:
+      return {};
+  }
+}
+
+std::size_t dtype_byte_size(const DataType dtype) noexcept
+{
+  if (not is_valid_dtype(dtype)) {
+    return 0;
+  }
+  std::size_t size = dtype_itemsize(dtype);
+  switch (dtype) {
+    case DataType::ColorMatrix:
+      return size * 9;
+    case DataType::WilsonMatrix:
+      return size * 144;
+    case DataType::NonRelWilsonMatrix:
+      return size * 36;
+    case DataType::IsospinMatrix:
+      return size * 4;
+    case DataType::SpinMatrix:
+      return size * 16;
+    case DataType::WilsonVector:
+      return size * 12;
+    case DataType::Coordinate:
+    case DataType::CoordinateD:
+      return size * 4;
+    default:
+      return size;
+  }
 }
 
 // ------------------------------------------
@@ -128,7 +315,7 @@ bool detail::is_valid_utf8(const std::string& str) noexcept
 
 std::string check_consistency(const LatInfo& info, const DataType dtype)
 {
-  if (not is_valid_dtype(dtype)) {
+  if (not is_lat_data_dtype(dtype)) {
     return "invalid dtype value";
   }
   if ((std::uint64_t)info.size() > (std::uint64_t)LATDATA_MAX_NDIM) {

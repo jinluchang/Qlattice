@@ -64,7 +64,7 @@ void set_error(std::string* error_message, const std::string& msg)
 bool check_wire_metadata(const LatInfo& wire_info, const DataType dtype,
                          std::string* error_message) noexcept
 {
-  if (not is_valid_dtype(dtype)) {
+  if (not is_lat_data_dtype(dtype)) {
     set_error(error_message, "invalid dtype value");
     return false;
   }
@@ -357,7 +357,7 @@ ParsedHeader read_lat_header(QFile& qfile)
 
 LatData parse_lat_stream(QFile& qfile, const std::optional<DataType>& target)
 {
-  if (target.has_value() and not is_valid_dtype(*target)) {
+  if (target.has_value() and not is_lat_data_dtype(*target)) {
     throw_invalid(LatDataErrorKind::InvalidDtype,
                   "load: invalid target dtype value.");
   }
@@ -401,7 +401,7 @@ LatData parse_lat_stream(QFile& qfile, const std::optional<DataType>& target)
 LatFileContent build_lat_content(const LatData& ld)
 {
   const DataType dtype = ld.dtype;
-  if (not is_valid_dtype(dtype)) {
+  if (not is_lat_data_dtype(dtype)) {
     throw_invalid(LatDataErrorKind::InvalidDtype, "save: invalid dtype value.");
   }
   const LatInfo logical = ld.info();

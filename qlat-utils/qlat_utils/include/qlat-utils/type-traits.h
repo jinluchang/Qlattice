@@ -65,4 +65,13 @@ struct IsBasicLatDataType {
   static std::string get_type_name() { return "unknown_type"; }
 };
 
+template <typename M>
+struct IsBasicFieldType {
+  static constexpr bool value = false;
+  static constexpr bool is_complex = false;
+  static constexpr DataType dtype = DataType{};
+  using ElementaryType = typename IsBasicDataType<M>::ElementaryType;
+  static std::string get_type_name() { return "unknown_type"; }
+};
+
 }  // namespace qlat

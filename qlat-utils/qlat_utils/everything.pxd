@@ -503,11 +503,25 @@ cdef extern from "qlat-utils/data-type.h" namespace "qlat":
         RealF
         Long
         Int
+        ColorMatrix
+        WilsonMatrix
+        NonRelWilsonMatrix
+        IsospinMatrix
+        SpinMatrix
+        WilsonVector
+        Char
+        Coordinate
+        CoordinateD
     bool is_valid_dtype(const DataType dtype)
+    bool is_lat_data_dtype(const DataType dtype)
     bool dtype_is_complex(const DataType dtype)
     bool dtype_is_integer(const DataType dtype)
     std_string dtype_name(const DataType dtype) except +qlat_latdata_handler
     DataType dtype_from_name(const std_string& name)
+    size_t dtype_itemsize(const DataType dtype)
+    std_string dtype_format(const DataType dtype) except +qlat_latdata_handler
+    std_vector[Long] dtype_shape(const DataType dtype) except +qlat_latdata_handler
+    size_t dtype_byte_size(const DataType dtype)
     bool can_cast(const DataType dtype_from, const DataType to,
                   const bool is_unsafe)
 
@@ -521,6 +535,7 @@ cdef extern from "qlat-utils/data-view.h" namespace "qlat":
         size_t itemsize
         std_vector[Long] shape
         std_vector[Long] strides
+        std_string format
 
 cdef extern from "qlat-utils/lat-data.h" namespace "qlat":
 
@@ -542,7 +557,7 @@ cdef extern from "qlat-utils/lat-data.h" namespace "qlat":
         bool is_empty() except +qlat_latdata_handler
         bool is_complex() except +qlat_latdata_handler
         LatInfo info() except +qlat_latdata_handler
-        DataView view()
+        DataView view() except +qlat_latdata_handler
         void set_info_in_place(const LatInfo& info) except +qlat_latdata_handler
         void save(const std_string& path) except +qlat_latdata_handler
         void save_node(const std_string& path) except +qlat_latdata_handler

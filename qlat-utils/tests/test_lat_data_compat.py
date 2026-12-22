@@ -503,7 +503,10 @@ class TestStaticConformance(QlatUtilsTestCase):
         )
         self.assertRegex(text, r"(?m)^    cdef cppclass DataView:")
         self.assertRegex(text, r"(?m)^    cdef cppclass LatData:")
-        self.assertRegex(text, r"(?m)^        DataView view\(\)$")
+        self.assertRegex(
+            text,
+            r"(?m)^        DataView view\(\) except \+qlat_latdata_handler$",
+        )
         self.assertRegex(
             text,
             r"(?m)^        void set_info_in_place\(const LatInfo& info\) "
@@ -517,6 +520,7 @@ class TestStaticConformance(QlatUtilsTestCase):
             "size_t itemsize",
             "std_vector[Long] shape",
             "std_vector[Long] strides",
+            "std_string format",
         ):
             with self.subTest(field=field):
                 self.assertIn(field, text)
@@ -622,6 +626,20 @@ class TestStaticConformance(QlatUtilsTestCase):
         )
         self.assertIn("struct API LatDataT {", lat_data)
         self.assertIn("static_assert(IsBasicLatDataType<T>::value,", lat_data)
+        # The payload is the MemoryView-backed qlat::vector, with FieldT-like
+        # shared copy construction and deep copy assignment.
+        self.assertIn("vector<T> res;", lat_data)
+        self.assertNotIn("std::vector<T> res;", lat_data)
+        self.assertIn("LatDataT(const LatDataT&) = default;", lat_data)
+        self.assertIn("LatDataT& operator=(const LatDataT& other);", lat_data)
+        self.assertIn(
+            "info = other.info;\n"
+            "    if (res.get_memory_index() < 0) {\n"
+            "      res.resize(other.res.size(), MemType::Cpu);\n"
+            "    }\n"
+            "    res = other.res;",
+            lat_data_impl,
+        )
         self.assertIn("#include <qlat-utils/type-traits.h>", lat_data)
         self.assertIn("#include <qlat-utils/complex.h>", dtype_header)
         self.assertIn("#include <qlat-utils/type-traits.h>", dtype_header)
@@ -633,12 +651,12 @@ class TestStaticConformance(QlatUtilsTestCase):
         self.assertNotIn("struct IsBasicLatDataType {", dtype_header)
         self.assertNotIn("struct IsBasicLatDataType<", type_traits_header)
         self.assertEqual(dtype_header.count("struct IsBasicLatDataType<"), 6)
-        self.assertEqual(dtype_header.count("static constexpr bool value = true;"), 6)
+        self.assertEqual(dtype_header.count("static constexpr bool value = true;"), 10)
         self.assertEqual(
             dtype_header.count("static constexpr bool is_complex = true;"), 2
         )
         self.assertEqual(
-            dtype_header.count("static constexpr bool is_complex = false;"), 4
+            dtype_header.count("static constexpr bool is_complex = false;"), 6
         )
         for elem, dtype, is_complex in (
             ("ComplexD", "ComplexD", True),
@@ -693,7 +711,7 @@ class TestStaticConformance(QlatUtilsTestCase):
         self.assertEqual(lat_data_func.count("QLAT_ENABLE_IF_ND("), 0)
         self.assertEqual(
             lat_data_impl.count("QLAT_ENABLE_IF_ND(IsBasicLatDataType<T>::value) B"),
-            5,
+            8,
         )
         self.assertEqual(lat_data_impl.count("QLAT_ENABLE_IF_ND(is_complex<T>()) B"), 3)
         self.assertNotIn("std::enable_if_t", lat_data_impl)

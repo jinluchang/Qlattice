@@ -5,11 +5,14 @@ cdef class Buffer:
     cdef char* buf # data pointer
     cdef int ndim
     cdef char* format
+    cdef object format_holder
     cdef Py_ssize_t itemsize
     cdef cqlat_utils.std_vector[Py_ssize_t] shape_strides # shape.size() == 2 * ndim
     cdef Py_ssize_t get_len(self)
     cdef void set_dim_size(self, int dim, Py_ssize_t size)
+    cdef void set_dim_stride(self, int dim, Py_ssize_t stride)
     cdef void update_strides_from_shape(self)
+    cdef void set_data_view(self, cqlat_utils.DataView view) except *
     cdef void set_buffer(self, Py_buffer *buffer, int flags)
 
 ### -------------------------------------------------------------------
@@ -198,6 +201,30 @@ cdef class ElemTypeInt8t(ElemType):
     cdef Py_ssize_t size()
 
 cdef class ElemTypeChar(ElemType):
+    @staticmethod
+    cdef char* format()
+    @staticmethod
+    cdef Py_ssize_t itemsize()
+    @staticmethod
+    cdef int ndim()
+    @staticmethod
+    cdef cqlat_utils.std_vector[Py_ssize_t] shape()
+    @staticmethod
+    cdef Py_ssize_t size()
+
+cdef class ElemTypeCoordinate(ElemType):
+    @staticmethod
+    cdef char* format()
+    @staticmethod
+    cdef Py_ssize_t itemsize()
+    @staticmethod
+    cdef int ndim()
+    @staticmethod
+    cdef cqlat_utils.std_vector[Py_ssize_t] shape()
+    @staticmethod
+    cdef Py_ssize_t size()
+
+cdef class ElemTypeCoordinateD(ElemType):
     @staticmethod
     cdef char* format()
     @staticmethod

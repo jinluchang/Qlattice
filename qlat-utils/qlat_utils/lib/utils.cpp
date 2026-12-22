@@ -27,25 +27,12 @@ Int adaptive_simpson_max_level()
 
 namespace
 {  //
-//
-inline std::size_t data_view_dtype_itemsize(const DataType dtype) noexcept
+inline std::size_t data_view_expected_itemsize(const DataView& view) noexcept
 {
-  switch (dtype) {
-    case DataType::ComplexD:
-      return sizeof(ComplexD);
-    case DataType::RealD:
-      return sizeof(RealD);
-    case DataType::ComplexF:
-      return sizeof(ComplexF);
-    case DataType::RealF:
-      return sizeof(RealF);
-    case DataType::Long:
-      return sizeof(Long);
-    case DataType::Int:
-      return sizeof(Int);
-    default:
-      return 0;
+  if (not is_valid_dtype(view.dtype)) {
+    return 0;
   }
+  return dtype_itemsize(view.dtype);
 }
 //
 }  // namespace
@@ -62,7 +49,7 @@ ConstVector<char> get_data_const(const std::string& str)
 
 Vector<Char> get_data(const DataView& view)
 {
-  const std::size_t dtype_itemsize = data_view_dtype_itemsize(view.dtype);
+  const std::size_t dtype_itemsize = data_view_expected_itemsize(view);
   if (dtype_itemsize == 0) {
     throw std::invalid_argument("get_data(DataView): invalid dtype");
   }
@@ -86,7 +73,7 @@ Vector<Char> get_data(const DataView& view)
 
 ConstVector<Char> get_data_const(const DataView& view)
 {
-  const std::size_t dtype_itemsize = data_view_dtype_itemsize(view.dtype);
+  const std::size_t dtype_itemsize = data_view_expected_itemsize(view);
   if (dtype_itemsize == 0) {
     throw std::invalid_argument("get_data_const(DataView): invalid dtype");
   }
