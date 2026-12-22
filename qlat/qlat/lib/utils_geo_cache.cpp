@@ -170,7 +170,7 @@ const Geometry& get_geo_cache(const Coordinate& tot, box<Geometry>& geo_BOX)
 {
   Geometry geo_tmp;
   geo_tmp.init(tot);
-  set_geo_box(geo_BOX, geo_tmp, geo_BOX.get_mem_type());
+  set_geo_box(geo_BOX, geo_tmp, MemType::Both);
   return geo_BOX();
 }
 
@@ -179,7 +179,7 @@ const Geometry& get_geo_cache_resize(const Geometry& geo, const Coordinate& gl,
                                      box<Geometry>& geo_BOX)
 {
   Geometry geo_ex = geo_resize(geo, gl, gr);
-  set_geo_box(geo_BOX, geo_ex, geo_BOX.get_mem_type());
+  set_geo_box(geo_BOX, geo_ex, MemType::Both);
   return geo_BOX();
 }
 
@@ -187,7 +187,7 @@ const Geometry& get_geo_cache_local(const Geometry& geo, box<Geometry>& geo_BOX)
 {
   Geometry geo_local;
   Get_geo_local(geo, geo_local);
-  set_geo_box(geo_BOX, geo_local, geo_BOX.get_mem_type());
+  set_geo_box(geo_BOX, geo_local, MemType::Both);
   return geo_BOX();
 }
 
@@ -244,7 +244,7 @@ const Geometry& get_geo_cache(const Geometry& geo)
     // if(get_id_node() == 0)printf("==GGGGG get_geo cons \n");
     Qassert(get_Gbox_key_cache().size() < QLAT_MAX_GEO_CACHE);
     box<Geometry>& gbox = get_Gbox_key_cache()[ekey];
-    gbox.set_mem_type(MemType::Uvm);
+    gbox.set_mem_type(MemType::Both);
     gbox.set(geo);
   }
   const Geometry& geo_buf = get_Gbox_key_cache()[ekey]();

@@ -530,13 +530,16 @@ static void prop_smear(Propagator4dT<T>& prop, const GaugeFieldT<T>& gf1,
           : geo_resize(geo, Coordinate(1, 1, 1, 0), Coordinate(1, 1, 1, 0));
   const Int dir_limit = smear_in_time_dir ? 4 : 3;
   array<ComplexD, 8> mom_factors_v;
-  box<array<ComplexD, 8>> mom_factors(
-      mom_factors_v);  // (array<ComplexD, 8>());
   for (Int i = 0; i < 8; ++i) {
     const Int dir = i - 4;
     const double phase = dir >= 0 ? mom[dir] : -mom[-dir - 1];
-    mom_factors()[i] = qpolar(coef / n_avg, -phase);
+    mom_factors_v[i] = qpolar(coef / n_avg, -phase);
   }
+  // box defaults to MemType::Both (dual CPU/Acc storage); construct it only
+  // after filling the host array so both sides receive the factors.  Writing
+  // through mom_factors() on the host would update only the CPU side and the
+  // qacc kernel would read a stale accelerator copy.
+  box<array<ComplexD, 8>> mom_factors(mom_factors_v);
   Propagator4dT<T> prop1;
   prop1.init(geo1);
   for (Int i = 0; i < num_step; ++i) {
@@ -620,18 +623,20 @@ static void prop_spatial_smear_no_comm_acc(std::vector<FermionField4d>& ff_vec,
   }
   vectorGeneric<FermionField4d> ffv_vec(num_field, MemType::Cpu);
   set_zero(ffv_vec);
+  std::vector<MemType> orig_mem_type_vec(num_field, MemType::Cpu);
   qfor(id_field, num_field, {
     Qassert(ff_vec[id_field].geo.get() == geo);
+    orig_mem_type_vec[id_field] = ff_vec[id_field].get_mem_type();
     ff_vec[id_field].set_mem_type(MemType::Acc);
     ffv_vec[id_field] = FermionField4d(ff_vec[id_field]);
   });
   ffv_vec.set_mem_type(MemType::Acc);
-  Field<ComplexD> ff, ff1;
+  FieldT<ComplexD> ff, ff1;
   ff.set_mem_type(MemType::Acc);
   ff1.set_mem_type(MemType::Acc);
   ff.init(geo, num_field * 12);
   ff1.init(geo, num_field * 12);
-  Field<ColorMatrix> gf_spatial;
+  FieldT<ColorMatrix> gf_spatial;
   gf_spatial.set_mem_type(MemType::Acc);
   gf_spatial.init(geo, 6);
   const Int num_color_vec = num_field * 4;
@@ -733,7 +738,7 @@ static void prop_spatial_smear_no_comm_acc(std::vector<FermionField4d>& ff_vec,
   // Can remove this when set_mem_type is used extensively.
   ffv_vec.clear();
   qfor(id_field, num_field,
-       { ff_vec[id_field].set_mem_type(get_default_mem_type()); });
+       { ff_vec[id_field].set_mem_type(orig_mem_type_vec[id_field]); });
 }
 
 static void prop_spatial_smear_no_comm_cpu(std::vector<FermionField4d>& ff_vec,
@@ -772,18 +777,20 @@ static void prop_spatial_smear_no_comm_cpu(std::vector<FermionField4d>& ff_vec,
   }
   vectorGeneric<FermionField4d> ffv_vec(num_field, MemType::Cpu);
   set_zero(ffv_vec);
+  std::vector<MemType> orig_mem_type_vec(num_field, MemType::Cpu);
   qfor(id_field, num_field, {
     Qassert(ff_vec[id_field].geo.get() == geo);
+    orig_mem_type_vec[id_field] = ff_vec[id_field].get_mem_type();
     ff_vec[id_field].set_mem_type(MemType::Acc);
     ffv_vec[id_field] = FermionField4d(ff_vec[id_field]);
   });
   ffv_vec.set_mem_type(MemType::Acc);
-  Field<ComplexD> ff, ff1;
+  FieldT<ComplexD> ff, ff1;
   ff.set_mem_type(MemType::Acc);
   ff1.set_mem_type(MemType::Acc);
   ff.init(geo, num_field * 12);
   ff1.init(geo, num_field * 12);
-  Field<ColorMatrix> gf_spatial;
+  FieldT<ColorMatrix> gf_spatial;
   gf_spatial.set_mem_type(MemType::Acc);
   gf_spatial.init(geo, 6);
   const Int num_color_vec = num_field * 4;
@@ -867,7 +874,7 @@ static void prop_spatial_smear_no_comm_cpu(std::vector<FermionField4d>& ff_vec,
   // Can remove this when set_mem_type is used extensively.
   ffv_vec.clear();
   qfor(id_field, num_field,
-       { ff_vec[id_field].set_mem_type(get_default_mem_type()); });
+       { ff_vec[id_field].set_mem_type(orig_mem_type_vec[id_field]); });
 }
 
 void prop_spatial_smear_no_comm(std::vector<FermionField4d>& ff_vec,

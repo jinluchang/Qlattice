@@ -9,16 +9,16 @@ namespace qlat
 
 RealD topology_charge_5(const GaugeField& gf);
 
-void clf_plaq_action_density_field(Field<RealD>& paf, const GaugeField& gf);
+void clf_plaq_action_density_field(FieldT<RealD>& paf, const GaugeField& gf);
 
-void clf_spatial_plaq_action_density_field(Field<RealD>& paf,
+void clf_spatial_plaq_action_density_field(FieldT<RealD>& paf,
                                            const GaugeField& gf);
 
-void clf_topology_field(Field<RealD>& topf, const GaugeField& gf);
+void clf_topology_field(FieldT<RealD>& topf, const GaugeField& gf);
 
-void clf_topology_field_5(Field<RealD>& topf, const GaugeField& gf);
+void clf_topology_field_5(FieldT<RealD>& topf, const GaugeField& gf);
 
-void clf_topology_field_5_terms(Field<RealD>& topf, const GaugeField& gf);
+void clf_topology_field_5_terms(FieldT<RealD>& topf, const GaugeField& gf);
 
 // ----------------------------------------------
 
@@ -33,12 +33,12 @@ void gf_clover_leaf_field_m_n_no_comm(CloverLeafField& clf,
 
 void gf_clover_leaf_field(CloverLeafField& clf, const GaugeField& gf);
 
-void clf_plaq_action_density_field(Field<RealD>& paf,
+void clf_plaq_action_density_field(FieldT<RealD>& paf,
                                    const CloverLeafField& clf);
 
-void clf_spatial_plaq_action_field(Field<RealD>& spaf,
+void clf_spatial_plaq_action_field(FieldT<RealD>& spaf,
                                    const CloverLeafField& clf);
 
-void clf_topology_field(Field<RealD>& topf, const CloverLeafField& clf);
+void clf_topology_field(FieldT<RealD>& topf, const CloverLeafField& clf);
 
 }  // namespace qlat

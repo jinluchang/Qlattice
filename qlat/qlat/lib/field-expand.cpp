@@ -327,7 +327,7 @@ const CommPlan& get_comm_plan(const SetMarksField& set_marks_field,
   cpk.set_marks_field = set_marks_field;
   cpk.tag = tag;
   clear(cpk.geo);
-  set_geo_box(cpk.geo, geo, cpk.geo.get_mem_type());
+  set_geo_box(cpk.geo, geo, MemType::Both);
   cpk.multiplicity = multiplicity;
   return get_comm_plan(cpk);
 }

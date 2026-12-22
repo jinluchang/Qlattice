@@ -76,20 +76,20 @@ RealD gf_gauge_functional(const GaugeField& gf, const std::vector<Int>& dirs);
 
 // Local gradient field D(x) of the gauge functional (anti-hermitian,
 // traceless).  The gauge condition is D(x) = 0.
-void gf_gauge_gradient(Field<ColorMatrix>& D, const GaugeField& gf,
+void gf_gauge_gradient(FieldT<ColorMatrix>& D, const GaugeField& gf,
                        const std::vector<Int>& dirs);
 
 // RMS divergence theta = sqrt(sum_x Tr[D(x) D(x)^dagger] / (V * 3))
-RealD gf_gauge_divergence_from_gradient(const Field<ColorMatrix>& D);
+RealD gf_gauge_divergence_from_gradient(const FieldT<ColorMatrix>& D);
 
 RealD gf_gauge_divergence(const GaugeField& gf, const std::vector<Int>& dirs);
 
 // Maximal |(U U^dagger - 1)_{ij}| over all matrices of a matrix field.
-// Defined for any `Field<ColorMatrix>`: a gauge field has multiplicity 4 (all
+// Defined for any `FieldT<ColorMatrix>`: a gauge field has multiplicity 4 (all
 // link directions), a gauge transformation multiplicity 1 (one matrix per
 // site), and the maximal deviation from the unit matrix is meaningful for
 // both.
-RealD gf_gauge_unitarity_error(const Field<ColorMatrix>& f);
+RealD gf_gauge_unitarity_error(const FieldT<ColorMatrix>& f);
 
 // Gauge-fix `gf` into the gauge transformation `gt`, leaving `gf` unmodified.
 // `gt * gf` is the gauge-fixed field.  `gt` is initialised by the callee.

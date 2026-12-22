@@ -101,14 +101,14 @@ double diff_gauge_GPU(GaugeFieldT<Ta>& g0, GaugeFieldT<Tb>& g1)
 }
 
 template <typename Ta, typename Tb>
-double diff_fields(Field<Ta>& p0, Field<Tb>& p1)
+double diff_fields(FieldT<Ta>& p0, FieldT<Tb>& p1)
 {
   Qassert(p0.geo() == p1.geo());
   Qassert(p0.multiplicity == p1.multiplicity);
   // Int rank = qlat::get_id_node();
   const Int Dim = p0.multiplicity;
   const Long V = p0.geo().local_volume();
-  Field<double> fd;
+  FieldT<double> fd;
   fd.init(p0.geo(), 1);
   qacc_for(index, V, {
     Ta* r0 = (Ta*)p0.get_elems(index).p;
@@ -469,7 +469,7 @@ void print_sum(const Ty* a, size_t size, std::string stmp = std::string(""),
 }
 
 template <typename Ty>
-double check_sum_FieldM(qlat::Field<Ty>& p0)
+double check_sum_FieldM(qlat::FieldT<Ty>& p0)
 {
   const Geometry& geo = p0.geo();
   double check_sum = 0.0;

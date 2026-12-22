@@ -49,6 +49,18 @@ typedef array<RealD, 3> MagneticMoment;
 
 typedef array<MagneticMoment, 4 * 4 * 4> ManyMagneticMoments;
 
+// Internal selected-points element type used by the HVP contraction code.
+// It is not a public field element/DataType; the trait entry only keeps the
+// SelectedPointsT<ManyMagneticMoments> container instantiation valid.
+template <>
+struct IsBasicFieldType<ManyMagneticMoments> {
+  static constexpr bool value = true;
+  static constexpr bool is_complex = false;
+  static constexpr DataType dtype = DataType::None;
+  using ElementaryType = RealD;
+  static std::string get_type_name() { return "ManyMagneticMoments"; }
+};
+
 qacc MagneticMoment operator*(const RealD x, const MagneticMoment& m)
 {
   MagneticMoment ret;

@@ -304,7 +304,7 @@ RealD gf_local_avg_plaq(const GaugeField& gf, const Coordinate& block_site)
 // ------------------------------------
 
 template <typename T>
-static void gf_plaq_field_no_comm(Field<RealD>& f_plaq,
+static void gf_plaq_field_no_comm(FieldT<RealD>& f_plaq,
                                   const GaugeFieldT<T>& gf)
 // assume proper communication is done
 {
@@ -333,7 +333,7 @@ static void gf_plaq_field_no_comm(Field<RealD>& f_plaq,
 }
 
 template <typename T>
-static void gf_plaq_field(Field<RealD>& f_plaq, const GaugeFieldT<T>& gf)
+static void gf_plaq_field(FieldT<RealD>& f_plaq, const GaugeFieldT<T>& gf)
 {
   TIMER("gf_plaq_field");
   GaugeFieldT<T> gf1;
@@ -344,7 +344,7 @@ static void gf_plaq_field(Field<RealD>& f_plaq, const GaugeFieldT<T>& gf)
   gf_plaq_field_no_comm(f_plaq, gf1);
 }
 
-void gf_plaq_field(Field<RealD>& f_plaq, const GaugeField& gf)
+void gf_plaq_field(FieldT<RealD>& f_plaq, const GaugeField& gf)
 {
   gf_plaq_field<Real>(f_plaq, gf);
 }
@@ -356,7 +356,7 @@ void gf_plaq_field(Field<RealD>& f_plaq, const GaugeField& gf)
 // other caller), so results compared bit-for-bit always come from the same
 // compiled code.  See the declaration in qcd.h for the full story.
 template <typename T>
-void unitarize(Field<ColorMatrixT<T>>& gf)
+void unitarize(FieldT<ColorMatrixT<T>>& gf)
 {
   TIMER("unitarize(gf)");
   qacc_for(index, gf.geo().local_volume(), {
@@ -369,9 +369,9 @@ void unitarize(Field<ColorMatrixT<T>>& gf)
   });
 }
 
-void unitarize(Field<ColorMatrix>& gf) { unitarize<RealD>(gf); }
+void unitarize(FieldT<ColorMatrix>& gf) { unitarize<RealD>(gf); }
 
-void make_tr_less_anti_herm_matrix(Field<ColorMatrix>& fc)
+void make_tr_less_anti_herm_matrix(FieldT<ColorMatrix>& fc)
 {
   TIMER("make_tr_less_anti_herm_matrix");
   qacc_for(index, fc.geo().local_volume(), {
@@ -401,7 +401,7 @@ RealD topology_charge_5(const GaugeField& gf)
   return sum;
 }
 
-void clf_plaq_action_density_field(Field<RealD>& paf, const GaugeField& gf)
+void clf_plaq_action_density_field(FieldT<RealD>& paf, const GaugeField& gf)
 // interface function
 // \sum_P (1 - 1/3 * Re Tr U_P)
 //
@@ -415,7 +415,7 @@ void clf_plaq_action_density_field(Field<RealD>& paf, const GaugeField& gf)
   clf_plaq_action_density_field(paf, clf);
 }
 
-void clf_spatial_plaq_action_density_field(Field<RealD>& paf,
+void clf_spatial_plaq_action_density_field(FieldT<RealD>& paf,
                                            const GaugeField& gf)
 // interface function
 // \sum_P(spatial only) (1 - 1/3 * Re Tr U_P)
@@ -426,7 +426,7 @@ void clf_spatial_plaq_action_density_field(Field<RealD>& paf,
   clf_spatial_plaq_action_field(paf, clf);
 }
 
-void clf_topology_field(Field<RealD>& topf, const GaugeField& gf)
+void clf_topology_field(FieldT<RealD>& topf, const GaugeField& gf)
 // interface function
 {
   TIMER("clf_topology_field");
@@ -435,7 +435,7 @@ void clf_topology_field(Field<RealD>& topf, const GaugeField& gf)
   clf_topology_field(topf, clf);
 }
 
-void clf_topology_field_5_terms(Field<RealD>& topf, const GaugeField& gf)
+void clf_topology_field_5_terms(FieldT<RealD>& topf, const GaugeField& gf)
 // interface function
 // https://arxiv.org/pdf/hep-lat/9701012v2.pdf
 // topf.multiplicity == 5
@@ -501,7 +501,7 @@ void clf_topology_field_5_terms(Field<RealD>& topf, const GaugeField& gf)
   clf5.init();
 }
 
-void clf_topology_field_5(Field<RealD>& topf, const GaugeField& gf)
+void clf_topology_field_5(FieldT<RealD>& topf, const GaugeField& gf)
 // interface function
 // https://arxiv.org/pdf/hep-lat/9701012v2.pdf
 // topf.multiplicity == 1
@@ -510,7 +510,7 @@ void clf_topology_field_5(Field<RealD>& topf, const GaugeField& gf)
   const Geometry& geo = gf.geo();
   topf.init(geo, 1);
   qassert(is_matching_geo(geo, topf.geo()));
-  Field<RealD> top_terms_f;
+  FieldT<RealD> top_terms_f;
   clf_topology_field_5_terms(top_terms_f, gf);
   qassert(is_matching_geo(geo, top_terms_f.geo()));
   qacc_for(index, geo.local_volume(), {
@@ -590,7 +590,7 @@ void gf_clover_leaf_field(CloverLeafField& clf, const GaugeField& gf)
   gf_clover_leaf_field_no_comm(clf, gf1);
 }
 
-void clf_plaq_action_density_field(Field<RealD>& paf,
+void clf_plaq_action_density_field(FieldT<RealD>& paf,
                                    const CloverLeafField& clf)
 {
   TIMER("clf_plaq_action_density_field");
@@ -604,7 +604,7 @@ void clf_plaq_action_density_field(Field<RealD>& paf,
   });
 }
 
-void clf_spatial_plaq_action_field(Field<RealD>& spaf,
+void clf_spatial_plaq_action_field(FieldT<RealD>& spaf,
                                    const CloverLeafField& clf)
 {
   TIMER("clf_spatial_plaq_action_field");
@@ -618,7 +618,7 @@ void clf_spatial_plaq_action_field(Field<RealD>& spaf,
   });
 }
 
-void clf_topology_field(Field<RealD>& topf, const CloverLeafField& clf)
+void clf_topology_field(FieldT<RealD>& topf, const CloverLeafField& clf)
 {
   TIMER("clf_topology_field");
   const Geometry& geo = clf.geo();
@@ -768,8 +768,8 @@ void prop_apply_gauge_transformation(Propagator4d& prop,
   });
 }
 
-void prop_apply_gauge_transformation(SelectedField<WilsonMatrix>& prop,
-                                     const SelectedField<WilsonMatrix>& prop0,
+void prop_apply_gauge_transformation(SelectedFieldT<WilsonMatrix>& prop,
+                                     const SelectedFieldT<WilsonMatrix>& prop0,
                                      const GaugeTransform& gt,
                                      const FieldSelection& fsel)
 {
@@ -817,8 +817,8 @@ void prop_apply_gauge_transformation(vector<WilsonMatrix>& prop,
   prop = tmp;
 }
 
-void prop_apply_gauge_transformation(SelectedPoints<WilsonMatrix>& prop,
-                                     const SelectedPoints<WilsonMatrix>& prop0,
+void prop_apply_gauge_transformation(SelectedPointsT<WilsonMatrix>& prop,
+                                     const SelectedPointsT<WilsonMatrix>& prop0,
                                      const GaugeTransform& gt,
                                      const PointsSelection& psel)
 {
@@ -829,7 +829,7 @@ void prop_apply_gauge_transformation(SelectedPoints<WilsonMatrix>& prop,
   qassert(prop0.initialized == true);
   qassert(prop0.n_points == num_points);
   qassert(prop0.multiplicity == 1);
-  SelectedPoints<WilsonMatrix> tmp;
+  SelectedPointsT<WilsonMatrix> tmp;
   tmp.init(num_points, 1, prop0.points_dist_type);
   set_zero(tmp.points);
   qthread_for(i, num_points, {

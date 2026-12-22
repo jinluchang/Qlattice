@@ -29,7 +29,7 @@ inline LatDataT<ComplexD> contract_chvp3(const SelProp& prop1,
   qassert(fsel.n_elems == prop1.n_elems);
   qassert(fsel.n_elems == prop2.n_elems);
   const Int multiplicity = 3;
-  SelectedField<ComplexD> chvp;
+  SelectedFieldT<ComplexD> chvp;
   chvp.init(fsel, multiplicity);
   qacc_for(idx, fsel.n_elems, {
     const WilsonMatrix& wm1_x_y = prop1.get_elem(idx);

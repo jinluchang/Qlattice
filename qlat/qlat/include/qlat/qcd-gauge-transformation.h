@@ -31,8 +31,8 @@ void prop_apply_gauge_transformation(Propagator4d& prop,
                                      const Propagator4d& prop0,
                                      const GaugeTransform& gt);
 
-void prop_apply_gauge_transformation(SelectedField<WilsonMatrix>& prop,
-                                     const SelectedField<WilsonMatrix>& prop0,
+void prop_apply_gauge_transformation(SelectedFieldT<WilsonMatrix>& prop,
+                                     const SelectedFieldT<WilsonMatrix>& prop0,
                                      const GaugeTransform& gt,
                                      const FieldSelection& fsel);
 
@@ -41,8 +41,8 @@ void prop_apply_gauge_transformation(vector<WilsonMatrix>& prop,
                                      const GaugeTransform& gt,
                                      const std::vector<Coordinate>& pcs);
 
-void prop_apply_gauge_transformation(SelectedPoints<WilsonMatrix>& prop,
-                                     const SelectedPoints<WilsonMatrix>& prop0,
+void prop_apply_gauge_transformation(SelectedPointsT<WilsonMatrix>& prop,
+                                     const SelectedPointsT<WilsonMatrix>& prop0,
                                      const GaugeTransform& gt,
                                      const PointsSelection& psel);
 
@@ -93,7 +93,7 @@ struct GaugeTransformInverter
     inv.init(inv_);
     gt = gt_;
     gt_invert(gt_inv, gt);
-    set_geo_box(geo, inv().geo(), geo.get_mem_type());
+    set_geo_box(geo, inv().geo(), MemType::Both);
     fa = inv().fa;
     gf = inv().gf;
   }

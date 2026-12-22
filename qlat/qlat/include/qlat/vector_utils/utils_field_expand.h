@@ -668,7 +668,7 @@ void refresh_expanded_GPU(M* res, const Geometry& geo, const Int MULTI,
 }
 
 template <typename M>
-void refresh_expanded_GPU(Field<M>& f, Int dir = dirFULL, const Int GPU = 1,
+void refresh_expanded_GPU(FieldT<M>& f, Int dir = dirFULL, const Int GPU = 1,
                           const QBOOL dummy = QTRUE)
 {
   M* res = get_vector_data_ptr(f.field);

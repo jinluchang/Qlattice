@@ -46,7 +46,7 @@ inline const M* get_field_shift_raw_ptr(const vector<M>& v)
 }
 
 template <typename M>
-inline void* get_field_shift_field_ptr(const Field<M>& f)
+inline void* get_field_shift_field_ptr(const FieldT<M>& f)
 {
 #ifdef QLAT_USE_ACC
   if (get_eff_mem_type(f.field.get_mem_type()) == MemType::Acc) {
@@ -73,13 +73,13 @@ void set_phase_field(FieldM<ComplexD, 1>& f, const CoordinateD& lmom);
 // --------------------
 
 template <typename M>
-bool is_initialized(const Field<M>& f)
+bool is_initialized(const FieldT<M>& f)
 {
   return f.initialized;
 }
 
 template <typename M>
-const Field<M>& operator+=(Field<M>& f, const Field<M>& f1)
+const FieldT<M>& operator+=(FieldT<M>& f, const FieldT<M>& f1)
 {
   TIMER("field_operator+=");
   if (not is_initialized(f)) {
@@ -101,7 +101,7 @@ const Field<M>& operator+=(Field<M>& f, const Field<M>& f1)
 }
 
 template <typename M>
-const Field<M>& operator-=(Field<M>& f, const Field<M>& f1)
+const FieldT<M>& operator-=(FieldT<M>& f, const FieldT<M>& f1)
 {
   TIMER("field_operator-=");
   if (not is_initialized(f)) {
@@ -128,7 +128,7 @@ const Field<M>& operator-=(Field<M>& f, const Field<M>& f1)
 }
 
 template <typename M>
-const Field<M>& operator*=(Field<M>& f, const Field<RealD>& f_factor)
+const FieldT<M>& operator*=(FieldT<M>& f, const FieldT<RealD>& f_factor)
 {
   TIMER("field_operator*=(F,FD)");
   Qassert(is_matching_geo(f.geo(), f_factor.geo()));
@@ -155,7 +155,7 @@ const Field<M>& operator*=(Field<M>& f, const Field<RealD>& f_factor)
 }
 
 template <typename M>
-const Field<M>& operator*=(Field<M>& f, const Field<ComplexD>& f_factor)
+const FieldT<M>& operator*=(FieldT<M>& f, const FieldT<ComplexD>& f_factor)
 {
   TIMER("field_operator*=(F,FC)");
   Qassert(is_matching_geo(f.geo(), f_factor.geo()));
@@ -182,7 +182,7 @@ const Field<M>& operator*=(Field<M>& f, const Field<ComplexD>& f_factor)
 }
 
 template <typename M>
-const Field<M>& operator*=(Field<M>& f, const RealD factor)
+const FieldT<M>& operator*=(FieldT<M>& f, const RealD factor)
 {
   TIMER("field_operator*=(F,D)");
   qacc_for(index, f.geo().local_volume(), {
@@ -197,7 +197,7 @@ const Field<M>& operator*=(Field<M>& f, const RealD factor)
 }
 
 template <typename M>
-const Field<M>& operator*=(Field<M>& f, const ComplexD& factor)
+const FieldT<M>& operator*=(FieldT<M>& f, const ComplexD& factor)
 {
   TIMER("field_operator*=(F,C)");
   qacc_for(index, f.geo().local_volume(), {
@@ -212,7 +212,7 @@ const Field<M>& operator*=(Field<M>& f, const ComplexD& factor)
 }
 
 template <typename M>
-RealD qnorm(const Field<M>& f)
+RealD qnorm(const FieldT<M>& f)
 {
   TIMER("qnorm(f)");
   const Geometry& geo = f.geo();
@@ -240,7 +240,7 @@ RealD qnorm(const Field<M>& f)
 }
 
 template <typename M>
-void qnorm_field(Field<RealD>& f, const Field<M>& f1)
+void qnorm_field(FieldT<RealD>& f, const FieldT<M>& f1)
 {
   TIMER("qnorm_field(f,f1)");
   f.init(f1.geo(), 1);
@@ -252,7 +252,7 @@ void qnorm_field(Field<RealD>& f, const Field<M>& f1)
 }
 
 template <typename M>
-RealD qnorm_double(const Field<M>& f1, const Field<M>& f2)
+RealD qnorm_double(const FieldT<M>& f1, const FieldT<M>& f2)
 {
   const Geometry& geo = f1.geo();
   Qassert(geo.is_only_local);
@@ -263,19 +263,19 @@ RealD qnorm_double(const Field<M>& f1, const Field<M>& f2)
 }
 
 template <typename M>
-qacc Long get_data_size(const Field<M>& f)
+qacc Long get_data_size(const FieldT<M>& f)
 // NOT including the expended parts, only local volume data size
 // only size on one node
 {
   return f.geo().local_volume() * f.multiplicity * sizeof(M);
 }
 
-void set_sqrt_field(Field<RealD>& f, const Field<RealD>& f1);
+void set_sqrt_field(FieldT<RealD>& f, const FieldT<RealD>& f1);
 
 // --------------------
 
 template <typename M, typename N>
-void assign(Field<N>& f, const Field<M>& f1)
+void assign(FieldT<N>& f, const FieldT<M>& f1)
 {
   const Geometry& geo = f1.geo();
   Qassert(geo.is_only_local);
@@ -290,7 +290,7 @@ void assign(Field<N>& f, const Field<M>& f1)
 }
 
 template <typename M>
-std::vector<M> field_sum(const Field<M>& f)
+std::vector<M> field_sum(const FieldT<M>& f)
 // length = multiplicity
 {
   TIMER("field_sum");
@@ -323,7 +323,7 @@ std::vector<M> field_sum(const Field<M>& f)
 }
 
 template <typename M>
-std::vector<M> field_sum_tslice(const Field<M>& f, const Int t_dir = 3)
+std::vector<M> field_sum_tslice(const FieldT<M>& f, const Int t_dir = 3)
 // length = t_size * multiplicity
 {
   TIMER("field_sum_tslice");
@@ -365,7 +365,7 @@ std::vector<M> field_sum_tslice(const Field<M>& f, const Int t_dir = 3)
 }
 
 template <typename M>
-std::vector<M> field_glb_sum(const Field<M>& f)
+std::vector<M> field_glb_sum(const FieldT<M>& f)
 {
   TIMER("field_glb_sum");
   std::vector<M> vec = field_sum(f);
@@ -374,7 +374,7 @@ std::vector<M> field_glb_sum(const Field<M>& f)
 }
 
 template <typename M>
-std::vector<M> field_glb_sum_tslice(const Field<M>& f, const Int t_dir = 3)
+std::vector<M> field_glb_sum_tslice(const FieldT<M>& f, const Int t_dir = 3)
 // length = t_size * multiplicity
 {
   TIMER("field_glb_sum_tslice");
@@ -384,7 +384,7 @@ std::vector<M> field_glb_sum_tslice(const Field<M>& f, const Int t_dir = 3)
 }
 
 template <typename M>
-std::vector<M> field_max(const Field<M>& f)
+std::vector<M> field_max(const FieldT<M>& f)
 // length = multiplicity
 {
   TIMER("field_max");
@@ -417,7 +417,7 @@ std::vector<M> field_max(const Field<M>& f)
 }
 
 template <typename M>
-std::vector<M> field_glb_max(const Field<M>& f)
+std::vector<M> field_glb_max(const FieldT<M>& f)
 {
   TIMER("field_glb_max");
   const Int multiplicity = f.multiplicity;
@@ -428,7 +428,7 @@ std::vector<M> field_glb_max(const Field<M>& f)
 }
 
 template <typename M>
-std::vector<M> field_min(const Field<M>& f)
+std::vector<M> field_min(const FieldT<M>& f)
 // length = multiplicity
 {
   TIMER("field_min");
@@ -461,7 +461,7 @@ std::vector<M> field_min(const Field<M>& f)
 }
 
 template <typename M>
-std::vector<M> field_glb_min(const Field<M>& f)
+std::vector<M> field_glb_min(const FieldT<M>& f)
 {
   TIMER("field_glb_min");
   const Int multiplicity = f.multiplicity;
@@ -472,7 +472,7 @@ std::vector<M> field_glb_min(const Field<M>& f)
 }
 
 template <typename M>
-std::vector<M> field_project_mom(const Field<M>& f, const CoordinateD& mom)
+std::vector<M> field_project_mom(const FieldT<M>& f, const CoordinateD& mom)
 // mom is in lattice unit (1/a)
 // project to component with momentum 'mom'
 // use glb_sum_double_vec to perform glb_sum
@@ -501,7 +501,7 @@ std::vector<M> field_project_mom(const Field<M>& f, const CoordinateD& mom)
 }
 
 template <typename M>
-std::vector<M> field_get_elems(const Field<M>& f, const Coordinate& xg)
+std::vector<M> field_get_elems(const FieldT<M>& f, const Coordinate& xg)
 // xg is same on all the nodes
 {
   const Geometry& geo = f.geo();
@@ -518,7 +518,7 @@ std::vector<M> field_get_elems(const Field<M>& f, const Coordinate& xg)
 }
 
 template <typename M>
-M field_get_elem(const Field<M>& f, const Coordinate& xg, const Int m)
+M field_get_elem(const FieldT<M>& f, const Coordinate& xg, const Int m)
 // xg is same on all the nodes
 {
   const Geometry& geo = f.geo();
@@ -535,7 +535,7 @@ M field_get_elem(const Field<M>& f, const Coordinate& xg, const Int m)
 }
 
 template <typename M>
-M field_get_elem(const Field<M>& f, const Coordinate& xg)
+M field_get_elem(const FieldT<M>& f, const Coordinate& xg)
 // xg is same on all the nodes
 {
   Qassert(f.multiplicity == 1);
@@ -543,7 +543,7 @@ M field_get_elem(const Field<M>& f, const Coordinate& xg)
 }
 
 template <typename M>
-void field_set_elems(Field<M>& f, const Coordinate& xg, const Vector<M> val)
+void field_set_elems(FieldT<M>& f, const Coordinate& xg, const Vector<M> val)
 // xg do not need to be the same on all the nodes
 {
   const Geometry& geo = f.geo();
@@ -555,7 +555,7 @@ void field_set_elems(Field<M>& f, const Coordinate& xg, const Vector<M> val)
 }
 
 template <typename M>
-void field_set_elem(Field<M>& f, const Coordinate& xg, const Int m,
+void field_set_elem(FieldT<M>& f, const Coordinate& xg, const Int m,
                     const M& val)
 // xg do not need to be the same on all the nodes
 {
@@ -568,7 +568,7 @@ void field_set_elem(Field<M>& f, const Coordinate& xg, const Int m,
 }
 
 template <typename M>
-void field_set_elem(Field<M>& f, const Coordinate& xg, const M& val)
+void field_set_elem(FieldT<M>& f, const Coordinate& xg, const M& val)
 // xg do not need to be the same on all the nodes
 {
   const Geometry& geo = f.geo();
@@ -580,7 +580,7 @@ void field_set_elem(Field<M>& f, const Coordinate& xg, const M& val)
 }
 
 template <typename M>
-void split_fields(std::vector<HandleGeneric<Field<M>>>& vec, const Field<M>& f)
+void split_fields(std::vector<HandleGeneric<FieldT<M>>>& vec, const FieldT<M>& f)
 // fields in vector will be reinitialized to have the same geo and multiplicity
 {
   TIMER("split_fields");
@@ -593,7 +593,7 @@ void split_fields(std::vector<HandleGeneric<Field<M>>>& vec, const Field<M>& f)
   const Int multiplicity_v = multiplicity / nf;
   Qassert(multiplicity_v * nf == multiplicity);
   for (Long i = 0; i < nf; ++i) {
-    Field<M>& f1 = vec[i]();
+    FieldT<M>& f1 = vec[i]();
     f1.init();
     f1.init(geo, multiplicity_v);
     const Int m_offset = i * multiplicity_v;
@@ -608,8 +608,8 @@ void split_fields(std::vector<HandleGeneric<Field<M>>>& vec, const Field<M>& f)
 }
 
 template <typename M>
-void merge_fields(Field<M>& f,
-                  const std::vector<ConstHandleGeneric<Field<M>>>& vec)
+void merge_fields(FieldT<M>& f,
+                  const std::vector<ConstHandleGeneric<FieldT<M>>>& vec)
 // fields in vector should have the same geo and multiplicity
 {
   TIMER("merge_fields");
@@ -627,7 +627,7 @@ void merge_fields(Field<M>& f,
   }
   f.init(geo, multiplicity);
   for (Long i = 0; i < nf; ++i) {
-    const Field<M>& f1 = vec[i]();
+    const FieldT<M>& f1 = vec[i]();
     const Int m_offset = i * multiplicity_v;
     qacc_for(index, geo.local_volume(), {
       Vector<M> fv = f.get_elems(index);
@@ -640,8 +640,8 @@ void merge_fields(Field<M>& f,
 }
 
 template <typename M>
-void merge_fields_ms(Field<M>& f,
-                     const std::vector<ConstHandleGeneric<Field<M>>>& vec,
+void merge_fields_ms(FieldT<M>& f,
+                     const std::vector<ConstHandleGeneric<FieldT<M>>>& vec,
                      const std::vector<Int>& m_vec)
 // f.get_elem(x, m) = vec[m].get_elem(x, m_vec[m])
 {
@@ -654,7 +654,7 @@ void merge_fields_ms(Field<M>& f,
   const Geometry geo = vec[0]().geo();
   f.init(geo, multiplicity);
   for (Long m = 0; m < multiplicity; ++m) {
-    const Field<M>& f1 = vec[m]();
+    const FieldT<M>& f1 = vec[m]();
     const Geometry& geo_v = f1.geo();
     Qassert(geo_v.is_only_local);
     check_matching_geo(geo_v, geo);
@@ -662,7 +662,7 @@ void merge_fields_ms(Field<M>& f,
   qthread_for(index, geo.local_volume(), {
     Vector<M> fv = f.get_elems(index);
     for (Int m = 0; m < multiplicity; ++m) {
-      const Field<M>& f1 = vec[m]();
+      const FieldT<M>& f1 = vec[m]();
       const ConstVector<M> f1v = f1.get_elems_const(index);
       fv[m] = f1v[m_vec[m]];
     }
@@ -670,7 +670,7 @@ void merge_fields_ms(Field<M>& f,
 }
 
 template <typename M>
-void field_shift_dir(Field<M>& f, const Field<M>& f1, const Int dir,
+void field_shift_dir(FieldT<M>& f, const FieldT<M>& f1, const Int dir,
                      const Int shift)
 // shift f1 in 'dir' direction for 'shift' steps
 // roughly f[xg + shift * nvec] = f1[xg]
@@ -687,7 +687,7 @@ void field_shift_dir(Field<M>& f, const Field<M>& f1, const Int dir,
   Qassert(is_matching_geo(f.geo(), f1.geo()));
   Coordinate nvec;
   nvec[dir] = 1;
-  Field<M> tmp, tmp1;
+  FieldT<M> tmp, tmp1;
   tmp.init(geo, multiplicity);
   tmp1.init(geo, multiplicity);
   tmp1 = f1;
@@ -711,11 +711,11 @@ void field_shift_dir(Field<M>& f, const Field<M>& f1, const Int dir,
 }
 
 template <typename M>
-void field_shift_steps(Field<M>& f, const Field<M>& f1, const Coordinate& shift)
+void field_shift_steps(FieldT<M>& f, const FieldT<M>& f1, const Coordinate& shift)
 // shift f1 with 'shift'
 {
   TIMER("field_shift_steps");
-  Field<M> tmp, tmp1;
+  FieldT<M> tmp, tmp1;
   field_shift_dir(tmp, f1, 0, shift[0]);
   field_shift_dir(tmp1, tmp, 1, shift[1]);
   field_shift_dir(tmp, tmp1, 2, shift[2]);
@@ -737,8 +737,8 @@ void vector_field_cast(std::vector<M1>& res, const std::vector<M2>& src)
 }
 
 template <typename M, typename N>
-void vector_field_cast(std::vector<Field<M>>& res,
-                       const std::vector<Field<N>>& src)
+void vector_field_cast(std::vector<FieldT<M>>& res,
+                       const std::vector<FieldT<N>>& src)
 {
   res.resize(0);
   const Long num_field = src.size();
@@ -764,7 +764,7 @@ void vector_to_acc(vectorGeneric<M>& res, const std::vector<M>& src)
 }
 
 template <typename M>
-void field_shift_local(Field<M>& fr, const Field<M>& fs,
+void field_shift_local(FieldT<M>& fr, const FieldT<M>& fs,
                        const Coordinate& shift)
 // fr and fs must be different
 // node process local shift
@@ -776,7 +776,7 @@ void field_shift_local(Field<M>& fr, const Field<M>& fs,
     fr = fs;
     return;
   }
-  Field<M> f0(fs);
+  FieldT<M> f0(fs);
   const MemType mem = fs.field.get_mem_type();
   qmem_for(index, geo.local_volume(), mem, {
     const Coordinate xl = geo.coordinate_from_index(index);
@@ -788,8 +788,8 @@ void field_shift_local(Field<M>& fr, const Field<M>& fs,
 }
 
 template <typename M>
-void field_shift_directT(std::vector<Field<M>>& fr,
-                         const std::vector<Field<M>>& fs,
+void field_shift_directT(std::vector<FieldT<M>>& fr,
+                         const std::vector<FieldT<M>>& fs,
                          const Coordinate& shift,
                          std::vector<vector<M>>& to_bufL)
 // fr and fs can be the same
@@ -850,11 +850,11 @@ void field_shift_directT(std::vector<Field<M>>& fr,
           get_field_shift_field_ptr(fs[iv])) {
         field_shift_local(fr[iv], fs[iv], shift);
       } else {
-        Field<M> buf;
+        FieldT<M> buf;
         // Keep the local geometry host+device accessible while the data buffer
         // uses the communication memory type (Acc/CommAcc has no host pointer).
         buf.field.set_mem_type(mem_comm);
-        set_geo_box(buf.geo, geo, MemType::Uvm);
+        set_geo_box(buf.geo, geo, MemType::Both);
         buf = fs[iv];
         field_shift_local(fr[iv], buf, shift);
       }
@@ -922,7 +922,7 @@ void field_shift_directT(std::vector<Field<M>>& fr,
   // copy to send
   {
     TIMER("field_shift_direct copy");
-    vectorGeneric<Field<M>> fh1;
+    vectorGeneric<FieldT<M>> fh1;
     vector_to_acc(fh1, fs);
     qmem_for(index, geo.local_volume(), mem_comm, {
       const ConstVector<Long> fsv = f_send_idx.get_elems_const(index);
@@ -984,7 +984,7 @@ void field_shift_directT(std::vector<Field<M>>& fr,
   // copy to f
   {
     TIMER("field_shift_direct copy");
-    vectorGeneric<Field<M>> fh0;
+    vectorGeneric<FieldT<M>> fh0;
     vector_to_acc(fh0, fr);
     qmem_for(index, geo.local_volume(), mem_comm, {
       const Coordinate xl = geo.coordinate_from_index(index);
@@ -1004,22 +1004,22 @@ void field_shift_directT(std::vector<Field<M>>& fr,
 }
 
 template <typename M>
-void field_shift_direct(std::vector<Field<M>>& fr,
-                        const std::vector<Field<M>>& fs,
+void field_shift_direct(std::vector<FieldT<M>>& fr,
+                        const std::vector<FieldT<M>>& fs,
                         const Coordinate& shift,
                         std::vector<vector<M>>& to_bufL)
 {
   if (sizeof(M) % sizeof(Long) == 0) {
-    std::vector<Field<Long>> f0;
-    std::vector<Field<Long>> f1;
+    std::vector<FieldT<Long>> f0;
+    std::vector<FieldT<Long>> f1;
     std::vector<vector<Long>> tb;
     vector_field_cast(f0, fr);
     vector_field_cast(f1, fs);
     vector_field_cast(tb, to_bufL);
     field_shift_directT(f0, f1, shift, tb);
   } else {
-    std::vector<Field<Char>> f0;
-    std::vector<Field<Char>> f1;
+    std::vector<FieldT<Char>> f0;
+    std::vector<FieldT<Char>> f1;
     std::vector<vector<Char>> tb;
     vector_field_cast(f0, fr);
     vector_field_cast(f1, fs);
@@ -1029,24 +1029,24 @@ void field_shift_direct(std::vector<Field<M>>& fr,
 }
 
 template <typename M>
-void field_shift_direct(Field<M>& fr, const Field<M>& fs,
+void field_shift_direct(FieldT<M>& fr, const FieldT<M>& fs,
                         const Coordinate& shift)
 {
   if (!fr.initialized) {
     fr.init(fs.geo(), fs.multiplicity);
   }
-  std::vector<Field<M>> frL;
-  std::vector<Field<M>> fsL;
+  std::vector<FieldT<M>> frL;
+  std::vector<FieldT<M>> fsL;
   frL.resize(1);
   fsL.resize(1);
-  frL[0] = Field<M>(fr);
-  fsL[0] = Field<M>(fs);
+  frL[0] = FieldT<M>(fr);
+  fsL[0] = FieldT<M>(fs);
   std::vector<vector<M>> to_bufL;
   field_shift_direct(frL, fsL, shift, to_bufL);
 }
 
 template <typename M>
-void field_shift(Field<M>& f, const Field<M>& f1, const Coordinate& shift)
+void field_shift(FieldT<M>& f, const FieldT<M>& f1, const Coordinate& shift)
 {
   // field_shift_steps(f, f1, shift);
   // field_shift_shuffle(f, f1, shift);
@@ -1055,7 +1055,7 @@ void field_shift(Field<M>& f, const Field<M>& f1, const Coordinate& shift)
 
 // --------------------
 
-void set_xg_field(Field<Int>& f, const Geometry& geo_);
+void set_xg_field(FieldT<Int>& f, const Geometry& geo_);
 
 // --------------------
 
@@ -1067,123 +1067,123 @@ void set_xg_field(Field<Int>& f, const Geometry& geo_);
 
 #define QLAT_EXTERN_TEMPLATE(TYPENAME)                                        \
                                                                               \
-  QLAT_EXTERN template const Field<TYPENAME>& operator+=                      \
-      <TYPENAME>(Field<TYPENAME> & f, const Field<TYPENAME>& f1);             \
+  QLAT_EXTERN template const FieldT<TYPENAME>& operator+=                      \
+      <TYPENAME>(FieldT<TYPENAME> & f, const FieldT<TYPENAME>& f1);             \
                                                                               \
-  QLAT_EXTERN template const Field<TYPENAME>& operator-=                      \
-      <TYPENAME>(Field<TYPENAME> & f, const Field<TYPENAME>& f1);             \
+  QLAT_EXTERN template const FieldT<TYPENAME>& operator-=                      \
+      <TYPENAME>(FieldT<TYPENAME> & f, const FieldT<TYPENAME>& f1);             \
                                                                               \
-  QLAT_EXTERN template const Field<TYPENAME>& operator*=(                     \
-      Field<TYPENAME>& f, const Field<RealD>& f_factor);                      \
+  QLAT_EXTERN template const FieldT<TYPENAME>& operator*=(                     \
+      FieldT<TYPENAME>& f, const FieldT<RealD>& f_factor);                      \
                                                                               \
-  QLAT_EXTERN template const Field<TYPENAME>& operator*=(                     \
-      Field<TYPENAME>& f, const Field<ComplexD>& f_factor);                   \
+  QLAT_EXTERN template const FieldT<TYPENAME>& operator*=(                     \
+      FieldT<TYPENAME>& f, const FieldT<ComplexD>& f_factor);                   \
                                                                               \
-  QLAT_EXTERN template const Field<TYPENAME>& operator*=                      \
-      <TYPENAME>(Field<TYPENAME> & f, const double factor);                   \
+  QLAT_EXTERN template const FieldT<TYPENAME>& operator*=                      \
+      <TYPENAME>(FieldT<TYPENAME> & f, const double factor);                   \
                                                                               \
-  QLAT_EXTERN template const Field<TYPENAME>& operator*=                      \
-      <TYPENAME>(Field<TYPENAME> & f, const ComplexD& factor);                \
+  QLAT_EXTERN template const FieldT<TYPENAME>& operator*=                      \
+      <TYPENAME>(FieldT<TYPENAME> & f, const ComplexD& factor);                \
                                                                               \
-  QLAT_EXTERN template RealD qnorm<TYPENAME>(const Field<TYPENAME>& f);       \
+  QLAT_EXTERN template RealD qnorm<TYPENAME>(const FieldT<TYPENAME>& f);       \
                                                                               \
-  QLAT_EXTERN template void qnorm_field<TYPENAME>(Field<RealD> & f,           \
-                                                  const Field<TYPENAME>& f1); \
+  QLAT_EXTERN template void qnorm_field<TYPENAME>(FieldT<RealD> & f,           \
+                                                  const FieldT<TYPENAME>& f1); \
                                                                               \
   QLAT_EXTERN template RealD qnorm_double<TYPENAME>(                          \
-      const Field<TYPENAME>& f1, const Field<TYPENAME>& f2);                  \
+      const FieldT<TYPENAME>& f1, const FieldT<TYPENAME>& f2);                  \
                                                                               \
   QLAT_EXTERN template std::vector<TYPENAME> field_sum<TYPENAME>(             \
-      const Field<TYPENAME>& f);                                              \
+      const FieldT<TYPENAME>& f);                                              \
                                                                               \
   QLAT_EXTERN template std::vector<TYPENAME> field_sum_tslice<TYPENAME>(      \
-      const Field<TYPENAME>& f, const Int t_dir);                             \
+      const FieldT<TYPENAME>& f, const Int t_dir);                             \
                                                                               \
   QLAT_EXTERN template std::vector<TYPENAME> field_glb_sum<TYPENAME>(         \
-      const Field<TYPENAME>& f);                                              \
+      const FieldT<TYPENAME>& f);                                              \
                                                                               \
   QLAT_EXTERN template std::vector<TYPENAME> field_glb_sum_tslice<TYPENAME>(  \
-      const Field<TYPENAME>& f, const Int t_dir);                             \
+      const FieldT<TYPENAME>& f, const Int t_dir);                             \
                                                                               \
   QLAT_EXTERN template std::vector<TYPENAME> field_project_mom<TYPENAME>(     \
-      const Field<TYPENAME>& f, const CoordinateD& mom);                      \
+      const FieldT<TYPENAME>& f, const CoordinateD& mom);                      \
                                                                               \
   QLAT_EXTERN template std::vector<TYPENAME> field_get_elems<TYPENAME>(       \
-      const Field<TYPENAME>& f, const Coordinate& xg);                        \
+      const FieldT<TYPENAME>& f, const Coordinate& xg);                        \
                                                                               \
   QLAT_EXTERN template TYPENAME field_get_elem<TYPENAME>(                     \
-      const Field<TYPENAME>& f, const Coordinate& xg, const Int m);           \
+      const FieldT<TYPENAME>& f, const Coordinate& xg, const Int m);           \
                                                                               \
   QLAT_EXTERN template TYPENAME field_get_elem<TYPENAME>(                     \
-      const Field<TYPENAME>& f, const Coordinate& xg);                        \
+      const FieldT<TYPENAME>& f, const Coordinate& xg);                        \
                                                                               \
   QLAT_EXTERN template void field_set_elems<TYPENAME>(                        \
-      Field<TYPENAME> & f, const Coordinate& xg, const Vector<TYPENAME> val); \
+      FieldT<TYPENAME> & f, const Coordinate& xg, const Vector<TYPENAME> val); \
                                                                               \
   QLAT_EXTERN template void field_set_elem<TYPENAME>(                         \
-      Field<TYPENAME> & f, const Coordinate& xg, const Int m,                 \
+      FieldT<TYPENAME> & f, const Coordinate& xg, const Int m,                 \
       const TYPENAME& val);                                                   \
                                                                               \
   QLAT_EXTERN template void field_set_elem<TYPENAME>(                         \
-      Field<TYPENAME> & f, const Coordinate& xg, const TYPENAME& val);        \
+      FieldT<TYPENAME> & f, const Coordinate& xg, const TYPENAME& val);        \
                                                                               \
   QLAT_EXTERN template void split_fields<TYPENAME>(                           \
-      std::vector<HandleGeneric<Field<TYPENAME>>> & vec,                      \
-      const Field<TYPENAME>& f);                                              \
+      std::vector<HandleGeneric<FieldT<TYPENAME>>> & vec,                      \
+      const FieldT<TYPENAME>& f);                                              \
                                                                               \
   QLAT_EXTERN template void merge_fields<TYPENAME>(                           \
-      Field<TYPENAME> & f,                                                    \
-      const std::vector<ConstHandleGeneric<Field<TYPENAME>>>& vec);           \
+      FieldT<TYPENAME> & f,                                                    \
+      const std::vector<ConstHandleGeneric<FieldT<TYPENAME>>>& vec);           \
                                                                               \
   QLAT_EXTERN template void merge_fields_ms<TYPENAME>(                        \
-      Field<TYPENAME> & f,                                                    \
-      const std::vector<ConstHandleGeneric<Field<TYPENAME>>>& vec,            \
+      FieldT<TYPENAME> & f,                                                    \
+      const std::vector<ConstHandleGeneric<FieldT<TYPENAME>>>& vec,            \
       const std::vector<Int>& m_vec);                                         \
                                                                               \
   QLAT_EXTERN template void field_shift_dir<TYPENAME>(                        \
-      Field<TYPENAME> & f, const Field<TYPENAME>& f1, const Int dir,          \
+      FieldT<TYPENAME> & f, const FieldT<TYPENAME>& f1, const Int dir,          \
       const Int shift);                                                       \
                                                                               \
   QLAT_EXTERN template void field_shift_steps<TYPENAME>(                      \
-      Field<TYPENAME> & f, const Field<TYPENAME>& f1,                         \
+      FieldT<TYPENAME> & f, const FieldT<TYPENAME>& f1,                         \
       const Coordinate& shift);                                               \
                                                                               \
   QLAT_EXTERN template void field_shift_direct<TYPENAME>(                     \
-      Field<TYPENAME> & f, const Field<TYPENAME>& f1,                         \
+      FieldT<TYPENAME> & f, const FieldT<TYPENAME>& f1,                         \
       const Coordinate& shift);                                               \
                                                                               \
   QLAT_EXTERN template void field_shift<TYPENAME>(                            \
-      Field<TYPENAME> & f, const Field<TYPENAME>& f1, const Coordinate& shift)
+      FieldT<TYPENAME> & f, const FieldT<TYPENAME>& f1, const Coordinate& shift)
 
 QLAT_CALL_WITH_TYPES(QLAT_EXTERN_TEMPLATE);
 #undef QLAT_EXTERN_TEMPLATE
 
 #define QLAT_EXTERN_TEMPLATE_2(TYPENAME1, TYPENAME2)    \
-  QLAT_EXTERN template void assign(Field<TYPENAME1>& f, \
-                                   const Field<TYPENAME2>& f1)
+  QLAT_EXTERN template void assign(FieldT<TYPENAME1>& f, \
+                                   const FieldT<TYPENAME2>& f1)
 
 QLAT_CALL_WITH_TYPES_2(QLAT_EXTERN_TEMPLATE_2);
 #undef QLAT_EXTERN_TEMPLATE_2
 
-QLAT_EXTERN template std::vector<RealD> field_max(const Field<RealD>& f);
-QLAT_EXTERN template std::vector<RealF> field_max(const Field<RealF>& f);
-QLAT_EXTERN template std::vector<Long> field_max(const Field<Long>& f);
-QLAT_EXTERN template std::vector<Int> field_max(const Field<Int>& f);
+QLAT_EXTERN template std::vector<RealD> field_max(const FieldT<RealD>& f);
+QLAT_EXTERN template std::vector<RealF> field_max(const FieldT<RealF>& f);
+QLAT_EXTERN template std::vector<Long> field_max(const FieldT<Long>& f);
+QLAT_EXTERN template std::vector<Int> field_max(const FieldT<Int>& f);
 
-QLAT_EXTERN template std::vector<RealD> field_min(const Field<RealD>& f);
-QLAT_EXTERN template std::vector<RealF> field_min(const Field<RealF>& f);
-QLAT_EXTERN template std::vector<Long> field_min(const Field<Long>& f);
-QLAT_EXTERN template std::vector<Int> field_min(const Field<Int>& f);
+QLAT_EXTERN template std::vector<RealD> field_min(const FieldT<RealD>& f);
+QLAT_EXTERN template std::vector<RealF> field_min(const FieldT<RealF>& f);
+QLAT_EXTERN template std::vector<Long> field_min(const FieldT<Long>& f);
+QLAT_EXTERN template std::vector<Int> field_min(const FieldT<Int>& f);
 
-QLAT_EXTERN template std::vector<RealD> field_glb_max(const Field<RealD>& f);
-QLAT_EXTERN template std::vector<RealF> field_glb_max(const Field<RealF>& f);
-QLAT_EXTERN template std::vector<Long> field_glb_max(const Field<Long>& f);
-QLAT_EXTERN template std::vector<Int> field_glb_max(const Field<Int>& f);
+QLAT_EXTERN template std::vector<RealD> field_glb_max(const FieldT<RealD>& f);
+QLAT_EXTERN template std::vector<RealF> field_glb_max(const FieldT<RealF>& f);
+QLAT_EXTERN template std::vector<Long> field_glb_max(const FieldT<Long>& f);
+QLAT_EXTERN template std::vector<Int> field_glb_max(const FieldT<Int>& f);
 
-QLAT_EXTERN template std::vector<RealD> field_glb_min(const Field<RealD>& f);
-QLAT_EXTERN template std::vector<RealF> field_glb_min(const Field<RealF>& f);
-QLAT_EXTERN template std::vector<Long> field_glb_min(const Field<Long>& f);
-QLAT_EXTERN template std::vector<Int> field_glb_min(const Field<Int>& f);
+QLAT_EXTERN template std::vector<RealD> field_glb_min(const FieldT<RealD>& f);
+QLAT_EXTERN template std::vector<RealF> field_glb_min(const FieldT<RealF>& f);
+QLAT_EXTERN template std::vector<Long> field_glb_min(const FieldT<Long>& f);
+QLAT_EXTERN template std::vector<Int> field_glb_min(const FieldT<Int>& f);
 
 #undef QLAT_EXTERN
 

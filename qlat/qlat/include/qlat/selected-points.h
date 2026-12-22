@@ -45,20 +45,20 @@ crc32_t crc32_par(const PointsSelection& psel);
 // -----------------------
 
 template <typename M>
-bool is_initialized(const SelectedPoints<M>& sp)
+bool is_initialized(const SelectedPointsT<M>& sp)
 {
   return sp.initialized;
 }
 
 template <typename M>
-bool is_consistent(const SelectedPoints<M>& sp, const PointsSelection& psel)
+bool is_consistent(const SelectedPointsT<M>& sp, const PointsSelection& psel)
 {
   return sp.initialized and sp.n_points == (Long)psel.size() and
          sp.points_dist_type == psel.points_dist_type;
 }
 
 template <typename M>
-SelectedPoints<M>& operator+=(SelectedPoints<M>& f, const SelectedPoints<M>& f1)
+SelectedPointsT<M>& operator+=(SelectedPointsT<M>& f, const SelectedPointsT<M>& f1)
 {
   TIMER("sel_points_operator+=");
   if (not f.initialized) {
@@ -74,7 +74,7 @@ SelectedPoints<M>& operator+=(SelectedPoints<M>& f, const SelectedPoints<M>& f1)
 }
 
 template <typename M>
-SelectedPoints<M>& operator-=(SelectedPoints<M>& f, const SelectedPoints<M>& f1)
+SelectedPointsT<M>& operator-=(SelectedPointsT<M>& f, const SelectedPointsT<M>& f1)
 {
   TIMER("sel_points_operator-=");
   if (not f.initialized) {
@@ -92,7 +92,7 @@ SelectedPoints<M>& operator-=(SelectedPoints<M>& f, const SelectedPoints<M>& f1)
 }
 
 template <typename M>
-SelectedPoints<M>& operator*=(SelectedPoints<M>& f, const double factor)
+SelectedPointsT<M>& operator*=(SelectedPointsT<M>& f, const double factor)
 {
   TIMER("sel_points_operator*=(F,D)");
   Qassert(f.initialized);
@@ -101,7 +101,7 @@ SelectedPoints<M>& operator*=(SelectedPoints<M>& f, const double factor)
 }
 
 template <typename M>
-SelectedPoints<M>& operator*=(SelectedPoints<M>& f, const ComplexD factor)
+SelectedPointsT<M>& operator*=(SelectedPointsT<M>& f, const ComplexD factor)
 {
   TIMER("sel_points_operator*=(F,C)");
   Qassert(f.initialized);
@@ -110,12 +110,12 @@ SelectedPoints<M>& operator*=(SelectedPoints<M>& f, const ComplexD factor)
 }
 
 template <typename M>
-void only_keep_selected_points(Field<M>& f, const PointsSelection& psel)
+void only_keep_selected_points(FieldT<M>& f, const PointsSelection& psel)
 {
   TIMER("only_keep_selected_points");
   const Geometry& geo = f.geo();
   Qassert(geo.is_only_local);
-  Field<M> f1;
+  FieldT<M> f1;
   f1.init(geo, f.multiplicity);
   set_zero(f1);
   const Long n_points = psel.size();
@@ -134,14 +134,14 @@ void only_keep_selected_points(Field<M>& f, const PointsSelection& psel)
 }
 
 template <typename M>
-RealD qnorm(const SelectedPoints<M>& sp)
+RealD qnorm(const SelectedPointsT<M>& sp)
 {
   TIMER("qnorm(sp)");
   return qnorm(sp.points);
 }
 
 template <typename M>
-void qnorm_field(SelectedPoints<RealD>& sp, const SelectedPoints<M>& sp1)
+void qnorm_field(SelectedPointsT<RealD>& sp, const SelectedPointsT<M>& sp1)
 {
   TIMER("qnorm_field(sp,sp1)");
   sp.init(sp1.n_points, 1, sp1.points_dist_type);
@@ -149,13 +149,13 @@ void qnorm_field(SelectedPoints<RealD>& sp, const SelectedPoints<M>& sp1)
            { sp.get_elem(idx) = qnorm(sp1.get_elems_const(idx)); });
 }
 
-void set_sqrt_field(SelectedPoints<RealD>& sp,
-                    const SelectedPoints<RealD>& sp1);
+void set_sqrt_field(SelectedPointsT<RealD>& sp,
+                    const SelectedPointsT<RealD>& sp1);
 
 // -------------------------------------------
 
 template <typename M>
-void set_selected_points(SelectedPoints<M>& sp, const Field<M>& f,
+void set_selected_points(SelectedPointsT<M>& sp, const FieldT<M>& f,
                          const PointsSelection& psel)
 {
   TIMER("set_selected_points(sp,f,psel)");
@@ -185,7 +185,7 @@ void set_selected_points(SelectedPoints<M>& sp, const Field<M>& f,
 }
 
 template <typename M>
-void set_selected_points(SelectedPoints<M>& sp, const Field<M>& f,
+void set_selected_points(SelectedPointsT<M>& sp, const FieldT<M>& f,
                          const PointsSelection& psel, const Int m)
 {
   TIMER("set_selected_points(sp,f,psel,m)");
@@ -211,7 +211,7 @@ void set_selected_points(SelectedPoints<M>& sp, const Field<M>& f,
 }
 
 template <typename M>
-void set_selected_points(SelectedPoints<M>& sp, const SelectedPoints<M>& sp0,
+void set_selected_points(SelectedPointsT<M>& sp, const SelectedPointsT<M>& sp0,
                          const PointsSelection& psel,
                          const PointsSelection& psel0,
                          const bool is_keeping_data = true)
@@ -238,7 +238,7 @@ void set_selected_points(SelectedPoints<M>& sp, const SelectedPoints<M>& sp0,
     set_zero(sp);
   }
   Qassert(sp.n_points == n_points);
-  SelectedPoints<Long> sp_idx;
+  SelectedPointsT<Long> sp_idx;
   sp_idx.init(psel, 1);
   Qassert(sp_idx.n_points == n_points);
   Long idx_last = -1;
@@ -273,7 +273,7 @@ void set_selected_points(SelectedPoints<M>& sp, const SelectedPoints<M>& sp0,
 }
 
 template <typename M>
-void set_field_selected(Field<M>& f, const SelectedPoints<M>& sp,
+void set_field_selected(FieldT<M>& f, const SelectedPointsT<M>& sp,
                         const Geometry& geo, const PointsSelection& psel,
                         const bool is_keeping_data = true)
 {
@@ -301,7 +301,7 @@ void set_field_selected(Field<M>& f, const SelectedPoints<M>& sp,
 }
 
 template <typename M>
-void set_field_selected(Field<M>& f, const SelectedPoints<M>& sp,
+void set_field_selected(FieldT<M>& f, const SelectedPointsT<M>& sp,
                         const Geometry& geo, const PointsSelection& psel,
                         const Int multiplicity, const Int m,
                         const bool is_keeping_data = true)
@@ -330,7 +330,7 @@ void set_field_selected(Field<M>& f, const SelectedPoints<M>& sp,
 // -------------------------------------------
 
 template <typename M>
-void acc_field(Field<M>& f, const SelectedPoints<M>& sp, const Geometry& geo,
+void acc_field(FieldT<M>& f, const SelectedPointsT<M>& sp, const Geometry& geo,
                const PointsSelection& psel)
 {
   TIMER("acc_field(f,sp,geo,psel)");
@@ -356,7 +356,7 @@ void acc_field(Field<M>& f, const SelectedPoints<M>& sp, const Geometry& geo,
 }
 
 template <typename M>
-void field_glb_sum(SelectedPoints<M>& sp, const Field<M>& f)
+void field_glb_sum(SelectedPointsT<M>& sp, const FieldT<M>& f)
 {
   TIMER("field_glb_sum(sp,f)");
   sp.init();
@@ -367,7 +367,7 @@ void field_glb_sum(SelectedPoints<M>& sp, const Field<M>& f)
 }
 
 template <typename M>
-void field_glb_sum_tslice(SelectedPoints<M>& sp, const Field<M>& f,
+void field_glb_sum_tslice(SelectedPointsT<M>& sp, const FieldT<M>& f,
                           const Int t_dir = 3)
 {
   TIMER("field_glb_sum_tslice(sp,f)");
@@ -381,7 +381,7 @@ void field_glb_sum_tslice(SelectedPoints<M>& sp, const Field<M>& f,
 }
 
 template <typename M>
-void field_glb_max(SelectedPoints<M>& sp, const Field<M>& f)
+void field_glb_max(SelectedPointsT<M>& sp, const FieldT<M>& f)
 {
   TIMER("field_glb_max(sp,f)");
   sp.init();
@@ -392,7 +392,7 @@ void field_glb_max(SelectedPoints<M>& sp, const Field<M>& f)
 }
 
 template <typename M>
-void field_glb_min(SelectedPoints<M>& sp, const Field<M>& f)
+void field_glb_min(SelectedPointsT<M>& sp, const FieldT<M>& f)
 {
   TIMER("field_glb_min(sp,f)");
   sp.init();
@@ -403,7 +403,7 @@ void field_glb_min(SelectedPoints<M>& sp, const Field<M>& f)
 }
 
 template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>())>
-void set_u_rand(SelectedPoints<M>& sp, const PointsSelection& psel,
+void set_u_rand(SelectedPointsT<M>& sp, const PointsSelection& psel,
                 const RngState& rs, const RealD lower = -1.0,
                 const RealD upper = 1.0)
 {
@@ -431,7 +431,7 @@ void set_u_rand(SelectedPoints<M>& sp, const PointsSelection& psel,
 }
 
 template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>())>
-void set_g_rand(SelectedPoints<M>& sp, const PointsSelection& psel,
+void set_g_rand(SelectedPointsT<M>& sp, const PointsSelection& psel,
                 const RngState& rs, const RealD center = 0.0,
                 const RealD sigma = 1.0)
 {
@@ -462,7 +462,7 @@ void set_g_rand(SelectedPoints<M>& sp, const PointsSelection& psel,
 
 template <typename M>
 void lat_data_from_selected_points(LatDataT<ComplexD>& ld,
-                                   const SelectedPoints<M>& sp)
+                                   const SelectedPointsT<M>& sp)
 {
   TIMER("lat_data_from_selected_points(sp)");
   Qassert(is_composed_of_complex_d<M>());
@@ -477,7 +477,7 @@ void lat_data_from_selected_points(LatDataT<ComplexD>& ld,
 }
 
 template <typename M>
-void selected_points_from_lat_data(SelectedPoints<M>& sp,
+void selected_points_from_lat_data(SelectedPointsT<M>& sp,
                                    const LatDataT<ComplexD>& ld)
 {
   TIMER("selected_points_from_lat_data(sp,ld)");
@@ -496,7 +496,7 @@ void selected_points_from_lat_data(SelectedPoints<M>& sp,
 
 template <typename M>
 void lat_data_from_selected_points(LatDataT<RealD>& ld,
-                                   const SelectedPoints<M>& sp)
+                                   const SelectedPointsT<M>& sp)
 {
   TIMER("lat_data_from_selected_points(sp)");
   Qassert(is_composed_of_real_d<M>());
@@ -512,7 +512,7 @@ void lat_data_from_selected_points(LatDataT<RealD>& ld,
 }
 
 template <typename M>
-void selected_points_from_lat_data(SelectedPoints<M>& sp,
+void selected_points_from_lat_data(SelectedPointsT<M>& sp,
                                    const LatDataT<RealD>& ld)
 {
   TIMER("selected_points_from_lat_data(sp,ld)");
@@ -532,7 +532,7 @@ void selected_points_from_lat_data(SelectedPoints<M>& sp,
 
 template <typename M>
 void lat_data_from_selected_points(LatDataT<ComplexF>& ld,
-                                   const SelectedPoints<M>& sp)
+                                   const SelectedPointsT<M>& sp)
 {
   TIMER("lat_data_from_selected_points(sp)");
   Qassert(is_composed_of_complex_f<M>());
@@ -547,7 +547,7 @@ void lat_data_from_selected_points(LatDataT<ComplexF>& ld,
 }
 
 template <typename M>
-void selected_points_from_lat_data(SelectedPoints<M>& sp,
+void selected_points_from_lat_data(SelectedPointsT<M>& sp,
                                    const LatDataT<ComplexF>& ld)
 {
   TIMER("selected_points_from_lat_data(sp,ld)");
@@ -566,7 +566,7 @@ void selected_points_from_lat_data(SelectedPoints<M>& sp,
 
 template <typename M>
 void lat_data_from_selected_points(LatDataT<RealF>& ld,
-                                   const SelectedPoints<M>& sp)
+                                   const SelectedPointsT<M>& sp)
 {
   TIMER("lat_data_from_selected_points(sp)");
   Qassert(is_composed_of_real_f<M>());
@@ -582,7 +582,7 @@ void lat_data_from_selected_points(LatDataT<RealF>& ld,
 }
 
 template <typename M>
-void selected_points_from_lat_data(SelectedPoints<M>& sp,
+void selected_points_from_lat_data(SelectedPointsT<M>& sp,
                                    const LatDataT<RealF>& ld)
 {
   TIMER("selected_points_from_lat_data(sp,ld)");
@@ -602,7 +602,7 @@ void selected_points_from_lat_data(SelectedPoints<M>& sp,
 
 template <typename M>
 void lat_data_from_selected_points(LatDataT<Long>& ld,
-                                   const SelectedPoints<M>& sp)
+                                   const SelectedPointsT<M>& sp)
 {
   TIMER("lat_data_from_selected_points(sp)");
   Qassert(is_composed_of_long<M>());
@@ -617,7 +617,7 @@ void lat_data_from_selected_points(LatDataT<Long>& ld,
 }
 
 template <typename M>
-void selected_points_from_lat_data(SelectedPoints<M>& sp,
+void selected_points_from_lat_data(SelectedPointsT<M>& sp,
                                    const LatDataT<Long>& ld)
 {
   TIMER("selected_points_from_lat_data(sp,ld)");
@@ -636,7 +636,7 @@ void selected_points_from_lat_data(SelectedPoints<M>& sp,
 
 template <typename M>
 void lat_data_from_selected_points(LatDataT<Int>& ld,
-                                   const SelectedPoints<M>& sp)
+                                   const SelectedPointsT<M>& sp)
 {
   TIMER("lat_data_from_selected_points(sp)");
   Qassert(is_composed_of_int<M>());
@@ -651,7 +651,7 @@ void lat_data_from_selected_points(LatDataT<Int>& ld,
 }
 
 template <typename M>
-void selected_points_from_lat_data(SelectedPoints<M>& sp,
+void selected_points_from_lat_data(SelectedPointsT<M>& sp,
                                    const LatDataT<Int>& ld)
 {
   TIMER("selected_points_from_lat_data(sp,ld)");
@@ -673,7 +673,7 @@ void selected_points_from_lat_data(SelectedPoints<M>& sp,
 // remain the storage layer; these overloads expose only qlat::LatData.
 
 template <typename M>
-void lat_data_from_selected_points(LatData& ld, const SelectedPoints<M>& sp)
+void lat_data_from_selected_points(LatData& ld, const SelectedPointsT<M>& sp)
 {
   if (is_composed_of_complex_d<M>()) {
     LatDataT<ComplexD> ld0;
@@ -705,7 +705,7 @@ void lat_data_from_selected_points(LatData& ld, const SelectedPoints<M>& sp)
 }
 
 template <typename M>
-void selected_points_from_lat_data(SelectedPoints<M>& sp, const LatData& ld)
+void selected_points_from_lat_data(SelectedPointsT<M>& sp, const LatData& ld)
 {
   if (is_composed_of_complex_d<M>()) {
     const LatDataT<ComplexD>& view = ld.as_typed<ComplexD>();
@@ -733,7 +733,7 @@ void selected_points_from_lat_data(SelectedPoints<M>& sp, const LatData& ld)
 // -------------------------------------------
 
 template <typename M>
-void save_selected_points(const SelectedPoints<M>& sp, QFile& qfile,
+void save_selected_points(const SelectedPointsT<M>& sp, QFile& qfile,
                           const bool is_sync_node)
 {
   TIMER_VERBOSE("save_selected_points(sp,qfile,is_sync_node)");
@@ -780,7 +780,7 @@ void save_selected_points(const SelectedPoints<M>& sp, QFile& qfile,
 }
 
 template <typename M>
-void load_selected_points(SelectedPoints<M>& sp, QFile& qfile,
+void load_selected_points(SelectedPointsT<M>& sp, QFile& qfile,
                           const bool is_sync_node)
 {
   TIMER_VERBOSE("load_selected_points(sp,qfile,is_sync_node)");
@@ -860,7 +860,7 @@ void load_selected_points(SelectedPoints<M>& sp, QFile& qfile,
 }
 
 template <typename M>
-void save_selected_points(const SelectedPoints<M>& sp, const std::string& fn,
+void save_selected_points(const SelectedPointsT<M>& sp, const std::string& fn,
                           const bool is_sync_node)
 {
   TIMER("save_selected_points(sp,fn,is_sync_node)");
@@ -878,7 +878,7 @@ void save_selected_points(const SelectedPoints<M>& sp, const std::string& fn,
 }
 
 template <typename M>
-void load_selected_points(SelectedPoints<M>& sp, const std::string& fn,
+void load_selected_points(SelectedPointsT<M>& sp, const std::string& fn,
                           const bool is_sync_node)
 {
   TIMER("load_selected_points(sp,fn,is_sync_node)");
@@ -895,7 +895,7 @@ void load_selected_points(SelectedPoints<M>& sp, const std::string& fn,
 }
 
 template <typename M>
-std::string save_selected_points_str(const SelectedPoints<M>& sp,
+std::string save_selected_points_str(const SelectedPointsT<M>& sp,
                                      const bool is_sync_node)
 // Right now only return content at node root.
 // Only returns content from node root (root=0) if is_sync_node.
@@ -907,7 +907,7 @@ std::string save_selected_points_str(const SelectedPoints<M>& sp,
   std::string ret;
   if (not is_sync_node or get_id_node() == root) {
     qfile =
-        qfopen(QFileType::String, "/ save SelectedPoints /", QFileMode::Write);
+        qfopen(QFileType::String, "/ save SelectedPointsT /", QFileMode::Write);
     save_selected_points(sp, qfile, false);
     ret = qfile.content();
     qfclose(qfile);
@@ -919,7 +919,7 @@ std::string save_selected_points_str(const SelectedPoints<M>& sp,
 }
 
 template <typename M>
-void load_selected_points_str(SelectedPoints<M>& sp, std::string& content,
+void load_selected_points_str(SelectedPointsT<M>& sp, std::string& content,
                               const bool is_sync_node)
 // Allow to destroy `content` to be more efficient.
 // Only need to set the content at node root.
@@ -928,7 +928,7 @@ void load_selected_points_str(SelectedPoints<M>& sp, std::string& content,
   const Int root = 0;
   QFile qfile;
   if (not is_sync_node or get_id_node() == root) {
-    qfile = qfopen(QFileType::String, "/ load SelectedPoints /",
+    qfile = qfopen(QFileType::String, "/ load SelectedPointsT /",
                    QFileMode::Read, content);
     load_selected_points(sp, qfile, false);
     qfclose(qfile);
@@ -948,122 +948,122 @@ void load_selected_points_str(SelectedPoints<M>& sp, std::string& content,
 
 #define QLAT_EXTERN_TEMPLATE(TYPENAME)                                        \
                                                                               \
-  QLAT_EXTERN template SelectedPoints<TYPENAME>& operator+= <TYPENAME>(       \
-      SelectedPoints<TYPENAME> & f, const SelectedPoints<TYPENAME>& f1);      \
+  QLAT_EXTERN template SelectedPointsT<TYPENAME>& operator+= <TYPENAME>(       \
+      SelectedPointsT<TYPENAME> & f, const SelectedPointsT<TYPENAME>& f1);      \
                                                                               \
-  QLAT_EXTERN template SelectedPoints<TYPENAME>& operator-= <TYPENAME>(       \
-      SelectedPoints<TYPENAME> & f, const SelectedPoints<TYPENAME>& f1);      \
+  QLAT_EXTERN template SelectedPointsT<TYPENAME>& operator-= <TYPENAME>(       \
+      SelectedPointsT<TYPENAME> & f, const SelectedPointsT<TYPENAME>& f1);      \
                                                                               \
-  QLAT_EXTERN template SelectedPoints<TYPENAME>& operator*=                   \
-      <TYPENAME>(SelectedPoints<TYPENAME> & f, const double factor);          \
+  QLAT_EXTERN template SelectedPointsT<TYPENAME>& operator*=                   \
+      <TYPENAME>(SelectedPointsT<TYPENAME> & f, const double factor);          \
                                                                               \
-  QLAT_EXTERN template SelectedPoints<TYPENAME>& operator*=                   \
-      <TYPENAME>(SelectedPoints<TYPENAME> & f, const ComplexD factor);        \
+  QLAT_EXTERN template SelectedPointsT<TYPENAME>& operator*=                   \
+      <TYPENAME>(SelectedPointsT<TYPENAME> & f, const ComplexD factor);        \
                                                                               \
   QLAT_EXTERN template void only_keep_selected_points<TYPENAME>(              \
-      Field<TYPENAME> & f, const PointsSelection& psel);                      \
+      FieldT<TYPENAME> & f, const PointsSelection& psel);                      \
                                                                               \
   QLAT_EXTERN template double qnorm<TYPENAME>(                                \
-      const SelectedPoints<TYPENAME>& sp);                                    \
+      const SelectedPointsT<TYPENAME>& sp);                                    \
                                                                               \
   QLAT_EXTERN template void qnorm_field<TYPENAME>(                            \
-      SelectedPoints<double> & sp, const SelectedPoints<TYPENAME>& sp1);      \
+      SelectedPointsT<double> & sp, const SelectedPointsT<TYPENAME>& sp1);      \
                                                                               \
   QLAT_EXTERN template void set_selected_points<TYPENAME>(                    \
-      SelectedPoints<TYPENAME> & sp, const Field<TYPENAME>& f,                \
+      SelectedPointsT<TYPENAME> & sp, const FieldT<TYPENAME>& f,                \
       const PointsSelection& psel);                                           \
                                                                               \
   QLAT_EXTERN template void set_selected_points<TYPENAME>(                    \
-      SelectedPoints<TYPENAME> & sp, const Field<TYPENAME>& f,                \
+      SelectedPointsT<TYPENAME> & sp, const FieldT<TYPENAME>& f,                \
       const PointsSelection& psel, const Int m);                              \
                                                                               \
   QLAT_EXTERN template void set_selected_points<TYPENAME>(                    \
-      SelectedPoints<TYPENAME> & sp, const SelectedPoints<TYPENAME>& sp0,     \
+      SelectedPointsT<TYPENAME> & sp, const SelectedPointsT<TYPENAME>& sp0,     \
       const PointsSelection& psel, const PointsSelection& psel0,              \
       const bool is_keeping_data);                                            \
                                                                               \
   QLAT_EXTERN template void set_field_selected<TYPENAME>(                     \
-      Field<TYPENAME> & f, const SelectedPoints<TYPENAME>& sp,                \
+      FieldT<TYPENAME> & f, const SelectedPointsT<TYPENAME>& sp,                \
       const Geometry& geo_, const PointsSelection& psel,                      \
       const bool is_keeping_data);                                            \
                                                                               \
   QLAT_EXTERN template void set_field_selected<TYPENAME>(                     \
-      Field<TYPENAME> & f, const SelectedPoints<TYPENAME>& sp,                \
+      FieldT<TYPENAME> & f, const SelectedPointsT<TYPENAME>& sp,                \
       const Geometry& geo_, const PointsSelection& psel,                      \
       const Int multiplicity, const Int m, const bool is_keeping_data);       \
                                                                               \
   QLAT_EXTERN template void acc_field<TYPENAME>(                              \
-      Field<TYPENAME> & f, const SelectedPoints<TYPENAME>& sp,                \
+      FieldT<TYPENAME> & f, const SelectedPointsT<TYPENAME>& sp,                \
       const Geometry& geo_, const PointsSelection& psel);                     \
                                                                               \
   QLAT_EXTERN template void field_glb_sum_tslice<TYPENAME>(                   \
-      SelectedPoints<TYPENAME> & sp, const Field<TYPENAME>& f,                \
+      SelectedPointsT<TYPENAME> & sp, const FieldT<TYPENAME>& f,                \
       const Int t_dir);                                                       \
                                                                               \
   QLAT_EXTERN template void lat_data_from_selected_points<TYPENAME>(          \
-      LatDataT<ComplexD> & ld, const SelectedPoints<TYPENAME>& sp);           \
+      LatDataT<ComplexD> & ld, const SelectedPointsT<TYPENAME>& sp);           \
                                                                               \
   QLAT_EXTERN template void selected_points_from_lat_data<TYPENAME>(          \
-      SelectedPoints<TYPENAME> & sp, const LatDataT<ComplexD>& ld);           \
+      SelectedPointsT<TYPENAME> & sp, const LatDataT<ComplexD>& ld);           \
                                                                               \
   QLAT_EXTERN template void lat_data_from_selected_points<TYPENAME>(          \
-      LatDataT<RealD> & ld, const SelectedPoints<TYPENAME>& sp);              \
+      LatDataT<RealD> & ld, const SelectedPointsT<TYPENAME>& sp);              \
                                                                               \
   QLAT_EXTERN template void selected_points_from_lat_data<TYPENAME>(          \
-      SelectedPoints<TYPENAME> & sp, const LatDataT<RealD>& ld);              \
+      SelectedPointsT<TYPENAME> & sp, const LatDataT<RealD>& ld);              \
                                                                               \
   QLAT_EXTERN template void lat_data_from_selected_points<TYPENAME>(          \
-      LatDataT<ComplexF> & ld, const SelectedPoints<TYPENAME>& sp);           \
+      LatDataT<ComplexF> & ld, const SelectedPointsT<TYPENAME>& sp);           \
                                                                               \
   QLAT_EXTERN template void selected_points_from_lat_data<TYPENAME>(          \
-      SelectedPoints<TYPENAME> & sp, const LatDataT<ComplexF>& ld);           \
+      SelectedPointsT<TYPENAME> & sp, const LatDataT<ComplexF>& ld);           \
                                                                               \
   QLAT_EXTERN template void lat_data_from_selected_points<TYPENAME>(          \
-      LatDataT<RealF> & ld, const SelectedPoints<TYPENAME>& sp);              \
+      LatDataT<RealF> & ld, const SelectedPointsT<TYPENAME>& sp);              \
                                                                               \
   QLAT_EXTERN template void selected_points_from_lat_data<TYPENAME>(          \
-      SelectedPoints<TYPENAME> & sp, const LatDataT<RealF>& ld);              \
+      SelectedPointsT<TYPENAME> & sp, const LatDataT<RealF>& ld);              \
                                                                               \
   QLAT_EXTERN template void lat_data_from_selected_points<TYPENAME>(          \
-      LatDataT<Long> & ld, const SelectedPoints<TYPENAME>& sp);               \
+      LatDataT<Long> & ld, const SelectedPointsT<TYPENAME>& sp);               \
                                                                               \
   QLAT_EXTERN template void selected_points_from_lat_data<TYPENAME>(          \
-      SelectedPoints<TYPENAME> & sp, const LatDataT<Long>& ld);               \
+      SelectedPointsT<TYPENAME> & sp, const LatDataT<Long>& ld);               \
                                                                               \
   QLAT_EXTERN template void lat_data_from_selected_points<TYPENAME>(          \
-      LatDataT<Int> & ld, const SelectedPoints<TYPENAME>& sp);                \
+      LatDataT<Int> & ld, const SelectedPointsT<TYPENAME>& sp);                \
                                                                               \
   QLAT_EXTERN template void selected_points_from_lat_data<TYPENAME>(          \
-      SelectedPoints<TYPENAME> & sp, const LatDataT<Int>& ld);                \
+      SelectedPointsT<TYPENAME> & sp, const LatDataT<Int>& ld);                \
                                                                               \
   QLAT_EXTERN template void save_selected_points<TYPENAME>(                   \
-      const SelectedPoints<TYPENAME>& sp, QFile& qfile,                       \
+      const SelectedPointsT<TYPENAME>& sp, QFile& qfile,                       \
       const bool is_sync_node);                                               \
                                                                               \
   QLAT_EXTERN template void load_selected_points<TYPENAME>(                   \
-      SelectedPoints<TYPENAME> & sp, QFile & qfile, const bool is_sync_node); \
+      SelectedPointsT<TYPENAME> & sp, QFile & qfile, const bool is_sync_node); \
                                                                               \
   QLAT_EXTERN template void save_selected_points<TYPENAME>(                   \
-      const SelectedPoints<TYPENAME>& sp, const std::string& fn,              \
+      const SelectedPointsT<TYPENAME>& sp, const std::string& fn,              \
       const bool is_sync_node);                                               \
                                                                               \
   QLAT_EXTERN template void load_selected_points<TYPENAME>(                   \
-      SelectedPoints<TYPENAME> & sp, const std::string& fn,                   \
+      SelectedPointsT<TYPENAME> & sp, const std::string& fn,                   \
       const bool is_sync_node);                                               \
                                                                               \
   QLAT_EXTERN template std::string save_selected_points_str<TYPENAME>(        \
-      const SelectedPoints<TYPENAME>& sp, const bool is_sync_node);           \
+      const SelectedPointsT<TYPENAME>& sp, const bool is_sync_node);           \
                                                                               \
   QLAT_EXTERN template void load_selected_points_str<TYPENAME>(               \
-      SelectedPoints<TYPENAME> & sp, std::string & content,                   \
+      SelectedPointsT<TYPENAME> & sp, std::string & content,                   \
       const bool is_sync_node);                                               \
                                                                               \
   QLAT_EXTERN template void set_u_rand<TYPENAME>(                             \
-      SelectedPoints<TYPENAME> & sp, const PointsSelection& psel,             \
+      SelectedPointsT<TYPENAME> & sp, const PointsSelection& psel,             \
       const RngState& rs, const RealD lower, const RealD upper);              \
                                                                               \
   QLAT_EXTERN template void set_g_rand<TYPENAME>(                             \
-      SelectedPoints<TYPENAME> & sp, const PointsSelection& psel,             \
+      SelectedPointsT<TYPENAME> & sp, const PointsSelection& psel,             \
       const RngState& rs, const RealD center, const RealD sigma)
 
 QLAT_CALL_WITH_TYPES(QLAT_EXTERN_TEMPLATE);

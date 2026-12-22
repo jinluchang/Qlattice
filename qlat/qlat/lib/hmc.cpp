@@ -128,7 +128,7 @@ void set_rand_gauge_momentum(GaugeMomentum& gm, const RealD sigma,
   set_g_rand_anti_hermitian_matrix_field(gm, rs, sigma);
 }
 
-void set_rand_gauge_momentum(GaugeMomentum& gm, const Field<RealD>& mf,
+void set_rand_gauge_momentum(GaugeMomentum& gm, const FieldT<RealD>& mf,
                              const RngState& rs)
 //  Creates a field of antihermitian 3x3 complex matrices with each complex
 //  element drawn at random from a gaussian distribution with zero mean.
@@ -182,7 +182,7 @@ RealD gm_hamilton_node(const GaugeMomentum& gm)
   return sum;
 }
 
-RealD gm_hamilton_node(const GaugeMomentum& gm, const Field<RealD>& mf)
+RealD gm_hamilton_node(const GaugeMomentum& gm, const FieldT<RealD>& mf)
 {
   TIMER("gm_hamilton_node");
   const Geometry geo = geo_resize(gm.geo());
@@ -357,7 +357,7 @@ void gf_evolve_dual(GaugeField& gf, const GaugeMomentum& gm_dual,
   });
 }
 
-void gf_evolve(GaugeField& gf, const GaugeMomentum& gm, const Field<RealD>& mf,
+void gf_evolve(GaugeField& gf, const GaugeMomentum& gm, const FieldT<RealD>& mf,
                const RealD step_size)
 //  U(t+dt) = exp(pi * dt / mass) U(t)
 {
@@ -382,7 +382,7 @@ void gf_evolve(GaugeField& gf, const GaugeMomentum& gm, const Field<RealD>& mf,
 }
 
 void gf_evolve_dual(GaugeField& gf, const GaugeMomentum& gm_dual,
-                    const Field<RealD>& mf_dual, const RealD step_size)
+                    const FieldT<RealD>& mf_dual, const RealD step_size)
 //  U(t+dt) = U(t) exp(-pi_dual * dt / mass)
 {
   TIMER("gf_evolve_dual");
@@ -405,8 +405,8 @@ void gf_evolve_dual(GaugeField& gf, const GaugeMomentum& gm_dual,
   });
 }
 
-void field_color_matrix_exp(Field<ColorMatrix>& fc,
-                            const Field<ColorMatrix>& fc1, const ComplexD coef)
+void field_color_matrix_exp(FieldT<ColorMatrix>& fc,
+                            const FieldT<ColorMatrix>& fc1, const ComplexD coef)
 {
   TIMER("field_color_matrix_exp");
   const Geometry geo = fc1.geo();
@@ -422,9 +422,9 @@ void field_color_matrix_exp(Field<ColorMatrix>& fc,
   });
 }
 
-void field_color_matrix_mul(Field<ColorMatrix>& fc,
-                            const Field<ColorMatrix>& fc1,
-                            const Field<ColorMatrix>& fc2)
+void field_color_matrix_mul(FieldT<ColorMatrix>& fc,
+                            const FieldT<ColorMatrix>& fc1,
+                            const FieldT<ColorMatrix>& fc2)
 {
   TIMER("field_color_matrix_mul");
   const Geometry geo = fc1.geo();
@@ -563,8 +563,8 @@ void set_gm_force_dual(GaugeMomentum& gm_force_dual, const GaugeField& gf,
 }
 
 RealD project_gauge_transform(GaugeMomentum& gm, GaugeMomentum& gm_dual,
-                              const Field<RealD>& mf,
-                              const Field<RealD>& mf_dual)
+                              const FieldT<RealD>& mf,
+                              const FieldT<RealD>& mf_dual)
 // return qnorm of the change / geo.total_volume()
 // (up to an overall coefficient)
 {
@@ -582,14 +582,14 @@ RealD project_gauge_transform(GaugeMomentum& gm, GaugeMomentum& gm_dual,
   GaugeMomentum gm2_ext;
   gm2_ext.init(geo_ext, 4);
   gm2_ext = gm_dual;
-  Field<RealD> mf2_ext;
+  FieldT<RealD> mf2_ext;
   mf2_ext.init(geo_ext, 4);
   mf2_ext = mf_dual;
   refresh_expanded_1(gm2_ext);
   refresh_expanded_1(mf2_ext);
   const Coordinate expand_right = Coordinate(1, 1, 1, 1);
   const Geometry geo_extr = geo_resize(geo, Coordinate(), expand_right);
-  Field<ColorMatrix> gm_ag_ext;
+  FieldT<ColorMatrix> gm_ag_ext;
   gm_ag_ext.init(geo_extr, 1);
   qacc_for(index, geo.local_volume(), {
     const Geometry& geo = gm.geo();
@@ -639,7 +639,7 @@ RealD project_gauge_transform(GaugeMomentum& gm, GaugeMomentum& gm_dual,
 }
 
 void set_gauge_transform_momentum(GaugeMomentum& gm, GaugeMomentum& gm_dual,
-                                  const Field<ColorMatrix>& gtm)
+                                  const FieldT<ColorMatrix>& gtm)
 // Set `gm` and `gm_dual` with `gtm`.
 // The overall effects of `gm` and `gm_dual` with `gf_evolve` and
 // `gf_evolve_dual` is a pure gauge transformation from `gtm`. The name `gtm`
@@ -657,7 +657,7 @@ void set_gauge_transform_momentum(GaugeMomentum& gm, GaugeMomentum& gm_dual,
   Qassert(gm_dual.multiplicity == 4);
   const Coordinate expand_right = Coordinate(1, 1, 1, 1);
   const Geometry geo_ext = geo_resize(geo, Coordinate(), expand_right);
-  Field<ColorMatrix> gtm_ext;
+  FieldT<ColorMatrix> gtm_ext;
   gtm_ext.init(geo_ext, 1);
   gtm_ext = gtm;
   refresh_expanded_1(gtm_ext);
@@ -675,7 +675,7 @@ void set_gauge_transform_momentum(GaugeMomentum& gm, GaugeMomentum& gm_dual,
   });
 }
 
-void dot_gauge_momentum(Field<RealD>& f, const GaugeMomentum& gm1,
+void dot_gauge_momentum(FieldT<RealD>& f, const GaugeMomentum& gm1,
                         const GaugeMomentum& gm2)
 {
   TIMER("dot_gauge_momentum(f,gm1,gm2)");
@@ -694,8 +694,8 @@ void dot_gauge_momentum(Field<RealD>& f, const GaugeMomentum& gm1,
   });
 }
 
-void set_anti_hermitian_matrix_from_basis(Field<ColorMatrix>& fc,
-                                          const Field<RealD>& basis)
+void set_anti_hermitian_matrix_from_basis(FieldT<ColorMatrix>& fc,
+                                          const FieldT<RealD>& basis)
 // fc[x, m] = \sum_a T_a * basis[x, m * 8 + a]
 // T_a^dagger = -T_a
 // Tr[T_a T_b] = -2 \delta_{a,b}
@@ -720,8 +720,8 @@ void set_anti_hermitian_matrix_from_basis(Field<ColorMatrix>& fc,
   });
 }
 
-void set_basis_from_anti_hermitian_matrix(Field<RealD>& basis,
-                                          const Field<ColorMatrix>& fc)
+void set_basis_from_anti_hermitian_matrix(FieldT<RealD>& basis,
+                                          const FieldT<ColorMatrix>& fc)
 // fc[x, m] = \sum_a T_a * basis[x, m * 8 + a]
 // T_a^dagger = -T_a
 // Tr[T_a T_b] = -2 \delta_{a,b}

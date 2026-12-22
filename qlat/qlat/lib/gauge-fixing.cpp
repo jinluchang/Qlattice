@@ -46,7 +46,7 @@ static qacc RealD gf_get_functional_density(const GaugeField& gf,
 }
 
 // Per-site density of the divergence: Tr[D(x) D(x)^dagger].
-static qacc RealD gf_get_divergence_density(const Field<ColorMatrix>& D,
+static qacc RealD gf_get_divergence_density(const FieldT<ColorMatrix>& D,
                                             const Coordinate& xl)
 {
   const ColorMatrix& d = D.get_elem(xl);
@@ -59,7 +59,7 @@ static qacc RealD gf_get_divergence_density(const Field<ColorMatrix>& D,
   return norm2;
 }
 
-void gf_set_random_local_gradient(Field<ColorMatrix>& D, const GaugeField& gf,
+void gf_set_random_local_gradient(FieldT<ColorMatrix>& D, const GaugeField& gf,
                                   const GaugeField& gfe,
                                   const std::vector<Int>& dirs)
 // gfe is the expanded copy of gf (neighbour links are available)
@@ -92,7 +92,7 @@ void gf_set_random_local_gradient(Field<ColorMatrix>& D, const GaugeField& gf,
 
 void gf_functional_and_divergence(RealD& functional, RealD& divergence,
                                   const GaugeField& gf,
-                                  const Field<ColorMatrix>& D,
+                                  const FieldT<ColorMatrix>& D,
                                   const std::vector<Int>& dirs)
 // Gauge functional of `gf` and divergence of the gradient `D`, in ONE pass over
 // the sites and with ONE reduction.  Both are reduced quantities of the same
@@ -106,7 +106,7 @@ void gf_functional_and_divergence(RealD& functional, RealD& divergence,
   const array<Int, 4> dirs_arr = get_dirs_arr(dirs);
   const Geometry& geo = gf.geo();
   Qassert(is_matching_geo(geo, D.geo()));
-  Field<RealD> f;
+  FieldT<RealD> f;
   f.init(geo, functional_and_divergence_multiplicity);
   qacc_for(index, geo.local_volume(), {
     const Geometry& geo = gf.geo();
@@ -122,8 +122,8 @@ void gf_functional_and_divergence(RealD& functional, RealD& divergence,
   divergence = std::sqrt(sums[1] / (geo.total_volume() * 3.0));
 }
 
-void gf_update_gauge_field(GaugeField& gf, const Field<ColorMatrix>& g,
-                           const Field<ColorMatrix>& ge)
+void gf_update_gauge_field(GaugeField& gf, const FieldT<ColorMatrix>& g,
+                           const FieldT<ColorMatrix>& ge)
 // ge is the expanded copy of g (g(x+mu) is available)
 //
 // One pass over the sites, with the `mu` loop inside it: the update of the link
@@ -151,7 +151,7 @@ void gf_update_gauge_field(GaugeField& gf, const Field<ColorMatrix>& g,
 
 }  // namespace
 
-void gf_gauge_gradient(Field<ColorMatrix>& D, const GaugeField& gf,
+void gf_gauge_gradient(FieldT<ColorMatrix>& D, const GaugeField& gf,
                        const std::vector<Int>& dirs)
 {
   TIMER("gf_gauge_gradient");
@@ -168,7 +168,7 @@ RealD gf_gauge_functional(const GaugeField& gf, const std::vector<Int>& dirs)
   const Int n_dirs = (Int)dirs.size();
   const array<Int, 4> dirs_arr = get_dirs_arr(dirs);
   const Geometry& geo = gf.geo();
-  Field<RealD> f;
+  FieldT<RealD> f;
   f.init(geo, 1);
   qacc_for(index, geo.local_volume(), {
     const Geometry& geo = gf.geo();
@@ -179,11 +179,11 @@ RealD gf_gauge_functional(const GaugeField& gf, const std::vector<Int>& dirs)
   return sum / (geo.total_volume() * (RealD)n_dirs * 3.0);
 }
 
-RealD gf_gauge_divergence_from_gradient(const Field<ColorMatrix>& D)
+RealD gf_gauge_divergence_from_gradient(const FieldT<ColorMatrix>& D)
 {
   TIMER("gf_gauge_divergence_from_gradient");
   const Geometry& geo = D.geo();
-  Field<RealD> f;
+  FieldT<RealD> f;
   f.init(geo, 1);
   qacc_for(index, geo.local_volume(), {
     const Geometry& geo = D.geo();
@@ -196,16 +196,16 @@ RealD gf_gauge_divergence_from_gradient(const Field<ColorMatrix>& D)
 
 RealD gf_gauge_divergence(const GaugeField& gf, const std::vector<Int>& dirs)
 {
-  Field<ColorMatrix> D;
+  FieldT<ColorMatrix> D;
   gf_gauge_gradient(D, gf, dirs);
   return gf_gauge_divergence_from_gradient(D);
 }
 
-RealD gf_gauge_unitarity_error(const Field<ColorMatrix>& f)
+RealD gf_gauge_unitarity_error(const FieldT<ColorMatrix>& f)
 {
   TIMER("gf_gauge_unitarity_error");
   const Geometry& geo = f.geo();
-  Field<RealD> f_err;
+  FieldT<RealD> f_err;
   f_err.init(geo, 1);
   qacc_for(index, geo.local_volume(), {
     const Geometry& geo = f.geo();
@@ -257,14 +257,14 @@ GaugeFixingInfo gf_fix_gauge(GaugeTransform& gt, const GaugeField& gf,
   // Accumulated gauge transformation: (gt * gf) is the gauge-fixed field.
   gt.init(geo);
   set_unit(gt);
-  Field<ColorMatrix> D;
+  FieldT<ColorMatrix> D;
   // `D` must be on the expanded geometry: gf_set_random_local_gradient() calls
   // D.init(gf.geo(), 1) and its `gf` argument is now the expanded `gfe`, so a
-  // compact `D` would trip Field::init's compact -> expanded Qassert.
+  // compact `D` would trip FieldT::init's compact -> expanded Qassert.
   D.init(geo_expanded, 1);
   GaugeTransform gt_step;
   gt_step.init(geo);
-  Field<ColorMatrix> ge;
+  FieldT<ColorMatrix> ge;
   ge.init(geo_expanded, 1);
   GaugeFixingInfo info;
   info.converged = false;

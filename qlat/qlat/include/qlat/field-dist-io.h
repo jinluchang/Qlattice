@@ -122,7 +122,7 @@ crc32_t dist_crc32(const std::vector<DistData<M>>& dds, const Int num_node)
 }
 
 template <typename M>
-crc32_t field_dist_crc32(const Field<M>& f)
+crc32_t field_dist_crc32(const FieldT<M>& f)
 {
   std::vector<DistData<M>> dds(1);
   dds[0].id_node = f.geo().geon.id_node;
@@ -293,11 +293,11 @@ Long dist_write_dist_data(const std::vector<DistData<M>>& dds,
 }
 
 template <typename M>
-Long dist_write_fields(const std::vector<ConstHandleGeneric<Field<M>>>& fs,
+Long dist_write_fields(const std::vector<ConstHandleGeneric<FieldT<M>>>& fs,
                        const Int num_node, const std::string& path)
 {
   for (Int k = 0; k < (int)fs.size(); ++k) {
-    const Field<M>& f = fs[k]();
+    const FieldT<M>& f = fs[k]();
     const Int id_node = f.geo().geon.id_node;
     if (id_node == 0) {
       dist_mkdir(path + ".partial", id_node);
@@ -327,10 +327,10 @@ Long dist_write_fields(const std::vector<ConstHandleGeneric<Field<M>>>& fs,
 }
 
 template <typename M>
-Long dist_write_fields(const std::vector<Field<M>>& fs, const Int num_node,
+Long dist_write_fields(const std::vector<FieldT<M>>& fs, const Int num_node,
                        const std::string& path)
 {
-  std::vector<ConstHandleGeneric<Field<M>>> fhs(fs.size());
+  std::vector<ConstHandleGeneric<FieldT<M>>> fhs(fs.size());
   for (size_t i = 0; i < fs.size(); ++i) {
     fhs[i].init(fs[i]);
   }
@@ -338,12 +338,12 @@ Long dist_write_fields(const std::vector<Field<M>>& fs, const Int num_node,
 }
 
 template <typename M>
-Long dist_write_field(const Field<M>& f, const std::string& path)
+Long dist_write_field(const FieldT<M>& f, const std::string& path)
 // interface_function
 {
   TIMER_VERBOSE("dist_write_field");
   qassert(f.geo().is_only_local);
-  std::vector<ConstHandleGeneric<Field<M>>> fs(1);
+  std::vector<ConstHandleGeneric<FieldT<M>>> fs(1);
   fs[0].init(f);
   return dist_write_fields(fs, get_num_node(), path);
 }
@@ -444,7 +444,7 @@ Long dist_read_dist_data(const std::vector<DistData<M>>& dds,
 }
 
 template <typename M>
-Long dist_read_fields(std::vector<Field<M>>& fs, Geometry& geo,
+Long dist_read_fields(std::vector<FieldT<M>>& fs, Geometry& geo,
                       Int& multiplicity, Coordinate& new_size_node,
                       const std::string& path)
 // will clear fs before read

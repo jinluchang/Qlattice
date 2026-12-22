@@ -146,7 +146,7 @@ struct InverterDomainWall {
   void setup(const GaugeField& gf_, const FermionAction& fa_)
   {
     TIMER_VERBOSE("Inv::setup(gf,fa)");
-    set_geo_box(geo, geo_resize(gf_.geo()), geo.get_mem_type());
+    set_geo_box(geo, geo_resize(gf_.geo()), MemType::Both);
     gf.init();
     set_left_expanded_gauge_field(gf, gf_);
     fa = fa_;
@@ -157,7 +157,7 @@ struct InverterDomainWall {
              const InverterParams& ip_)
   {
     TIMER_VERBOSE("Inv::setup(gf,fa)");
-    set_geo_box(geo, geo_resize(gf_.geo()), geo.get_mem_type());
+    set_geo_box(geo, geo_resize(gf_.geo()), MemType::Both);
     gf.init();
     set_left_expanded_gauge_field(gf, gf_);
     fa = fa_;
@@ -168,7 +168,7 @@ struct InverterDomainWall {
   void setup(const GaugeField& gf_, const FermionAction& fa_, LowModes& lm_)
   {
     TIMER_VERBOSE("Inv::setup(gf,fa,lm)");
-    set_geo_box(geo, geo_resize(gf_.geo()), geo.get_mem_type());
+    set_geo_box(geo, geo_resize(gf_.geo()), MemType::Both);
     gf.init();
     set_left_expanded_gauge_field(gf, gf_);
     fa = fa_;

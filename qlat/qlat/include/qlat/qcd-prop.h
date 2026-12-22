@@ -247,7 +247,7 @@ void set_rand_u1_src_psel(Propagator4d& prop, FieldM<ComplexD, 1>& fu1,
                           const PointsSelection& psel, const Geometry& geo_,
                           const RngState& rs);
 
-void set_rand_u1_sol_psel(SelectedPoints<WilsonMatrix>& sp_prop,
+void set_rand_u1_sol_psel(SelectedPointsT<WilsonMatrix>& sp_prop,
                           const Propagator4d& prop,
                           const FieldM<ComplexD, 1>& fu1,
                           const PointsSelection& psel);
@@ -255,15 +255,15 @@ void set_rand_u1_sol_psel(SelectedPoints<WilsonMatrix>& sp_prop,
 void set_rand_u1_src_fsel(Propagator4d& prop, FieldM<ComplexD, 1>& fu1,
                           const FieldSelection& fsel, const RngState& rs);
 
-void set_rand_u1_sol_fsel(SelectedField<WilsonMatrix>& sf_prop,
+void set_rand_u1_sol_fsel(SelectedFieldT<WilsonMatrix>& sf_prop,
                           const Propagator4d& prop,
                           const FieldM<ComplexD, 1>& fu1,
                           const FieldSelection& fsel);
 
-void set_rand_vol_u1(Field<ComplexD>& fu1, const Geometry& geo_input,
+void set_rand_vol_u1(FieldT<ComplexD>& fu1, const Geometry& geo_input,
                      const Int multiplicity, const RngState& rs);
 
-void set_rand_vol_u1_src(Propagator4d& prop, const Field<ComplexD>& fu1);
+void set_rand_vol_u1_src(Propagator4d& prop, const FieldT<ComplexD>& fu1);
 
 void set_mom_src_fermion_field(FermionField4d& ff, const CoordinateD& lmom,
                                const Int cs);
@@ -376,27 +376,27 @@ void convert_wm_from_mspincolor(Propagator4d& prop_wm,
 void convert_mspincolor_from_wm(Propagator4d& prop_msc,
                                 const Propagator4d& prop_wm);
 
-void convert_wm_from_mspincolor(SelectedField<WilsonMatrix>& prop_wm,
-                                const SelectedField<WilsonMatrix>& prop_msc);
+void convert_wm_from_mspincolor(SelectedFieldT<WilsonMatrix>& prop_wm,
+                                const SelectedFieldT<WilsonMatrix>& prop_msc);
 
-void convert_mspincolor_from_wm(SelectedField<WilsonMatrix>& prop_msc,
-                                const SelectedField<WilsonMatrix>& prop_wm);
+void convert_mspincolor_from_wm(SelectedFieldT<WilsonMatrix>& prop_msc,
+                                const SelectedFieldT<WilsonMatrix>& prop_wm);
 
-void convert_wm_from_mspincolor(SelectedPoints<WilsonMatrix>& prop_wm,
-                                const SelectedPoints<WilsonMatrix>& prop_msc);
+void convert_wm_from_mspincolor(SelectedPointsT<WilsonMatrix>& prop_wm,
+                                const SelectedPointsT<WilsonMatrix>& prop_msc);
 
-void convert_mspincolor_from_wm(SelectedPoints<WilsonMatrix>& prop_msc,
-                                const SelectedPoints<WilsonMatrix>& prop_wm);
+void convert_mspincolor_from_wm(SelectedPointsT<WilsonMatrix>& prop_msc,
+                                const SelectedPointsT<WilsonMatrix>& prop_wm);
 
 void set_t_range_flip_tpbc_with_tslice(int& t_start, Int& t_stop,
                                        const Int tslice_flip_tpbc,
                                        const Int t_size);
 
-void flip_tpbc_with_tslice(SelectedPoints<WilsonMatrix>& ps_prop,
+void flip_tpbc_with_tslice(SelectedPointsT<WilsonMatrix>& ps_prop,
                            const PointsSelection& psel,
                            const Int tslice_flip_tpbc, const Int t_size);
 
-void flip_tpbc_with_tslice(SelectedField<WilsonMatrix>& s_prop,
+void flip_tpbc_with_tslice(SelectedFieldT<WilsonMatrix>& s_prop,
                            const FieldSelection& fsel,
                            const Int tslice_flip_tpbc);
 

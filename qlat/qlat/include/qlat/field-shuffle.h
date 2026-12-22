@@ -205,7 +205,7 @@ void shuffle_field_pack_recv(
 }
 
 template <typename M>
-void shuffle_field(std::vector<Field<M>>& fs, const Field<M>& f,
+void shuffle_field(std::vector<FieldT<M>>& fs, const FieldT<M>& f,
                    const ShufflePlan& sp)
 {
   qassert(is_initialized(sp));
@@ -255,7 +255,7 @@ void shuffle_field(std::vector<Field<M>>& fs, const Field<M>& f,
 }
 
 template <typename M>
-void shuffle_field_back(Field<M>& f, const std::vector<Field<M>>& fs,
+void shuffle_field_back(FieldT<M>& f, const std::vector<FieldT<M>>& fs,
                         const ShufflePlan& sp)
 // f needs to have correct size
 {
@@ -302,7 +302,7 @@ void shuffle_field_back(Field<M>& f, const std::vector<Field<M>>& fs,
 }
 
 template <typename M>
-void shuffle_field(std::vector<SelectedField<M>>& fs, const SelectedField<M>& f,
+void shuffle_field(std::vector<SelectedFieldT<M>>& fs, const SelectedFieldT<M>& f,
                    const ShufflePlan& sp)
 {
   qassert(is_initialized(sp));
@@ -351,8 +351,8 @@ void shuffle_field(std::vector<SelectedField<M>>& fs, const SelectedField<M>& f,
 }
 
 template <typename M>
-void shuffle_field_back(SelectedField<M>& f,
-                        const std::vector<SelectedField<M>>& fs,
+void shuffle_field_back(SelectedFieldT<M>& f,
+                        const std::vector<SelectedFieldT<M>>& fs,
                         const ShufflePlan& sp)
 // f needs to have correct size
 {
@@ -397,7 +397,7 @@ void shuffle_field_back(SelectedField<M>& f,
 }
 
 template <typename M>
-void shuffle_field(SelectedField<M>& sf, const SelectedField<M>& sf0,
+void shuffle_field(SelectedFieldT<M>& sf, const SelectedFieldT<M>& sf0,
                    const ShufflePlan& sp)
 {
   qassert(is_initialized(sp));
@@ -410,14 +410,14 @@ void shuffle_field(SelectedField<M>& sf, const SelectedField<M>& sf0,
   // const Geometry& geo = sf0.geo();
   const Int multiplicity = sf0.multiplicity;
   timer.flops += sp.scp.global_comm_size * multiplicity * sizeof(M);
-  std::vector<SelectedField<M>> sfs;
+  std::vector<SelectedFieldT<M>> sfs;
   shuffle_field(sfs, sf0, sp);
   qassert(sfs.size() == 1);
   qswap(sf, sfs[0]);
 }
 
 template <typename M>
-void shuffle_field_back(SelectedField<M>& sf, const SelectedField<M>& sf0,
+void shuffle_field_back(SelectedFieldT<M>& sf, const SelectedFieldT<M>& sf0,
                         const ShufflePlan& sp)
 // sf can be empty
 {
@@ -431,7 +431,7 @@ void shuffle_field_back(SelectedField<M>& sf, const SelectedField<M>& sf0,
   const Geometry& geo = sf0.geo();
   const Int multiplicity = sf0.multiplicity;
   timer.flops += sp.scp.global_comm_size * multiplicity * sizeof(M);
-  std::vector<SelectedField<M>> sfs(1);
+  std::vector<SelectedFieldT<M>> sfs(1);
   sfs[0] = sf0;
   sf.init(geo, sp.n_elems_send, multiplicity);
   shuffle_field_back(sf, sfs, sp);
@@ -501,13 +501,13 @@ ShufflePlan make_shuffle_plan_generic(std::vector<FieldSelection>& fsels,
   const Int new_num_node = volume(sp.new_size_node);
   const Int num_node = sp.geo_send.geon.num_node;
   // global index for each selected site
-  SelectedField<Long> sf_rank;
+  SelectedFieldT<Long> sf_rank;
   sf_rank.init(fsel, 1);
   // shuffled global index for each selected site
-  SelectedField<Long> sf_gindex_s;
+  SelectedFieldT<Long> sf_gindex_s;
   sf_gindex_s.init(fsel, 1);
   // target node id_node (real id_node) for each selected site
-  SelectedField<Int> sf_id_node_send;
+  SelectedFieldT<Int> sf_id_node_send;
   sf_id_node_send.init(fsel, 1);
 #pragma omp parallel for
   for (Long idx = 0; idx < fsel.n_elems; ++idx) {
@@ -809,7 +809,7 @@ inline const ShufflePlan& get_shuffle_plan(const Coordinate& total_site,
 }
 
 template <typename M>
-void shuffle_field(std::vector<Field<M>>& fs, const Field<M>& f,
+void shuffle_field(std::vector<FieldT<M>>& fs, const FieldT<M>& f,
                    const Coordinate& new_size_node)
 {
   SYNC_NODE();
@@ -826,7 +826,7 @@ void shuffle_field(std::vector<Field<M>>& fs, const Field<M>& f,
 }
 
 template <typename M>
-void shuffle_field_back(Field<M>& f, const std::vector<Field<M>>& fs,
+void shuffle_field_back(FieldT<M>& f, const std::vector<FieldT<M>>& fs,
                         const Coordinate& new_size_node)
 // f needs to have correct size
 {
@@ -843,9 +843,9 @@ void shuffle_field_back(Field<M>& f, const std::vector<Field<M>>& fs,
 // sparse field dist write shuffle
 
 template <typename M>
-void shuffle_field(std::vector<SelectedField<M>>& fs,
+void shuffle_field(std::vector<SelectedFieldT<M>>& fs,
                    std::vector<FieldSelection>& fsels,
-                   const SelectedField<M>& f, const Coordinate& new_size_node,
+                   const SelectedFieldT<M>& f, const Coordinate& new_size_node,
                    const FieldSelection& fsel)
 {
   SYNC_NODE();
@@ -859,8 +859,8 @@ void shuffle_field(std::vector<SelectedField<M>>& fs,
 }
 
 template <typename M>
-void shuffle_field_back(SelectedField<M>& f,
-                        const std::vector<SelectedField<M>>& fs,
+void shuffle_field_back(SelectedFieldT<M>& f,
+                        const std::vector<SelectedFieldT<M>>& fs,
                         const Coordinate& new_size_node,
                         const FieldSelection& fsel)
 // f needs to have correct size
@@ -942,7 +942,7 @@ struct API ShuffleReflectGIndexMap {
 };
 
 template <typename M>
-void reflect_field(Field<M>& f)
+void reflect_field(FieldT<M>& f)
 {
   TIMER_VERBOSE_FLOPS("reflect_field");
   timer.flops += get_data_size(f) * f.geo().geon.num_node;
@@ -956,7 +956,7 @@ void reflect_field(Field<M>& f)
   ShufflePlan sp =
       make_shuffle_plan_generic(fsels, fsel, geo.geon.size_node, func);
   qassert(fsels.size() == 1);
-  std::vector<Field<M>> fs;
+  std::vector<FieldT<M>> fs;
   shuffle_field(fs, f, sp);
   qassert(fs.size() == 1);
   qswap(f, fs[0]);
@@ -978,7 +978,7 @@ struct API ShuffleShiftGIndexMap {
 };
 
 template <typename M>
-void field_shift_shuffle(Field<M>& f, const Field<M>& f0,
+void field_shift_shuffle(FieldT<M>& f, const FieldT<M>& f0,
                          const Coordinate& shift, const bool is_reflect = false)
 {
   TIMER_VERBOSE_FLOPS("field_shift_shuffle");
@@ -995,7 +995,7 @@ void field_shift_shuffle(Field<M>& f, const Field<M>& f0,
   ShufflePlan sp =
       make_shuffle_plan_generic(fsels, fsel, geo.geon.size_node, func);
   qassert(fsels.size() == 1);
-  std::vector<Field<M>> fs;
+  std::vector<FieldT<M>> fs;
   shuffle_field(fs, f0, sp);
   qassert(fs.size() == 1);
   qswap(f, fs[0]);
@@ -1026,7 +1026,7 @@ inline ShiftShufflePlan make_shift_shuffle_plan(const FieldSelection& fsel,
 }
 
 template <typename M>
-void field_shift(SelectedField<M>& sf, const SelectedField<M>& sf0,
+void field_shift(SelectedFieldT<M>& sf, const SelectedFieldT<M>& sf0,
                  const ShiftShufflePlan& ssp)
 // sf{gindex_s} = sf0{gindex}
 // xg_s <=> gindex_s
@@ -1037,8 +1037,8 @@ void field_shift(SelectedField<M>& sf, const SelectedField<M>& sf0,
 }
 
 template <typename M>
-void field_shift(SelectedField<M>& sf, FieldSelection& fsel,
-                 const SelectedField<M>& sf0, const FieldSelection& fsel0,
+void field_shift(SelectedFieldT<M>& sf, FieldSelection& fsel,
+                 const SelectedFieldT<M>& sf0, const FieldSelection& fsel0,
                  const Coordinate& shift, const bool is_reflect = false)
 // sf{gindex_s} = sf0{gindex}
 // xg_s <=> gindex_s
@@ -1097,60 +1097,60 @@ void field_shift(SelectedField<M>& sf, FieldSelection& fsel,
       const Int multiplicity);                                                 \
                                                                                \
   QLAT_EXTERN template void shuffle_field<TYPENAME>(                           \
-      std::vector<Field<TYPENAME>> & fs, const Field<TYPENAME>& f,             \
+      std::vector<FieldT<TYPENAME>> & fs, const FieldT<TYPENAME>& f,             \
       const ShufflePlan& sp);                                                  \
                                                                                \
   QLAT_EXTERN template void shuffle_field_back<TYPENAME>(                      \
-      Field<TYPENAME> & f, const std::vector<Field<TYPENAME>>& fs,             \
+      FieldT<TYPENAME> & f, const std::vector<FieldT<TYPENAME>>& fs,             \
       const ShufflePlan& sp);                                                  \
                                                                                \
   QLAT_EXTERN template void shuffle_field<TYPENAME>(                           \
-      std::vector<SelectedField<TYPENAME>> & fs,                               \
-      const SelectedField<TYPENAME>& f, const ShufflePlan& sp);                \
+      std::vector<SelectedFieldT<TYPENAME>> & fs,                               \
+      const SelectedFieldT<TYPENAME>& f, const ShufflePlan& sp);                \
                                                                                \
   QLAT_EXTERN template void shuffle_field_back<TYPENAME>(                      \
-      SelectedField<TYPENAME> & f,                                             \
-      const std::vector<SelectedField<TYPENAME>>& fs, const ShufflePlan& sp);  \
+      SelectedFieldT<TYPENAME> & f,                                             \
+      const std::vector<SelectedFieldT<TYPENAME>>& fs, const ShufflePlan& sp);  \
                                                                                \
   QLAT_EXTERN template void shuffle_field<TYPENAME>(                           \
-      SelectedField<TYPENAME> & sf, const SelectedField<TYPENAME>& sf0,        \
+      SelectedFieldT<TYPENAME> & sf, const SelectedFieldT<TYPENAME>& sf0,        \
       const ShufflePlan& sp);                                                  \
                                                                                \
   QLAT_EXTERN template void shuffle_field_back<TYPENAME>(                      \
-      SelectedField<TYPENAME> & sf, const SelectedField<TYPENAME>& sf0,        \
+      SelectedFieldT<TYPENAME> & sf, const SelectedFieldT<TYPENAME>& sf0,        \
       const ShufflePlan& sp);                                                  \
                                                                                \
   QLAT_EXTERN template void shuffle_field<TYPENAME>(                           \
-      std::vector<Field<TYPENAME>> & fs, const Field<TYPENAME>& f,             \
+      std::vector<FieldT<TYPENAME>> & fs, const FieldT<TYPENAME>& f,             \
       const Coordinate& new_size_node);                                        \
                                                                                \
   QLAT_EXTERN template void shuffle_field_back<TYPENAME>(                      \
-      Field<TYPENAME> & f, const std::vector<Field<TYPENAME>>& fs,             \
+      FieldT<TYPENAME> & f, const std::vector<FieldT<TYPENAME>>& fs,             \
       const Coordinate& new_size_node);                                        \
                                                                                \
   QLAT_EXTERN template void shuffle_field<TYPENAME>(                           \
-      std::vector<SelectedField<TYPENAME>> & fs,                               \
-      std::vector<FieldSelection> & fsels, const SelectedField<TYPENAME>& f,   \
+      std::vector<SelectedFieldT<TYPENAME>> & fs,                               \
+      std::vector<FieldSelection> & fsels, const SelectedFieldT<TYPENAME>& f,   \
       const Coordinate& new_size_node, const FieldSelection& fsel);            \
                                                                                \
   QLAT_EXTERN template void shuffle_field_back<TYPENAME>(                      \
-      SelectedField<TYPENAME> & f,                                             \
-      const std::vector<SelectedField<TYPENAME>>& fs,                          \
+      SelectedFieldT<TYPENAME> & f,                                             \
+      const std::vector<SelectedFieldT<TYPENAME>>& fs,                          \
       const Coordinate& new_size_node, const FieldSelection& fsel);            \
                                                                                \
-  QLAT_EXTERN template void reflect_field<TYPENAME>(Field<TYPENAME> & f);      \
+  QLAT_EXTERN template void reflect_field<TYPENAME>(FieldT<TYPENAME> & f);      \
                                                                                \
   QLAT_EXTERN template void field_shift_shuffle<TYPENAME>(                     \
-      Field<TYPENAME> & f, const Field<TYPENAME>& f0, const Coordinate& shift, \
+      FieldT<TYPENAME> & f, const FieldT<TYPENAME>& f0, const Coordinate& shift, \
       const bool is_reflect);                                                  \
                                                                                \
   QLAT_EXTERN template void field_shift<TYPENAME>(                             \
-      SelectedField<TYPENAME> & sf, const SelectedField<TYPENAME>& sf0,        \
+      SelectedFieldT<TYPENAME> & sf, const SelectedFieldT<TYPENAME>& sf0,        \
       const ShiftShufflePlan& ssp);                                            \
                                                                                \
   QLAT_EXTERN template void field_shift<TYPENAME>(                             \
-      SelectedField<TYPENAME> & sf, FieldSelection & fsel,                     \
-      const SelectedField<TYPENAME>& sf0, const FieldSelection& fsel0,         \
+      SelectedFieldT<TYPENAME> & sf, FieldSelection & fsel,                     \
+      const SelectedFieldT<TYPENAME>& sf0, const FieldSelection& fsel0,         \
       const Coordinate& shift, const bool is_reflect)
 
 QLAT_CALL_WITH_TYPES(QLAT_EXTERN_TEMPLATE);

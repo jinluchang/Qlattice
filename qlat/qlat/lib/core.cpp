@@ -143,7 +143,7 @@ void PointsSelection::init(const Coordinate& total_site_,
 }
 
 void PointsSelection::init(const Coordinate& total_site_,
-                           const SelectedPoints<Coordinate>& spx)
+                           const SelectedPointsT<Coordinate>& spx)
 {
   Qassert(spx.multiplicity == 1);
   initialized = spx.initialized;
@@ -154,15 +154,15 @@ void PointsSelection::init(const Coordinate& total_site_,
 
 void PointsSelection::resize(const Long n_points) { xgs.resize(n_points); }
 
-SelectedPoints<Coordinate> PointsSelection::as_selected_points() const
+SelectedPointsT<Coordinate> PointsSelection::as_selected_points() const
 {
   TIMER("PointsSelection::as_selected_points");
-  SelectedPoints<Coordinate> f;
+  SelectedPointsT<Coordinate> f;
   f.initialized = initialized;
   f.points_dist_type = points_dist_type;
   f.multiplicity = 1;
   f.n_points = xgs.size();
-  f.points = vector<Coordinate>(xgs);
+  f.points = xgs;
   return f;
 }
 
@@ -214,7 +214,7 @@ bool operator!=(const PointsSelection& psel1, const PointsSelection& psel2)
 
 // ----------------
 
-void set_field_m(Field<Char>& f, const Field<Char>& f1, const Int m,
+void set_field_m(FieldT<Char>& f, const FieldT<Char>& f1, const Int m,
                  const Int m1, const Int sizeof_m)
 // `m` and `m1` have NOT be multiplied by `sizeof_m` yet.
 {

@@ -2,6 +2,8 @@
 
 #include <qlat-utils/coordinate.h>
 #include <qlat-utils/core.h>
+#include <qlat-utils/data-type.h>
+#include <qlat-utils/data-view.h>
 #include <qlat-utils/mat-vec.h>
 #include <qlat-utils/mat.h>
 #include <qlat-utils/matrix-hmc.h>
@@ -10,7 +12,11 @@
 #include <qlat/config.h>
 #include <qlat/env.h>
 
+#include <cstdint>
+#include <string>
 #include <utility>
+#include <variant>
+#include <vector>
 
 #include "qlat-utils/types.h"
 
@@ -33,6 +39,20 @@ void vector_share_cast(vector<M>& dst, const vector<N>& src)
     dst.memory_view = src.memory_view;
   } else {
     qassert(src.n == 0);
+  }
+}
+
+template <typename M>
+inline void detach_shared_buffer(vector<M>& v)
+{
+  // Generic type-erased handles hold cheap vector copies that share the
+  // storage slot. Detach before a deep-copy assignment needs sole ownership.
+  if (v.get_memory_index() >= 0 and not v.can_write_memory()) {
+    const MemType mem_type = v.get_mem_type();
+    v.release_memory();
+    if (mem_type != get_default_mem_type()) {
+      v.set_mem_type(mem_type);
+    }
   }
 }
 
@@ -480,28 +500,58 @@ inline void set_geo_box(box<Geometry>& geo_box, const Geometry& geo_new,
                         const MemType mem_type)
 // Replace the box handle with a fresh owning Geometry.  The old boxed
 // Geometry (which may be shared/cached and viewed) is never written through.
+// Geometry boxes are always dual Cpu+Acc memory; mem_type is kept in the
+// signature for API compatibility and ignored.
 {
+  (void)mem_type;
   box<Geometry> new_box;
-  new_box.set_mem_type(mem_type);
+  new_box.set_mem_type(MemType::Both);
   new_box.set(geo_new);
   geo_box = std::move(new_box);
+}
+
+inline void ensure_geo_box_both(box<Geometry>& dst)
+// Geometry boxes must keep host and accelerator access regardless of the
+// field payload memory type.  Shared owned slots are converted in place so
+// that all handles observe Both; an external slot is copied into a fresh Both
+// box.
+{
+  if (dst.get_mem_type() == MemType::Both) {
+    return;
+  }
+  if (dst.memory_view.memory_index >= 0 and
+      not dst.memory_view.is_slot_owned()) {
+    const Geometry value = dst.get();
+    set_geo_box(dst, value, MemType::Both);
+    return;
+  }
+  dst.set_mem_type(MemType::Both);
+}
+
+inline void copy_geo_box_both(box<Geometry>& dst, const box<Geometry>& src)
+// Copy a Geometry box handle (sharing when possible) and enforce Both.
+{
+  dst = box<Geometry>(src);
+  ensure_geo_box_both(dst);
 }
 
 inline void swap_geo_boxes(box<Geometry>& geo_box1, box<Geometry>& geo_box2)
 // View-safe geometry box handle swap (does not write boxed Geometry values).
 {
   swap_box_handles(geo_box1, geo_box2);
+  ensure_geo_box_both(geo_box1);
+  ensure_geo_box_both(geo_box2);
 }
 
 // --------------------
 
-template <typename M, QLAT_ENABLE_IF(IsDataValueType<M>::value)>
-struct API SelectedPoints;
+template <typename M, QLAT_ENABLE_IF(IsBasicFieldType<M>::value)>
+struct API SelectedPointsT;
 
 enum struct PointsDistType : Int {
   Global,  // Default
-  Full,    // Similar to Field
-  Local,   // Similar to SelectedField
+  Full,    // Similar to FieldT
+  Local,   // Similar to SelectedFieldT
   Random,  // Shuffle based on coordinate
   Other,
 };
@@ -538,7 +588,7 @@ struct API PointsSelection {
   void init(const Coordinate& total_site_, const std::vector<Coordinate>& xgs_);
   void init(const Coordinate& total_site_, const vector<Coordinate>& xgs_);
   void init(const Coordinate& total_site_,
-            const SelectedPoints<Coordinate>& spx);
+            const SelectedPointsT<Coordinate>& spx);
   //
   PointsSelection& operator=(const PointsSelection& psel) = default;
   PointsSelection& operator=(PointsSelection&& psel) noexcept = default;
@@ -559,6 +609,19 @@ struct API PointsSelection {
   qacc Long size() const { return xgs.size(); }
   qacc const Coordinate* data() const { return get_data(xgs).data(); }
   qacc Coordinate* data() { return get_data(xgs).data(); }
+  DataView view()
+  {
+    check_dataview_mem_type(xgs.get_mem_type());
+    void* p = xgs.size() > 0 ? static_cast<void*>(xgs.data()) : nullptr;
+    return DataView(p, DataType::Coordinate, std::vector<Long>{xgs.size()});
+  }
+  DataView view() const
+  {
+    check_dataview_mem_type(xgs.get_mem_type());
+    const void* p =
+        xgs.size() > 0 ? static_cast<const void*>(xgs.data()) : nullptr;
+    return DataView(p, DataType::Coordinate, std::vector<Long>{xgs.size()});
+  }
   qacc const Coordinate* data_acc() const
   {
     return get_data_acc_const(xgs).data();
@@ -570,12 +633,24 @@ struct API PointsSelection {
   //
   void resize(const Long size);
   //
-  SelectedPoints<Coordinate> as_selected_points() const;
+  SelectedPointsT<Coordinate> as_selected_points() const;
   //
   void push_back_slow(const Coordinate& xg);  // Try to avoid. Very inefficient.
 };
 
 void qswap(PointsSelection& f1, PointsSelection& f2);
+
+inline void share_points_selection(PointsSelection& dst,
+                                   const PointsSelection& src)
+// Replace dst with a cheap shared-memory copy of src (copy construction
+// shares the xgs MemoryView; move assignment transfers the shared handle).
+{
+  if (&dst == &src) {
+    return;
+  }
+  PointsSelection tmp(src);
+  dst = std::move(tmp);
+}
 
 bool operator==(const PointsSelection& psel1, const PointsSelection& psel2);
 
@@ -593,8 +668,8 @@ qacc ConstVector<Coordinate> get_data_acc_const(const PointsSelection& psel)
 
 // --------------------
 
-template <typename M, QLAT_ENABLE_IF_ND(IsDataValueType<M>::value)>
-struct API SelectedPoints {
+template <typename M, QLAT_ENABLE_IF_ND(IsBasicFieldType<M>::value)>
+struct API SelectedPointsT {
   // Avoid copy constructor when possible
   // (it is likely not what you think it is)
   //
@@ -604,10 +679,11 @@ struct API SelectedPoints {
   Int multiplicity;
   Long n_points;
   vector<M> points;  // global quantity, same on each node if points_dist_type
+  PointsSelection psel;
   //
-  SelectedPoints() { init(); }
-  SelectedPoints(const SelectedPoints&) = default;
-  SelectedPoints(SelectedPoints&&) noexcept = default;
+  SelectedPointsT() { init(); }
+  SelectedPointsT(const SelectedPointsT&) = default;
+  SelectedPointsT(SelectedPointsT&&) noexcept = default;
   // == PointsDistType::Global
   // points.size() == n_points * multiplicity if initialized = true
   //
@@ -620,8 +696,21 @@ struct API SelectedPoints {
                  const PointsDistType points_dist_type_);
   void init_zero(const PointsSelection& psel, const Int multiplicity);
   //
-  SelectedPoints& operator=(const SelectedPoints&) = default;
-  SelectedPoints& operator=(SelectedPoints&&) noexcept = default;
+  SelectedPointsT& operator=(const SelectedPointsT& other)
+  {
+    if (this == &other) {
+      return *this;
+    }
+    initialized = other.initialized;
+    points_dist_type = other.points_dist_type;
+    multiplicity = other.multiplicity;
+    n_points = other.n_points;
+    detach_shared_buffer(points);
+    points = other.points;
+    share_points_selection(psel, other.psel);
+    return *this;
+  }
+  SelectedPointsT& operator=(SelectedPointsT&&) noexcept = default;
   //
   void set_mem_type(const MemType mem_type) const
   {
@@ -636,19 +725,36 @@ struct API SelectedPoints {
     points.sync_to_cpu(offset, count);
   }
   //
-  template <typename N>
-  SelectedPoints<N> as_type() const
+  DataView view()
   {
-    TIMER("SelectedPoints::as_type");
+    check_dataview_mem_type(points.get_mem_type());
+    void* p = points.size() > 0 ? static_cast<void*>(points.data()) : nullptr;
+    return DataView(p, IsBasicFieldType<M>::dtype,
+                    std::vector<Long>{n_points, multiplicity});
+  }
+  DataView view() const
+  {
+    check_dataview_mem_type(points.get_mem_type());
+    const void* p =
+        points.size() > 0 ? static_cast<const void*>(points.data()) : nullptr;
+    return DataView(p, IsBasicFieldType<M>::dtype,
+                    std::vector<Long>{n_points, multiplicity});
+  }
+  //
+  template <typename N>
+  SelectedPointsT<N> as_type() const
+  {
+    TIMER("SelectedPointsT::as_type");
     Qassert(initialized);
     const Int total_size = multiplicity * sizeof(M);
-    SelectedPoints<N> sp;
+    SelectedPointsT<N> sp;
     sp.initialized = initialized;
     sp.points_dist_type = points_dist_type;
     sp.multiplicity = total_size / sizeof(N);
     Qassert(sp.multiplicity * (Int)sizeof(N) == total_size);
     sp.n_points = n_points;
     vector_share_cast(sp.points, points);
+    share_points_selection(sp.psel, psel);
     return sp;
   }
   //
@@ -694,19 +800,20 @@ struct API SelectedPoints {
   }
 };
 
-template <typename M, QLAT_ENABLE_IF_ND(IsDataValueType<M>::value) B>
-void SelectedPoints<M, B>::init()
+template <typename M, QLAT_ENABLE_IF_ND(IsBasicFieldType<M>::value) B>
+void SelectedPointsT<M, B>::init()
 {
   initialized = false;
   points_dist_type = PointsDistType::Global;
   multiplicity = 0;
   n_points = 0;
   points.init();
+  psel.init();
 }
 
-template <typename M, QLAT_ENABLE_IF_ND(IsDataValueType<M>::value) B>
-void SelectedPoints<M, B>::init(const Long n_points_, const Int multiplicity_,
-                                const PointsDistType points_dist_type_)
+template <typename M, QLAT_ENABLE_IF_ND(IsBasicFieldType<M>::value) B>
+void SelectedPointsT<M, B>::init(const Long n_points_, const Int multiplicity_,
+                                 const PointsDistType points_dist_type_)
 {
   if (initialized) {
     Qassert(points_dist_type_ == points_dist_type);
@@ -714,7 +821,7 @@ void SelectedPoints<M, B>::init(const Long n_points_, const Int multiplicity_,
     Qassert(n_points_ == n_points);
     Qassert((Long)points.size() == n_points * multiplicity);
   } else {
-    TIMER("SelectedPoints::init(np,mult,dist)")
+    TIMER("SelectedPointsT::init(np,mult,dist)")
     init();
     initialized = true;
     points_dist_type = points_dist_type_;
@@ -731,17 +838,18 @@ void SelectedPoints<M, B>::init(const Long n_points_, const Int multiplicity_,
   }
 }
 
-template <typename M, QLAT_ENABLE_IF_ND(IsDataValueType<M>::value) B>
-void SelectedPoints<M, B>::init(const PointsSelection& psel,
-                                const Int multiplicity)
+template <typename M, QLAT_ENABLE_IF_ND(IsBasicFieldType<M>::value) B>
+void SelectedPointsT<M, B>::init(const PointsSelection& psel_,
+                                 const Int multiplicity)
 {
-  init(psel.size(), multiplicity, psel.points_dist_type);
+  init(psel_.size(), multiplicity, psel_.points_dist_type);
+  share_points_selection(psel, psel_);
 }
 
-template <typename M, QLAT_ENABLE_IF_ND(IsDataValueType<M>::value) B>
-void SelectedPoints<M, B>::init_zero(const Long n_points_,
-                                     const Int multiplicity_,
-                                     const PointsDistType points_dist_type_)
+template <typename M, QLAT_ENABLE_IF_ND(IsBasicFieldType<M>::value) B>
+void SelectedPointsT<M, B>::init_zero(const Long n_points_,
+                                      const Int multiplicity_,
+                                      const PointsDistType points_dist_type_)
 {
   if (initialized) {
     Qassert(points_dist_type_ == points_dist_type);
@@ -749,7 +857,7 @@ void SelectedPoints<M, B>::init_zero(const Long n_points_,
     Qassert(n_points_ == n_points);
     Qassert((Long)points.size() == n_points * multiplicity);
   } else {
-    TIMER("SelectedPoints::init_zero(np,mult,dist)")
+    TIMER("SelectedPointsT::init_zero(np,mult,dist)")
     init();
     initialized = true;
     points_dist_type = points_dist_type_;
@@ -760,59 +868,60 @@ void SelectedPoints<M, B>::init_zero(const Long n_points_,
   }
 }
 
-template <typename M, QLAT_ENABLE_IF_ND(IsDataValueType<M>::value) B>
-void SelectedPoints<M, B>::init_zero(const PointsSelection& psel,
-                                     const Int multiplicity)
+template <typename M, QLAT_ENABLE_IF_ND(IsBasicFieldType<M>::value) B>
+void SelectedPointsT<M, B>::init_zero(const PointsSelection& psel_,
+                                      const Int multiplicity)
 {
-  init_zero(psel.size(), multiplicity, psel.points_dist_type);
+  init_zero(psel_.size(), multiplicity, psel_.points_dist_type);
+  share_points_selection(psel, psel_);
 }
 
 template <typename M>
-Vector<M> get_data(const SelectedPoints<M>& sp)
+Vector<M> get_data(const SelectedPointsT<M>& sp)
 {
   return get_data(sp.points);
 }
 
 template <typename M>
-ConstVector<M> get_data_const(const SelectedPoints<M>& sp)
+ConstVector<M> get_data_const(const SelectedPointsT<M>& sp)
 {
   return get_data_const(sp.points);
 }
 
 template <typename M>
-qacc Vector<M> get_data_acc(const SelectedPoints<M>& sp)
+qacc Vector<M> get_data_acc(const SelectedPointsT<M>& sp)
 {
   return get_data_acc(sp.points);
 }
 
 template <typename M>
-qacc ConstVector<M> get_data_acc_const(const SelectedPoints<M>& sp)
+qacc ConstVector<M> get_data_acc_const(const SelectedPointsT<M>& sp)
 {
   return get_data_acc_const(sp.points);
 }
 
 template <typename M>
-qacc Vector<M> get_elems_acc(SelectedPoints<M>& sp, const Long idx)
+qacc Vector<M> get_elems_acc(SelectedPointsT<M>& sp, const Long idx)
 {
   return sp.get_elems_acc(idx);
 }
 
 template <typename M>
-qacc ConstVector<M> get_elems_acc_const(const SelectedPoints<M>& sp,
+qacc ConstVector<M> get_elems_acc_const(const SelectedPointsT<M>& sp,
                                         const Long idx)
 {
   return sp.get_elems_acc_const(idx);
 }
 
 template <typename M>
-void set_zero(SelectedPoints<M>& sp)
+void set_zero(SelectedPointsT<M>& sp)
 {
-  TIMER("set_zero(SelectedPoints)");
+  TIMER("set_zero(SelectedPointsT)");
   set_zero(sp.points);
 }
 
 template <typename M>
-void qswap(SelectedPoints<M>& f1, SelectedPoints<M>& f2)
+void qswap(SelectedPointsT<M>& f1, SelectedPointsT<M>& f2)
 {
   if (&f1 == &f2) {
     return;
@@ -822,10 +931,11 @@ void qswap(SelectedPoints<M>& f1, SelectedPoints<M>& f2)
   std::swap(f1.n_points, f2.n_points);
   std::swap(f1.multiplicity, f2.multiplicity);
   qswap(f1.points, f2.points);
+  qswap(f1.psel, f2.psel);
 }
 
 template <typename M, typename N>
-void qswap_cast(SelectedPoints<M>& f1, SelectedPoints<N>& f2)
+void qswap_cast(SelectedPointsT<M>& f1, SelectedPointsT<N>& f2)
 {
   std::swap(f1.initialized, f2.initialized);
   std::swap(f1.points_dist_type, f2.points_dist_type);
@@ -837,10 +947,11 @@ void qswap_cast(SelectedPoints<M>& f1, SelectedPoints<N>& f2)
   Qassert(f2.multiplicity * (Long)sizeof(N) == data_size2);
   std::swap(f1.n_points, f2.n_points);
   qswap_cast(f1.points, f2.points);
+  qswap(f1.psel, f2.psel);
 }
 
 template <typename M>
-void qswap_cast(PointsSelection& f1, SelectedPoints<M>& f2,
+void qswap_cast(PointsSelection& f1, SelectedPointsT<M>& f2,
                 Coordinate& total_site2)
 {
   std::swap(f1.initialized, f2.initialized);
@@ -862,8 +973,8 @@ enum struct MemOrder : Int {
   MTZYX,
 };
 
-template <typename M, QLAT_ENABLE_IF(IsDataValueType<M>::value)>
-struct API Field {
+template <typename M, QLAT_ENABLE_IF(IsBasicFieldType<M>::value)>
+struct API FieldT {
   // Avoid copy constructor when possible
   // (it is likely not what you think it is)
   //
@@ -873,22 +984,49 @@ struct API Field {
   box<Geometry> geo;
   vector<M> field;
   //
-  Field() { init(); }
-  Field(const Field&) = default;
-  Field(Field&&) noexcept = default;
+  FieldT() { init(); }
+  FieldT(const FieldT& other)
+      : initialized(other.initialized),
+        multiplicity(other.multiplicity),
+        mem_order(other.mem_order),
+        geo(other.geo),
+        field(other.field)
+  {
+    ensure_geo_box_both(geo);
+  }
+  FieldT(FieldT&& other) noexcept
+      : initialized(other.initialized),
+        multiplicity(other.multiplicity),
+        mem_order(other.mem_order),
+        geo(std::move(other.geo)),
+        field(std::move(other.field))
+  {
+    ensure_geo_box_both(geo);
+  }
   //
   void init();
   void init(const Geometry& geo_, const Int multiplicity_);
-  void init(const Field& f);
+  void init(const FieldT& f);
   //
   void init_zero(const Geometry& geo_, const Int multiplicity_);
   //
-  Field& operator=(const Field& f);
-  Field& operator=(Field&&) noexcept = default;
+  FieldT& operator=(const FieldT& f);
+  FieldT& operator=(FieldT&& f) noexcept
+  {
+    if (this == &f) {
+      return *this;
+    }
+    initialized = f.initialized;
+    multiplicity = f.multiplicity;
+    mem_order = f.mem_order;
+    geo = std::move(f.geo);
+    field = std::move(f.field);
+    ensure_geo_box_both(geo);
+    return *this;
+  }
   //
   void set_mem_type(const MemType mem_type) const
   {
-    geo.set_mem_type(mem_type);
     field.set_mem_type(mem_type);
   }
   MemType get_mem_type() const { return field.get_mem_type(); }
@@ -904,29 +1042,29 @@ struct API Field {
   }
   //
   template <typename N>
-  Field<N> as_type() const
+  FieldT<N> as_type() const
   {
-    TIMER("Field::as_type");
+    TIMER("FieldT::as_type");
     Qassert(initialized);
     Qassert(mem_order == MemOrder::TZYXM);
     const Int total_size = multiplicity * sizeof(M);
-    Field<N> f;
+    FieldT<N> f;
     f.initialized = initialized;
     f.multiplicity = total_size / sizeof(N);
     f.mem_order = mem_order;
     Qassert(f.multiplicity * (Int)sizeof(N) == total_size);
-    f.geo = box<Geometry>(geo);
+    copy_geo_box_both(f.geo, geo);
     vector_share_cast(f.field, field);
     return f;
   }
   //
-  SelectedPoints<M> as_selected_points() const
+  SelectedPointsT<M> as_selected_points() const
   {
-    TIMER("Field::as_selected_points");
+    TIMER("FieldT::as_selected_points");
     const Geometry geo_local = geo.get();
     Qassert(geo_local.is_only_local);
     Qassert(mem_order == MemOrder::TZYXM);
-    SelectedPoints<M> f;
+    SelectedPointsT<M> f;
     f.initialized = initialized;
     f.points_dist_type = PointsDistType::Full;
     f.multiplicity = multiplicity;
@@ -936,6 +1074,24 @@ struct API Field {
   }
   //
   qacc Geometry get_geo() const { return geo.get(); }
+  //
+  DataView view()
+  {
+    check_dataview_mem_type(field.get_mem_type());
+    void* p = field.size() > 0 ? static_cast<void*>(field.data()) : nullptr;
+    const Long n = multiplicity > 0 ? field.size() / multiplicity : 0;
+    return DataView(p, IsBasicFieldType<M>::dtype,
+                    std::vector<Long>{n, multiplicity});
+  }
+  DataView view() const
+  {
+    check_dataview_mem_type(field.get_mem_type());
+    const void* p =
+        field.size() > 0 ? static_cast<const void*>(field.data()) : nullptr;
+    const Long n = multiplicity > 0 ? field.size() / multiplicity : 0;
+    return DataView(p, IsBasicFieldType<M>::dtype,
+                    std::vector<Long>{n, multiplicity});
+  }
   //
   void set_geo(const Geometry& geo_new)
   // Replace the geometry metadata with a fresh box.  The field data is not
@@ -950,7 +1106,7 @@ struct API Field {
     Qassert(geo_new.node_site_expanded == geo_old.node_site_expanded);
     Qassert(geo_new.is_only_local == geo_old.is_only_local);
     Qassert(geo_new.local_volume_expanded() * multiplicity == field.size());
-    set_geo_box(geo, geo_new, geo.get_mem_type());
+    set_geo_box(geo, geo_new, MemType::Both);
   }
   void set_geo_eo(const Int eo_new)
   {
@@ -1016,7 +1172,7 @@ struct API Field {
     const Geometry& geo_v = geo();
     if (not geo_v.is_on_node(x)) {
 #ifndef QLAT_IN_ACC
-      qerr("Field::get_elems_const: x=" + show(x) + "\ngeo=" + show(geo_v));
+      qerr("FieldT::get_elems_const: x=" + show(x) + "\ngeo=" + show(geo_v));
 #else
       qassert(false);
 #endif
@@ -1045,7 +1201,7 @@ struct API Field {
     qassert(mem_order == MemOrder::TZYXM);
     qassert(geo().is_only_local);
     if (1 != multiplicity) {
-      qerr(ssprintf("Field::get_elem: mult=%d", multiplicity));
+      qerr(ssprintf("FieldT::get_elem: mult=%d", multiplicity));
     }
     return get_elem_offset(index);
   }
@@ -1104,22 +1260,22 @@ struct API Field {
 };
 
 template <typename M, Int multiplicity>
-struct API FieldM : Field<M> {
+struct API FieldM : FieldT<M> {
   //
   FieldM() { init(); }
   FieldM(const FieldM<M, multiplicity>&) = default;
   FieldM(FieldM<M, multiplicity>&&) noexcept = default;
-  void init() { Field<M>::init(); }
-  void init(const Geometry& geo_) { Field<M>::init(geo_, multiplicity); }
+  void init() { FieldT<M>::init(); }
+  void init(const Geometry& geo_) { FieldT<M>::init(geo_, multiplicity); }
   void init(const Geometry& geo_, const Int multiplicity_)
   {
     Qassert(multiplicity == multiplicity_);
-    Field<M>::init(geo_, multiplicity);
+    FieldT<M>::init(geo_, multiplicity);
   }
-  void init(const Field<M>& f)
+  void init(const FieldT<M>& f)
   {
     Qassert(multiplicity == f.multiplicity);
-    Field<M>::init(f);
+    FieldT<M>::init(f);
   }
   FieldM<M, multiplicity>& operator=(FieldM<M, multiplicity>&&) noexcept =
       default;
@@ -1127,23 +1283,24 @@ struct API FieldM : Field<M> {
   FieldM<M, multiplicity>& operator=(const FieldM<M, multiplicity>& f)
   {
     Qassert(f.multiplicity == multiplicity);
-    Field<M>::operator=(f);
+    FieldT<M>::operator=(f);
     return *this;
   }
 };
 
-template <typename M, QLAT_ENABLE_IF_ND(IsDataValueType<M>::value) B>
-void Field<M, B>::init()
+template <typename M, QLAT_ENABLE_IF_ND(IsBasicFieldType<M>::value) B>
+void FieldT<M, B>::init()
 {
   initialized = false;
   multiplicity = 0;
   mem_order = MemOrder::TZYXM;
   geo.init();
+  ensure_geo_box_both(geo);
   field.init();
 }
 
-template <typename M, QLAT_ENABLE_IF_ND(IsDataValueType<M>::value) B>
-void Field<M, B>::init(const Geometry& geo_, const Int multiplicity_)
+template <typename M, QLAT_ENABLE_IF_ND(IsBasicFieldType<M>::value) B>
+void FieldT<M, B>::init(const Geometry& geo_, const Int multiplicity_)
 // only initialize if uninitialized
 // if initialized already, then check for matching geo (including
 // multiplicity)
@@ -1158,14 +1315,14 @@ void Field<M, B>::init(const Geometry& geo_, const Int multiplicity_)
       Qassert(false);
     }
     if (multiplicity != multiplicity_) {
-      qerr(ssprintf("Field::init: mult=%d ; mult_=%d", multiplicity,
+      qerr(ssprintf("FieldT::init: mult=%d ; mult_=%d", multiplicity,
                     multiplicity_));
     }
   } else {
-    TIMER("Field::init(geo,mult)");
+    TIMER("FieldT::init(geo,mult)");
     init();
     initialized = true;
-    set_geo_box(geo, geo_, geo.get_mem_type());
+    set_geo_box(geo, geo_, MemType::Both);
     multiplicity = multiplicity_;
     mem_order = MemOrder::TZYXM;
     field.resize(geo_.local_volume_expanded() * multiplicity);
@@ -1179,41 +1336,38 @@ void Field<M, B>::init(const Geometry& geo_, const Int multiplicity_)
   }
 }
 
-template <typename M, QLAT_ENABLE_IF_ND(IsDataValueType<M>::value) B>
-void Field<M, B>::init(const Field<M, B>& f)
+template <typename M, QLAT_ENABLE_IF_ND(IsBasicFieldType<M>::value) B>
+void FieldT<M, B>::init(const FieldT<M, B>& f)
 // initialize to be identical to f if uninitilized
 // otherwise use assignment operator
 {
   if (initialized) {
     (*this) = f;
   } else {
-    TIMER("Field::init(f)");
-    if (geo.get_mem_type() == get_default_mem_type() and
-        field.get_mem_type() == get_default_mem_type()) {
-      // An uninitialized default target adopts the source labels (including
-      // Both), then deep-copies the content. A target with an explicitly
-      // pre-set non-default label keeps that label.
-      if (f.geo.get_mem_type() != geo.get_mem_type()) {
-        geo.set_mem_type(f.geo.get_mem_type());
-      }
-      if (f.field.get_mem_type() != field.get_mem_type()) {
-        field.set_mem_type(f.field.get_mem_type());
-      }
+    TIMER("FieldT::init(f)");
+    // The geometry box is always Both, independently from the data payload.
+    // A default target data vector adopts the source payload label so
+    // explicit source memory types are preserved.
+    if (f.initialized and field.get_mem_type() == get_default_mem_type() and
+        f.field.get_mem_type() != field.get_mem_type()) {
+      field.set_mem_type(f.field.get_mem_type());
     }
     initialized = f.initialized;
     multiplicity = f.multiplicity;
     mem_order = f.mem_order;
     if (f.initialized) {
-      set_geo_box(geo, f.get_geo(), geo.get_mem_type());
+      set_geo_box(geo, f.get_geo(), MemType::Both);
     } else {
       geo.init();
+      ensure_geo_box_both(geo);
     }
     field = f.field;
+    ensure_geo_box_both(geo);
   }
 }
 
-template <typename M, QLAT_ENABLE_IF_ND(IsDataValueType<M>::value) B>
-void Field<M, B>::init_zero(const Geometry& geo_, const Int multiplicity_)
+template <typename M, QLAT_ENABLE_IF_ND(IsBasicFieldType<M>::value) B>
+void FieldT<M, B>::init_zero(const Geometry& geo_, const Int multiplicity_)
 // only initialize and zero the field if uninitialized
 // if initialized already, then check for matching geo (including
 // multiplicity)
@@ -1230,19 +1384,19 @@ void Field<M, B>::init_zero(const Geometry& geo_, const Int multiplicity_)
     }
     Qassert(multiplicity == multiplicity_);
   } else {
-    TIMER("Field::init_zero(geo,mult)");
+    TIMER("FieldT::init_zero(geo,mult)");
     init();
     initialized = true;
     multiplicity = multiplicity_;
     mem_order = MemOrder::TZYXM;
-    set_geo_box(geo, geo_, geo.get_mem_type());
+    set_geo_box(geo, geo_, MemType::Both);
     field.resize(geo_.local_volume_expanded() * multiplicity);
     set_zero(*this);
   }
 }
 
-template <typename M, QLAT_ENABLE_IF_ND(IsDataValueType<M>::value) B>
-Field<M, B>& Field<M, B>::operator=(const Field<M, B>& f)
+template <typename M, QLAT_ENABLE_IF_ND(IsBasicFieldType<M>::value) B>
+FieldT<M, B>& FieldT<M, B>::operator=(const FieldT<M, B>& f)
 // skip if same object
 // otherwise:
 // 1. assert f is initialized
@@ -1252,11 +1406,11 @@ Field<M, B>& Field<M, B>::operator=(const Field<M, B>& f)
   if (this == &f) {
     return *this;
   }
-  TIMER_FLOPS("Field::operator=");
+  TIMER_FLOPS("FieldT::operator=");
   Qassert(f.initialized);
   const Geometry geo_local = geo_resize(f.geo.get());
   init(geo_local, f.multiplicity);
-  Field<M, B>& f0 = *this;
+  FieldT<M, B>& f0 = *this;
   const MemType exec_mem_type = get_copy_exec_mem_type(f0.field, f.field);
   qmem_for(index, geo_local.local_volume(), exec_mem_type, {
     const Geometry& geo_v = f0.geo();
@@ -1269,74 +1423,75 @@ Field<M, B>& Field<M, B>::operator=(const Field<M, B>& f)
   });
   sync_after_write(f0.field, exec_mem_type);
   timer.flops += f0.field.data_size();
+  ensure_geo_box_both(geo);
   return *this;
 }
 
 template <typename M>
-void set_zero(Field<M>& f)
+void set_zero(FieldT<M>& f)
 {
-  TIMER("set_zero(Field)");
+  TIMER("set_zero(FieldT)");
   set_zero(f.field);
 }
 
 template <typename M>
-void set_unit(Field<M>& f, const ComplexD& coef = 1.0)
+void set_unit(FieldT<M>& f, const ComplexD& coef = 1.0)
 {
-  TIMER("set_unit(Field)");
+  TIMER("set_unit(FieldT)");
   vector<M>& xx = f.field;
   qmem_for(idx, xx.size(), xx.get_mem_type(), { set_unit(xx[idx], coef); });
 }
 
 template <typename M>
-qacc Vector<M> get_data(const Field<M>& f)
+qacc Vector<M> get_data(const FieldT<M>& f)
 {
   return get_data(f.field);
 }
 
 template <typename M>
-qacc ConstVector<M> get_data_const(const Field<M>& f)
+qacc ConstVector<M> get_data_const(const FieldT<M>& f)
 {
   return get_data_const(f.field);
 }
 
 template <typename M>
-qacc Vector<M> get_data_acc(const Field<M>& f)
+qacc Vector<M> get_data_acc(const FieldT<M>& f)
 {
   return get_data_acc(f.field);
 }
 
 template <typename M>
-qacc ConstVector<M> get_data_acc_const(const Field<M>& f)
+qacc ConstVector<M> get_data_acc_const(const FieldT<M>& f)
 {
   return get_data_acc_const(f.field);
 }
 
 template <typename M>
-qacc Vector<M> get_elems_acc(Field<M>& f, const Coordinate& x)
+qacc Vector<M> get_elems_acc(FieldT<M>& f, const Coordinate& x)
 {
   return f.get_elems_acc(x);
 }
 
 template <typename M>
-qacc ConstVector<M> get_elems_acc_const(const Field<M>& f, const Coordinate& x)
+qacc ConstVector<M> get_elems_acc_const(const FieldT<M>& f, const Coordinate& x)
 {
   return f.get_elems_acc_const(x);
 }
 
 template <typename M>
-qacc Vector<M> get_elems_acc(Field<M>& f, const Long index)
+qacc Vector<M> get_elems_acc(FieldT<M>& f, const Long index)
 {
   return f.get_elems_acc(index);
 }
 
 template <typename M>
-qacc ConstVector<M> get_elems_acc_const(const Field<M>& f, const Long index)
+qacc ConstVector<M> get_elems_acc_const(const FieldT<M>& f, const Long index)
 {
   return f.get_elems_acc_const(index);
 }
 
 template <typename M>
-void qswap(Field<M>& f1, Field<M>& f2)
+void qswap(FieldT<M>& f1, FieldT<M>& f2)
 {
   if (&f1 == &f2) {
     return;
@@ -1349,7 +1504,7 @@ void qswap(Field<M>& f1, Field<M>& f2)
 }
 
 template <typename M, typename N>
-void qswap_cast(Field<M>& f1, Field<N>& f2)
+void qswap_cast(FieldT<M>& f1, FieldT<N>& f2)
 {
   std::swap(f1.initialized, f2.initialized);
   const Long data_size1 = f2.multiplicity * sizeof(N);
@@ -1365,7 +1520,7 @@ void qswap_cast(Field<M>& f1, Field<N>& f2)
 }
 
 template <typename M>
-void set_field_from_pointer(Field<M>& f, Vector<M> field, const Geometry& geo,
+void set_field_from_pointer(FieldT<M>& f, Vector<M> field, const Geometry& geo,
                             const Int multiplicity, const MemType mem_type,
                             const MemOrder mem_order = MemOrder::TZYXM)
 // `field.p` must point into an existing owned Memory bank slot; share that
@@ -1385,7 +1540,7 @@ void set_field_from_pointer(Field<M>& f, Vector<M> field, const Geometry& geo,
   f.initialized = true;
   f.multiplicity = multiplicity;
   f.mem_order = mem_order;
-  set_geo_box(f.geo, geo, mem_type);
+  set_geo_box(f.geo, geo, MemType::Both);
   f.field.memory_view = std::move(shared);
   f.field.n = field.n;
   Qassert(f.field.memory_view.get_slot_size() == bytes);
@@ -1393,16 +1548,16 @@ void set_field_from_pointer(Field<M>& f, Vector<M> field, const Geometry& geo,
           f.field.size());
 }
 
-void set_field_m(Field<Char>& f, const Field<Char>& f1, const Int m,
+void set_field_m(FieldT<Char>& f, const FieldT<Char>& f1, const Int m,
                  const Int m1, const Int sizeof_m);
 
 template <typename M>
-void set_field_m(Field<M>& f, const Field<M>& f1, const Int m, const Int m1)
+void set_field_m(FieldT<M>& f, const FieldT<M>& f1, const Int m, const Int m1)
 {
   const Int sizeof_m = sizeof(M);
   Qassert(f.initialized);
   Qassert(f1.initialized);
-  Field<Char> fc, fc1;
+  FieldT<Char> fc, fc1;
   qswap_cast(fc, f);
   fc1 = f1.template as_type<Char>();
   set_field_m(fc, fc1, m, m1, sizeof_m);
@@ -1428,7 +1583,7 @@ struct API FermionField4dT : FieldM<WilsonVectorT<T>, 1> {
 };
 
 template <typename T = Real>
-struct API FermionField5dT : Field<WilsonVectorT<T>> {
+struct API FermionField5dT : FieldT<WilsonVectorT<T>> {
 };
 
 using GaugeField = GaugeFieldT<>;
@@ -1443,7 +1598,7 @@ using FermionField5d = FermionField5dT<>;
 
 // --------------------
 
-inline GaugeField& gf_from_field(Field<ColorMatrix>& f)
+inline GaugeField& gf_from_field(FieldT<ColorMatrix>& f)
 {
   Qassert(f.multiplicity == 4);
   return (GaugeField&)f;
@@ -1471,6 +1626,10 @@ struct API FieldSelection {
       indices;  // local indices of selected points. `indices.size() == n_elems`
   //
   FieldSelection() { init(); }
+  FieldSelection(const FieldSelection&) = default;
+  FieldSelection(FieldSelection&&) noexcept = default;
+  FieldSelection& operator=(const FieldSelection&) = default;
+  FieldSelection& operator=(FieldSelection&&) noexcept = default;
   //
   void init();
   //
@@ -1493,7 +1652,48 @@ struct API FieldSelection {
     indices.sync_to_cpu();
   }
   //
+  DataView view()
+  {
+    check_dataview_mem_type(f_rank.field.get_mem_type());
+    void* p = f_rank.field.size() > 0 ? static_cast<void*>(f_rank.field.data())
+                                      : nullptr;
+    return DataView(p, DataType::Long, std::vector<Long>{f_rank.field.size()});
+  }
+  DataView view() const
+  {
+    check_dataview_mem_type(f_rank.field.get_mem_type());
+    const void* p = f_rank.field.size() > 0
+                        ? static_cast<const void*>(f_rank.field.data())
+                        : nullptr;
+    return DataView(p, DataType::Long, std::vector<Long>{f_rank.field.size()});
+  }
+  //
 };
+
+inline void share_field_selection(FieldSelection& dst,
+                                  const FieldSelection& src)
+// Replace dst with a cheap shared-memory copy of src (copy construction
+// shares the FieldRank/FieldIndex/ranks/indices MemoryViews; move assignment
+// transfers the shared handles).
+{
+  if (&dst == &src) {
+    return;
+  }
+  FieldSelection tmp(src);
+  dst = std::move(tmp);
+}
+
+inline void qswap(FieldSelection& f1, FieldSelection& f2)
+{
+  if (&f1 == &f2) {
+    return;
+  }
+  qswap(f1.f_rank, f2.f_rank);
+  std::swap(f1.n_elems, f2.n_elems);
+  qswap(f1.f_local_idx, f2.f_local_idx);
+  qswap(f1.ranks, f2.ranks);
+  qswap(f1.indices, f2.indices);
+}
 
 void set_psel_from_fsel(PointsSelection& psel, const FieldSelection& fsel);
 
@@ -1507,8 +1707,8 @@ void set_geo_from_psel(box<Geometry>& geo_box, const PointsSelection& psel);
 
 // --------------------
 
-template <typename M, QLAT_ENABLE_IF(IsDataValueType<M>::value)>
-struct API SelectedField {
+template <typename M, QLAT_ENABLE_IF(IsBasicFieldType<M>::value)>
+struct API SelectedFieldT {
   // Avoid copy constructor when possible
   // (it is likely not what you think it is)
   //
@@ -1517,10 +1717,29 @@ struct API SelectedField {
   Int multiplicity;
   box<Geometry> geo;
   vector<M> field;  // field.size() == n_elems * multiplicity
+  FieldSelection fsel;
   //
-  SelectedField() { init(); }
-  SelectedField(const SelectedField&) = default;
-  SelectedField(SelectedField&&) noexcept = default;
+  SelectedFieldT() { init(); }
+  SelectedFieldT(const SelectedFieldT& other)
+      : initialized(other.initialized),
+        n_elems(other.n_elems),
+        multiplicity(other.multiplicity),
+        geo(other.geo),
+        field(other.field),
+        fsel(other.fsel)
+  {
+    ensure_geo_box_both(geo);
+  }
+  SelectedFieldT(SelectedFieldT&& other) noexcept
+      : initialized(other.initialized),
+        n_elems(other.n_elems),
+        multiplicity(other.multiplicity),
+        geo(std::move(other.geo)),
+        field(std::move(other.field)),
+        fsel(std::move(other.fsel))
+  {
+    ensure_geo_box_both(geo);
+  }
   //
   void init();
   void init(const Geometry& geo_, const Long n_elems_, const Int multiplicity_);
@@ -1530,7 +1749,7 @@ struct API SelectedField {
                  const Int multiplicity_);
   void init_zero(const FieldSelection& fsel, const Int multiplicity_);
   //
-  SelectedField& operator=(const SelectedField& sf)
+  SelectedFieldT& operator=(const SelectedFieldT& sf)
   {
     if (this == &sf) {
       return *this;
@@ -1539,18 +1758,34 @@ struct API SelectedField {
     n_elems = sf.n_elems;
     multiplicity = sf.multiplicity;
     if (sf.initialized and not sf.geo.null()) {
-      set_geo_box(geo, sf.get_geo(), geo.get_mem_type());
+      set_geo_box(geo, sf.get_geo(), MemType::Both);
     } else {
       geo.init();
+      ensure_geo_box_both(geo);
     }
+    detach_shared_buffer(field);
     field = sf.field;
+    share_field_selection(fsel, sf.fsel);
+    ensure_geo_box_both(geo);
     return *this;
   }
-  SelectedField& operator=(SelectedField&&) noexcept = default;
+  SelectedFieldT& operator=(SelectedFieldT&& sf) noexcept
+  {
+    if (this == &sf) {
+      return *this;
+    }
+    initialized = sf.initialized;
+    n_elems = sf.n_elems;
+    multiplicity = sf.multiplicity;
+    geo = std::move(sf.geo);
+    field = std::move(sf.field);
+    fsel = std::move(sf.fsel);
+    ensure_geo_box_both(geo);
+    return *this;
+  }
   //
   void set_mem_type(const MemType mem_type) const
   {
-    geo.set_mem_type(mem_type);
     field.set_mem_type(mem_type);
   }
   MemType get_mem_type() const { return field.get_mem_type(); }
@@ -1566,25 +1801,26 @@ struct API SelectedField {
   }
   //
   template <typename N>
-  SelectedField<N> as_type() const
+  SelectedFieldT<N> as_type() const
   {
-    TIMER("SelectedField::as_type");
+    TIMER("SelectedFieldT::as_type");
     Qassert(initialized);
     const Int total_size = multiplicity * sizeof(M);
-    SelectedField<N> sf;
+    SelectedFieldT<N> sf;
     sf.initialized = initialized;
     sf.n_elems = n_elems;
     sf.multiplicity = total_size / sizeof(N);
     Qassert(sf.multiplicity * (Int)sizeof(N) == total_size);
-    set_geo_box(sf.geo, get_geo(), geo.get_mem_type());
+    set_geo_box(sf.geo, get_geo(), MemType::Both);
     vector_share_cast(sf.field, field);
+    share_field_selection(sf.fsel, fsel);
     return sf;
   }
   //
-  SelectedPoints<M> as_selected_points() const
+  SelectedPointsT<M> as_selected_points() const
   {
-    TIMER("SelectedField::as_selected_points");
-    SelectedPoints<M> f;
+    TIMER("SelectedFieldT::as_selected_points");
+    SelectedPointsT<M> f;
     f.initialized = initialized;
     f.points_dist_type = PointsDistType::Local;
     f.multiplicity = multiplicity;
@@ -1594,6 +1830,22 @@ struct API SelectedField {
   }
   //
   qacc Geometry get_geo() const { return geo.get(); }
+  //
+  DataView view()
+  {
+    check_dataview_mem_type(field.get_mem_type());
+    void* p = field.size() > 0 ? static_cast<void*>(field.data()) : nullptr;
+    return DataView(p, IsBasicFieldType<M>::dtype,
+                    std::vector<Long>{n_elems, multiplicity});
+  }
+  DataView view() const
+  {
+    check_dataview_mem_type(field.get_mem_type());
+    const void* p =
+        field.size() > 0 ? static_cast<const void*>(field.data()) : nullptr;
+    return DataView(p, IsBasicFieldType<M>::dtype,
+                    std::vector<Long>{n_elems, multiplicity});
+  }
   //
   void set_geo(const Geometry& geo_new)
   // Replace the geometry metadata with a fresh box.  The selected field data
@@ -1608,7 +1860,7 @@ struct API SelectedField {
     Qassert(geo_new.node_site_expanded == geo_old.node_site_expanded);
     Qassert(geo_new.is_only_local == geo_old.is_only_local);
     Qassert(n_elems * multiplicity == field.size());
-    set_geo_box(geo, geo_new, geo.get_mem_type());
+    set_geo_box(geo, geo_new, MemType::Both);
   }
   void set_geo_eo(const Int eo_new)
   {
@@ -1658,32 +1910,36 @@ struct API SelectedField {
   }
 };
 
-template <typename M, QLAT_ENABLE_IF_ND(IsDataValueType<M>::value) B>
-void SelectedField<M, B>::init()
+template <typename M, QLAT_ENABLE_IF_ND(IsBasicFieldType<M>::value) B>
+void SelectedFieldT<M, B>::init()
 {
   initialized = false;
+  n_elems = 0;
+  multiplicity = 0;
   geo.init();
+  ensure_geo_box_both(geo);
   field.init();
+  fsel.init();
 }
 
-template <typename M, QLAT_ENABLE_IF_ND(IsDataValueType<M>::value) B>
-void SelectedField<M, B>::init(const Geometry& geo_, const Long n_elems_,
-                               const Int multiplicity_)
+template <typename M, QLAT_ENABLE_IF_ND(IsBasicFieldType<M>::value) B>
+void SelectedFieldT<M, B>::init(const Geometry& geo_, const Long n_elems_,
+                                const Int multiplicity_)
 {
   if (initialized) {
     Qassert(geo() == geo_);
     Qassert(n_elems == n_elems_);
     if (multiplicity != multiplicity_) {
-      qerr(ssprintf("SelectedField::init: mult=%d ; mult_=%d", multiplicity,
+      qerr(ssprintf("SelectedFieldT::init: mult=%d ; mult_=%d", multiplicity,
                     multiplicity_));
     }
     Qassert((Long)field.size() == n_elems * multiplicity);
   } else {
-    TIMER("SelectedField::init(geo,n_elems,mult)")
+    TIMER("SelectedFieldT::init(geo,n_elems,mult)")
     Qassert(multiplicity_ != 0);
     init();
     initialized = true;
-    set_geo_box(geo, geo_, geo.get_mem_type());
+    set_geo_box(geo, geo_, MemType::Both);
     n_elems = n_elems_;
     multiplicity = multiplicity_;
     field.resize(n_elems * multiplicity);
@@ -1697,16 +1953,17 @@ void SelectedField<M, B>::init(const Geometry& geo_, const Long n_elems_,
   }
 }
 
-template <typename M, QLAT_ENABLE_IF_ND(IsDataValueType<M>::value) B>
-void SelectedField<M, B>::init(const FieldSelection& fsel,
-                               const Int multiplicity_)
+template <typename M, QLAT_ENABLE_IF_ND(IsBasicFieldType<M>::value) B>
+void SelectedFieldT<M, B>::init(const FieldSelection& fsel_,
+                                const Int multiplicity_)
 {
-  init(fsel.f_rank.geo.get(), fsel.n_elems, multiplicity_);
+  init(fsel_.f_rank.geo.get(), fsel_.n_elems, multiplicity_);
+  share_field_selection(fsel, fsel_);
 }
 
-template <typename M, QLAT_ENABLE_IF_ND(IsDataValueType<M>::value) B>
-void SelectedField<M, B>::init_zero(const Geometry& geo_, const Long n_elems_,
-                                    const Int multiplicity_)
+template <typename M, QLAT_ENABLE_IF_ND(IsBasicFieldType<M>::value) B>
+void SelectedFieldT<M, B>::init_zero(const Geometry& geo_, const Long n_elems_,
+                                     const Int multiplicity_)
 {
   if (initialized) {
     Qassert(geo() == geo_);
@@ -1714,11 +1971,11 @@ void SelectedField<M, B>::init_zero(const Geometry& geo_, const Long n_elems_,
     Qassert(multiplicity == multiplicity_);
     Qassert((Long)field.size() == n_elems * multiplicity);
   } else {
-    TIMER("SelectedField::init_zero(geo,n_elems,mult)");
+    TIMER("SelectedFieldT::init_zero(geo,n_elems,mult)");
     Qassert(multiplicity_ != 0);
     init();
     initialized = true;
-    set_geo_box(geo, geo_, geo.get_mem_type());
+    set_geo_box(geo, geo_, MemType::Both);
     n_elems = n_elems_;
     multiplicity = multiplicity_;
     field.resize(n_elems * multiplicity);
@@ -1726,59 +1983,60 @@ void SelectedField<M, B>::init_zero(const Geometry& geo_, const Long n_elems_,
   }
 }
 
-template <typename M, QLAT_ENABLE_IF_ND(IsDataValueType<M>::value) B>
-void SelectedField<M, B>::init_zero(const FieldSelection& fsel,
-                                    const Int multiplicity_)
+template <typename M, QLAT_ENABLE_IF_ND(IsBasicFieldType<M>::value) B>
+void SelectedFieldT<M, B>::init_zero(const FieldSelection& fsel_,
+                                     const Int multiplicity_)
 {
-  init_zero(fsel.f_rank.geo.get(), fsel.n_elems, multiplicity_);
+  init_zero(fsel_.f_rank.geo.get(), fsel_.n_elems, multiplicity_);
+  share_field_selection(fsel, fsel_);
 }
 
 template <typename M>
-Vector<M> get_data(const SelectedField<M>& sf)
+Vector<M> get_data(const SelectedFieldT<M>& sf)
 {
   return get_data(sf.field);
 }
 
 template <typename M>
-ConstVector<M> get_data_const(const SelectedField<M>& sf)
+ConstVector<M> get_data_const(const SelectedFieldT<M>& sf)
 {
   return get_data_const(sf.field);
 }
 
 template <typename M>
-qacc Vector<M> get_data_acc(const SelectedField<M>& sf)
+qacc Vector<M> get_data_acc(const SelectedFieldT<M>& sf)
 {
   return get_data_acc(sf.field);
 }
 
 template <typename M>
-qacc ConstVector<M> get_data_acc_const(const SelectedField<M>& sf)
+qacc ConstVector<M> get_data_acc_const(const SelectedFieldT<M>& sf)
 {
   return get_data_acc_const(sf.field);
 }
 
 template <typename M>
-qacc Vector<M> get_elems_acc(SelectedField<M>& sf, const Long idx)
+qacc Vector<M> get_elems_acc(SelectedFieldT<M>& sf, const Long idx)
 {
   return sf.get_elems_acc(idx);
 }
 
 template <typename M>
-qacc ConstVector<M> get_elems_acc_const(const SelectedField<M>& sf,
+qacc ConstVector<M> get_elems_acc_const(const SelectedFieldT<M>& sf,
                                         const Long idx)
 {
   return sf.get_elems_acc_const(idx);
 }
 
 template <typename M>
-void set_zero(SelectedField<M>& sf)
+void set_zero(SelectedFieldT<M>& sf)
 {
-  TIMER("set_zero(SelectedField)");
+  TIMER("set_zero(SelectedFieldT)");
   set_zero(sf.field);
 }
 
 template <typename M>
-void qswap(SelectedField<M>& f1, SelectedField<M>& f2)
+void qswap(SelectedFieldT<M>& f1, SelectedFieldT<M>& f2)
 {
   if (&f1 == &f2) {
     return;
@@ -1788,10 +2046,11 @@ void qswap(SelectedField<M>& f1, SelectedField<M>& f2)
   std::swap(f1.multiplicity, f2.multiplicity);
   swap_geo_boxes(f1.geo, f2.geo);
   qswap(f1.field, f2.field);
+  qswap(f1.fsel, f2.fsel);
 }
 
 template <typename M, typename N>
-void qswap_cast(SelectedField<M>& f1, SelectedField<N>& f2)
+void qswap_cast(SelectedFieldT<M>& f1, SelectedFieldT<N>& f2)
 {
   std::swap(f1.initialized, f2.initialized);
   std::swap(f1.n_elems, f2.n_elems);
@@ -1803,12 +2062,13 @@ void qswap_cast(SelectedField<M>& f1, SelectedField<N>& f2)
   Qassert(f2.multiplicity * (Long)sizeof(N) == data_size2);
   swap_geo_boxes(f1.geo, f2.geo);
   qswap_cast(f1.field, f2.field);
+  qswap(f1.fsel, f2.fsel);
 }
 
 // --------------------
 
 template <typename M, typename N>
-void qswap_cast(Field<M>& f1, SelectedPoints<N>& f2, box<Geometry>& geo2)
+void qswap_cast(FieldT<M>& f1, SelectedPointsT<N>& f2, box<Geometry>& geo2)
 {
   if (f1.initialized) {
     Qassert(f1.mem_order == MemOrder::TZYXM);
@@ -1837,10 +2097,10 @@ void qswap_cast(Field<M>& f1, SelectedPoints<N>& f2, box<Geometry>& geo2)
 }
 
 template <typename M, typename N>
-Geometry qswap_cast(Field<M>& f1, SelectedPoints<N>& f2, const Geometry& geo2)
+Geometry qswap_cast(FieldT<M>& f1, SelectedPointsT<N>& f2, const Geometry& geo2)
 {
   box<Geometry> bgeo2;
-  bgeo2.set_mem_type(f2.points.get_mem_type());
+  bgeo2.set_mem_type(MemType::Both);
   if (geo2.initialized) {
     bgeo2.set(geo2);
   }
@@ -1852,13 +2112,13 @@ Geometry qswap_cast(Field<M>& f1, SelectedPoints<N>& f2, const Geometry& geo2)
 }
 
 template <typename M, typename N>
-Geometry qswap_cast(Field<M>& f1, SelectedPoints<N>& f2)
+Geometry qswap_cast(FieldT<M>& f1, SelectedPointsT<N>& f2)
 {
   return qswap_cast(f1, f2, Geometry());
 }
 
 template <typename M, typename N>
-void qswap_cast(SelectedField<M>& f1, SelectedPoints<N>& f2,
+void qswap_cast(SelectedFieldT<M>& f1, SelectedPointsT<N>& f2,
                 box<Geometry>& geo2)
 {
   if (f2.initialized) {
@@ -1885,11 +2145,11 @@ void qswap_cast(SelectedField<M>& f1, SelectedPoints<N>& f2,
 }
 
 template <typename M, typename N>
-Geometry qswap_cast(SelectedField<M>& f1, SelectedPoints<N>& f2,
+Geometry qswap_cast(SelectedFieldT<M>& f1, SelectedPointsT<N>& f2,
                     const Geometry& geo2)
 {
   box<Geometry> bgeo2;
-  bgeo2.set_mem_type(f2.points.get_mem_type());
+  bgeo2.set_mem_type(MemType::Both);
   if (geo2.initialized) {
     bgeo2.set(geo2);
   }
@@ -1901,7 +2161,7 @@ Geometry qswap_cast(SelectedField<M>& f1, SelectedPoints<N>& f2,
 }
 
 template <typename M, typename N>
-Geometry qswap_cast(SelectedField<M>& f1, SelectedPoints<N>& f2)
+Geometry qswap_cast(SelectedFieldT<M>& f1, SelectedPointsT<N>& f2)
 {
   return qswap_cast(f1, f2, Geometry());
 }
@@ -1910,15 +2170,15 @@ Geometry qswap_cast(SelectedField<M>& f1, SelectedPoints<N>& f2)
 
 using Prop = Propagator4d;
 
-using SelProp = SelectedField<WilsonMatrix>;
+using SelProp = SelectedFieldT<WilsonMatrix>;
 
-using PselProp = SelectedPoints<WilsonMatrix>;
+using PselProp = SelectedPointsT<WilsonMatrix>;
 
 // --------------------
 
 template <typename M,
           QLAT_ENABLE_IF(is_data_value_type<M>() and is_composed_of_real<M>())>
-void set_u_rand(Field<M>& f, const RngState& rs, const RealD lower = -1.0,
+void set_u_rand(FieldT<M>& f, const RngState& rs, const RealD lower = -1.0,
                 const RealD upper = 1.0)
 {
   TIMER("set_u_rand(f,rs,lower,upper)");
@@ -1939,7 +2199,7 @@ void set_u_rand(Field<M>& f, const RngState& rs, const RealD lower = -1.0,
 
 template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>() and
                                      (not is_composed_of_real<M>()))>
-void set_u_rand(Field<M>& f, const RngState& rs, const RealD lower = -1.0,
+void set_u_rand(FieldT<M>& f, const RngState& rs, const RealD lower = -1.0,
                 const RealD upper = 1.0)
 {
   TIMER("set_u_rand(f,rs,lower,upper)(zero)");
@@ -1951,7 +2211,7 @@ void set_u_rand(Field<M>& f, const RngState& rs, const RealD lower = -1.0,
 
 template <typename M,
           QLAT_ENABLE_IF(is_data_value_type<M>() and is_composed_of_real<M>())>
-void set_g_rand(Field<M>& f, const RngState& rs, const RealD center = 0.0,
+void set_g_rand(FieldT<M>& f, const RngState& rs, const RealD center = 0.0,
                 const RealD sigma = 1.0)
 {
   TIMER("set_g_rand(f,rs,center,sigma)");
@@ -1976,7 +2236,7 @@ void set_g_rand(Field<M>& f, const RngState& rs, const RealD center = 0.0,
 
 template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>() and
                                      (not is_composed_of_real<M>()))>
-void set_g_rand(Field<M>& f, const RngState& rs, const RealD center = 0.0,
+void set_g_rand(FieldT<M>& f, const RngState& rs, const RealD center = 0.0,
                 const RealD sigma = 1.0)
 {
   TIMER("set_g_rand(f,rs,center,sigma)(zero)");
@@ -1984,6 +2244,332 @@ void set_g_rand(Field<M>& f, const RngState& rs, const RealD center = 0.0,
   (void)center;
   (void)sigma;
   set_zero(f);
+}
+
+// --------------------
+
+// Runtime field element tag.  DataType is the single canonical tag shared by
+// Field / SelectedField / SelectedPoints generic handles and DataView.
+using FieldElemType = DataType;
+
+API bool is_valid_field_elem_type(const DataType elem_type) noexcept;
+
+API std::string field_elem_type_name(const DataType elem_type);
+
+API DataType
+field_elem_type_from_name(const std::string& elem_type_name) noexcept;
+
+// Scalar LatData dtype for a field element type.  Matrix element types map to
+// their scalar complex dtype; Char and Coordinate/CoordinateD have no LatData
+// scalar dtype and map to DataType::None.
+API DataType field_elem_type_data_type(const DataType elem_type) noexcept;
+
+template <typename M>
+struct FieldElemTypeOf {
+  static constexpr bool value = IsBasicFieldType<M>::value;
+  static constexpr DataType elem_type = IsBasicFieldType<M>::dtype;
+};
+
+using FieldPayload =
+    std::variant<FieldT<ColorMatrix>, FieldT<WilsonMatrix>,
+                 FieldT<NonRelWilsonMatrix>, FieldT<IsospinMatrix>,
+                 FieldT<SpinMatrix>, FieldT<WilsonVector>, FieldT<ComplexD>,
+                 FieldT<ComplexF>, FieldT<RealD>, FieldT<RealF>, FieldT<Long>,
+                 FieldT<Int>, FieldT<Char>, FieldT<Coordinate>,
+                 FieldT<CoordinateD>>;
+
+using SelectedFieldPayload =
+    std::variant<SelectedFieldT<ColorMatrix>, SelectedFieldT<WilsonMatrix>,
+                 SelectedFieldT<NonRelWilsonMatrix>,
+                 SelectedFieldT<IsospinMatrix>, SelectedFieldT<SpinMatrix>,
+                 SelectedFieldT<WilsonVector>, SelectedFieldT<ComplexD>,
+                 SelectedFieldT<ComplexF>, SelectedFieldT<RealD>,
+                 SelectedFieldT<RealF>, SelectedFieldT<Long>,
+                 SelectedFieldT<Int>, SelectedFieldT<Char>,
+                 SelectedFieldT<Coordinate>, SelectedFieldT<CoordinateD>>;
+
+using SelectedPointsPayload =
+    std::variant<SelectedPointsT<ColorMatrix>, SelectedPointsT<WilsonMatrix>,
+                 SelectedPointsT<NonRelWilsonMatrix>,
+                 SelectedPointsT<IsospinMatrix>, SelectedPointsT<SpinMatrix>,
+                 SelectedPointsT<WilsonVector>, SelectedPointsT<ComplexD>,
+                 SelectedPointsT<ComplexF>, SelectedPointsT<RealD>,
+                 SelectedPointsT<RealF>, SelectedPointsT<Long>,
+                 SelectedPointsT<Int>, SelectedPointsT<Char>,
+                 SelectedPointsT<Coordinate>, SelectedPointsT<CoordinateD>>;
+
+struct API Field {
+  FieldPayload data;
+  FieldElemType elem_type;
+  //
+  Field();
+  explicit Field(const FieldElemType elem_type_arg);
+  Field(const Geometry& geo, const Int multiplicity,
+        const FieldElemType elem_type_arg);
+  Field(const Field&) = default;
+  Field(Field&&) noexcept = default;
+  ~Field() = default;
+  Field& operator=(const Field& other);
+  Field& operator=(Field&&) noexcept = default;
+  //
+  void set_mem_type(const MemType mem_type) const;
+  MemType get_mem_type() const;
+  //
+  template <typename M>
+  static Field from_typed(const FieldT<M>& f);
+  //
+  template <typename M>
+  FieldT<M>& as_typed();
+  //
+  template <typename M>
+  const FieldT<M>& as_typed() const;
+  //
+  bool is_initialized() const;
+  Int get_multiplicity() const;
+  Geometry get_geo() const;
+  DataView view();
+  DataView view() const;
+};
+
+struct API SelectedField {
+  SelectedFieldPayload data;
+  FieldElemType elem_type;
+  //
+  SelectedField();
+  explicit SelectedField(const FieldElemType elem_type_arg);
+  SelectedField(const FieldSelection& fsel, const Int multiplicity,
+                const FieldElemType elem_type_arg);
+  SelectedField(const SelectedField&) = default;
+  SelectedField(SelectedField&&) noexcept = default;
+  ~SelectedField() = default;
+  SelectedField& operator=(const SelectedField& other);
+  SelectedField& operator=(SelectedField&&) noexcept = default;
+  //
+  void set_mem_type(const MemType mem_type) const;
+  MemType get_mem_type() const;
+  //
+  template <typename M>
+  static SelectedField from_typed(const SelectedFieldT<M>& sf);
+  //
+  template <typename M>
+  SelectedFieldT<M>& as_typed();
+  //
+  template <typename M>
+  const SelectedFieldT<M>& as_typed() const;
+  //
+  bool is_initialized() const;
+  Int get_multiplicity() const;
+  Long get_n_elems() const;
+  Geometry get_geo() const;
+  DataView view();
+  DataView view() const;
+  FieldSelection& get_fsel();
+  const FieldSelection& get_fsel() const;
+};
+
+struct API SelectedPoints {
+  SelectedPointsPayload data;
+  FieldElemType elem_type;
+  //
+  SelectedPoints();
+  explicit SelectedPoints(const FieldElemType elem_type_arg);
+  SelectedPoints(const PointsSelection& psel, const Int multiplicity,
+                 const FieldElemType elem_type_arg);
+  SelectedPoints(const Long n_points, const Int multiplicity,
+                 const PointsDistType points_dist_type,
+                 const FieldElemType elem_type_arg);
+  SelectedPoints(const SelectedPoints&) = default;
+  SelectedPoints(SelectedPoints&&) noexcept = default;
+  ~SelectedPoints() = default;
+  SelectedPoints& operator=(const SelectedPoints& other);
+  SelectedPoints& operator=(SelectedPoints&&) noexcept = default;
+  //
+  void set_mem_type(const MemType mem_type) const;
+  MemType get_mem_type() const;
+  //
+  template <typename M>
+  static SelectedPoints from_typed(const SelectedPointsT<M>& sp);
+  //
+  template <typename M>
+  SelectedPointsT<M>& as_typed();
+  //
+  template <typename M>
+  const SelectedPointsT<M>& as_typed() const;
+  //
+  bool is_initialized() const;
+  Int get_multiplicity() const;
+  Long get_n_points() const;
+  PointsDistType get_points_dist_type() const;
+  DataView view();
+  DataView view() const;
+  PointsSelection& get_psel();
+  const PointsSelection& get_psel() const;
+};
+
+template <typename M>
+Field Field::from_typed(const FieldT<M>& f)
+{
+  static_assert(FieldElemTypeOf<M>::value,
+                "Field::from_typed<M> requires a supported field element type");
+  Field ret;
+  FieldPayload payload(f);
+  ret.data = std::move(payload);
+  ret.elem_type = FieldElemTypeOf<M>::elem_type;
+  return ret;
+}
+
+template <typename M>
+FieldT<M>& Field::as_typed()
+{
+  static_assert(FieldElemTypeOf<M>::value,
+                "Field::as_typed<M> requires a supported field element type");
+  FieldT<M>* p = std::get_if<FieldT<M>>(&data);
+  if (nullptr == p) {
+    qerr(
+        "Field::as_typed: requested element type does not match the active "
+        "element type");
+  }
+  return *p;
+}
+
+template <typename M>
+const FieldT<M>& Field::as_typed() const
+{
+  static_assert(FieldElemTypeOf<M>::value,
+                "Field::as_typed<M> requires a supported field element type");
+  const FieldT<M>* p = std::get_if<FieldT<M>>(&data);
+  if (nullptr == p) {
+    qerr(
+        "Field::as_typed: requested element type does not match the active "
+        "element type");
+  }
+  return *p;
+}
+
+template <typename M>
+SelectedField SelectedField::from_typed(const SelectedFieldT<M>& sf)
+{
+  static_assert(
+      FieldElemTypeOf<M>::value,
+      "SelectedField::from_typed<M> requires a supported field element type");
+  SelectedField ret;
+  SelectedFieldPayload payload(sf);
+  ret.data = std::move(payload);
+  ret.elem_type = FieldElemTypeOf<M>::elem_type;
+  return ret;
+}
+
+template <typename M>
+SelectedFieldT<M>& SelectedField::as_typed()
+{
+  static_assert(
+      FieldElemTypeOf<M>::value,
+      "SelectedField::as_typed<M> requires a supported field element type");
+  SelectedFieldT<M>* p = std::get_if<SelectedFieldT<M>>(&data);
+  if (nullptr == p) {
+    qerr(
+        "SelectedField::as_typed: requested element type does not match the "
+        "active element type");
+  }
+  return *p;
+}
+
+template <typename M>
+const SelectedFieldT<M>& SelectedField::as_typed() const
+{
+  static_assert(
+      FieldElemTypeOf<M>::value,
+      "SelectedField::as_typed<M> requires a supported field element type");
+  const SelectedFieldT<M>* p = std::get_if<SelectedFieldT<M>>(&data);
+  if (nullptr == p) {
+    qerr(
+        "SelectedField::as_typed: requested element type does not match the "
+        "active element type");
+  }
+  return *p;
+}
+
+template <typename M>
+SelectedPoints SelectedPoints::from_typed(const SelectedPointsT<M>& sp)
+{
+  static_assert(
+      FieldElemTypeOf<M>::value,
+      "SelectedPoints::from_typed<M> requires a supported field element type");
+  SelectedPoints ret;
+  SelectedPointsPayload payload(sp);
+  ret.data = std::move(payload);
+  ret.elem_type = FieldElemTypeOf<M>::elem_type;
+  return ret;
+}
+
+template <typename M>
+SelectedPointsT<M>& SelectedPoints::as_typed()
+{
+  static_assert(
+      FieldElemTypeOf<M>::value,
+      "SelectedPoints::as_typed<M> requires a supported field element type");
+  SelectedPointsT<M>* p = std::get_if<SelectedPointsT<M>>(&data);
+  if (nullptr == p) {
+    qerr(
+        "SelectedPoints::as_typed: requested element type does not match the "
+        "active element type");
+  }
+  return *p;
+}
+
+template <typename M>
+const SelectedPointsT<M>& SelectedPoints::as_typed() const
+{
+  static_assert(
+      FieldElemTypeOf<M>::value,
+      "SelectedPoints::as_typed<M> requires a supported field element type");
+  const SelectedPointsT<M>* p = std::get_if<SelectedPointsT<M>>(&data);
+  if (nullptr == p) {
+    qerr(
+        "SelectedPoints::as_typed: requested element type does not match the "
+        "active element type");
+  }
+  return *p;
+}
+
+template <typename M>
+Field make_field_handle(const FieldT<M>& f)
+{
+  return Field::from_typed(f);
+}
+
+template <typename M>
+SelectedField make_selected_field_handle(const SelectedFieldT<M>& sf)
+{
+  return SelectedField::from_typed(sf);
+}
+
+template <typename M>
+SelectedPoints make_selected_points_handle(const SelectedPointsT<M>& sp)
+{
+  return SelectedPoints::from_typed(sp);
+}
+
+inline void share_selected_field_selection(SelectedField& sf,
+                                           const FieldSelection& fsel)
+{
+  share_field_selection(sf.get_fsel(), fsel);
+}
+
+inline void clear_selected_field_selection(SelectedField& sf)
+{
+  sf.get_fsel().init();
+}
+
+inline void share_selected_points_selection(SelectedPoints& sp,
+                                            const PointsSelection& psel)
+{
+  share_points_selection(sp.get_psel(), psel);
+}
+
+inline void clear_selected_points_selection(SelectedPoints& sp)
+{
+  sp.get_psel().init();
 }
 
 // --------------------
@@ -2039,42 +2625,63 @@ void set_g_rand(Field<M>& f, const RngState& rs, const RealD center = 0.0,
 #define QLAT_EXTERN extern
 #endif
 
-#define QLAT_EXTERN_TEMPLATE(TYPENAME)                                        \
-                                                                              \
-  QLAT_EXTERN template struct Field<TYPENAME>;                                \
-                                                                              \
-  QLAT_EXTERN template struct SelectedField<TYPENAME>;                        \
-                                                                              \
-  QLAT_EXTERN template struct SelectedPoints<TYPENAME>;                       \
-                                                                              \
-  QLAT_EXTERN template void set_zero<TYPENAME>(Field<TYPENAME> & f);          \
-                                                                              \
-  QLAT_EXTERN template void set_zero<TYPENAME>(SelectedField<TYPENAME> & f);  \
-                                                                              \
-  QLAT_EXTERN template void set_zero<TYPENAME>(SelectedPoints<TYPENAME> & f); \
-                                                                              \
-  QLAT_EXTERN template void set_unit<TYPENAME>(Field<TYPENAME> & f,           \
-                                               const ComplexD& coef);         \
-                                                                              \
-  QLAT_EXTERN template void qswap<TYPENAME>(Field<TYPENAME> & f1,             \
-                                            Field<TYPENAME> & f2);            \
-                                                                              \
-  QLAT_EXTERN template void qswap<TYPENAME>(SelectedPoints<TYPENAME> & f1,    \
-                                            SelectedPoints<TYPENAME> & f2);   \
-                                                                              \
-  QLAT_EXTERN template void qswap<TYPENAME>(SelectedField<TYPENAME> & f1,     \
-                                            SelectedField<TYPENAME> & f2);    \
-                                                                              \
-  QLAT_EXTERN template void set_u_rand<TYPENAME>(                             \
-      Field<TYPENAME> & f, const RngState& rs, const RealD lower,             \
-      const RealD upper);                                                     \
-                                                                              \
-  QLAT_EXTERN template void set_g_rand<TYPENAME>(                             \
-      Field<TYPENAME> & f, const RngState& rs, const RealD center,            \
+#define QLAT_EXTERN_TEMPLATE(TYPENAME)                                         \
+                                                                               \
+  QLAT_EXTERN template struct FieldT<TYPENAME>;                                \
+                                                                               \
+  QLAT_EXTERN template struct SelectedFieldT<TYPENAME>;                        \
+                                                                               \
+  QLAT_EXTERN template struct SelectedPointsT<TYPENAME>;                       \
+                                                                               \
+  QLAT_EXTERN template void set_zero<TYPENAME>(FieldT<TYPENAME> & f);          \
+                                                                               \
+  QLAT_EXTERN template void set_zero<TYPENAME>(SelectedFieldT<TYPENAME> & f);  \
+                                                                               \
+  QLAT_EXTERN template void set_zero<TYPENAME>(SelectedPointsT<TYPENAME> & f); \
+                                                                               \
+  QLAT_EXTERN template void set_unit<TYPENAME>(FieldT<TYPENAME> & f,           \
+                                               const ComplexD& coef);          \
+                                                                               \
+  QLAT_EXTERN template void qswap<TYPENAME>(FieldT<TYPENAME> & f1,             \
+                                            FieldT<TYPENAME> & f2);            \
+                                                                               \
+  QLAT_EXTERN template void qswap<TYPENAME>(SelectedPointsT<TYPENAME> & f1,    \
+                                            SelectedPointsT<TYPENAME> & f2);   \
+                                                                               \
+  QLAT_EXTERN template void qswap<TYPENAME>(SelectedFieldT<TYPENAME> & f1,     \
+                                            SelectedFieldT<TYPENAME> & f2);    \
+                                                                               \
+  QLAT_EXTERN template void set_u_rand<TYPENAME>(                              \
+      FieldT<TYPENAME> & f, const RngState& rs, const RealD lower,             \
+      const RealD upper);                                                      \
+                                                                               \
+  QLAT_EXTERN template void set_g_rand<TYPENAME>(                              \
+      FieldT<TYPENAME> & f, const RngState& rs, const RealD center,            \
       const RealD sigma)
 
 QLAT_CALL_WITH_TYPES(QLAT_EXTERN_TEMPLATE);
 #undef QLAT_EXTERN_TEMPLATE
+
+// Coordinate and CoordinateD are valid Field/SelectedField/SelectedPoints
+// container element types, but are not arithmetic field types (the full
+// operation set above only applies to the canonical numeric/matrix types).
+#define QLAT_EXTERN_CONTAINER_TEMPLATE(TYPENAME)                               \
+  QLAT_EXTERN template struct FieldT<TYPENAME>;                                \
+  QLAT_EXTERN template struct SelectedFieldT<TYPENAME>;                        \
+  QLAT_EXTERN template struct SelectedPointsT<TYPENAME>;                       \
+  QLAT_EXTERN template void set_zero<TYPENAME>(FieldT<TYPENAME> & f);          \
+  QLAT_EXTERN template void set_zero<TYPENAME>(SelectedFieldT<TYPENAME> & f);  \
+  QLAT_EXTERN template void set_zero<TYPENAME>(SelectedPointsT<TYPENAME> & f); \
+  QLAT_EXTERN template void qswap<TYPENAME>(FieldT<TYPENAME> & f1,             \
+                                            FieldT<TYPENAME> & f2);            \
+  QLAT_EXTERN template void qswap<TYPENAME>(SelectedFieldT<TYPENAME> & f1,     \
+                                            SelectedFieldT<TYPENAME> & f2);    \
+  QLAT_EXTERN template void qswap<TYPENAME>(SelectedPointsT<TYPENAME> & f1,    \
+                                            SelectedPointsT<TYPENAME> & f2)
+
+QLAT_EXTERN_CONTAINER_TEMPLATE(Coordinate);
+QLAT_EXTERN_CONTAINER_TEMPLATE(CoordinateD);
+#undef QLAT_EXTERN_CONTAINER_TEMPLATE
 
 #define QLAT_EXTERN_CLASS                              \
                                                        \

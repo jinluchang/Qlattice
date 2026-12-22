@@ -18,7 +18,7 @@ void mk_field_selection(FieldRank& f_rank, const Coordinate& total_site,
                         const Long rank_xgs = 1024L * 1024L * 1024L * 1024L *
                                               1024L);
 
-void set_selected_gindex(SelectedField<Long>& sfgi, const FieldSelection& fsel);
+void set_selected_gindex(SelectedFieldT<Long>& sfgi, const FieldSelection& fsel);
 
 void mk_grid_field_selection(FieldRank& f_rank, const Coordinate& total_site,
                              const Long n_per_tslice_, const RngState& rs);
@@ -89,13 +89,13 @@ Long idx_from_xg(const Coordinate& xg, const FieldSelection& fsel);
 // ---------------------------------------
 
 template <typename M>
-bool is_initialized(const SelectedField<M>& sf)
+bool is_initialized(const SelectedFieldT<M>& sf)
 {
   return sf.initialized;
 }
 
 template <typename M>
-bool is_consistent(const SelectedField<M>& sf, const FieldSelection& fsel)
+bool is_consistent(const SelectedFieldT<M>& sf, const FieldSelection& fsel)
 {
   return sf.initialized and sf.n_elems == fsel.n_elems and
          sf.geo() == fsel.f_local_idx.geo() and
@@ -105,7 +105,7 @@ bool is_consistent(const SelectedField<M>& sf, const FieldSelection& fsel)
 }
 
 template <typename M>
-SelectedField<M>& operator+=(SelectedField<M>& f, const SelectedField<M>& f1)
+SelectedFieldT<M>& operator+=(SelectedFieldT<M>& f, const SelectedFieldT<M>& f1)
 {
   TIMER("sel_field_operator+=");
   if (not f.initialized) {
@@ -124,7 +124,7 @@ SelectedField<M>& operator+=(SelectedField<M>& f, const SelectedField<M>& f1)
 }
 
 template <typename M>
-SelectedField<M>& operator-=(SelectedField<M>& f, const SelectedField<M>& f1)
+SelectedFieldT<M>& operator-=(SelectedFieldT<M>& f, const SelectedFieldT<M>& f1)
 {
   TIMER("sel_field_operator-=");
   if (not f.initialized) {
@@ -145,7 +145,7 @@ SelectedField<M>& operator-=(SelectedField<M>& f, const SelectedField<M>& f1)
 }
 
 template <typename M>
-SelectedField<M>& operator*=(SelectedField<M>& f, const double factor)
+SelectedFieldT<M>& operator*=(SelectedFieldT<M>& f, const double factor)
 {
   TIMER("sel_field_operator*=(F,D)");
   qassert(f.initialized);
@@ -157,7 +157,7 @@ SelectedField<M>& operator*=(SelectedField<M>& f, const double factor)
 }
 
 template <typename M>
-SelectedField<M>& operator*=(SelectedField<M>& f, const ComplexD factor)
+SelectedFieldT<M>& operator*=(SelectedFieldT<M>& f, const ComplexD factor)
 {
   TIMER("sel_field_operator*=(F,C)");
   qassert(f.initialized);
@@ -169,7 +169,7 @@ SelectedField<M>& operator*=(SelectedField<M>& f, const ComplexD factor)
 }
 
 template <typename M>
-void only_keep_selected_points(Field<M>& f, const FieldSelection& fsel)
+void only_keep_selected_points(FieldT<M>& f, const FieldSelection& fsel)
 {
   TIMER("only_keep_selected_points");
   qassert(f.geo().is_only_local);
@@ -189,7 +189,7 @@ void only_keep_selected_points(Field<M>& f, const FieldSelection& fsel)
 }
 
 template <typename M>
-RealD qnorm(const SelectedField<M>& sf)
+RealD qnorm(const SelectedFieldT<M>& sf)
 {
   TIMER("qnorm(sf)");
   RealD s = qnorm(sf.field);
@@ -198,7 +198,7 @@ RealD qnorm(const SelectedField<M>& sf)
 }
 
 template <typename M>
-void qnorm_field(SelectedField<RealD>& f, const SelectedField<M>& f1)
+void qnorm_field(SelectedFieldT<RealD>& f, const SelectedFieldT<M>& f1)
 {
   TIMER("qnorm_field(f,f1)");
   const Geometry& geo = f1.geo();
@@ -209,12 +209,12 @@ void qnorm_field(SelectedField<RealD>& f, const SelectedField<M>& f1)
   });
 }
 
-void set_sqrt_field(SelectedField<RealD>& f, const SelectedField<RealD>& f1);
+void set_sqrt_field(SelectedFieldT<RealD>& f, const SelectedFieldT<RealD>& f1);
 
 // -------------------------------------------
 
 template <typename M>
-void set_selected_field(SelectedField<M>& sf, const Field<M>& f,
+void set_selected_field(SelectedFieldT<M>& sf, const FieldT<M>& f,
                         const FieldSelection& fsel)
 {
   TIMER("set_selected_field(sf,f,fsel)");
@@ -235,7 +235,7 @@ void set_selected_field(SelectedField<M>& sf, const Field<M>& f,
 }
 
 template <typename M>
-void set_selected_field(SelectedField<M>& sf, const SelectedField<M>& sf0,
+void set_selected_field(SelectedFieldT<M>& sf, const SelectedFieldT<M>& sf0,
                         const FieldSelection& fsel, const FieldSelection& fsel0,
                         const bool is_keeping_data = true)
 {
@@ -277,7 +277,7 @@ void set_selected_field(SelectedField<M>& sf, const SelectedField<M>& sf0,
 }
 
 template <typename M>
-void set_selected_field(SelectedField<M>& sf, const SelectedPoints<M>& sp,
+void set_selected_field(SelectedFieldT<M>& sf, const SelectedPointsT<M>& sp,
                         const FieldSelection& fsel, const PointsSelection& psel,
                         const bool is_keeping_data = true)
 {
@@ -312,7 +312,7 @@ void set_selected_field(SelectedField<M>& sf, const SelectedPoints<M>& sp,
 }
 
 template <typename M>
-void set_selected_points(SelectedPoints<M>& sp, const SelectedField<M>& sf,
+void set_selected_points(SelectedPointsT<M>& sp, const SelectedFieldT<M>& sf,
                          const PointsSelection& psel,
                          const FieldSelection& fsel,
                          const bool is_keeping_data = true)
@@ -327,10 +327,10 @@ void set_selected_points(SelectedPoints<M>& sp, const SelectedField<M>& sf,
   const Long n_points = psel.size();
   const Int multiplicity = sf.multiplicity;
   if (points_dist_type == PointsDistType::Global) {
-    SelectedPoints<M> sp_tmp;
+    SelectedPointsT<M> sp_tmp;
     sp_tmp.init(psel, multiplicity);
     set_zero(sp_tmp);
-    SelectedPoints<int8_t> sp_count;
+    SelectedPointsT<int8_t> sp_count;
     sp_count.init(psel, 1);
     set_zero(sp_count);
     qthread_for(idx, n_points, {
@@ -391,7 +391,7 @@ void set_selected_points(SelectedPoints<M>& sp, const SelectedField<M>& sf,
 }
 
 template <typename M>
-void set_field_selected(Field<M>& f, const SelectedField<M>& sf,
+void set_field_selected(FieldT<M>& f, const SelectedFieldT<M>& sf,
                         const FieldSelection& fsel,
                         const bool is_keeping_data = true)
 {
@@ -420,7 +420,7 @@ void set_field_selected(Field<M>& f, const SelectedField<M>& sf,
 // -------------------------------------------
 
 template <typename M>
-bool is_consistent(const SelectedPoints<M>& sp, const SelectedField<M>& sf,
+bool is_consistent(const SelectedPointsT<M>& sp, const SelectedFieldT<M>& sf,
                    const PointsSelection& psel, const FieldSelection& fsel)
 {
   TIMER("is_consistent(sp,sf)");
@@ -448,7 +448,7 @@ bool is_consistent(const SelectedPoints<M>& sp, const SelectedField<M>& sf,
 }
 
 template <typename M>
-void acc_field(Field<M>& f, const SelectedField<M>& sf,
+void acc_field(FieldT<M>& f, const SelectedFieldT<M>& sf,
                const FieldSelection& fsel)
 // f can be empty
 {
@@ -473,7 +473,7 @@ void acc_field(Field<M>& f, const SelectedField<M>& sf,
 }
 
 template <typename M>
-std::vector<M> field_sum_tslice(const SelectedField<M>& sf,
+std::vector<M> field_sum_tslice(const SelectedFieldT<M>& sf,
                                 const FieldSelection& fsel, const Int t_dir = 3)
 // length = t_size * multiplicity
 {
@@ -499,7 +499,7 @@ std::vector<M> field_sum_tslice(const SelectedField<M>& sf,
 }
 
 template <typename M>
-void field_glb_sum_tslice(SelectedPoints<M>& sp, const SelectedField<M>& sf,
+void field_glb_sum_tslice(SelectedPointsT<M>& sp, const SelectedFieldT<M>& sf,
                           const FieldSelection& fsel, const Int t_dir = 3)
 {
   TIMER("field_glb_sum_tslice(sp,sf,fsel)");
@@ -514,7 +514,7 @@ void field_glb_sum_tslice(SelectedPoints<M>& sp, const SelectedField<M>& sf,
 }
 
 template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>())>
-void set_u_rand(SelectedField<M>& sf, const FieldSelection& fsel,
+void set_u_rand(SelectedFieldT<M>& sf, const FieldSelection& fsel,
                 const RngState& rs, const RealD lower = -1.0,
                 const RealD upper = 1.0)
 {
@@ -543,7 +543,7 @@ void set_u_rand(SelectedField<M>& sf, const FieldSelection& fsel,
 }
 
 template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>())>
-void set_g_rand(SelectedField<M>& sf, const FieldSelection& fsel,
+void set_g_rand(SelectedFieldT<M>& sf, const FieldSelection& fsel,
                 const RngState& rs, const RealD center = 0.0,
                 const RealD sigma = 1.0)
 {
@@ -572,8 +572,8 @@ void set_g_rand(SelectedField<M>& sf, const FieldSelection& fsel,
 }
 
 template <typename M, typename N>
-void convert_field_float_from_double(SelectedField<N>& ff,
-                                     const SelectedField<M>& f)
+void convert_field_float_from_double(SelectedFieldT<N>& ff,
+                                     const SelectedFieldT<M>& f)
 // interface_function
 {
   TIMER("convert_field_float_from_double(sf)");
@@ -595,8 +595,8 @@ void convert_field_float_from_double(SelectedField<N>& ff,
 }
 
 template <typename M, typename N>
-void convert_field_double_from_float(SelectedField<N>& ff,
-                                     const SelectedField<M>& f)
+void convert_field_double_from_float(SelectedFieldT<N>& ff,
+                                     const SelectedFieldT<M>& f)
 // interface_function
 {
   TIMER("convert_field_double_from_float(sf)");

@@ -11,7 +11,7 @@
 namespace qlat
 {  //
 
-struct API CommMarks : Field<int8_t> {
+struct API CommMarks : FieldT<int8_t> {
 };
 
 typedef void (*SetMarksField)(CommMarks& marks, const Geometry& geo,
@@ -109,7 +109,7 @@ const CommPlan& get_comm_plan(const SetMarksField& set_marks_field,
                               const Int multiplicity);
 
 template <typename M>
-void refresh_expanded(Field<M>& f, const CommPlan& plan)
+void refresh_expanded(FieldT<M>& f, const CommPlan& plan)
 {
   const Long total_bytes =
       (plan.total_recv_size + plan.total_send_size) * sizeof(M);
@@ -159,7 +159,7 @@ void refresh_expanded(Field<M>& f, const CommPlan& plan)
 
 template <typename M>
 void refresh_expanded(
-    Field<M>& f, const SetMarksField& set_marks_field = set_marks_field_all,
+    FieldT<M>& f, const SetMarksField& set_marks_field = set_marks_field_all,
     const std::string& tag = "")
 {
   QLAT_PUSH_DIAGNOSTIC_DISABLE_DANGLING_REF;
@@ -170,7 +170,7 @@ void refresh_expanded(
 }
 
 template <typename M>
-void refresh_expanded_1(Field<M>& f)
+void refresh_expanded_1(FieldT<M>& f)
 {
   QLAT_PUSH_DIAGNOSTIC_DISABLE_DANGLING_REF;
   const CommPlan& plan =
@@ -189,14 +189,14 @@ void refresh_expanded_1(Field<M>& f)
 
 #define QLAT_EXTERN_TEMPLATE(TYPENAME)                              \
                                                                     \
-  QLAT_EXTERN template void refresh_expanded(Field<TYPENAME>& f,    \
+  QLAT_EXTERN template void refresh_expanded(FieldT<TYPENAME>& f,    \
                                              const CommPlan& plan); \
                                                                     \
   QLAT_EXTERN template void refresh_expanded(                       \
-      Field<TYPENAME>& f, const SetMarksField& set_marks_field,     \
+      FieldT<TYPENAME>& f, const SetMarksField& set_marks_field,     \
       const std::string& tag);                                      \
                                                                     \
-  QLAT_EXTERN template void refresh_expanded_1(Field<TYPENAME>& f)
+  QLAT_EXTERN template void refresh_expanded_1(FieldT<TYPENAME>& f)
 
 QLAT_CALL_WITH_TYPES(QLAT_EXTERN_TEMPLATE);
 #undef QLAT_EXTERN_TEMPLATE

@@ -175,14 +175,14 @@ void set_rand_u1_src_psel(Propagator4d& prop, FieldM<ComplexD, 1>& fu1,
   });
 }
 
-void set_rand_u1_sol_psel(SelectedPoints<WilsonMatrix>& sp_prop,
+void set_rand_u1_sol_psel(SelectedPointsT<WilsonMatrix>& sp_prop,
                           const Propagator4d& prop,
                           const FieldM<ComplexD, 1>& fu1,
                           const PointsSelection& psel)
 // calculate self loop at psel locations
 {
   TIMER_VERBOSE("set_rand_u1_sol_psel");
-  SelectedPoints<ComplexD> sp_fu1;
+  SelectedPointsT<ComplexD> sp_fu1;
   set_selected_points(sp_prop, prop, psel);
   set_selected_points(sp_fu1, fu1, psel);
   qthread_for(idx, (Long)psel.size(), {
@@ -216,14 +216,14 @@ void set_rand_u1_src_fsel(Propagator4d& prop, FieldM<ComplexD, 1>& fu1,
   });
 }
 
-void set_rand_u1_sol_fsel(SelectedField<WilsonMatrix>& sf_prop,
+void set_rand_u1_sol_fsel(SelectedFieldT<WilsonMatrix>& sf_prop,
                           const Propagator4d& prop,
                           const FieldM<ComplexD, 1>& fu1,
                           const FieldSelection& fsel)
 // calculate self loop at fsel locations
 {
   TIMER_VERBOSE("set_rand_u1_sol_fsel");
-  SelectedField<ComplexD> sf_fu1;
+  SelectedFieldT<ComplexD> sf_fu1;
   set_selected_field(sf_prop, prop, fsel);
   set_selected_field(sf_fu1, fu1, fsel);
   qthread_for(idx, fsel.n_elems, {
@@ -233,7 +233,7 @@ void set_rand_u1_sol_fsel(SelectedField<WilsonMatrix>& sf_prop,
   });
 }
 
-void set_rand_vol_u1(Field<ComplexD>& fu1, const Geometry& geo_input,
+void set_rand_vol_u1(FieldT<ComplexD>& fu1, const Geometry& geo_input,
                      const Int multiplicity, const RngState& rs)
 // Typically, multiplicity == 12 or multiplicity == 1
 {
@@ -257,7 +257,7 @@ void set_rand_vol_u1(Field<ComplexD>& fu1, const Geometry& geo_input,
   });
 }
 
-void set_rand_vol_u1_src(Propagator4d& prop, const Field<ComplexD>& fu1)
+void set_rand_vol_u1_src(Propagator4d& prop, const FieldT<ComplexD>& fu1)
 // fu1.multiplicity == 1
 {
   TIMER_VERBOSE("set_rand_vol_u1_src");
@@ -350,8 +350,8 @@ void convert_mspincolor_from_wm(Propagator4d& prop_msc,
   });
 }
 
-void convert_wm_from_mspincolor(SelectedField<WilsonMatrix>& prop_wm,
-                                const SelectedField<WilsonMatrix>& prop_msc)
+void convert_wm_from_mspincolor(SelectedFieldT<WilsonMatrix>& prop_wm,
+                                const SelectedFieldT<WilsonMatrix>& prop_msc)
 {
   TIMER("convert_wm_from_mspincolor(s_prop)");
   qassert(prop_msc.multiplicity == 1);
@@ -363,8 +363,8 @@ void convert_wm_from_mspincolor(SelectedField<WilsonMatrix>& prop_wm,
   });
 }
 
-void convert_mspincolor_from_wm(SelectedField<WilsonMatrix>& prop_msc,
-                                const SelectedField<WilsonMatrix>& prop_wm)
+void convert_mspincolor_from_wm(SelectedFieldT<WilsonMatrix>& prop_msc,
+                                const SelectedFieldT<WilsonMatrix>& prop_wm)
 {
   TIMER("convert_mspincolor_from_wm(s_prop)");
   qassert(prop_wm.multiplicity == 1);
@@ -376,8 +376,8 @@ void convert_mspincolor_from_wm(SelectedField<WilsonMatrix>& prop_msc,
   });
 }
 
-void convert_wm_from_mspincolor(SelectedPoints<WilsonMatrix>& prop_wm,
-                                const SelectedPoints<WilsonMatrix>& prop_msc)
+void convert_wm_from_mspincolor(SelectedPointsT<WilsonMatrix>& prop_wm,
+                                const SelectedPointsT<WilsonMatrix>& prop_msc)
 {
   TIMER("convert_wm_from_mspincolor(sp_prop)");
   qassert(prop_msc.multiplicity == 1);
@@ -389,8 +389,8 @@ void convert_wm_from_mspincolor(SelectedPoints<WilsonMatrix>& prop_wm,
   });
 }
 
-void convert_mspincolor_from_wm(SelectedPoints<WilsonMatrix>& prop_msc,
-                                const SelectedPoints<WilsonMatrix>& prop_wm)
+void convert_mspincolor_from_wm(SelectedPointsT<WilsonMatrix>& prop_msc,
+                                const SelectedPointsT<WilsonMatrix>& prop_wm)
 {
   TIMER("convert_mspincolor_from_wm(sp_prop)");
   qassert(prop_wm.multiplicity == 1);
@@ -422,7 +422,7 @@ void set_t_range_flip_tpbc_with_tslice(int& t_start, int& t_stop,
   }
 }
 
-void flip_tpbc_with_tslice(SelectedPoints<WilsonMatrix>& ps_prop,
+void flip_tpbc_with_tslice(SelectedPointsT<WilsonMatrix>& ps_prop,
                            const PointsSelection& psel,
                            const Int tslice_flip_tpbc, const Int t_size)
 {
@@ -445,7 +445,7 @@ void flip_tpbc_with_tslice(SelectedPoints<WilsonMatrix>& ps_prop,
   });
 }
 
-void flip_tpbc_with_tslice(SelectedField<WilsonMatrix>& s_prop,
+void flip_tpbc_with_tslice(SelectedFieldT<WilsonMatrix>& s_prop,
                            const FieldSelection& fsel,
                            const Int tslice_flip_tpbc)
 {

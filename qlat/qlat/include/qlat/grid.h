@@ -167,7 +167,7 @@ inline void grid_convert(Grid::LatticeGaugeFieldF& ggf, const GaugeField& gf)
 }
 
 inline void grid_convert(Grid::LatticePropagatorF& gprop,
-                         const Field<WilsonMatrix>& prop)
+                         const FieldT<WilsonMatrix>& prop)
 {
   TIMER_VERBOSE("grid_convert(gprop,prop)");
   using namespace Grid;
@@ -190,7 +190,7 @@ inline void grid_convert(Grid::LatticePropagatorF& gprop,
 }
 
 inline void grid_convert(Grid::LatticePropagatorD& gprop,
-                         const Field<WilsonMatrix>& prop)
+                         const FieldT<WilsonMatrix>& prop)
 {
   TIMER_VERBOSE("grid_convert(gprop,prop)");
   using namespace Grid;
@@ -212,7 +212,7 @@ inline void grid_convert(Grid::LatticePropagatorD& gprop,
   })
 }
 
-inline void grid_convert(Field<WilsonMatrix>& prop,
+inline void grid_convert(FieldT<WilsonMatrix>& prop,
                          const Grid::LatticePropagatorF& gprop)
 {
   TIMER_VERBOSE("grid_convert(prop,gprop)");
@@ -235,7 +235,7 @@ inline void grid_convert(Field<WilsonMatrix>& prop,
   })
 }
 
-inline void grid_convert(Field<WilsonMatrix>& prop,
+inline void grid_convert(FieldT<WilsonMatrix>& prop,
                          const Grid::LatticePropagatorD& gprop)
 {
   TIMER_VERBOSE("grid_convert(prop,gprop)");

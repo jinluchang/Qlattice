@@ -24,7 +24,7 @@ std::vector<std::vector<RealD>>& get_muon_line_m_extra_weights()
 
 #define qacc_for_debug qthread_for
 
-void set_m_z_field_tag(SelectedPoints<RealD>& smf_d,
+void set_m_z_field_tag(SelectedPointsT<RealD>& smf_d,
                        const PointsSelection& psel_d, const Geometry& geo,
                        const Coordinate& xg_x, const Coordinate& xg_y,
                        const double a, const Int tag)
@@ -37,7 +37,7 @@ void set_m_z_field_tag(SelectedPoints<RealD>& smf_d,
   Qassert(multiplicity * (int)sizeof(RealD) ==
           (int)sizeof(ManyMagneticMoments));
   smf_d.init(psel_d, multiplicity);
-  SelectedPoints<ManyMagneticMoments> smf;
+  SelectedPointsT<ManyMagneticMoments> smf;
   smf = smf_d.as_type<ManyMagneticMoments>();
   const Coordinate total_site = geo.total_site();
   qthread_for(idx, psel_d.size(), {
@@ -47,9 +47,9 @@ void set_m_z_field_tag(SelectedPoints<RealD>& smf_d,
   });
 }
 
-void set_local_current_from_props(SelectedPoints<WilsonMatrix>& scf,
-                                  const SelectedPoints<WilsonMatrix>& sprop1,
-                                  const SelectedPoints<WilsonMatrix>& sprop2,
+void set_local_current_from_props(SelectedPointsT<WilsonMatrix>& scf,
+                                  const SelectedPointsT<WilsonMatrix>& sprop1,
+                                  const SelectedPointsT<WilsonMatrix>& sprop2,
                                   const PointsSelection& psel_d,
                                   const Geometry& geo)
 // -<- gamma5 sprop2^+ gamma5 -<- gamma_mu -<- sprop1 -<-
@@ -72,11 +72,11 @@ void set_local_current_from_props(SelectedPoints<WilsonMatrix>& scf,
   });
 }
 
-RealD set_psel_d_prob_xy(SelectedPoints<RealD>& psel_d_prob_xy,
+RealD set_psel_d_prob_xy(SelectedPointsT<RealD>& psel_d_prob_xy,
                          const PointsSelection& psel,
-                         SelectedPoints<RealD>& psel_prob,
+                         SelectedPointsT<RealD>& psel_prob,
                          const PointsSelection& psel_d,
-                         const SelectedPoints<RealD>& psel_d_prob,
+                         const SelectedPointsT<RealD>& psel_d_prob,
                          const Long idx_xg_x, const Long idx_xg_y)
 // return prob_pair;
 {
@@ -119,8 +119,8 @@ RealD set_psel_d_prob_xy(SelectedPoints<RealD>& psel_d_prob_xy,
 
 void set_current_moments_from_current_par(
     CurrentMoments<WilsonMatrix>& cm,
-    const SelectedPoints<WilsonMatrix>& current, const PointsSelection& psel_d,
-    const SelectedPoints<RealD>& psel_d_prob_xy, const Geometry& geo)
+    const SelectedPointsT<WilsonMatrix>& current, const PointsSelection& psel_d,
+    const SelectedPointsT<RealD>& psel_d_prob_xy, const Geometry& geo)
 {
   TIMER("set_current_moments_from_current_par");
   Qassert(current.multiplicity == 4);
@@ -147,8 +147,8 @@ void set_current_moments_from_current_par(
 
 void set_current_moments_from_current_nopar(
     CurrentMoments<WilsonMatrix>& cm,
-    const SelectedPoints<WilsonMatrix>& current, const PointsSelection& psel_d,
-    const SelectedPoints<RealD>& psel_d_prob_xy, const Geometry& geo)
+    const SelectedPointsT<WilsonMatrix>& current, const PointsSelection& psel_d,
+    const SelectedPointsT<RealD>& psel_d_prob_xy, const Geometry& geo)
 {
   TIMER("set_current_moments_from_current_nopar");
   Qassert(current.multiplicity == 4);
@@ -174,8 +174,8 @@ void set_current_moments_from_current_nopar(
 
 void set_current_moments_from_current(
     CurrentMoments<WilsonMatrix>& cm,
-    const SelectedPoints<WilsonMatrix>& current, const PointsSelection& psel_d,
-    const SelectedPoints<RealD>& psel_d_prob_xy, const Geometry& geo)
+    const SelectedPointsT<WilsonMatrix>& current, const PointsSelection& psel_d,
+    const SelectedPointsT<RealD>& psel_d_prob_xy, const Geometry& geo)
 {
   // set_current_moments_from_current_nopar(cm, current, psel_d, psel_d_prob_xy,
   //                                        geo);
@@ -189,15 +189,15 @@ Int glb_sum_in_place(CurrentMoments<WilsonMatrix>& cm)
   return glb_sum_in_place(cm.d);
 }
 
-void contract_four_loop(SelectedPoints<Complex>& f_loop_i_rho_sigma_lambda,
+void contract_four_loop(SelectedPointsT<Complex>& f_loop_i_rho_sigma_lambda,
                         const Complex& coef, const Coordinate& xg_x,
                         const Coordinate& xg_y,
-                        const SelectedPoints<WilsonMatrix>& c_xy,
-                        const SelectedPoints<WilsonMatrix>& c_yx,
+                        const SelectedPointsT<WilsonMatrix>& c_xy,
+                        const SelectedPointsT<WilsonMatrix>& c_yx,
                         const CurrentMoments<WilsonMatrix>& cm_xy,
                         const CurrentMoments<WilsonMatrix>& cm_yx,
                         const PointsSelection& psel_d,
-                        const SelectedPoints<RealD>& psel_d_prob_xy,
+                        const SelectedPointsT<RealD>& psel_d_prob_xy,
                         const Geometry& geo, const Long r_sq_limit,
                         const std::string& label)
 {
@@ -207,7 +207,7 @@ void contract_four_loop(SelectedPoints<Complex>& f_loop_i_rho_sigma_lambda,
   f_loop_i_rho_sigma_lambda.init(psel_d, 3 * 4 * 4 * 4);
   set_zero(f_loop_i_rho_sigma_lambda);
   const ChooseReferenceLabel cr_label = choose_reference_label(label);
-  SelectedPoints<WilsonMatrix> f_sm_yx_g, f_sm_xy_g, f_vc_yx_g, f_vc_xy_g;
+  SelectedPointsT<WilsonMatrix> f_sm_yx_g, f_sm_xy_g, f_vc_yx_g, f_vc_xy_g;
   f_sm_yx_g.init(psel_d, 3 * 4);
   f_sm_xy_g.init(psel_d, 3 * 4);
   f_vc_yx_g.init(psel_d, 4 * 4);
@@ -271,15 +271,15 @@ void contract_four_loop(SelectedPoints<Complex>& f_loop_i_rho_sigma_lambda,
 void contract_four_combine(
     SlTable& t, SlTable& t_pi, const Complex& coef, const Geometry& geo,
     const Coordinate& xg_x, const Coordinate& xg_y,
-    const SelectedPoints<Complex>& f_loop_i_rho_sigma_lambda,
-    const SelectedPoints<ManyMagneticMoments>& smf,
+    const SelectedPointsT<Complex>& f_loop_i_rho_sigma_lambda,
+    const SelectedPointsT<ManyMagneticMoments>& smf,
     const PointsSelection& psel_d, const Long r_sq_limit)
 // x and y are global coordinates
 {
   TIMER("contract_four_combine");
   Qassert(f_loop_i_rho_sigma_lambda.multiplicity == 3 * 4 * 4 * 4);
   const Coordinate total_site = geo.total_site();
-  SelectedPoints<Complex> fsum;
+  SelectedPointsT<Complex> fsum;
   fsum.init(psel_d, 2);
   set_zero(fsum);
   qacc_for(idx, psel_d.size(), {
@@ -331,11 +331,11 @@ void contract_four_combine(
 
 std::vector<SlTable> contract_four_pair_no_glb_sum(
     const ComplexD& coef, const PointsSelection& psel,
-    const PointsSelection& psel_d, const SelectedPoints<RealD>& psel_d_prob_xy,
+    const PointsSelection& psel_d, const SelectedPointsT<RealD>& psel_d_prob_xy,
     const Geometry& geo, const Long idx_xg_x, const Long idx_xg_y,
-    const SelectedPoints<RealD>& smf_d,
-    const SelectedPoints<WilsonMatrix>& sc_xy,
-    const SelectedPoints<WilsonMatrix>& sc_yx,
+    const SelectedPointsT<RealD>& smf_d,
+    const SelectedPointsT<WilsonMatrix>& sc_xy,
+    const SelectedPointsT<WilsonMatrix>& sc_yx,
     const CurrentMoments<WilsonMatrix>& cm_xy,
     const CurrentMoments<WilsonMatrix>& cm_yx, const Int inv_type,
     const std::vector<std::string>& tags, const Long r_sq_limit,
@@ -357,7 +357,7 @@ std::vector<SlTable> contract_four_pair_no_glb_sum(
                           show(xg_x).c_str(), show(xg_y).c_str(),
                           show(total_site).c_str(), (long)r_sq_limit));
   }
-  SelectedPoints<ManyMagneticMoments> smf;
+  SelectedPointsT<ManyMagneticMoments> smf;
   smf = smf_d.as_type<ManyMagneticMoments>();
   Qassert(psel_d.size() == psel_d_prob_xy.n_points);
   Qassert(psel_d.size() == sc_xy.n_points);
@@ -370,7 +370,7 @@ std::vector<SlTable> contract_four_pair_no_glb_sum(
   const Complex coef_all = coef * coef0 * coef1 / 3.0 / (RealD)total_volume;
   std::vector<SlTable> ts;
   for (Int i = 0; i < (int)tags.size(); ++i) {
-    SelectedPoints<Complex> f_loop_i_rho_sigma_lambda;
+    SelectedPointsT<Complex> f_loop_i_rho_sigma_lambda;
     contract_four_loop(f_loop_i_rho_sigma_lambda, 1.0, xg_x, xg_y, sc_xy, sc_yx,
                        cm_xy, cm_yx, psel_d, psel_d_prob_xy, geo, r_sq_limit,
                        tags[i]);
@@ -387,10 +387,10 @@ std::vector<SlTable> contract_four_pair_no_glb_sum(
 std::vector<SlTable> contract_two_plus_two_pair_no_glb_sum(
     Long& n_points_selected, Long& n_points_computed, const ComplexD& coef,
     const Geometry& geo, const PointsSelection& psel,
-    const SelectedPoints<RealD>& psel_prob, const PointsSelection& psel_lps,
-    const SelectedPoints<RealD>& psel_lps_prob, const Long idx_xg_x,
-    const SelectedPoints<ComplexD>& lps_hvp_x,
-    const SelectedPoints<ComplexD>& edl_list_c, const Long r_sq_limit,
+    const SelectedPointsT<RealD>& psel_prob, const PointsSelection& psel_lps,
+    const SelectedPointsT<RealD>& psel_lps_prob, const Long idx_xg_x,
+    const SelectedPointsT<ComplexD>& lps_hvp_x,
+    const SelectedPointsT<ComplexD>& edl_list_c, const Long r_sq_limit,
     const RealD muon_mass, const RealD z_v)
 // hvp point source at x (rho)
 // hvp point sink at y (sigma)

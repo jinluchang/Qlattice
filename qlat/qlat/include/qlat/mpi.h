@@ -401,13 +401,20 @@ Int bcast(vector<M>& recv, const Int root = 0)
   Long size = recv.size();
   ret += bcast<Long>(size, root);
   Qassert(ret == 0);
-  recv.resize(size);
+  // Broadcast through a temporary Comm buffer, then replace recv with a
+  // freshly owned vector of the same memory type.  This keeps bcast safe for
+  // a recv payload that is shared with another handle (e.g. a type-erased
+  // handle) and never requires recv itself to satisfy can_write_memory().
+  const MemType mem_type =
+      recv.get_memory_index() >= 0 ? recv.get_mem_type() : get_default_mem_type();
   vector<M> buffer(size, MemType::Comm);
   if (get_id_node() == root) {
     buffer = recv;
   }
   ret += bcast(get_data(buffer), root);
-  recv = buffer;
+  vector<M> new_recv(size, mem_type);
+  new_recv = buffer;
+  recv = std::move(new_recv);
   return ret;
 }
 
@@ -448,9 +455,9 @@ Int bcast(std::vector<std::string>& recv, const Int root = 0);
 Int bcast(PointsSelection& psel, const Int root = 0);
 
 template <typename M>
-Int bcast(SelectedPoints<M>& sp, const Int root = 0)
+Int bcast(SelectedPointsT<M>& sp, const Int root = 0)
 {
-  TIMER("bcast(SelectedPoints&)");
+  TIMER("bcast(SelectedPointsT&)");
   if (1 == get_num_node()) {
     return 0;
   }

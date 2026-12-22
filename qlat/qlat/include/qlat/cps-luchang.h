@@ -112,7 +112,7 @@ inline void value_convert(M& x, const N& y)
 }
 
 template <typename M, typename N>
-inline void field_convert(cps::GridComm<M>& gc, const Field<N>& f)
+inline void field_convert(cps::GridComm<M>& gc, const FieldT<N>& f)
 {
   TIMER_VERBOSE("field_convert");
   const Geometry& geo = f.geo();
@@ -131,7 +131,7 @@ inline void field_convert(cps::GridComm<M>& gc, const Field<N>& f)
 }
 
 template <typename M, typename N>
-inline void field_convert(Field<N>& f, const cps::GridComm<M>& gc)
+inline void field_convert(FieldT<N>& f, const cps::GridComm<M>& gc)
 {
   TIMER_VERBOSE("field_convert");
   const cps::Geometry cgeo = gc.getGeometry();
@@ -421,6 +421,7 @@ struct InverterDomainWallCPS {
   void setup(const GaugeField& gf_, const FermionAction& fa_)
   {
     geo = geo_reform(gf_.geo(), fa_.ls);
+    ensure_geo_box_both(geo);
     fa = fa_;
     gf = gf_;
     cps::FermionActionDomainWall cfa = fa_convert(fa);

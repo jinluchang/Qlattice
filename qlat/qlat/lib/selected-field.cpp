@@ -55,7 +55,7 @@ void mk_field_selection(FieldRank& f_rank, const Coordinate& total_site,
   add_field_selection(f_rank, psel, rank_xgs);
 }
 
-void set_selected_gindex(SelectedField<Long>& sfgi, const FieldSelection& fsel)
+void set_selected_gindex(SelectedFieldT<Long>& sfgi, const FieldSelection& fsel)
 {
   TIMER_VERBOSE("set_selected_gindex");
   fsel.sync_to_cpu();
@@ -81,7 +81,7 @@ void mk_grid_field_selection(FieldRank& f_rank, const Coordinate& total_site,
   TIMER_VERBOSE("mk_grid_field_selection");
   // The grid selection builder is a host-side mixed-phase path (shuffle/FFT
   // helpers read host pointers). Always build in a host-only temporary, then
-  // copy into the target through the Memory-aware Field assignment and sync.
+  // copy into the target through the Memory-aware FieldT assignment and sync.
   FieldRank tmp;
   tmp.set_mem_type(MemType::Cpu);
   mk_grid_field_selection_cpu(tmp, total_site, n_per_tslice_, rs);
@@ -115,13 +115,13 @@ void mk_grid_field_selection_cpu(FieldRank& f_rank,
   f_rank.init(geo, 1);
   qassert(f_rank.geo().is_only_local);
   qthread_for(index, geo.local_volume(), { f_rank.get_elem(index) = -1; });
-  std::vector<Field<int64_t>> fs;
+  std::vector<FieldT<int64_t>> fs;
   const Coordinate new_size_node = get_default_serial_new_size_node(geo);
   shuffle_field(fs, f_rank, new_size_node);
   qassert(fs.size() <= 1);
   if (fs.size() == 1) {
     // require each tslice is on one node.
-    Field<int64_t>& nf = fs[0];
+    FieldT<int64_t>& nf = fs[0];
     const Geometry& ngeo = nf.geo();
     qassert(new_size_node == ngeo.geon.size_node);
     const Int t_start = ngeo.node_site[3] * ngeo.geon.coor_node[3];
@@ -796,7 +796,7 @@ bool is_selected_field(const std::string& path)
   return nfile > 0;
 }
 
-void set_sqrt_field(SelectedField<RealD>& f, const SelectedField<RealD>& f1)
+void set_sqrt_field(SelectedFieldT<RealD>& f, const SelectedFieldT<RealD>& f1)
 {
   TIMER("set_sqrt_field(f,f1)");
   const Geometry& geo = f1.geo();

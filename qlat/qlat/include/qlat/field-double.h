@@ -6,7 +6,7 @@ namespace qlat
 {  //
 
 template <typename M>
-void set_checkers_double(Field<M>& f)
+void set_checkers_double(FieldT<M>& f)
 {
   TIMER("set_checkers");
   const Geometry& geo = f.geo();
@@ -26,7 +26,7 @@ void set_checkers_double(Field<M>& f)
 }
 
 template <typename M>
-void set_complex_from_double(Field<M>& cf, const Field<RealD>& sf)
+void set_complex_from_double(FieldT<M>& cf, const FieldT<RealD>& sf)
 {
   TIMER("set_complex_from_double");
   const Geometry geo = sf.geo();
@@ -45,7 +45,7 @@ void set_complex_from_double(Field<M>& cf, const Field<RealD>& sf)
 }
 
 template <typename M>
-void set_double_from_complex(Field<M>& sf, const Field<ComplexD>& cf)
+void set_double_from_complex(FieldT<M>& sf, const FieldT<ComplexD>& cf)
 {
   TIMER("set_double_from_complex");
   const Geometry geo = cf.geo();
@@ -63,7 +63,7 @@ void set_double_from_complex(Field<M>& sf, const Field<ComplexD>& cf)
 }
 
 template <typename M>
-void set_abs_from_complex(Field<M>& sf, const Field<ComplexD>& cf)
+void set_abs_from_complex(FieldT<M>& sf, const FieldT<ComplexD>& cf)
 {
   TIMER("set_mod_sq_from_complex");
   const Geometry geo = cf.geo();
@@ -83,8 +83,8 @@ void set_abs_from_complex(Field<M>& sf, const Field<ComplexD>& cf)
 }
 
 template <typename M>
-void set_ratio_double(Field<M>& sf, const Field<RealD>& sf1,
-                      const Field<RealD>& sf2)
+void set_ratio_double(FieldT<M>& sf, const FieldT<RealD>& sf1,
+                      const FieldT<RealD>& sf2)
 {
   TIMER("set_ratio_double");
   const Geometry geo = sf.geo();
@@ -102,8 +102,8 @@ void set_ratio_double(Field<M>& sf, const Field<RealD>& sf1,
 }
 
 template <typename M>
-void less_than_double(Field<M>& sf1, const Field<RealD>& sf2,
-                      Field<RealD>& mask)
+void less_than_double(FieldT<M>& sf1, const FieldT<RealD>& sf2,
+                      FieldT<RealD>& mask)
 {
   TIMER("less_than");
   const Geometry geo = sf1.geo();
@@ -122,7 +122,7 @@ void less_than_double(Field<M>& sf1, const Field<RealD>& sf2,
 }
 
 template <typename M>
-void invert_double(Field<M>& sf)
+void invert_double(FieldT<M>& sf)
 {
   TIMER("invert");
   const Geometry geo = sf.geo();
@@ -138,7 +138,7 @@ void invert_double(Field<M>& sf)
 }
 
 template <typename M>
-void multiply_double(Field<M>& sf, const Field<RealD>& factor)
+void multiply_double(FieldT<M>& sf, const FieldT<RealD>& factor)
 {
   TIMER("invert");
   const Geometry geo = factor.geo();

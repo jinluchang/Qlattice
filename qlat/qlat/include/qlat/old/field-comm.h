@@ -11,7 +11,7 @@ namespace qlat
 {  //
 
 template <typename M>
-void fetch_expanded(Field<M>& field_comm)
+void fetch_expanded(FieldT<M>& field_comm)
 {
   // tested for expansion = 2 case.
   //
@@ -312,7 +312,7 @@ void produce_chart_geo(Chart<M>& chart, const Geometry geometry)
 }
 
 template <typename M>
-void fetch_expanded_chart(Field<M>& field_comm, Chart<M>& send_chart)
+void fetch_expanded_chart(FieldT<M>& field_comm, Chart<M>& send_chart)
 {
   TIMER("fetch_expanded_chart");
   //

@@ -18,7 +18,7 @@ bool is_selected_field(const std::string& path);
 // ---------------------------------------
 
 template <typename M>
-crc32_t field_crc32(const SelectedField<M>& sf, const FieldSelection& fsel,
+crc32_t field_crc32(const SelectedFieldT<M>& sf, const FieldSelection& fsel,
                     const Coordinate& new_size_node_ = Coordinate())
 {
   TIMER_VERBOSE_FLOPS("field_crc32(sf)");
@@ -34,7 +34,7 @@ crc32_t field_crc32(const SelectedField<M>& sf, const FieldSelection& fsel,
   qassert(new_size_node[2] == 1);
   std::vector<FieldSelection> fsels;
   const ShufflePlan sp = make_shuffle_plan(fsels, fsel, new_size_node);
-  std::vector<SelectedField<M>> sfs;
+  std::vector<SelectedFieldT<M>> sfs;
   shuffle_field(sfs, sf, sp);
   qassert(fsels.size() == sfs.size());
   const Int new_num_node = volume(new_size_node);
@@ -51,7 +51,7 @@ crc32_t field_crc32(const SelectedField<M>& sf, const FieldSelection& fsel,
 }
 
 template <typename M>
-Long write_selected_field(const SelectedField<M>& sf, const std::string& path,
+Long write_selected_field(const SelectedFieldT<M>& sf, const std::string& path,
                           const FieldSelection& fsel,
                           const Coordinate& new_size_node_ = Coordinate())
 // interface function
@@ -71,7 +71,7 @@ Long write_selected_field(const SelectedField<M>& sf, const std::string& path,
   qassert(new_size_node[2] == 1);
   std::vector<FieldSelection> fsels;
   const ShufflePlan sp = make_shuffle_plan(fsels, fsel, new_size_node);
-  std::vector<SelectedField<M>> sfs;
+  std::vector<SelectedFieldT<M>> sfs;
   shuffle_field(sfs, sf, sp);
   qassert(fsels.size() == sfs.size());
   const Int new_num_node = volume(new_size_node);
@@ -141,7 +141,7 @@ Long write_selected_field(const SelectedField<M>& sf, const std::string& path,
 }
 
 template <typename M>
-Long read_selected_field(SelectedField<M>& sf, const std::string& path,
+Long read_selected_field(SelectedFieldT<M>& sf, const std::string& path,
                          const FieldSelection& fsel,
                          const Coordinate& new_size_node_ = Coordinate())
 // interface function
@@ -184,7 +184,7 @@ Long read_selected_field(SelectedField<M>& sf, const std::string& path,
   if (not is_no_shuffle(sp)) {
     qassert(fsels.size() == sp.geos_recv.size());
   }
-  std::vector<SelectedField<M>> sfs;
+  std::vector<SelectedFieldT<M>> sfs;
   sfs.resize(fsels.size());
   const Int new_num_node = volume(new_size_node);
   std::vector<Long> n_elems_vec(new_num_node, 0);
@@ -230,12 +230,12 @@ Long read_selected_field(SelectedField<M>& sf, const std::string& path,
 }
 
 template <typename M>
-Long write_selected_field_64(const SelectedField<M>& f, const std::string& path,
+Long write_selected_field_64(const SelectedFieldT<M>& f, const std::string& path,
                              const FieldSelection& fsel,
                              const Coordinate& new_size_node_ = Coordinate())
 {
   TIMER_VERBOSE_FLOPS("write_selected_field_64");
-  SelectedField<M> ff;
+  SelectedFieldT<M> ff;
   ff = f;
   to_from_big_endian(get_data(ff));
   const Long total_bytes = write_selected_field(ff, path, fsel, new_size_node_);
@@ -244,7 +244,7 @@ Long write_selected_field_64(const SelectedField<M>& f, const std::string& path,
 }
 
 template <typename M>
-Long read_selected_field_64(SelectedField<M>& sf, const std::string& path,
+Long read_selected_field_64(SelectedFieldT<M>& sf, const std::string& path,
                             const FieldSelection& fsel,
                             const Coordinate& new_size_node_ = Coordinate())
 {
@@ -261,11 +261,11 @@ Long read_selected_field_64(SelectedField<M>& sf, const std::string& path,
 
 template <typename M>
 Long write_selected_field_double(
-    const SelectedField<M>& f, const std::string& path,
+    const SelectedFieldT<M>& f, const std::string& path,
     const FieldSelection& fsel, const Coordinate& new_size_node_ = Coordinate())
 {
   TIMER_VERBOSE_FLOPS("write_selected_field_double");
-  SelectedField<M> ff;
+  SelectedFieldT<M> ff;
   ff = f;
   to_from_big_endian(get_data(ff));
   const Long total_bytes = write_selected_field(ff, path, fsel, new_size_node_);
@@ -274,7 +274,7 @@ Long write_selected_field_double(
 }
 
 template <typename M>
-Long read_selected_field_double(SelectedField<M>& sf, const std::string& path,
+Long read_selected_field_double(SelectedFieldT<M>& sf, const std::string& path,
                                 const FieldSelection& fsel,
                                 const Coordinate& new_size_node_ = Coordinate())
 {
@@ -291,11 +291,11 @@ Long read_selected_field_double(SelectedField<M>& sf, const std::string& path,
 
 template <typename M>
 Long write_selected_field_float_from_double(
-    const SelectedField<M>& f, const std::string& path,
+    const SelectedFieldT<M>& f, const std::string& path,
     const FieldSelection& fsel, const Coordinate& new_size_node_ = Coordinate())
 {
   TIMER_VERBOSE_FLOPS("write_selected_field_float_from_double");
-  SelectedField<float> ff;
+  SelectedFieldT<float> ff;
   convert_field_float_from_double(ff, f);
   to_from_big_endian(get_data(ff));
   const Long total_bytes = write_selected_field(ff, path, fsel, new_size_node_);
@@ -305,11 +305,11 @@ Long write_selected_field_float_from_double(
 
 template <typename M>
 Long read_selected_field_double_from_float(
-    SelectedField<M>& f, const std::string& path, const FieldSelection& fsel,
+    SelectedFieldT<M>& f, const std::string& path, const FieldSelection& fsel,
     const Coordinate& new_size_node_ = Coordinate())
 {
   TIMER_VERBOSE_FLOPS("read_selected_field_double_from_float");
-  SelectedField<float> ff;
+  SelectedFieldT<float> ff;
   const Long total_bytes = read_selected_field(ff, path, fsel, new_size_node_);
   if (total_bytes == 0) {
     return 0;
@@ -322,56 +322,56 @@ Long read_selected_field_double_from_float(
 }
 
 template <typename M>
-Long write_selected_field(const Field<M>& f, const std::string& path,
+Long write_selected_field(const FieldT<M>& f, const std::string& path,
                           const FieldSelection& fsel,
                           const Coordinate& new_size_node_ = Coordinate())
 {
   TIMER_VERBOSE_FLOPS("write_selected_field(f)");
-  SelectedField<M> sf;
+  SelectedFieldT<M> sf;
   set_selected_field(sf, f, fsel);
   return write_selected_field(sf, path, fsel, new_size_node_);
 }
 
 template <typename M>
-Long write_selected_field_64(const Field<M>& f, const std::string& path,
+Long write_selected_field_64(const FieldT<M>& f, const std::string& path,
                              const FieldSelection& fsel,
                              const Coordinate& new_size_node_ = Coordinate())
 {
   TIMER_VERBOSE_FLOPS("write_selected_field_64(f)");
-  SelectedField<M> sf;
+  SelectedFieldT<M> sf;
   set_selected_field(sf, f, fsel);
   return write_selected_field_64(sf, path, fsel, new_size_node_);
 }
 
 template <typename M>
 Long write_selected_field_double(
-    const Field<M>& f, const std::string& path, const FieldSelection& fsel,
+    const FieldT<M>& f, const std::string& path, const FieldSelection& fsel,
     const Coordinate& new_size_node_ = Coordinate())
 {
   TIMER_VERBOSE_FLOPS("write_selected_field_64(f)");
-  SelectedField<M> sf;
+  SelectedFieldT<M> sf;
   set_selected_field(sf, f, fsel);
   return write_selected_field_double(sf, path, fsel, new_size_node_);
 }
 
 template <typename M>
 Long write_selected_field_float_from_double(
-    const Field<M>& f, const std::string& path, const FieldSelection& fsel,
+    const FieldT<M>& f, const std::string& path, const FieldSelection& fsel,
     const Coordinate& new_size_node_ = Coordinate())
 {
   TIMER_VERBOSE_FLOPS("write_selected_field_64(f)");
-  SelectedField<M> sf;
+  SelectedFieldT<M> sf;
   set_selected_field(sf, f, fsel);
   return write_selected_field_float_from_double(sf, path, fsel, new_size_node_);
 }
 
 template <typename M>
-Long read_selected_field(Field<M>& f, const std::string& path,
+Long read_selected_field(FieldT<M>& f, const std::string& path,
                          const FieldSelection& fsel,
                          const Coordinate& new_size_node_ = Coordinate())
 {
   TIMER_VERBOSE_FLOPS("read_selected_field(f)");
-  SelectedField<M> sf;
+  SelectedFieldT<M> sf;
   const Long total_bytes = read_selected_field(sf, path, fsel, new_size_node_);
   if (total_bytes > 0) {
     set_field_selected(f, sf, fsel);
@@ -380,12 +380,12 @@ Long read_selected_field(Field<M>& f, const std::string& path,
 }
 
 template <typename M>
-Long read_selected_field_64(Field<M>& f, const std::string& path,
+Long read_selected_field_64(FieldT<M>& f, const std::string& path,
                             const FieldSelection& fsel,
                             const Coordinate& new_size_node_ = Coordinate())
 {
   TIMER_VERBOSE_FLOPS("read_selected_field_64(f)");
-  SelectedField<M> sf;
+  SelectedFieldT<M> sf;
   const Long total_bytes =
       read_selected_field_64(sf, path, fsel, new_size_node_);
   if (total_bytes > 0) {
@@ -395,12 +395,12 @@ Long read_selected_field_64(Field<M>& f, const std::string& path,
 }
 
 template <typename M>
-Long read_selected_field_double(Field<M>& f, const std::string& path,
+Long read_selected_field_double(FieldT<M>& f, const std::string& path,
                                 const FieldSelection& fsel,
                                 const Coordinate& new_size_node_ = Coordinate())
 {
   TIMER_VERBOSE_FLOPS("read_selected_field_double(f)");
-  SelectedField<M> sf;
+  SelectedFieldT<M> sf;
   const Long total_bytes =
       read_selected_field_double(sf, path, fsel, new_size_node_);
   if (total_bytes > 0) {
@@ -411,11 +411,11 @@ Long read_selected_field_double(Field<M>& f, const std::string& path,
 
 template <typename M>
 Long read_selected_field_double_from_float(
-    Field<M>& f, const std::string& path, const FieldSelection& fsel,
+    FieldT<M>& f, const std::string& path, const FieldSelection& fsel,
     const Coordinate& new_size_node_ = Coordinate())
 {
   TIMER_VERBOSE_FLOPS("read_selected_field_double_from_float(f)");
-  SelectedField<M> sf;
+  SelectedFieldT<M> sf;
   const Long total_bytes =
       read_selected_field_double_from_float(sf, path, fsel, new_size_node_);
   if (total_bytes > 0) {
@@ -434,76 +434,76 @@ Long read_selected_field_double_from_float(
 
 #define QLAT_EXTERN_TEMPLATE(TYPENAME)                                  \
                                                                         \
-  QLAT_EXTERN template SelectedField<TYPENAME>& operator+= <TYPENAME>(  \
-      SelectedField<TYPENAME> & f, const SelectedField<TYPENAME>& f1);  \
+  QLAT_EXTERN template SelectedFieldT<TYPENAME>& operator+= <TYPENAME>(  \
+      SelectedFieldT<TYPENAME> & f, const SelectedFieldT<TYPENAME>& f1);  \
                                                                         \
-  QLAT_EXTERN template SelectedField<TYPENAME>& operator-= <TYPENAME>(  \
-      SelectedField<TYPENAME> & f, const SelectedField<TYPENAME>& f1);  \
+  QLAT_EXTERN template SelectedFieldT<TYPENAME>& operator-= <TYPENAME>(  \
+      SelectedFieldT<TYPENAME> & f, const SelectedFieldT<TYPENAME>& f1);  \
                                                                         \
-  QLAT_EXTERN template SelectedField<TYPENAME>& operator*=              \
-      <TYPENAME>(SelectedField<TYPENAME> & f, const double factor);     \
+  QLAT_EXTERN template SelectedFieldT<TYPENAME>& operator*=              \
+      <TYPENAME>(SelectedFieldT<TYPENAME> & f, const double factor);     \
                                                                         \
-  QLAT_EXTERN template SelectedField<TYPENAME>& operator*=              \
-      <TYPENAME>(SelectedField<TYPENAME> & f, const ComplexD factor);   \
+  QLAT_EXTERN template SelectedFieldT<TYPENAME>& operator*=              \
+      <TYPENAME>(SelectedFieldT<TYPENAME> & f, const ComplexD factor);   \
                                                                         \
   QLAT_EXTERN template void only_keep_selected_points<TYPENAME>(        \
-      Field<TYPENAME> & f, const FieldSelection& fsel);                 \
+      FieldT<TYPENAME> & f, const FieldSelection& fsel);                 \
                                                                         \
   QLAT_EXTERN template double qnorm<TYPENAME>(                          \
-      const SelectedField<TYPENAME>& sp);                               \
+      const SelectedFieldT<TYPENAME>& sp);                               \
                                                                         \
   QLAT_EXTERN template void qnorm_field<TYPENAME>(                      \
-      SelectedField<double> & sp, const SelectedField<TYPENAME>& sp1);  \
+      SelectedFieldT<double> & sp, const SelectedFieldT<TYPENAME>& sp1);  \
                                                                         \
   QLAT_EXTERN template void set_selected_field<TYPENAME>(               \
-      SelectedField<TYPENAME> & sf, const Field<TYPENAME>& f,           \
+      SelectedFieldT<TYPENAME> & sf, const FieldT<TYPENAME>& f,           \
       const FieldSelection& fsel);                                      \
                                                                         \
   QLAT_EXTERN template void set_selected_field<TYPENAME>(               \
-      SelectedField<TYPENAME> & sf, const SelectedField<TYPENAME>& sf0, \
+      SelectedFieldT<TYPENAME> & sf, const SelectedFieldT<TYPENAME>& sf0, \
       const FieldSelection& fsel, const FieldSelection& fsel0,          \
       const bool is_keeping_data);                                      \
                                                                         \
   QLAT_EXTERN template void set_selected_field<TYPENAME>(               \
-      SelectedField<TYPENAME> & sf, const SelectedPoints<TYPENAME>& sp, \
+      SelectedFieldT<TYPENAME> & sf, const SelectedPointsT<TYPENAME>& sp, \
       const FieldSelection& fsel, const PointsSelection& psel,          \
       const bool is_keeping_data);                                      \
                                                                         \
   QLAT_EXTERN template void set_selected_points<TYPENAME>(              \
-      SelectedPoints<TYPENAME> & sp, const SelectedField<TYPENAME>& sf, \
+      SelectedPointsT<TYPENAME> & sp, const SelectedFieldT<TYPENAME>& sf, \
       const PointsSelection& psel, const FieldSelection& fsel,          \
       const bool is_keeping_data);                                      \
                                                                         \
   QLAT_EXTERN template void set_field_selected<TYPENAME>(               \
-      Field<TYPENAME> & f, const SelectedField<TYPENAME>& sf,           \
+      FieldT<TYPENAME> & f, const SelectedFieldT<TYPENAME>& sf,           \
       const FieldSelection& fsel, const bool is_keeping_data);          \
                                                                         \
   QLAT_EXTERN template void acc_field<TYPENAME>(                        \
-      Field<TYPENAME> & f, const SelectedField<TYPENAME>& sf,           \
+      FieldT<TYPENAME> & f, const SelectedFieldT<TYPENAME>& sf,           \
       const FieldSelection& fsel);                                      \
                                                                         \
   QLAT_EXTERN template void field_glb_sum_tslice<TYPENAME>(             \
-      SelectedPoints<TYPENAME> & sp, const SelectedField<TYPENAME>& sf, \
+      SelectedPointsT<TYPENAME> & sp, const SelectedFieldT<TYPENAME>& sf, \
       const FieldSelection& fsel, const Int t_dir);                     \
                                                                         \
   QLAT_EXTERN template crc32_t field_crc32<TYPENAME>(                   \
-      const SelectedField<TYPENAME>& sf, const FieldSelection& fsel,    \
+      const SelectedFieldT<TYPENAME>& sf, const FieldSelection& fsel,    \
       const Coordinate& new_size_node_);                                \
                                                                         \
   QLAT_EXTERN template Long write_selected_field<TYPENAME>(             \
-      const SelectedField<TYPENAME>& sf, const std::string& path,       \
+      const SelectedFieldT<TYPENAME>& sf, const std::string& path,       \
       const FieldSelection& fsel, const Coordinate& new_size_node_);    \
                                                                         \
   QLAT_EXTERN template Long read_selected_field<TYPENAME>(              \
-      SelectedField<TYPENAME> & sf, const std::string& path,            \
+      SelectedFieldT<TYPENAME> & sf, const std::string& path,            \
       const FieldSelection& fsel, const Coordinate& new_size_node_);    \
                                                                         \
   QLAT_EXTERN template void set_u_rand<TYPENAME>(                       \
-      SelectedField<TYPENAME> & sf, const FieldSelection& fsel,         \
+      SelectedFieldT<TYPENAME> & sf, const FieldSelection& fsel,         \
       const RngState& rs, const RealD lower, const RealD upper);        \
                                                                         \
   QLAT_EXTERN template void set_g_rand<TYPENAME>(                       \
-      SelectedField<TYPENAME> & sf, const FieldSelection& fsel,         \
+      SelectedFieldT<TYPENAME> & sf, const FieldSelection& fsel,         \
       const RngState& rs, const RealD center, const RealD sigma)
 
 QLAT_CALL_WITH_TYPES(QLAT_EXTERN_TEMPLATE);

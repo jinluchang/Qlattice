@@ -100,7 +100,7 @@ void castTruncated(M& x, const N& y)
 }
 
 template <typename M, typename N>
-void fieldCastTruncated(Field<M>& dest, const Field<N>& src)
+void fieldCastTruncated(FieldT<M>& dest, const FieldT<N>& src)
 {
   TIMER("fieldCastTruncated");
   const Geometry& geo = src.geo();
@@ -118,12 +118,12 @@ void fieldCastTruncated(Field<M>& dest, const Field<N>& src)
 }
 
 template <typename M>
-uint32_t fieldChecksumSum32(const Field<M>& f)
+uint32_t fieldChecksumSum32(const FieldT<M>& f)
 {
   TIMER("fieldChecksumSum32");
   Geometry geo = geo_resize(f.geo(), 0);
   Qassert(geo.is_only_local);
-  Field<M> f_local;
+  FieldT<M> f_local;
   f_local.init(geo);
   f_local = f;
   Qassert(sizeof(M) % sizeof(uint32_t) == 0);
@@ -140,7 +140,7 @@ uint32_t fieldChecksumSum32(const Field<M>& f)
 }
 
 template <typename M>
-std::string field_hash_crc32(const qlat::Field<M>& origin)
+std::string field_hash_crc32(const qlat::FieldT<M>& origin)
 {
   // somehow this checksum function does not agree with CPS's one.
   // Do not know why. But I am not sure what algorithm CPS uses.
@@ -167,21 +167,21 @@ inline void timer_fwrite(char* ptr, Long size, FILE* outputFile)
 }
 
 template <typename M>
-void sophisticated_make_to_order(Field<M>& result, const Field<M>& origin)
+void sophisticated_make_to_order(FieldT<M>& result, const FieldT<M>& origin)
 {
   TIMER("sophisticated_make_to_order");
   //
   Geometry geo_only_local = geo_resize(origin.geo(), 0);
   ;
   //
-  Field<M> field_recv;
+  FieldT<M> field_recv;
   field_recv.init(geo_only_local);
   //
-  Field<M> field_send;
+  FieldT<M> field_send;
   field_send.init(geo_only_local);
   field_send = origin;
   //
-  Field<M> field_rslt;
+  FieldT<M> field_rslt;
   field_rslt.init(geo_only_local);
   //
   Coordinate total_site = geo_only_local.total_site();
@@ -221,7 +221,7 @@ void sophisticated_make_to_order(Field<M>& result, const Field<M>& origin)
 }
 
 template <typename M>
-void sophisticated_serial_write(const qlat::Field<M>& origin,
+void sophisticated_serial_write(const qlat::FieldT<M>& origin,
                                 const std::string& write_addr,
                                 const bool is_append = false)
 {
@@ -230,10 +230,10 @@ void sophisticated_serial_write(const qlat::Field<M>& origin,
   Geometry geo_only_local = geo_resize(origin.geo(), 0);
   const Int multiplicity = origin.multiplicity;
   //
-  Field<M> field_recv;
+  FieldT<M> field_recv;
   field_recv.init(geo_only_local, multiplicity);
   //
-  Field<M> field_send;
+  FieldT<M> field_send;
   field_send.init(geo_only_local, multiplicity);
   field_send = origin;
   //
@@ -266,7 +266,7 @@ void sophisticated_serial_write(const qlat::Field<M>& origin,
   SYNC_NODE();
 }
 
-// std::string cps_Matrix_header_generator(const qlat::Field<cps::Matrix>
+// std::string cps_Matrix_header_generator(const qlat::FieldT<cps::Matrix>
 // &origin,
 //							const bool
 // does_skip_third = false){ 	NOT yet implemented :( 	qassert(false);
@@ -282,7 +282,7 @@ inline void timer_fread(char* ptr, Long size, FILE* inputFile)
 }
 
 template <typename M>
-void sophisticated_serial_read(qlat::Field<M>& destination,
+void sophisticated_serial_read(qlat::FieldT<M>& destination,
                                const std::string& import, Int pos,
                                const Int num_of_reading_threads = 0)
 {
@@ -295,13 +295,13 @@ void sophisticated_serial_read(qlat::Field<M>& destination,
   const Int multiplicity = destination.multiplicity;
   ;
   //
-  Field<M> field_recv;
+  FieldT<M> field_recv;
   field_recv.init(geo_only_local);
   //
-  Field<M> field_send;
+  FieldT<M> field_send;
   field_send.init(geo_only_local);
   //
-  Field<M> field_rslt;
+  FieldT<M> field_rslt;
   field_rslt.init(geo_only_local);
   //
   Coordinate total_site = geo_only_local.total_site();

@@ -34,6 +34,7 @@ struct API FieldBoxT {
   {
     // TIMER("FieldBoxT::FieldBoxT()")
     Qassert(v.p == NULL);
+    ensure_geo_box_both(geo);
     // type = Su3::u9;
     Multiplicity = 9;
   }
@@ -52,14 +53,14 @@ struct API FieldBoxT {
   FieldBoxT(const FieldBoxT<Ty, type>& vp)
   {
     v = vp.v;
-    geo = box<Geometry>(vp.geo);
+    copy_geo_box_both(geo, vp.geo);
     Multiplicity = vp.Multiplicity;
   }
 
   FieldBoxT(FieldBoxT<Ty, type>&& vp) noexcept
   {
     v = vp.v;
-    geo = box<Geometry>(vp.geo);
+    copy_geo_box_both(geo, vp.geo);
     Multiplicity = vp.Multiplicity;
   }
   ~FieldBoxT() { clear(); }
@@ -72,7 +73,7 @@ struct API FieldBoxT {
     Qassert(sizeof(M) % sizeof(Ty) == 0);
     const Int Nd = sizeof(M) / sizeof(Ty);
     v.p = (Ty*)get_data(fr).data();
-    geo = box<Geometry>(fr.geo);
+    copy_geo_box_both(geo, fr.geo);
     Multiplicity = fr.multiplicity * Nd;
     //
     if (type == Su3::u9) {
@@ -95,7 +96,8 @@ struct API FieldBoxT {
     }
     Multiplicity = Multiplicity_;
     v.p = p;
-    geo = box<Geometry>(geo_, geo.get_mem_type());
+    geo = box<Geometry>(geo_, MemType::Both);
+    ensure_geo_box_both(geo);
     //
     if (type == Su3::u9) {
       Qassert(Multiplicity % 9 == 0);
@@ -110,7 +112,11 @@ struct API FieldBoxT {
   //
   void init() { clear(); }
   //
-  void clear() { v.p = NULL; }
+  void clear()
+  {
+    v.p = NULL;
+    ensure_geo_box_both(geo);
+  }
   //
   qacc Int initialized()
   {
@@ -137,14 +143,14 @@ struct API FieldBoxT {
   FieldBoxT<Ty, type>& operator=(const FieldBoxT<Ty, type>& vp)
   {
     v = vp.v;
-    geo = box<Geometry>(vp.geo);
+    copy_geo_box_both(geo, vp.geo);
     Multiplicity = vp.Multiplicity;
     return *this;
   }
   FieldBoxT<Ty, type>& operator=(FieldBoxT<Ty, type>&& vp) noexcept
   {
     v = vp.v;
-    geo = box<Geometry>(vp.geo);
+    copy_geo_box_both(geo, vp.geo);
     Multiplicity = vp.Multiplicity;
     return *this;
   }

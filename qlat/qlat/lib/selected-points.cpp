@@ -274,7 +274,7 @@ crc32_t crc32_par(const PointsSelection& psel)
   return crc32_par(get_data_const(psel_ec.xgs));
 }
 
-void set_sqrt_field(SelectedPoints<RealD>& sp, const SelectedPoints<RealD>& sp1)
+void set_sqrt_field(SelectedPointsT<RealD>& sp, const SelectedPointsT<RealD>& sp1)
 {
   TIMER("set_sqrt_field(sp,sp1)");
   const Long n_points = sp1.n_points;

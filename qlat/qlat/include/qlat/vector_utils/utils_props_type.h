@@ -193,10 +193,10 @@ void fieldG_to_prop4d(Propagator4dT<Td>& res, FieldG<Ty>& src)
   prop4d_to_fieldG(src, res, 0);
 }
 
-// Field res Nvol --> 12 x 12
-// Field src 12 x 12 --> Nvol
+// FieldT res Nvol --> 12 x 12
+// FieldT src 12 x 12 --> Nvol
 template <typename Td, typename Ty>
-void prop_gpu_to_qprop(qlat::Field<Td>& res, qlat::vector_gpu<Ty>& src,
+void prop_gpu_to_qprop(qlat::FieldT<Td>& res, qlat::vector_gpu<Ty>& src,
                        Int dir = 1)
 {
   const Long Ndc = 12 * 12;
@@ -222,7 +222,7 @@ void prop_gpu_to_qprop(qlat::Field<Td>& res, qlat::vector_gpu<Ty>& src,
 }
 
 template <typename Td, typename Ty>
-void qprop_to_prop_gpu(qlat::vector_gpu<Ty>& res, qlat::Field<Td>& src)
+void qprop_to_prop_gpu(qlat::vector_gpu<Ty>& res, qlat::FieldT<Td>& src)
 {
   prop_gpu_to_qprop(src, res, 0);
 }

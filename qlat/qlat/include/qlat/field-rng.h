@@ -5,6 +5,21 @@
 namespace qlat
 {  //
 
+// Compatibility-only field element trait for the internal per-site RNG field.
+// RngState is not one of the 15 canonical DataType / IsBasicFieldType field
+// element tags in qlat-utils/data-type.h (the public type-erased Field API is
+// unchanged).  This qlat-local specialization lets the non-type-erased
+// FieldM<RngState, 1> storage reuse FieldT with DataType::None; it is not
+// exported through the canonical field tag table or the Python Field classes.
+template <>
+struct IsBasicFieldType<RngState> {
+  static constexpr bool value = true;
+  static constexpr bool is_complex = false;
+  static constexpr DataType dtype = DataType::None;
+  using ElementaryType = RngState;
+  static std::string get_type_name() { return "RngState"; }
+};
+
 struct RngField : FieldM<RngState, 1> {
   using FieldM<RngState, 1>::init;
   //

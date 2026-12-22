@@ -68,7 +68,7 @@ static qacc RealD gf_energy_density_dir_site_no_comm(const GaugeField& gf,
   return s;
 }
 
-static void gf_energy_density_dir_field_no_comm(Field<RealD>& fd,
+static void gf_energy_density_dir_field_no_comm(FieldT<RealD>& fd,
                                                 const GaugeField& gf)
 {
   TIMER("gf_energy_density_dir_field_no_comm");
@@ -87,7 +87,7 @@ static void gf_energy_density_dir_field_no_comm(Field<RealD>& fd,
   });
 }
 
-void gf_energy_density_dir_field(Field<RealD>& fd, const GaugeField& gf)
+void gf_energy_density_dir_field(FieldT<RealD>& fd, const GaugeField& gf)
 // Similar to `gf_plaq_feild`
 // fd.init(geo, 6);
 // https://arxiv.org/pdf/1006.4518.pdf Eq. (2.1) (Fig. 1) (approximate Eq.
@@ -103,7 +103,7 @@ void gf_energy_density_dir_field(Field<RealD>& fd, const GaugeField& gf)
 
 // --------------------
 
-static void gf_energy_density_field_no_comm(Field<RealD>& fd,
+static void gf_energy_density_field_no_comm(FieldT<RealD>& fd,
                                             const GaugeField& gf)
 {
   TIMER("gf_energy_density_field_no_comm");
@@ -123,7 +123,7 @@ static void gf_energy_density_field_no_comm(Field<RealD>& fd,
   });
 }
 
-void gf_energy_density_field(Field<RealD>& fd, const GaugeField& gf)
+void gf_energy_density_field(FieldT<RealD>& fd, const GaugeField& gf)
 // https://arxiv.org/pdf/1006.4518.pdf Eq. (2.1) (Fig. 1) (approximate Eq.
 // (3.1)) https://arxiv.org/pdf/1203.4469.pdf
 {
@@ -170,7 +170,7 @@ std::vector<RealD> gf_wilson_flow(GaugeField& gf,
 }
 
 static qacc ColorMatrix gf_plaq_flow_staple_no_comm(
-    const GaugeField& gf, const Field<RealD>& plaq_factor, const Coordinate& xl,
+    const GaugeField& gf, const FieldT<RealD>& plaq_factor, const Coordinate& xl,
     const Int mu)
 // transpose the same way as gf.get_elem(xl, mu)
 {
@@ -208,7 +208,7 @@ static qacc ColorMatrix gf_plaq_flow_staple_no_comm(
 }
 
 static qacc ColorMatrix
-gf_plaq_flow_site_no_comm(const GaugeField& gf, const Field<RealD>& plaq_factor,
+gf_plaq_flow_site_no_comm(const GaugeField& gf, const FieldT<RealD>& plaq_factor,
                           const Coordinate& xl, const Int mu)
 {
   const ColorMatrix ad_staple =
@@ -218,7 +218,7 @@ gf_plaq_flow_site_no_comm(const GaugeField& gf, const Field<RealD>& plaq_factor,
 }
 
 static void set_plaq_flow_z_no_comm(GaugeMomentum& z, const GaugeField& gf,
-                                    const Field<RealD>& plaq_factor)
+                                    const FieldT<RealD>& plaq_factor)
 // gf need comm
 {
   TIMER("set_plaq_flow_z_no_comm");
@@ -239,7 +239,7 @@ static void set_plaq_flow_z_no_comm(GaugeMomentum& z, const GaugeField& gf,
 }
 
 void set_plaq_flow_z(GaugeMomentum& z, const GaugeField& gf,
-                     const Field<RealD>& plaq_factor)
+                     const FieldT<RealD>& plaq_factor)
 // Compute force with plaq dependent beta factor (relative to standard
 // `set_wilson_flow_z`).
 // `plaq_factor.multiplicity == 6`.
@@ -262,7 +262,7 @@ void set_plaq_flow_z(GaugeMomentum& z, const GaugeField& gf,
   QLAT_DIAGNOSTIC_POP;
   refresh_expanded(gf_ext, plan);
   const Geometry geo_pf_ext = geo_resize(gf.geo(), expand_left, Coordinate());
-  Field<RealD> plaq_factor_ext;
+  FieldT<RealD> plaq_factor_ext;
   plaq_factor_ext.init(geo_pf_ext, 6);
   plaq_factor_ext = plaq_factor;
   refresh_expanded(plaq_factor_ext);
@@ -492,7 +492,7 @@ void gf_stout_smear_local(GaugeField& gf, const GaugeField& gf0,
   }
 }
 
-void set_local_tree_gauge_f_dir(Field<Int>& f_dir, const Geometry& geo,
+void set_local_tree_gauge_f_dir(FieldT<Int>& f_dir, const Geometry& geo,
                                 const Coordinate& block_site,
                                 const bool is_uniform, const RngState& rs)
 // dir == 5 for all the roots of the tree (xl_block == block_center)
@@ -539,7 +539,7 @@ void set_local_tree_gauge_f_dir(Field<Int>& f_dir, const Geometry& geo,
 }
 
 void gt_local_tree_gauge(GaugeTransform& gt_inv, const GaugeField& gf,
-                         const Field<Int>& f_dir, const Int num_step)
+                         const FieldT<Int>& f_dir, const Int num_step)
 // `f_dir` can be set by:
 // set_local_tree_gauge_f_dir(f_dir, geo, rs);
 // Note that to apply the local tree gauge, we need to invert the returned `gt`
@@ -553,7 +553,7 @@ void gt_local_tree_gauge(GaugeTransform& gt_inv, const GaugeField& gf,
   gt_inv.init(geo);
   set_unit(gt_inv);
   Qassert(geo.is_only_local);
-  Field<Int> f_marks, f_marks_new;
+  FieldT<Int> f_marks, f_marks_new;
   f_marks.init(geo, 1);
   f_marks_new.init(geo, 1);
   set_zero(f_marks);

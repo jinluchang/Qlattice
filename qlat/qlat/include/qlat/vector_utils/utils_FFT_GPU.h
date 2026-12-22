@@ -1398,7 +1398,7 @@ void fft_fieldM(std::vector<qlat::FieldM<Ty, civ>>& src, bool fftdir = true,
 }
 
 template <typename M>
-void fft_fieldM(std::vector<HandleGeneric<qlat::Field<M>>>& src,
+void fft_fieldM(std::vector<HandleGeneric<qlat::FieldT<M>>>& src,
                 bool fftdir = true, bool fft4d = false)
 {
   if (src.size() < 1) return;
@@ -1422,7 +1422,7 @@ void fft_fieldM(std::vector<HandleGeneric<qlat::Field<M>>>& src,
   if (use_qlat) {
     TIMER("fft_complex_field_dir fieldM");
     for (unsigned int i = 0; i < src.size(); i++) {
-      qlat::Field<M> ft;
+      qlat::FieldT<M> ft;
       Int ndir = 3;
       if (fft4d) {
         ndir = 4;

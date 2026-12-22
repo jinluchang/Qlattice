@@ -4,6 +4,7 @@ cppsources = files(
   'contract-field.cpp',
   'env.cpp',
   'field.cpp',
+  'field-handle.cpp',
   'field-expand.cpp',
   'field-fft.cpp',
   'field-io.cpp',

@@ -790,7 +790,7 @@ static qacc array<ColorMatrix, 2> d_uc_mat_site_no_comm(
   }
 }
 
-void set_d_uc_mat_plaq_mask_mu_no_comm(Field<array<ColorMatrix, 2>>& ducf,
+void set_d_uc_mat_plaq_mask_mu_no_comm(FieldT<array<ColorMatrix, 2>>& ducf,
                                        const FieldM<ColorMatrix, 1>& cf,
                                        const GaugeField& gf_ext, const Int mask,
                                        const Int mu, const Int flow_size)
@@ -845,8 +845,8 @@ static qacc AdjointColorMatrix n_mat_plaq_site_no_comm(
   return n_mat;
 }
 
-void set_n_mat_plaq_mask_mu_no_comm(Field<AdjointColorMatrix>& nf,
-                                    const Field<array<ColorMatrix, 2>>& ducf,
+void set_n_mat_plaq_mask_mu_no_comm(FieldT<AdjointColorMatrix>& nf,
+                                    const FieldT<array<ColorMatrix, 2>>& ducf,
                                     const Int mask, const Int flow_size)
 // nf does NOT need to be initialized.
 // It will be initialized with ducf geometry.
@@ -968,7 +968,7 @@ static qacc AdjointColorMatrix m_mat_plaq_site_no_comm(
 }
 
 void set_m_mat_plaq_mask_mu_no_comm(
-    Field<AdjointColorMatrix>& mf, const Field<AdjointColorMatrix>& nf,
+    FieldT<AdjointColorMatrix>& mf, const FieldT<AdjointColorMatrix>& nf,
     const FieldM<AdjointColorMatrix, 2>& f_ad_x_and_j_n_x_ext, const Int mask,
     const Int mu, const double epsilon, const Int flow_size)
 // mf and nf have the same structure
@@ -1024,7 +1024,7 @@ static qacc AdjointColorMatrix mp_mat_plaq_site_no_comm(
 }
 
 void set_mp_mat_plaq_mask_mu_no_comm(FieldM<AdjointColorMatrix, 1>& mpf,
-                                     const Field<AdjointColorMatrix>& nf,
+                                     const FieldT<AdjointColorMatrix>& nf,
                                      const FieldM<ColorMatrix, 1>& cf,
                                      const GaugeField& gf, const Int mask,
                                      const Int mu, const double epsilon,
@@ -1091,7 +1091,7 @@ static qacc void set_gm_force_from_flow_site_no_comm(
 
 void set_gm_force_from_flow_no_comm(GaugeMomentum& gm_force,
                                     const GaugeMomentum& gm_force_pre_ext,
-                                    const Field<AdjointColorMatrix>& mf,
+                                    const FieldT<AdjointColorMatrix>& mf,
                                     const Int mask, const Int mu,
                                     const Int flow_size)
 // mask: flow 1:odd / 2:even site
@@ -1117,7 +1117,7 @@ void set_f_det_util_plaq_mask_mu(
     FieldM<array<double, 8>, 1>& f_e2_dj_x_n_mp_inv,
     FieldM<AdjointColorMatrix, 1>& f_n_e_mp_inv_j_x,
     const FieldM<AdjointColorMatrix, 1>& mpf,
-    const Field<AdjointColorMatrix>& nf, const FieldM<ColorMatrix, 1>& cf,
+    const FieldT<AdjointColorMatrix>& nf, const FieldM<ColorMatrix, 1>& cf,
     const GaugeField& gf, const Int mask, const Int mu, const double epsilon,
     const Int flow_size)
 // mask: flow 1:odd / 2:even site
@@ -1164,8 +1164,8 @@ void set_gm_force_from_flow_det_no_comm(
     GaugeMomentum& gm_force_det,
     const FieldM<array<double, 8>, 1>& f_e2_dj_x_n_mp_inv_ext,
     const FieldM<AdjointColorMatrix, 1>& f_n_e_mp_inv_j_x_ext,
-    const Field<AdjointColorMatrix>& nf,
-    const Field<array<ColorMatrix, 2>>& ducf, const Int mask, const Int mu,
+    const FieldT<AdjointColorMatrix>& nf,
+    const FieldT<array<ColorMatrix, 2>>& ducf, const Int mask, const Int mu,
     const Int flow_size)
 // See set_xl_nu_from_mask_mu_yl_m
 // mask: flow 1:odd / 2:even site
@@ -1230,7 +1230,7 @@ void set_gm_force_from_flow_det_no_comm(
   });
 }
 
-double mf_ln_det_sum(const Field<AdjointColorMatrix>& mpf, const Int mask,
+double mf_ln_det_sum(const FieldT<AdjointColorMatrix>& mpf, const Int mask,
                      const Int flow_size)
 {
   TIMER("mf_ln_det_sum");
@@ -1344,10 +1344,10 @@ void set_gm_force_propagated_from_flow_step(GaugeMomentum& gm_force_propagated,
   // To propagate force
   FieldM<ColorMatrix, 1> cf;
   set_flow_staple_mask_mu_no_comm(cf, gf0_ext, fsi.mask, fsi.mu, fsi.flow_size);
-  Field<array<ColorMatrix, 2>> ducf;
+  FieldT<array<ColorMatrix, 2>> ducf;
   set_d_uc_mat_plaq_mask_mu_no_comm(ducf, cf, gf0_ext, fsi.mask, fsi.mu,
                                     fsi.flow_size);
-  Field<AdjointColorMatrix> nf;
+  FieldT<AdjointColorMatrix> nf;
   set_n_mat_plaq_mask_mu_no_comm(nf, ducf, fsi.mask, fsi.flow_size);
   FieldM<AdjointColorMatrix, 2> f_ad_x_and_j_n_x_ext;
   f_ad_x_and_j_n_x_ext.init(geo_ext);
@@ -1355,7 +1355,7 @@ void set_gm_force_propagated_from_flow_step(GaugeMomentum& gm_force_propagated,
                                           fsi.mask, fsi.mu, fsi.epsilon,
                                           fsi.flow_size);
   refresh_expanded(f_ad_x_and_j_n_x_ext);
-  Field<AdjointColorMatrix> mf;
+  FieldT<AdjointColorMatrix> mf;
   set_m_mat_plaq_mask_mu_no_comm(mf, nf, f_ad_x_and_j_n_x_ext, fsi.mask, fsi.mu,
                                  fsi.epsilon, fsi.flow_size);
   set_gm_force_from_flow_no_comm(gm_force_propagated, gm_force_pre_ext, mf,
@@ -1391,10 +1391,10 @@ void set_gm_force_propagated_and_gm_force_det_from_flow_step(
   // To propagate force
   FieldM<ColorMatrix, 1> cf;
   set_flow_staple_mask_mu_no_comm(cf, gf0_ext, fsi.mask, fsi.mu, fsi.flow_size);
-  Field<array<ColorMatrix, 2>> ducf;
+  FieldT<array<ColorMatrix, 2>> ducf;
   set_d_uc_mat_plaq_mask_mu_no_comm(ducf, cf, gf0_ext, fsi.mask, fsi.mu,
                                     fsi.flow_size);
-  Field<AdjointColorMatrix> nf;
+  FieldT<AdjointColorMatrix> nf;
   set_n_mat_plaq_mask_mu_no_comm(nf, ducf, fsi.mask, fsi.flow_size);
   FieldM<AdjointColorMatrix, 2> f_ad_x_and_j_n_x_ext;
   f_ad_x_and_j_n_x_ext.init(geo_ext);
@@ -1402,7 +1402,7 @@ void set_gm_force_propagated_and_gm_force_det_from_flow_step(
                                           fsi.mask, fsi.mu, fsi.epsilon,
                                           fsi.flow_size);
   refresh_expanded(f_ad_x_and_j_n_x_ext);
-  Field<AdjointColorMatrix> mf;
+  FieldT<AdjointColorMatrix> mf;
   set_m_mat_plaq_mask_mu_no_comm(mf, nf, f_ad_x_and_j_n_x_ext, fsi.mask, fsi.mu,
                                  fsi.epsilon, fsi.flow_size);
   set_gm_force_from_flow_no_comm(gm_force_propagated, gm_force_pre_ext, mf,

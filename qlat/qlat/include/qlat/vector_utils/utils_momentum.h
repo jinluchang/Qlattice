@@ -179,8 +179,8 @@ struct momentum_dat {
   /////corr_dat<Ftype > mom_res;
 
   /////default single precision writing and readings
-  qlat::SelectedField<TWOPT_TYPE> sf;
-  qlat::SelectedField<TWOPT_TYPE> sf_1;
+  qlat::SelectedFieldT<TWOPT_TYPE> sf;
+  qlat::SelectedFieldT<TWOPT_TYPE> sf_1;
 
   /// qlat fn_list
   std::string file_name;
@@ -388,7 +388,7 @@ struct momentum_dat {
   }
 
   template <typename Ty, typename Ty1>
-  Int copy_momF_to_sf(qlat::SelectedField<Ty1>& sf_, qlat::vector_gpu<Ty>& srcF,
+  Int copy_momF_to_sf(qlat::SelectedFieldT<Ty1>& sf_, qlat::vector_gpu<Ty>& srcF,
                       Int dir = 0)
   {
     TIMERA("copy_momF_to_sf");
@@ -441,7 +441,7 @@ struct momentum_dat {
   }
 
   template <typename Ty, typename Ty1>
-  Int copy_sf_to_momF(qlat::vector_gpu<Ty>& srcF, qlat::SelectedField<Ty1>& sf_)
+  Int copy_sf_to_momF(qlat::vector_gpu<Ty>& srcF, qlat::SelectedFieldT<Ty1>& sf_)
   {
     return copy_momF_to_sf(sf_, srcF, 1);
   }
@@ -496,7 +496,7 @@ struct momentum_dat {
   }
 
   /////template<typename Ty >
-  // Long read(qlat::SelectedField<TWOPT_TYPE  >& sf_, const Int nvec, const
+  // Long read(qlat::SelectedFieldT<TWOPT_TYPE  >& sf_, const Int nvec, const
   // std::string& nameQ, const std::string& tag_){
   //   if(!sf_.initialized or sf_.n_elems != nvec){sf_.init(fsel, nvec);}
   //   ShuffledFieldsReader sfr(nameQ);
@@ -764,8 +764,8 @@ void fft_local_to_global(qlat::vector_gpu<Ty>& FG, qlat::vector_gpu<Ty>& FL,
 }
 
 template <typename Ty, typename Ta>
-void copy_sparse_fields(qlat::SelectedField<Ty>& res,
-                        qlat::SelectedField<Ta>& src, const Int Ndc, Int nr = 0,
+void copy_sparse_fields(qlat::SelectedFieldT<Ty>& res,
+                        qlat::SelectedFieldT<Ta>& src, const Int Ndc, Int nr = 0,
                         const Int ns = 0)
 {
   Qassert(src.initialized and res.initialized);

@@ -135,7 +135,7 @@ void write_compressed_eigen_system_info(const CompressedEigenSystemInfo& cesi,
 CompressedEigenSystemInfo resize_compressed_eigen_system_info(
     const CompressedEigenSystemInfo& cesi, const Coordinate& new_size_node);
 
-struct HalfVector : Field<ComplexF> {
+struct HalfVector : FieldT<ComplexF> {
   Int ls;
   static const Int c_size = 12;  // number of complex number per wilson vector
   // geo.multiplicity = ls * c_size;
@@ -143,7 +143,7 @@ struct HalfVector : Field<ComplexF> {
 
 void init_half_vector(HalfVector& hv, const Geometry& geo, const Int ls);
 
-struct CompressedEigenSystemData : Field<uint8_t> {
+struct CompressedEigenSystemData : FieldT<uint8_t> {
   CompressedEigenSystemInfo cesi;
   Long block_vol_eo;
   Int ls;
@@ -172,7 +172,7 @@ void init_compressed_eigen_system_data(
     CompressedEigenSystemData& cesd, const CompressedEigenSystemInfo& cesi,
     const Int id_node, const Coordinate& new_size_node = Coordinate());
 
-struct CompressedEigenSystemBases : Field<ComplexF> {
+struct CompressedEigenSystemBases : FieldT<ComplexF> {
   Int n_basis;
   Long block_vol_eo;  // even odd precondition
                       // (block_vol_eo is half of the number of site within the
@@ -185,7 +185,7 @@ struct CompressedEigenSystemBases : Field<ComplexF> {
   Coordinate block_site;
 };
 
-struct CompressedEigenSystemCoefs : Field<ComplexF> {
+struct CompressedEigenSystemCoefs : FieldT<ComplexF> {
   Int n_vec;
   Int n_basis;
   Int ls;
@@ -325,7 +325,7 @@ std::vector<crc32_t> load_node(CompressedEigenSystemBases& cesb,
 
 std::vector<RealD> read_eigen_values(const std::string& path);
 
-struct BlockedHalfVector : Field<ComplexF> {
+struct BlockedHalfVector : FieldT<ComplexF> {
   Long block_vol_eo;  // even odd precondition (block_vol is half of the number
                       // of site within the block)
   Int ls;

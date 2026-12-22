@@ -31,15 +31,15 @@ struct SelectedShufflePlan {
   // Prepare send buffer from selected points according to this idx field.
   // (before sending) multiplicity = 3 (idx_selected_points_send,
   // idx_within_field_send, idx_buffer_send)
-  SelectedPoints<Long> shuffle_idx_points_send;
+  SelectedPointsT<Long> shuffle_idx_points_send;
   // Shuffle recv buffer to fill selected points according to this idx field.
   // (after receiving) multiplicity = 3 (idx_selected_points_recv,
   // idx_within_field_recv, idx_buffer_recv)
-  SelectedPoints<Long> shuffle_idx_points_recv;
+  SelectedPointsT<Long> shuffle_idx_points_recv;
   // Local field according to this idx field.
   // multiplicity = 4 (idx_selected_points_send, idx_within_field_send,
   // idx_selected_points_recv, idx_within_field_recv,)
-  SelectedPoints<Long> shuffle_idx_points_local;
+  SelectedPointsT<Long> shuffle_idx_points_local;
   // shuffle_idx_points_send.n_points == total_count_send
   Long total_count_send;
   // shuffle_idx_points_recv.n_points == total_count_recv
@@ -58,26 +58,26 @@ struct SelectedShufflePlan {
 // -------------------
 
 Int get_multiplicity_from_selected_points(
-    const std::vector<SelectedPoints<Char>>& spc0_vec);
+    const std::vector<SelectedPointsT<Char>>& spc0_vec);
 
 void shuffle_selected_points_char(
-    std::vector<SelectedPoints<Char>>& spc_vec,
-    const std::vector<SelectedPoints<Char>>& spc0_vec,
+    std::vector<SelectedPointsT<Char>>& spc_vec,
+    const std::vector<SelectedPointsT<Char>>& spc0_vec,
     const SelectedShufflePlan& ssp);
 
 void shuffle_selected_points_back_char(
-    std::vector<SelectedPoints<Char>>& spc_vec,
-    const std::vector<SelectedPoints<Char>>& spc0_vec,
+    std::vector<SelectedPointsT<Char>>& spc_vec,
+    const std::vector<SelectedPointsT<Char>>& spc0_vec,
     const SelectedShufflePlan& ssp);
 
 // -------------------
 
-void shuffle_selected_points_char(SelectedPoints<Char>& spc,
-                                  const SelectedPoints<Char>& spc0,
+void shuffle_selected_points_char(SelectedPointsT<Char>& spc,
+                                  const SelectedPointsT<Char>& spc0,
                                   const SelectedShufflePlan& ssp);
 
-void shuffle_selected_points_back_char(SelectedPoints<Char>& spc,
-                                       const SelectedPoints<Char>& spc0,
+void shuffle_selected_points_back_char(SelectedPointsT<Char>& spc,
+                                       const SelectedPointsT<Char>& spc0,
                                        const SelectedShufflePlan& ssp);
 
 void shuffle_points_selection(std::vector<PointsSelection>& psel_vec,
@@ -98,16 +98,16 @@ void shuffle_points_selection_back(PointsSelection& psel,
                                    const SelectedShufflePlan& ssp);
 
 template <typename M>
-void shuffle_selected_points(std::vector<SelectedPoints<M>>& sp_vec,
-                             const std::vector<SelectedPoints<M>>& sp0_vec,
+void shuffle_selected_points(std::vector<SelectedPointsT<M>>& sp_vec,
+                             const std::vector<SelectedPointsT<M>>& sp0_vec,
                              const SelectedShufflePlan& ssp)
 // completely reset sp_vec
 {
   TIMER("shuffle_selected_points(sp_vec,sp0_vec,ssp)");
   Qassert(ssp.num_selected_points_send == (Long)sp0_vec.size());
   Qassert(f_glb_sum((Long)sp0_vec.size()) > 0);
-  std::vector<SelectedPoints<Char>> spc_vec;
-  std::vector<SelectedPoints<Char>> spc0_vec(sp0_vec.size());
+  std::vector<SelectedPointsT<Char>> spc_vec;
+  std::vector<SelectedPointsT<Char>> spc0_vec(sp0_vec.size());
   for (Int i = 0; i < (Int)sp0_vec.size(); ++i) {
     Qassert(sp0_vec[i].n_points == ssp.n_points_selected_points_send[i] or
             0 == ssp.n_points_selected_points_send[i]);
@@ -124,16 +124,16 @@ void shuffle_selected_points(std::vector<SelectedPoints<M>>& sp_vec,
 }
 
 template <typename M>
-void shuffle_selected_points_back(std::vector<SelectedPoints<M>>& sp_vec,
-                                  const std::vector<SelectedPoints<M>>& sp0_vec,
+void shuffle_selected_points_back(std::vector<SelectedPointsT<M>>& sp_vec,
+                                  const std::vector<SelectedPointsT<M>>& sp0_vec,
                                   const SelectedShufflePlan& ssp)
 // completely reset sp_vec
 {
   TIMER("shuffle_selected_points_back(sp_vec,sp0_vec,ssp)");
   Qassert(ssp.num_selected_points_recv == (Long)sp0_vec.size());
   Qassert(f_glb_sum((Long)sp0_vec.size()) > 0);
-  std::vector<SelectedPoints<Char>> spc_vec;
-  std::vector<SelectedPoints<Char>> spc0_vec(sp0_vec.size());
+  std::vector<SelectedPointsT<Char>> spc_vec;
+  std::vector<SelectedPointsT<Char>> spc0_vec(sp0_vec.size());
   for (Int i = 0; i < (Int)sp0_vec.size(); ++i) {
     Qassert(sp0_vec[i].n_points == ssp.n_points_selected_points_recv[i]);
     Qassert(sp0_vec[i].points_dist_type == ssp.points_dist_type_recv);
@@ -149,30 +149,30 @@ void shuffle_selected_points_back(std::vector<SelectedPoints<M>>& sp_vec,
 }
 
 template <typename M>
-void shuffle_selected_points(SelectedPoints<M>& sp,
-                             const SelectedPoints<M>& sp0,
+void shuffle_selected_points(SelectedPointsT<M>& sp,
+                             const SelectedPointsT<M>& sp0,
                              const SelectedShufflePlan& ssp)
 {
   TIMER("shuffle_selected_points(sp,sp0,ssp)");
   Qassert(ssp.num_selected_points_send == 1);
   Qassert(ssp.num_selected_points_recv == 1);
-  SelectedPoints<Char> spc;
-  SelectedPoints<Char> spc0;
+  SelectedPointsT<Char> spc;
+  SelectedPointsT<Char> spc0;
   spc0 = sp0.template as_type<Char>();
   shuffle_selected_points_char(spc, spc0, ssp);
   qswap_cast(sp, spc);
 }
 
 template <typename M>
-void shuffle_selected_points_back(SelectedPoints<M>& sp,
-                                  const SelectedPoints<M>& sp0,
+void shuffle_selected_points_back(SelectedPointsT<M>& sp,
+                                  const SelectedPointsT<M>& sp0,
                                   const SelectedShufflePlan& ssp)
 {
   TIMER("shuffle_selected_points_back(sp,sp0,ssp)");
   Qassert(ssp.num_selected_points_send == 1);
   Qassert(ssp.num_selected_points_recv == 1);
-  SelectedPoints<Char> spc;
-  SelectedPoints<Char> spc0;
+  SelectedPointsT<Char> spc;
+  SelectedPointsT<Char> spc0;
   spc0 = sp0.template as_type<Char>();
   shuffle_selected_points_back_char(spc, spc0, ssp);
   qswap_cast(sp, spc);
@@ -181,7 +181,7 @@ void shuffle_selected_points_back(SelectedPoints<M>& sp,
 // -------------------
 
 void set_selected_shuffle_plan(
-    SelectedShufflePlan& ssp, const SelectedPoints<Long>& sp_instruction,
+    SelectedShufflePlan& ssp, const SelectedPointsT<Long>& sp_instruction,
     const vector<Long>& n_points_selected_points_send,
     const PointsDistType points_dist_type_send,
     const PointsDistType points_dist_type_recv,
@@ -190,7 +190,7 @@ void set_selected_shuffle_plan(
 // -------------------
 
 void set_selected_shuffle_instruction_l_from_g(
-    SelectedPoints<Long>& sp_instruction,
+    SelectedPointsT<Long>& sp_instruction,
     vector<Long>& n_points_selected_points_send,
     PointsDistType& points_dist_type_send,
     const std::vector<PointsSelection>& psel_vec,
@@ -207,7 +207,7 @@ void set_selected_shuffle_plan_l_from_g(SelectedShufflePlan& ssp,
 // -------------------
 
 void set_selected_shuffle_instruction_g_from_l(
-    SelectedPoints<Long>& sp_instruction,
+    SelectedPointsT<Long>& sp_instruction,
     vector<Long>& n_points_selected_points_send,
     PointsDistType& points_dist_type_send,
     const std::vector<PointsSelection>& psel_vec,
@@ -224,7 +224,7 @@ void set_selected_shuffle_plan_g_from_l(SelectedShufflePlan& ssp,
 // -------------------
 
 void set_selected_shuffle_instruction_r_from_l(
-    SelectedPoints<Long>& sp_instruction,
+    SelectedPointsT<Long>& sp_instruction,
     vector<Long>& n_points_selected_points_send,
     PointsDistType& points_dist_type_send,
     const std::vector<PointsSelection>& psel_vec, const RngState& rs);
@@ -241,7 +241,7 @@ void set_selected_shuffle_plan_r_from_l(SelectedShufflePlan& ssp,
 // -------------------
 
 void set_selected_shuffle_instruction_dist_r_from_l(
-    SelectedPoints<Long>& sp_instruction,
+    SelectedPointsT<Long>& sp_instruction,
     vector<Long>& n_points_selected_points_send,
     PointsDistType& points_dist_type_send, const PointsSelection& psel,
     const RngState& rs,
@@ -263,7 +263,7 @@ Long idx_sp_from_t_slice_id_field(const Int t_slice, const Int t_size,
                                   const Int num_node);
 
 void set_selected_shuffle_instruction_t_slice_from_l(
-    SelectedPoints<Long>& sp_instruction,
+    SelectedPointsT<Long>& sp_instruction,
     vector<Long>& n_points_selected_points_send,
     PointsDistType& points_dist_type_send,
     const std::vector<PointsSelection>& psel_vec);
@@ -275,7 +275,7 @@ void set_selected_shuffle_plan_t_slice_from_l(
 // -------------------
 
 void set_selected_shuffle_instruction_dist_t_slice_from_l(
-    SelectedPoints<Long>& sp_instruction,
+    SelectedPointsT<Long>& sp_instruction,
     vector<Long>& n_points_selected_points_send,
     PointsDistType& points_dist_type_send, const PointsSelection& psel,
     const Int num_field);
@@ -291,14 +291,14 @@ void shuffle_field_selection(PointsSelection& psel, const FieldSelection& fsel0,
                              const SelectedShufflePlan& ssp);
 
 template <typename M>
-void shuffle_selected_field(SelectedPoints<M>& sp, const SelectedField<M>& sf0,
+void shuffle_selected_field(SelectedPointsT<M>& sp, const SelectedFieldT<M>& sf0,
                             const SelectedShufflePlan& ssp)
 {
   TIMER("shuffle_selected_field(sp,sf0,ssp)");
   Qassert(ssp.num_selected_points_send == 1);
   Qassert(ssp.num_selected_points_recv == 1);
-  SelectedPoints<Char> spc;
-  const SelectedPoints<Char> spc0(
+  SelectedPointsT<Char> spc;
+  const SelectedPointsT<Char> spc0(
       sf0.as_selected_points().template as_type<Char>());
   shuffle_selected_points_char(spc, spc0, ssp);
   qswap_cast(sp, spc);

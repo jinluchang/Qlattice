@@ -188,7 +188,7 @@ struct shift_vec {
   void shift_vecs_dir(Ty* src, Ty* res, Int civ_, Int mu, Int sign);
 
   template <typename Ty>
-  void shift_vecs_dir(qlat::Field<Ty>& src, qlat::Field<Ty>& res, Int mu,
+  void shift_vecs_dir(qlat::FieldT<Ty>& src, qlat::FieldT<Ty>& res, Int mu,
                       Int sign);
 
   template <typename Ty, Int civ_>
@@ -1215,7 +1215,7 @@ void shift_vec::shift_vecs_dir(Ty* src, Ty* res, Int civ_, Int mu, Int sign)
 }
 
 template <typename Ty>
-void shift_vec::shift_vecs_dir(qlat::Field<Ty>& src, qlat::Field<Ty>& res,
+void shift_vec::shift_vecs_dir(qlat::FieldT<Ty>& src, qlat::FieldT<Ty>& res,
                                const Int mu, const Int sign)
 {
   Qassert(IsTypeComplex<Ty>());
@@ -1593,8 +1593,8 @@ void shift_fields_qlat(Ty* src, Ta* res, const std::vector<Int>& iDir,
     shift[i] = 1.0 * iDir[i];
   }
   //
-  Field<MvectorT<1, Ty>> f0;
-  Field<MvectorT<1, Ty>> f1;
+  FieldT<MvectorT<1, Ty>> f0;
+  FieldT<MvectorT<1, Ty>> f1;
   f0.init(geo, Nvec);
   f1.init(geo, Nvec);
   move_index mv_civ;
@@ -1644,8 +1644,8 @@ void shift_fields_gridPT(Ty** src, Ty** res, const std::vector<Int>& iDir,
     Not related to field grid shifts...
   */
   if (mode == 1) {
-    std::vector<Field<Ty>> bs;
-    std::vector<Field<Ty>> br;
+    std::vector<FieldT<Ty>> bs;
+    std::vector<FieldT<Ty>> br;
     bs.resize(biva);
     br.resize(biva);
     {

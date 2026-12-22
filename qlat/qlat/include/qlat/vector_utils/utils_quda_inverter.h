@@ -711,7 +711,7 @@ inline void quda_inverter::init(const Geometry& geo_, QudaTboundary t_boundary)
   TIMER("quda_inverter_constuctor");
   if (resident_gauge_state().owner == this) invalidate_resident_gauge();
   // set up gauge parameters
-  set_geo_box(geo, geo_, MemType::Uvm);
+  set_geo_box(geo, geo_, MemType::Both);
   V = geo().local_volume();
   // Qassert(num_src_ > 0);
   // num_src = num_src_;

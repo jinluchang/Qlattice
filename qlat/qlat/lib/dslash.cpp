@@ -171,7 +171,7 @@ void deflate(HalfVector& hv_out, const HalfVector& hv_in, LowModes& lm)
   BlockedHalfVector bhv;
   convert_half_vector(bhv, hv_in, lm.cesi.block_site);
   const Geometry geo = geo_resize(bhv.geo());
-  Field<ComplexD> chv, phv;
+  FieldT<ComplexD> chv, phv;
   chv.init(geo, n_basis);
   phv.init(geo, n_vec);
   set_zero(chv);

@@ -5,7 +5,7 @@
 namespace qlat
 {  //
 
-void set_sqrt_field(Field<RealD>& f, const Field<RealD>& f1)
+void set_sqrt_field(FieldT<RealD>& f, const FieldT<RealD>& f1)
 {
   TIMER("set_sqrt_field(f,f1)");
   const Geometry geo = geo_resize(f1.geo());
@@ -47,7 +47,7 @@ void set_phase_field(FieldM<ComplexD, 1>& f, const CoordinateD& lmom)
   set_mom_phase_field(f, mom);
 }
 
-void set_xg_field(Field<Int>& f, const Geometry& geo_)
+void set_xg_field(FieldT<Int>& f, const Geometry& geo_)
 {
   TIMER("set_xg_field(f,geo)");
   const Geometry geo = geo_resize(geo_);

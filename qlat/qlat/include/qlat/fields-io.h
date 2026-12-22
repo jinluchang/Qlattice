@@ -274,7 +274,7 @@ Int flush(FieldsWriter& fw);
 // -----------------
 
 template <typename M>
-Long write(FieldsWriter& fw, const std::string& fn, const Field<M>& field)
+Long write(FieldsWriter& fw, const std::string& fn, const FieldT<M>& field)
 // field already have endianess converted correctly
 {
   TIMER_FLOPS("write(fw,fn,field)");
@@ -287,7 +287,7 @@ Long write(FieldsWriter& fw, const std::string& fn, const Field<M>& field)
 }
 
 template <typename M>
-Long write(FieldsWriter& fw, const std::string& fn, const SelectedField<M>& sf,
+Long write(FieldsWriter& fw, const std::string& fn, const SelectedFieldT<M>& sf,
            const BitSet& bs)
 // field already have endianness converted correctly
 {
@@ -300,7 +300,7 @@ Long write(FieldsWriter& fw, const std::string& fn, const SelectedField<M>& sf,
 }
 
 template <typename M>
-void set_field_from_data(Field<M>& field, const GeometryNode& geon,
+void set_field_from_data(FieldT<M>& field, const GeometryNode& geon,
                          const Coordinate& total_site,
                          const std::vector<char>& data,
                          const bool is_sparse_field)
@@ -332,7 +332,7 @@ void set_field_from_data(Field<M>& field, const GeometryNode& geon,
 }
 
 template <typename M>
-void set_field_from_data(SelectedField<M>& sf, FieldRank& f_rank,
+void set_field_from_data(SelectedFieldT<M>& sf, FieldRank& f_rank,
                          const std::vector<char>& data)
 // obtain f_rank from data
 {
@@ -361,7 +361,7 @@ void set_field_from_data(SelectedField<M>& sf, FieldRank& f_rank,
 }
 
 template <typename M>
-void set_field_from_data(SelectedField<M>& sf, const std::vector<char>& data,
+void set_field_from_data(SelectedFieldT<M>& sf, const std::vector<char>& data,
                          const FieldSelection& fsel)
 // fsel must be a subset of the actual data
 {
@@ -369,7 +369,7 @@ void set_field_from_data(SelectedField<M>& sf, const std::vector<char>& data,
   const Geometry& geo = fsel.f_rank.geo();
   FieldSelection fsel_data;
   fsel_data.f_rank.init(geo);
-  SelectedField<M> sf_data;
+  SelectedFieldT<M> sf_data;
   set_field_from_data(sf_data, fsel_data.f_rank, data);
   update_field_selection(fsel_data);
   qassert(is_containing(fsel_data, fsel));
@@ -381,7 +381,7 @@ void set_field_from_data(SelectedField<M>& sf, const std::vector<char>& data,
 }
 
 template <typename M>
-Long read(FieldsReader& fr, const std::string& fn, Field<M>& field)
+Long read(FieldsReader& fr, const std::string& fn, FieldT<M>& field)
 // field endianess not converted at all
 {
   TIMER_FLOPS("read(fr,fn,field)");
@@ -398,7 +398,7 @@ Long read(FieldsReader& fr, const std::string& fn, Field<M>& field)
 }
 
 template <typename M>
-Long read(FieldsReader& fr, const std::string& fn, SelectedField<M>& sf,
+Long read(FieldsReader& fr, const std::string& fn, SelectedFieldT<M>& sf,
           FieldRank& f_rank)
 // field endianess not converted at all
 // f_rank does not need to be initialized
@@ -425,7 +425,7 @@ Long read(FieldsReader& fr, const std::string& fn, SelectedField<M>& sf,
 
 template <typename M>
 Long read(FieldsReader& fr, const std::string& fn, const FieldSelection& fsel,
-          SelectedField<M>& sf)
+          SelectedFieldT<M>& sf)
 // field endianess not converted at all
 // fsel must match the actual data
 // (code will verify & will fail if not match)
@@ -679,13 +679,13 @@ void fields_build_index(const std::string& path);
 
 template <typename M>
 Long write(ShuffledFieldsWriter& sfw, const std::string& fn,
-           const Field<M>& field)
+           const FieldT<M>& field)
 // interface function
 {
   TIMER_VERBOSE_FLOPS("write(sfw,fn,field)");
   displayln_info(0, fname + ssprintf(": writing field with fn='%s' from '%s'.",
                                      fn.c_str(), sfw.path.c_str()));
-  std::vector<Field<M>> fs;
+  std::vector<FieldT<M>> fs;
   shuffle_field(fs, field, sfw.new_size_node);
   qassert(fs.size() == sfw.fws.size());
   Long total_bytes = 0;
@@ -709,7 +709,7 @@ Long write(ShuffledFieldsWriter& sfw, const std::string& fn,
 
 template <typename M>
 Long write(ShuffledFieldsWriter& sfw, const std::string& fn,
-           const ShuffledBitSet& sbs, const SelectedField<M>& sf)
+           const ShuffledBitSet& sbs, const SelectedFieldT<M>& sf)
 // interface function
 // sbs must match the actual data
 {
@@ -717,7 +717,7 @@ Long write(ShuffledFieldsWriter& sfw, const std::string& fn,
   displayln_info(
       0, fname + ssprintf(": writing sparse field with fn='%s' from '%s'.",
                           fn.c_str(), sfw.path.c_str()));
-  std::vector<SelectedField<M>> sfs;
+  std::vector<SelectedFieldT<M>> sfs;
   shuffle_field(sfs, sf, sbs.sp);
   qassert(sfs.size() == sfw.fws.size());
   qassert(sbs.vbs.size() == sfw.fws.size());
@@ -742,7 +742,7 @@ Long write(ShuffledFieldsWriter& sfw, const std::string& fn,
 
 template <typename M>
 void set_field_info_from_fields(Coordinate& total_site, Int& multiplicity,
-                                std::vector<Field<M>>& fs,
+                                std::vector<FieldT<M>>& fs,
                                 const ShuffledFieldsReader& sfr)
 {
   TIMER("set_field_info_from_fields(total_site,multiplicity,fs,sfr)");
@@ -790,7 +790,7 @@ void set_field_info_from_fields(Coordinate& total_site, Int& multiplicity,
 
 template <typename M>
 void set_field_info_from_fields(Coordinate& total_site, Int& multiplicity,
-                                std::vector<SelectedField<M>>& sfs,
+                                std::vector<SelectedFieldT<M>>& sfs,
                                 const ShuffledFieldsReader& sfr)
 {
   TIMER("set_field_info_from_fields(total_site,multiplicity,sfs,sfr)");
@@ -838,14 +838,14 @@ void set_field_info_from_fields(Coordinate& total_site, Int& multiplicity,
 }
 
 template <typename M>
-Long read(ShuffledFieldsReader& sfr, const std::string& fn, Field<M>& field)
+Long read(ShuffledFieldsReader& sfr, const std::string& fn, FieldT<M>& field)
 // interface function
 {
   TIMER_VERBOSE_FLOPS("read(sfr,fn,field)");
   Long total_bytes = 0;
   displayln_info(0, fname + ssprintf(": reading field with fn='%s' from '%s'.",
                                      fn.c_str(), sfr.path.c_str()));
-  std::vector<Field<M>> fs(sfr.frs.size());
+  std::vector<FieldT<M>> fs(sfr.frs.size());
   Long zero_size_count = 0;
   const Int num_node = volume(sfr.new_size_node);
   const Int n_cycle = std::max(1, num_node / dist_read_par_limit());
@@ -887,15 +887,15 @@ Long read(ShuffledFieldsReader& sfr, const std::string& fn, Field<M>& field)
 
 template <typename M>
 Long read(ShuffledFieldsReader& sfr, const std::string& fn,
-          SelectedField<M>& sf, FieldSelection& fsel)
+          SelectedFieldT<M>& sf, FieldSelection& fsel)
 // interface function
 {
   TIMER_VERBOSE_FLOPS("read(sfr,fn,sf,fsel)")
   Long total_bytes = 0;
   displayln_info(0, fname + ssprintf(": reading field with fn='%s' from '%s'.",
                                      fn.c_str(), sfr.path.c_str()));
-  std::vector<SelectedField<M>> sfs(sfr.frs.size());
-  std::vector<Field<int64_t>> f_rank_s(sfr.frs.size());
+  std::vector<SelectedFieldT<M>> sfs(sfr.frs.size());
+  std::vector<FieldT<int64_t>> f_rank_s(sfr.frs.size());
   Long zero_size_count = 0;
   const Int num_node = volume(sfr.new_size_node);
   const Int n_cycle = std::max(1, num_node / dist_read_par_limit());
@@ -940,7 +940,7 @@ Long read(ShuffledFieldsReader& sfr, const std::string& fn,
 
 template <typename M>
 Long read(ShuffledFieldsReader& sfr, const std::string& fn,
-          const ShuffledBitSet& sbs, SelectedField<M>& sf)
+          const ShuffledBitSet& sbs, SelectedFieldT<M>& sf)
 // interface function
 // sbs must match (can be subset of) the actual data
 // (code will verify & will fail if not match)
@@ -951,7 +951,7 @@ Long read(ShuffledFieldsReader& sfr, const std::string& fn,
   displayln_info(
       0, fname + ssprintf(": reading sparse field with fn='%s' from '%s'.",
                           fn.c_str(), sfr.path.c_str()));
-  std::vector<SelectedField<M>> sfs(sfr.frs.size());
+  std::vector<SelectedFieldT<M>> sfs(sfr.frs.size());
   Long zero_size_count = 0;
   const Int num_node = volume(sfr.new_size_node);
   const Int n_cycle = std::max(1, num_node / dist_read_par_limit());
@@ -994,11 +994,11 @@ Long read(ShuffledFieldsReader& sfr, const std::string& fn,
 
 template <typename M>
 Long write_float_from_double(ShuffledFieldsWriter& sfw, const std::string& fn,
-                             const Field<M>& field)
+                             const FieldT<M>& field)
 // interface function
 {
   TIMER_VERBOSE_FLOPS("write_float_from_double(sfw,fn,field)");
-  Field<float> ff;
+  FieldT<float> ff;
   convert_field_float_from_double(ff, field);
   to_from_little_endian(get_data(ff));
   const Long total_bytes = write(sfw, fn, ff);
@@ -1009,12 +1009,12 @@ Long write_float_from_double(ShuffledFieldsWriter& sfw, const std::string& fn,
 template <typename M>
 Long write_float_from_double(ShuffledFieldsWriter& sfw, const std::string& fn,
                              const ShuffledBitSet& sbs,
-                             const SelectedField<M>& sf)
+                             const SelectedFieldT<M>& sf)
 // interface function
 // sbs must match the actual data
 {
   TIMER_VERBOSE_FLOPS("write_float_from_double(sfw,fn,sbs,sf)");
-  SelectedField<float> sff;
+  SelectedFieldT<float> sff;
   convert_field_float_from_double(sff, sf);
   to_from_little_endian(get_data(sff));
   const Long total_bytes = write(sfw, fn, sbs, sff);
@@ -1024,11 +1024,11 @@ Long write_float_from_double(ShuffledFieldsWriter& sfw, const std::string& fn,
 
 template <typename M>
 Long read_double_from_float(ShuffledFieldsReader& sfr, const std::string& fn,
-                            Field<M>& field)
+                            FieldT<M>& field)
 // interface function
 {
   TIMER_VERBOSE_FLOPS("read_double_from_float(sfr,fn,field)");
-  Field<float> ff;
+  FieldT<float> ff;
   const Long total_bytes = read(sfr, fn, ff);
   if (total_bytes == 0) {
     return 0;
@@ -1042,12 +1042,12 @@ Long read_double_from_float(ShuffledFieldsReader& sfr, const std::string& fn,
 
 template <typename M>
 Long read_double_from_float(ShuffledFieldsReader& sfr, const std::string& fn,
-                            SelectedField<M>& sf, FieldSelection& fsel)
+                            SelectedFieldT<M>& sf, FieldSelection& fsel)
 // interface function
 {
   TIMER_VERBOSE_FLOPS("read_double_from_float(sfr,fn,sf,fsel)");
   sf.init();
-  SelectedField<float> sff;
+  SelectedFieldT<float> sff;
   const Long total_bytes = read(sfr, fn, sff, fsel);
   if (total_bytes == 0) {
     return 0;
@@ -1061,13 +1061,13 @@ Long read_double_from_float(ShuffledFieldsReader& sfr, const std::string& fn,
 
 template <typename M>
 Long read_double_from_float(ShuffledFieldsReader& sfr, const std::string& fn,
-                            const ShuffledBitSet& sbs, SelectedField<M>& sf)
+                            const ShuffledBitSet& sbs, SelectedFieldT<M>& sf)
 // interface function
 // sbs must match the actual data
 {
   TIMER_VERBOSE_FLOPS("read_double_from_float(sfr,fn,sbs,sf)");
   sf.init();
-  SelectedField<float> sff;
+  SelectedFieldT<float> sff;
   const Long total_bytes = read(sfr, fn, sbs, sff);
   if (total_bytes == 0) {
     return 0;
@@ -1082,7 +1082,7 @@ Long read_double_from_float(ShuffledFieldsReader& sfr, const std::string& fn,
 // -----------------
 
 template <typename M>
-Long read_field(Field<M>& field, const std::string& path, const std::string& fn)
+Long read_field(FieldT<M>& field, const std::string& path, const std::string& fn)
 // interface function
 {
   TIMER_VERBOSE("read_field(field,path,fn)");
@@ -1091,7 +1091,7 @@ Long read_field(Field<M>& field, const std::string& path, const std::string& fn)
 }
 
 template <typename M>
-Long read(SelectedField<M>& sf, FieldSelection& fsel, const std::string& path,
+Long read(SelectedFieldT<M>& sf, FieldSelection& fsel, const std::string& path,
           const std::string& fn)
 // interface function
 {
@@ -1101,7 +1101,7 @@ Long read(SelectedField<M>& sf, FieldSelection& fsel, const std::string& path,
 }
 
 template <typename M>
-Long read_field(SelectedField<M>& sf, const std::string& path,
+Long read_field(SelectedFieldT<M>& sf, const std::string& path,
                 const std::string& fn, const ShuffledBitSet& sbs)
 // interface function
 // sbs must match (can be subset of) the actual data
@@ -1113,7 +1113,7 @@ Long read_field(SelectedField<M>& sf, const std::string& path,
 }
 
 template <typename M>
-Long read_field_double_from_float(Field<M>& field, const std::string& path,
+Long read_field_double_from_float(FieldT<M>& field, const std::string& path,
                                   const std::string& fn)
 // interface function
 {
@@ -1123,7 +1123,7 @@ Long read_field_double_from_float(Field<M>& field, const std::string& path,
 }
 
 template <typename M>
-Long read_field_double_from_float(SelectedField<M>& sf, const std::string& path,
+Long read_field_double_from_float(SelectedFieldT<M>& sf, const std::string& path,
                                   const std::string& fn,
                                   const ShuffledBitSet& sbs)
 // interface function
@@ -1135,7 +1135,7 @@ Long read_field_double_from_float(SelectedField<M>& sf, const std::string& path,
 }
 
 template <typename M>
-Long write_field(const Field<M>& field, const std::string& path,
+Long write_field(const FieldT<M>& field, const std::string& path,
                  const std::string& fn)
 // interface function
 {
@@ -1147,7 +1147,7 @@ Long write_field(const Field<M>& field, const std::string& path,
 }
 
 template <typename M>
-Long write_field(const SelectedField<M>& sf, const ShuffledBitSet& sbs,
+Long write_field(const SelectedFieldT<M>& sf, const ShuffledBitSet& sbs,
                  const std::string& path, const std::string& fn)
 // interface function
 {
@@ -1159,7 +1159,7 @@ Long write_field(const SelectedField<M>& sf, const ShuffledBitSet& sbs,
 }
 
 template <typename M>
-Long write_field_float_from_double(const Field<M>& field,
+Long write_field_float_from_double(const FieldT<M>& field,
                                    const std::string& path,
                                    const std::string& fn)
 // interface function
@@ -1172,7 +1172,7 @@ Long write_field_float_from_double(const Field<M>& field,
 }
 
 template <typename M>
-Long write_field_float_from_double(const SelectedField<M>& sf,
+Long write_field_float_from_double(const SelectedFieldT<M>& sf,
                                    const ShuffledBitSet& sbs,
                                    const std::string& path,
                                    const std::string& fn)
@@ -1208,113 +1208,113 @@ bool does_file_exist_sync_node(const std::string& path, const std::string& fn);
       const Vector<TYPENAME>& src) const;                                      \
                                                                                \
   QLAT_EXTERN template Long write(FieldsWriter& fw, const std::string& fn,     \
-                                  const Field<TYPENAME>& field);               \
+                                  const FieldT<TYPENAME>& field);               \
                                                                                \
   QLAT_EXTERN template Long write(FieldsWriter& fw, const std::string& fn,     \
-                                  const SelectedField<TYPENAME>& sf,           \
+                                  const SelectedFieldT<TYPENAME>& sf,           \
                                   const BitSet& bs);                           \
                                                                                \
   QLAT_EXTERN template void set_field_from_data(                               \
-      Field<TYPENAME>& field, const GeometryNode& geon,                        \
+      FieldT<TYPENAME>& field, const GeometryNode& geon,                        \
       const Coordinate& total_site, const std::vector<char>& data,             \
       const bool is_sparse_field);                                             \
                                                                                \
   QLAT_EXTERN template void set_field_from_data(                               \
-      SelectedField<TYPENAME>& sf, FieldRank& f_rank,                          \
+      SelectedFieldT<TYPENAME>& sf, FieldRank& f_rank,                          \
       const std::vector<char>& data);                                          \
                                                                                \
-  QLAT_EXTERN template void set_field_from_data(SelectedField<TYPENAME>& sf,   \
+  QLAT_EXTERN template void set_field_from_data(SelectedFieldT<TYPENAME>& sf,   \
                                                 const std::vector<char>& data, \
                                                 const FieldSelection& fsel);   \
                                                                                \
   QLAT_EXTERN template Long read(FieldsReader& fr, const std::string& fn,      \
-                                 Field<TYPENAME>& field);                      \
+                                 FieldT<TYPENAME>& field);                      \
                                                                                \
   QLAT_EXTERN template Long read(FieldsReader& fr, const std::string& fn,      \
-                                 SelectedField<TYPENAME>& sf,                  \
+                                 SelectedFieldT<TYPENAME>& sf,                  \
                                  FieldRank& f_rank);                           \
                                                                                \
   QLAT_EXTERN template Long read(FieldsReader& fr, const std::string& fn,      \
                                  const FieldSelection& fsel,                   \
-                                 SelectedField<TYPENAME>& sf);                 \
+                                 SelectedFieldT<TYPENAME>& sf);                 \
                                                                                \
   QLAT_EXTERN template Long write(ShuffledFieldsWriter& sfw,                   \
                                   const std::string& fn,                       \
-                                  const Field<TYPENAME>& field);               \
+                                  const FieldT<TYPENAME>& field);               \
                                                                                \
   QLAT_EXTERN template Long write(                                             \
       ShuffledFieldsWriter& sfw, const std::string& fn,                        \
-      const ShuffledBitSet& sbs, const SelectedField<TYPENAME>& sf);           \
+      const ShuffledBitSet& sbs, const SelectedFieldT<TYPENAME>& sf);           \
                                                                                \
   QLAT_EXTERN template void set_field_info_from_fields(                        \
       Coordinate& total_site, Int& multiplicity,                               \
-      std::vector<Field<TYPENAME>>& fs, const ShuffledFieldsReader& sfr);      \
+      std::vector<FieldT<TYPENAME>>& fs, const ShuffledFieldsReader& sfr);      \
                                                                                \
   QLAT_EXTERN template void set_field_info_from_fields(                        \
       Coordinate& total_site, Int& multiplicity,                               \
-      std::vector<SelectedField<TYPENAME>>& sfs,                               \
+      std::vector<SelectedFieldT<TYPENAME>>& sfs,                               \
       const ShuffledFieldsReader& sfr);                                        \
                                                                                \
   QLAT_EXTERN template Long read(ShuffledFieldsReader& sfr,                    \
                                  const std::string& fn,                        \
-                                 Field<TYPENAME>& field);                      \
+                                 FieldT<TYPENAME>& field);                      \
                                                                                \
   QLAT_EXTERN template Long read(                                              \
       ShuffledFieldsReader& sfr, const std::string& fn,                        \
-      SelectedField<TYPENAME>& sf, FieldSelection& fsel);                      \
+      SelectedFieldT<TYPENAME>& sf, FieldSelection& fsel);                      \
                                                                                \
   QLAT_EXTERN template Long read(                                              \
       ShuffledFieldsReader& sfr, const std::string& fn,                        \
-      const ShuffledBitSet& sbs, SelectedField<TYPENAME>& sf);                 \
+      const ShuffledBitSet& sbs, SelectedFieldT<TYPENAME>& sf);                 \
                                                                                \
   QLAT_EXTERN template Long write_float_from_double(                           \
       ShuffledFieldsWriter& sfw, const std::string& fn,                        \
-      const Field<TYPENAME>& field);                                           \
+      const FieldT<TYPENAME>& field);                                           \
                                                                                \
   QLAT_EXTERN template Long write_float_from_double(                           \
       ShuffledFieldsWriter& sfw, const std::string& fn,                        \
-      const ShuffledBitSet& sbs, const SelectedField<TYPENAME>& sf);           \
+      const ShuffledBitSet& sbs, const SelectedFieldT<TYPENAME>& sf);           \
                                                                                \
   QLAT_EXTERN template Long read_double_from_float(ShuffledFieldsReader& sfr,  \
                                                    const std::string& fn,      \
-                                                   Field<TYPENAME>& field);    \
+                                                   FieldT<TYPENAME>& field);    \
                                                                                \
   QLAT_EXTERN template Long read_double_from_float(                            \
       ShuffledFieldsReader& sfr, const std::string& fn,                        \
-      SelectedField<TYPENAME>& sf, FieldSelection& fsel);                      \
+      SelectedFieldT<TYPENAME>& sf, FieldSelection& fsel);                      \
                                                                                \
   QLAT_EXTERN template Long read_double_from_float(                            \
       ShuffledFieldsReader& sfr, const std::string& fn,                        \
-      const ShuffledBitSet& sbs, SelectedField<TYPENAME>& sf);                 \
+      const ShuffledBitSet& sbs, SelectedFieldT<TYPENAME>& sf);                 \
                                                                                \
   QLAT_EXTERN template Long read_field(                                        \
-      Field<TYPENAME>& field, const std::string& path, const std::string& fn); \
+      FieldT<TYPENAME>& field, const std::string& path, const std::string& fn); \
                                                                                \
   QLAT_EXTERN template Long read_field(                                        \
-      SelectedField<TYPENAME>& sf, const std::string& path,                    \
+      SelectedFieldT<TYPENAME>& sf, const std::string& path,                    \
       const std::string& fn, const ShuffledBitSet& sbs);                       \
                                                                                \
   QLAT_EXTERN template Long read_field_double_from_float(                      \
-      Field<TYPENAME>& field, const std::string& path, const std::string& fn); \
+      FieldT<TYPENAME>& field, const std::string& path, const std::string& fn); \
                                                                                \
   QLAT_EXTERN template Long read_field_double_from_float(                      \
-      SelectedField<TYPENAME>& sf, const std::string& path,                    \
+      SelectedFieldT<TYPENAME>& sf, const std::string& path,                    \
       const std::string& fn, const ShuffledBitSet& sbs);                       \
                                                                                \
-  QLAT_EXTERN template Long write_field(const Field<TYPENAME>& field,          \
+  QLAT_EXTERN template Long write_field(const FieldT<TYPENAME>& field,          \
                                         const std::string& path,               \
                                         const std::string& fn);                \
                                                                                \
   QLAT_EXTERN template Long write_field(                                       \
-      const SelectedField<TYPENAME>& sf, const ShuffledBitSet& sbs,            \
+      const SelectedFieldT<TYPENAME>& sf, const ShuffledBitSet& sbs,            \
       const std::string& path, const std::string& fn);                         \
                                                                                \
   QLAT_EXTERN template Long write_field_float_from_double(                     \
-      const Field<TYPENAME>& field, const std::string& path,                   \
+      const FieldT<TYPENAME>& field, const std::string& path,                   \
       const std::string& fn);                                                  \
                                                                                \
   QLAT_EXTERN template Long write_field_float_from_double(                     \
-      const SelectedField<TYPENAME>& sf, const ShuffledBitSet& sbs,            \
+      const SelectedFieldT<TYPENAME>& sf, const ShuffledBitSet& sbs,            \
       const std::string& path, const std::string& fn)
 
 QLAT_CALL_WITH_TYPES(QLAT_EXTERN_TEMPLATE);

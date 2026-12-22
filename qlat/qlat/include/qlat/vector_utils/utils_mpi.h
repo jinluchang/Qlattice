@@ -87,7 +87,7 @@ bool IsTypeComplex()
 }
 
 template <typename N>
-struct IsDataContainerType<SelectedField<N>> {
+struct IsDataContainerType<SelectedFieldT<N>> {
   static constexpr bool value = IsBasicDataType<N>::value;
   using ElementaryType = typename IsBasicDataType<N>::ElementaryType;
   static const std::string get_type_name()
@@ -107,7 +107,7 @@ struct IsDataContainerType<SelectedFieldG<N>> {
 };
 
 template <typename N>
-struct IsDataContainerType<Field<N>> {
+struct IsDataContainerType<FieldT<N>> {
   static constexpr bool value = IsBasicDataType<N>::value;
   using ElementaryType = typename IsBasicDataType<N>::ElementaryType;
   static const std::string get_type_name()
@@ -179,13 +179,13 @@ struct IsDataContainerType<vector_gpu<N>> {
 };
 
 template <typename M>
-qacc Long GetFieldSize(const Field<M>& f)
+qacc Long GetFieldSize(const FieldT<M>& f)
 {
   return f.field.size() * sizeof(M);
 }
 
 template <typename M>
-qacc Long GetFieldSize(const SelectedField<M>& f)
+qacc Long GetFieldSize(const SelectedFieldT<M>& f)
 {
   return f.field.size() * sizeof(M);
 }

@@ -7,11 +7,11 @@ namespace qlat
 {  //
 
 template <typename M>
-void acc_field(Field<M>& f, const SelectedField<M>& sf,
+void acc_field(FieldT<M>& f, const SelectedFieldT<M>& sf,
                const ShiftShufflePlan& ssp)
 {
   TIMER("acc_field(f,coef,sf,ssp)");
-  SelectedField<M> sf_shifted;
+  SelectedFieldT<M> sf_shifted;
   field_shift(sf_shifted, sf, ssp);
   acc_field(f, sf_shifted, ssp.fsel);
 }
@@ -25,7 +25,7 @@ inline void contract_psel_fsel_distribution_acc(FieldM<ComplexD, 1>& pos,
   TIMER_VERBOSE("contract_psel_fsel_distribution");
   Qassert(ssp.shift == -xg_y);
   Qassert(ssp.is_reflect == false);
-  SelectedField<ComplexD> s_pos;
+  SelectedFieldT<ComplexD> s_pos;
   s_pos.init(fsel, 1);
   const ComplexD coef = 1.0 / get_fsel_prob(fsel);
 #pragma omp parallel for
@@ -37,7 +37,7 @@ inline void contract_psel_fsel_distribution_acc(FieldM<ComplexD, 1>& pos,
 
 template <typename M>
 void rescale_field_with_psel_fsel_distribution(
-    Field<M>& f, const FieldM<ComplexD, 1>& pfdist)
+    FieldT<M>& f, const FieldM<ComplexD, 1>& pfdist)
 {
   TIMER_VERBOSE("rescale_field_with_psel_fsel_distribution");
   const Geometry& geo = f.geo();
@@ -101,7 +101,7 @@ inline void field_conjugate_mu_nu(FieldM<ComplexD, 8 * 8>& f)
   }
 }
 
-inline void field_complex_conjugate(Field<ComplexD>& f)
+inline void field_complex_conjugate(FieldT<ComplexD>& f)
 {
   TIMER_VERBOSE("field_complex_conjugate");
   const Geometry& geo = f.geo();
@@ -176,7 +176,7 @@ inline void contract_meson_vv_unshifted_acc_x(
 }
 
 inline void contract_meson_vv_unshifted(
-    std::vector<SelectedField<ComplexD>>& sfs, const WallSrcProps& wsp1,
+    std::vector<SelectedFieldT<ComplexD>>& sfs, const WallSrcProps& wsp1,
     const WallSrcProps& wsp2, const SelProp& prop3_x_y, const Coordinate& xg_y,
     const Long xg_y_psel_idx, const Int tsep, const PointsSelection& psel,
     const FieldSelection& fsel)
@@ -193,8 +193,8 @@ inline void contract_meson_vv_unshifted(
     sfs[i].init(fsel, multiplicity);
     set_zero(sfs[i]);
   }
-  SelectedField<ComplexD>& s_decay = sfs[0];
-  SelectedField<ComplexD>& s_fission = sfs[1];
+  SelectedFieldT<ComplexD>& s_decay = sfs[0];
+  SelectedFieldT<ComplexD>& s_fission = sfs[1];
   const Int yt = xg_y[3];
 #pragma omp parallel for
   for (Long idx = 0; idx < fsel.n_elems; ++idx) {
@@ -243,12 +243,12 @@ inline void contract_meson_vv_acc(
   Qassert(psel[xg_y_psel_idx] == xg_y);
   Qassert(ssp.shift == -xg_y);
   Qassert(ssp.is_reflect == false);
-  std::vector<SelectedField<ComplexD>> sfs;
+  std::vector<SelectedFieldT<ComplexD>> sfs;
   contract_meson_vv_unshifted(sfs, wsp1, wsp2, prop3_x_y, xg_y, xg_y_psel_idx,
                               tsep, psel, fsel);
   Qassert(sfs.size() == 2);
-  SelectedField<ComplexD>& s_decay = sfs[0];
-  SelectedField<ComplexD>& s_fission = sfs[1];
+  SelectedFieldT<ComplexD>& s_decay = sfs[0];
+  SelectedFieldT<ComplexD>& s_fission = sfs[1];
   const ComplexD coef = 1.0 / get_fsel_prob(fsel);
   s_decay *= coef;
   s_fission *= coef;
@@ -392,7 +392,7 @@ inline void contract_meson_vv_meson_unshifted_acc_x(
 }
 
 inline void contract_meson_vv_meson_unshifted(
-    std::vector<SelectedField<ComplexD>>& meson_vv_meson,
+    std::vector<SelectedFieldT<ComplexD>>& meson_vv_meson,
     const WallSrcProps& wsp1, const WallSrcProps& wsp2,
     const WallSrcProps& wsp3, const SelProp& prop4_x_y, const Coordinate& xg_y,
     const Long xg_y_psel_idx, const Int tsep, const PointsSelection& psel,
@@ -410,8 +410,8 @@ inline void contract_meson_vv_meson_unshifted(
     meson_vv_meson[i].init(fsel, multiplicity);
     set_zero(meson_vv_meson[i]);
   }
-  SelectedField<ComplexD>& meson_vv_meson_forward = meson_vv_meson[0];
-  SelectedField<ComplexD>& meson_vv_meson_backward = meson_vv_meson[1];
+  SelectedFieldT<ComplexD>& meson_vv_meson_forward = meson_vv_meson[0];
+  SelectedFieldT<ComplexD>& meson_vv_meson_backward = meson_vv_meson[1];
   const Int yt = xg_y[3];
 #pragma omp parallel for
   for (Long idx = 0; idx < fsel.n_elems; ++idx) {
@@ -463,12 +463,12 @@ inline void contract_meson_vv_meson_acc(
   Qassert(psel[xg_y_psel_idx] == xg_y);
   Qassert(ssp.shift == -xg_y);
   Qassert(ssp.is_reflect == false);
-  std::vector<SelectedField<ComplexD>> sfs;
+  std::vector<SelectedFieldT<ComplexD>> sfs;
   contract_meson_vv_meson_unshifted(sfs, wsp1, wsp2, wsp3, prop4_x_y, xg_y,
                                     xg_y_psel_idx, tsep, psel, fsel);
   Qassert(sfs.size() == 2);
-  SelectedField<ComplexD>& s_forward = sfs[0];
-  SelectedField<ComplexD>& s_backward = sfs[1];
+  SelectedFieldT<ComplexD>& s_forward = sfs[0];
+  SelectedFieldT<ComplexD>& s_backward = sfs[1];
   const ComplexD coef = 1.0 / get_fsel_prob(fsel);
   s_forward *= coef;
   s_backward *= coef;
@@ -478,7 +478,7 @@ inline void contract_meson_vv_meson_acc(
 
 // -----------------------------------------------------------------------------------
 
-inline void contract_chvp(SelectedField<ComplexD>& chvp,
+inline void contract_chvp(SelectedFieldT<ComplexD>& chvp,
                           const SelProp& prop1_x_y, const SelProp& prop2_x_y,
                           const FieldSelection& fsel)
 // fsel.prob is NOT accounted.

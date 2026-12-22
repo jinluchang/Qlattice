@@ -541,7 +541,7 @@ struct QMAction {
     return dV_max(V_N, dV_N, V_FV_floored(x, 1), dV_FV_floored(x, 1, idx), M);
   }
 
-  inline RealD action_point(QMAction& qma, Field<RealD>& f,
+  inline RealD action_point(QMAction& qma, FieldT<RealD>& f,
                             const Int multiplicity, const Geometry& geo,
                             Coordinate xl)
   {
@@ -560,7 +560,7 @@ struct QMAction {
            qma.V_zeroed(psi, geo.coordinate_g_from_l(xl)[3]);
   }
 
-  inline RealD action_node_no_comm(Field<RealD>& f)
+  inline RealD action_node_no_comm(FieldT<RealD>& f)
   {
     // Returns the total action of the portion of the lattice on the
     // current node (assuming the necessary communication has already
@@ -592,7 +592,7 @@ struct QMAction {
     return sum * dt;
   }
 
-  inline RealD action_node(Field<RealD>& f)
+  inline RealD action_node(FieldT<RealD>& f)
   {
     // Return the total Euclidean action (on the current node) associated
     // with the given scalar field.
@@ -603,7 +603,7 @@ struct QMAction {
     const Coordinate expand_left(0, 0, 0, 0);
     const Coordinate expand_right(0, 0, 0, 1);
     const Geometry geo_ext = geo_resize(f.geo(), expand_left, expand_right);
-    Field<RealD> f_ext;
+    FieldT<RealD> f_ext;
     f_ext.init(geo_ext, f.multiplicity);
     f_ext = f;
     refresh_expanded(f_ext);
@@ -611,7 +611,7 @@ struct QMAction {
     return action_node_no_comm(f_ext);
   }
 
-  inline RealD hmc_m_hamilton_node(const Field<RealD>& mf)
+  inline RealD hmc_m_hamilton_node(const FieldT<RealD>& mf)
   {
     // Return the part of an HMC Hamiltonian due to the given momentum
     // field (on the current node).
@@ -620,7 +620,7 @@ struct QMAction {
     return sum / 2.0;
   }
 
-  inline RealD sum_sq(const Field<RealD>& f)
+  inline RealD sum_sq(const FieldT<RealD>& f)
   {
     // Returns the sum of f(x)^2 over lattice sites (on the current
     // node) and multiplicity
@@ -653,7 +653,7 @@ struct QMAction {
     return sum;
   }
 
-  inline void hmc_set_force_no_comm(Field<RealD>& force, Field<RealD>& f)
+  inline void hmc_set_force_no_comm(FieldT<RealD>& force, FieldT<RealD>& f)
   {
     TIMER("QMAction.hmc_set_sm_force_no_comm");
     const Geometry geo = f.geo();
@@ -678,7 +678,7 @@ struct QMAction {
     });
   }
 
-  inline void hmc_set_force(Field<RealD>& force, Field<RealD>& f)
+  inline void hmc_set_force(FieldT<RealD>& force, FieldT<RealD>& f)
   {
     // Calculate and set the HMC force field based on the given field
     // configuration.
@@ -686,14 +686,14 @@ struct QMAction {
     Coordinate expand_left(0, 0, 0, 1);
     Coordinate expand_right(0, 0, 0, 1);
     const Geometry geo_ext = geo_resize(f.geo(), expand_left, expand_right);
-    Field<RealD> f_ext;
+    FieldT<RealD> f_ext;
     f_ext.init(geo_ext, f.multiplicity);
     f_ext = f;
     refresh_expanded(f_ext);
     hmc_set_force_no_comm(force, f_ext);
   }
 
-  inline void hmc_field_evolve(Field<RealD>& f, const Field<RealD>& mf,
+  inline void hmc_field_evolve(FieldT<RealD>& f, const FieldT<RealD>& mf,
                                const RealD step_size)
   {
     TIMER("QMAction.hmc_field_evolve");
@@ -709,7 +709,7 @@ struct QMAction {
     });
   }
 
-  inline void hmc_set_rand_momentum(Field<RealD>& mf, const RngState& rs)
+  inline void hmc_set_rand_momentum(FieldT<RealD>& mf, const RngState& rs)
   {
     TIMER("QMAction.set_rand_momentum");
     const Geometry& geo = mf.geo();

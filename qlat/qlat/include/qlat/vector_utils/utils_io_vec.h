@@ -119,6 +119,7 @@ struct io_vec {
     //
     // set mapping to global geometry
     geoB = box<Geometry>(get_geo_cache(geo));
+    ensure_geo_box_both(geoB);
     //
     vol = nx * ny * nz * nt;
     noden = Nx * Ny * Nz * Nt;

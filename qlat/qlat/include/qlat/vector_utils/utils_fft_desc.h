@@ -100,6 +100,7 @@ struct fft_desc_basic {
     }
     //
     geoB = box<Geometry>(get_geo_cache(geo));
+    ensure_geo_box_both(geoB);
     //
     order_ch = order_ch_or;
     set_variable();

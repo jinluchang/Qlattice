@@ -19,7 +19,7 @@ RealD gf_avg_plaq(const GaugeField& gf);
 
 RealD gf_avg_link_trace(const GaugeField& gf);
 
-void gf_plaq_field(Field<RealD>& f_plaq, const GaugeField& gf);
+void gf_plaq_field(FieldT<RealD>& f_plaq, const GaugeField& gf);
 
 RealD gf_local_avg_plaq(const GaugeField& gf, const Coordinate& block_site);
 
@@ -31,17 +31,17 @@ struct U1GaugeTransform : FieldM<ComplexF, 1> {
 //
 // This (library compiled) function is the single shared instance of the
 // unitarization math: anything whose result is compared bit-for-bit against
-// `unitarize(Field<ColorMatrix>&)` (e.g. the 2-row CPS gauge-field round-trip
+// `unitarize(FieldT<ColorMatrix>&)` (e.g. the 2-row CPS gauge-field round-trip
 // in examples-cpp/dist-io) must call it instead of inlining the per-element
 // `unitarize(ColorMatrix&)` from matrix-hmc.h.  Two independently compiled
 // copies of the inline routine can contract FP operations differently when
 // FMA is enabled (-march=x86-64-v3) and then differ in the last bits.
 template <typename T>
-void unitarize(Field<ColorMatrixT<T>>& gf);
+void unitarize(FieldT<ColorMatrixT<T>>& gf);
 
-void unitarize(Field<ColorMatrix>& gf);
+void unitarize(FieldT<ColorMatrix>& gf);
 
-void make_tr_less_anti_herm_matrix(Field<ColorMatrix>& fc);
+void make_tr_less_anti_herm_matrix(FieldT<ColorMatrix>& fc);
 
 // GaugeField IO
 
@@ -210,7 +210,7 @@ Long load_gauge_field(GaugeFieldT<T>& gf, const std::string& path)
   Geometry geo;
   geo.init(gfi.total_site);
   const Int multiplicity = 4;
-  Field<ComplexD> gft;
+  FieldT<ComplexD> gft;
   gft.init(geo, multiplicity * n_complex_su3);
   const Long file_size = serial_read_field_par(
       gft, path, -get_data_size(gft) * get_num_node(), SEEK_END);

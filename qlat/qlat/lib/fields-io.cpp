@@ -695,7 +695,7 @@ ShuffledBitSet mk_shuffled_bitset(const FieldRank& f_rank,
                                   const Coordinate& new_size_node)
 {
   TIMER("mk_shuffled_bitset(f_rank,new_size_node)");
-  std::vector<Field<int64_t>> fs_rank;
+  std::vector<FieldT<int64_t>> fs_rank;
   shuffle_field(fs_rank, f_rank, new_size_node);
   ShuffledBitSet sbs;
   set_field_selection(sbs.fsel, f_rank);

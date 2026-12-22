@@ -8,7 +8,7 @@ namespace qlat
 {  //
 
 template <typename M>
-crc32_t field_simple_checksum(const Field<M>& f)
+crc32_t field_simple_checksum(const FieldT<M>& f)
 // call with data endianness native to the machine
 {
   TIMER("field_simple_checksum");
@@ -27,12 +27,12 @@ crc32_t field_simple_checksum(const Field<M>& f)
 }
 
 template <typename M>
-crc32_t field_crc32_shuffle(const Field<M>& f)
+crc32_t field_crc32_shuffle(const FieldT<M>& f)
 {
   TIMER_VERBOSE_FLOPS("field_crc32_shuffle");
   const Geometry& geo = f.geo();
   const Coordinate new_size_node = get_default_serial_new_size_node(geo);
-  std::vector<Field<M>> fs;
+  std::vector<FieldT<M>> fs;
   shuffle_field(fs, f, new_size_node);
   crc32_t ret = 0;
   for (Int i = 0; i < (int)fs.size(); ++i) {
@@ -48,7 +48,7 @@ crc32_t field_crc32_shuffle(const Field<M>& f)
 }
 
 template <typename M>
-crc32_t field_crc32_sites(const Field<M>& f)
+crc32_t field_crc32_sites(const FieldT<M>& f)
 {
   TIMER_VERBOSE_FLOPS("field_crc32_sites");
   const Geometry& geo = f.geo();
@@ -82,7 +82,7 @@ crc32_t field_crc32_sites(const Field<M>& f)
 }
 
 template <typename M>
-crc32_t field_crc32(const Field<M>& f)
+crc32_t field_crc32(const FieldT<M>& f)
 {
   return field_crc32_shuffle(f);
 }
@@ -90,13 +90,13 @@ crc32_t field_crc32(const Field<M>& f)
 // ----------------------
 
 template <typename M>
-Long dist_write_field(const Field<M>& f, const Coordinate& new_size_node,
+Long dist_write_field(const FieldT<M>& f, const Coordinate& new_size_node,
                       const std::string& path)
 // interface_function
 {
   TIMER_VERBOSE_FLOPS("dist_write_field");
   displayln_info(fname + ssprintf(": fn='%s'.", path.c_str()));
-  std::vector<Field<M>> fs;
+  std::vector<FieldT<M>> fs;
   shuffle_field(fs, f, new_size_node);
   Long total_bytes = dist_write_fields(fs, volume(new_size_node), path);
   timer.flops += total_bytes;
@@ -104,14 +104,14 @@ Long dist_write_field(const Field<M>& f, const Coordinate& new_size_node,
 }
 
 template <typename M>
-Long dist_read_field(Field<M>& f, const std::string& path)
+Long dist_read_field(FieldT<M>& f, const std::string& path)
 // interface_function
 {
   TIMER_VERBOSE_FLOPS("dist_read_field");
   displayln_info(fname + ssprintf(": fn='%s'.", path.c_str()));
   Geometry geo;
   Int multiplicity;
-  std::vector<Field<M>> fs;
+  std::vector<FieldT<M>> fs;
   Coordinate new_size_node;
   const Long total_bytes =
       dist_read_fields(fs, geo, multiplicity, new_size_node, path);
@@ -128,7 +128,7 @@ Long dist_read_field(Field<M>& f, const std::string& path)
 }
 
 template <typename M, typename N>
-void convert_field_float_from_double(Field<N>& ff, const Field<M>& f)
+void convert_field_float_from_double(FieldT<N>& ff, const FieldT<M>& f)
 // interface_function
 {
   TIMER("convert_field_float_from_double");
@@ -149,7 +149,7 @@ void convert_field_float_from_double(Field<N>& ff, const Field<M>& f)
 }
 
 template <typename M, typename N>
-void convert_field_double_from_float(Field<N>& ff, const Field<M>& f)
+void convert_field_double_from_float(FieldT<N>& ff, const FieldT<M>& f)
 // interface_function
 {
   TIMER("convert_field_double_from_float");
@@ -171,12 +171,12 @@ void convert_field_double_from_float(Field<N>& ff, const Field<M>& f)
 }
 
 template <typename M>
-Long dist_write_field_float_from_double(const Field<M>& f,
+Long dist_write_field_float_from_double(const FieldT<M>& f,
                                         const std::string& path)
 // interface_function
 {
   TIMER_VERBOSE_FLOPS("dist_write_field_float_from_double");
-  Field<RealF> ff;
+  FieldT<RealF> ff;
   convert_field_float_from_double(ff, f);
   to_from_big_endian(get_data(ff));
   const Long total_bytes = dist_write_field(ff, path);
@@ -185,13 +185,13 @@ Long dist_write_field_float_from_double(const Field<M>& f,
 }
 
 template <typename M>
-Long dist_write_field_float_from_double(const Field<M>& f,
+Long dist_write_field_float_from_double(const FieldT<M>& f,
                                         const Coordinate& new_size_node,
                                         const std::string& path)
 // interface_function
 {
   TIMER_VERBOSE_FLOPS("dist_write_field_float_from_double");
-  Field<RealF> ff;
+  FieldT<RealF> ff;
   convert_field_float_from_double(ff, f);
   to_from_big_endian(get_data(ff));
   const Long total_bytes = dist_write_field(ff, new_size_node, path);
@@ -200,11 +200,11 @@ Long dist_write_field_float_from_double(const Field<M>& f,
 }
 
 template <typename M>
-Long dist_read_field_double_from_float(Field<M>& f, const std::string& path)
+Long dist_read_field_double_from_float(FieldT<M>& f, const std::string& path)
 // interface_function
 {
   TIMER_VERBOSE_FLOPS("dist_read_field_double_from_float");
-  Field<RealF> ff;
+  FieldT<RealF> ff;
   const Long total_bytes = dist_read_field(ff, path);
   if (total_bytes == 0) {
     return 0;
@@ -217,11 +217,11 @@ Long dist_read_field_double_from_float(Field<M>& f, const std::string& path)
 }
 
 template <typename M>
-Long dist_write_field_double(const Field<M>& f, const std::string& path)
+Long dist_write_field_double(const FieldT<M>& f, const std::string& path)
 // interface_function
 {
   TIMER_VERBOSE_FLOPS("dist_write_field_double");
-  Field<M> ff;
+  FieldT<M> ff;
   ff.init(f);
   to_from_big_endian(get_data(ff));
   const Long total_bytes = dist_write_field(ff, path);
@@ -230,12 +230,12 @@ Long dist_write_field_double(const Field<M>& f, const std::string& path)
 }
 
 template <typename M>
-Long dist_write_field_double(const Field<M>& f, const Coordinate& new_size_node,
+Long dist_write_field_double(const FieldT<M>& f, const Coordinate& new_size_node,
                              const std::string& path)
 // interface_function
 {
   TIMER_VERBOSE_FLOPS("dist_write_field_double");
-  Field<M> ff;
+  FieldT<M> ff;
   ff.init(f);
   to_from_big_endian(get_data(ff));
   const Long total_bytes = dist_write_field(ff, new_size_node, path);
@@ -244,7 +244,7 @@ Long dist_write_field_double(const Field<M>& f, const Coordinate& new_size_node,
 }
 
 template <typename M>
-Long dist_read_field_double(Field<M>& f, const std::string& path)
+Long dist_read_field_double(FieldT<M>& f, const std::string& path)
 // interface_function
 {
   TIMER_VERBOSE_FLOPS("dist_read_field_double");
@@ -315,7 +315,7 @@ inline void read_geo_info(Coordinate& total_site, Int& multiplicity,
 }
 
 template <typename M>
-Long write_field(const Field<M>& f, const std::string& path,
+Long write_field(const FieldT<M>& f, const std::string& path,
                  const Coordinate& new_size_node = Coordinate())
 // if new_size_node != Coordinate() then use dist_write_field
 {
@@ -347,7 +347,7 @@ Long write_field(const Field<M>& f, const std::string& path,
 }
 
 template <typename M>
-Long read_field(Field<M>& f, const std::string& path,
+Long read_field(FieldT<M>& f, const std::string& path,
                 const Coordinate& new_size_node_ = Coordinate())
 // assume new_size_node is properly choosen so that concatenate the new fields
 // would be correct. eg. new_size_node = Coordinate(1,1,1,2)
@@ -410,12 +410,12 @@ Long read_field(Field<M>& f, const std::string& path,
 
 template <typename M>
 Long write_field_float_from_double(
-    const Field<M>& f, const std::string& path,
+    const FieldT<M>& f, const std::string& path,
     const Coordinate& new_size_node = Coordinate())
 // interface_function
 {
   TIMER_VERBOSE_FLOPS("write_field_float_from_double");
-  Field<RealF> ff;
+  FieldT<RealF> ff;
   convert_field_float_from_double(ff, f);
   to_from_big_endian(get_data(ff));
   const Long total_bytes = write_field(ff, path, new_size_node);
@@ -425,12 +425,12 @@ Long write_field_float_from_double(
 
 template <typename M>
 Long read_field_double_from_float(
-    Field<M>& f, const std::string& path,
+    FieldT<M>& f, const std::string& path,
     const Coordinate& new_size_node = Coordinate())
 // interface_function
 {
   TIMER_VERBOSE_FLOPS("read_field_double_from_float");
-  Field<RealF> ff;
+  FieldT<RealF> ff;
   const Long total_bytes = read_field(ff, path, new_size_node);
   if (total_bytes == 0) {
     return 0;
@@ -443,12 +443,12 @@ Long read_field_double_from_float(
 }
 
 template <typename M>
-Long write_field_64(const Field<M>& f, const std::string& path,
+Long write_field_64(const FieldT<M>& f, const std::string& path,
                     const Coordinate& new_size_node = Coordinate())
 // interface_function
 {
   TIMER_VERBOSE_FLOPS("write_field_64");
-  Field<M> ff;
+  FieldT<M> ff;
   ff.init(f);
   to_from_big_endian(get_data(ff));
   const Long total_bytes = write_field(ff, path, new_size_node);
@@ -457,7 +457,7 @@ Long write_field_64(const Field<M>& f, const std::string& path,
 }
 
 template <typename M>
-Long read_field_64(Field<M>& f, const std::string& path,
+Long read_field_64(FieldT<M>& f, const std::string& path,
                    const Coordinate& new_size_node = Coordinate())
 // interface_function
 {
@@ -473,12 +473,12 @@ Long read_field_64(Field<M>& f, const std::string& path,
 }
 
 template <typename M>
-Long write_field_double(const Field<M>& f, const std::string& path,
+Long write_field_double(const FieldT<M>& f, const std::string& path,
                         const Coordinate& new_size_node = Coordinate())
 // interface_function
 {
   TIMER_VERBOSE_FLOPS("write_field_double");
-  Field<M> ff;
+  FieldT<M> ff;
   ff.init(f);
   to_from_big_endian(get_data(ff));
   const Long total_bytes = write_field(ff, path, new_size_node);
@@ -487,7 +487,7 @@ Long write_field_double(const Field<M>& f, const std::string& path,
 }
 
 template <typename M>
-Long read_field_double(Field<M>& f, const std::string& path,
+Long read_field_double(FieldT<M>& f, const std::string& path,
                        const Coordinate& new_size_node = Coordinate())
 // interface_function
 {
@@ -524,21 +524,21 @@ bool dist_repartition(const Coordinate& new_size_node, const std::string& path,
 #define QLAT_EXTERN_TEMPLATE(TYPENAME)                           \
                                                                  \
   QLAT_EXTERN template crc32_t field_crc32<TYPENAME>(            \
-      const Field<TYPENAME>& f);                                 \
+      const FieldT<TYPENAME>& f);                                 \
                                                                  \
   QLAT_EXTERN template Long dist_write_field<TYPENAME>(          \
-      const Field<TYPENAME>& f, const Coordinate& new_size_node, \
+      const FieldT<TYPENAME>& f, const Coordinate& new_size_node, \
       const std::string& path);                                  \
                                                                  \
   QLAT_EXTERN template Long dist_read_field<TYPENAME>(           \
-      Field<TYPENAME> & f, const std::string& path);             \
+      FieldT<TYPENAME> & f, const std::string& path);             \
                                                                  \
   QLAT_EXTERN template Long write_field<TYPENAME>(               \
-      const Field<TYPENAME>& f, const std::string& path,         \
+      const FieldT<TYPENAME>& f, const std::string& path,         \
       const Coordinate& new_size_node);                          \
                                                                  \
   QLAT_EXTERN template Long read_field<TYPENAME>(                \
-      Field<TYPENAME> & f, const std::string& path,              \
+      FieldT<TYPENAME> & f, const std::string& path,              \
       const Coordinate& new_size_node)
 
 QLAT_CALL_WITH_TYPES(QLAT_EXTERN_TEMPLATE);

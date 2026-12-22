@@ -32,6 +32,10 @@
       (p_ret) = fname<Int>(__VA_ARGS__);                                \
     } else if ("Char" == (ctype)) {                                     \
       (p_ret) = fname<Char>(__VA_ARGS__);                               \
+    } else if ("Coordinate" == (ctype)) {                               \
+      (p_ret) = fname<Coordinate>(__VA_ARGS__);                         \
+    } else if ("CoordinateD" == (ctype)) {                              \
+      (p_ret) = fname<CoordinateD>(__VA_ARGS__);                        \
     } else if ("Int64t" == (ctype)) {                                   \
       (p_ret) = fname<int64_t>(__VA_ARGS__);                            \
     } else if ("Int32t" == (ctype)) {                                   \
@@ -84,6 +88,18 @@ inline bool check_ctype_name<WilsonVector>(const std::string& ctype)
   return "WilsonVector" == ctype;
 }
 
+template <>
+inline bool check_ctype_name<Coordinate>(const std::string& ctype)
+{
+  return "Coordinate" == ctype;
+}
+
+template <>
+inline bool check_ctype_name<CoordinateD>(const std::string& ctype)
+{
+  return "CoordinateD" == ctype;
+}
+
 inline void py_convert(Coordinate& out, PyObject* in)
 {
   if (PyList_Check(in)) {
@@ -110,8 +126,9 @@ inline void py_convert(Coordinate& out, PyObject* in)
     py_convert(out, p_list);
     Py_DECREF(p_list);
   } else {
-    qerr("py_convert(Coordinate&): expected a list/tuple/Coordinate of 4 "
-         "integers.");
+    qerr(
+        "py_convert(Coordinate&): expected a list/tuple/Coordinate of 4 "
+        "integers.");
   }
 }
 
@@ -141,8 +158,9 @@ inline void py_convert(CoordinateD& out, PyObject* in)
     py_convert(out, p_list);
     Py_DECREF(p_list);
   } else {
-    qerr("py_convert(CoordinateD&): expected a list/tuple/Coordinate of 4 "
-         "reals.");
+    qerr(
+        "py_convert(CoordinateD&): expected a list/tuple/Coordinate of 4 "
+        "reals.");
   }
 }
 

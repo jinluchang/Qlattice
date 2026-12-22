@@ -35,7 +35,7 @@ using SpinProp = SpinPropagator4d;
 #endif
 
 template <typename T>
-inline void take_real_part_and_multiply_sqrt2(Field<T>& f)
+inline void take_real_part_and_multiply_sqrt2(FieldT<T>& f)
 {
   TIMER("take_real_part_and_multiply_sqrt2");
   const Geometry& geo = f.geo();
@@ -51,7 +51,7 @@ inline void take_real_part_and_multiply_sqrt2(Field<T>& f)
 }
 
 template <typename T>
-inline void set_mom_stochastic_qed_field_feynman(Field<T>& f,
+inline void set_mom_stochastic_qed_field_feynman(FieldT<T>& f,
                                                  const Geometry& geo,
                                                  const Int multiplicity,
                                                  const RngState& rs)
@@ -90,7 +90,7 @@ inline void set_mom_stochastic_qed_field_feynman(Field<T>& f,
 }
 
 template <typename T>
-inline void set_stochastic_qed_field_feynman(Field<T>& f, const Geometry& geo,
+inline void set_stochastic_qed_field_feynman(FieldT<T>& f, const Geometry& geo,
                                              const Int multiplicity,
                                              const RngState& rs)
 {
@@ -101,7 +101,7 @@ inline void set_stochastic_qed_field_feynman(Field<T>& f, const Geometry& geo,
 }
 
 template <typename T>
-inline void set_mom_stochastic_qed_field_mass(Field<T>& f, const Geometry& geo,
+inline void set_mom_stochastic_qed_field_mass(FieldT<T>& f, const Geometry& geo,
                                               const Int multiplicity,
                                               const RealD mass,
                                               const RngState& rs)
@@ -134,7 +134,7 @@ inline void set_mom_stochastic_qed_field_mass(Field<T>& f, const Geometry& geo,
 }
 
 template <typename T>
-inline void set_stochastic_qed_field_mass(Field<T>& f, const Geometry& geo,
+inline void set_stochastic_qed_field_mass(FieldT<T>& f, const Geometry& geo,
                                           const RealD mass, const RngState& rs)
 {
   TIMER("set_stochastic_qed_field_mass");
@@ -231,7 +231,7 @@ inline RealD acosh(const RealD x)
   return std::log(x + std::sqrt(x + 1.0) * std::sqrt(x - 1.0));
 }
 
-inline void free_scalar_mom_invert(Field<ComplexD>& f, const RealD mass,
+inline void free_scalar_mom_invert(FieldT<ComplexD>& f, const RealD mass,
                                    const CoordinateD& momtwist)
 {
   TIMER("free_scalar_mom_invert");
@@ -257,7 +257,7 @@ inline void free_scalar_mom_invert(Field<ComplexD>& f, const RealD mass,
   })
 }
 
-inline void free_scalar_deriv_mom(Field<ComplexD>& f,
+inline void free_scalar_deriv_mom(FieldT<ComplexD>& f,
                                   const array<Int, DIMN>& deriv_order,
                                   const CoordinateD& momtwist,
                                   const bool is_even_deriv_central = true)
@@ -323,7 +323,7 @@ inline void free_scalar_deriv_mom(Field<ComplexD>& f,
   })
 }
 
-inline void free_scalar_deriv_mom(Field<ComplexD>& f,
+inline void free_scalar_deriv_mom(FieldT<ComplexD>& f,
                                   const vector<Int>& deriv_order,
                                   const CoordinateD& momtwist,
                                   const bool is_even_deriv_central = true)
@@ -496,8 +496,8 @@ SpinMatrixT<T> contract_spin_propagator4d(const SpinPropagator4dT<T>& snk,
   return sum;
 }
 
-void set_left_expanded_gauge_field(Field<ComplexD>& gf1,
-                                   const Field<ComplexD>& gf);
+void set_left_expanded_gauge_field(FieldT<ComplexD>& gf1,
+                                   const FieldT<ComplexD>& gf);
 
 void free_invert(SpinProp& sp_sol, SpinProp& sp_src, const RealD mass,
                  const RealD m5 = 1.0,
@@ -511,39 +511,39 @@ void free_mom_invert(SpinProp& sp_sol, const SpinProp& sp_src, const RealD mass,
                      const CoordinateD& momtwist = CoordinateD());
 
 void invert_qed(
-    SpinProp& sp_sol, const SpinProp& sp_src, const Field<ComplexD>& gf1,
+    SpinProp& sp_sol, const SpinProp& sp_src, const FieldT<ComplexD>& gf1,
     const RealD mass, const RealD m5, const Int ls,
     const vector<ComplexD>& t_wick_phase_factor_vec = vector<ComplexD>(),
     const bool is_dagger = false, const RealD stop_rsd = 1e-8,
     const Long max_num_iter = 50000);
 
-void fermion_field_4d_from_5d_qed(Field<ComplexD>& ff4d,
-                                  const Field<ComplexD>& ff5d, const Int ls,
+void fermion_field_4d_from_5d_qed(FieldT<ComplexD>& ff4d,
+                                  const FieldT<ComplexD>& ff5d, const Int ls,
                                   const Int upper, const Int lower);
 
-void fermion_field_5d_from_4d_qed(Field<ComplexD>& ff5d,
-                                  const Field<ComplexD>& ff4d, const Int ls,
+void fermion_field_5d_from_4d_qed(FieldT<ComplexD>& ff5d,
+                                  const FieldT<ComplexD>& ff4d, const Int ls,
                                   const Int upper, const Int lower);
 
 Long invert_dwf_qed(
-    Field<ComplexD>& f_out4d, const Field<ComplexD>& f_in4d,
-    const Field<ComplexD>& gf1, const RealD mass, const RealD m5, const Int ls,
+    FieldT<ComplexD>& f_out4d, const FieldT<ComplexD>& f_in4d,
+    const FieldT<ComplexD>& gf1, const RealD mass, const RealD m5, const Int ls,
     const vector<ComplexD>& t_wick_phase_factor_vec = vector<ComplexD>(),
     const bool is_dagger = false, const RealD stop_rsd = 1e-8,
     const Long max_num_iter = 50000);
 
-ComplexD dot_product(const Field<ComplexD>& ff1, const Field<ComplexD>& ff2);
+ComplexD dot_product(const FieldT<ComplexD>& ff1, const FieldT<ComplexD>& ff2);
 
 Long cg_with_m_dwf_qed(
-    Field<ComplexD>& f_out5d, const Field<ComplexD>& f_in5d,
-    const Field<ComplexD>& gf1, const RealD mass, const RealD m5, const Int ls,
+    FieldT<ComplexD>& f_out5d, const FieldT<ComplexD>& f_in5d,
+    const FieldT<ComplexD>& gf1, const RealD mass, const RealD m5, const Int ls,
     const vector<ComplexD>& t_wick_phase_factor_vec = vector<ComplexD>(),
     const bool is_dagger = false, const RealD stop_rsd = 1e-8,
     const Long max_num_iter = 50000);
 
 void multiply_m_dwf_qed(
-    Field<ComplexD>& f_out5d, const Field<ComplexD>& f_in5d,
-    const Field<ComplexD>& gf1, const RealD mass, const RealD m5, const Int ls,
+    FieldT<ComplexD>& f_out5d, const FieldT<ComplexD>& f_in5d,
+    const FieldT<ComplexD>& gf1, const RealD mass, const RealD m5, const Int ls,
     const vector<ComplexD>& t_wick_phase_factor_vec = vector<ComplexD>(),
     const bool is_dagger = false);
 

@@ -99,8 +99,8 @@ struct lms_para {
   ShuffledBitSet sbs;
 
   std::string sf_tag;
-  std::vector<qlat::SelectedField<Ty>> sfL;
-  qlat::SelectedField<Ty> sf_single;
+  std::vector<qlat::SelectedFieldT<Ty>> sfL;
+  qlat::SelectedFieldT<Ty> sf_single;
   Coordinate new_size_node;
 
   Int check_prop_norm;
@@ -132,7 +132,7 @@ struct lms_para {
   qlat::vector_gpu<Ty> resZero;
   std::vector<qlat::FieldM<Ty, 1>> Vzero_data;
   std::vector<qlat::vector_gpu<Ty>> Eprop;
-  qlat::Field<Ty> tmp_prop;
+  qlat::FieldT<Ty> tmp_prop;
 
   /////initial with src noise
   inline void free_buf()

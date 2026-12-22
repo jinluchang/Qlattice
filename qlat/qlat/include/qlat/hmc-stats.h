@@ -35,7 +35,7 @@ inline std::vector<RealD> get_gm_force_magnitudes(const GaugeMomentum& gm_force,
   TIMER("get_gm_force_magnitudes");
   qassert(n_elems >= 3);
   const Geometry geo = geo_resize(gm_force.geo());
-  Field<RealD> fd;
+  FieldT<RealD> fd;
   fd.init(geo, n_elems - 1);
   set_zero(fd);
   FieldM<RealD, 1> fd_max;

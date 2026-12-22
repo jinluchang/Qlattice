@@ -104,7 +104,7 @@ void copy_fields(T1* pr, const T2* p0, const Int civ, const Geometry& geor,
 }
 
 template <typename T1, typename T2>
-void copy_fields(qlat::Field<T1>& pr, const qlat::Field<T2>& p0)
+void copy_fields(qlat::FieldT<T1>& pr, const qlat::FieldT<T2>& p0)
 {
   Qassert(p0.initialized);
   if (!pr.initialized) {
@@ -132,8 +132,8 @@ void copy_field_vec(std::vector<qlat::FieldM<T1, c>>& pr,
 }
 
 template <typename T1, typename T2>
-void copy_fields(std::vector<qlat::Field<T1>>& pr,
-                 const std::vector<qlat::Field<T2>>& p0)
+void copy_fields(std::vector<qlat::FieldT<T1>>& pr,
+                 const std::vector<qlat::FieldT<T2>>& p0)
 {
   if (pr.size() != p0.size()) {
     pr.resize(0);
@@ -504,7 +504,7 @@ void fields_conj(qlat::FieldG<T1>& pr)
 }
 
 template <typename T1>
-void fields_conj(qlat::Field<T1>& pr)
+void fields_conj(qlat::FieldT<T1>& pr)
 {
   Qassert(pr.initialized);
   qlat::vectorGeneric<T1*> src;

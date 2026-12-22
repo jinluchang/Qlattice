@@ -23,12 +23,12 @@ bool metropolis_accept(RealD& accept_prob, const RealD delta_h, const Int traj,
 void set_rand_gauge_momentum(GaugeMomentum& gm, const RealD sigma,
                              const RngState& rs);
 
-void set_rand_gauge_momentum(GaugeMomentum& gm, const Field<RealD>& mf,
+void set_rand_gauge_momentum(GaugeMomentum& gm, const FieldT<RealD>& mf,
                              const RngState& rs);
 
 RealD gm_hamilton_node(const GaugeMomentum& gm);
 
-RealD gm_hamilton_node(const GaugeMomentum& gm, const Field<RealD>& mf);
+RealD gm_hamilton_node(const GaugeMomentum& gm, const FieldT<RealD>& mf);
 
 RealD gf_sum_re_tr_plaq_node_no_comm(const GaugeField& gf);
 
@@ -45,21 +45,22 @@ void gf_evolve(GaugeField& gf, const GaugeMomentum& gm, const RealD step_size);
 void gf_evolve_dual(GaugeField& gf, const GaugeMomentum& gm_dual,
                     const RealD step_size);
 
-void gf_evolve(GaugeField& gf, const GaugeMomentum& gm, const Field<RealD>& mf,
+void gf_evolve(GaugeField& gf, const GaugeMomentum& gm, const FieldT<RealD>& mf,
                const RealD step_size);
 
 void gf_evolve_dual(GaugeField& gf, const GaugeMomentum& gm_dual,
-                    const Field<RealD>& mf_dual, const RealD step_size);
+                    const FieldT<RealD>& mf_dual, const RealD step_size);
 
 void set_gm_force_no_comm(GaugeMomentum& gm_force, const GaugeField& gf,
                           const GaugeAction& ga);
 
-void field_color_matrix_exp(Field<ColorMatrix>& fc,
-                            const Field<ColorMatrix>& fc1, const ComplexD coef);
+void field_color_matrix_exp(FieldT<ColorMatrix>& fc,
+                            const FieldT<ColorMatrix>& fc1,
+                            const ComplexD coef);
 
-void field_color_matrix_mul(Field<ColorMatrix>& fc,
-                            const Field<ColorMatrix>& fc1,
-                            const Field<ColorMatrix>& fc2);
+void field_color_matrix_mul(FieldT<ColorMatrix>& fc,
+                            const FieldT<ColorMatrix>& fc1,
+                            const FieldT<ColorMatrix>& fc2);
 
 void set_gm_force(GaugeMomentum& gm_force, const GaugeField& gf,
                   const GaugeAction& ga);
@@ -78,20 +79,20 @@ void set_gm_force_dual(GaugeMomentum& gm_force_dual, const GaugeField& gf,
                        const GaugeMomentum& gm_force);
 
 RealD project_gauge_transform(GaugeMomentum& gm, GaugeMomentum& gm_dual,
-                              const Field<RealD>& mf,
-                              const Field<RealD>& mf_dual);
+                              const FieldT<RealD>& mf,
+                              const FieldT<RealD>& mf_dual);
 
 void set_gauge_transform_momentum(GaugeMomentum& gm, GaugeMomentum& gm_dual,
-                                  const Field<ColorMatrix>& gtm);
+                                  const FieldT<ColorMatrix>& gtm);
 
-void dot_gauge_momentum(Field<RealD>& f, const GaugeMomentum& gm1,
+void dot_gauge_momentum(FieldT<RealD>& f, const GaugeMomentum& gm1,
                         const GaugeMomentum& gm2);
 
-void set_anti_hermitian_matrix_from_basis(Field<ColorMatrix>& fc,
-                                          const Field<RealD>& basis);
+void set_anti_hermitian_matrix_from_basis(FieldT<ColorMatrix>& fc,
+                                          const FieldT<RealD>& basis);
 
-void set_basis_from_anti_hermitian_matrix(Field<RealD>& basis,
-                                          const Field<ColorMatrix>& fc);
+void set_basis_from_anti_hermitian_matrix(FieldT<RealD>& basis,
+                                          const FieldT<ColorMatrix>& fc);
 
 // -------------------
 

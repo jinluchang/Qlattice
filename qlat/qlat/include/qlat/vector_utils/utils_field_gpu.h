@@ -10,13 +10,13 @@
 #include "utils_vector_GPU.h"
 
 /*
-  Field and SelectedField generations
+  FieldT and SelectedFieldT generations
     1. memeory could be pure GPU/CPU/Mananged
     2. Constract from a memeory pointer
     3. Fix `civ` for contraction vectorizations
     4. Dynamical group of vectors Int boxes
     5. Different memeory order support
-    6. Unified interface for Field and SelectedField
+    6. Unified interface for FieldT and SelectedFieldT
 */
 
 namespace qlat
@@ -39,7 +39,7 @@ inline MemType field_gpu_get_mem_type(const Int GPU)
   field is always is_copy
 */
 template <typename M>
-struct API FieldG : Field<M> {
+struct API FieldG : FieldT<M> {
   // vector<M > field; need to be copy
   vector_gpu<M> field_gpu;
   QMEM_ORDER mem_order;
@@ -52,8 +52,8 @@ struct API FieldG : Field<M> {
   void set_ghost_field_zero()
   {
     // Release the base field's owned storage.
-    Field<M>::field.init();
-    Field<M>::initialized = false;
+    FieldT<M>::field.init();
+    FieldT<M>::initialized = false;
   }
 
   void set_ghost_field_pointer()
@@ -62,31 +62,31 @@ struct API FieldG : Field<M> {
     const MemType target = field_gpu_get_mem_type(field_gpu.GPU);
     const Long n = (Long)field_gpu.n;
     const Long bytes = n * (Long)sizeof(M);
-    if (field_gpu.is_copy and Field<M>::initialized and
-        Field<M>::field.memory_view.is_slot_owned() and
-        Field<M>::field.memory_view.get_storage_p() == (void*)field_gpu.p) {
+    if (field_gpu.is_copy and FieldT<M>::initialized and
+        FieldT<M>::field.memory_view.is_slot_owned() and
+        FieldT<M>::field.memory_view.get_storage_p() == (void*)field_gpu.p) {
       // Base storage is already the transferred owned field_gpu buffer.
     } else if (field_gpu.is_copy) {
       // Legacy raw-external-pointer path (FieldG::set_pointer): alias the
       // external buffer with an external MemoryView.
       M* const srcp = field_gpu.p;
-      Field<M>::field.init();
-      Field<M>::initialized = false;
-      Field<M>::field.memory_view = MemoryView::adopt_external(
+      FieldT<M>::field.init();
+      FieldT<M>::initialized = false;
+      FieldT<M>::field.memory_view = MemoryView::adopt_external(
           (void*)srcp, NULL, bytes, target, alignof(M));
-      Field<M>::field.n = n;
+      FieldT<M>::field.n = n;
       field_gpu.p = srcp;
     } else {
       // Owned field_gpu buffer: allocate owned Memory storage for the base
-      // Field, copy the data across, then release the legacy field_gpu buffer.
+      // FieldT, copy the data across, then release the legacy field_gpu buffer.
       void* const p = field_gpu.p;
-      Field<M>::field.init();
-      Field<M>::initialized = false;
-      Field<M>::field.memory_view = MemoryView::adopt_owned(
+      FieldT<M>::field.init();
+      FieldT<M>::initialized = false;
+      FieldT<M>::field.memory_view = MemoryView::adopt_owned(
           p == NULL ? 0 : bytes, target, p == NULL ? 1 : alignof(M));
-      Field<M>::field.n = p == NULL ? 0 : n;
+      FieldT<M>::field.n = p == NULL ? 0 : n;
       if (p != NULL) {
-        void* const dst_p = Field<M>::field.memory_view.get_storage_p();
+        void* const dst_p = FieldT<M>::field.memory_view.get_storage_p();
         Qassert(dst_p != NULL);
         MemoryView::sync_bank();
         copy_mem(dst_p, target, p, target, bytes);
@@ -94,23 +94,22 @@ struct API FieldG : Field<M> {
       if (not field_gpu.is_copy) {
         field_gpu.clear();
       }
-      field_gpu.p = (M*)Field<M>::field.memory_view.get_storage_p();
-      field_gpu.n = Field<M>::field.n;
+      field_gpu.p = (M*)FieldT<M>::field.memory_view.get_storage_p();
+      field_gpu.n = FieldT<M>::field.n;
     }
     field_gpu.is_copy = true;
-    Field<M>::initialized = true;
-    const Long Ve = Field<M>::geo().local_volume_expanded();
+    FieldT<M>::initialized = true;
+    const Long Ve = FieldT<M>::geo().local_volume_expanded();
     Qassert(Ve != 0 and field_gpu.n % Ve == 0);
-    Field<M>::multiplicity = field_gpu.n / Ve;
+    FieldT<M>::multiplicity = field_gpu.n / Ve;
   }
 
   // set the fields from qacc fields and qacc into is_copy
   void set_ghost_field(QMEM GPU, bool copy_data = false)
   {
-    Qassert(Field<M>::field.get_mem_type() != MemType::Both);
-    Qassert(Field<M>::geo.get_mem_type() != MemType::Both);
-    Qassert(Field<M>::field.size() != 0);
-    const Long n = Field<M>::field.size();
+    Qassert(FieldT<M>::field.get_mem_type() != MemType::Both);
+    Qassert(FieldT<M>::field.size() != 0);
+    const Long n = FieldT<M>::field.size();
     if (field_gpu.is_copy) {
       field_gpu.clear_copy();
     } else {
@@ -119,10 +118,10 @@ struct API FieldG : Field<M> {
     field_gpu.resize(n, GPU);
     if (copy_data) {
 #ifdef QLAT_USE_ACC
-      cpy_GPU(field_gpu.p, (M*)Field<M>::field.memory_view.data_acc(), n, GPU,
+      cpy_GPU(field_gpu.p, (M*)FieldT<M>::field.memory_view.data_acc(), n, GPU,
               1);
 #else
-      cpy_GPU(field_gpu.p, (M*)Field<M>::field.memory_view.data(), n, GPU, 1);
+      cpy_GPU(field_gpu.p, (M*)FieldT<M>::field.memory_view.data(), n, GPU, 1);
 #endif
     }
     set_ghost_field_pointer();
@@ -130,33 +129,33 @@ struct API FieldG : Field<M> {
 
   Int get_memtype() { return field_gpu.GPU; }
 
-  Long get_nsites() { return Field<M>::geo().local_volume_expanded(); }
+  Long get_nsites() { return FieldT<M>::geo().local_volume_expanded(); }
 
   Long get_nelems()
   {
-    return Field<M>::geo().local_volume_expanded() * Field<M>::multiplicity;
+    return FieldT<M>::geo().local_volume_expanded() * FieldT<M>::multiplicity;
   }
 
   // resize all to zero
   // reset field to default not copy one
   void clear_copy()
   {
-    if (Field<M>::initialized) {
-      // Release the base Field's owned storage; field_gpu is only an alias.
-      Field<M>::field.init();
+    if (FieldT<M>::initialized) {
+      // Release the base FieldT's owned storage; field_gpu is only an alias.
+      FieldT<M>::field.init();
       field_gpu.clear_copy();
-      Field<M>::initialized = false;
+      FieldT<M>::initialized = false;
     }
   }
 
   void set_mem_type(const MemType mem_type) const
   {
     Qassert(mem_type != MemType::Both);
-    Field<M>::set_mem_type(mem_type);
+    FieldT<M>::set_mem_type(mem_type);
     FieldG<M>* self = const_cast<FieldG<M>*>(this);
-    if (self->Field<M>::initialized and self->field_gpu.p != NULL) {
-      self->field_gpu.p = (M*)self->Field<M>::field.memory_view.get_storage_p();
-      self->field_gpu.n = (size_t)self->Field<M>::field.size();
+    if (self->FieldT<M>::initialized and self->field_gpu.p != NULL) {
+      self->field_gpu.p = (M*)self->FieldT<M>::field.memory_view.get_storage_p();
+      self->field_gpu.n = (size_t)self->FieldT<M>::field.size();
       const MemType eff = get_eff_mem_type(mem_type);
       self->field_gpu.GPU =
           eff == MemType::Acc ? 1 : (eff == MemType::Uvm ? -1 : 0);
@@ -167,7 +166,7 @@ struct API FieldG : Field<M> {
   void init()
   {
     clear_copy();
-    Field<M>::init();
+    FieldT<M>::init();
     set_ghost_field_zero();
     mem_order = QLAT_DEFAULT;
   }
@@ -177,7 +176,7 @@ struct API FieldG : Field<M> {
             QMEM_ORDER mem_order_ = QLAT_DEFAULT)
   {
     clear_copy();
-    Field<M>::init(geo_, multiplicity_);
+    FieldT<M>::init(geo_, multiplicity_);
     set_ghost_field(GPU);
     mem_order = mem_order_;
   }
@@ -187,14 +186,14 @@ struct API FieldG : Field<M> {
                  QMEM GPU = QMGPU, QMEM_ORDER mem_order_ = QLAT_DEFAULT)
   {
     bool need_init = false;
-    if (Field<M>::initialized) {
+    if (FieldT<M>::initialized) {
       Qassert(field_gpu.GPU == GPU);
-      if (Field<M>::geo() != geo_ or Field<M>::multiplicity != multiplicity_ or
+      if (FieldT<M>::geo() != geo_ or FieldT<M>::multiplicity != multiplicity_ or
           field_gpu.GPU != GPU or mem_order_ != mem_order) {
         need_init = true;
       } else {
         // check parameters
-        Field<M>::init_zero(geo_, multiplicity_);
+        FieldT<M>::init_zero(geo_, multiplicity_);
       }
     } else {
       need_init = true;
@@ -207,8 +206,8 @@ struct API FieldG : Field<M> {
   // only structures
   void init_size(const FieldG<M>& f)
   {
-    if (!Field<M>::initialized or Field<M>::geo() != f.geo() or
-        Field<M>::multiplicity != f.multiplicity or
+    if (!FieldT<M>::initialized or FieldT<M>::geo() != f.geo() or
+        FieldT<M>::multiplicity != f.multiplicity or
         field_gpu.GPU != f.field_gpu.GPU or mem_order != f.mem_order) {
       QMEM Gtype = get_type_mem(f.field_gpu.GPU);
       init(f.geo(), f.multiplicity, Gtype, f.mem_order);
@@ -216,18 +215,14 @@ struct API FieldG : Field<M> {
   }
 
   // copy the content
-  void init(const Field<M>& f, QMEM GPU = QMGPU,
+  void init(const FieldT<M>& f, QMEM GPU = QMGPU,
             QMEM_ORDER mem_order_ = QLAT_DEFAULT)
   {
     Qassert(f.get_mem_type() != MemType::Both);
-    Qassert(f.geo.get_mem_type() != MemType::Both);
     clear_copy();
-    Field<M>::init(f);
-    if (Field<M>::field.get_mem_type() != get_default_mem_type()) {
-      Field<M>::field.set_mem_type(get_default_mem_type());
-    }
-    if (Field<M>::geo.get_mem_type() != get_default_mem_type()) {
-      Field<M>::geo.set_mem_type(get_default_mem_type());
+    FieldT<M>::init(f);
+    if (FieldT<M>::field.get_mem_type() != get_default_mem_type()) {
+      FieldT<M>::field.set_mem_type(get_default_mem_type());
     }
     set_ghost_field(GPU, true);
     mem_order = mem_order_;
@@ -239,12 +234,12 @@ struct API FieldG : Field<M> {
                    const QMEM_ORDER order_ = QLAT_DEFAULT)
   {
     TIMER("FieldG set_pointer");
-    Qassert(Field<M>::field.get_mem_type() != MemType::Both);
-    Qassert(Field<M>::geo.get_mem_type() != MemType::Both);
+    Qassert(FieldT<M>::field.get_mem_type() != MemType::Both);
     Qassert(Nd % geo_.local_volume_expanded() == 0);
     // clear current field
     clear_copy();
-    Field<M>::geo = box<Geometry>(geo_, Field<M>::geo.get_mem_type());
+    FieldT<M>::geo = box<Geometry>(geo_, MemType::Both);
+    ensure_geo_box_both(FieldT<M>::geo);
     field_gpu.p = srcp;
     field_gpu.n = Nd;
     field_gpu.GPU = GPU;
@@ -263,7 +258,7 @@ struct API FieldG : Field<M> {
     }
     Qassert(offset + Nd <= Long(src.field_gpu.n));
     clear_copy();
-    Field<M>::geo = box<Geometry>(src.geo);
+    copy_geo_box_both(FieldT<M>::geo, src.geo);
     field_gpu.p = &src.field_gpu.p[offset];
     field_gpu.n = Nd;
     field_gpu.GPU = src.field_gpu.GPU;
@@ -272,12 +267,11 @@ struct API FieldG : Field<M> {
     set_ghost_field_pointer();
   }
 
-  void set_pointer(Field<M>& src, QMEM_ORDER mem_order_, const Long size = 0,
+  void set_pointer(FieldT<M>& src, QMEM_ORDER mem_order_, const Long size = 0,
                    const Long offset = 0)
   {
     TIMER("FieldG set_pointer");
     Qassert(src.get_mem_type() != MemType::Both);
-    Qassert(src.geo.get_mem_type() != MemType::Both);
     M* p = (M*)get_vector_data_ptr(src.field);
     Long Nd = src.field.size();
     if (size > 0) {
@@ -285,7 +279,7 @@ struct API FieldG : Field<M> {
     }
     Qassert(offset + Nd <= src.field.size());
     clear_copy();
-    Field<M>::geo = box<Geometry>(src.geo);
+    copy_geo_box_both(FieldT<M>::geo, src.geo);
     field_gpu.p = &p[offset];
     field_gpu.n = Nd;
     field_gpu.GPU = QMGPU;
@@ -311,7 +305,7 @@ struct API FieldG : Field<M> {
   field is always is_copy
 */
 template <typename M>
-struct API SelectedFieldG : SelectedField<M> {
+struct API SelectedFieldG : SelectedFieldT<M> {
   // vector<M > field; need to be copy
   vector_gpu<M> field_gpu;
   QMEM_ORDER mem_order;
@@ -323,8 +317,8 @@ struct API SelectedFieldG : SelectedField<M> {
 
   void set_ghost_field_zero()
   {
-    SelectedField<M>::field.init();
-    SelectedField<M>::initialized = false;
+    SelectedFieldT<M>::field.init();
+    SelectedFieldT<M>::initialized = false;
   }
 
   void set_ghost_field_pointer()
@@ -333,32 +327,32 @@ struct API SelectedFieldG : SelectedField<M> {
     const MemType target = field_gpu_get_mem_type(field_gpu.GPU);
     const Long n = (Long)field_gpu.n;
     const Long bytes = n * (Long)sizeof(M);
-    if (field_gpu.is_copy and SelectedField<M>::initialized and
-        SelectedField<M>::field.memory_view.is_slot_owned() and
-        SelectedField<M>::field.memory_view.get_storage_p() ==
+    if (field_gpu.is_copy and SelectedFieldT<M>::initialized and
+        SelectedFieldT<M>::field.memory_view.is_slot_owned() and
+        SelectedFieldT<M>::field.memory_view.get_storage_p() ==
             (void*)field_gpu.p) {
       // Base storage is already the transferred owned field_gpu buffer.
     } else if (field_gpu.is_copy) {
       // Legacy raw-external-pointer path (SelectedFieldG::set_pointer): alias
       // the external buffer with an external MemoryView.
       M* const srcp = field_gpu.p;
-      SelectedField<M>::field.init();
-      SelectedField<M>::initialized = false;
-      SelectedField<M>::field.memory_view = MemoryView::adopt_external(
+      SelectedFieldT<M>::field.init();
+      SelectedFieldT<M>::initialized = false;
+      SelectedFieldT<M>::field.memory_view = MemoryView::adopt_external(
           (void*)srcp, NULL, bytes, target, alignof(M));
-      SelectedField<M>::field.n = n;
+      SelectedFieldT<M>::field.n = n;
       field_gpu.p = srcp;
     } else {
       // Owned field_gpu buffer: allocate owned Memory storage for the base
-      // SelectedField, copy the data across, then release the legacy buffer.
+      // SelectedFieldT, copy the data across, then release the legacy buffer.
       void* const p = field_gpu.p;
-      SelectedField<M>::field.init();
-      SelectedField<M>::initialized = false;
-      SelectedField<M>::field.memory_view = MemoryView::adopt_owned(
+      SelectedFieldT<M>::field.init();
+      SelectedFieldT<M>::initialized = false;
+      SelectedFieldT<M>::field.memory_view = MemoryView::adopt_owned(
           p == NULL ? 0 : bytes, target, p == NULL ? 1 : alignof(M));
-      SelectedField<M>::field.n = p == NULL ? 0 : n;
+      SelectedFieldT<M>::field.n = p == NULL ? 0 : n;
       if (p != NULL) {
-        void* const dst_p = SelectedField<M>::field.memory_view.get_storage_p();
+        void* const dst_p = SelectedFieldT<M>::field.memory_view.get_storage_p();
         Qassert(dst_p != NULL);
         MemoryView::sync_bank();
         copy_mem(dst_p, target, p, target, bytes);
@@ -366,23 +360,22 @@ struct API SelectedFieldG : SelectedField<M> {
       if (not field_gpu.is_copy) {
         field_gpu.clear();
       }
-      field_gpu.p = (M*)SelectedField<M>::field.memory_view.get_storage_p();
-      field_gpu.n = SelectedField<M>::field.n;
+      field_gpu.p = (M*)SelectedFieldT<M>::field.memory_view.get_storage_p();
+      field_gpu.n = SelectedFieldT<M>::field.n;
     }
     field_gpu.is_copy = true;
-    SelectedField<M>::initialized = true;
-    const Long Ve = SelectedField<M>::n_elems;
+    SelectedFieldT<M>::initialized = true;
+    const Long Ve = SelectedFieldT<M>::n_elems;
     Qassert(Ve != 0 and field_gpu.n % Ve == 0);
-    SelectedField<M>::multiplicity = field_gpu.n / Ve;
+    SelectedFieldT<M>::multiplicity = field_gpu.n / Ve;
   }
 
   // set the fields from qacc fields and qacc into is_copy
   void set_ghost_field(QMEM GPU, bool copy_data = false)
   {
-    Qassert(SelectedField<M>::field.get_mem_type() != MemType::Both);
-    Qassert(SelectedField<M>::geo.get_mem_type() != MemType::Both);
-    Qassert(SelectedField<M>::field.size() != 0);
-    const Long n = SelectedField<M>::field.size();
+    Qassert(SelectedFieldT<M>::field.get_mem_type() != MemType::Both);
+    Qassert(SelectedFieldT<M>::field.size() != 0);
+    const Long n = SelectedFieldT<M>::field.size();
     if (field_gpu.is_copy) {
       field_gpu.clear_copy();
     } else {
@@ -391,41 +384,41 @@ struct API SelectedFieldG : SelectedField<M> {
     field_gpu.resize(n, GPU);
     if (copy_data) {
 #ifdef QLAT_USE_ACC
-      cpy_GPU(field_gpu.p, (M*)SelectedField<M>::field.memory_view.data_acc(),
+      cpy_GPU(field_gpu.p, (M*)SelectedFieldT<M>::field.memory_view.data_acc(),
               n, GPU, 1);
 #else
-      cpy_GPU(field_gpu.p, (M*)SelectedField<M>::field.memory_view.data(), n,
+      cpy_GPU(field_gpu.p, (M*)SelectedFieldT<M>::field.memory_view.data(), n,
               GPU, 1);
 #endif
     }
     set_ghost_field_pointer();
   }
 
-  Long get_nsites() { return SelectedField<M>::n_elems; }
+  Long get_nsites() { return SelectedFieldT<M>::n_elems; }
 
   Long get_nelems()
   {
-    return SelectedField<M>::n_elems * SelectedField<M>::multiplicity;
+    return SelectedFieldT<M>::n_elems * SelectedFieldT<M>::multiplicity;
   }
 
   // resize all to zero
   // reset field to default not copy one
   void clear_copy()
   {
-    if (SelectedField<M>::initialized) {
-      // Release the base Field's owned storage; field_gpu is only an alias.
-      SelectedField<M>::field.init();
+    if (SelectedFieldT<M>::initialized) {
+      // Release the base FieldT's owned storage; field_gpu is only an alias.
+      SelectedFieldT<M>::field.init();
       field_gpu.clear_copy();
-      SelectedField<M>::initialized = false;
-      SelectedField<M>::n_elems = 0;
-      SelectedField<M>::multiplicity = 0;
+      SelectedFieldT<M>::initialized = false;
+      SelectedFieldT<M>::n_elems = 0;
+      SelectedFieldT<M>::multiplicity = 0;
     }
   }
 
   void init()
   {
     clear_copy();
-    SelectedField<M>::init();
+    SelectedFieldT<M>::init();
     set_ghost_field_zero();
     mem_order = QLAT_DEFAULT;
   }
@@ -433,10 +426,9 @@ struct API SelectedFieldG : SelectedField<M> {
   void init(const Geometry& geo_, const Long n_elems_, const Int multiplicity_,
             QMEM GPU = QMGPU, QMEM_ORDER mem_order_ = QLAT_DEFAULT)
   {
-    Qassert(SelectedField<M>::field.get_mem_type() != MemType::Both);
-    Qassert(SelectedField<M>::geo.get_mem_type() != MemType::Both);
+    Qassert(SelectedFieldT<M>::field.get_mem_type() != MemType::Both);
     clear_copy();
-    SelectedField<M>::init(geo_, n_elems_, multiplicity_);
+    SelectedFieldT<M>::init(geo_, n_elems_, multiplicity_);
     set_ghost_field(GPU);
     mem_order = mem_order_;
   }
@@ -444,10 +436,9 @@ struct API SelectedFieldG : SelectedField<M> {
   void init(const FieldSelection& fsel, const Int multiplicity_,
             QMEM GPU = QMGPU, QMEM_ORDER mem_order_ = QLAT_DEFAULT)
   {
-    Qassert(SelectedField<M>::field.get_mem_type() != MemType::Both);
-    Qassert(SelectedField<M>::geo.get_mem_type() != MemType::Both);
+    Qassert(SelectedFieldT<M>::field.get_mem_type() != MemType::Both);
     clear_copy();
-    SelectedField<M>::init(fsel, multiplicity_);
+    SelectedFieldT<M>::init(fsel, multiplicity_);
     set_ghost_field(GPU);
     mem_order = mem_order_;
   }
@@ -459,16 +450,16 @@ struct API SelectedFieldG : SelectedField<M> {
                  QMEM_ORDER mem_order_ = QLAT_DEFAULT)
   {
     bool need_init = false;
-    if (SelectedField<M>::initialized) {
+    if (SelectedFieldT<M>::initialized) {
       Qassert(field_gpu.GPU == GPU);
-      if (SelectedField<M>::geo() != geo_ or
-          SelectedField<M>::n_elems != n_elems_ or
-          SelectedField<M>::multiplicity != multiplicity_ or
+      if (SelectedFieldT<M>::geo() != geo_ or
+          SelectedFieldT<M>::n_elems != n_elems_ or
+          SelectedFieldT<M>::multiplicity != multiplicity_ or
           field_gpu.GPU != GPU or mem_order_ != mem_order) {
         need_init = true;
       } else {
         // check parameters
-        SelectedField<M>::init_zero(geo_, n_elems_, multiplicity_, mem_order_);
+        SelectedFieldT<M>::init_zero(geo_, n_elems_, multiplicity_, mem_order_);
       }
     } else {
       need_init = true;
@@ -481,8 +472,8 @@ struct API SelectedFieldG : SelectedField<M> {
   void init_zero(const FieldSelection& fsel, const Int multiplicity_,
                  QMEM GPU = QMGPU)
   {
-    if (SelectedField<M>::initialized) {
-      SelectedField<M>::init_zero(fsel, multiplicity_);
+    if (SelectedFieldT<M>::initialized) {
+      SelectedFieldT<M>::init_zero(fsel, multiplicity_);
       Qassert(field_gpu.GPU == GPU);
     } else {
       init(fsel, multiplicity_, QMGPU);
@@ -495,14 +486,12 @@ struct API SelectedFieldG : SelectedField<M> {
                    const QMEM_ORDER order_ = QLAT_DEFAULT)
   {
     TIMER("SelectedFieldG set_pointer");
-    Qassert(SelectedField<M>::field.get_mem_type() != MemType::Both);
-    Qassert(SelectedField<M>::geo.get_mem_type() != MemType::Both);
+    Qassert(SelectedFieldT<M>::field.get_mem_type() != MemType::Both);
     // clear current field
     const Long Nd = n_elems_ * multiplicity_;
     clear_copy();
-    set_geo_box(SelectedField<M>::geo, geo_,
-                SelectedField<M>::geo.get_mem_type());
-    SelectedField<M>::n_elems = n_elems_;
+    set_geo_box(SelectedFieldT<M>::geo, geo_, MemType::Both);
+    SelectedFieldT<M>::n_elems = n_elems_;
     field_gpu.p = srcp;
     field_gpu.n = Nd;
     field_gpu.GPU = GPU;
@@ -525,12 +514,12 @@ struct API SelectedFieldG : SelectedField<M> {
   void set_mem_type(const MemType mem_type) const
   {
     Qassert(mem_type != MemType::Both);
-    SelectedField<M>::set_mem_type(mem_type);
+    SelectedFieldT<M>::set_mem_type(mem_type);
     SelectedFieldG<M>* self = const_cast<SelectedFieldG<M>*>(this);
-    if (self->SelectedField<M>::initialized and self->field_gpu.p != NULL) {
+    if (self->SelectedFieldT<M>::initialized and self->field_gpu.p != NULL) {
       self->field_gpu.p =
-          (M*)self->SelectedField<M>::field.memory_view.get_storage_p();
-      self->field_gpu.n = (size_t)self->SelectedField<M>::field.size();
+          (M*)self->SelectedFieldT<M>::field.memory_view.get_storage_p();
+      self->field_gpu.n = (size_t)self->SelectedFieldT<M>::field.size();
       const MemType eff = get_eff_mem_type(mem_type);
       self->field_gpu.GPU =
           eff == MemType::Acc ? 1 : (eff == MemType::Uvm ? -1 : 0);
@@ -545,28 +534,28 @@ template <typename M>
 qacc Vector<M> get_data(const FieldG<M>& f)
 {
   Qassert(f.get_mem_type() != MemType::Both);
-  return get_data(static_cast<const Field<M>&>(f));
+  return get_data(static_cast<const FieldT<M>&>(f));
 }
 
 template <typename M>
 qacc ConstVector<M> get_data_const(const FieldG<M>& f)
 {
   Qassert(f.get_mem_type() != MemType::Both);
-  return get_data_const(static_cast<const Field<M>&>(f));
+  return get_data_const(static_cast<const FieldT<M>&>(f));
 }
 
 template <typename M>
 qacc Vector<M> get_data(const SelectedFieldG<M>& f)
 {
   Qassert(f.get_mem_type() != MemType::Both);
-  return get_data(static_cast<const SelectedField<M>&>(f));
+  return get_data(static_cast<const SelectedFieldT<M>&>(f));
 }
 
 template <typename M>
 qacc ConstVector<M> get_data_const(const SelectedFieldG<M>& f)
 {
   Qassert(f.get_mem_type() != MemType::Both);
-  return get_data_const(static_cast<const SelectedField<M>&>(f));
+  return get_data_const(static_cast<const SelectedFieldT<M>&>(f));
 }
 
 template <typename M>
@@ -594,14 +583,14 @@ inline QMEM_ORDER get_mem_order(SelectedFieldG<M>& f)
 }
 
 template <typename M>
-inline QMEM_ORDER get_mem_order(Field<M>& f)
+inline QMEM_ORDER get_mem_order(FieldT<M>& f)
 {
   Qassert(f.initialized);
   return QLAT_DEFAULT;
 }
 
 template <typename M>
-inline void set_field(Field<M>& res, M* src, const Long n, const Geometry& geo,
+inline void set_field(FieldT<M>& res, M* src, const Long n, const Geometry& geo,
                       const MemType& type = MemType::Acc,
                       const MemOrder& order = MemOrder::TZYXM)
 {
@@ -610,7 +599,7 @@ inline void set_field(Field<M>& res, M* src, const Long n, const Geometry& geo,
     res.init();
   }
   res.initialized = true;
-  set_geo_box(res.geo, geo, res.geo.get_mem_type());
+  set_geo_box(res.geo, geo, MemType::Both);
   const Long Nd = geo.local_volume_expanded();
   Qassert(Nd != 0 and n % Nd == 0);
   const Long inner = n / Nd;

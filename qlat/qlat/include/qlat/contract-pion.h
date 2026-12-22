@@ -264,7 +264,10 @@ inline LatDataT<ComplexD> contract_two_point_wall_snk_function(
 // perform sparse correction
 {
   TIMER_VERBOSE("contract_two_point_wall_snk_function");
-  LatDataT<ComplexD> ld = ld_two_point_func;
+  // LatDataT copy construction shares the payload vector; deep-copy through
+  // assignment before modifying the returned table.
+  LatDataT<ComplexD> ld;
+  ld = ld_two_point_func;
   ld *= 1.0 - 1.0 / get_fsel_prob(fsel);
   ld += ld_two_point_wall_snk_func;
   return ld;

@@ -29,7 +29,7 @@ struct ScalarAction {
     alpha = 0.0;
   }
 
-  qacc RealD action_point(const Field<RealD>& sf, const Int multiplicity,
+  qacc RealD action_point(const FieldT<RealD>& sf, const Int multiplicity,
                           Coordinate xl)
   {
     // Returns the contribution to the total action from a single lattice
@@ -56,7 +56,7 @@ struct ScalarAction {
            alpha * phi_0;
   }
 
-  inline RealD action_node_no_comm(const Field<RealD>& sf)
+  inline RealD action_node_no_comm(const FieldT<RealD>& sf)
   {
     // Returns the total action of the portion of the lattice on the
     // current node (assuming the necessary communication has already
@@ -88,7 +88,7 @@ struct ScalarAction {
     return sum;
   }
 
-  inline RealD action_node(const Field<RealD>& sf)
+  inline RealD action_node(const FieldT<RealD>& sf)
   {
     // Return the total Euclidean action (on the current node) associated
     // with the given scalar field.
@@ -98,7 +98,7 @@ struct ScalarAction {
     const Coordinate expand_left(0, 0, 0, 0);
     const Coordinate expand_right(1, 1, 1, 1);
     const Geometry geo_ext = geo_resize(sf.geo(), expand_left, expand_right);
-    Field<RealD> sf_ext;
+    FieldT<RealD> sf_ext;
     sf_ext.init(geo_ext, sf.multiplicity);
     sf_ext = sf;
     refresh_expanded(sf_ext);
@@ -119,9 +119,9 @@ struct ScalarAction {
                  std::cos(2 * PI * pg[3] / L[3])));
   }
 
-  inline void hmc_estimate_mass(Field<RealD>& masses,
-                                const Field<ComplexD>& field_ft,
-                                const Field<ComplexD>& force_ft,
+  inline void hmc_estimate_mass(FieldT<RealD>& masses,
+                                const FieldT<ComplexD>& field_ft,
+                                const FieldT<ComplexD>& force_ft,
                                 const RealD phi0)
   {
     TIMER("ScalarAction.hmc_estimate_mass");
@@ -158,7 +158,7 @@ struct ScalarAction {
     });
   }
 
-  inline void to_mass_factor(Field<RealD>& sin_domega)
+  inline void to_mass_factor(FieldT<RealD>& sin_domega)
   {
     TIMER("ScalarAction.to_mass_factor");
     const Geometry geo = sin_domega.geo();
@@ -173,15 +173,15 @@ struct ScalarAction {
     });
   }
 
-  inline RealD hmc_m_hamilton_node(const Field<ComplexD>& sm_complex,
-                                   const Field<RealD>& masses)
+  inline RealD hmc_m_hamilton_node(const FieldT<ComplexD>& sm_complex,
+                                   const FieldT<RealD>& masses)
   {
     // Return the part of an HMC Hamiltonian due to the given momentum
     // field (on the current node).
     TIMER("ScalarAction.hmc_m_hamilton_node");
     // Creates a complex copy of the real field so that we can compute
     // the Fourier transform
-    // static Field<ComplexD> sm_complex;
+    // static FieldT<ComplexD> sm_complex;
     // set_complex_from_double(sm_complex, sm);
     // Computes the Fourier transform of the field
     // fft_complex_field(sm_complex);
@@ -218,8 +218,8 @@ struct ScalarAction {
     return sum;
   }
 
-  inline void hmc_set_force_no_comm(Field<RealD>& sm_force,
-                                    const Field<RealD>& sf)
+  inline void hmc_set_force_no_comm(FieldT<RealD>& sm_force,
+                                    const FieldT<RealD>& sf)
   {
     TIMER("ScalarAction.hmc_set_sm_force_no_comm");
     const Geometry geo = sf.geo();
@@ -252,7 +252,7 @@ struct ScalarAction {
     });
   }
 
-  inline void hmc_set_force(Field<RealD>& sm_force, const Field<RealD>& sf)
+  inline void hmc_set_force(FieldT<RealD>& sm_force, const FieldT<RealD>& sf)
   {
     // Calculate and set the HMC force field based on the given field
     // configuration.
@@ -260,21 +260,21 @@ struct ScalarAction {
     Coordinate expand_left(1, 1, 1, 1);
     Coordinate expand_right(1, 1, 1, 1);
     const Geometry geo_ext = geo_resize(sf.geo(), expand_left, expand_right);
-    Field<RealD> sf_ext;
+    FieldT<RealD> sf_ext;
     sf_ext.init(geo_ext, sf.multiplicity);
     sf_ext = sf;
     refresh_expanded(sf_ext);
     hmc_set_force_no_comm(sm_force, sf_ext);
   }
 
-  inline void hmc_field_evolve(Field<ComplexD>& sf_complex,
-                               const Field<ComplexD>& sm_complex,
-                               const Field<RealD>& masses,
+  inline void hmc_field_evolve(FieldT<ComplexD>& sf_complex,
+                               const FieldT<ComplexD>& sm_complex,
+                               const FieldT<RealD>& masses,
                                const RealD step_size)
   {
     TIMER("hmc_field_evolve");
-    // Field<ComplexD> sf_complex;
-    // Field<ComplexD> sm_complex;
+    // FieldT<ComplexD> sf_complex;
+    // FieldT<ComplexD> sm_complex;
     // set_complex_from_double(sf_complex, sf);
     // set_complex_from_double(sm_complex, sm);
     //  Computes the Fourier transform of the fields
@@ -299,8 +299,8 @@ struct ScalarAction {
     // set_double_from_complex(sf, sf_complex);
   }
 
-  inline void axial_current_node_no_comm(Field<RealD>& axial_current,
-                                         const Field<RealD>& sf)
+  inline void axial_current_node_no_comm(FieldT<RealD>& axial_current,
+                                         const FieldT<RealD>& sf)
   {
     TIMER("ScalarAction.axial_current_node_no_comm");
     const Geometry geo = sf.geo();
@@ -326,7 +326,7 @@ struct ScalarAction {
     });
   }
 
-  inline RealD sum_sq(const Field<RealD>& f)
+  inline RealD sum_sq(const FieldT<RealD>& f)
   {
     // Returns the sum of f(x)^2 over lattice sites (on the current
     // node) and multiplicity
@@ -360,8 +360,8 @@ struct ScalarAction {
     return sum;
   }
 
-  inline void axial_current_node(Field<RealD>& axial_current,
-                                 const Field<RealD>& sf)
+  inline void axial_current_node(FieldT<RealD>& axial_current,
+                                 const FieldT<RealD>& sf)
   {
     // Sets the axial_current field based on the provided field
     // configuration sf. axial_current.get_elem(x,i) will give the time
@@ -370,15 +370,15 @@ struct ScalarAction {
     const Coordinate expand_left(0, 0, 0, 1);
     const Coordinate expand_right(0, 0, 0, 0);
     const Geometry geo_ext = geo_resize(sf.geo(), expand_left, expand_right);
-    Field<RealD> sf_ext;
+    FieldT<RealD> sf_ext;
     sf_ext.init(geo_ext, sf.multiplicity);
     sf_ext = sf;
     refresh_expanded(sf_ext);
     axial_current_node_no_comm(axial_current, sf_ext);
   }
 
-  inline void hmc_set_rand_momentum(Field<ComplexD>& sm_complex,
-                                    const Field<RealD>& masses,
+  inline void hmc_set_rand_momentum(FieldT<ComplexD>& sm_complex,
+                                    const FieldT<RealD>& masses,
                                     const RngState& rs)
   {
     TIMER("set_rand_momentum");
@@ -398,9 +398,9 @@ struct ScalarAction {
     });
   }
 
-  inline void hmc_predict_field(Field<ComplexD>& field_ft,
-                                const Field<ComplexD>& momentum_ft,
-                                const Field<RealD>& masses,
+  inline void hmc_predict_field(FieldT<ComplexD>& field_ft,
+                                const FieldT<ComplexD>& momentum_ft,
+                                const FieldT<RealD>& masses,
                                 const RealD vev_sigma)
   {
     TIMER("hmc_predict_field");
@@ -430,8 +430,8 @@ struct ScalarAction {
     });
   }
 
-  inline void get_polar_field(Field<RealD>& polar_fields,
-                              const Field<RealD>& sf)
+  inline void get_polar_field(FieldT<RealD>& polar_fields,
+                              const FieldT<RealD>& sf)
   {
     // Sets the fields corresponding to polar coordinates based on the
     // provided cartesian field configuration sf.

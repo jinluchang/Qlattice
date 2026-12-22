@@ -41,19 +41,19 @@ inline Coordinate get_default_serial_new_size_node(const Geometry& geo,
 }
 
 template <typename M>
-Long serial_write_field(const Field<M>& f, const std::string& path,
+Long serial_write_field(const FieldT<M>& f, const std::string& path,
                         const Coordinate& new_size_node)
 // will append to the file
 // assume new_size_node is properly chosen so that concatenate the new fields
 // would be correct. eg. new_size_node = Coordinate(1,1,1,2)
 {
   TIMER_VERBOSE_FLOPS("serial_write_field");
-  std::vector<Field<M>> fs;
+  std::vector<FieldT<M>> fs;
   shuffle_field(fs, f, new_size_node);
   const Int mpi_tag = 6;
   if (get_id_node() == 0) {
     qassert(fs.size() > 0);
-    Field<M> f;
+    FieldT<M> f;
     f = fs[0];
     Vector<M> v = get_data(f);
     const Int num_node = get_num_node();
@@ -84,7 +84,7 @@ Long serial_write_field(const Field<M>& f, const std::string& path,
 }
 
 template <typename M>
-Long serial_read_field(Field<M>& f, const std::string& path,
+Long serial_read_field(FieldT<M>& f, const std::string& path,
                        const Coordinate& new_size_node, const Long offset = 0,
                        const Int whence = SEEK_SET)
 // will read from offset relative to whence
@@ -99,7 +99,7 @@ Long serial_read_field(Field<M>& f, const std::string& path,
   }
   const Geometry& geo = f.geo();
   const Int multiplicity = f.multiplicity;
-  std::vector<Field<M>> fs;
+  std::vector<FieldT<M>> fs;
   const std::vector<Geometry> new_geos =
       make_dist_io_geos(geo.total_site(), new_size_node);
   fs.resize(new_geos.size());
@@ -109,7 +109,7 @@ Long serial_read_field(Field<M>& f, const std::string& path,
   const Int mpi_tag = 7;
   if (get_id_node() == 0) {
     qassert(fs.size() > 0);
-    Field<M> f;
+    FieldT<M> f;
     f.init(fs[0].geo(), multiplicity);
     Vector<M> v = get_data(f);
     const Int num_node = get_num_node();
@@ -142,7 +142,7 @@ Long serial_read_field(Field<M>& f, const std::string& path,
 }
 
 template <typename M>
-Long serial_read_field_par(Field<M>& f, const std::string& path,
+Long serial_read_field_par(FieldT<M>& f, const std::string& path,
                            const Coordinate& new_size_node,
                            const Long offset = 0, const Int whence = SEEK_SET)
 // will read from offset relative to whence
@@ -157,7 +157,7 @@ Long serial_read_field_par(Field<M>& f, const std::string& path,
   }
   const Geometry& geo = f.geo();
   const Int multiplicity = f.multiplicity;
-  std::vector<Field<M>> fs;
+  std::vector<FieldT<M>> fs;
   const std::vector<Geometry> new_geos =
       make_dist_io_geos(geo.total_site(), new_size_node);
   fs.resize(new_geos.size());
@@ -185,7 +185,7 @@ Long serial_read_field_par(Field<M>& f, const std::string& path,
 }
 
 template <typename M>
-Long serial_write_field(const Field<M>& f, const std::string& path)
+Long serial_write_field(const FieldT<M>& f, const std::string& path)
 // interface_function
 {
   return serial_write_field(
@@ -194,7 +194,7 @@ Long serial_write_field(const Field<M>& f, const std::string& path)
 }
 
 template <typename M>
-Long serial_read_field(Field<M>& f, const std::string& path,
+Long serial_read_field(FieldT<M>& f, const std::string& path,
                        const Long offset = 0, const Int whence = SEEK_SET)
 // interface_function
 {
@@ -204,7 +204,7 @@ Long serial_read_field(Field<M>& f, const std::string& path,
 }
 
 template <typename M>
-Long serial_read_field_par(Field<M>& f, const std::string& path,
+Long serial_read_field_par(FieldT<M>& f, const std::string& path,
                            const Long offset = 0, const Int whence = SEEK_SET)
 // interface_function
 {

@@ -8,8 +8,8 @@
 namespace qlat
 {  //
 
-void set_left_expanded_gauge_field(Field<ComplexD>& gf1,
-                                   const Field<ComplexD>& gf)
+void set_left_expanded_gauge_field(FieldT<ComplexD>& gf1,
+                                   const FieldT<ComplexD>& gf)
 {
   TIMER("set_left_expanded_gauge_field(qed-gf)");
   const Coordinate expansion_left(1, 1, 1, 1);
@@ -38,7 +38,7 @@ void free_mom_invert(SpinProp& sp_sol, const SpinProp& sp_src, const RealD mass,
 }
 
 void invert_qed(SpinProp& sp_sol, const SpinProp& sp_src,
-                const Field<ComplexD>& gf1, const RealD mass, const RealD m5,
+                const FieldT<ComplexD>& gf1, const RealD mass, const RealD m5,
                 const Int ls, const vector<ComplexD>& t_wick_phase_factor_vec,
                 const bool is_dagger, const RealD stop_rsd,
                 const Long max_num_iter)
@@ -59,12 +59,12 @@ void invert_qed(SpinProp& sp_sol, const SpinProp& sp_src,
   sp_sol.init(geo, sp_src.multiplicity);
   Qassert(sp_sol.geo() == geo);
   Qassert(sp_sol.multiplicity == 1);
-  Field<ComplexD> sp_sol_c, sp_src_c;
+  FieldT<ComplexD> sp_sol_c, sp_src_c;
   qswap_cast(sp_sol_c, sp_sol);
   sp_src_c = sp_src.as_type<ComplexD>();
   Qassert(sp_sol_c.multiplicity == 4 * 4);
   Qassert(sp_src_c.multiplicity == 4 * 4);
-  Field<ComplexD> sol4d, src4d;
+  FieldT<ComplexD> sol4d, src4d;
   sol4d.init(geo, 4);
   src4d.init(geo, 4);
   for (Int i = 0; i < 4; ++i) {
@@ -80,8 +80,8 @@ void invert_qed(SpinProp& sp_sol, const SpinProp& sp_src,
   qswap_cast(sp_sol, sp_sol_c);
 }
 
-void fermion_field_4d_from_5d_qed(Field<ComplexD>& ff4d,
-                                  const Field<ComplexD>& ff5d, const Int ls,
+void fermion_field_4d_from_5d_qed(FieldT<ComplexD>& ff4d,
+                                  const FieldT<ComplexD>& ff5d, const Int ls,
                                   const Int upper, const Int lower)
 // upper componets are right handed
 // lower componets are left handed
@@ -102,8 +102,8 @@ void fermion_field_4d_from_5d_qed(Field<ComplexD>& ff4d,
   });
 }
 
-void fermion_field_5d_from_4d_qed(Field<ComplexD>& ff5d,
-                                  const Field<ComplexD>& ff4d, const Int ls,
+void fermion_field_5d_from_4d_qed(FieldT<ComplexD>& ff5d,
+                                  const FieldT<ComplexD>& ff4d, const Int ls,
                                   const Int upper, const Int lower)
 // upper componets are right handed
 // lower componets are left handed
@@ -124,8 +124,8 @@ void fermion_field_5d_from_4d_qed(Field<ComplexD>& ff5d,
   });
 }
 
-Long invert_dwf_qed(Field<ComplexD>& f_out4d, const Field<ComplexD>& f_in4d,
-                    const Field<ComplexD>& gf1, const RealD mass,
+Long invert_dwf_qed(FieldT<ComplexD>& f_out4d, const FieldT<ComplexD>& f_in4d,
+                    const FieldT<ComplexD>& gf1, const RealD mass,
                     const RealD m5, const Int ls,
                     const vector<ComplexD>& t_wick_phase_factor_vec,
                     const bool is_dagger, const RealD stop_rsd,
@@ -143,7 +143,7 @@ Long invert_dwf_qed(Field<ComplexD>& f_out4d, const Field<ComplexD>& f_in4d,
   TIMER("invert_dwf_qed(qed-ff)");
   const Geometry& geo = f_in4d.geo();
   Qassert(geo.is_only_local);
-  Field<ComplexD> sol5d, src5d;
+  FieldT<ComplexD> sol5d, src5d;
   sol5d.init(geo, 4 * ls);
   src5d.init(geo, 4 * ls);
   fermion_field_5d_from_4d_qed(src5d, f_in4d, ls, 0, ls - 1);
@@ -157,7 +157,7 @@ Long invert_dwf_qed(Field<ComplexD>& f_out4d, const Field<ComplexD>& f_in4d,
   return iter;
 }
 
-ComplexD dot_product(const Field<ComplexD>& ff1, const Field<ComplexD>& ff2)
+ComplexD dot_product(const FieldT<ComplexD>& ff1, const FieldT<ComplexD>& ff2)
 // return ff1^dag * ff2
 {
   TIMER("dot_product(qed-ff)");
@@ -166,7 +166,7 @@ ComplexD dot_product(const Field<ComplexD>& ff1, const Field<ComplexD>& ff2)
   Qassert(ff1.geo() == ff2.geo());
   Qassert(ff1.multiplicity == ff2.multiplicity);
   const Geometry& geo = ff1.geo();
-  Field<ComplexD> fsum;
+  FieldT<ComplexD> fsum;
   fsum.init(geo, 1);
   qacc_for(index, geo.local_volume(), {
     const Coordinate xl = geo.coordinate_from_index(index);
@@ -183,8 +183,8 @@ ComplexD dot_product(const Field<ComplexD>& ff1, const Field<ComplexD>& ff2)
   return sum[0];
 }
 
-Long cg_with_m_dwf_qed(Field<ComplexD>& f_out5d, const Field<ComplexD>& f_in5d,
-                       const Field<ComplexD>& gf1, const RealD mass,
+Long cg_with_m_dwf_qed(FieldT<ComplexD>& f_out5d, const FieldT<ComplexD>& f_in5d,
+                       const FieldT<ComplexD>& gf1, const RealD mass,
                        const RealD m5, const Int ls,
                        const vector<ComplexD>& t_wick_phase_factor_vec,
                        const bool is_dagger, const RealD stop_rsd,
@@ -214,7 +214,7 @@ Long cg_with_m_dwf_qed(Field<ComplexD>& f_out5d, const Field<ComplexD>& f_in5d,
     return 0;
   }
   // implement conjugate gradient with normal equation solver
-  Field<ComplexD> r, p, tmp, ap;
+  FieldT<ComplexD> r, p, tmp, ap;
   r = f_in5d;
   multiply_m_dwf_qed(tmp, f_out5d, gf1, mass, m5, ls, t_wick_phase_factor_vec,
                      is_dagger);
@@ -268,8 +268,8 @@ Long cg_with_m_dwf_qed(Field<ComplexD>& f_out5d, const Field<ComplexD>& f_in5d,
   return max_num_iter + 1;
 }
 
-void multiply_m_dwf_qed(Field<ComplexD>& f_out5d, const Field<ComplexD>& f_in5d,
-                        const Field<ComplexD>& gf1, const RealD mass,
+void multiply_m_dwf_qed(FieldT<ComplexD>& f_out5d, const FieldT<ComplexD>& f_in5d,
+                        const FieldT<ComplexD>& gf1, const RealD mass,
                         const RealD m5, const Int ls,
                         const vector<ComplexD>& t_wick_phase_factor_vec,
                         const bool is_dagger)
@@ -316,7 +316,7 @@ void multiply_m_dwf_qed(Field<ComplexD>& f_out5d, const Field<ComplexD>& f_in5d,
   Qassert(geo1.eo == 0);
   Qassert(geo_gf1.eo == 0);
   const boxGeneric<SpinMatrixConstants>& smc = get_spin_matrix_constants();
-  Field<ComplexD> in1;
+  FieldT<ComplexD> in1;
   in1.init(geo1, 4 * ls);
   in1 = f_in5d;
   refresh_expanded_1(in1);

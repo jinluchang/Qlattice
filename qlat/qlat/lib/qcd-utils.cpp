@@ -5,7 +5,7 @@ namespace qlat
 {  //
 
 // BUG ! path with std::vector using in qacc
-void gf_wilson_line_no_comm(Field<ColorMatrix>& wilson_line_field,
+void gf_wilson_line_no_comm(FieldT<ColorMatrix>& wilson_line_field,
                             const Int wilson_line_field_m,
                             const GaugeField& gf_ext,
                             const std::vector<Int>& path)
@@ -24,7 +24,7 @@ void gf_wilson_line_no_comm(Field<ColorMatrix>& wilson_line_field,
   });
 }
 
-void gf_wilson_line_no_comm(Field<ColorMatrix>& wilson_line_field,
+void gf_wilson_line_no_comm(FieldT<ColorMatrix>& wilson_line_field,
                             const Int wilson_line_field_m,
                             const GaugeField& gf_ext,
                             const std::vector<Int>& path,
@@ -44,7 +44,7 @@ void gf_wilson_line_no_comm(Field<ColorMatrix>& wilson_line_field,
   });
 }
 
-void set_g_rand_anti_hermitian_matrix_field(Field<ColorMatrix>& fc,
+void set_g_rand_anti_hermitian_matrix_field(FieldT<ColorMatrix>& fc,
                                             const RngState& rs,
                                             const double sigma)
 //  Creates a field of anti-hermitian 3x3 complex matrices with each complex
@@ -68,7 +68,7 @@ void set_g_rand_anti_hermitian_matrix_field(Field<ColorMatrix>& fc,
   }
 }
 
-void set_g_rand_color_matrix_field(Field<ColorMatrix>& fc, const RngState& rs,
+void set_g_rand_color_matrix_field(FieldT<ColorMatrix>& fc, const RngState& rs,
                                    const double sigma, const Int n_step)
 {
   TIMER("set_g_rand_color_matrix_field");

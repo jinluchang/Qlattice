@@ -35,7 +35,7 @@ FftComplexFieldPlan& get_fft_plan(const Geometry& geo, const Int mc,
                                   const Int dir, const bool is_forward);
 
 template <typename M>
-void fft_complex_field_dir(Field<M>& field1, const Field<M>& field,
+void fft_complex_field_dir(FieldT<M>& field1, const FieldT<M>& field,
                            const Int dir, const bool is_forward)
 {
   TIMER("fft_complex_field_dir");
@@ -52,7 +52,7 @@ void fft_complex_field_dir(Field<M>& field1, const Field<M>& field,
   const Long nc_size = nc_stop - nc_start;
   qassert(nc_size >= 0);
   const ShufflePlan& sp = plan.sp;
-  std::vector<Field<M>> fft_fields;
+  std::vector<FieldT<M>> fft_fields;
   shuffle_field(fft_fields, field, sp);
   field1.init();
   ComplexD* fftdatac =
@@ -85,14 +85,14 @@ void fft_complex_field_dir(Field<M>& field1, const Field<M>& field,
 }
 
 template <typename M>
-void fft_complex_field_dir(Field<M>& field, const Int dir,
+void fft_complex_field_dir(FieldT<M>& field, const Int dir,
                            const bool is_forward)
 {
   fft_complex_field_dir(field, field, dir, is_forward);
 }
 
 template <typename M>
-void fft_complex_field(Field<M>& field, const bool is_forward = true)
+void fft_complex_field(FieldT<M>& field, const bool is_forward = true)
 {
   TIMER_FLOPS("fft_complex_field");
   timer.flops += get_data_const(field).data_size() * get_num_node();
@@ -106,7 +106,7 @@ void fft_complex_field(Field<M>& field, const bool is_forward = true)
 }
 
 template <typename M>
-void fft_complex_field_spatial(Field<M>& field, const bool is_forward = true)
+void fft_complex_field_spatial(FieldT<M>& field, const bool is_forward = true)
 {
   TIMER_FLOPS("fft_complex_field_spatial");
   timer.flops += get_data_const(field).data_size() * get_num_node();
@@ -120,7 +120,7 @@ void fft_complex_field_spatial(Field<M>& field, const bool is_forward = true)
 }
 
 template <typename M>
-void fft_complex_fields(std::vector<HandleGeneric<Field<M>>>& vec,
+void fft_complex_fields(std::vector<HandleGeneric<FieldT<M>>>& vec,
                         const std::vector<Int>& fft_dirs,
                         const std::vector<bool>& fft_is_forwards,
                         Int mode_fft = 1)
@@ -154,7 +154,7 @@ void fft_complex_fields(std::vector<HandleGeneric<Field<M>>>& vec,
   }
   if (use_plan == 0) {
     for (Long i = 0; i < n_field; ++i) {
-      Field<M> ft;
+      FieldT<M> ft;
       for (Long k = 0; k < (Long)fft_dirs.size(); ++k) {
         ft = vec[i]();
         const Int fft_dir = fft_dirs[k];
@@ -180,20 +180,20 @@ void fft_complex_fields(std::vector<HandleGeneric<Field<M>>>& vec,
 #define QLAT_EXTERN_TEMPLATE(TYPENAME)                                       \
                                                                              \
   QLAT_EXTERN template void fft_complex_field_dir<TYPENAME>(                 \
-      Field<TYPENAME> & field1, const Field<TYPENAME>& field, const Int dir, \
+      FieldT<TYPENAME> & field1, const FieldT<TYPENAME>& field, const Int dir, \
       const bool is_forward);                                                \
                                                                              \
   QLAT_EXTERN template void fft_complex_field_dir<TYPENAME>(                 \
-      Field<TYPENAME> & field, const Int dir, const bool is_forward);        \
+      FieldT<TYPENAME> & field, const Int dir, const bool is_forward);        \
                                                                              \
   QLAT_EXTERN template void fft_complex_field<TYPENAME>(                     \
-      Field<TYPENAME> & field, const bool is_forward);                       \
+      FieldT<TYPENAME> & field, const bool is_forward);                       \
                                                                              \
   QLAT_EXTERN template void fft_complex_field_spatial<TYPENAME>(             \
-      Field<TYPENAME> & field, const bool is_forward);                       \
+      FieldT<TYPENAME> & field, const bool is_forward);                       \
                                                                              \
   QLAT_EXTERN template void fft_complex_fields<TYPENAME>(                    \
-      std::vector<HandleGeneric<Field<TYPENAME>>> & vec,                     \
+      std::vector<HandleGeneric<FieldT<TYPENAME>>> & vec,                     \
       const std::vector<Int>& fft_dirs,                                      \
       const std::vector<bool>& fft_is_forwards, Int mode_fft)
 

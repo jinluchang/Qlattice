@@ -34,6 +34,7 @@ header_files = files(
   'dslash.h',
   'env.h',
   'fermion-action.h',
+  'field-any.h',
   'field-base-io.h',
   'field-dist-io.h',
   'field-double.h',

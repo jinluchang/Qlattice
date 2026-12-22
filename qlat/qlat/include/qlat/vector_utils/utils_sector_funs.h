@@ -212,7 +212,7 @@ struct sec_list {
                    const bool antiP_ = false, const bool message = true)
   {
     TIMERA("Initialize sec_list ");
-    geoB.set(geo_);
+    set_geo_box(geoB, geo_, MemType::Both);
     fft_desc_basic& fd = get_fft_desc_basic_plan(geoB());
     nt = fd.nt;
     dT = dT_;

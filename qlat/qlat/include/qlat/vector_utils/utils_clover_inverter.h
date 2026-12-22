@@ -292,7 +292,7 @@ quda_clover_inverter::quda_clover_inverter(const Geometry& geo_,
 {
   TIMER("quda_clover_inverter_constuctor");
   /////set up gauge parameters
-  set_geo_box(geo, geo_, geo.get_mem_type());
+  set_geo_box(geo, geo_, MemType::Both);
   V = geo().local_volume();
   Qassert(num_src_ > 0);
   num_src = num_src_;
