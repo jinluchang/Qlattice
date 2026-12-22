@@ -153,11 +153,18 @@ class FieldColorMatrix:
         )
 
     def copy(self, is_copying_data=True):
-        """Return a copy of the field (``is_copying_data=False``: empty object)."""
+        """Return a copy of the field.\n
+        ``is_copying_data=True`` deep-copies the array; ``False`` allocates a
+        fresh array with the same geometry and multiplicity without copying the
+        source data.
+        """
         f = type(self)()
         if is_copying_data:
             f @= self
-        return f
+            return f
+        if self._geo is None:
+            return f
+        return type(self)(self.geo, self.multiplicity)
 
     def __copy__(self):
         return self.copy()
@@ -396,11 +403,18 @@ class FieldRealD:
         )
 
     def copy(self, is_copying_data=True):
-        """Return a copy of the field (``is_copying_data=False``: empty object)."""
+        """Return a copy of the field.\n
+        ``is_copying_data=True`` deep-copies the array; ``False`` allocates a
+        fresh array with the same geometry and multiplicity without copying the
+        source data.
+        """
         f = type(self)()
         if is_copying_data:
             f @= self
-        return f
+            return f
+        if self._geo is None:
+            return f
+        return type(self)(self.geo, self.multiplicity)
 
     def __copy__(self):
         return self.copy()

@@ -230,6 +230,12 @@ class TestGaugeFieldOperations(unittest.TestCase):
         other.set_zero()
         self.assertEqual(other.qnorm(), 0.0)
         self.assertEqual(gf.qnorm(), 2.0**2 * 3 * 4 * np.prod(TOTAL_SITE))
+        fresh = gf.copy(is_copying_data=False)
+        self.assertIs(type(fresh), type(gf))
+        self.assertEqual(fresh.geo, gf.geo)
+        self.assertEqual(fresh.multiplicity, gf.multiplicity)
+        self.assertFalse(np.shares_memory(np.asarray(fresh), np.asarray(gf)))
+        self.assertTrue(np.all(np.asarray(fresh) == 0))
 
     def test_unitarize_projects_onto_su3(self):
         gf = self.get_field()
@@ -278,6 +284,12 @@ class TestFieldRealD(unittest.TestCase):
         other = qr.FieldRealD()
         other @= f
         self.assertTrue(np.array_equal(np.asarray(other), np.asarray(f)))
+        fresh = f.copy(is_copying_data=False)
+        self.assertIs(type(fresh), type(f))
+        self.assertEqual(fresh.geo, f.geo)
+        self.assertEqual(fresh.multiplicity, f.multiplicity)
+        self.assertFalse(np.shares_memory(np.asarray(fresh), np.asarray(f)))
+        self.assertTrue(np.all(np.asarray(fresh) == 0))
 
     def test_set_zero_set_unit_qnorm_and_glb_sum(self):
         f = qr.FieldRealD(self.geo, 1)

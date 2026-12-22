@@ -54,23 +54,23 @@ def end_with_grid(is_preserving_cache = False):
 def save_grid_prop_float(prop, path):
     assert isinstance(prop, q.Prop)
     assert isinstance(path, str)
-    cdef FieldWilsonMatrix field_wm = prop
-    cc.save_grid_prop_float(field_wm.xx, as_bytes(path))
+    cdef FieldBase field = prop
+    cc.save_grid_prop_float(field.xx, as_bytes(path))
 
 def save_grid_prop_double(prop, path):
     assert isinstance(prop, q.Prop)
     assert isinstance(path, str)
-    cdef FieldWilsonMatrix field_wm = prop
-    cc.save_grid_prop_double(field_wm.xx, as_bytes(path))
+    cdef FieldBase field = prop
+    cc.save_grid_prop_double(field.xx, as_bytes(path))
 
 def load_grid_prop_float(prop, path):
     assert isinstance(prop, q.Prop)
     assert isinstance(path, str)
-    cdef FieldWilsonMatrix field_wm = prop
-    cc.load_grid_prop_float(field_wm.xx, as_bytes(path))
+    cdef FieldBase field = prop
+    cc.load_grid_prop_float(field.xx, as_bytes(path))
 
 def load_grid_prop_double(prop, path):
     assert isinstance(prop, q.Prop)
     assert isinstance(path, str)
-    cdef FieldWilsonMatrix field_wm = prop
-    cc.load_grid_prop_double(field_wm.xx, as_bytes(path))
+    cdef FieldBase field = prop
+    cc.load_grid_prop_double(field.xx, as_bytes(path))

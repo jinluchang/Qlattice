@@ -7,6 +7,6 @@ cdef extern from "qlat-cps/qlat-cps.h" namespace "qlat":
 
     void end_with_cps(const bool is_preserving_cache) except +qlat_latdata_handler
 
-    void save_cps_prop_double(const Field[WilsonMatrix]& prop, const std_string& path) except +qlat_latdata_handler
+    void save_cps_prop_double(const Field& prop, const std_string& path) except +qlat_latdata_handler
 
-    void load_cps_prop_double(Field[WilsonMatrix]& prop, const std_string& path) except +qlat_latdata_handler
+    void load_cps_prop_double(Field& prop, const std_string& path) except +qlat_latdata_handler

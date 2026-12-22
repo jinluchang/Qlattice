@@ -5,7 +5,7 @@
 namespace qlat
 {  //
 
-void save_cps_prop_double(const Field<WilsonMatrix>& prop,
+void save_cps_prop_double(const FieldT<WilsonMatrix>& prop,
                           const std::string& path)
 {
   TIMER_VERBOSE("save_cps_prop_double");
@@ -13,7 +13,7 @@ void save_cps_prop_double(const Field<WilsonMatrix>& prop,
   qmkdir_p_info(path_dir);
   const Geometry& geo = prop.geo();
   qassert(prop.multiplicity == 1);
-  Field<WilsonMatrix> prop_src;
+  FieldT<WilsonMatrix> prop_src;
   prop_src.init(geo, prop.multiplicity);
   Vector<WilsonMatrix> prop_vec = get_data(prop);
   Vector<WilsonMatrix> prop_src_vec = get_data(prop_src);
@@ -29,7 +29,7 @@ void save_cps_prop_double(const Field<WilsonMatrix>& prop,
   qrename_info(path + ".partial", path);
 }
 
-void load_cps_prop_double(Field<WilsonMatrix>& prop, const std::string& path)
+void load_cps_prop_double(FieldT<WilsonMatrix>& prop, const std::string& path)
 {
   TIMER_VERBOSE("load_cps_prop_double");
   // p_prop need to have correct geometry
@@ -42,7 +42,7 @@ void load_cps_prop_double(Field<WilsonMatrix>& prop, const std::string& path)
   }
   const Geometry& geo = prop.geo();
   qassert(prop.multiplicity == 1);
-  Field<WilsonMatrix> prop_src;
+  FieldT<WilsonMatrix> prop_src;
   prop_src.init(geo, prop.multiplicity);
   Vector<WilsonMatrix> prop_vec = get_data(prop);
   Vector<WilsonMatrix> prop_src_vec = get_data(prop_src);

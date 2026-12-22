@@ -3,7 +3,7 @@
 namespace qlat
 {  //
 
-void save_grid_prop_float(const Field<WilsonMatrix>& prop,
+void save_grid_prop_float(const FieldT<WilsonMatrix>& prop,
                           const std::string& path)
 {
   TIMER_VERBOSE("save_grid_prop_float");
@@ -27,7 +27,7 @@ void save_grid_prop_float(const Field<WilsonMatrix>& prop,
   qrename(path + ".partial", path);
 }
 
-void load_grid_prop_float(Field<WilsonMatrix>& prop, const std::string& path)
+void load_grid_prop_float(FieldT<WilsonMatrix>& prop, const std::string& path)
 {
   TIMER_VERBOSE("load_grid_prop_float");
   // p_prop need to have correct geometry
@@ -55,7 +55,7 @@ void load_grid_prop_float(Field<WilsonMatrix>& prop, const std::string& path)
   grid_convert((Propagator4d&)prop, gprop);
 }
 
-void save_grid_prop_double(const Field<WilsonMatrix>& prop,
+void save_grid_prop_double(const FieldT<WilsonMatrix>& prop,
                            const std::string& path)
 {
   TIMER_VERBOSE("save_grid_prop_double");
@@ -79,7 +79,7 @@ void save_grid_prop_double(const Field<WilsonMatrix>& prop,
   qrename(path + ".partial", path);
 }
 
-void load_grid_prop_double(Field<WilsonMatrix>& prop, const std::string& path)
+void load_grid_prop_double(FieldT<WilsonMatrix>& prop, const std::string& path)
 {
   TIMER_VERBOSE("load_grid_prop_double");
   // p_prop need to have correct geometry
