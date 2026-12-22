@@ -29,7 +29,7 @@
 #     a Coordinate new_size_node) and the returned byte counts.
 #
 # ``CommMarks`` is re-exported as ``q.CommMarks`` (it used to be missing from
-# the ``__all__`` of ``qlat/qlat/c.py.in``).
+# the ``__all__`` of ``qlat/qlat/c.py``).
 
 import gc
 import os

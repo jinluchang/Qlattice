@@ -2,13 +2,12 @@ subdir('scripts')
 subdir('include')
 subdir('lib')
 
-tempita = files('tempita.py')
-
 init_files = files(
   '__init__.py',
   )
 
 py_files = files(
+  'c.py',
   'field_type_dict.py',
   'field_truncation.py',
   '__main__.py',
@@ -62,14 +61,6 @@ pxd_tgts = []
 foreach f: init_files + pxd_files
   pxd_tgts += fs.copyfile(f)
 endforeach
-
-c_py = custom_target('c.py',
-  input: 'c.py.in',
-  output: 'c.py',
-  command: [ py3, tempita, '@INPUT@', '@OUTPUT@', ],
-  install: true,
-  install_dir: py3.get_install_dir() / 'qlat',
-  )
 
 name_pyx_list = [
   'geometry',

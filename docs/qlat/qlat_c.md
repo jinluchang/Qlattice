@@ -1,6 +1,6 @@
 # `qlat.c` — Central C Extension Loader and API Aggregator
 
-Source: `qlat/qlat/c.py.in`
+Source: `qlat/qlat/c.py`
 
 > **Note:** Update this document when updating the source file.
 
@@ -22,9 +22,13 @@ library** (`libqlat.so` / `libqlat.dylib`) into the Python process and then
 submodules.  Importing this module is equivalent to importing the entire
 low-level C-backed API of `qlat`.
 
-The module is generated from a Mako template (`.py.in`) that expands
-type-specific `Field{Type}`, `SelectedField{Type}`, and `SelectedPoints{Type}`
-class names for every lattice data type.
+The module is plain checked-in Python (`qlat/qlat/c.py`), not a generated
+template; `qlat/qlat/meson.build` installs it directly in `py_files` (no
+`custom_target`). There are no `.pyx.in`/`.pxd.in` Cython templates and no
+`tempita.py` helper. The re-export order is load-bearing: `.mpi` must
+initialize before `.field_base` (`field_base -> mpi_utils -> mpi -> mpi_utils`);
+the top-line `# ruff: noqa: I001` keeps that order, and the Nix
+`pythonImportsCheck = ["qlat"]` verifies `import qlat`.
 
 Before loading the library the module temporarily enables `RTLD_GLOBAL` so
 that dependent Cython extensions can resolve symbols from the same shared
@@ -51,7 +55,7 @@ The module's `__all__` list groups symbols by functional area:
 |----------|-------------|
 | **MPI / Node** | `begin`, `end`, `get_size_node`, `get_coor_node`, `bcast_*`, `glb_sum_*` |
 | **Geometry** | `Geometry`, `geo_resize`, `geo_eo` |
-| **Fields** | `Field{Type}`, `SelectedField{Type}`, `SelectedPoints{Type}`, `Field`, `FieldBase` |
+| **Fields** | `Field`, `SelectedField`, `SelectedPoints`, their base classes and domain aliases |
 | **Field Selection** | `PointsSelection`, `FieldSelection`, `mk_xg_field`, `get_psel_tslice` |
 | **Shuffle** | `SelectedShufflePlan`, `split_fields`, `merge_fields` |
 | **Lock / Quit** | `obtain_lock`, `release_lock`, `qquit`, `check_time_limit`, `check_stop` |

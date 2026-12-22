@@ -29,7 +29,7 @@ of lattice sites identified by a `FieldSelection`, reducing memory and
 communication costs when only part of the lattice is needed. The element type
 is a runtime `dtype`, backed by the non-template C++ `SelectedField`
 type-erased handle. There are no generated `SelectedField{Type}` classes and no
-`.pyx.in` template; the domain alias `SelProp` (in the propagator module) is a
+`.pyx.in`/`.pxd.in` or Tempita template; the domain alias `SelProp` (in the propagator module) is a
 convenience subclass fixing `WilsonMatrix` and multiplicity 1.
 
 ## Supported Element Types

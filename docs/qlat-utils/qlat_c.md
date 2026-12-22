@@ -171,7 +171,7 @@ map; device copies copy raw fields with no map/refcount work. All `MemoryAcc`,
 `get_memory_bank_acc*`, `memory_bank_acc*`, per-TU symbol, `get_memory_acc` and
 `qacc_memory_*` mirror APIs are removed.
 
-A source-wide audit of 83 `.pyx`/`.pxd`/`.pyx.in`/`.pxd.in` files finds zero
+A source-wide audit of 83 `.pyx`/`.pxd` files (no `.pyx.in`/`.pxd.in` templates) finds zero
 `p_acc`, `memory_bank_alignment`, `memory_bank_`, `memory_index`, `MemoryView`
 or `cppclass Memory`; the qlat-utils guard checks all six tokens in its package,
 and the qlat guard checks `p_acc`. The qlat-utils `test_memtype_both.py` has six

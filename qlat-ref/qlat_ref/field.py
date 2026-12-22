@@ -256,8 +256,8 @@ class FieldColorMatrix:
         The public argument order (``upper`` then ``lower``) is qlat's, and is
         kept: 148 repo call sites pass them positionally.  C++
         ``set_u_rand(f, rs, lower, upper)`` takes them lower-first, so the call
-        below forwards ``(lower, upper)`` — exactly like
-        ``field_types.pyx.in``.  Each real component of each element is drawn
+        below forwards ``(lower, upper)`` — matching qlat's ``set_rand``
+        convention.  Each real component of each element is drawn
         independently and uniformly from ``[lower, upper)``; the per-site
         stream is ``rng.newtype(global_site_index)``.
         """

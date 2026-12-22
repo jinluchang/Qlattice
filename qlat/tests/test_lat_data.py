@@ -83,7 +83,7 @@ LATDATA_TYPED_HELPER_RE = re.compile(
     r"|lat_data_[A-Za-z0-9_]+_ptr"
     r"|any_from_lat_data_[A-Za-z0-9_]+)"
 )
-QLAT_CYTHON_SUFFIXES = (".pyx", ".pxd", ".pyx.in", ".pxd.in")
+QLAT_CYTHON_SUFFIXES = (".pyx", ".pxd")
 
 # Static guard for the C++ boundary: the six concrete LatData struct names,
 # LatDataTypedView, and the old DataType enum names are removed.  C++ uses
@@ -114,8 +114,6 @@ QLAT_PYTHON_SOURCE_SUFFIXES = (
     ".py",
     ".pyx",
     ".pxd",
-    ".pyx.in",
-    ".pxd.in",
 )
 
 #: Frozen r5 §7.1 golden bytes (int32, shape (2,), labels t0/t1, values 1,-2).

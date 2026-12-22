@@ -169,7 +169,7 @@ class TestMemTypeBothContract(unittest.TestCase):
     def test_cython_and_pxd_do_not_reference_p_acc(self):
         package_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         package_dir = os.path.join(package_root, "qlat")
-        suffixes = (".pyx", ".pxd", ".pyx.in", ".pxd.in")
+        suffixes = (".pyx", ".pxd")
         checked = 0
         for root, _dirs, files in os.walk(package_dir):
             for filename in files:

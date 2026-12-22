@@ -27,7 +27,7 @@ Source: `qlat/qlat/field_types.pyx`
 `qlat.field_types` declares the single generic `Field(FieldBase)` class. It is
 backed by the non-template C++ `Field` type-erased handle, and the element type
 (`dtype`) is a runtime property. There are no generated per-element
-`Field{Type}` classes, no `.pyx.in` template, and no `set_field_f_f_*`
+`Field{Type}` classes, no `.pyx.in`/`.pxd.in` or Tempita template, and no `set_field_f_f_*`
 helpers. Code that needs a type-specific field uses `q.Field(dtype=...)`;
 domain aliases such as `GaugeField`, `Prop`, and `SpinProp` live in their own
 modules as convenience subclasses that fix `dtype`/`multiplicity`.

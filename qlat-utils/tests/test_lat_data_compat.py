@@ -481,12 +481,6 @@ class TestStaticConformance(QlatUtilsTestCase):
                 # exported Cython ABI (lat_data.pxd) or the implementation.
                 self.assertNotIn(f"cdef class {old_name}", pxd)
                 self.assertNotIn(f"cdef class {old_name}", pyx)
-        for old_in in ("lat_data.pyx.in", "lat_data.pxd.in"):
-            with self.subTest(file=old_in):
-                self.assertFalse(
-                    os.path.exists(os.path.join(PACKAGE_DIR, old_in)),
-                    f"obsolete generated source {old_in} is still present",
-                )
         # No legacy shim class is declared in the Cython implementation.
         self.assertEqual(
             re.findall(r"^cdef class (\w+)", pyx, re.MULTILINE), ["LatData"]

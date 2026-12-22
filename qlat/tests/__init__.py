@@ -39,10 +39,10 @@ which works both from ``qlat/`` (``-t .``) and from the repository root
 (``-s qlat/tests -t qlat``).\n
 IMPORTANT: the source tree is not importable
 --------------------------------------------
-A checkout has no generated ``qlat/c.py`` and no compiled extensions, so
-``import qlat`` from ``qlat/`` fails with
-``ModuleNotFoundError: No module named 'qlat.c'``.  Every runner nevertheless
-puts ``qlat/`` on ``sys.path``, which would shadow the installed package.
+A checkout has no compiled extensions or shared library, so ``import qlat``
+from ``qlat/`` fails while loading its compiled modules.  Every runner
+nevertheless puts ``qlat/`` on ``sys.path``, which would shadow the installed
+package.
 ``tests/_path_guard.py`` fixes that, and this ``__init__`` runs it *before* any
 test module imports ``qlat``; ``conftest.py`` does the same for pytest, whose
 own ``sys.path`` insertion would otherwise undo it.  See

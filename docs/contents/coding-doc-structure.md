@@ -5,7 +5,7 @@ modules in `qlat-utils`, `qlat`, `qlat-scripts-v1`, and `auto-contractor`.
 
 ## Overview
 
-Each Python module (`.py`, `.pyx`, or `.py.in`/`.pyx.in` template) should have:
+Each Python module (`.py` or `.pyx`; Cython declarations use plain `.pxd` files) should have:
 
 1. A **module docstring** in the source file that references the documentation location.
 2. A **markdown documentation file** in the appropriate `docs/` subdirectory:
@@ -25,16 +25,16 @@ Locate the source file to document. For example:
 - `qlat-utils/qlat_utils/json.py`
 - `qlat/qlat/field.pyx`
 - `qlat/qlat/field_types.pyx` (generic field handle module)
-- `qlat/qlat/c.py.in` (template that generates `.py`)
+- `qlat/qlat/c.py` (plain checked-in Python loader)
 - `qlat/qlat_gpt.py`
 - `qlat/qlat_scripts/v1/gen_data.py`
 - `qlat/auto_contractor/operators.py`
 
-Note: remaining `qlat/qlat/*.py.in` files (for example `c.py.in`) are template
-files that generate the actual `.py` modules; document the generated module,
-not the template itself. `field_types.pyx`, `selected_field_types.pyx` and
-`selected_points_types.pyx` are ordinary `.pyx` modules now (their old
-`.pyx.in` templates and generated concrete classes were removed).
+There are no remaining `.py.in`/`.pyx.in`/`.pxd.in` templates or `tempita.py`
+helpers: `qlat/qlat/c.py` is plain checked-in Python installed directly by
+`qlat/qlat/meson.build`, and `field_types.pyx`, `selected_field_types.pyx` and
+`selected_points_types.pyx` are ordinary `.pyx` modules (their old `.pyx.in`
+templates and generated concrete classes were removed).
 
 ### Step 2: Add a Module Docstring to the Source File
 
@@ -78,45 +78,8 @@ Documentation: ``docs/package/module_name.md``
 """
 ```
 
-**Template for `.py.in` files (after the Mako `{{py: ...}}` block):**
-
-```python
-{{py:
-# Mako template definitions ...
-}}
-
-"""
-Module ``package.module_name``
-==============================
-
-Short description of what this module provides.
-
-Documentation: ``docs/package/module_name.md``
-
-.. note:: Update the documentation when updating this source file.
-"""
-```
-
-**Template for `.pyx.in` files (after the cython directive and Mako block):**
-
-```python
-# cython: binding=True, embedsignature=True
-
-{{py:
-# Mako template definitions ...
-}}
-
-"""
-Module ``package.module_name``
-==============================
-
-Short description of what this module provides.
-
-Documentation: ``docs/package/module_name.md``
-
-.. note:: Update the documentation when updating this source file.
-"""
-```
+Plain `.pyx` sources use the `.pyx` template above; there are no
+`.py.in`/`.pyx.in` template blocks (Mako/Tempita) left.
 
 If the module has existing attribution comments (e.g., license, original author),
 move them into the docstring as a reference link at the bottom.
@@ -283,18 +246,18 @@ Check that:
 | `qlat/field_types.pyx` | `docs/qlat/qlat_field_types.md` |
 | `qlat/selected_field_types.pyx` | `docs/qlat/qlat_selected_field_types.md` |
 | `qlat/selected_points_types.pyx` | `docs/qlat/qlat_selected_points_types.md` |
-| `qlat/c.py.in` | `docs/qlat/qlat_c.md` |
+| `qlat/c.py` | `docs/qlat/qlat_c.md` |
 | `qlat/qlat_gpt.py` | `docs/qlat_gpt.md` |
 | `qlat_scripts/v1/gen_data.py` | `docs/qlat-scripts-v1/qlat_scripts_gen_data.md` |
 | `qlat_scripts/v1/rbc_ukqcd.py` | `docs/qlat-scripts-v1/qlat_scripts_rbc_ukqcd.md` |
 | `auto_contractor/operators.py` | `docs/auto-contractor/auto_contractor_operators.md` |
 | `auto_contractor/auto_contract_compilation.py` | `docs/auto-contractor/auto_contractor_auto_contract_compilation.md` |
 
-Remaining template files (`.py.in`) use Mako templating to generate the actual
-`.py` modules; document the template file as the source (for example
-`Source: qlat/qlat/c.py.in`) since that is what developers edit. The generic
-`field_types.pyx`, `selected_field_types.pyx`, and `selected_points_types.pyx`
-modules are edited directly and their docs name the `.pyx` paths.
+There are no remaining template files: `qlat/qlat/c.py` is plain checked-in
+Python (`Source: qlat/qlat/c.py`), and the generic `field_types.pyx`,
+`selected_field_types.pyx`, and `selected_points_types.pyx` modules are edited
+directly and their docs name the `.pyx` paths. No `.pyx.in`/`.pxd.in` or
+Tempita templates remain.
 
 The documentation filename uses the package prefix (e.g., `qlat_`) to avoid
 collisions between packages. For `qlat-scripts-v1` modules, the source lives in

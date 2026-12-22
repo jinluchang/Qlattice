@@ -28,7 +28,7 @@ Source: `qlat/qlat/selected_points_types.pyx`
 `SelectedPoints(SelectedPointsBase)` class. Each instance stores data at a
 discrete set of lattice points identified by a `PointsSelection`, backed by
 the non-template C++ `SelectedPoints` type-erased handle. There are no generated
-`SelectedPoints{Type}` classes and no `.pyx.in` template; the domain alias
+`SelectedPoints{Type}` classes and no `.pyx.in`/`.pxd.in` or Tempita template; the domain alias
 `PselProp` (in the propagator module) fixes `WilsonMatrix` and multiplicity 1.
 
 Unlike `SelectedField` (which stores data at sites in a contiguous block

@@ -36,15 +36,6 @@ PACKAGE_MESON = os.path.join(PACKAGE_DIR, "meson.build")
 #: Directory holding this suite (``qlat-utils/tests``).
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 
-#: Modules that live in ``qlat_utils/`` but are build-time tools rather than part
-#: of the installed package.  ``tempita.py`` is the historical templating engine
-#: (the ``lat_data.pyx.in``/``.pxd.in`` generation was removed when the
-#: single-class ``LatData`` landed).  It is deliberately retained in the source
-#: tree for now (lead decision 5a) but is not referenced by ``meson.build`` and
-#: not installed; nothing imports it at runtime.  Listing it here keeps the
-#: "every shipped module is installed" check strict for everything else.
-BUILD_ONLY_MODULES = frozenset({"tempita.py"})
-
 ### -------------------------------------------------------------------
 
 def find_meson_build():
@@ -131,7 +122,7 @@ class TestPackaging(QlatUtilsTestCase):
             name
             for name in os.listdir(PACKAGE_DIR)
             if name.endswith(".py") and not name.startswith(".")
-        } - BUILD_ONLY_MODULES
+        }
         unlisted = sorted(actual - installed)
         self.assertEqual(
             unlisted,
@@ -139,19 +130,6 @@ class TestPackaging(QlatUtilsTestCase):
             "these modules are in the tree but not installed by meson.build, so"
             f" the wheel would lack them: {unlisted}",
         )
-
-    def test_the_build_only_modules_are_deliberately_not_installed(self):
-        # The counterpart of the check above: the exclusion list must not hide a
-        # module the package actually needs, so each entry is verified to be a
-        # build-time file that no runtime module imports.  tempita is retained in
-        # the tree but is no longer wired into meson (decision 5a), so this tests
-        # presence + not-installed and deliberately does NOT require a
-        # ``tempita = files('tempita.py')`` build step.
-        installed = set(get_installed_python_files())
-        for name in BUILD_ONLY_MODULES:
-            with self.subTest(name=name):
-                self.assertNotIn(name, installed)
-                self.assertTrue(os.path.isfile(os.path.join(PACKAGE_DIR, name)))
 
     def test_the_install_list_has_no_stale_entries(self):
         installed = set(get_installed_python_files())
@@ -195,9 +173,8 @@ class TestPackaging(QlatUtilsTestCase):
     def test_the_cython_extensions_are_listed(self):
         # The compiled extensions are part of the install, so a missing one would
         # break the import; they are listed by module base name.  ``lat_data`` is
-        # now a plain ``lat_data.pyx``/``lat_data.pxd`` extension in
-        # ``pyx_name_list`` (the tempita-generated ``name_pyx_in_list`` list is
-        # gone).
+        # a plain ``lat_data.pyx``/``lat_data.pxd`` extension in
+        # ``pyx_name_list``.
         text = get_installed_sources_text()
         match = re.search(r"pyx_name_list\s*=\s*\[(.*?)\]", text, re.DOTALL)
         self.assertIsNotNone(match, "pyx_name_list is missing")
@@ -216,23 +193,13 @@ class TestPackaging(QlatUtilsTestCase):
 
     def test_the_lat_data_sources_are_plain_listed_files(self):
         # The single-class implementation is a plain checked-in
-        # ``lat_data.pyx`` + ``lat_data.pxd``; there is no tempita generation
-        # list, no ``.pyx.in``/``.pxd.in`` source and no tempita reference left
-        # in the build files.
+        # ``lat_data.pyx`` + ``lat_data.pxd``.
         text = get_installed_sources_text()
-        self.assertNotIn("name_pyx_in_list", text)
-        self.assertNotIn("tempita", text)
         for name in ("lat_data.pyx", "lat_data.pxd"):
             with self.subTest(name=name):
                 self.assertTrue(
                     os.path.isfile(os.path.join(PACKAGE_DIR, name)),
                     f"{name} is missing from the source tree",
-                )
-        for name in ("lat_data.pyx.in", "lat_data.pxd.in"):
-            with self.subTest(name=name):
-                self.assertFalse(
-                    os.path.exists(os.path.join(PACKAGE_DIR, name)),
-                    f"{name} should not be left over from the old generator",
                 )
         pxd_names = get_meson_list(text, "pxd_files")
         self.assertIn("lat_data.pxd", pxd_names)
