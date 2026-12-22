@@ -60,7 +60,7 @@ class TestConstVectorContract(unittest.TestCase):
             len(
                 re.findall(
                     r"ConstVector<M>\s+get_data_const\s*\(\s*const\s+"
-                    r"SelectedPoints<M>&",
+                    r"SelectedPointsT<M>&",
                     self.core_text,
                 )
             ),
@@ -70,7 +70,7 @@ class TestConstVectorContract(unittest.TestCase):
             len(
                 re.findall(
                     r"qacc\s+ConstVector<M>\s+get_data_const\s*\(\s*const\s+"
-                    r"Field<M>&",
+                    r"FieldT<M>&",
                     self.core_text,
                 )
             ),
@@ -80,7 +80,7 @@ class TestConstVectorContract(unittest.TestCase):
             len(
                 re.findall(
                     r"ConstVector<M>\s+get_data_const\s*\(\s*const\s+"
-                    r"SelectedField<M>&",
+                    r"SelectedFieldT<M>&",
                     self.core_text,
                 )
             ),
@@ -89,7 +89,7 @@ class TestConstVectorContract(unittest.TestCase):
         self.assertEqual(
             len(
                 re.findall(
-                    r"Vector<M>\s+get_data\s*\(\s*const\s+SelectedPoints<M>&",
+                    r"Vector<M>\s+get_data\s*\(\s*const\s+SelectedPointsT<M>&",
                     self.core_text,
                 )
             ),
@@ -98,7 +98,7 @@ class TestConstVectorContract(unittest.TestCase):
         self.assertEqual(
             len(
                 re.findall(
-                    r"qacc\s+Vector<M>\s+get_data\s*\(\s*const\s+Field<M>&",
+                    r"qacc\s+Vector<M>\s+get_data\s*\(\s*const\s+FieldT<M>&",
                     self.core_text,
                 )
             ),
@@ -107,7 +107,7 @@ class TestConstVectorContract(unittest.TestCase):
         self.assertEqual(
             len(
                 re.findall(
-                    r"Vector<M>\s+get_data\s*\(\s*const\s+SelectedField<M>&",
+                    r"Vector<M>\s+get_data\s*\(\s*const\s+SelectedFieldT<M>&",
                     self.core_text,
                 )
             ),

@@ -118,6 +118,14 @@ EXTRAS = {
     "get_local_gauge_gradient": "the local gradient D(x) of the fixing",
     "get_matrix_adjoint": "matrix helper used by the reference formulas",
     "get_random_gauge_field": "deterministic fixture (qlat has no such constructor)",
+    "FieldColorMatrix": (
+        "qlat exposes the type-erased q.Field with FieldElemType instead of"
+        " named concrete Field classes"
+    ),
+    "FieldRealD": (
+        "qlat exposes the type-erased q.Field with FieldElemType instead of"
+        " named concrete Field classes; the reference keeps them"
+    ),
     "get_random_gauge_transform": "deterministic fixture",
     "get_random_su3_field": "deterministic fixture",
     "get_site_array": "array bridge: site field of any type -> (Nt, ...) array",
@@ -218,21 +226,6 @@ TYPE_INTERFACES = {
         "attributes": (),
         "dunders": ("__getitem__", "__iadd__", "__imul__", "__isub__", "__mul__"),
     },
-    "FieldColorMatrix": {
-        "methods": (
-            "copy",
-            "glb_sum",
-            "init_from_geo",
-            "qnorm",
-            "qnorm_field",
-            "set_rand",
-            "set_rand_g",
-            "set_unit",
-            "set_zero",
-            "swap",
-        ),
-        "attributes": ("geo", "multiplicity", "n_sites", "sizeof_m", "total_site"),
-    },
     "GaugeField": {
         "methods": (
             "copy",
@@ -297,18 +290,6 @@ TYPE_INTERFACES = {
         "attributes": (),
         "dunders": ("__imatmul__",),
     },
-    "FieldRealD": {
-        "methods": (
-            "copy",
-            "glb_sum",
-            "init_from_geo",
-            "qnorm",
-            "set_unit",
-            "set_zero",
-        ),
-        "attributes": ("geo", "multiplicity", "n_sites", "sizeof_m", "total_site"),
-        "dunders": ("__imatmul__",),
-    },
     "RngState": {
         "methods": (
             "c_rand_gen",
@@ -332,14 +313,19 @@ TYPE_INTERFACES = {
 TYPE_EXTRAS = {
     ("RngState", "newtype"): "C++ RngState::newtype is not exposed by qlat's binding",
     ("RngState", "reset"): "the C++ RngState::reset is not exposed by qlat's binding",
+    ("GaugeField", "show_geo"): "a reference __repr__ helper, not part of qlat's API",
+    (
+        "GaugeTransform",
+        "show_geo",
+    ): "a reference __repr__ helper, not part of qlat's API",
+    (
+        "GaugeMomentum",
+        "show_geo",
+    ): "a reference __repr__ helper, not part of qlat's API",
     (
         "RngState",
         "split_inplace",
     ): "the in-place split the constructor uses; no qlat binding",
-    (
-        "FieldColorMatrix",
-        "show_geo",
-    ): "a __repr__ helper of the reference, not part of qlat's API",
 }
 
 # Intentional behavioural deviations, name -> reason.  A key must be a name that
@@ -382,11 +368,6 @@ DEVIATIONS = {
         " displayln_info line per sub-step while qlat_ref is silent unless"
         " qlat_ref.hmc_utils._VERBOSE is set, and qlat_ref also accepts a plain"
         " link array"
-    ),
-    "FieldRealD": (
-        "single process; glb_sum returns a (multiplicity,) NumPy array while"
-        " qlat returns a one-point SelectedPointsRealD, and the documented"
-        " array bridge is the (local_volume, multiplicity) float64 buffer"
     ),
     "get_unitarity_error": (
         "qlat_ref's array-level version also accepts a ColorMatrix, a plain"

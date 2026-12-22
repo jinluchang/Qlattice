@@ -716,6 +716,24 @@ class TestGlbSumLatData(unittest.TestCase):
                     dispatched = q.glb_sum(local)
                     self.assertIsInstance(dispatched, q.LatData)
                     np.testing.assert_array_equal(dispatched.to_numpy(), expected)
+                    assert_lat_equal(self, local, before)
+
+    def test_glb_sum_method_preserves_source(self):
+        num_node = q.get_num_node()
+        rank = q.get_id_node()
+        for dtype in CANONICAL_DTYPES:
+            with self.subTest(dtype=dtype_label(dtype), shape="regular"):
+                local = make_lat(dtype, "regular")
+                set_lat_values(local, local_sum_array(dtype, "regular", rank))
+                before = local.copy()
+                result = local.glb_sum()
+                self.assertIsInstance(result, q.LatData)
+                self.assertIsNot(result, local)
+                expected = expected_sum_array(dtype, "regular", num_node)
+                np.testing.assert_array_equal(result.to_numpy(), expected)
+                # The direct C++ glb_sum(const LatData&) must reduce a deep
+                # working copy and leave the source payload untouched.
+                assert_lat_equal(self, local, before)
 
     def test_glb_sum_scalar_and_empty_preserve_metadata(self):
         num_node = q.get_num_node()
@@ -1432,16 +1450,38 @@ class TestSelectedPointsAdapter(unittest.TestCase):
             [[0, 0, 0, 0], [1, 2, 0, 3]],
         )
 
+    def test_pselprop_default_multiplicity_advanced_setitem(self):
+        psel = self.psel()
+        sp_fu1 = q.SelectedPoints(q.ElemTypeComplexD, psel, 12)
+        values = np.arange(np.asarray(sp_fu1).size, dtype=np.float64).reshape(
+            np.asarray(sp_fu1).shape
+        )
+        np.asarray(sp_fu1)[:] = values
+        sp_prop_src = q.PselProp(psel)
+        self.assertIsInstance(sp_prop_src, q.PselProp)
+        self.assertEqual(sp_prop_src.multiplicity, 1)
+        self.assertEqual(np.asarray(sp_prop_src).shape, (psel.n_points, 1, 12, 12))
+        sp_prop_src.set_zero()
+        idx = np.arange(12)
+        sp_prop_src[:, :, idx, idx] = sp_fu1[:, None, idx]
+        target = np.asarray(sp_prop_src)
+        for k in range(12):
+            np.testing.assert_array_equal(target[:, 0, k, k], values[:, k])
+        off_diagonal = ~np.eye(12, dtype=bool)
+        self.assertTrue(np.all(target[:, 0][:, off_diagonal] == 0))
+
     def test_explicit_dtype_and_elemtype_mapping_all_groups(self):
         psel = self.psel()
         multiplicity = 2
         for name, dtype_name, v in SELECTED_POINTS_MAPPING:
             with self.subTest(name=name):
-                cls = getattr(q, "SelectedPoints" + name)
                 elem_type = getattr(q, "ElemType" + name)
+                canonical = {"Int64t": "Long", "Int32t": "Int", "Int8t": "Char"}.get(
+                    name, name
+                )
                 # The ElemType registry/class metadata is unchanged.
-                self.assertIs(cls.ctype, elem_type)
-                sp = cls(psel, multiplicity)
+                sp = q.SelectedPoints(elem_type, psel, multiplicity)
+                self.assertIs(sp.ctype, getattr(q, "ElemType" + canonical))
                 data = fill_selected_points(sp, dtype_name)
                 ld = sp.to_lat_data()
                 self.assertIs(type(ld), q.LatData)
@@ -1466,7 +1506,7 @@ class TestSelectedPointsAdapter(unittest.TestCase):
                         ld.to_numpy(), expected.astype(dtype_name), rtol=1e-6
                     )
                 # Round-trip through from_lat_data.
-                sp2 = cls(psel, multiplicity)
+                sp2 = q.SelectedPoints(elem_type, psel, multiplicity)
                 returned = sp2.from_lat_data(ld)
                 self.assertIsNone(returned)
                 target = np.asarray(sp2)
@@ -1478,20 +1518,21 @@ class TestSelectedPointsAdapter(unittest.TestCase):
     def test_unsupported_groups_have_no_conversion_methods(self):
         for name in UNSUPPORTED_SELECTED_POINTS:
             with self.subTest(name=name):
-                cls = getattr(q, "SelectedPoints" + name)
-                self.assertIs(cls.ctype, getattr(q, "ElemType" + name))
-                self.assertFalse(hasattr(cls, "to_lat_data"))
-                self.assertFalse(hasattr(cls, "from_lat_data"))
+                elem_type = getattr(q, "ElemType" + name)
+                sp = q.SelectedPoints(elem_type, self.psel(), 2)
+                canonical = {"Int8t": "Char"}.get(name, name)
+                self.assertIs(sp.ctype, getattr(q, "ElemType" + canonical))
+                self.assertFalse(hasattr(sp, "to_lat_data"))
+                self.assertFalse(hasattr(sp, "from_lat_data"))
                 with self.assertRaises(AttributeError):
-                    cls.to_lat_data
+                    sp.to_lat_data
 
     def test_from_lat_data_validation_categories_per_group(self):
         psel = self.psel()
         multiplicity = 2
         for name, dtype_name, v in SELECTED_POINTS_MAPPING:
             with self.subTest(name=name):
-                cls = getattr(q, "SelectedPoints" + name)
-                sp = cls(psel, multiplicity)
+                sp = q.SelectedPoints(getattr(q, "ElemType" + name), psel, multiplicity)
                 zeros = np.asarray(sp).copy()
                 # Non-LatData input -> TypeError.
                 for bad in (None, 3, "x", np.zeros((2, 2, v))):
@@ -1548,7 +1589,7 @@ class TestSelectedPointsAdapter(unittest.TestCase):
             real_ld.info(),
             [["idx", 2, []], ["m", multiplicity, []], ["v", 1, []]],
         )
-        sp_real = q.SelectedPointsRealD(psel, multiplicity)
+        sp_real = q.SelectedPoints(q.ElemTypeRealD, psel, multiplicity)
         sp_real.from_lat_data(real_ld)
         np.testing.assert_array_equal(np.asarray(sp_real).reshape(2, 2, 1), real_values)
         # ComplexD (complex128) ``.lat`` bytes with hidden re-im dim.
@@ -1564,7 +1605,7 @@ class TestSelectedPointsAdapter(unittest.TestCase):
             complex_ld.info(),
             [["idx", 2, []], ["m", multiplicity, []], ["v", 1, []]],
         )
-        sp_complex = q.SelectedPointsComplexD(psel, multiplicity)
+        sp_complex = q.SelectedPoints(q.ElemTypeComplexD, psel, multiplicity)
         sp_complex.from_lat_data(complex_ld)
         np.testing.assert_array_equal(
             np.asarray(sp_complex).reshape(2, 2, 1), complex_values
@@ -1584,11 +1625,11 @@ class TestSelectedPointsAdapter(unittest.TestCase):
         ]
         for name, dtype_name in representative:
             with self.subTest(name=name):
-                cls = getattr(q, "SelectedPoints" + name)
-                sp = cls(psel, 2)
+                elem_type = getattr(q, "ElemType" + name)
+                sp = q.SelectedPoints(elem_type, psel, 2)
                 data = fill_selected_points(sp, dtype_name)
                 content = sp.save_str()
-                sp2 = cls(psel, 2)
+                sp2 = q.SelectedPoints(elem_type, psel, 2)
                 sp2.load_str(content if q.get_id_node() == 0 else b"")
                 if is_complex_dtype(dtype_name) or is_integer_dtype(dtype_name):
                     np.testing.assert_array_equal(np.asarray(sp2), data)
@@ -1596,6 +1637,61 @@ class TestSelectedPointsAdapter(unittest.TestCase):
                     np.testing.assert_allclose(
                         np.asarray(sp2), data, rtol=1e-6, atol=1e-6
                     )
+
+    def test_selected_points_load_bcast_shared_payload(self):
+        # Regression for the sparse-from-cps multi-rank failure: a generic
+        # SelectedPoints whose payload vector is shared (refcount > 1) must
+        # survive the collective load/bcast without a can_write_memory() error.
+        total_site = get_total_site()
+        psel = q.PointsSelection(
+            q.Coordinate(list(total_site)),
+            [
+                [0, 0, 0, 0],
+                [1 % total_site[0], 2 % total_site[1], 0, 0],
+                [0, 0, 0, (total_site[3] - 1) % total_site[3]],
+            ],
+        )
+        directory, _ = collective_tmp_path("sp-load-shared")
+        self.addCleanup(remove_tmp_dir, directory)
+        for name, elem_type, dtype_name in (
+            ("RealD", q.ElemTypeRealD, "float64"),
+            ("ComplexD", q.ElemTypeComplexD, "complex128"),
+        ):
+            for multiplicity in (1, 2):
+                with self.subTest(name=name, multiplicity=multiplicity):
+                    sp = q.SelectedPoints(elem_type, psel, multiplicity)
+                    expected = np.asarray(sp).copy()
+                    if name == "ComplexD":
+                        expected[...] = (
+                            np.arange(expected.size, dtype=np.float64).reshape(
+                                expected.shape
+                            )
+                            + 1j
+                        )
+                    else:
+                        expected[...] = np.arange(
+                            expected.size, dtype=np.float64
+                        ).reshape(expected.shape)
+                    np.asarray(sp)[...] = expected
+                    path = os.path.join(
+                        directory, f"sp-{name}-{multiplicity}.lati"
+                    )
+                    sp.save(path)
+                    q.get_comm().Barrier()
+                    # ``@=`` with the same PointsSelection shares the C++
+                    # payload vector (refcount 2), matching the sparse-from-cps
+                    # construction.
+                    loaded = q.SelectedPoints(elem_type, psel, multiplicity)
+                    loaded @= sp
+                    loaded.load(path)
+                    np.testing.assert_allclose(
+                        np.asarray(loaded), expected, rtol=1e-12, atol=1e-12
+                    )
+                    self.assertEqual(
+                        loaded.points_dist_type,
+                        "g",
+                    )
+                    self.assertEqual(loaded.psel.xg_arr.shape, psel.xg_arr.shape)
 
     def test_field_selection_integration(self):
         total_site = get_total_site()
@@ -1849,12 +1945,12 @@ class TestDataTypeSourceCleanup(unittest.TestCase):
             ("qlat/mpi_utils.py", r"DataType\.from_numpy\(x\.dtype\)"),
             ("qlat/field_selection.pyx", r"LatData\(dtype=DataType\.Int\)"),
             (
-                "qlat/selected_points_types.pyx.in",
-                r"LatData\(dtype=DataType\.\{\{lat_data_dtype_member_dict\[name\]\}\}\)",
+                "qlat/field_base.pyx",
+                r"LatData\(dtype=dt\)",
             ),
             (
-                "qlat/selected_points_types.pyx.in",
-                r"ld1\.dtype != DataType\.\{\{lat_data_dtype_member_dict\[name\]\}\}",
+                "qlat/field_base.pyx",
+                r"ld1\.dtype != dt",
             ),
         )
         for rel, pattern in checks:
@@ -1896,6 +1992,302 @@ def _qlat_utils_include_dir():
         "cannot locate installed qlat-utils headers; checked " + ", ".join(candidates)
     )
 
+class TestCoordinateContainers(unittest.TestCase):
+    """Coordinate/CoordinateD are valid Field/SelectedField/SelectedPoints."""
+
+    MEMBER_INFO = (
+        ("Coordinate", "int32", "i", 4),
+        ("CoordinateD", "float64", "d", 8),
+    )
+
+    def test_elemtype_metadata_and_type_classes(self):
+        for name, numpy_name, fmt, itemsize in self.MEMBER_INFO:
+            with self.subTest(name=name):
+                elem_type = getattr(q, "ElemType" + name)
+                self.assertEqual(elem_type.py_format(), fmt)
+                self.assertEqual(elem_type.py_itemsize(), itemsize)
+                self.assertEqual(elem_type.py_shape(), (4,))
+                self.assertEqual(elem_type.py_ndim(), 1)
+                self.assertTrue(hasattr(qu, "ElemType" + name))
+                from qlat import field_types as qft
+                from qlat import field_base as qfb
+                from qlat import selected_field_types as qsft
+                from qlat import selected_points_types as qspt
+                from qlat.field_type_dict import (
+                    field_type_dict,
+                    selected_field_type_dict,
+                    selected_points_type_dict,
+                )
+                #
+                # The per-element concrete classes are removed; only the
+                # generic classes remain and the registries no longer map any
+                # element type to a class.
+                self.assertFalse(hasattr(qft, "Field" + name))
+                self.assertFalse(hasattr(qsft, "SelectedField" + name))
+                self.assertFalse(hasattr(qspt, "SelectedPoints" + name))
+                self.assertFalse(hasattr(q, "Field" + name))
+                self.assertFalse(hasattr(q, "SelectedField" + name))
+                self.assertFalse(hasattr(q, "SelectedPoints" + name))
+                self.assertTrue(hasattr(qft, "Field"))
+                self.assertTrue(hasattr(qsft, "SelectedField"))
+                self.assertTrue(hasattr(qspt, "SelectedPoints"))
+                self.assertIs(qft.Field.__mro__[1], qfb.FieldBase)
+                self.assertIs(qsft.SelectedField.__mro__[1], qfb.SelectedFieldBase)
+                self.assertIs(qspt.SelectedPoints.__mro__[1], qfb.SelectedPointsBase)
+                self.assertEqual(field_type_dict, {})
+                self.assertEqual(selected_field_type_dict, {})
+                self.assertEqual(selected_points_type_dict, {})
+                self.assertNotIn(elem_type, field_type_dict)
+                self.assertNotIn(elem_type, selected_field_type_dict)
+                self.assertNotIn(elem_type, selected_points_type_dict)
+
+    def test_generic_dtype_forms_and_removed_factory_names(self):
+        total_site = get_total_site()
+        geo = q.Geometry(q.Coordinate(list(total_site)))
+        fsel = q.FieldSelection(geo, 0)
+        psel = q.PointsSelection(fsel)
+        forms = (
+            (q.ElemTypeRealD, q.ElemTypeRealD),
+            ("RealD", q.ElemTypeRealD),
+            ("float64", q.ElemTypeRealD),
+            (q.DataType.RealD, q.ElemTypeRealD),
+            (np.dtype("float64"), q.ElemTypeRealD),
+            (q.ElemTypeInt64t, q.ElemTypeLong),
+            (q.ElemTypeInt32t, q.ElemTypeInt),
+            (q.ElemTypeInt8t, q.ElemTypeChar),
+        )
+        for dtype_arg, expected in forms:
+            with self.subTest(dtype_arg=dtype_arg):
+                f = q.Field(dtype=dtype_arg, geo=geo, multiplicity=1)
+                self.assertIs(f.ctype, expected)
+                sf = q.SelectedField(dtype=dtype_arg, fsel=fsel, multiplicity=1)
+                self.assertIs(sf.ctype, expected)
+                sp = q.SelectedPoints(dtype=dtype_arg, psel=psel, multiplicity=1)
+                self.assertIs(sp.ctype, expected)
+        for ctype in (q.ElemTypeRealD, q.ElemTypeComplexD, q.ElemTypeWilsonMatrix):
+            self.assertIs(q.Field(ctype, geo, 1).ctype, ctype)
+            self.assertIs(q.SelectedField(ctype, fsel, 1).ctype, ctype)
+            self.assertIs(q.SelectedPoints(ctype, psel, 1).ctype, ctype)
+        # Removed concrete classes stay absent from the modules, top level and
+        # the legacy registry dictionaries.
+        removed = (
+            "FieldColorMatrix",
+            "FieldWilsonMatrix",
+            "FieldRealD",
+            "FieldComplexD",
+            "FieldChar",
+            "FieldCoordinate",
+            "FieldCoordinateD",
+            "FieldInt",
+            "FieldInt64t",
+            "FieldInt32t",
+            "FieldInt8t",
+            "FieldRealF",
+            "FieldComplexF",
+            "FieldLong",
+            "FieldSpinMatrix",
+            "FieldWilsonVector",
+            "FieldNonRelWilsonMatrix",
+            "FieldIsospinMatrix",
+            "SelectedFieldRealD",
+            "SelectedFieldComplexD",
+            "SelectedFieldChar",
+            "SelectedFieldWilsonMatrix",
+            "SelectedFieldSpinMatrix",
+            "SelectedPointsRealD",
+            "SelectedPointsComplexD",
+            "SelectedPointsChar",
+            "SelectedPointsWilsonMatrix",
+            "SelectedPointsCoordinate",
+        )
+        from qlat import field_types as qft
+        from qlat import selected_field_types as qsft
+        from qlat import selected_points_types as qspt
+        from qlat import field_type_dict as qftd
+        for name in removed:
+            self.assertFalse(hasattr(q, name), name)
+            self.assertFalse(hasattr(qft, name), name)
+            self.assertFalse(hasattr(qsft, name), name)
+            self.assertFalse(hasattr(qspt, name), name)
+        for registry_name in (
+            "field_type_dict",
+            "selected_field_type_dict",
+            "selected_points_type_dict",
+        ):
+            registry = getattr(qftd, registry_name)
+            self.assertEqual(registry, {}, registry_name)
+        self.assertFalse(hasattr(q, "FieldT"))
+        self.assertFalse(hasattr(q, "SelectedFieldT"))
+        self.assertFalse(hasattr(q, "SelectedPointsT"))
+
+    def test_coordinate_field_buffers_copy_and_assign(self):
+        total_site = get_total_site()
+        geo = q.Geometry(q.Coordinate(list(total_site)))
+        for name, numpy_name, fmt, itemsize in self.MEMBER_INFO:
+            with self.subTest(name=name):
+                elem_type = getattr(q, "ElemType" + name)
+                fields = (
+                    q.Field(elem_type, geo, 2),
+                    q.Field(dtype=elem_type, geo=geo, multiplicity=2),
+                    q.Field(ctype=elem_type, geo=geo, multiplicity=2),
+                )
+                for f in fields:
+                    self.assertIs(type(f), q.Field)
+                    self.assertEqual(f.ctype, elem_type)
+                    arr = np.asarray(f)
+                    self.assertEqual(arr.shape, (f.n_sites, 2, 4))
+                    self.assertEqual(arr.dtype, np.dtype(numpy_name))
+                    mv = memoryview(f)
+                    self.assertEqual(mv.format, fmt)
+                    self.assertEqual(mv.itemsize, itemsize)
+                    self.assertEqual(mv.shape, arr.shape)
+                    if name == "Coordinate":
+                        vals = np.arange(arr.size, dtype=np.int32).reshape(arr.shape)
+                    else:
+                        vals = (np.arange(arr.size, dtype=np.float64) + 0.5).reshape(
+                            arr.shape
+                        )
+                    arr[...] = vals
+                    np.testing.assert_array_equal(np.asarray(f), vals)
+                    f_copy = f.copy(is_copying_data=True)
+                    self.assertIsNot(f_copy, f)
+                    self.assertFalse(np.shares_memory(np.asarray(f_copy), arr))
+                    np.testing.assert_array_equal(np.asarray(f_copy), vals)
+                    f_view = f.copy(is_copying_data=False)
+                    self.assertEqual(np.asarray(f_view).shape, arr.shape)
+                    f.set_zero()
+                    self.assertTrue(np.all(np.asarray(f) == 0))
+
+    def test_coordinate_selected_field_and_points_buffers(self):
+        total_site = get_total_site()
+        geo = q.Geometry(q.Coordinate(list(total_site)))
+        fsel = q.FieldSelection(geo, 0)
+        psel = q.PointsSelection(fsel)
+        for name, numpy_name, fmt, itemsize in self.MEMBER_INFO:
+            with self.subTest(name=name):
+                elem_type = getattr(q, "ElemType" + name)
+                sf_fields = (
+                    q.SelectedField(elem_type, fsel, 2),
+                    q.SelectedField(dtype=elem_type, fsel=fsel, multiplicity=2),
+                    q.SelectedField(ctype=elem_type, fsel=fsel, multiplicity=2),
+                )
+                for sf in sf_fields:
+                    self.assertIs(type(sf), q.SelectedField)
+                    self.assertEqual(sf.ctype, elem_type)
+                    arr = np.asarray(sf)
+                    self.assertEqual(arr.shape, (sf.n_elems, 2, 4))
+                    self.assertEqual(arr.dtype, np.dtype(numpy_name))
+                    mv = memoryview(sf)
+                    self.assertEqual(mv.format, fmt)
+                    self.assertEqual(mv.itemsize, itemsize)
+                    arr[...] = 1
+                    sf_copy = sf.copy(is_copying_data=True)
+                    np.testing.assert_array_equal(np.asarray(sf_copy), arr)
+                    sf_assign = q.SelectedField(elem_type, fsel, 2)
+                    sf_assign @= sf
+                    np.testing.assert_array_equal(np.asarray(sf_assign), arr)
+                sp_points = (
+                    q.SelectedPoints(elem_type, psel, 2),
+                    q.SelectedPoints(dtype=elem_type, psel=psel, multiplicity=2),
+                    q.SelectedPoints(ctype=elem_type, psel=psel, multiplicity=2),
+                )
+                for sp in sp_points:
+                    self.assertIs(type(sp), q.SelectedPoints)
+                    self.assertEqual(sp.ctype, elem_type)
+                    arr = np.asarray(sp)
+                    self.assertEqual(arr.shape, (sp.n_points, 2, 4))
+                    self.assertEqual(arr.dtype, np.dtype(numpy_name))
+                    mv = memoryview(sp)
+                    self.assertEqual(mv.format, fmt)
+                    self.assertEqual(mv.itemsize, itemsize)
+                    arr[...] = 2
+                    sp_copy = sp.copy(is_copying_data=True)
+                    np.testing.assert_array_equal(np.asarray(sp_copy), arr)
+                    sp_assign = q.SelectedPoints(elem_type, psel, 2)
+                    sp_assign @= sp
+                    np.testing.assert_array_equal(np.asarray(sp_assign), arr)
+
+class TestGenericFieldCythonGuards(unittest.TestCase):
+    """Static guards for the removed templated Cython/PXD field machinery."""
+
+    def test_no_templated_cython_field_declarations(self):
+        package_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        cython_dir = os.path.join(package_root, "qlat")
+        paths = []
+        for root, dirs, files in os.walk(cython_dir):
+            dirs[:] = sorted(d for d in dirs if d != "__pycache__")
+            for name in sorted(files):
+                if name.endswith((".pyx", ".pxd")):
+                    paths.append(os.path.join(root, name))
+        self.assertTrue(paths)
+        for path in paths:
+            rel = os.path.relpath(path, package_root)
+            with open(path, encoding="utf-8") as fp:
+                text = fp.read()
+            # Strip Python/Cython comments and string-only doc mentions below by
+            # checking the declaration syntax, not arbitrary prose.
+            self.assertNotRegex(
+                text,
+                r"cdef\s+(?:cppclass|cdef\s+class)\s+[A-Za-z_][A-Za-z0-9_]*\s*\[",
+                rel,
+            )
+            self.assertNotRegex(
+                text,
+                r"\b(?:FieldT|SelectedFieldT|SelectedPointsT)\b",
+                rel,
+            )
+            self.assertNotRegex(
+                text,
+                r"\b(?:Field|SelectedField|SelectedPoints)\s*\[",
+                rel,
+            )
+            self.assertNotRegex(
+                text,
+                r"\bCurrentMoments\s*\[",
+                rel,
+            )
+            self.assertNotRegex(
+                text,
+                r"\b(?:cdef\s+class|class)\s+(?:Field|SelectedField|SelectedPoints)"
+                r"(?:ColorMatrix|WilsonMatrix|WilsonVector|SpinMatrix|RealD|ComplexD|"
+                r"Int8t|Int32t|Int64t|Int|Char|CoordinateD|Coordinate|Long|RealF|ComplexF)\b",
+                rel,
+            )
+
+    def test_field_handles_are_generic_non_template_classes(self):
+        package_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        everything_pxd = open(
+            os.path.join(package_root, "qlat", "everything.pxd"),
+            encoding="utf-8",
+        ).read()
+        for needle in (
+            "cdef cppclass Field:",
+            "cdef cppclass SelectedField:",
+            "cdef cppclass SelectedPoints:",
+            "ctypedef DataType FieldElemType",
+        ):
+            self.assertIn(needle, everything_pxd)
+        for needle in (
+            "Field[",
+            "SelectedField[",
+            "SelectedPoints[",
+            "CurrentMoments[",
+            "FieldT",
+            "SelectedFieldT",
+            "SelectedPointsT",
+        ):
+            if needle in ("Field[", "SelectedField[", "SelectedPoints["):
+                # std_vector[Field] (and similar container uses) are allowed;
+                # only a type application directly naming the generic class is
+                # rejected.
+                self.assertNotRegex(
+                    everything_pxd,
+                    rf"\b{re.escape(needle[:-1])}\s*\[",
+                    needle,
+                )
+            else:
+                self.assertNotIn(needle, everything_pxd)
+
 class TestDataTypeCppContract(unittest.TestCase):
     """Static contract with qlat-utils' DataType enum and LatDataPayload."""
 
@@ -1911,7 +2303,12 @@ class TestDataTypeCppContract(unittest.TestCase):
             r"enum class DataType\s*:\s*std::uint32_t\s*\{\s*"
             r"None\s*=\s*0,\s*"
             r"ComplexD\s*=\s*1,\s*RealD\s*=\s*2,\s*ComplexF\s*=\s*3,\s*"
-            r"RealF\s*=\s*4,\s*Long\s*=\s*5,\s*Int\s*=\s*6,\s*\};",
+            r"RealF\s*=\s*4,\s*Long\s*=\s*5,\s*Int\s*=\s*6,\s*"
+            r"ColorMatrix\s*=\s*7,\s*WilsonMatrix\s*=\s*8,\s*"
+            r"NonRelWilsonMatrix\s*=\s*9,\s*IsospinMatrix\s*=\s*10,\s*"
+            r"SpinMatrix\s*=\s*11,\s*WilsonVector\s*=\s*12,\s*"
+            r"Char\s*=\s*13,\s*Coordinate\s*=\s*14,\s*"
+            r"CoordinateD\s*=\s*15,\s*\};",
         )
         self.assertIn("static_cast<std::uint32_t>(DataType::None) == 0", dtype_header)
         self.assertNotIn("Int = 5", dtype_header)
@@ -1974,7 +2371,7 @@ class TestDataTypeCppContract(unittest.TestCase):
             dtype_header.count("static constexpr bool is_complex = true;"), 2
         )
         self.assertEqual(
-            dtype_header.count("static constexpr bool is_complex = false;"), 4
+            dtype_header.count("static constexpr bool is_complex = false;"), 6
         )
         for elem in ("ComplexD", "RealD", "ComplexF", "RealF", "Long", "Int"):
             self.assertIn(f"struct IsBasicLatDataType<{elem}> {{", dtype_header)
@@ -2023,10 +2420,10 @@ class TestCythonLatDataElementTypeCleanup(unittest.TestCase):
         patterns = (
             r"void\s+lat_data_from_points_selection\(LatData&\s+ld,",
             r"void\s+points_selection_from_lat_data\(PointsSelection&\s+psel,\s+const LatData&\s+ld",
-            r"void\s+lat_data_from_selected_points\[M\]\(LatData&\s+ld,",
-            r"void\s+selected_points_from_lat_data\[M\]\(SelectedPoints\[M\]&\s+sp,\s+const LatData&\s+ld",
-            r"void\s+contract_pion\(LatData&\s+ld,\s+const\s+Prop&",
-            r"void\s+contract_chvp3\(LatData&\s+ld,\s+const\s+SelProp&",
+            r"void\s+lat_data_from_selected_points\(LatData&\s+ld,\s+const SelectedPoints&\s+sp\)",
+            r"void\s+selected_points_from_lat_data\(SelectedPoints&\s+sp,\s+const LatData&\s+ld\)",
+            r"void\s+contract_pion\(LatData&\s+ld,\s+const\s+(?:Field|SelectedField)&\s+prop",
+            r"void\s+contract_chvp3\(LatData&\s+ld,\s+const\s+SelectedField&\s+prop",
         )
         for pattern in patterns:
             with self.subTest(pattern=pattern):
@@ -2161,9 +2558,9 @@ class TestGlbSumInPlaceCppContract(unittest.TestCase):
         self.assertNotIn("struct IsDataContainerType {", utils_mpi_text)
         self.assertEqual(utils_mpi_text.count("struct IsDataContainerType<"), 9)
         for container in (
-            "SelectedField<N>",
+            "SelectedFieldT<N>",
             "SelectedFieldG<N>",
-            "Field<N>",
+            "FieldT<N>",
             "FieldG<N>",
             "FieldM<N, civ>",
             "GaugeFieldT<D>",
@@ -2246,38 +2643,38 @@ class TestFieldSelectedGuardContract(unittest.TestCase):
             "template <>\nstruct IsBasicDataType<Geometry> {"
         )
         field_pos = self.core_text.index(
-            "template <typename M, QLAT_ENABLE_IF(IsDataValueType<M>::value)>\n"
-            "struct API Field {"
+            "template <typename M, QLAT_ENABLE_IF(IsBasicFieldType<M>::value)>\n"
+            "struct API FieldT {"
         )
         self.assertLess(geometry_pos, registration_pos)
         self.assertLess(registration_pos, field_pos)
 
     def test_field_and_selected_class_head_guards(self):
         self.assertIn(
-            "template <typename M, QLAT_ENABLE_IF(IsDataValueType<M>::value)>\n"
-            "struct API Field {",
+            "template <typename M, QLAT_ENABLE_IF(IsBasicFieldType<M>::value)>\n"
+            "struct API FieldT {",
             self.core_text,
         )
         self.assertIn(
-            "template <typename M, QLAT_ENABLE_IF(IsDataValueType<M>::value)>\n"
-            "struct API SelectedField {",
+            "template <typename M, QLAT_ENABLE_IF(IsBasicFieldType<M>::value)>\n"
+            "struct API SelectedFieldT {",
             self.core_text,
         )
         self.assertIn(
-            "template <typename M, QLAT_ENABLE_IF(IsDataValueType<M>::value)>\n"
-            "struct API SelectedPoints;",
+            "template <typename M, QLAT_ENABLE_IF(IsBasicFieldType<M>::value)>\n"
+            "struct API SelectedPointsT;",
             self.core_text,
         )
         self.assertIn(
-            "template <typename M, QLAT_ENABLE_IF_ND(IsDataValueType<M>::value)>\n"
-            "struct API SelectedPoints {",
+            "template <typename M, QLAT_ENABLE_IF_ND(IsBasicFieldType<M>::value)>\n"
+            "struct API SelectedPointsT {",
             self.core_text,
         )
         self.assertEqual(
-            self.core_text.count("QLAT_ENABLE_IF(IsDataValueType<M>::value)"), 3
+            self.core_text.count("QLAT_ENABLE_IF(IsBasicFieldType<M>::value)"), 3
         )
         self.assertEqual(
-            self.core_text.count("QLAT_ENABLE_IF_ND(IsDataValueType<M>::value) B"),
+            self.core_text.count("QLAT_ENABLE_IF_ND(IsBasicFieldType<M>::value) B"),
             15,
         )
 

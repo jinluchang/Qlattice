@@ -6,10 +6,12 @@
 
 #include <qlat/qlat.h>
 #include <qlat/vector_utils/utils_field_gpu.h>
+#include <qlat/vector_utils/utils_gauge_box.h>
 #include <qlat/vector_utils/utils_geo_cache.h>
 
 #include <cstdlib>
 #include <iostream>
+#include <utility>
 #include <vector>
 
 using namespace qlat;
@@ -38,7 +40,6 @@ Geometry make_geo(const Int eo)
 template <typename F>
 void set_cpu(F& f)
 {
-  f.geo.set_mem_type(MemType::Cpu);
   f.field.set_mem_type(MemType::Cpu);
 }
 
@@ -64,6 +65,8 @@ void test_helpers_and_cache()
           "cache test starts with shared owned geometry");
   const Geometry* shared_box_p = (const Geometry*)memory_p(shared_box);
   set_geo_box(view_box, geo, MemType::Cpu);
+  require(view_box.get_mem_type() == MemType::Both,
+          "set_geo_box forces Geometry box memory type to Both");
   require(view_box.memory_view.is_slot_owned() and
               view_box.memory_view.get_slot_ref_count() == 1 and
               view_box.can_write_memory(),
@@ -87,7 +90,6 @@ void test_helpers_and_cache()
               not a.can_write_memory(),
           "swap_geo_boxes test starts with a shared box");
   box<Geometry> b;
-  b.set_mem_type(MemType::Cpu);
   b.set(other);
   const Geometry* b_ptr = (const Geometry*)memory_p(b);
   swap_geo_boxes(a, b);
@@ -109,17 +111,17 @@ void test_helpers_and_cache()
   const Geometry& cached = get_geo_cache(geo);
   const Geometry cached_before = cached;
   const Geometry* cached_ptr = &cached;
-  Field<Char> f;
+  FieldT<Char> f;
   set_cpu(f);
   f.init(cached, 1);
   require(memory_p(f.geo) != cached_ptr,
-          "Field::init allocates its own geometry box");
+          "FieldT::init allocates its own geometry box");
   f.set_geo_eo(2);
-  require(f.get_geo().eo == 2, "Field::set_geo_eo updates the field geometry");
+  require(f.get_geo().eo == 2, "FieldT::set_geo_eo updates the field geometry");
   require(cached.eo == 1,
-          "Field::set_geo_eo leaves the cached Geometry untouched");
+          "FieldT::set_geo_eo leaves the cached Geometry untouched");
   require(cached == cached_before,
-          "Field::set_geo_eo preserves the cached Geometry");
+          "FieldT::set_geo_eo preserves the cached Geometry");
   //
   box<Geometry> cached_box(cached);
   box<Geometry> cache_view(cached_box);
@@ -150,25 +152,25 @@ void test_helpers_and_cache()
 void test_field_cow()
 {
   const Geometry geo = make_geo(1);
-  Field<Char> owner;
+  FieldT<Char> owner;
   set_cpu(owner);
   owner.init(geo, 1);
   set_zero(owner);
   owner.get_elem_offset(0) = 11;
-  Field<Char> view(owner);
+  FieldT<Char> view(owner);
   const Geometry* shared_geo_p = (const Geometry*)memory_p(view.geo);
   require(view.geo.memory_view.is_slot_owned() and
               view.geo.memory_view.get_slot_ref_count() == 2 and
               not view.geo.can_write_memory(),
-          "Field copy construction shares the owner geometry");
+          "FieldT copy construction shares the owner geometry");
   require(memory_p(view.geo) == memory_p(owner.geo),
-          "Field copy construction shares the geometry slot");
+          "FieldT copy construction shares the geometry slot");
   require(view.field.memory_view.is_slot_owned() and
               view.field.memory_view.get_slot_ref_count() == 2 and
               not view.field.can_write_memory(),
-          "Field copy construction shares the field data slot");
+          "FieldT copy construction shares the field data slot");
   require(memory_p(view.field) == memory_p(owner.field),
-          "Field copy construction shares the field data pointer");
+          "FieldT copy construction shares the field data pointer");
   const Geometry owner_geo_before = owner.get_geo();
   view.set_geo_eo(2);
   require(view.get_geo().eo == 2, "view set_geo_eo updates the view geometry");
@@ -187,17 +189,17 @@ void test_field_cow()
   require(view.get_elem_offset(0) == 11,
           "view set_geo_eo keeps the shared field data");
   //
-  // A shared Geometry box in a Field detaches through set_geo_eo.
-  Field<Char> geo_owner;
+  // A shared Geometry box in a FieldT detaches through set_geo_eo.
+  FieldT<Char> geo_owner;
   set_cpu(geo_owner);
   geo_owner.init(geo, 1);
   set_zero(geo_owner);
-  Field<Char> geo_view(geo_owner);
+  FieldT<Char> geo_view(geo_owner);
   const Geometry* geo_owner_p = (const Geometry*)memory_p(geo_owner.geo);
   require(geo_view.geo.memory_view.is_slot_owned() and
               geo_view.geo.memory_view.get_slot_ref_count() == 2 and
               not geo_view.geo.can_write_memory(),
-          "Field copy shares the geometry box");
+          "FieldT copy shares the geometry box");
   geo_view.set_geo_eo(2);
   require(geo_view.geo.memory_view.is_slot_owned() and
               geo_view.geo.memory_view.get_slot_ref_count() == 1 and
@@ -210,7 +212,7 @@ void test_field_cow()
           "set_geo_eo releases the shared geometry handle");
   //
   // set_field_from_pointer shares an existing owned bank slot by pointer.
-  Field<Char> ptr_view(owner);
+  FieldT<Char> ptr_view(owner);
   vector<Char> data;
   data.resize(geo.local_volume_expanded());
   data.set_mem_type(MemType::Cpu);
@@ -239,25 +241,25 @@ void test_field_cow()
   require(
       data.memory_view.get_slot_ref_count() == 1 and data.can_write_memory(),
       "set_field_from_pointer release decrements the bank ref_count");
-  Field<Char> casted = owner.as_type<Char>();
+  FieldT<Char> casted = owner.as_type<Char>();
   require(memory_p(casted.geo) == memory_p(owner.geo),
-          "Field::as_type shares the geometry slot");
+          "FieldT::as_type shares the geometry slot");
   require(memory_p(casted.field) == memory_p(owner.field),
-          "Field::as_type shares the field data slot");
+          "FieldT::as_type shares the field data slot");
   require(casted.geo.memory_view.is_slot_owned() and
               casted.field.memory_view.is_slot_owned() and
               casted.geo.memory_view.get_slot_ref_count() >= 2 and
               casted.field.memory_view.get_slot_ref_count() >= 2 and
               not casted.geo.can_write_memory() and
               not casted.field.can_write_memory(),
-          "Field::as_type is a MemoryView cheap copy");
+          "FieldT::as_type is a MemoryView cheap copy");
 }
 
 void test_selected_field_and_selection()
 {
   const Geometry geo1 = make_geo(1);
   const Geometry geo0 = make_geo(0);
-  SelectedField<Char> sf;
+  SelectedFieldT<Char> sf;
   set_cpu(sf);
   sf.init(geo1, 4, 4);
   set_zero(sf);
@@ -265,13 +267,13 @@ void test_selected_field_and_selection()
   const Geometry* sf_geo_p = (const Geometry*)memory_p(sf.geo);
   const Geometry sf_geo_before = sf.get_geo();
   //
-  SelectedField<Char> view(sf);
+  SelectedFieldT<Char> view(sf);
   require(view.geo.memory_view.is_slot_owned() and
               view.geo.memory_view.get_slot_ref_count() == 2 and
               not view.geo.can_write_memory(),
-          "SelectedField copy construction shares geometry");
+          "SelectedFieldT copy construction shares geometry");
   require(memory_p(view.geo) == memory_p(sf.geo),
-          "SelectedField copy construction shares the geometry slot");
+          "SelectedFieldT copy construction shares the geometry slot");
   view = sf.as_type<Char>();
   require(sf.get_geo() == sf_geo_before, "as_type leaves the source geometry");
   require(view.geo.memory_view.is_slot_owned() and
@@ -284,7 +286,7 @@ void test_selected_field_and_selection()
               not view.field.can_write_memory(),
           "as_type keeps sharing the source field data");
   //
-  SelectedField<Int> view_i;
+  SelectedFieldT<Int> view_i;
   set_cpu(view_i);
   view_i = sf.as_type<Int>();
   require(view_i.get_geo() == sf_geo_before,
@@ -296,48 +298,48 @@ void test_selected_field_and_selection()
   require(memory_p(view_i.geo) != sf_geo_p,
           "as_type cross-type uses a fresh box");
   //
-  SelectedField<Char> assigned;
+  SelectedFieldT<Char> assigned;
   set_cpu(assigned);
   assigned = sf;
   require(assigned.initialized,
-          "SelectedField copy assignment initializes target");
+          "SelectedFieldT copy assignment initializes target");
   require(assigned.get_geo() == sf_geo_before,
-          "SelectedField copy assignment copies geometry");
+          "SelectedFieldT copy assignment copies geometry");
   require(memory_p(assigned.geo) != sf_geo_p,
-          "SelectedField copy assignment uses a fresh box");
+          "SelectedFieldT copy assignment uses a fresh box");
   require(assigned.geo.memory_view.is_slot_owned() and
               assigned.geo.memory_view.get_slot_ref_count() == 1 and
               assigned.geo.can_write_memory(),
-          "SelectedField copy assignment owns geometry");
+          "SelectedFieldT copy assignment owns geometry");
   assigned.get_elem(0, 0) = 7;
   require(sf.get_elem(0, 0) == 5,
-          "SelectedField copy assignment deep-copies field data");
+          "SelectedFieldT copy assignment deep-copies field data");
   require(sf.get_geo() == sf_geo_before,
-          "SelectedField copy assignment leaves source geometry");
+          "SelectedFieldT copy assignment leaves source geometry");
   //
-  // SelectedPoints cheap copy and cross-type MemoryView sharing.
+  // SelectedPointsT cheap copy and cross-type MemoryView sharing.
   PointsSelection psel(geo0.total_site(), 2);
-  SelectedPoints<Char> sp;
+  SelectedPointsT<Char> sp;
   sp.init(psel, (Int)sizeof(Long));
   set_zero(sp);
-  SelectedPoints<Char> sp_view(sp);
+  SelectedPointsT<Char> sp_view(sp);
   require(sp_view.points.memory_view.is_slot_owned() and
               sp_view.points.memory_view.get_slot_ref_count() == 2 and
               not sp_view.points.can_write_memory(),
-          "SelectedPoints copy construction shares the points slot");
+          "SelectedPointsT copy construction shares the points slot");
   require(memory_p(sp_view.points) == memory_p(sp.points),
-          "SelectedPoints copy construction shares the points pointer");
-  SelectedPoints<Long> sp_cast = sp.as_type<Long>();
+          "SelectedPointsT copy construction shares the points pointer");
+  SelectedPointsT<Long> sp_cast = sp.as_type<Long>();
   require(sp_cast.n_points == sp.n_points,
-          "SelectedPoints::as_type keeps n_points");
+          "SelectedPointsT::as_type keeps n_points");
   require(sp_cast.multiplicity == 1,
-          "SelectedPoints::as_type converts multiplicity");
+          "SelectedPointsT::as_type converts multiplicity");
   require(sp_cast.points.memory_view.is_slot_owned() and
               sp_cast.points.memory_view.get_slot_ref_count() == 3 and
               not sp_cast.points.can_write_memory(),
-          "SelectedPoints::as_type shares the points slot");
+          "SelectedPointsT::as_type shares the points slot");
   require(memory_p(sp_cast.points) == memory_p(sp.points),
-          "SelectedPoints::as_type shares the points pointer");
+          "SelectedPointsT::as_type shares the points pointer");
   //
   // set_field_selection deep-copies FieldRank geometry and data.
   FieldRank f_rank;
@@ -405,21 +407,21 @@ void test_geo_from_psel_and_qswap()
   require(shared_box.memory_view.get_slot_ref_count() == 1,
           "set_geo_from_psel releases the shared handle");
   //
-  // qswap_cast Field/SelectedPoints returns a new Geometry and does not write
+  // qswap_cast FieldT/SelectedPointsT returns a new Geometry and does not write
   // the caller's Geometry argument.
   const Geometry geo1 = make_geo(1);
-  Field<Char> f;
+  FieldT<Char> f;
   set_cpu(f);
   f.init(geo1, 1);
   set_zero(f);
   f.get_elem_offset(0) = 9;
   const Geometry f_geo_before = f.get_geo();
-  SelectedPoints<Char> sp;
+  SelectedPointsT<Char> sp;
   Geometry extracted = qswap_cast(f, sp);
   require(extracted == f_geo_before,
           "qswap_cast returns the extracted Geometry");
   require(not f.initialized, "qswap_cast marks the source field uninitialized");
-  require(sp.initialized, "qswap_cast initializes the SelectedPoints");
+  require(sp.initialized, "qswap_cast initializes the SelectedPointsT");
   require(sp.get_elem(0) == 9, "qswap_cast moves the field data");
   const Geometry input_before = extracted;
   Geometry restored = qswap_cast(f, sp, extracted);
@@ -432,22 +434,22 @@ void test_geo_from_psel_and_qswap()
   require(not restored.initialized,
           "qswap_cast returns an empty Geometry when restoring");
   //
-  SelectedField<Char> sf;
+  SelectedFieldT<Char> sf;
   set_cpu(sf);
   sf.init(geo1, 4, 1);
   set_zero(sf);
   const Geometry sf_geo_before = sf.get_geo();
-  SelectedPoints<Char> ssp;
+  SelectedPointsT<Char> ssp;
   Geometry sf_extracted = qswap_cast(sf, ssp);
   require(sf_extracted == sf_geo_before,
-          "SelectedField qswap_cast returns the extracted Geometry");
-  require(not sf.initialized, "SelectedField qswap_cast clears the source");
+          "SelectedFieldT qswap_cast returns the extracted Geometry");
+  require(not sf.initialized, "SelectedFieldT qswap_cast clears the source");
   Geometry sf_restored = qswap_cast(sf, ssp, sf_extracted);
-  require(sf.initialized, "SelectedField qswap_cast restores the source");
+  require(sf.initialized, "SelectedFieldT qswap_cast restores the source");
   require(sf.get_geo() == sf_geo_before,
-          "SelectedField qswap_cast restores the geometry");
+          "SelectedFieldT qswap_cast restores the geometry");
   require(not sf_restored.initialized,
-          "SelectedField qswap_cast returns empty when restoring");
+          "SelectedFieldT qswap_cast returns empty when restoring");
 }
 
 void test_dslash_shared_geometry()
@@ -540,6 +542,8 @@ void test_fieldg_external_alias()
           "FieldG raw path shares the external pointer");
   require(alias.field[0] == ComplexD(3.0, 4.0),
           "FieldG raw path reads the external buffer");
+  require(alias.geo.get_mem_type() == MemType::Both,
+          "FieldG point path keeps geometry box Both");
   raw[1] = ComplexD(5.0, 6.0);
   require(alias.field[1] == ComplexD(5.0, 6.0),
           "FieldG raw path observes external writes");
@@ -549,7 +553,7 @@ void test_fieldg_external_alias()
   ((ComplexD*)get_data(alias).data())[2] = ComplexD(7.0, 8.0);
   require(raw[2] == ComplexD(7.0, 8.0),
           "FieldG base field writes the external buffer in place");
-  Field<ComplexD> shared_field;
+  FieldT<ComplexD> shared_field;
   Vector<ComplexD> raw_vec(raw.data(), V);
   set_field_from_pointer(shared_field, raw_vec, geo, 1, MemType::Cpu);
   require(shared_field.field.memory_view.is_slot_external() and
@@ -571,6 +575,289 @@ void test_fieldg_external_alias()
           "FieldG release clears the external handle");
 }
 
+void test_mem_type_default_and_isolation()
+{
+  const Geometry geo = make_geo(0);
+  // box/boxGeneric default to MemType::Both; vectors and Field payloads keep
+  // get_default_mem_type().
+  box<Geometry> empty_box;
+  require(empty_box.get_mem_type() == MemType::Both,
+          "empty box<Geometry> defaults to MemType::Both");
+  box<Geometry> value_box(geo);
+  require(value_box.get_mem_type() == MemType::Both,
+          "box<Geometry> value constructor defaults to MemType::Both");
+  require(value_box().eo == geo.eo, "box<Geometry> value constructor copies value");
+  vector<RealD> default_vector;
+  require(default_vector.get_mem_type() == get_default_mem_type(),
+          "vector payload keeps get_default_mem_type()");
+  //
+  FieldT<RealD> f;
+  f.init(geo, 1);
+  require(f.geo.get_mem_type() == MemType::Both,
+          "FieldT geometry box defaults to MemType::Both");
+  require(f.field.get_mem_type() == get_default_mem_type(),
+          "FieldT payload defaults to get_default_mem_type()");
+  f.set_mem_type(MemType::Both);
+  require(f.field.get_mem_type() == MemType::Both,
+          "FieldT::set_mem_type updates payload memory type");
+  require(f.geo.get_mem_type() == MemType::Both,
+          "FieldT::set_mem_type is payload-only and keeps geometry Both");
+  f.set_mem_type(MemType::Cpu);
+  require(f.field.get_mem_type() == MemType::Cpu,
+          "FieldT::set_mem_type can return payload to Cpu");
+  require(f.geo.get_mem_type() == MemType::Both,
+          "FieldT geometry box remains Both when payload is Cpu");
+  //
+  SelectedFieldT<RealD> sf;
+  sf.init(geo, 1, 1);
+  require(sf.geo.get_mem_type() == MemType::Both,
+          "SelectedFieldT geometry box defaults to MemType::Both");
+  require(sf.field.get_mem_type() == get_default_mem_type(),
+          "SelectedFieldT payload defaults to get_default_mem_type()");
+  sf.set_mem_type(MemType::Both);
+  require(sf.field.get_mem_type() == MemType::Both,
+          "SelectedFieldT::set_mem_type updates payload memory type");
+  require(
+      sf.geo.get_mem_type() == MemType::Both,
+      "SelectedFieldT::set_mem_type is payload-only and keeps geometry Both");
+  sf.set_mem_type(MemType::Cpu);
+  require(sf.field.get_mem_type() == MemType::Cpu,
+          "SelectedFieldT::set_mem_type can return payload to Cpu");
+  require(sf.geo.get_mem_type() == MemType::Both,
+          "SelectedFieldT geometry box remains Both when payload is Cpu");
+  sf.set_mem_type(MemType::Both);
+  require(sf.field.get_mem_type() == MemType::Both,
+          "SelectedFieldT::set_mem_type restores payload memory type");
+  //
+  Field gf(geo, 1, FieldElemType::RealD);
+  require(gf.get_mem_type() == get_default_mem_type(),
+          "generic Field payload defaults to get_default_mem_type()");
+  require(gf.as_typed<RealD>().geo.get_mem_type() == MemType::Both,
+          "generic Field geometry box defaults to MemType::Both");
+  gf.set_mem_type(MemType::Both);
+  require(gf.get_mem_type() == MemType::Both,
+          "generic Field::set_mem_type updates payload memory type");
+  require(
+      gf.as_typed<RealD>().geo.get_mem_type() == MemType::Both,
+      "generic Field::set_mem_type is payload-only and keeps geometry Both");
+  gf.set_mem_type(MemType::Cpu);
+  require(gf.get_mem_type() == MemType::Cpu,
+          "generic Field::set_mem_type returns payload to Cpu");
+  require(gf.as_typed<RealD>().geo.get_mem_type() == MemType::Both,
+          "generic Field geometry box remains Both when payload is Cpu");
+  //
+  SelectedField gsf = SelectedField::from_typed(sf);
+  require(gsf.get_mem_type() == MemType::Both,
+          "generic SelectedField reports payload memory type");
+  gsf.set_mem_type(MemType::Cpu);
+  require(gsf.get_mem_type() == MemType::Cpu,
+          "generic SelectedField::set_mem_type updates payload memory type");
+  require(gsf.as_typed<RealD>().geo.get_mem_type() == MemType::Both,
+          "generic SelectedField geometry box remains Both");
+  //
+  SelectedPointsT<RealD> sp;
+  sp.init(2, 1, PointsDistType::Full);
+  require(sp.points.get_mem_type() == get_default_mem_type(),
+          "SelectedPointsT payload defaults to get_default_mem_type()");
+  SelectedPoints gsp = SelectedPoints::from_typed(sp);
+  gsp.set_mem_type(MemType::Both);
+  require(gsp.get_mem_type() == MemType::Both,
+          "generic SelectedPoints::set_mem_type updates payload memory type");
+  gsp.set_mem_type(MemType::Cpu);
+  require(gsp.get_mem_type() == MemType::Cpu,
+          "generic SelectedPoints::set_mem_type returns payload to Cpu");
+}
+
+void test_geometry_box_both_lifecycle()
+{
+  const Geometry geo = make_geo(0);
+  const Geometry geo2 = make_geo(2);
+  //
+  // Every FieldT lifecycle operation keeps the geometry box Both.
+  FieldT<RealD> owner;
+  owner.init(geo, 1);
+  require(owner.geo.get_mem_type() == MemType::Both,
+          "FieldT init keeps geometry Both");
+  FieldT<RealD> copy(owner);
+  require(copy.geo.get_mem_type() == MemType::Both,
+          "FieldT copy construction keeps geometry Both");
+  FieldT<RealD> moved(std::move(copy));
+  require(moved.geo.get_mem_type() == MemType::Both and
+              copy.geo.get_mem_type() == MemType::Both,
+          "FieldT move construction keeps geometry Both");
+  FieldT<RealD> assigned;
+  assigned.init(geo, 1);
+  assigned = owner;
+  require(assigned.geo.get_mem_type() == MemType::Both,
+          "FieldT copy assignment keeps geometry Both");
+  FieldT<RealD> move_assigned;
+  move_assigned.init(geo, 1);
+  move_assigned = std::move(assigned);
+  require(move_assigned.geo.get_mem_type() == MemType::Both and
+              assigned.geo.get_mem_type() == MemType::Both,
+          "FieldT move assignment keeps geometry Both");
+  FieldT<RealD> zeroed;
+  zeroed.init_zero(geo, 1);
+  require(zeroed.geo.get_mem_type() == MemType::Both,
+          "FieldT init_zero keeps geometry Both");
+  FieldT<RealD> init_from;
+  init_from.init(owner);
+  require(init_from.geo.get_mem_type() == MemType::Both,
+          "FieldT init-from-field keeps geometry Both");
+  FieldT<RealD> casted = owner.as_type<RealD>();
+  require(casted.geo.get_mem_type() == MemType::Both,
+          "FieldT as_type keeps geometry Both");
+  FieldT<RealD> regeo;
+  regeo.init(make_geo(1), 1);
+  regeo.set_geo_eo(2);
+  require(regeo.geo.get_mem_type() == MemType::Both,
+          "FieldT set_geo_eo keeps geometry Both");
+  regeo.set_geo(geo2);
+  require(regeo.geo.get_mem_type() == MemType::Both,
+          "FieldT set_geo keeps geometry Both");
+  FieldT<RealD> swap1;
+  swap1.init(geo, 1);
+  FieldT<RealD> swap2;
+  swap2.init(geo2, 1);
+  qswap(swap1, swap2);
+  require(swap1.geo.get_mem_type() == MemType::Both and
+              swap2.geo.get_mem_type() == MemType::Both,
+          "FieldT qswap keeps geometry Both");
+  //
+  // A non-Both geometry label from a raw box mutation is repaired by copy,
+  // assignment, and init-from-field paths.
+  FieldT<RealD> corrupt;
+  corrupt.init(geo, 1);
+  corrupt.geo.set_mem_type(MemType::Cpu);
+  FieldT<RealD> repaired_copy(corrupt);
+  require(repaired_copy.geo.get_mem_type() == MemType::Both and
+              corrupt.geo.get_mem_type() == MemType::Both,
+          "FieldT copy repairs geometry box to Both");
+  corrupt.geo.set_mem_type(MemType::Cpu);
+  corrupt = owner;
+  require(corrupt.geo.get_mem_type() == MemType::Both,
+          "FieldT assignment repairs geometry box to Both");
+  //
+  SelectedFieldT<RealD> sf;
+  sf.init(geo, 1, 1);
+  require(sf.geo.get_mem_type() == MemType::Both,
+          "SelectedFieldT init keeps geometry Both");
+  SelectedFieldT<RealD> sf_copy(sf);
+  require(sf_copy.geo.get_mem_type() == MemType::Both,
+          "SelectedFieldT copy construction keeps geometry Both");
+  SelectedFieldT<RealD> sf_moved(std::move(sf_copy));
+  require(sf_moved.geo.get_mem_type() == MemType::Both and
+              sf_copy.geo.get_mem_type() == MemType::Both,
+          "SelectedFieldT move construction keeps geometry Both");
+  SelectedFieldT<RealD> sf_assigned;
+  sf_assigned.init(geo, 1, 1);
+  sf_assigned = sf;
+  require(sf_assigned.geo.get_mem_type() == MemType::Both,
+          "SelectedFieldT copy assignment keeps geometry Both");
+  SelectedFieldT<RealD> sf_move_assigned;
+  sf_move_assigned.init(geo, 1, 1);
+  sf_move_assigned = std::move(sf_assigned);
+  require(sf_move_assigned.geo.get_mem_type() == MemType::Both and
+              sf_assigned.geo.get_mem_type() == MemType::Both,
+          "SelectedFieldT move assignment keeps geometry Both");
+  SelectedFieldT<RealD> sf_casted = sf.as_type<RealD>();
+  require(sf_casted.geo.get_mem_type() == MemType::Both,
+          "SelectedFieldT as_type keeps geometry Both");
+  SelectedFieldT<RealD> sf_regeo;
+  sf_regeo.init(geo, 1, 1);
+  sf_regeo.set_geo_eo(2);
+  require(sf_regeo.geo.get_mem_type() == MemType::Both,
+          "SelectedFieldT set_geo_eo keeps geometry Both");
+  sf_regeo.set_geo(geo2);
+  require(sf_regeo.geo.get_mem_type() == MemType::Both,
+          "SelectedFieldT set_geo keeps geometry Both");
+  SelectedFieldT<RealD> sf_corrupt;
+  sf_corrupt.init(geo, 1, 1);
+  sf_corrupt.geo.set_mem_type(MemType::Cpu);
+  SelectedFieldT<RealD> sf_repaired(sf_corrupt);
+  require(sf_repaired.geo.get_mem_type() == MemType::Both and
+              sf_corrupt.geo.get_mem_type() == MemType::Both,
+          "SelectedFieldT copy repairs geometry box to Both");
+  //
+  // Generic type-erased handles and FieldSelection metadata keep Both.
+  Field gf(geo, 1, FieldElemType::RealD);
+  require(gf.as_typed<RealD>().geo.get_mem_type() == MemType::Both,
+          "generic Field creation keeps geometry Both");
+  Field gf_copy(gf);
+  require(gf_copy.as_typed<RealD>().geo.get_mem_type() == MemType::Both,
+          "generic Field copy construction keeps geometry Both");
+  Field gf_assigned;
+  gf_assigned = gf;
+  require(gf_assigned.as_typed<RealD>().geo.get_mem_type() == MemType::Both,
+          "generic Field copy assignment keeps geometry Both");
+  gf.as_typed<RealD>().geo.set_mem_type(MemType::Cpu);
+  Field gf_repaired(gf);
+  require(gf_repaired.as_typed<RealD>().geo.get_mem_type() == MemType::Both and
+              gf.as_typed<RealD>().geo.get_mem_type() == MemType::Both,
+          "generic Field copy repairs geometry box to Both");
+  SelectedField gsf = SelectedField::from_typed(sf);
+  require(gsf.as_typed<RealD>().geo.get_mem_type() == MemType::Both,
+          "generic SelectedField creation keeps geometry Both");
+  SelectedField gsf_copy(gsf);
+  require(gsf_copy.as_typed<RealD>().geo.get_mem_type() == MemType::Both,
+          "generic SelectedField copy construction keeps geometry Both");
+  SelectedField gsf_assigned;
+  gsf_assigned = gsf;
+  require(gsf_assigned.as_typed<RealD>().geo.get_mem_type() == MemType::Both,
+          "generic SelectedField copy assignment keeps geometry Both");
+  FieldRank f_rank;
+  f_rank.init(geo, 1);
+  require(f_rank.geo.get_mem_type() == MemType::Both,
+          "FieldRank init keeps geometry Both");
+  FieldSelection fsel;
+  set_field_selection(fsel, f_rank);
+  require(fsel.f_rank.geo.get_mem_type() == MemType::Both,
+          "FieldSelection keeps geometry Both");
+  //
+  // Caches and helpers never introduce a non-Both Geometry box.
+  box<Geometry> cache_box(geo, MemType::Cpu);
+  require(cache_box.get_mem_type() == MemType::Cpu,
+          "raw box starts with requested Cpu label");
+  get_geo_cache_resize(geo, Coordinate(0, 0, 0, 0), Coordinate(0, 0, 0, 0),
+                       cache_box);
+  require(cache_box.get_mem_type() == MemType::Both,
+          "get_geo_cache_resize forces target box Both");
+  box<Geometry> non_both(geo, MemType::Cpu);
+  set_geo_box(non_both, geo, MemType::Uvm);
+  require(non_both.get_mem_type() == MemType::Both,
+          "set_geo_box forces target box Both");
+  box<Geometry> swap_a(geo, MemType::Cpu);
+  box<Geometry> swap_b(geo, MemType::Uvm);
+  swap_geo_boxes(swap_a, swap_b);
+  require(swap_a.get_mem_type() == MemType::Both and
+              swap_b.get_mem_type() == MemType::Both,
+          "swap_geo_boxes forces both boxes Both");
+  //
+  // FieldBoxT constructors/init/copy/assign/move keep Both.
+  FieldM<RealD, 9> fm;
+  fm.init(geo, 9);
+  FieldBoxT<RealD, Su3::u9> fb;
+  require(fb.geo.get_mem_type() == MemType::Both,
+          "FieldBoxT default keeps geometry Both");
+  fb.init(fm);
+  require(fb.geo.get_mem_type() == MemType::Both,
+          "FieldBoxT init keeps geometry Both");
+  FieldBoxT<RealD, Su3::u9> fb_copy(fb);
+  require(fb_copy.geo.get_mem_type() == MemType::Both,
+          "FieldBoxT copy construction keeps geometry Both");
+  FieldBoxT<RealD, Su3::u9> fb_assigned;
+  fb_assigned = fb;
+  require(fb_assigned.geo.get_mem_type() == MemType::Both,
+          "FieldBoxT copy assignment keeps geometry Both");
+  FieldBoxT<RealD, Su3::u9> fb_move_assigned;
+  fb_move_assigned = std::move(fb_assigned);
+  require(fb_move_assigned.geo.get_mem_type() == MemType::Both,
+          "FieldBoxT move assignment keeps geometry Both");
+  fb_move_assigned.clear();
+  require(fb_move_assigned.geo.get_mem_type() == MemType::Both,
+          "FieldBoxT clear keeps geometry Both");
+}
+
 }  // namespace
 
 int main()
@@ -582,6 +869,8 @@ int main()
     test_geo_from_psel_and_qswap();
     test_dslash_shared_geometry();
     test_fieldg_external_alias();
+    test_mem_type_default_and_isolation();
+    test_geometry_box_both_lifecycle();
   } catch (const std::exception& e) {
     std::cerr << "FAILED with exception: " << e.what() << std::endl;
     return 1;

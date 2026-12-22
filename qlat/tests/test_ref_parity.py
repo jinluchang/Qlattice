@@ -895,6 +895,38 @@ class TestSmearParity(unittest.TestCase):
                     np.array_equal(qr_field.get_array_from_field(gf_ref), before_ref)
                 )
 
+    def test_prop_smear_standard_constant_field_is_preserved(self):
+        # Regression for the box-Both dual-buffer path: prop_smear's momentum
+        # factors are built on the host and read inside its qacc kernel.  With
+        # unit gauge links and a constant propagator every smearing step must
+        # be the identity; host-only writes to the factors used to leave the
+        # accelerator copy stale and produced NaN on CUDA/cudasupport.
+        geo = self.geo
+        prop = q.Prop(geo)
+        prop.set_zero()
+        arr = np.asarray(prop)
+        arr[...] = 0.0
+        arr[..., 0, 0] = 1.0
+        before = gather_field_array(prop)
+        gf = q.GaugeField(geo)
+        gf.set_unit()
+        coef = 0.6
+        nsmear = 2
+        for smear_in_time_dir in (False, True):
+            with self.subTest(smear_in_time_dir=smear_in_time_dir):
+                gf1 = q.mk_left_expanded_field(gf)
+                out = q.prop_smear(
+                    prop,
+                    gf1,
+                    coef,
+                    nsmear,
+                    smear_in_time_dir=smear_in_time_dir,
+                    mode="standard",
+                )
+                after = gather_field_array(out)
+                self.assertTrue(np.all(np.isfinite(after)))
+                self.assertLessEqual(get_max_difference(after, before), 1e-12)
+
 ### -------------------------------------------------------------------
 
 class TestWilsonFlowParity(unittest.TestCase):
