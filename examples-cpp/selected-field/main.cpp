@@ -15,7 +15,7 @@ inline void demo()
   RngState rs = RngState("selected-field");
   //
   displayln_info(fname + ssprintf(": init field 'f'"));
-  Field<ComplexD> f;
+  FieldT<ComplexD> f;
   f.init(geo, 2);
   set_zero(f);
   //
@@ -69,8 +69,8 @@ inline void demo()
   displayln_info(fname + ssprintf(": compute crc32=%06X.", field_crc32(f)));
   //
   displayln_info(fname +
-                 ssprintf(": declare 'sf' or type 'SelectedField<ComplexD>'"));
-  SelectedField<ComplexD> sf;
+                 ssprintf(": declare 'sf' or type 'SelectedFieldT<ComplexD>'"));
+  SelectedFieldT<ComplexD> sf;
   //
   displayln_info(
       fname + ssprintf(": 'sf' only store the selected points' data of 'f'"));
@@ -161,7 +161,7 @@ inline void test(const std::string& tag, const Long n_per_tslice)
   qmkdir_info("huge-data");
   qmkdir_info("huge-data/" + tag);
   // init f
-  Field<ComplexD> f;
+  FieldT<ComplexD> f;
   f.init(geo, 2);
   set_zero(f);
   // init fsel
@@ -188,7 +188,7 @@ inline void test(const std::string& tag, const Long n_per_tslice)
   set_zero(f);
   set_u_rand(f, rs.split("f-init"));
   displayln_info(ssprintf(": %06X <- f-init", field_crc32(f)));
-  SelectedField<ComplexD> sf;
+  SelectedFieldT<ComplexD> sf;
   set_selected_field(sf, f, fsel);
   set_zero(f);
   set_u_rand(f, rs.split("f-init-1"));
@@ -273,7 +273,7 @@ inline void test_grid(const std::string& tag, const Long n_per_tslice)
   qmkdir_info("huge-data");
   qmkdir_info("huge-data/" + tag);
   // init f
-  Field<ComplexD> f;
+  FieldT<ComplexD> f;
   f.init(geo, 2);
   set_zero(f);
   // init fsel
@@ -300,7 +300,7 @@ inline void test_grid(const std::string& tag, const Long n_per_tslice)
   set_zero(f);
   set_u_rand(f, rs.split("f-init"));
   displayln_info(ssprintf(": %06X <- f-init", field_crc32(f)));
-  SelectedField<ComplexD> sf;
+  SelectedFieldT<ComplexD> sf;
   set_selected_field(sf, f, fsel);
   set_zero(f);
   set_u_rand(f, rs.split("f-init-1"));
@@ -354,24 +354,24 @@ inline void test_selected_points(const std::string& tag, const Long n_points)
   }
   qassert(psel == psel_load);
   //
-  Field<ComplexD> f;
+  FieldT<ComplexD> f;
   f.init(geo, 2);
   set_zero(f);
   set_u_rand(f, rs.split("f-init"));
   displayln_info(ssprintf(": %06X <- f-init", field_crc32(f)));
   //
-  Field<ComplexD> f1;
+  FieldT<ComplexD> f1;
   f1 = f;
   only_keep_selected_points(f1, psel);
   const crc32_t crc1 = field_crc32(f1);
   displayln_info(ssprintf(": %06X <- f1 only selected", crc1));
   //
-  SelectedPoints<ComplexD> sp;
+  SelectedPointsT<ComplexD> sp;
   set_selected_points(sp, f, psel);
   save_selected_points(sp, "huge-data/" + tag + "/f.lat", true);
-  SelectedPoints<ComplexD> sp2;
+  SelectedPointsT<ComplexD> sp2;
   load_selected_points(sp2, "huge-data/" + tag + "/f.lat", true);
-  Field<ComplexD> f2;
+  FieldT<ComplexD> f2;
   set_field_selected(f2, sp2, f.geo(), psel);
   const crc32_t crc2 = field_crc32(f2);
   displayln_info(ssprintf(": %06X <- f2 set and set", crc2));
@@ -384,12 +384,12 @@ inline void test_selected_points(const std::string& tag, const Long n_points)
   const std::string path = "huge-data/" + tag + "/fields";
   {
     ShuffledFieldsWriter sfw(path, new_size_node);
-    SelectedField<ComplexD> sf_tmp;
+    SelectedFieldT<ComplexD> sf_tmp;
     set_selected_field(sf_tmp, f, sbs.fsel);
     write(sfw, "f.psel", sbs, sf_tmp);
     sfw.close();
   }
-  Field<ComplexD> f3;
+  FieldT<ComplexD> f3;
   {
     ShuffledFieldsReader sfr(path);
     read(sfr, "f.psel", f3);
@@ -410,20 +410,20 @@ inline void test_shift(const std::string& tag, const Long n_per_tslice,
   Geometry geo;
   geo.init(total_site);
   RngState rs = RngState("test_shift");
-  Field<ComplexD> f;
+  FieldT<ComplexD> f;
   f.init(geo, 2);
   set_zero(f);
   set_u_rand(f, rs.split("f-init"));
   displayln_info(fname + ssprintf(": f crc32 = %08X", field_crc32(f)));
-  SelectedField<ComplexD> sf;
+  SelectedFieldT<ComplexD> sf;
   const PointsSelection psel =
       mk_random_points_selection(total_site, n_points, rs.split("psel"));
   FieldSelection fsel;
   set_field_selection(fsel, total_site, n_per_tslice, rs.split("fsel"), psel);
   set_selected_field(sf, f, fsel);
-  SelectedField<ComplexD> sf0;
+  SelectedFieldT<ComplexD> sf0;
   sf0 = sf;
-  Field<ComplexD> f0;
+  FieldT<ComplexD> f0;
   set_field_selected(f0, sf, fsel);
   displayln_info(fname +
                  ssprintf(": f0 (with sparse) crc32 = %08X", field_crc32(f0)));

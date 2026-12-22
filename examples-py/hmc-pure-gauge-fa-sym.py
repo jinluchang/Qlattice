@@ -2,31 +2,29 @@
 
 import argparse
 import math as m
-import numpy as np
 from pprint import pformat
 
-import qlat as q
-
+import numpy as np
 from qlat_scripts.v1 import (
-    load_path_list,
-    get_save_path,
+    get_job_seed,
     get_load_path,
     get_param,
-    set_param,
-    get_job_seed,
+    get_save_path,
+    load_path_list,
     run_params,
+    set_param,
 )
 
+import qlat as q
 from qlat import (
-    FieldRealD,
     GaugeField,
     GaugeMomentum,
+    gf_hamilton_node,
+    gm_hamilton_node_fa,
     metropolis_accept,
+    project_gauge_transform,
     set_gm_force,
     set_gm_force_dual,
-    gm_hamilton_node_fa,
-    gf_hamilton_node,
-    project_gauge_transform,
 )
 
 load_path_list[:] = [
@@ -66,7 +64,6 @@ class MomentumAutoCorr:
         self.gm_dual = gm_dual.copy()
         self.sel_list = sel_list
         self.sel_dual_list = sel_dual_list
-        #
         self.add_mac(gm, gm_dual, 0.0)
 
     @q.timer
@@ -569,8 +566,8 @@ def run_topo_info(job_tag, traj, gf):
         "runge-kutta",
     ]
     (
-        topo_list,
-        energy_list,
+        _topo_list,
+        _energy_list,
     ) = q.smear_measure_topo(
         gf.copy(),
         smear_info_list=smear_info_list,
@@ -605,8 +602,8 @@ def run_hmc(job_tag):
     geo = q.Geometry(total_site)
     rs = q.RngState(f"run_hmc-{get_job_seed(job_tag)}")
     gf = q.GaugeField(geo)
-    mf = FieldRealD(geo, 4)
-    mf_dual = FieldRealD(geo, 4)
+    mf = q.Field(q.ElemTypeRealD, geo, 4)
+    mf_dual = q.Field(q.ElemTypeRealD, geo, 4)
     gm = GaugeMomentum(geo)
     gm_dual = GaugeMomentum(geo)
     mom_auto_corr = MomentumAutoCorr()
@@ -661,7 +658,7 @@ def run_hmc(job_tag):
             mom_auto_corr=mom_auto_corr,
         )
         plaq = gf.plaq()
-        info = dict()
+        info = {}
         info["traj"] = traj
         info["plaq"] = plaq
         info["flag"] = flag

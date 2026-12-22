@@ -3,12 +3,14 @@
 import argparse
 import glob
 import pickle
-import qlat as q
+import sys
 
 from qlat_scripts.v1 import (
-    make_psel_from_weight,
     is_test,
+    make_psel_from_weight,
 )
+
+import qlat as q
 
 usage = f"""
 {__file__} --test
@@ -24,9 +26,9 @@ usage = f"""
 @q.timer
 def mk_psel(total_site, rate, rs):
     geo = q.Geometry(total_site)
-    f_weight = q.FieldRealD(geo, 1)
+    f_weight = q.Field(q.ElemTypeRealD, geo, 1)
     f_weight.set_unit()
-    f_rand_01 = q.FieldRealD(geo, 1)
+    f_rand_01 = q.Field(q.ElemTypeRealD, geo, 1)
     f_rand_01.set_rand(rs, 1.0, 0.0)
     psel = make_psel_from_weight(f_weight, f_rand_01, rate)
     return psel
@@ -119,7 +121,7 @@ if __name__ == "__main__":
     sys_args = parse_args()
     if sys_args.usage:
         q.displayln_info(f"Usage:{usage}")
-        exit()
+        sys.exit()
     q.begin_with_mpi()
     run(sys_args)
     q.timer_display()

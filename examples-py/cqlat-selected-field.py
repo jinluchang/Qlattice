@@ -9,7 +9,7 @@
 #     sf1 += sf2          -> set_add_sfield
 #     sf *= 2.0           -> set_mul_double_sfield
 #     field += sf         -> acc_field_sfield
-# and the time-slice global sum through ``SelectedFieldLong.glb_sum_tslice``:
+# and the time-slice global sum through a SelectedField of ``ElemTypeLong``:
 #     sf_long.glb_sum_tslice(t_dir=3)  -> glb_sum_tslice_long_sfield
 #
 # All results are checked against numpy on the local part of the selection
@@ -36,7 +36,7 @@ size_node_list = [
 def mk_field_real_d_from_global(geo, a_g):
     # pick up the local part of a *global* pattern, so that the two MPI ranks
     # hold different values (a bare RngState is rank independent)
-    f = q.FieldRealD(geo, 1)
+    f = q.Field(q.ElemTypeRealD, geo, 1)
     buf = np.asarray(f)
     for index in range(geo.local_volume):
         xg = geo.coordinate_g_from_l(geo.coordinate_from_index(index))
@@ -156,7 +156,9 @@ assert err_acc == 0.0
 # only the selected sites may change
 n_changed = int(np.sum(got_local != mk_local_field_values(geo, a1_g)))
 n_changed = int(q.glb_sum(float(n_changed)))
-q.json_results_append(f"cqlat-selected-field: acc_field_sfield n changed sites = {n_changed}")
+q.json_results_append(
+    f"cqlat-selected-field: acc_field_sfield n changed sites = {n_changed}"
+)
 assert n_changed == int(n_elems_glb)
 q.json_results_append(
     "cqlat-selected-field: acc_field_sfield sum", float(got_local.sum()), check_eps
@@ -199,8 +201,7 @@ err_sp_add = float(
 )
 assert err_sp_add == 0.0, err_sp_add
 q.json_results_append(
-    f"cqlat-selected-field: acc_field_spfield (+=) max err"
-    f" = {err_sp_add < check_eps}"
+    f"cqlat-selected-field: acc_field_spfield (+=) max err = {err_sp_add < check_eps}"
 )
 q.json_results_append(
     "cqlat-selected-field: acc_field_spfield (+=) sum",
@@ -217,8 +218,7 @@ err_sp_sub = float(
 )
 assert err_sp_sub == 0.0, err_sp_sub
 q.json_results_append(
-    f"cqlat-selected-field: acc_field_spfield (-=) max err"
-    f" = {err_sp_sub < check_eps}"
+    f"cqlat-selected-field: acc_field_spfield (-=) max err = {err_sp_sub < check_eps}"
 )
 q.json_results_append(
     "cqlat-selected-field: acc_field_spfield (-=) sum",
@@ -227,7 +227,7 @@ q.json_results_append(
 )
 
 # from an empty Field: acc_field_spfield initializes it
-f_g = q.FieldRealD()
+f_g = q.Field(q.ElemTypeRealD)
 f_g += sp_a
 exp_sp_empty_g = np.zeros(latt_size, dtype=np.float64)
 exp_sp_empty_g[sel] = ref_a
@@ -246,7 +246,7 @@ q.json_results_append(
 )
 
 # --- start from an empty Field: acc_field_sfield initializes it
-f_empty = q.FieldRealD()
+f_empty = q.Field(q.ElemTypeRealD)
 sf_d = sf_b.copy()
 sf_d *= 2.0
 f_empty += sf_d
@@ -261,7 +261,7 @@ q.json_results_append(
     check_eps,
 )
 
-# --- glb_sum_tslice_long_sfield: SelectedFieldLong.glb_sum_tslice
+# --- glb_sum_tslice_long_sfield: q.SelectedField(q.ElemTypeLong, ...).glb_sum_tslice
 sf_long = q.SelectedField(q.ElemTypeLong, fsel, 1)
 v_g = np.floor(1000.0 * rs_g.split("v-long").u_rand_arr(latt_size)).astype(np.int64)
 arr_long = np.asarray(sf_long)

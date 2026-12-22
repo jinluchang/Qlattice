@@ -9,8 +9,8 @@
 #
 # None of these functions has a Python wrapper, so they are called through the
 # ``qlat.c`` re-export module: ``import qlat.c as qc`` then ``qc.<name>(...)``.  ``q.Prop``
-# (a WilsonMatrix field), ``q.GaugeField``, ``q.FieldRealD`` and
-# ``q.FieldComplexD`` are passed as the corresponding C++ arguments.
+# (a WilsonMatrix field), ``q.GaugeField``, ``q.Field(q.ElemTypeRealD)`` and
+# ``q.Field(q.ElemTypeComplexD)`` are passed as the corresponding C++ arguments.
 #
 # The checks are:
 #   * diff_gauge / diff_prop (which only print a comparison) are called on
@@ -37,9 +37,9 @@ import gc
 import os
 
 import numpy as np
+import qlat.c as qc
 
 import qlat as q
-import qlat.c as qc
 
 # ------------------------------------------------------------------ helpers
 
@@ -385,7 +385,9 @@ qc.make_volume_src(p_vol_m2, 777, 1, 1)
 nz_m2 = int(np.count_nonzero(np.abs(prop_global(p_vol_m2, idx_l, n_site)) > 1e-12))
 assert nz_m2 == n_site * 72, nz_m2
 q.json_results_append(f"cqlat-vec-props: make_volume_src mix_color nonzero = {nz_m1}")
-q.json_results_append(f"cqlat-vec-props: make_volume_src mix_color+spin nonzero = {nz_m2}")
+q.json_results_append(
+    f"cqlat-vec-props: make_volume_src mix_color+spin nonzero = {nz_m2}"
+)
 
 # --- local_sequential_source ------------------------------------------------
 p_seq = mk_prop(geo, xs, seq_g)
@@ -529,9 +531,8 @@ for fn in [
     corr_path,
     qlat_path,
 ]:
-    if q.get_id_node() == 0:
-        if os.path.exists(fn):
-            os.remove(fn)
+    if q.get_id_node() == 0 and os.path.exists(fn):
+        os.remove(fn)
 q.sync_node()
 
 q.timer_display()

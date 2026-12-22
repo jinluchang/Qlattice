@@ -26,9 +26,9 @@ import gc
 import os
 
 import numpy as np
+import qlat.c as qc
 
 import qlat as q
-import qlat.c as qc
 
 check_eps = 1e-9
 
@@ -95,7 +95,7 @@ path_b = [2, 3, -3, -2]
 path_n = [1, 2, -2, -3]
 path_n_n = [3, 1, 3, 1]
 
-wlf_a = q.FieldColorMatrix(geo, 1)
+wlf_a = q.Field(q.ElemTypeColorMatrix, geo, 1)
 q.gf_wilson_line_no_comm(wlf_a, 0, gf, path_a)
 ref_a = ref_wilson_line_arr(geo, gf_arr, latt_size, path_a)
 err_a = float(np.max(np.abs(np.asarray(wlf_a)[:, 0] - ref_a)))
@@ -109,7 +109,7 @@ q.json_results_append(
     check_eps,
 )
 
-wlf_b = q.FieldColorMatrix(geo, 1)
+wlf_b = q.Field(q.ElemTypeColorMatrix, geo, 1)
 q.gf_wilson_line_no_comm(wlf_b, 0, gf, path_b)
 ref_b = ref_wilson_line_arr(geo, gf_arr, latt_size, path_b)
 err_b = float(np.max(np.abs(np.asarray(wlf_b)[:, 0] - ref_b)))
@@ -118,7 +118,7 @@ q.json_results_append(
 )
 assert err_b < 1e-14
 
-wlf_n = q.FieldColorMatrix(geo, 1)
+wlf_n = q.Field(q.ElemTypeColorMatrix, geo, 1)
 q.gf_wilson_line_no_comm(wlf_n, 0, gf, path_n, path_n_n)
 ref_n = ref_wilson_line_arr(geo, gf_arr, latt_size, path_n, path_n_n)
 err_n = float(np.max(np.abs(np.asarray(wlf_n)[:, 0] - ref_n)))
@@ -232,7 +232,9 @@ q.json_results_append(
 gt_inv = gt.inv()
 gt_inv_arr = np.asarray(gt_inv)
 err_inv = float(np.max(np.abs(gt_inv_arr - np.conj(gt_arr.transpose(0, 1, 3, 2)))))
-q.json_results_append(f"cqlat-qcd: gt_invert vs adjoint max err = {err_inv < check_eps}")
+q.json_results_append(
+    f"cqlat-qcd: gt_invert vs adjoint max err = {err_inv < check_eps}"
+)
 assert err_inv == 0.0
 q.json_results_append(
     "cqlat-qcd: gt_invert sig",
@@ -246,7 +248,9 @@ q.json_results_append(f"cqlat-qcd: gt * gt.inv() vs 1 max err = {err_prod < chec
 assert err_prod < 1e-14
 gt_prod2 = gt_inv * gt
 err_prod2 = float(np.max(np.abs(np.asarray(gt_prod2) - eye_cm[None, None, :, :])))
-q.json_results_append(f"cqlat-qcd: gt.inv() * gt vs 1 max err = {err_prod2 < check_eps}")
+q.json_results_append(
+    f"cqlat-qcd: gt.inv() * gt vs 1 max err = {err_prod2 < check_eps}"
+)
 assert err_prod2 < 1e-14
 
 del gf, gf_t, gf_t_m, gf_t_d, gt, gt_load, gt_inv, gt_prod, gt_prod2

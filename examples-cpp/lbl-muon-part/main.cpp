@@ -5,7 +5,7 @@ const char* cname = "Main";
 namespace qlat
 {  //
 
-void setField(Field<ComplexD>& f)
+void setField(FieldT<ComplexD>& f)
 {
   TIMER("setField");
   const Geometry& geo = f.geo();

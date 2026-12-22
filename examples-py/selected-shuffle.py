@@ -103,7 +103,7 @@ def selected_shuffle_l_from_g(total_site, multiplicity, seed):
     psel_str_list = q.get_comm().allgather(psel_str)
     for id_node, psel_str in enumerate(psel_str_list):
         q.displayln_info(f"id_node={id_node} ; {psel_str}")
-    sp = q.SelectedPointsComplexD(psel, multiplicity)
+    sp = q.SelectedPoints(q.ElemTypeComplexD, psel, multiplicity)
     if q.get_id_node() == root:
         assert sp.psel is ssp.psel_send_list[0]
     else:
@@ -111,11 +111,11 @@ def selected_shuffle_l_from_g(total_site, multiplicity, seed):
     sp.set_rand(rs.split("sp"))
     sig = q.get_data_sig_arr(sp, rs.split("sig"), 2)
     q.json_results_append("get_data_sig_arr(sp,rs,2)", sig, 1e-12)
-    sp_l = q.SelectedPointsComplexD(sp, ssp)
+    sp_l = q.SelectedPoints(q.ElemTypeComplexD, sp, ssp)
     assert sp_l.psel is ssp.psel_recv_list[0]
     sig_l = q.get_data_sig_arr(sp_l, rs.split("sig"), 2)
     q.json_results_append("get_data_sig_arr(sp_l,rs,2)", sig_l, 1e-12)
-    sp1 = q.SelectedPointsComplexD(sp_l, ssp, True)
+    sp1 = q.SelectedPoints(q.ElemTypeComplexD, sp_l, ssp, True)
     assert sp1.psel is ssp.psel_send_list[0]
     # sig1 = q.get_data_sig_arr(sp1, rs.split("sig"), 2)
     if q.get_id_node() == root:
@@ -131,30 +131,30 @@ def selected_shuffle_l_from_g(total_site, multiplicity, seed):
     q.sync_node("sp1 sig1")
     q.json_results_append("get_data_sig_arr(sp1,rs,2)", sig1, 1e-12)
     assert np.all(sig1 == sig)
-    sp_l = q.SelectedPointsComplexD(psel_l, multiplicity)
+    sp_l = q.SelectedPoints(q.ElemTypeComplexD, psel_l, multiplicity)
     assert sp_l.psel is ssp_r.psel_send_list[0]
     sp_l.set_rand(rs.split("sp"))
     sig_l = q.get_data_sig_arr(sp_l, rs.split("sig"), 2)
     q.json_results_append("get_data_sig_arr(sp_l,rs,2)", sig_l, 1e-12)
-    sp2 = q.SelectedPointsComplexD(sp_l, ssp_r)
+    sp2 = q.SelectedPoints(q.ElemTypeComplexD, sp_l, ssp_r)
     assert sp2.psel is ssp_r.psel_recv_list[0]
     sig2 = q.get_data_sig_arr(sp2, rs.split("sig"), 2)
     q.json_results_append("get_data_sig_arr(sp2,rs,2)", sig2, 1e-12)
     if q.get_id_node() == root:
-        sp3 = q.SelectedPointsComplexD(sp2.psel, sp2.multiplicity)
+        sp3 = q.SelectedPoints(q.ElemTypeComplexD, sp2.psel, sp2.multiplicity)
         sp3 @= sp
         assert np.all(sp2[:] == sp3[:])
     else:
         assert sp2.n_points == 0
         assert sp2.points_dist_type == "g"
-    sp_l1 = q.SelectedPointsComplexD(sp2, ssp_r, True)
+    sp_l1 = q.SelectedPoints(q.ElemTypeComplexD, sp2, ssp_r, True)
     sig_l1 = q.get_data_sig_arr(sp_l1, rs.split("sig"), 2)
     q.json_results_append("get_data_sig_arr(sp_l1,rs,2)", sig_l1, 1e-12)
     assert np.all(sig_l1 == sig_l)
     sp_l1 = sp_l.copy()
-    sp_lc = q.SelectedPointsChar()
+    sp_lc = q.SelectedPoints(q.ElemTypeChar)
     sp_l1.swap_cast(sp_lc)
-    sp_sc = q.SelectedPointsChar(sp_lc, ssp_r)
+    sp_sc = q.SelectedPoints(q.ElemTypeChar, sp_lc, ssp_r)
     sp_l1.swap_cast(sp_sc)
     sp_s1 = sp_l1
     sig_s1 = q.get_data_sig_arr(sp_s1, rs.split("sig"), 2)
@@ -174,15 +174,15 @@ def selected_shuffle_l_from_g(total_site, multiplicity, seed):
     )
     sp_list = []
     for idx, psel_idx in enumerate(psel_list):
-        sp = q.SelectedPointsComplexD(psel_idx, multiplicity)
+        sp = q.SelectedPoints(q.ElemTypeComplexD, psel_idx, multiplicity)
         sp.set_rand(rs.split(f"sp {idx}"))
         sp_list.append(sp)
     sig_list = get_f_list_sig(sp_list, rs, 3)
     q.json_results_append("sig sp_list", sig_list, 1e-12)
-    sp_l_list = ssp.shuffle_sp_list(q.SelectedPointsComplexD, sp_list)
+    sp_l_list = ssp.shuffle_sp_list(q.SelectedPoints, sp_list)
     sig_l_list = get_f_list_sig(sp_l_list, rs, 3)
     q.json_results_append("sig sp_l_list", sig_l_list, 1e-12)
-    sp1_list = ssp.shuffle_sp_list(q.SelectedPointsComplexD, sp_l_list, is_reverse=True)
+    sp1_list = ssp.shuffle_sp_list(q.SelectedPoints, sp_l_list, is_reverse=True)
     sig1_list = get_f_list_sig(sp1_list, rs, 3)
     q.json_results_append("sig sp1_list", sig1_list, 1e-12)
     for sp1, sp, root in zip(sp1_list, sp_list, root_list):
@@ -195,7 +195,7 @@ def selected_shuffle_l_from_g(total_site, multiplicity, seed):
     sig1p_list = get_f_list_sig(sp1_list, rs, 3)
     q.json_results_append("sig sp1_list prime", sig1p_list, 1e-12)
     assert np.all(sig1p_list == sig_list)
-    sp2_list = ssp_r.shuffle_sp_list(q.SelectedPointsComplexD, sp_l_list)
+    sp2_list = ssp_r.shuffle_sp_list(q.SelectedPoints, sp_l_list)
     sig2_list = get_f_list_sig(sp2_list, rs, 3)
     q.json_results_append("sig sp2_list", sig2_list, 1e-12)
     for sp1, sp, root in zip(sp2_list, sp_list, root_list):
@@ -206,7 +206,7 @@ def selected_shuffle_l_from_g(total_site, multiplicity, seed):
             assert sp1.n_points == 0
             assert sp1.points_dist_type == "g"
     sp_l1_list = ssp_r.shuffle_sp_list(
-        q.SelectedPointsComplexD, sp2_list, is_reverse=True
+        q.SelectedPoints, sp2_list, is_reverse=True
     )
     sig_l1_list = get_f_list_sig(sp_l1_list, rs, 3)
     q.json_results_append("sig sp_l1_list", sig_l1_list, 1e-12)
@@ -236,25 +236,25 @@ def selected_shuffle_r_from_l(total_site, multiplicity, seed):
     psel_str_list = q.get_comm().allgather(psel_str)
     for id_node, psel_str in enumerate(psel_str_list):
         q.displayln_info(f"id_node={id_node} ; {psel_str}")
-    sp_l = q.SelectedPointsComplexD(psel_l, multiplicity)
+    sp_l = q.SelectedPoints(q.ElemTypeComplexD, psel_l, multiplicity)
     assert sp_l.psel is ssp.psel_src_list[0]
     sp_l.set_rand(rs.split("sp_l"))
     sig_l = q.get_data_sig_arr(sp_l, rs.split("sig"), 2)
     q.json_results_append("get_data_sig_arr(sp_l,rs,2)", sig_l, 1e-12)
-    sp_s = q.SelectedPointsComplexD(sp_l, ssp)
+    sp_s = q.SelectedPoints(q.ElemTypeComplexD, sp_l, ssp)
     assert sp_s.psel is ssp.psel_dst_list[0]
     sig_s = q.get_data_sig_arr(sp_s, rs.split("sig"), 2)
     q.json_results_append("get_data_sig_arr(sp_s,rs,2)", sig_s, 1e-12)
     psel_l1 = q.PointsSelection(psel_s, ssp, True)
     assert psel_l1 == psel_l
-    sp_l1 = q.SelectedPointsComplexD(sp_s, ssp, True)
+    sp_l1 = q.SelectedPoints(q.ElemTypeComplexD, sp_s, ssp, True)
     assert sp_l1.psel is ssp.psel_src_list[0]
     sig_l1 = q.get_data_sig_arr(sp_l1, rs.split("sig"), 2)
     q.json_results_append("get_data_sig_arr(sp_l1,rs,2)", sig_l1, 1e-12)
     assert np.all(sig_l1 == sig_l)
-    sp_lc = q.SelectedPointsChar()
+    sp_lc = q.SelectedPoints(q.ElemTypeChar)
     sp_l1.swap_cast(sp_lc)
-    sp_sc = q.SelectedPointsChar(sp_lc, ssp)
+    sp_sc = q.SelectedPoints(q.ElemTypeChar, sp_lc, ssp)
     sp_l1.swap_cast(sp_sc)
     sp_s1 = sp_l1
     sig_s1 = q.get_data_sig_arr(sp_s1, rs.split("sig"), 2)
@@ -270,14 +270,14 @@ def selected_shuffle_r_from_l(total_site, multiplicity, seed):
     q.json_results_append(f"hash(ssp.psel_dst_list)={q.hash_sha256(ssp.psel_dst_list)}")
     sp_l_list = []
     for idx, psel in enumerate(psel_l_list):
-        sp = q.SelectedPointsComplexD(psel, multiplicity)
+        sp = q.SelectedPoints(q.ElemTypeComplexD, psel, multiplicity)
         sp.set_rand(rs.split(f"sp_l {idx}"))
         sp_l_list.append(sp)
     q.json_results_append("sig sp_l_list", get_f_list_sig(sp_l_list, rs, 3), 1e-12)
-    sp_s_list = ssp.shuffle_sp_list(q.SelectedPointsComplexD, sp_l_list)
+    sp_s_list = ssp.shuffle_sp_list(q.SelectedPoints, sp_l_list)
     q.json_results_append("sig sp_s_list", get_f_list_sig(sp_s_list, rs, 3), 1e-12)
     sp_ss_list = ssp.shuffle_sp_list(
-        q.SelectedPointsComplexD, sp_s_list, is_reverse=True
+        q.SelectedPoints, sp_s_list, is_reverse=True
     )
     assert np.all(get_f_list_sig(sp_ss_list, rs, 3) == get_f_list_sig(sp_l_list, rs, 3))
 
@@ -305,33 +305,33 @@ def selected_shuffle_t_slice_from_l(total_site, multiplicity, seed):
     q.json_results_append(f"hash(ssp.psel_dst_list)={q.hash_sha256(ssp.psel_dst_list)}")
     sp_l_list = []
     for idx, psel in enumerate(psel_l_list):
-        sp = q.SelectedPointsComplexD(psel, multiplicity)
+        sp = q.SelectedPoints(q.ElemTypeComplexD, psel, multiplicity)
         sp.set_rand(rs.split(f"sp_l {idx}"))
         sp_l_list.append(sp)
     q.json_results_append("sig sp_l_list", get_f_list_sig(sp_l_list, rs, 3), 1e-12)
-    sp_s_list = ssp.shuffle_sp_list(q.SelectedPointsComplexD, sp_l_list)
+    sp_s_list = ssp.shuffle_sp_list(q.SelectedPoints, sp_l_list)
     q.json_results_append("sig sp_s_list", get_f_list_sig(sp_s_list, rs, 3), 1e-12)
     sp_ss_list = ssp.shuffle_sp_list(
-        q.SelectedPointsComplexD, sp_s_list, is_reverse=True
+        q.SelectedPoints, sp_s_list, is_reverse=True
     )
     assert np.all(get_f_list_sig(sp_ss_list, rs, 3) == get_f_list_sig(sp_l_list, rs, 3))
     ssp = q.SelectedShufflePlan("dist_t_slice_from_l", psel_l, geo, len(psel_l_list))
     assert psel_l is ssp.psel_src_list[0]
     q.json_results_append(f"hash(ssp.psel_dst_list)={q.hash_sha256(ssp.psel_dst_list)}")
-    sp_l = q.SelectedPointsComplexD(psel_l, multiplicity)
+    sp_l = q.SelectedPoints(q.ElemTypeComplexD, psel_l, multiplicity)
     assert sp_l.psel is ssp.psel_src_list[0]
     sp_l.set_rand(rs.split("sp_l"))
     sig_l = q.get_data_sig_arr(sp_l, rs.split("sig"), 2)
     q.json_results_append("get_data_sig_arr(sp_l,rs,2)", sig_l, 1e-12)
     sp_s_list = ssp.shuffle_sp_list(
-        q.SelectedPointsComplexD,
+        q.SelectedPoints,
         [
             sp_l,
         ],
     )
     q.json_results_append("sig sp_s_list", get_f_list_sig(sp_s_list, rs, 3), 1e-12)
     sp_ss_list = ssp.shuffle_sp_list(
-        q.SelectedPointsComplexD, sp_s_list, is_reverse=True
+        q.SelectedPoints, sp_s_list, is_reverse=True
     )
     assert np.all(
         get_f_list_sig(sp_ss_list, rs, 3)
@@ -380,7 +380,7 @@ def selected_shuffle_t_slice_from_f(total_site, multiplicity, seed):
     q.json_results_append(f"hash_sha256(psel_list)={q.hash_sha256(psel_list)}")
     vec_sig = get_f_list_sig(vec_list, rs, 3)
     q.json_results_append("sig vec_list", vec_sig, 1e-12)
-    spc = q.SelectedPointsChar(psel)
+    spc = q.SelectedPoints(q.ElemTypeChar, psel)
     geo = q.Geometry()
     geo = gf.swap_sp_cast(spc, geo)
     gf = q.GaugeField()
@@ -454,7 +454,7 @@ def selected_shuffle_t_slice_from_f(total_site, multiplicity, seed):
     vspc_list = []
     vgeo_list = []
     for i in range(num_field):
-        vspc = q.SelectedPointsChar(psel)
+        vspc = q.SelectedPoints(q.ElemTypeChar, psel)
         vgeo = q.Geometry()
         vgeo = vec_list[i].swap_sp_cast(vspc, vgeo)
         vspc_list.append(vspc)

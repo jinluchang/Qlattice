@@ -35,9 +35,9 @@ import gc
 import os
 
 import numpy as np
+import qlat.c as qc
 
 import qlat as q
-import qlat.c as qc
 
 check_eps = 1e-10
 
@@ -53,9 +53,9 @@ def mk_field_from_global(geo, g, mult, is_complex=False):
     (a bare RngState gives identical values on all ranks).
     """
     if is_complex:
-        f = q.FieldComplexD(geo, mult)
+        f = q.Field(q.ElemTypeComplexD, geo, mult)
     else:
-        f = q.FieldRealD(geo, mult)
+        f = q.Field(q.ElemTypeRealD, geo, mult)
     buf = np.asarray(f)
     for index in range(geo.local_volume):
         xg = geo.coordinate_g_from_l(geo.coordinate_from_index(index))
@@ -204,7 +204,7 @@ g_merge2 = rs.split("merge-2").u_rand_arr(latt_size)
 f_merge0 = mk_field_from_global(geo, np.stack([g_merge0, g_merge1], axis=-1), 2)
 f_merge1 = mk_field_from_global(geo, g_merge2[..., None], 1)
 
-f_merge = q.FieldRealD(geo, 4)
+f_merge = q.Field(q.ElemTypeRealD, geo, 4)
 q.merge_fields_ms(f_merge, [(f_merge0, 1), (f_merge1, 0), (f_merge0, 0), (f_merge1, 0)])
 exp_merge = np.stack(
     [
@@ -217,7 +217,9 @@ exp_merge = np.stack(
 )
 err_merge = float(np.max(np.abs(np.asarray(f_merge) - exp_merge)))
 assert err_merge == 0.0, err_merge
-q.json_results_append(f"cqlat-fields: merge_fields_ms_field max err = {err_merge < 1e-12}")
+q.json_results_append(
+    f"cqlat-fields: merge_fields_ms_field max err = {err_merge < 1e-12}"
+)
 q.json_results_append(
     "cqlat-fields: merge_fields_ms_field sum",
     q.glb_sum(float(np.asarray(f_merge).sum())),
@@ -265,7 +267,9 @@ arr_mul_b = np.asarray(f_mul_b).copy()
 q.field_double.multiply_double(f_mul_a, f_mul_b)
 err_mul = float(np.max(np.abs(np.asarray(f_mul_a) - arr_mul_a * arr_mul_b)))
 assert err_mul == 0.0, err_mul
-q.json_results_append(f"cqlat-fields: multiply_double_field max err = {err_mul < 1e-12}")
+q.json_results_append(
+    f"cqlat-fields: multiply_double_field max err = {err_mul < 1e-12}"
+)
 q.json_results_append(
     "cqlat-fields: multiply_double_field sum",
     q.glb_sum(float(np.asarray(f_mul_a).sum())),
@@ -316,14 +320,10 @@ try:
     f_rej *= z_mulc
 except ValueError:
     rejected = True
-    q.json_results_append(
-        "cqlat-fields: real field *= complex factor rejected = True"
-    )
+    q.json_results_append("cqlat-fields: real field *= complex factor rejected = True")
 else:
     rejected = False
-    q.json_results_append(
-        "cqlat-fields: real field *= complex factor rejected = False"
-    )
+    q.json_results_append("cqlat-fields: real field *= complex factor rejected = False")
 assert rejected
 assert np.array_equal(np.asarray(f_rej), arr_rej), "rejected factor must not modify"
 # a real valued complex factor is still accepted for a real field
@@ -379,7 +379,7 @@ if os.path.isfile(path_plain):
     os.remove(path_plain)
 n_bytes = f_save.write_direct(path_plain)
 assert float(n_bytes) == n_bytes_expected, (n_bytes, n_bytes_expected)
-f_load = q.FieldRealD()
+f_load = q.Field(q.ElemTypeRealD)
 n_read = f_load.read_direct(path_plain)
 assert float(n_read) == n_bytes_expected, (n_read, n_bytes_expected)
 assert f_load.geo == f_save.geo
@@ -388,19 +388,23 @@ err_load = float(np.max(np.abs(np.asarray(f_load) - arr_save)))
 assert err_load == 0.0, err_load
 q.json_results_append(f"cqlat-fields: write_direct bytes = {n_bytes}")
 q.json_results_append(f"cqlat-fields: read_direct bytes = {n_read}")
-q.json_results_append(f"cqlat-fields: write_direct/read_direct max err = {err_load < 1e-12}")
+q.json_results_append(
+    f"cqlat-fields: write_direct/read_direct max err = {err_load < 1e-12}"
+)
 
 # a non-trivial new_size_node repartitions the field on disk and must load back
 path_nsn = os.path.join(".", "cqlat-fields-save-nsn.field")
 n_bytes_nsn = f_save.write_direct(path_nsn, q.Coordinate([1, 1, 1, 8]))
 assert float(n_bytes_nsn) == n_bytes_expected, (n_bytes_nsn, n_bytes_expected)
-f_load_nsn = q.FieldRealD()
+f_load_nsn = q.Field(q.ElemTypeRealD)
 n_read_nsn = f_load_nsn.read_direct(path_nsn)
 assert float(n_read_nsn) == n_bytes_expected, (n_read_nsn, n_bytes_expected)
 assert f_load_nsn.geo == f_save.geo
 err_load_nsn = float(np.max(np.abs(np.asarray(f_load_nsn) - arr_save)))
 assert err_load_nsn == 0.0, err_load_nsn
-q.json_results_append(f"cqlat-fields: write_direct(new_size_node) bytes = {n_bytes_nsn}")
+q.json_results_append(
+    f"cqlat-fields: write_direct(new_size_node) bytes = {n_bytes_nsn}"
+)
 q.json_results_append(
     f"cqlat-fields: write_direct(new_size_node)/read_direct max err = {err_load_nsn < 1e-12}"
 )

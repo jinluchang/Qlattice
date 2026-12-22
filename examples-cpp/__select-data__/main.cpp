@@ -343,7 +343,7 @@ inline void collect_prop_psrc_light(const std::string& job_tag, const int traj)
           TIMER_VERBOSE("collect_prop_iter");
           const std::string old_path =
               get_old_psrc_prop_path(old_job_tag, traj, xg, type, accuracy);
-          SelectedPoints<WilsonMatrix> sp;
+          SelectedPointsT<WilsonMatrix> sp;
           load_selected_points_complex(sp, old_path + ".lat");
           Propagator4d prop;
           const Long total_bytes = read_selected_field_double_from_float(
@@ -380,7 +380,7 @@ inline void collect_prop_psrc_light(const std::string& job_tag, const int traj)
               "point_src_prop ; job_tag=%s ; traj=%d ; xg=%s ; type=%d ; "
               "acc=%d",
               old_job_tag.c_str(), traj, show(xg).c_str(), type, accuracy);
-          SelectedPoints<WilsonMatrix> sp;
+          SelectedPointsT<WilsonMatrix> sp;
           {
             Propagator4d prop_psel;
             const Long total_bytes_psel =
@@ -461,7 +461,7 @@ inline void collect_prop_psrc_strange(const std::string& job_tag,
           TIMER_VERBOSE("collect_prop_iter");
           const std::string old_path =
               get_old_psrc_prop_path(old_job_tag, traj, xg, type, accuracy);
-          SelectedPoints<WilsonMatrix> sp;
+          SelectedPointsT<WilsonMatrix> sp;
           load_selected_points_complex(sp, old_path + ".lat");
           Propagator4d prop;
           const Long total_bytes = read_selected_field_double_from_float(
@@ -504,7 +504,7 @@ inline void collect_prop_psrc_strange(const std::string& job_tag,
               "point_src_prop ; job_tag=%s ; traj=%d ; xg=%s ; type=%d ; "
               "acc=%d",
               old_job_tag.c_str(), traj, show(xg).c_str(), type, accuracy);
-          SelectedPoints<WilsonMatrix> sp;
+          SelectedPointsT<WilsonMatrix> sp;
           {
             Propagator4d prop_psel;
             Long total_bytes_psel = 0;
@@ -600,7 +600,7 @@ inline void collect_prop_psrc_exact(const std::string& job_tag, const int traj)
           TIMER_VERBOSE("collect_prop_iter");
           const std::string old_path =
               get_old_psrc_prop_path(old_job_tag, traj, xg, type, accuracy);
-          SelectedPoints<WilsonMatrix> sp;
+          SelectedPointsT<WilsonMatrix> sp;
           load_selected_points_complex(sp, old_path + ".lat");
           Propagator4d prop;
           const Long total_bytes = read_selected_field_double_from_float(
@@ -640,7 +640,7 @@ inline void collect_prop_psrc_exact(const std::string& job_tag, const int traj)
               "point_src_prop ; job_tag=%s ; traj=%d ; xg=%s ; type=%d ; "
               "acc=%d",
               old_job_tag.c_str(), traj, show(xg).c_str(), type, accuracy);
-          SelectedPoints<WilsonMatrix> sp;
+          SelectedPointsT<WilsonMatrix> sp;
           {
             Propagator4d prop_psel;
             Long total_bytes_psel = 0;
@@ -770,7 +770,7 @@ inline void collect_prop_wsrc_light(const std::string& job_tag, const int traj)
           TIMER_VERBOSE("collect_prop_iter");
           qassert(does_file_exist_sync_node(old_path + ".lat"));
           qassert(does_file_exist_sync_node(old_path + ".sfield"));
-          SelectedPoints<WilsonMatrix> sp;
+          SelectedPointsT<WilsonMatrix> sp;
           load_selected_points_complex(sp, old_path + ".lat");
           Propagator4d prop;
           const Long total_bytes = read_selected_field_double_from_float(
@@ -804,7 +804,7 @@ inline void collect_prop_wsrc_light(const std::string& job_tag, const int traj)
               "wall_src_prop ; job_tag=%s ; traj=%d ; tslice=%d ; type=%d ; "
               "acc=%d",
               old_job_tag.c_str(), traj, tslice, type, accuracy);
-          SelectedPoints<WilsonMatrix> sp;
+          SelectedPointsT<WilsonMatrix> sp;
           Propagator4d prop_psel;
           const Long total_bytes_psel =
               read_double_from_float(sfr_psel, tag, prop_psel);
@@ -893,7 +893,7 @@ inline void collect_prop_wsrc_strange(const std::string& job_tag,
           TIMER_VERBOSE("collect_prop_iter");
           qassert(does_file_exist_sync_node(old_path + ".lat"));
           qassert(does_file_exist_sync_node(old_path + ".sfield"));
-          SelectedPoints<WilsonMatrix> sp;
+          SelectedPointsT<WilsonMatrix> sp;
           load_selected_points_complex(sp, old_path + ".lat");
           Propagator4d prop;
           const Long total_bytes = read_selected_field_double_from_float(
@@ -927,7 +927,7 @@ inline void collect_prop_wsrc_strange(const std::string& job_tag,
               "wall_src_prop ; job_tag=%s ; traj=%d ; tslice=%d ; type=%d ; "
               "acc=%d",
               old_job_tag.c_str(), traj, tslice, type, accuracy);
-          SelectedPoints<WilsonMatrix> sp;
+          SelectedPointsT<WilsonMatrix> sp;
           Propagator4d prop_psel;
           const Long total_bytes_psel =
               read_double_from_float(sfr_psel, tag, prop_psel);

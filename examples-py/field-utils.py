@@ -240,7 +240,7 @@ gf2 @= q.mk_merged_fields_ms([(gf, m) for m in range(4)])
 
 gf2.show_info()
 
-f = q.FieldRealD(geo, 2)
+f = q.Field(q.ElemTypeRealD, geo, 2)
 f.set_rand(q.RngState("seed-f-init"))
 
 sig = q.glb_sum(q.get_data_sig(f[:], q.RngState(f"seed-f-sig-{q.get_id_node()}")))
@@ -286,7 +286,7 @@ fsel[q.RngState("seed-fsel-init").u_rand_arr(fsel[:].shape) < 1 / 16] = 0
 fsel.update()
 q.json_results_append(f"q.glb_sum(fsel.n_elems) = {q.glb_sum(fsel.n_elems)}")
 
-sf = q.SelectedFieldRealD(fsel, 2)
+sf = q.SelectedField(q.ElemTypeRealD, fsel, 2)
 sf @= f
 
 sig = q.glb_sum(q.get_data_sig(sf[:], q.RngState(f"seed-sf-sig-{q.get_id_node()}")))

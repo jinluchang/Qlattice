@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 
-import qlat as q
 import numpy as np
+
+import qlat as q
 
 def check_input_preserved(gf, sig_before):
     assert np.all(q.get_data_sig_arr(gf, q.RngState(), 3) == sig_before)
@@ -185,7 +186,7 @@ q.json_results_append(
     1e-8,
 )
 
-fc = q.FieldChar(geo, 1)
+fc = q.Field(q.ElemTypeChar, geo, 1)
 fc[:] = np.arange(len(fc[:]))[:, None]
 fc_init = fc[:].copy()
 fc_list = q.shuffle_field_char(
@@ -596,7 +597,7 @@ gm = q.GaugeMomentum(geo)
 gm.set_rand(rs.split("gm-init"), 1.0)
 q.json_results_append("gm", q.get_data_sig_arr(gm, q.RngState(), 3), 1e-8)
 
-basis = q.FieldRealD()
+basis = q.Field(q.ElemTypeRealD)
 q.set_basis_from_anti_hermitian_matrix(basis, gm)
 q.json_results_append("basis", q.get_data_sig_arr(basis, q.RngState(), 3), 1e-8)
 

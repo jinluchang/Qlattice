@@ -83,7 +83,8 @@ inline void compute_wall_src_prop_norm_ratio(const std::string& job_tag,
 inline LatDataT<ComplexD> lat_data_cratio(const LatDataT<ComplexD>& ld1,
                                           const LatDataT<ComplexD>& ld2)
 {
-  LatDataT<ComplexD> ld_ratio = ld1;
+  LatDataT<ComplexD> ld_ratio;
+  ld_ratio = ld1;
   Vector<ComplexD> ld_ratio_v = lat_data_get(ld_ratio);
   const ConstVector<ComplexD> ld1_v = lat_data_get_const(ld1);
   const ConstVector<ComplexD> ld2_v = lat_data_get_const(ld2);
@@ -99,7 +100,8 @@ inline LatDataT<ComplexD> lat_data_cratio(const LatDataT<ComplexD>& ld1,
 inline LatDataT<ComplexD> lat_data_cratio_sqrt(const LatDataT<ComplexD>& ld1,
                                                const LatDataT<ComplexD>& ld2)
 {
-  LatDataT<ComplexD> ld_ratio = ld1;
+  LatDataT<ComplexD> ld_ratio;
+  ld_ratio = ld1;
   Vector<ComplexD> ld_ratio_v = lat_data_get(ld_ratio);
   const ConstVector<ComplexD> ld1_v = lat_data_get_const(ld1);
   const ConstVector<ComplexD> ld2_v = lat_data_get_const(ld2);
@@ -141,7 +143,8 @@ inline LatDataT<ComplexD> get_wall_src_prop_norm_ratio_compute(
     }
   }
   const Coordinate total_site = get_total_site(job_tag);
-  LatDataT<ComplexD> ld_ratio = ld_acc_s;
+  LatDataT<ComplexD> ld_ratio;
+  ld_ratio = ld_acc_s;
   Vector<ComplexD> ld_ratio_v = lat_data_get(ld_ratio);
   const ConstVector<ComplexD> ld_acc_e_v = lat_data_get_const(ld_acc_e);
   const ConstVector<ComplexD> ld_acc_s_v = lat_data_get_const(ld_acc_s);

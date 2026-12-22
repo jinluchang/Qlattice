@@ -61,7 +61,7 @@ inline void compute_chvp_type(const std::string& job_tag, const int traj,
       }
       const std::string tag = ssprintf("chvp-%d-%d", type1, type2);
       displayln_info(fname + ssprintf(":n=%ld types=%d-%d", n, type1, type2));
-      SelectedField<ComplexD> s_chvp;
+      SelectedFieldT<ComplexD> s_chvp;
       contract_chvp_ama(s_chvp, job_tag, traj, xg_y, type1, type2);
       acc_field(cache[tag], 1.0, s_chvp, ssp);
       counts[tag] += 1;

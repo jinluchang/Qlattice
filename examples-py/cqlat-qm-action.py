@@ -21,9 +21,9 @@
 #   * hmc_set_force is compared against a finite difference of action_node.
 
 import numpy as np
+import qlat.c as qc
 
 import qlat as q
-import qlat.c as qc
 
 check_eps = 1e-10
 
@@ -39,22 +39,22 @@ size_node_list = [
 ]
 
 # --- the QMAction parameters used throughout the test
-qm_args = dict(
-    alpha=2.0,
-    beta=0.9,
-    V_FV_min=0.1,
-    FV_offset=0.05,
-    TV_offset=0.1,
-    barrier_strength=0.5,
-    L=1.0,  # -> vtype = GET_M
-    M=0.0,
-    epsilon=0.0,
-    t_FV_out=3,
-    t_FV_mid=2,
-    dt=0.25,
-    measure_offset_L=False,
-    measure_offset_M=False,
-)
+qm_args = {
+    "alpha": 2.0,
+    "beta": 0.9,
+    "V_FV_min": 0.1,
+    "FV_offset": 0.05,
+    "TV_offset": 0.1,
+    "barrier_strength": 0.5,
+    "L": 1.0,  # -> vtype = GET_M
+    "M": 0.0,
+    "epsilon": 0.0,
+    "t_FV_out": 3,
+    "t_FV_mid": 2,
+    "dt": 0.25,
+    "measure_offset_L": False,
+    "measure_offset_M": False,
+}
 center_bar = 1.0 / qm_args["alpha"] ** 2
 
 class Ref:
@@ -135,7 +135,7 @@ def ref_V_max(V_D, V_N, P):
 def ref_V_FV_floored(x, P):
     v = ref_V_FV_mid(x)
     floor = p.V_FV_min + P * (ref_V_bar_max() - p.V_FV_min)
-    return floor if v < floor else v
+    return max(v, floor)
 
 def ref_V_M(x, V_N):
     return ref_V_max(V_N, ref_V_FV_floored(x, 1.0), p.M)
@@ -157,7 +157,7 @@ def ref_V(x, t):
 def mk_field_from_global(geo, g0, g1):
     # pickle the local part of a *global* pattern, so that the two MPI ranks
     # hold different values (a bare RngState is rank independent)
-    f = q.FieldRealD(geo, 2)
+    f = q.Field(q.ElemTypeRealD, geo, 2)
     buf = np.asarray(f)
     for index in range(geo.local_volume):
         xg = geo.coordinate_g_from_l(geo.coordinate_from_index(index))
@@ -342,9 +342,7 @@ dS = q.glb_sum(qma.action_node(f_p)) - q.glb_sum(qma.action_node(f_m))
 pred = 2.0 * q.glb_sum(float(np.sum(np.asarray(force) * np.asarray(h_field))))
 err_force = abs(dS - pred) / max(1.0, abs(pred))
 assert err_force < 1e-8, (dS, pred, err_force)
-q.json_results_append(
-    f"cqlat-qm-action: hmc_set_force vs dS/dh = {err_force < 1e-8}"
-)
+q.json_results_append(f"cqlat-qm-action: hmc_set_force vs dS/dh = {err_force < 1e-8}")
 q.json_results_append(
     "cqlat-qm-action: hmc_set_force sum",
     q.glb_sum(float(np.asarray(force).sum())),

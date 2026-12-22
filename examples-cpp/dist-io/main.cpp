@@ -57,7 +57,7 @@ inline void test_shuffle()
   const std::vector<Coordinate> new_size_nodes = get_new_size_node_list();
   for (size_t i = 0; i < new_size_nodes.size(); ++i) {
     const Coordinate& new_size_node = new_size_nodes[i];
-    std::vector<Field<ColorMatrix>> gfs;
+    std::vector<FieldT<ColorMatrix>> gfs;
     shuffle_field(gfs, gf, new_size_node);
     set_unit(gf);
     shuffle_field_back(gf, gfs, new_size_node);
@@ -157,10 +157,10 @@ inline void test_io()
   std::vector<Coordinate> new_size_nodes = get_new_size_node_list();
   for (size_t i = 0; i < new_size_nodes.size(); ++i) {
     const Coordinate& new_size_node = new_size_nodes[i];
-    std::vector<Field<ColorMatrix>> gfs;
+    std::vector<FieldT<ColorMatrix>> gfs;
     shuffle_field(gfs, gf, new_size_node);
     for (size_t k = 0; k < gfs.size(); ++k) {
-      Field<ColorMatrix>& gfk = gfs[k];
+      FieldT<ColorMatrix>& gfk = gfs[k];
       set_unit(gfk);
       set_g_rand_color_matrix_field(gfk, RngState(rs, "rgf-0.1"), 0.1);
     }
@@ -199,7 +199,7 @@ inline void test_io()
     qassert(crc == field_dist_crc32(gf));
   }
   qassert(crc == field_dist_crc32(gf));
-  Field<float> fgf;
+  FieldT<float> fgf;
   convert_field_float_from_double(fgf, gf);
   GaugeField dfgf;
   convert_field_double_from_float(dfgf, fgf);

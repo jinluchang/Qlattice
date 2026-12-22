@@ -14,6 +14,7 @@ Covers:
 """
 
 import numpy as np
+
 import qlat as q
 
 q.begin_with_mpi()
@@ -48,18 +49,15 @@ def test_l_to_g(geo, multiplicity, seed):
     q.json_results_append(
         f"{fname}: total_site={total_site}, multiplicity={multiplicity}"
     )
-    #
     psel_l = make_local_psel(geo, rs.split("psel_l"))
     q.json_results_append(f"psel_l.points_dist_type={psel_l.points_dist_type}")
-    #
-    sp_l = q.SelectedPointsComplexD(psel_l, multiplicity)
+    sp_l = q.SelectedPoints(q.ElemTypeComplexD, psel_l, multiplicity)
     sp_l.set_rand(rs.split("sp_l"))
     q.json_results_append(f"sp_l.points_dist_type={sp_l.points_dist_type}")
     #
     # l -> g (root=None -> root=0 with broadcast)
     sp_g = q.convert_selected_points_dist_type(sp_l, "g")
     q.json_results_append(f"sp_g.points_dist_type={sp_g.points_dist_type}")
-    #
     assert sp_g.points_dist_type == "g"
     # After l->g with default root, all nodes have the full data
     data = np.asarray(sp_g)
@@ -75,19 +73,16 @@ def test_g_to_l(geo, multiplicity, seed):
     q.json_results_append(
         f"{fname}: total_site={total_site}, multiplicity={multiplicity}"
     )
-    #
     n_points = total_site.volume() // 16
     psel_g = make_global_psel(geo, n_points, rs.split("psel_g"))
     q.json_results_append(f"psel_g.points_dist_type={psel_g.points_dist_type}")
-    #
-    sp_g = q.SelectedPointsComplexD(psel_g, multiplicity)
+    sp_g = q.SelectedPoints(q.ElemTypeComplexD, psel_g, multiplicity)
     sp_g.set_rand(rs.split("sp_g"))
     q.json_results_append(f"sp_g.points_dist_type={sp_g.points_dist_type}")
     #
     # g -> l
     sp_l = q.convert_selected_points_dist_type(sp_g, "l")
     q.json_results_append(f"sp_l.points_dist_type={sp_l.points_dist_type}")
-    #
     assert sp_l.points_dist_type == "l"
     q.json_results_append("g->l conversion: PASS")
 
@@ -104,12 +99,11 @@ def test_l_to_g_roundtrip(geo, multiplicity, seed):
     q.json_results_append(
         f"{fname}: total_site={total_site}, multiplicity={multiplicity}"
     )
-    #
     psel_l = make_local_psel(geo, rs.split("psel_l"))
     #
     # Create a g-type psel with the same points for signature comparison
     psel_g = make_global_psel(geo, psel_l.n_points, rs.split("psel_g_ref"))
-    sp_g_ref = q.SelectedPointsComplexD(psel_g, multiplicity)
+    sp_g_ref = q.SelectedPoints(q.ElemTypeComplexD, psel_g, multiplicity)
     sp_g_ref.set_rand(rs.split("sp_g_ref"))
     sig_g_ref = q.get_data_sig_arr(sp_g_ref, rs.split("sig"), 2)
     #
@@ -120,7 +114,6 @@ def test_l_to_g_roundtrip(geo, multiplicity, seed):
     # l -> g round-trip
     sp_g2 = q.convert_selected_points_dist_type(sp_l, "g")
     q.json_results_append(f"sp_g2.points_dist_type={sp_g2.points_dist_type}")
-    #
     sig_g2 = q.get_data_sig_arr(sp_g2, rs.split("sig"), 2)
     #
     # Both are "g" type with the same rng, so signatures should match
@@ -138,22 +131,18 @@ def test_g_to_l_roundtrip(geo, multiplicity, seed):
     q.json_results_append(
         f"{fname}: total_site={total_site}, multiplicity={multiplicity}"
     )
-    #
     n_points = total_site.volume() // 16
     psel_g = make_global_psel(geo, n_points, rs.split("psel_g"))
-    sp_g = q.SelectedPointsComplexD(psel_g, multiplicity)
+    sp_g = q.SelectedPoints(q.ElemTypeComplexD, psel_g, multiplicity)
     sp_g.set_rand(rs.split("sp_g"))
-    #
     sig_g = q.get_data_sig_arr(sp_g, rs.split("sig"), 2)
     q.json_results_append("g sig", sig_g, 1e-10)
     #
     # g -> l -> g
     sp_l = q.convert_selected_points_dist_type(sp_g, "l")
     sp_g2 = q.convert_selected_points_dist_type(sp_l, "g")
-    #
     sig_g2 = q.get_data_sig_arr(sp_g2, rs.split("sig"), 2)
     q.json_results_append("g2 sig", sig_g2, 1e-10)
-    #
     assert np.allclose(sig_g, sig_g2, atol=1e-10), (
         f"g->l->g sig mismatch: {sig_g} vs {sig_g2}"
     )
@@ -165,10 +154,9 @@ def test_sp_points_dist_type_assertion(geo, multiplicity, seed):
     fname = q.get_fname()
     rs = q.RngState(f"seed {fname} {seed}")
     q.json_results_append(f"{fname}: total_site={total_site}")
-    #
     n_points = total_site.volume() // 16
     psel = make_global_psel(geo, n_points, rs.split("psel"))
-    sp = q.SelectedPointsComplexD(psel, multiplicity)
+    sp = q.SelectedPoints(q.ElemTypeComplexD, psel, multiplicity)
     sp.set_rand(rs.split("sp"))
     #
     # Should pass when correct type specified
@@ -193,9 +181,8 @@ def test_root_parameter(geo, multiplicity, seed):
     fname = q.get_fname()
     rs = q.RngState(f"seed {fname} {seed}")
     q.json_results_append(f"{fname}: total_site={total_site}")
-    #
     psel_l = make_local_psel(geo, rs.split("psel"))
-    sp_l = q.SelectedPointsComplexD(psel_l, multiplicity)
+    sp_l = q.SelectedPoints(q.ElemTypeComplexD, psel_l, multiplicity)
     sp_l.set_rand(rs.split("sp"))
     #
     # l -> g with explicit root=0 (no broadcast)
@@ -205,7 +192,6 @@ def test_root_parameter(geo, multiplicity, seed):
     # g -> l with explicit root=0
     sp_l2 = q.convert_selected_points_dist_type(sp_g, "l", root=0)
     assert sp_l2.points_dist_type == "l"
-    #
     q.json_results_append("root parameter round-trip: PASS")
 
 # ---------- test 7: invalid conversions raise ----------
@@ -214,12 +200,11 @@ def test_invalid_conversion(geo, multiplicity, seed):
     fname = q.get_fname()
     rs = q.RngState(f"seed {fname} {seed}")
     q.json_results_append(f"{fname}: total_site={total_site}")
-    #
     n_points = total_site.volume() // 16
     #
     # l -> l should raise
     psel_l = make_local_psel(geo, rs.split("psel"))
-    sp_l = q.SelectedPointsComplexD(psel_l, multiplicity)
+    sp_l = q.SelectedPoints(q.ElemTypeComplexD, psel_l, multiplicity)
     try:
         q.convert_selected_points_dist_type(sp_l, "l")
         q.json_results_append("l->l invalid: FAIL (no exception)")
@@ -228,7 +213,7 @@ def test_invalid_conversion(geo, multiplicity, seed):
     #
     # g -> g should raise
     psel_g = make_global_psel(geo, n_points, rs.split("psel_g"))
-    sp_g = q.SelectedPointsComplexD(psel_g, multiplicity)
+    sp_g = q.SelectedPoints(q.ElemTypeComplexD, psel_g, multiplicity)
     try:
         q.convert_selected_points_dist_type(sp_g, "g")
         q.json_results_append("g->g invalid: FAIL (no exception)")
@@ -241,28 +226,23 @@ def test_types_and_multiplicity(geo, seed):
     fname = q.get_fname()
     rs = q.RngState(f"seed {fname} {seed}")
     q.json_results_append(f"{fname}: total_site={total_site}")
-    #
     n_points = total_site.volume() // 16
-    #
-    for cls_name, cls in [
-        ("SelectedPointsRealD", q.SelectedPointsRealD),
-        ("SelectedPointsRealF", q.SelectedPointsRealF),
-        ("SelectedPointsComplexD", q.SelectedPointsComplexD),
-        ("SelectedPointsComplexF", q.SelectedPointsComplexF),
+    for cls_name, ctype in [
+        ("SelectedPointsRealD", q.ElemTypeRealD),
+        ("SelectedPointsRealF", q.ElemTypeRealF),
+        ("SelectedPointsComplexD", q.ElemTypeComplexD),
+        ("SelectedPointsComplexF", q.ElemTypeComplexF),
     ]:
         for mult in [1, 2, 5]:
             # g -> l -> g round-trip
             psel = make_global_psel(geo, n_points, rs.split(f"psel_{cls_name}_{mult}"))
-            sp = cls(psel, mult)
+            sp = q.SelectedPoints(ctype, psel, mult)
             sp.set_rand(rs.split(f"sp_{cls_name}_{mult}"))
-            #
             sig_before = q.get_data_sig_arr(sp, rs.split(f"sig_{cls_name}_{mult}"), 2)
-            #
             sp_l = q.convert_selected_points_dist_type(sp, "l")
             assert sp_l.points_dist_type == "l"
             sp_g2 = q.convert_selected_points_dist_type(sp_l, "g")
             assert sp_g2.points_dist_type == "g"
-            #
             sig_after = q.get_data_sig_arr(sp_g2, rs.split(f"sig_{cls_name}_{mult}"), 2)
             assert np.allclose(sig_before, sig_after, atol=1e-12), (
                 f"{cls_name}(mult={mult}): g->l->g signature mismatch"

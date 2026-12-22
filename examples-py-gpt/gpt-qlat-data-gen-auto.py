@@ -22,11 +22,46 @@ Usage:
 import argparse
 import sys
 
-import qlat_gpt as qg
-
 import numpy as np
-import qlat as q
-
+import qlat_gpt as qg
+from auto_contractor.eval import (
+    cache_compiled_cexpr,
+    eval_cexpr,
+)
+from auto_contractor.operators import (
+    contract_simplify_compile,
+    mk_a0_p,
+    mk_eta_l,
+    mk_eta_s,
+    mk_expr,
+    mk_fac,
+    mk_j5eta_l_mu,
+    mk_j5eta_s_mu,
+    mk_j5k_mu,
+    mk_j5pi_mu,
+    mk_j_mu,
+    mk_jk_mu,
+    mk_jl_mu,
+    mk_js_mu,
+    mk_jw_a_mu,
+    mk_jw_v_mu,
+    mk_k_0,
+    mk_k_0_bar,
+    mk_k_m,
+    mk_k_p,
+    mk_k_p_star_mu,
+    mk_kappa_p,
+    mk_m,
+    mk_omega,
+    mk_pi_0,
+    mk_pi_m,
+    mk_pi_p,
+    mk_proton,
+    mk_scalar,
+    mk_sw5,
+    mk_sym,
+    mk_vec_mu,
+)
 from qlat_scripts.v1 import (
     ama_extract,
     benchmark_eval_cexpr,
@@ -45,13 +80,13 @@ from qlat_scripts.v1 import (
     run_eig_strange,
     run_f_rand_01,
     run_f_weight_from_wsrc_prop_full,
+    run_field_rand_u1_dict,
     run_fsel_from_fsel_prob,
     run_fsel_prob,
     run_fsel_split,
-    run_field_rand_u1_dict,
+    run_get_prop,
     run_gf,
     run_gf_ape,
-    run_get_prop,
     run_gt,
     run_params,
     run_prop_psrc,
@@ -68,44 +103,8 @@ from qlat_scripts.v1 import (
     run_wi,
     set_param,
 )
-from auto_contractor.operators import (
-    contract_simplify_compile,
-    mk_a0_p,
-    mk_eta_l,
-    mk_eta_s,
-    mk_expr,
-    mk_fac,
-    mk_j5eta_l_mu,
-    mk_j5eta_s_mu,
-    mk_j5k_mu,
-    mk_j5pi_mu,
-    mk_j_mu,
-    mk_jw_a_mu,
-    mk_jw_v_mu,
-    mk_jk_mu,
-    mk_jl_mu,
-    mk_js_mu,
-    mk_k_0,
-    mk_k_0_bar,
-    mk_k_m,
-    mk_k_p,
-    mk_k_p_star_mu,
-    mk_kappa_p,
-    mk_m,
-    mk_omega,
-    mk_pi_0,
-    mk_pi_m,
-    mk_pi_p,
-    mk_proton,
-    mk_scalar,
-    mk_sym,
-    mk_sw5,
-    mk_vec_mu,
-)
-from auto_contractor.eval import (
-    cache_compiled_cexpr,
-    eval_cexpr,
-)
+
+import qlat as q
 
 # ----
 
@@ -146,7 +145,7 @@ def get_cexpr_meson_corr(is_both_prop=True):
         fn_base = "cache/auto_contract_cexpr/get_cexpr_meson_corr_snk_src"
     #
     def calc_cexpr():
-        diagram_type_dict = dict()
+        diagram_type_dict = {}
         diagram_type_dict[()] = "T1"
         diagram_type_dict[((("x_1", "x_2"), 1), (("x_2", "x_1"), 1))] = "Type1"
         diagram_type_dict[((("x_1", "x_1"), 1), (("x_2", "x_2"), 1))] = "Type2"
@@ -356,8 +355,7 @@ def auto_contract_meson_corr(job_tag, traj, get_get_prop, get_psel_prob, get_fse
             ],
             rng_state=None,
         )
-        for t_src, t_snk in t_t_list:
-            yield t_src, t_snk
+        yield from t_t_list
     #
     @q.timer
     def feval(args):
@@ -592,8 +590,7 @@ def auto_contract_meson_corr_psrc(
             ],
             rng_state=None,
         )
-        for pidx, t_snk in x_t_list:
-            yield pidx, t_snk
+        yield from x_t_list
     #
     @q.timer
     def feval(args):
@@ -710,8 +707,7 @@ def auto_contract_meson_corr_psnk_psrc(
     r_sq_interp_idx_coef_list = get_r_sq_interp_idx_coef_list(job_tag)
     #
     def load_data():
-        for pidx in range(len(xg_psel_arr)):
-            yield pidx
+        yield from range(len(xg_psel_arr))
     #
     @q.timer
     def feval(args):
@@ -815,7 +811,7 @@ def get_cexpr_meson_jt():
     fn_base = "cache/auto_contract_cexpr/get_cexpr_meson_jt"
     #
     def calc_cexpr():
-        diagram_type_dict = dict()
+        diagram_type_dict = {}
         diagram_type_dict[()] = "T1"
         diagram_type_dict[
             ((("t_1", "t_2"), 1), (("t_2", "x"), 1), (("x", "t_1"), 1))
@@ -893,8 +889,7 @@ def auto_contract_meson_jt(job_tag, traj, get_get_prop, get_psel_prob, get_fsel_
     total_volume = geo.total_volume
     #
     def load_data():
-        for idx in range(len(xg_fsel_arr)):
-            yield idx
+        yield from range(len(xg_fsel_arr))
     #
     @q.timer
     def feval(args):
@@ -974,7 +969,7 @@ def get_cexpr_meson_m():
     fn_base = "cache/auto_contract_cexpr/get_cexpr_meson_m"
     #
     def calc_cexpr():
-        diagram_type_dict = dict()
+        diagram_type_dict = {}
         diagram_type_dict[()] = "T1"
         diagram_type_dict[
             ((("t_1", "t_2"), 1), (("t_2", "t_1"), 1), (("x", "x"), 1))
@@ -1041,8 +1036,7 @@ def auto_contract_meson_m(job_tag, traj, get_get_prop, get_psel_prob, get_fsel_p
     total_volume = geo.total_volume
     #
     def load_data():
-        for idx in range(len(xg_fsel_arr)):
-            yield idx
+        yield from range(len(xg_fsel_arr))
     #
     @q.timer
     def feval(args):
@@ -1127,7 +1121,7 @@ def get_cexpr_meson_jj():
     fn_base = "cache/auto_contract_cexpr/get_cexpr_meson_jj"
     #
     def calc_cexpr():
-        diagram_type_dict = dict()
+        diagram_type_dict = {}
         diagram_type_dict[()] = "T1"
         diagram_type_dict[
             (
@@ -1192,12 +1186,9 @@ def get_cexpr_meson_jj():
         jj_list = [
             sum([mk_j_mu("x_2", mu) * mk_j_mu("x_1", mu) for mu in range(4)])
             + "j_mu(x) * j_mu(0)",
-            #
             mk_j_mu("x_2", 3) * mk_j_mu("x_1", 3) + "j_t(x) * j_t(0)",
-            #
             sum([mk_j_mu("x_2", mu) * mk_j_mu("x_1", mu) for mu in range(3)])
             + "j_i(x) * j_i(0)",
-            #
             sum(
                 [
                     mk_fac(f"rel_mod_sym(x_2[1][{mu}] - x_1[1][{mu}], size[{mu}])")
@@ -1209,7 +1200,6 @@ def get_cexpr_meson_jj():
                 ]
             )
             + "x[i] * x[j] * j_i(x) * j_j(0)",
-            #
             sum(
                 [
                     mk_fac(f"rel_mod_sym(x_2[1][{mu}] - x_1[1][{mu}], size[{mu}])")
@@ -1219,7 +1209,6 @@ def get_cexpr_meson_jj():
                 ]
             )
             + "x[i] * j_i(x) * j_t(0)",
-            #
             sum(
                 [
                     mk_fac(f"rel_mod_sym(x_1[1][{mu}] - x_2[1][{mu}], size[{mu}])")
@@ -1274,7 +1263,6 @@ def get_cexpr_meson_jj():
         assert len(mm_list) == 4
         exprs_self_energy = [op * mm for mm in mm_list for op in op_list]
         assert len(exprs_self_energy) == 60
-        #
         op_u_ope_list = [
             sum(
                 [
@@ -1283,10 +1271,8 @@ def get_cexpr_meson_jj():
                 ]
             )
             + "juu'_mu(x) * ju'u_mu(0)",
-            #
             mk_vec_mu("u", "u'", "x_2", 3) * mk_vec_mu("u'", "u", "x_1", 3)
             + "juu'_t(x) * ju'u_t(0)",
-            #
             sum(
                 [
                     mk_vec_mu("u", "u'", "x_2", mu) * mk_vec_mu("u'", "u", "x_1", mu)
@@ -1302,10 +1288,8 @@ def get_cexpr_meson_jj():
                 ]
             )
             + "juu'_mu(-x) * ju'u_mu(0)",
-            #
             mk_vec_mu("u", "u'", "x_1", 3) * mk_vec_mu("u'", "u", "x_2", 3)
             + "juu'_t(-x) * ju'u_t(0)",
-            #
             sum(
                 [
                     mk_vec_mu("u", "u'", "x_1", mu) * mk_vec_mu("u'", "u", "x_2", mu)
@@ -1323,10 +1307,8 @@ def get_cexpr_meson_jj():
                 ]
             )
             + "jdd'_mu(x) * jd'd_mu(0)",
-            #
             mk_vec_mu("d", "d'", "x_2", 3) * mk_vec_mu("d'", "d", "x_1", 3)
             + "jdd'_t(x) * jd'd_t(0)",
-            #
             sum(
                 [
                     mk_vec_mu("d", "d'", "x_2", mu) * mk_vec_mu("d'", "d", "x_1", mu)
@@ -1342,10 +1324,8 @@ def get_cexpr_meson_jj():
                 ]
             )
             + "jdd'_mu(-x) * jd'd_mu(0)",
-            #
             mk_vec_mu("d", "d'", "x_1", 3) * mk_vec_mu("d'", "d", "x_2", 3)
             + "jdd'_t(-x) * jd'd_t(0)",
-            #
             sum(
                 [
                     mk_vec_mu("d", "d'", "x_1", mu) * mk_vec_mu("d'", "d", "x_2", mu)
@@ -1363,10 +1343,8 @@ def get_cexpr_meson_jj():
                 ]
             )
             + "jss'_mu(x) * js's_mu(0)",
-            #
             mk_vec_mu("s", "s'", "x_2", 3) * mk_vec_mu("s'", "s", "x_1", 3)
             + "jss'_t(x) * js's_t(0)",
-            #
             sum(
                 [
                     mk_vec_mu("s", "s'", "x_2", mu) * mk_vec_mu("s'", "s", "x_1", mu)
@@ -1382,10 +1360,8 @@ def get_cexpr_meson_jj():
                 ]
             )
             + "jss'_mu(-x) * js's_mu(0)",
-            #
             mk_vec_mu("s", "s'", "x_1", 3) * mk_vec_mu("s'", "s", "x_2", 3)
             + "jss'_t(-x) * js's_t(0)",
-            #
             sum(
                 [
                     mk_vec_mu("s", "s'", "x_1", mu) * mk_vec_mu("s'", "s", "x_2", mu)
@@ -1409,15 +1385,11 @@ def get_cexpr_meson_jj():
         exprs_ope += [op * mm for mm in mm_kk_ope_list for op in op_u_ope_list]
         exprs_ope += [op * mm for mm in mm_kk_ope_list for op in op_s_ope_list]
         assert len(exprs_ope) == 24
-        #
         jwj_list = [
             mk_jw_a_mu("x_1", 3) * mk_j_mu("x_2", 3) + "jw_a_t(0) * j_t(x)",
-            #
             mk_sw5("x_1") * mk_j_mu("x_2", 3) + "sw5(0) * j_t(x)",
-            #
             sum([mk_jw_a_mu("x_1", mu) * mk_j_mu("x_2", mu) for mu in range(3)])
             + "jw_a_i(0) * j_i(x)",
-            #
             sum(
                 [
                     mk_fac(f"rel_mod_sym(x_2[1][{mu}] - x_1[1][{mu}], size[{mu}])")
@@ -1427,7 +1399,6 @@ def get_cexpr_meson_jj():
                 ]
             )
             + "x[i] * jw_a_t(0) * j_i(x)",
-            #
             sum(
                 [
                     mk_fac(f"rel_mod_sym(x_2[1][{mu}] - x_1[1][{mu}], size[{mu}])")
@@ -1437,7 +1408,6 @@ def get_cexpr_meson_jj():
                 ]
             )
             + "x[i] * sw5(0) * j_i(x)",
-            #
             sum(
                 [
                     mk_fac(f"rel_mod_sym(x_2[1][{mu}] - x_1[1][{mu}], size[{mu}])")
@@ -1447,7 +1417,6 @@ def get_cexpr_meson_jj():
                 ]
             )
             + "x[i] * jw_a_i(0) * j_t(x)",
-            #
             sum(
                 [
                     mk_fac(f"rel_mod_sym(x_2[1][{mu}] - x_1[1][{mu}], size[{mu}])")
@@ -1459,7 +1428,6 @@ def get_cexpr_meson_jj():
                 ]
             )
             + "x[i] * x[j] * jw_a_i(0) * j_j(x)",
-            #
             sum(
                 [
                     q.epsilon_tensor(mu, nu, rho)
@@ -1476,12 +1444,9 @@ def get_cexpr_meson_jj():
         assert len(jwj_list) == 8
         jjw_list = [
             mk_jw_a_mu("x_2", 3) * mk_j_mu("x_1", 3) + "jw_a_t(0) * j_t(-x)",
-            #
             mk_sw5("x_2") * mk_j_mu("x_1", 3) + "sw5(0) * j_t(-x)",
-            #
             sum([mk_jw_a_mu("x_2", mu) * mk_j_mu("x_1", mu) for mu in range(3)])
             + "jw_a_i(0) * j_i(-x)",
-            #
             sum(
                 [
                     mk_fac(f"rel_mod_sym(x_1[1][{mu}] - x_2[1][{mu}], size[{mu}])")
@@ -1491,7 +1456,6 @@ def get_cexpr_meson_jj():
                 ]
             )
             + "-x[i] * jw_a_t(0) * j_i(-x)",
-            #
             sum(
                 [
                     mk_fac(f"rel_mod_sym(x_1[1][{mu}] - x_2[1][{mu}], size[{mu}])")
@@ -1501,7 +1465,6 @@ def get_cexpr_meson_jj():
                 ]
             )
             + "-x[i] * sw5(0) * j_i(-x)",
-            #
             sum(
                 [
                     mk_fac(f"rel_mod_sym(x_1[1][{mu}] - x_2[1][{mu}], size[{mu}])")
@@ -1511,7 +1474,6 @@ def get_cexpr_meson_jj():
                 ]
             )
             + "-x[i] * jw_a_i(0) * j_t(-x)",
-            #
             sum(
                 [
                     mk_fac(f"rel_mod_sym(x_1[1][{mu}] - x_2[1][{mu}], size[{mu}])")
@@ -1523,7 +1485,6 @@ def get_cexpr_meson_jj():
                 ]
             )
             + "-x[i] * -x[j] * jw_a_i(0) * j_j(-x)",
-            #
             sum(
                 [
                     q.epsilon_tensor(mu, nu, rho)
@@ -1549,7 +1510,6 @@ def get_cexpr_meson_jj():
         assert len(exprs_decay1) == 32
         exprs_decay2 = [jjw * md for md in md_list for jjw in jjw_list]
         assert len(exprs_decay2) == 32
-        #
         jwm_list = [
             mk_jw_a_mu("x_1", 3) * mk_m("u", "x_2") + "jw_a_t(0) ubar_u(x)",
             mk_jw_a_mu("x_1", 3) * mk_m("d", "x_2") + "jw_a_t(0) dbar_d(x)",
@@ -1567,7 +1527,6 @@ def get_cexpr_meson_jj():
         assert len(jwm_list) == 12
         exprs_decay_m = [jwm * md for md in md_list for jwm in jwm_list]
         assert len(exprs_decay_m) == 48
-        #
         jj_d_list = [
             sum(
                 [
@@ -1590,7 +1549,6 @@ def get_cexpr_meson_jj():
         assert len(pi0d_list) == 2
         exprs_pi0_decay = [jj_d * pi0d for pi0d in pi0d_list for jj_d in jj_d_list]
         assert len(exprs_pi0_decay) == 2
-        #
         exprs = [
             mk_expr(1) + "1",
         ]
@@ -1651,8 +1609,7 @@ def auto_contract_meson_jj(job_tag, traj, get_get_prop, get_psel_prob, get_fsel_
     r_sq_interp_idx_coef_list = get_r_sq_interp_idx_coef_list(job_tag)
     #
     def load_data():
-        for pidx in range(len(xg_psel_arr)):
-            yield pidx
+        yield from range(len(xg_psel_arr))
     #
     @q.timer
     def feval(args):
@@ -1771,7 +1728,7 @@ def get_cexpr_meson_jwjj():
     fn_base = "cache/auto_contract_cexpr/get_cexpr_meson_jwjj"
     #
     def calc_cexpr():
-        diagram_type_dict = dict()
+        diagram_type_dict = {}
         diagram_type_dict[
             (
                 (("t_1", "x_1"), 1),
@@ -1961,9 +1918,8 @@ def auto_contract_meson_jwjj(job_tag, traj, get_get_prop, get_psel_prob, get_fse
     n_elems = len(xg_fsel_arr)
     n_points = len(xg_psel_arr)
     n_pairs = n_points * (n_points - 1) // 2 + n_points
-    #
     threshold = get_param(job_tag, "meson_jwjj_threshold")
-    u_rand_prob = q.SelectedFieldRealD(fsel, 1)
+    u_rand_prob = q.SelectedField(q.ElemTypeRealD, fsel, 1)
     u_rand_prob.set_rand(
         q.RngState(f"auto_contract_meson_jwjj,{get_job_seed(job_tag)},{traj}"), 1.0, 0.0
     )
@@ -2170,7 +2126,6 @@ def auto_contract_meson_jwjj(job_tag, traj, get_get_prop, get_psel_prob, get_fse
         else:
             prob = total_volume * prob_1
         weight_base = 1.0 / prob / total_volume
-        #
         xg1_src_t = xg1_src[3]
         xg2_src_t = xg2_src[3]
         x_rel = [
@@ -2199,7 +2154,6 @@ def auto_contract_meson_jwjj(job_tag, traj, get_get_prop, get_psel_prob, get_fse
             # Adaptive sampling method:
             if xg_snk != xg1_src and xg_snk != xg2_src:
                 weight = weight / prob_snk
-            #
             xg1_xg_t = xg1_xg_t_arr[idx_snk]
             xg2_xg_t = xg2_xg_t_arr[idx_snk]
             t_1 = t_1_arr[idx_snk]
@@ -2376,9 +2330,8 @@ def auto_contract_meson_jwjj2(
             4,
         ),
     )
-    #
     threshold = get_param(job_tag, "meson_jwjj_threshold")
-    u_rand_prob = q.SelectedFieldRealD(fsel, 1)
+    u_rand_prob = q.SelectedField(q.ElemTypeRealD, fsel, 1)
     u_rand_prob.set_rand(
         q.RngState(f"auto_contract_meson_jwjj2,{get_job_seed(job_tag)},{traj}"),
         1.0,
@@ -2588,7 +2541,6 @@ def auto_contract_meson_jwjj2(
             prob = total_volume * prob_1 * prob_w
         else:
             prob = total_volume * prob_1
-        #
         weight_base = 1.0 / prob / total_volume
         xg_1_arr = np.broadcast_to(np.array(xg_1), total_site_arr.shape)
         xg_2_arr = xg_fsel_arr[idx_2_arr]
@@ -2624,7 +2576,6 @@ def auto_contract_meson_jwjj2(
                 prob_2 = fsel_prob_arr[idx_2]
             else:
                 prob_2 = 1
-            #
             r_sq = r_sq_arr[idx_2]
             xg_1_xg_t = xg_1_xg_t_arr[idx_2]
             xg_2_xg_t = xg_2_xg_t_arr[idx_2]
@@ -2765,7 +2716,7 @@ def get_cexpr_pi0_gg():
     fn_base = "cache/auto_contract_cexpr/get_cexpr_pi0_gg"
     #
     def calc_cexpr():
-        diagram_type_dict = dict()
+        diagram_type_dict = {}
         diagram_type_dict[()] = "1"
         diagram_type_dict[
             ((("t_1", "x_1"), 1), (("x_1", "t_1"), 1), (("x_2", "x_2"), 1))
@@ -2779,7 +2730,6 @@ def get_cexpr_pi0_gg():
         diagram_type_dict[
             ((("t_2", "x_1"), 1), (("x_1", "x_2"), 1), (("x_2", "t_2"), 1))
         ] = "TypeC"
-        #
         jj_d_list = [
             sum(
                 [
@@ -2795,13 +2745,11 @@ def get_cexpr_pi0_gg():
             + "e(i,j,k) * x[i] * j_j(x) * j_k(0)",
         ]
         assert len(jj_d_list) == 1
-        #
         pi0d_list = [
             mk_pi_0("t_1") + "pi0(-tsep)",
             mk_pi_0("t_2") + "pi0(x[t]+tsep)",
         ]
         assert len(pi0d_list) == 2
-        #
         exprs_list_pi0_decay = [
             (
                 jj_d * pi0d,
@@ -2814,17 +2762,15 @@ def get_cexpr_pi0_gg():
         ]
         assert len(exprs_list_pi0_decay) == 2
         exprs_pi0_decay = [e for e in exprs_list_pi0_decay]
-        #
         exprs = [
             mk_expr(1) + "1",
         ]
         exprs += exprs_pi0_decay
-        #
         cexpr = contract_simplify_compile(
             *exprs, is_isospin_symmetric_limit=True, diagram_type_dict=diagram_type_dict
         )
         return cexpr
-        #
+    #
     return cache_compiled_cexpr(calc_cexpr, fn_base, is_cython=is_cython)
 
 @q.timer
@@ -2842,11 +2788,10 @@ def get_cexpr_tadpole_current():
     fn_base = "cache/auto_contract_cexpr/get_cexpr_tadpole_current"
     #
     def calc_cexpr():
-        diagram_type_dict = dict()
+        diagram_type_dict = {}
         diagram_type_dict[()] = "T1"
         diagram_type_dict[((("x_1", "x_2"), 1), (("x_2", "x_1"), 1))] = "TypeC"
         diagram_type_dict[((("x_1", "x_1"), 1), (("x_2", "x_2"), 1))] = None
-        #
         jj_list = []
         jj_list += [
             1 / 3 * mk_vec_mu("l", "s", "x_1", mu) * mk_scalar("s", "l", "x_2")
@@ -2864,17 +2809,15 @@ def get_cexpr_tadpole_current():
             1 / 3 * mk_vec_mu("s", "s", "x_1", mu) * mk_scalar("s", "s", "x_2")
             for mu in range(4)
         ]
-        #
         exprs = [
             mk_expr(1) + "1",
         ]
         exprs += jj_list
-        #
         cexpr = contract_simplify_compile(
             *exprs, is_isospin_symmetric_limit=True, diagram_type_dict=diagram_type_dict
         )
         return cexpr
-        #
+    #
     return cache_compiled_cexpr(calc_cexpr, fn_base, is_cython=is_cython)
 
 @q.timer
@@ -2892,30 +2835,25 @@ def get_cexpr_pi0_current():
     fn_base = "cache/auto_contract_cexpr/get_cexpr_pi0_current"
     #
     def calc_cexpr():
-        diagram_type_dict = dict()
+        diagram_type_dict = {}
         diagram_type_dict[()] = "T0"
         diagram_type_dict[((("t_1", "x_1"), 1), (("x_1", "t_1"), 1))] = "TypeC"
-        #
         jj_d_list = [mk_j_mu("x_1", mu) for mu in range(4)]
         assert len(jj_d_list) == 4
-        #
         pi0d_list = [
             mk_pi_0("t_1") + "pi0(t_1)",
         ]
         assert len(pi0d_list) == 1
-        #
         exprs_list_pi0_decay = [jj_d * pi0d for pi0d in pi0d_list for jj_d in jj_d_list]
-        #
         exprs = [
             mk_expr(1) + "1",
         ]
         exprs += exprs_list_pi0_decay
-        #
         cexpr = contract_simplify_compile(
             *exprs, is_isospin_symmetric_limit=True, diagram_type_dict=diagram_type_dict
         )
         return cexpr
-        #
+    #
     return cache_compiled_cexpr(calc_cexpr, fn_base, is_cython=is_cython)
 
 @q.timer(is_timer_fork=True)
@@ -2955,13 +2893,12 @@ def auto_contract_tadpole_current(
     psel_prob_arr = psel_prob[:].ravel()
     xg_fsel_arr = fsel.to_psel_local()[:]
     xg_psel_arr = psel[:]
-    sf_tadpole_current = q.SelectedFieldComplexD(fsel, len(expr_names))
+    sf_tadpole_current = q.SelectedField(q.ElemTypeComplexD, fsel, len(expr_names))
     q.set_zero(sf_tadpole_current)
     sf_tadpole_current_arr = sf_tadpole_current[:]
     #
     def load_data():
-        for fidx in range(len(xg_fsel_arr)):
-            yield fidx
+        yield from range(len(xg_fsel_arr))
     #
     @q.timer
     def feval(args):
@@ -3003,7 +2940,6 @@ def auto_contract_tadpole_current(
             sf_tadpole_current_arr[fidx] = val_sum
             if (idx + 1) % (len(xg_fsel_arr) // 128 + 16) == 0:
                 q.displayln_info(f"{fname}: {idx + 1}/{len(xg_fsel_arr)}")
-        return None
     #
     auto_contractor_chunk_size = get_param(
         job_tag, "measurement", "auto_contractor_chunk_size", default=128
@@ -3068,14 +3004,13 @@ def auto_contract_pi0_current(
     sf_pi0_current_list = []
     sf_pi0_current_arr_list = []
     for t_src in range(t_size):
-        sf = q.SelectedFieldComplexD(fsel, len(expr_names))
+        sf = q.SelectedField(q.ElemTypeComplexD, fsel, len(expr_names))
         q.set_zero(sf)
         sf_pi0_current_list.append(sf)
         sf_pi0_current_arr_list.append(sf[:])
     #
     def load_data():
-        for fidx in range(len(xg_fsel_arr)):
-            yield fidx
+        yield from range(len(xg_fsel_arr))
     #
     @q.timer
     def feval(args):
@@ -3114,7 +3049,6 @@ def auto_contract_pi0_current(
                 sf_pi0_current_arr_list[t_src][fidx] = per_field_vals[t_src]
             if (idx + 1) % (len(xg_fsel_arr) // 128 + 16) == 0:
                 q.displayln_info(f"{fname}: {idx + 1}/{len(xg_fsel_arr)}")
-        return None
     #
     auto_contractor_chunk_size = get_param(
         job_tag, "measurement", "auto_contractor_chunk_size", default=128
@@ -3219,13 +3153,13 @@ def auto_contract_pi0_gg_disc(
     total_volume = geo.total_volume
     r_list = get_r_list(job_tag)
     r_sq_interp_idx_coef_list = get_r_sq_interp_idx_coef_list(job_tag)
-    sf_tadpole_current = q.SelectedFieldComplexD(fsel)
+    sf_tadpole_current = q.SelectedField(q.ElemTypeComplexD, fsel)
     sf_tadpole_current.load_double(fn_tadpole_current)
     assert sf_tadpole_current.multiplicity == len(tadpole_current_expr_names)
     sfr = q.open_fields(fn_pi0_current, "r")
     sf_pi0_current_list = []
     for t_src in range(t_size):
-        sf = q.SelectedFieldComplexD(fsel)
+        sf = q.SelectedField(q.ElemTypeComplexD, fsel)
         tag = f"sf_pi0_current ; t_src={t_src}"
         sf.load_double(sfr, tag)
         sf_pi0_current_list.append(sf)
@@ -3256,14 +3190,16 @@ def auto_contract_pi0_gg_disc(
         (fsel_prob_arr * sf_tadpole_current[:, 0] * sf_pi0_current_list[0][:, 0]).sum()
     )
     # Convert tadpole to field
-    f_tadpole_current = q.FieldComplexD(geo, sf_tadpole_current.multiplicity)
+    f_tadpole_current = q.Field(
+        q.ElemTypeComplexD, geo, sf_tadpole_current.multiplicity
+    )
     q.set_zero(f_tadpole_current)
     f_tadpole_current @= sf_tadpole_current
     # Convert pi0 current list to field list
     f_pi0_current_list = []
     for t_src in range(t_size):
         sf = sf_pi0_current_list[t_src]
-        f = q.FieldComplexD(geo, sf.multiplicity)
+        f = q.Field(q.ElemTypeComplexD, geo, sf.multiplicity)
         q.set_zero(f)
         f @= sf
         f_pi0_current_list.append(f)
@@ -3272,7 +3208,7 @@ def auto_contract_pi0_gg_disc(
     t_arr = xg_arr[:, 3]
     f_pi0_current_sep_list = []
     for pi0_current_sep in range(t_size):
-        f = q.FieldComplexD(geo, len(pi0_current_expr_names))
+        f = q.Field(q.ElemTypeComplexD, geo, len(pi0_current_expr_names))
         q.set_zero(f)
         for t_src in range(t_size):
             f_src = f_pi0_current_list[t_src]
@@ -3416,27 +3352,20 @@ def run_job_inversion(job_tag, traj):
     fsel_psel_split_num_piece = get_param(
         job_tag, "measurement", "fsel_psel_split_num_piece"
     )
-    #
     traj_gf = traj
-    #
     if is_test():
         traj_gf = 1000
-    #
     fns_produce = [
         f"{job_tag}/gauge-transform/traj-{traj_gf}.field",
         f"{job_tag}/points-selection/traj-{traj}.lati",
         f"{job_tag}/field-selection/traj-{traj}.field",
-        #
         f"{job_tag}/field-selection-weight/traj-{traj}/weight.field",
         f"{job_tag}/field-selection-weight/traj-{traj}/f-rand-01.field",
         f"{job_tag}/field-selection-weight/traj-{traj}/fsel-prob.sfield",
         f"{job_tag}/field-selection-weight/traj-{traj}/psel-prob.lat",
-        #
         f"{job_tag}/field-rand-u1/traj-{traj}/checkpoint.txt",
-        #
         f"{job_tag}/points-selection-smear/traj-{traj}.lati",
         f"{job_tag}/psel_smear_median/traj-{traj}.lati",
-        #
         f"{job_tag}/points-selection-split/traj-{traj}/num-piece-{psel_split_num_piece}/checkpoint.txt",
         f"{job_tag}/field-selection-split/traj-{traj}/num-piece-{fsel_psel_split_num_piece}/checkpoint.txt",
     ]
@@ -3483,13 +3412,10 @@ def run_job_inversion(job_tag, traj):
         fns_need = []
     if not check_job(job_tag, traj, fns_produce, fns_need):
         return
-    #
     get_gf = run_gf(job_tag, traj_gf)
     get_gt = run_gt(job_tag, traj_gf, get_gf)
     get_gf_ape = run_gf_ape(job_tag, get_gf)
-    #
     get_wi = run_wi(job_tag, traj)
-    #
     get_eig_light = run_eig(job_tag, traj_gf, get_gf)
     get_eig_strange = run_eig_strange(job_tag, traj_gf, get_gf)
     #
@@ -3505,7 +3431,6 @@ def run_job_inversion(job_tag, traj):
             get_gt=get_gt,
             get_wi=get_wi,
         )
-        #
         get_eig = get_eig_strange
         # run_get_inverter(job_tag, traj, inv_type=1, get_gf=get_gf, get_gt=get_gt, get_eig=get_eig)
         run_prop_wsrc_full(
@@ -3519,7 +3444,6 @@ def run_job_inversion(job_tag, traj):
         )
     #
     run_wsrc_full()
-    #
     get_f_weight = run_f_weight_from_wsrc_prop_full(job_tag, traj)
     get_f_rand_01 = run_f_rand_01(job_tag, traj)
     # fsel should contain in psel (for old format, fsel from file will be combined with psel)
@@ -3539,17 +3463,13 @@ def run_job_inversion(job_tag, traj):
     get_fsel = run_fsel_from_fsel_prob(get_fsel_prob)
     get_psel = run_psel_from_psel_prob(get_psel_prob)
     run_psel_from_psel_prob(get_psel_prob_median)
-    #
     run_psel_split(job_tag, traj, get_psel=get_psel, num_piece=psel_split_num_piece)
     run_fsel_split(
         job_tag, traj, get_fsel=get_fsel, num_piece=fsel_psel_split_num_piece
     )
-    #
     run_field_rand_u1_dict(job_tag, traj)
-    #
     get_psel_smear = run_psel_smear(job_tag, traj)
     get_psel_smear_median = run_psel_smear_median(job_tag, traj)
-    #
     get_eig = get_eig_light
     run_prop_wsrc_sparse(
         job_tag,
@@ -3652,7 +3572,6 @@ def run_job_inversion(job_tag, traj):
     run_with_eig()
     run_with_eig_strange()
     run_charm()
-    #
     q.clean_cache()
     if q.obtained_lock_history_list:
         q.timer_display()
@@ -3673,15 +3592,12 @@ def run_job_contract(job_tag, traj):
         job_tag: Gauge ensemble identifier.
         traj: Trajectory number.
     """
-    #
     traj_gf = traj
     if job_tag[:5] == "test-":
         # ADJUST ME
         traj_gf = 1000
-        #
     fns_produce = [
         f"{job_tag}/{pname}/traj-{traj}/checkpoint.txt",
-        #
     ]
     fns_need = [
         (
@@ -3700,7 +3616,6 @@ def run_job_contract(job_tag, traj):
             f"{job_tag}/psel-prop-psrc-strange/traj-{traj}.qar",
             f"{job_tag}/psel-prop-psrc-strange/traj-{traj}/checkpoint.txt",
         ),
-        #
         (
             f"{job_tag}/prop-wsrc-light/traj-{traj}.qar",
             f"{job_tag}/prop-wsrc-light/traj-{traj}/geon-info.txt",
@@ -3726,12 +3641,9 @@ def run_job_contract(job_tag, traj):
     ]
     if not check_job(job_tag, traj, fns_produce, fns_need):
         return
-    #
     get_gf = None
     get_gt = run_gt(job_tag, traj_gf, get_gf)
-    #
     run_wi(job_tag, traj)
-    #
     get_f_weight = run_f_weight_from_wsrc_prop_full(job_tag, traj)
     get_f_rand_01 = run_f_rand_01(job_tag, traj)
     get_fsel_prob = run_fsel_prob(
@@ -3767,9 +3679,7 @@ def run_job_contract(job_tag, traj):
             # "rand_u1 fsel l",
         ],
     )
-    #
     run_r_list(job_tag)
-    #
     fn_checkpoint = f"{job_tag}/{pname}/traj-{traj}/checkpoint.txt"
     if get_load_path(fn_checkpoint) is None:
         if q.obtain_lock(f"locks/{job_tag}-{traj}-{pname}"):
@@ -3813,7 +3723,6 @@ def run_job_contract(job_tag, traj):
                 auto_contract_pi0_gg_disc(
                     job_tag, traj, get_get_prop, get_psel_prob, get_fsel_prob
                 )
-                #
                 q.qtouch_info(get_save_path(fn_checkpoint))
                 q.displayln_info("timer_display for runjob")
                 q.timer_display()
@@ -4357,10 +4266,8 @@ set_param(job_tag, "traj_list")(
 # ----
 
 job_tag = "test-4nt8-checker"
-#
 set_param(job_tag, "seed")("test-4nt8")
 set_param(job_tag, "traj_list")(list(range(1000, 1001)))
-#
 set_param(job_tag, "total_site")(
     [
         4,
@@ -4377,11 +4284,9 @@ set_param(job_tag, "load_config_params", "twist_boundary_at_boundary")(
         -0.5,
     ]
 )
-#
 set_param(job_tag, "mk_sample_gauge_field", "rand_n_step")(2)
 set_param(job_tag, "mk_sample_gauge_field", "flow_n_step")(8)
 set_param(job_tag, "mk_sample_gauge_field", "hmc_n_traj")(1)
-#
 set_param(job_tag, "quark_flavor_list")(
     [
         "light",
@@ -4423,7 +4328,6 @@ for inv_type, mass in enumerate(get_param(job_tag, "quark_mass_list")):
         # set_param(job_tag, "fermion_params", inv_type, inv_acc)(get_param(job_tag, "fermion_params", inv_type, 0).copy())
         set_param(job_tag, f"cg_params-{inv_type}-{inv_acc}", "maxiter")(10)
         set_param(job_tag, f"cg_params-{inv_type}-{inv_acc}", "maxcycle")(1 + inv_acc)
-#
 set_param(job_tag, "lanc_params", 0, 0, "fermion_params")(
     get_param(job_tag, "fermion_params", 0, 0).copy()
 )
@@ -4468,12 +4372,9 @@ set_param(job_tag, "field_selection_psel_rate")(1 / 32)
 set_param(job_tag, "field_selection_psel_rate_median")(1 / 16)
 set_param(job_tag, "field_selection_fsel_rate")(1 / 8)
 set_param(job_tag, "field_selection_fsel_psrc_prop_norm_threshold")(1e-3)
-#
 set_param(job_tag, "prob_exact_wsrc")(1 / 4)
-#
 set_param(job_tag, "prob_acc_1_psrc")(1 / 4)
 set_param(job_tag, "prob_acc_2_psrc")(1 / 16)
-#
 set_param(job_tag, "n_per_tslice_smear")(2)
 set_param(job_tag, "n_per_tslice_smear_median")(8)
 set_param(job_tag, "gf_ape_smear_coef")(0.5)
@@ -4482,23 +4383,17 @@ set_param(job_tag, "prop_smear_coef")(0.9375)
 set_param(job_tag, "prop_smear_step")(10)
 set_param(job_tag, "prob_acc_1_smear")(1 / 4)
 set_param(job_tag, "prob_acc_2_smear")(1 / 16)
-#
 set_param(job_tag, "measurement", "psel_split_num_piece")(2)
 set_param(job_tag, "measurement", "fsel_psel_split_num_piece")(4)
 set_param(job_tag, "prob_acc_1_rand_u1_sparse")(1 / 4)
 set_param(job_tag, "prob_acc_2_rand_u1_sparse")(1 / 16)
-#
 set_param(job_tag, "n_rand_u1_fsel")(4)
 set_param(job_tag, "prob_acc_1_rand_u1")(1 / 4)
 set_param(job_tag, "prob_acc_2_rand_u1")(1 / 16)
-#
 set_param(job_tag, "m_l")(get_param(job_tag, "quark_mass_list")[0])
 set_param(job_tag, "m_h")(get_param(job_tag, "quark_mass_list")[1])
-#
 set_param(job_tag, "meson_tensor_tsep")(1)
-#
 set_param(job_tag, "meson_jwjj_threshold")(0.1)
-#
 set_param(job_tag, "measurement", "auto_contract_meson_corr_wf", "sample_num")(32)
 set_param(job_tag, "measurement", "auto_contract_meson_corr_wf", "sample_size")(2)
 set_param(job_tag, "measurement", "auto_contract_meson_corr_wf", "t_sep_range")(6)
@@ -4587,17 +4482,14 @@ def try_gracefully_finish():
 if __name__ == "__main__":
     sys_args = parse_args()
     job_tag_list = sys_args.job_tag_list
-    #
     if "64I-pq2" in job_tag_list:
         assert job_tag_list == [
             "64I-pq2",
         ]
         qlat_scripts.v1.load_data.is_source_specification_include_inv_type = True
-    #
     qg.begin_with_gpt()
     q.check_time_limit()
     get_all_cexpr()
-    #
     job_tag_traj_list = []
     for job_tag in job_tag_list:
         run_params(job_tag)
@@ -4609,12 +4501,11 @@ if __name__ == "__main__":
                     traj,
                 )
             )
-    if sys_args.random_permute_job_tag_traj_list:
-        if not is_test():
-            job_tag_traj_list = q.random_permute(
-                job_tag_traj_list, q.RngState(f"{q.get_time()}")
-            )
-            job_tag_traj_list = q.get_comm().bcast(job_tag_traj_list)
+    if sys_args.random_permute_job_tag_traj_list and not is_test():
+        job_tag_traj_list = q.random_permute(
+            job_tag_traj_list, q.RngState(f"{q.get_time()}")
+        )
+        job_tag_traj_list = q.get_comm().bcast(job_tag_traj_list)
     for job_tag, traj in job_tag_traj_list:
         if not sys_args.no_inversion:
             q.check_time_limit()
@@ -4627,7 +4518,6 @@ if __name__ == "__main__":
             run_job_contract(job_tag, traj)
             q.clean_cache()
             try_gracefully_finish()
-    #
     gracefully_finish()
 
 # ----

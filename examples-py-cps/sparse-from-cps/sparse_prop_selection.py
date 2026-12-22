@@ -1,8 +1,8 @@
-import numpy as np
-import qlat as q
 import gpt as g
-
+import numpy as np
 from qlat_scripts.v1 import *
+
+import qlat as q
 
 def set_param_field_selection_rate(job_tag, f_rate, n_points):
     """
@@ -107,7 +107,7 @@ def run_fsel_prob_uniform(job_tag, traj):
         fsel = q.FieldSelection()
         total_size = fsel.load(get_load_path(fn_fsel))
         assert total_size > 0
-        fsel_prob = q.SelectedFieldRealD(fsel, 1)
+        fsel_prob = q.SelectedField(q.ElemTypeRealD, fsel, 1)
         total_size = fsel_prob.load_double(get_load_path(fn_fsel_prob))
         assert total_size > 0
         return fsel_prob
@@ -128,7 +128,7 @@ def run_fsel_prob_uniform(job_tag, traj):
     psel = q.PointsSelection(total_site, xg_arr)
     fsel = q.FieldSelection(psel)
     fsel.save(get_save_path(fn_fsel))
-    fsel_prob = q.SelectedFieldRealD(fsel, 1)
+    fsel_prob = q.SelectedField(q.ElemTypeRealD, fsel, 1)
     fsel_prob[:] = fsel_rate
     fsel_prob.save_double(get_save_path(fn_fsel_prob))
     q.release_lock()
@@ -155,7 +155,7 @@ def run_psel_prob_uniform(job_tag, traj):
     def get_psel_prob():
         psel = q.PointsSelection()
         psel.load(get_load_path(fn_psel), geo)
-        psel_prob = q.SelectedPointsRealD(psel, 1)
+        psel_prob = q.SelectedPoints(q.ElemTypeRealD, psel, 1)
         psel_prob.load(get_load_path(fn_psel_prob))
         return psel_prob
     #
@@ -175,7 +175,7 @@ def run_psel_prob_uniform(job_tag, traj):
     fsel = q.FieldSelection(psel)
     psel = fsel.to_psel()
     psel.save(get_save_path(fn_psel))
-    psel_prob = q.SelectedPointsRealD(psel, 1)
+    psel_prob = q.SelectedPoints(q.ElemTypeRealD, psel, 1)
     psel_prob[:] = psel_rate
     psel_prob.save(get_save_path(fn_psel_prob))
     q.release_lock()

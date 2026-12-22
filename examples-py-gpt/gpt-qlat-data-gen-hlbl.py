@@ -1,73 +1,72 @@
 #!/usr/bin/env python3
 
 import argparse
+import copy
+import pprint
+import sys
 
+import numpy as np
 import qlat_gpt as qg
-import qlat as q
-
+from auto_contractor import (
+    benchmark_eval_cexpr,
+    cache_compiled_cexpr,
+    contract_simplify_compile,
+    eval_cexpr,
+    get_expr_names,
+    mk_a0_p,
+    mk_fac,
+    mk_j5k_mu,
+    mk_j5pi_mu,
+    mk_j_mu,
+    mk_jw_a_mu,
+    mk_k_p,
+    mk_kappa_p,
+    mk_pi_p,
+    mk_sw5,
+)
 from qlat_scripts.v1 import (
-    get_param,
-    set_param,
-    get_load_path,
-    get_save_path,
-    load_path_list,
-    run_params,
-    run_gf,
-    run_gt,
-    run_wi,
-    run_get_prop,
-    run_fsel_prob,
-    run_psel_prob,
-    run_psel_from_psel_prob,
-    run_fsel_from_fsel_prob,
-    run_psel_smear,
-    run_psel_smear_median,
-    run_r_list,
-    run_f_rand_01,
-    run_field_rand_u1_dict,
-    run_f_weight_load,
-    run_f_weight_from_wsrc_prop_full,
-    run_hvp_average,
-    run_gf_ape,
-    run_eig,
-    run_eig_strange,
-    run_psel_split,
-    run_fsel_split,
-    run_prop_psrc,
-    run_prop_wsrc_full,
-    run_prop_wsrc_sparse,
-    run_prop_sparse_rand_u1_src,
-    run_prop_smear,
-    check_job,
-    mk_psrc_tag,
-    is_test,
     calc_hvp_sum_tslice,
+    check_job,
+    get_job_seed,
+    get_load_path,
+    get_param,
     get_r_list,
     get_r_sq_interp_idx_coef_list,
-    get_job_seed,
+    get_save_path,
+    is_test,
+    load_path_list,
+    mk_psrc_tag,
+    run_eig,
+    run_eig_strange,
+    run_f_rand_01,
+    run_f_weight_from_wsrc_prop_full,
+    run_f_weight_load,
+    run_field_rand_u1_dict,
+    run_fsel_from_fsel_prob,
+    run_fsel_prob,
+    run_fsel_split,
+    run_get_prop,
+    run_gf,
+    run_gf_ape,
+    run_gt,
+    run_hvp_average,
+    run_params,
+    run_prop_psrc,
+    run_prop_smear,
+    run_prop_sparse_rand_u1_src,
+    run_prop_wsrc_full,
+    run_prop_wsrc_sparse,
+    run_psel_from_psel_prob,
+    run_psel_prob,
+    run_psel_smear,
+    run_psel_smear_median,
+    run_psel_split,
+    run_r_list,
+    run_wi,
+    set_param,
 )
 
-from auto_contractor import (
-    contract_simplify_compile,
-    cache_compiled_cexpr,
-    benchmark_eval_cexpr,
-    get_expr_names,
-    eval_cexpr,
-    mk_fac,
-    mk_pi_p,
-    mk_k_p,
-    mk_sw5,
-    mk_j5pi_mu,
-    mk_j5k_mu,
-    mk_jw_a_mu,
-    mk_a0_p,
-    mk_j_mu,
-    mk_kappa_p,
-)
-
-import pprint
-import copy
-import numpy as np
+import qlat as q
 
 load_path_list[:] = [
     "results",
@@ -86,7 +85,7 @@ def get_cexpr_meson_corr():
     fn_base = "cache/auto_contract_cexpr/get_cexpr_meson_corr"
     #
     def calc_cexpr():
-        diagram_type_dict = dict()
+        diagram_type_dict = {}
         diagram_type_dict[((("x_1", "x_2"), 1), (("x_2", "x_1"), 1))] = "Type1"
         diagram_type_dict[((("x_1", "x_1"), 1), (("x_2", "x_2"), 1))] = None
         exprs = [
@@ -159,8 +158,7 @@ def auto_contract_meson_corr(job_tag, traj, get_get_prop, get_psel_prob, get_fse
             ],
             rng_state=None,
         )
-        for t_src, t_snk in t_t_list:
-            yield t_src, t_snk
+        yield from t_t_list
     #
     @q.timer
     def feval(args):
@@ -365,8 +363,7 @@ def auto_contract_meson_corr_psrc(
             ],
             rng_state=None,
         )
-        for pidx, t_snk in x_t_list:
-            yield pidx, t_snk
+        yield from x_t_list
     #
     @q.timer
     def feval(args):
@@ -465,8 +462,7 @@ def auto_contract_meson_corr_psnk_psrc(
     r_sq_interp_idx_coef_list = get_r_sq_interp_idx_coef_list(job_tag)
     #
     def load_data():
-        for pidx in range(len(xg_psel_arr)):
-            yield pidx
+        yield from range(len(xg_psel_arr))
     #
     @q.timer
     def feval(args):
@@ -584,7 +580,7 @@ def run_job_global_hvp_average(job_tag, *, inv_type):
             int(x) for x in q.qcat_sync_node(get_load_path(fn_traj_list)).splitlines()
         ]
         assert len(traj_list) > 0
-        hvp_average = q.FieldComplexD(geo, 16)
+        hvp_average = q.Field(q.ElemTypeComplexD, geo, 16)
         total_bytes = hvp_average.load_double_from_float(get_load_path(fn))
         assert total_bytes > 0
         return traj_list, hvp_average
@@ -593,7 +589,6 @@ def run_job_global_hvp_average(job_tag, *, inv_type):
     if get_load_path(fn) is not None:
         assert get_load_path(fn_traj_list) is not None
         return ret
-    #
     q.check_stop()
     q.check_time_limit()
     if not q.obtain_lock(f"locks/{job_tag}-{fname}-{inv_type_name}"):
@@ -625,14 +620,12 @@ def run_job_global_hvp_average(job_tag, *, inv_type):
                 q.displayln_info(
                     0, f"{fname}: {job_tag} {traj} {inv_type_name} not yet finished"
                 )
-        #
         q.displayln_info(
             0,
             f"{fname}: {job_tag} {traj} {inv_type_name} num_traj_list={len(traj_list_hvp_avg)} start.",
         )
         assert len(traj_list_hvp_avg) > 0
-        #
-        hvp_average = q.FieldComplexD(geo, 16)
+        hvp_average = q.Field(q.ElemTypeComplexD, geo, 16)
         hvp_average.set_zero()
         for traj in traj_list_hvp_avg:
             run_wi(job_tag, traj)
@@ -659,7 +652,6 @@ def run_job_global_hvp_average(job_tag, *, inv_type):
         )
     #
     compute_glb_hvp_average()
-    #
     q.release_lock()
     return ret
 
@@ -687,7 +679,7 @@ def run_job_global_hvp_average_for_subtract(
     @q.lazy_call
     @q.timer_verbose
     def get_glb_hvp_avg_for_sub():
-        glb_hvp_avg_for_sub = q.FieldComplexD(geo, 16)
+        glb_hvp_avg_for_sub = q.Field(q.ElemTypeComplexD, geo, 16)
         glb_hvp_avg_for_sub.load_double_from_float(get_load_path(fn))
         return glb_hvp_avg_for_sub
     #
@@ -742,7 +734,7 @@ def get_r_coordinate(xg, total_site):
     return np.sqrt(r_sq)
 
 def show_lslt(labels, lslt, *, label=None):
-    nlabel, nshort, nlong = lslt.shape
+    nlabel, _nshort, _nlong = lslt.shape
     assert nlabel == len(labels)
     if label is None:
         return pprint.pformat(
@@ -966,7 +958,7 @@ def get_total_prob(total_site, get_prob):
     get_prob(xg) = prob
     """
     geo = q.Geometry(total_site)
-    f_prob = q.FieldRealD(geo)
+    f_prob = q.Field(q.ElemTypeRealD, geo)
     f_prob_v = f_prob[:]
     local_volume = geo.local_volume()
     xg_arr = geo.xg_arr()
@@ -995,17 +987,14 @@ def mk_hlbl_four_point_pairs(job_tag, traj, *, inv_type, get_psel_prob):
         "strange",
     ]
     inv_type_name = inv_type_name_list[inv_type]
-    #
     psel_prob = get_psel_prob()
     psel = psel_prob.psel
     xg_arr = psel.xg_arr
     n_xg_arr = len(xg_arr)
-    #
     get_prob = mk_hlbl_four_get_prob(job_tag, inv_type)
     # total_prob = get_total_prob(total_site, get_prob)
     #
     point_pairs = []
-    #
     seed = get_job_seed(job_tag)
     rs = q.RngState(f"seed {seed} {traj}").split("mk_hlbl_four_point_pairs")
     for i in range(n_xg_arr):
@@ -1020,7 +1009,7 @@ def mk_hlbl_four_point_pairs(job_tag, traj, *, inv_type, get_psel_prob):
             rsi = rs.split(f"{j} {i}")
             r = rsi.u_rand_gen()
             if r <= prob_accept:
-                dict_val = dict()
+                dict_val = {}
                 dict_val["idx_xg_x"] = i
                 dict_val["idx_xg_y"] = j
                 dict_val["xg_x"] = xg_x
@@ -1187,7 +1176,6 @@ def run_hlbl_four_chunk(
         f"locks/{job_tag}-{traj}-{fname}-{inv_type_name}-{id_chunk_list[0]}-{num_chunk}"
     ):
         return
-    #
     q.sync_node()
     q.Coordinate(get_param(job_tag, "total_site"))
     #
@@ -1195,22 +1183,18 @@ def run_hlbl_four_chunk(
     hlbl_four_contract_sparse_ratio = get_param(
         job_tag, "hlbl_four_contract_sparse_ratio"
     )
-    #
     psel_prob = get_psel_prob()
     psel = psel_prob.psel
     fsel_prob = get_fsel_prob()
     fsel = fsel_prob.fsel
-    #
     seed = get_job_seed(job_tag)
-    #
     ssp = q.SelectedShufflePlan(
         "r_from_l",
         q.PointsSelection(fsel),
         fsel.geo,
         q.RngState(f"{seed}-{traj}-hlbl-four-fsel-permute"),
     )
-    psel_d_prob = q.SelectedPointsRealD(fsel_prob, ssp)
-    #
+    psel_d_prob = q.SelectedPoints(q.ElemTypeRealD, fsel_prob, ssp)
     point_pairs = get_point_pairs()
     all_point_pairs_chunk_list = q.get_chunk_list(point_pairs, chunk_number=num_chunk)
     point_pairs_chunk_list = []
@@ -1220,7 +1204,6 @@ def run_hlbl_four_chunk(
         else:
             point_pairs_chunk = []
         point_pairs_chunk_list.append(point_pairs_chunk)
-    #
     rel_acc_list = [
         0,
         1,
@@ -1229,7 +1212,6 @@ def run_hlbl_four_chunk(
     prob_list = [
         get_param(job_tag, f"prob_acc_{inv_acc}_psrc") for inv_acc in rel_acc_list
     ]
-    #
     sfr = q.open_fields(
         get_load_path(f"{job_tag}/prop-psrc-{inv_type_name}/traj-{traj}/geon-info.txt"),
         "r",
@@ -1296,7 +1278,6 @@ def run_hlbl_four_chunk(
         q.displayln_info(f"{fname}: len(prop_cache)={len(prop_cache)}")
     #
     cache_all_prop()
-    #
     q.displayln_info(f"{fname}: len(prop_cache)={len(prop_cache)}")
     labels = contract_hlbl_four_labels(job_tag)
     for id_chunk, point_pairs_chunk in zip(id_chunk_list, point_pairs_chunk_list):
@@ -1318,7 +1299,7 @@ def run_hlbl_four_chunk(
             xg_y = pp["xg_y"]
             get_prop(xg_x)
             get_prop(xg_y)
-        pairs_int_results = dict()
+        pairs_int_results = {}
         for idx, pp in enumerate(point_pairs_chunk):
             q.displayln_info(
                 f"{fname}: make intermediate results; idx={idx} ; {len_info_str}"
@@ -1343,7 +1324,7 @@ def run_hlbl_four_chunk(
             ama_cm_yx = mk_ama_cm(ama_sc_yx, psel_d_prob_xy)
             sp_norm += q.qnorm_field(q.ama_extract(ama_sc_yx, is_sloppy=False))
             sp_norm = q.sqrt_field(sp_norm)
-            int_results = dict()
+            int_results = {}
             int_results["prob_pair"] = prob_pair
             int_results["psel_d_prob_xy"] = psel_d_prob_xy
             int_results["ama_sc_xy"] = ama_sc_xy
@@ -1385,7 +1366,7 @@ def run_hlbl_four_chunk(
             #
             @q.timer_verbose
             def hlbl_four_contract_sparse():
-                sf_pair_f_rand_01 = q.SelectedFieldRealD(fsel, 1)
+                sf_pair_f_rand_01 = q.SelectedField(q.ElemTypeRealD, fsel, 1)
                 sf_pair_f_rand_01.set_rand(
                     q.RngState(
                         f"{seed} {traj} {inv_type} {xg_x.to_tuple()} {xg_y.to_tuple()}"
@@ -1393,7 +1374,9 @@ def run_hlbl_four_chunk(
                     1.0,
                     0.0,
                 )
-                sp_pair_f_rand_01 = q.SelectedPointsRealD(sf_pair_f_rand_01, ssp)
+                sp_pair_f_rand_01 = q.SelectedPoints(
+                    q.ElemTypeRealD, sf_pair_f_rand_01, ssp
+                )
                 assert len(sp_pair_f_rand_01) == len(psel_d_prob_xy)
                 psel_d = psel_d_prob_xy.psel
                 sp_norm = int_results["sp_norm"].copy()
@@ -1412,7 +1395,7 @@ def run_hlbl_four_chunk(
                     psel_d.total_site, psel_d[selection, :], psel_d.points_dist_type
                 )
                 assert psel_d_sel.points_dist_type == psel_d.points_dist_type
-                psel_d_sel_prob_xy = q.SelectedPointsRealD(psel_d_sel, 1)
+                psel_d_sel_prob_xy = q.SelectedPoints(q.ElemTypeRealD, psel_d_sel, 1)
                 psel_d_sel_prob_xy @= psel_d_prob_xy
                 psel_d_sel_prob_xy[:] *= sp_norm[selection, :]
                 n_avail = q.glb_sum(len(psel_d))
@@ -1425,7 +1408,9 @@ def run_hlbl_four_chunk(
                 def sel_sc(sc):
                     multiplicity = sc.multiplicity
                     assert multiplicity == 4
-                    sc_sel = q.SelectedPointsWilsonMatrix(psel_d_sel, multiplicity)
+                    sc_sel = q.SelectedPoints(
+                        q.ElemTypeWilsonMatrix, psel_d_sel, multiplicity
+                    )
                     sc_sel @= sc
                     return sc_sel
                 #
@@ -1471,7 +1456,7 @@ def run_hlbl_four_chunk(
                 ama_cm_xy=ama_cm_xy,
                 ama_cm_yx=ama_cm_yx,
             )
-            dict_val = dict()
+            dict_val = {}
             dict_val["lslt"] = lslt
             dict_val["lslt_sloppy"] = lslt_sloppy
             dict_val["xg_x"] = xg_x
@@ -1619,7 +1604,7 @@ def run_hlbl_four(
             )
     q.sync_node()
     if q.get_id_node() == 0:
-        results = dict()
+        results = {}
         results["labels"] = labels
         results["lslt_sum"] = pairs_data_lslt_sum
         results["lslt_sloppy_sum"] = pairs_data_lslt_sloppy_sum
@@ -1698,7 +1683,7 @@ def run_hvp_sum_tslice_accs(job_tag, traj, *, inv_type, get_psel):
     @q.lazy_call
     @q.timer_verbose
     def get_hvp_sum_tslice_accs():
-        hvp_sum_tslice_accs = dict()
+        hvp_sum_tslice_accs = {}
         psel = get_psel()
         rel_acc_list = [
             0,
@@ -1832,7 +1817,7 @@ def run_edl(job_tag, traj, *, inv_type, get_psel, get_hvp_sum_tslice):
     """
     edl stand for external (photon) disconnected loop
     return hvp_edl
-    isinstance(hvp_edl, q.SelectedPointsComplexD)
+    isinstance(hvp_edl, q.SelectedPoints) and hvp_edl.ctype is q.ElemTypeComplexD
     where hvp_edl[idx, k * 4 + nu] is complex
     hvp_edl[:].shape == (len(psel), 3 * 4,)
     #
@@ -1853,7 +1838,7 @@ def run_edl(job_tag, traj, *, inv_type, get_psel, get_hvp_sum_tslice):
     @q.timer_verbose
     def get_edl():
         psel = get_psel()
-        hvp_edl = q.SelectedPointsComplexD(psel)
+        hvp_edl = q.SelectedPoints(q.ElemTypeComplexD, psel)
         hvp_edl.load(get_load_path(fn))
         return hvp_edl
     #
@@ -1876,7 +1861,7 @@ def run_edl(job_tag, traj, *, inv_type, get_psel, get_hvp_sum_tslice):
         1.0 / 5.0,
     ]
     hvp_type_charge_factor = hvp_type_charge_factor_list[inv_type]
-    hvp_edl = q.SelectedPointsComplexD(psel, 3 * 4)
+    hvp_edl = q.SelectedPoints(q.ElemTypeComplexD, psel, 3 * 4)
     hvp_edl.set_zero()
     hvp_edl_view = hvp_edl[:].reshape(len(psel), 3, 4)
     for idx, xg in enumerate(psel):
@@ -2011,7 +1996,6 @@ def run_hlbl_sub_hvp_sfield(
     q.check_time_limit()
     if not q.obtain_lock(f"locks/{job_tag}-{traj}-{fname}-{inv_type_name}"):
         return
-    #
     sfw = q.open_fields(
         get_save_path(fn + ".acc"),
         "w",
@@ -2029,27 +2013,20 @@ def run_hlbl_sub_hvp_sfield(
     total_site = q.Coordinate(get_param(job_tag, "total_site"))
     geo = q.Geometry(total_site)
     total_volume = geo.total_volume
-    #
     hvp_sel_threshold = get_param(job_tag, "hlbl_two_plus_two_num_hvp_sel_threshold")
-    #
     psel_prob = get_psel_prob()
     psel = psel_prob.psel
     #
-    # q.FieldRealD(geo, 1) with uniform [0, 1] random number used to sample points.
+    # q.Field(q.ElemTypeRealD, geo, 1) with uniform [0, 1] random number used to sample points.
     f_rand_01 = get_f_rand_01()
-    #
     glb_hvp_avg = get_glb_hvp_avg_for_sub()
-    #
     hvp_type_charge_factor_list = [
         1.0,
         1.0 / 5.0,
     ]
     hvp_type_charge_factor_list[inv_type]
-    #
     xg_arr = psel.xg_arr
-    #
     idx_xg_list = list(range(len(psel)))
-    #
     sfr = q.open_fields(
         get_load_path(f"{job_tag}/hvp-psrc-{inv_type_name}/traj-{traj}/geon-info.txt"),
         "r",
@@ -2071,7 +2048,7 @@ def run_hlbl_sub_hvp_sfield(
             if tag not in tags:
                 val_list.append(None)
             else:
-                chvp_16 = q.FieldComplexD(geo, 16)
+                chvp_16 = q.Field(q.ElemTypeComplexD, geo, 16)
                 chvp_16.load_double_from_float(sfr, tag)
                 val_list.append(chvp_16)
         assert val_list[0] is not None
@@ -2095,17 +2072,16 @@ def run_hlbl_sub_hvp_sfield(
             f"{fname}: {tag} ; num_fsel_ps={num_fsel_ps} ratio={num_fsel_ps / total_volume}",
         )
         assert num_fsel_ps > 0
-        fsel_ps_prob = q.SelectedFieldRealD(fsel_ps, 1)
+        fsel_ps_prob = q.SelectedField(q.ElemTypeRealD, fsel_ps, 1)
         fsel_ps_prob @= hvp_sel_prob
         fsel_ps_prob.save_double(sfw, f"{tag} ; fsel-prob", skip_if_exist=True)
-        s_hvp = q.SelectedFieldComplexD(fsel_ps, 16)
+        s_hvp = q.SelectedField(q.ElemTypeComplexD, fsel_ps, 16)
         s_hvp @= hvp
         s_hvp.save_float_from_double(sfw, tag, skip_if_exist=True)
         sfw.flush()
     sfw.close()
     sfr.close()
     q.qrename_info(get_save_path(fn + ".acc"), get_save_path(fn))
-    #
     q.release_lock()
 
 @q.timer(is_timer_fork=True)
@@ -2143,13 +2119,10 @@ def run_hlbl_two_plus_two_chunk(
         f"locks/{job_tag}-{traj}-{fname}-{inv_type_name}-{inv_type_e_name}-{id_chunk}_{num_chunk}"
     ):
         return
-    #
     q.Coordinate(get_param(job_tag, "total_site"))
-    #
     r_sq_limit = get_r_sq_limit(job_tag)
     muon_mass = get_muon_mass(job_tag)
     zz_vv = get_param(job_tag, "zz_vv")
-    #
     psel_prob = get_psel_prob()
     psel = psel_prob.psel
     #
@@ -2161,24 +2134,20 @@ def run_hlbl_two_plus_two_chunk(
     else:
         assert False
     #
-    # q.FieldRealD(geo, 1) with uniform [0, 1] random number used to sample points.
+    # q.Field(q.ElemTypeRealD, geo, 1) with uniform [0, 1] random number used to sample points.
     get_f_rand_01()
-    #
     if inv_type == 0:
         get_glb_hvp_avg_for_sub_light()
     elif inv_type == 1:
         get_glb_hvp_avg_for_sub_strange()
     else:
         assert False
-    #
     hvp_type_charge_factor_list = [
         1.0,
         1.0 / 5.0,
     ]
     hvp_type_charge_factor = hvp_type_charge_factor_list[inv_type]
-    #
     xg_arr = psel.xg_arr
-    #
     idx_xg_list = list(range(len(psel)))
     idx_xg_list_chunk_list = q.get_chunk_list(
         idx_xg_list,
@@ -2189,9 +2158,7 @@ def run_hlbl_two_plus_two_chunk(
         idx_xg_list_chunk = idx_xg_list_chunk_list[id_chunk]
     else:
         idx_xg_list_chunk = []
-    #
     hvp_list = []
-    #
     sfr = q.open_fields(get_load_path(sub_hvp_fn), "r")
     tags = sfr.list()
     for idx, idx_xg_x in enumerate(idx_xg_list_chunk):
@@ -2203,10 +2170,10 @@ def run_hlbl_two_plus_two_chunk(
             raise Exception(f"{fname}: idx_xg_x={idx_xg_x} '{tag}' {tags}")
         if f"{tag} ; fsel-prob" not in tags:
             raise Exception(f"{fname}: idx_xg_x={idx_xg_x} '{tag} ; fsel-prob' {tags}")
-        fsel_ps_prob = q.SelectedFieldRealD(None)
+        fsel_ps_prob = q.SelectedField(q.ElemTypeRealD, None)
         fsel_ps_prob.load_double(sfr, f"{tag} ; fsel-prob")
         fsel_ps = fsel_ps_prob.fsel
-        s_hvp = q.SelectedFieldComplexD(fsel_ps, 16)
+        s_hvp = q.SelectedField(q.ElemTypeComplexD, fsel_ps, 16)
         s_hvp.load_double_from_float(sfr, tag)
         ssp = q.SelectedShufflePlan(
             "r_from_l",
@@ -2214,8 +2181,8 @@ def run_hlbl_two_plus_two_chunk(
             fsel_ps.geo,
             q.RngState(f"psel_ps-permute-{idx_xg_x}"),
         )
-        psel_lps_prob = q.SelectedPointsRealD(fsel_ps_prob, ssp)
-        lps_hvp = q.SelectedPointsComplexD(s_hvp, ssp)
+        psel_lps_prob = q.SelectedPoints(q.ElemTypeRealD, fsel_ps_prob, ssp)
+        lps_hvp = q.SelectedPoints(q.ElemTypeComplexD, s_hvp, ssp)
         lps_hvp *= hvp_type_charge_factor
         num = len(psel_lps_prob.psel)
         tot_num = q.glb_sum(num)
@@ -2230,11 +2197,8 @@ def run_hlbl_two_plus_two_chunk(
         )
     sfr.close()
     assert len(hvp_list) == len(idx_xg_list_chunk)
-    #
     info_str = f"{fname}: {job_tag} {traj} {inv_type_name} {inv_type_e_name} id_chunk/num_chunk={id_chunk}/{num_chunk}"
-    #
     force_load_muon_line_interpolation()
-    #
     points_data = []
     for idx, idx_xg_x in enumerate(idx_xg_list_chunk):
         q.displayln_info(0, f"{info_str} idx/chunk_size={idx}/{len(idx_xg_list_chunk)}")
@@ -2253,7 +2217,7 @@ def run_hlbl_two_plus_two_chunk(
                 zz_vv,
             )
         )
-        dict_val = dict()
+        dict_val = {}
         dict_val["idx_xg_x"] = idx_xg_x
         dict_val["xg_x"] = xg_x
         dict_val["lslt"] = lslt
@@ -2386,7 +2350,7 @@ def run_hlbl_two_plus_two(
     psel = get_psel_prob().psel
     if q.get_id_node() == 0:
         assert len(points_data) == len(psel)
-        results = dict()
+        results = {}
         results["labels"] = labels
         results["lslt_sum"] = sum([d["lslt"] for d in points_data])
         results["n_points_selected"] = sum(
@@ -2454,7 +2418,6 @@ def run_auto_contraction(
     auto_contract_meson_corr_psnk_psrc(
         job_tag, traj, get_get_prop, get_psel_prob, get_fsel_prob
     )
-    #
     q.qtouch_info(get_save_path(fn_checkpoint))
     q.release_lock()
     v = [
@@ -2467,7 +2430,6 @@ def run_auto_contraction(
 @q.timer(is_timer_fork=True)
 def run_job_inversion(job_tag, traj):
     fname = q.get_fname()
-    #
     is_performing_saving_full_prop = get_param(
         job_tag, "is_performing_saving_full_prop", default=True
     )
@@ -2475,27 +2437,20 @@ def run_job_inversion(job_tag, traj):
     fsel_psel_split_num_piece = get_param(
         job_tag, "measurement", "fsel_psel_split_num_piece"
     )
-    #
     traj_gf = traj
-    #
     if is_test():
         traj_gf = 1000
-    #
     fns_produce = [
         f"{job_tag}/gauge-transform/traj-{traj_gf}.field",
         f"{job_tag}/points-selection/traj-{traj}.lati",
         f"{job_tag}/field-selection/traj-{traj}.field",
-        #
         f"{job_tag}/field-selection-weight/traj-{traj}/weight.field",
         f"{job_tag}/field-selection-weight/traj-{traj}/f-rand-01.field",
         f"{job_tag}/field-selection-weight/traj-{traj}/fsel-prob.sfield",
         f"{job_tag}/field-selection-weight/traj-{traj}/psel-prob.lat",
-        #
         f"{job_tag}/field-rand-u1/traj-{traj}/checkpoint.txt",
-        #
         f"{job_tag}/points-selection-smear/traj-{traj}.lati",
         f"{job_tag}/psel_smear_median/traj-{traj}.lati",
-        #
         f"{job_tag}/points-selection-split/traj-{traj}/num-piece-{psel_split_num_piece}/checkpoint.txt",
         f"{job_tag}/field-selection-split/traj-{traj}/num-piece-{fsel_psel_split_num_piece}/checkpoint.txt",
     ]
@@ -2561,14 +2516,11 @@ def run_job_inversion(job_tag, traj):
             f"{job_tag}/field-selection-weight/traj-{traj}/psel-prob.lat",
         ]
     has_eig = get_load_path(f"{job_tag}/eig/traj-{traj}/metadata.txt") is not None
-    #
     if is_test():
         fns_need = []
         has_eig = True
-    #
     if not check_job(job_tag, traj, fns_produce, fns_need):
         return
-    #
     run_ret_list = []
     #
     def add_to_run_ret_list(v):
@@ -2583,9 +2535,7 @@ def run_job_inversion(job_tag, traj):
     get_gf = run_gf(job_tag, traj_gf)
     get_gt = run_gt(job_tag, traj_gf, get_gf)
     get_gf_ape = run_gf_ape(job_tag, get_gf)
-    #
     get_wi = run_wi(job_tag, traj)
-    #
     if has_eig:
         get_eig_light = run_eig(job_tag, traj_gf, get_gf)
     get_eig_strange = run_eig_strange(job_tag, traj_gf, get_gf)
@@ -2605,7 +2555,6 @@ def run_job_inversion(job_tag, traj):
             )
             add_to_run_ret_list(v)
             q.clean_cache(q.cache_inv)
-        #
         get_eig = get_eig_strange
         # run_get_inverter(job_tag, traj, inv_type=1, get_gf=get_gf, get_gt=get_gt, get_eig=get_eig)
         v = run_prop_wsrc_full(
@@ -2622,7 +2571,6 @@ def run_job_inversion(job_tag, traj):
     #
     if is_performing_saving_full_prop:
         run_wsrc_full()
-    #
     get_f_weight = run_f_weight_from_wsrc_prop_full(job_tag, traj)
     get_f_rand_01 = run_f_rand_01(job_tag, traj)
     # fsel should contain in psel (for old format, fsel from file will be combined with psel)
@@ -2642,22 +2590,17 @@ def run_job_inversion(job_tag, traj):
     get_fsel = run_fsel_from_fsel_prob(get_fsel_prob)
     get_psel = run_psel_from_psel_prob(get_psel_prob)
     run_psel_from_psel_prob(get_psel_prob_median)
-    #
     get_psel_list = run_psel_split(
         job_tag, traj, get_psel=get_psel, num_piece=psel_split_num_piece
     )
     get_fsel_psel_list = run_fsel_split(
         job_tag, traj, get_fsel=get_fsel, num_piece=fsel_psel_split_num_piece
     )
-    #
     get_field_rand_u1_dict = run_field_rand_u1_dict(job_tag, traj)
-    #
     get_psel_smear = run_psel_smear(job_tag, traj)
     get_psel_smear_median = run_psel_smear_median(job_tag, traj)
-    #
     if get_fsel is None:
         return
-    #
     if has_eig:
         get_eig = get_eig_light
         v = run_prop_wsrc_sparse(
@@ -2811,34 +2754,26 @@ def run_job_inversion(job_tag, traj):
     run_with_eig()
     run_with_eig_strange()
     run_charm()
-    #
     run_hvp_average(job_tag, traj, inv_type=0, get_psel_prob=get_psel_prob)
     run_hvp_average(job_tag, traj, inv_type=1, get_psel_prob=get_psel_prob)
-    #
     q.sync_node()
     q.displayln_info(f"{fname}: run_ret_list={run_ret_list}")
-    if not is_test():
-        if run_ret_list:
-            q.qquit(f"{fname} {job_tag} {traj} (partly) done.")
+    if not is_test() and run_ret_list:
+        q.qquit(f"{fname} {job_tag} {traj} (partly) done.")
 
 @q.timer(is_timer_fork=True)
 def run_job_contract(
     job_tag, traj, *, no_contract, no_global_hvp_average, no_hlbl_contract
 ):
     fname = q.get_fname()
-    #
     is_performing_auto_contraction = get_param(
         job_tag, "is_performing_auto_contraction", default=True
     )
-    #
     traj_gf = traj
-    #
     if is_test():
         traj_gf = 1000
-    #
     fns_produce = []
     fns_need = [
-        #
         (
             f"{job_tag}/configs/ckpoint_lat.{traj_gf}",
             f"{job_tag}/configs/ckpoint_lat.IEEE64BIG.{traj_gf}",
@@ -2852,7 +2787,6 @@ def run_job_contract(
         f"{job_tag}/field-selection-weight/traj-{traj}/weight.field",
         f"{job_tag}/field-selection-weight/traj-{traj}/fsel-prob.sfield",
         f"{job_tag}/field-selection-weight/traj-{traj}/psel-prob.lat",
-        #
         f"{job_tag}/hvp-average/traj-{traj}/hvp_average_light.field",
         f"{job_tag}/hvp-average/traj-{traj}/hvp_average_strange.field",
         #
@@ -2868,7 +2802,6 @@ def run_job_contract(
             f"{job_tag}/prop-psrc-strange/traj-{traj}.qar",
             f"{job_tag}/prop-psrc-strange/traj-{traj}/geon-info.txt",
         ),
-        #
         (
             f"{job_tag}/prop-wsrc-light/traj-{traj}.qar",
             f"{job_tag}/prop-wsrc-light/traj-{traj}/geon-info.txt",
@@ -2889,7 +2822,6 @@ def run_job_contract(
             f"{job_tag}/psel-prop-psrc-strange/traj-{traj}.qar.idx",
             f"{job_tag}/psel-prop-psrc-strange/traj-{traj}/checkpoint.txt",
         ),
-        #
         (
             f"{job_tag}/psel-prop-wsrc-light/traj-{traj}.qar.idx",
             f"{job_tag}/psel-prop-wsrc-light/traj-{traj}/checkpoint.txt",
@@ -2938,10 +2870,8 @@ def run_job_contract(
             f"{job_tag}/hlbl/dlbl-strange-light/traj-{traj}/results-brief.pickle",
             f"{job_tag}/hlbl/dlbl-strange-strange/traj-{traj}/results-brief.pickle",
         ]
-    #
     if not check_job(job_tag, traj, fns_produce, fns_need):
         return
-    #
     run_ret_list = []
     #
     def add_to_run_ret_list(v):
@@ -2954,13 +2884,10 @@ def run_job_contract(
             run_ret_list.append(v)
     #
     run_r_list(job_tag)
-    #
     get_gf = run_gf(job_tag, traj_gf)
     get_gt = run_gt(job_tag, traj_gf, get_gf)
     run_gf_ape(job_tag, get_gf)
-    #
     run_wi(job_tag, traj)
-    #
     get_f_weight = run_f_weight_load(job_tag, traj)
     get_f_rand_01 = run_f_rand_01(job_tag, traj)
     get_psel_prob = run_psel_prob(
@@ -2971,9 +2898,7 @@ def run_job_contract(
     )
     get_fsel = run_fsel_from_fsel_prob(get_fsel_prob)
     get_psel = run_psel_from_psel_prob(get_psel_prob)
-    #
     get_psel_smear = run_psel_smear(job_tag, traj)
-    #
     for inv_type in [
         0,
         1,
@@ -3033,12 +2958,9 @@ def run_job_contract(
                 get_glb_hvp_avg_for_sub_strange = get_glb_hvp_avg_for_sub
             else:
                 raise Exception(f"{fname}: inv_type={inv_type} wrong.")
-    #
     if not no_hlbl_contract:
-        #
         if is_test():
             force_load_muon_line_interpolation()
-        #
         for inv_type in [
             0,
             1,
@@ -3058,7 +2980,6 @@ def run_job_contract(
                 get_point_pairs=get_point_pairs,
             )
             add_to_run_ret_list(v)
-        #
         if not no_global_hvp_average:
             for inv_type in [
                 0,
@@ -3081,7 +3002,6 @@ def run_job_contract(
                         get_f_rand_01=get_f_rand_01,
                     )
                     add_to_run_ret_list(v)
-    #
     get_get_prop = run_get_prop(
         job_tag,
         traj,
@@ -3104,7 +3024,6 @@ def run_job_contract(
             # "rand_u1 fsel l",
         ],
     )
-    #
     if is_performing_auto_contraction:
         v = run_auto_contraction(
             job_tag,
@@ -3114,31 +3033,27 @@ def run_job_contract(
             get_fsel_prob=get_fsel_prob,
         )
         add_to_run_ret_list(v)
-    #
-    if is_performing_auto_contraction:
-        if is_test():
-            q.json_results_append(
-                f"get_hvp_average_light: {traj}",
-                q.get_data_sig(get_hvp_average_light(), q.RngState()),
-            )
-            q.json_results_append(
-                f"get_hvp_average_strange: {traj}:",
-                q.get_data_sig(get_hvp_average_strange(), q.RngState()),
-            )
-            q.json_results_append(
-                f"get_glb_hvp_avg_for_sub_light: {traj}:",
-                q.get_data_sig(get_glb_hvp_avg_for_sub_light(), q.RngState()),
-            )
-            q.json_results_append(
-                f"get_glb_hvp_avg_for_sub_strange: {traj}:",
-                q.get_data_sig(get_glb_hvp_avg_for_sub_strange(), q.RngState()),
-            )
-    #
+    if is_performing_auto_contraction and is_test():
+        q.json_results_append(
+            f"get_hvp_average_light: {traj}",
+            q.get_data_sig(get_hvp_average_light(), q.RngState()),
+        )
+        q.json_results_append(
+            f"get_hvp_average_strange: {traj}:",
+            q.get_data_sig(get_hvp_average_strange(), q.RngState()),
+        )
+        q.json_results_append(
+            f"get_glb_hvp_avg_for_sub_light: {traj}:",
+            q.get_data_sig(get_glb_hvp_avg_for_sub_light(), q.RngState()),
+        )
+        q.json_results_append(
+            f"get_glb_hvp_avg_for_sub_strange: {traj}:",
+            q.get_data_sig(get_glb_hvp_avg_for_sub_strange(), q.RngState()),
+        )
     q.sync_node()
     q.displayln_info(f"{fname}: run_ret_list={run_ret_list}")
-    if not is_test():
-        if run_ret_list:
-            q.qquit(f"{fname} {job_tag} {traj} (partly) done.")
+    if not is_test() and run_ret_list:
+        q.qquit(f"{fname} {job_tag} {traj} (partly) done.")
 
 # ----
 
@@ -3279,19 +3194,15 @@ for inv_type, mass in list(enumerate(get_param(job_tag, "quark_mass_list")))[2:]
         set_param(job_tag, f"cg_params-{inv_type}-{inv_acc}", "maxcycle")(inv_acc + 1)
     inv_acc = 2
     set_param(job_tag, f"cg_params-{inv_type}-{inv_acc}", "maxcycle")(50)
-#
 set_param(job_tag, "is_performing_auto_contraction")(False)
-#
 set_param(job_tag, "field_selection_psel_rate")(2048 / (64**3 * 128))
 set_param(job_tag, "field_selection_psel_rate_median")(1 / 512)
 set_param(job_tag, "field_selection_fsel_rate")(1 / 32)
 set_param(job_tag, "field_selection_fsel_psrc_prop_norm_threshold")(2e-5)
-#
 set_param(job_tag, "measurement", "psel_split_num_piece")(256)
 set_param(job_tag, "measurement", "fsel_psel_split_num_piece")(256)
 set_param(job_tag, "prob_acc_1_rand_u1_sparse")(1 / 32)
 set_param(job_tag, "prob_acc_2_rand_u1_sparse")(1 / 128)
-#
 set_param(job_tag, "n_per_tslice_smear")(16)
 set_param(job_tag, "n_per_tslice_smear_median")(512)
 set_param(job_tag, "gf_ape_smear_coef")(0.5)
@@ -3300,7 +3211,6 @@ set_param(job_tag, "prop_smear_coef")(0.9375)
 set_param(job_tag, "prop_smear_step")(54)
 set_param(job_tag, "prob_acc_1_smear")(1 / 32)
 set_param(job_tag, "prob_acc_2_smear")(1 / 128)
-#
 set_param(job_tag, "hlbl_four_prob_scaling_factor")(1.0)
 set_param(job_tag, "hlbl_four_prob_scaling_factor_strange")(1.0)
 set_param(job_tag, "hlbl_four_num_chunk")(2048)
@@ -3331,21 +3241,17 @@ set_param(job_tag, "cg_params-0-2", "maxiter")(100)
 set_param(job_tag, "cg_params-0-0", "maxcycle")(4)
 set_param(job_tag, "cg_params-0-1", "maxcycle")(8)
 set_param(job_tag, "cg_params-0-2", "maxcycle")(150)
-#
 set_param(job_tag, "is_performing_auto_contraction")(False)
 set_param(job_tag, "is_performing_inversion_if_no_full_prop_available")(True)
 set_param(job_tag, "is_performing_saving_full_prop")(False)
-#
 set_param(job_tag, "field_selection_psel_rate")(2048 / (64**3 * 128))
 set_param(job_tag, "field_selection_psel_rate_median")(1 / 512)
 set_param(job_tag, "field_selection_fsel_rate")(1 / 32)
 set_param(job_tag, "field_selection_fsel_psrc_prop_norm_threshold")(2e-5)
-#
 set_param(job_tag, "measurement", "psel_split_num_piece")(256)
 set_param(job_tag, "measurement", "fsel_psel_split_num_piece")(256)
 set_param(job_tag, "prob_acc_1_rand_u1_sparse")(1 / 32)
 set_param(job_tag, "prob_acc_2_rand_u1_sparse")(1 / 128)
-#
 set_param(job_tag, "n_per_tslice_smear")(16)
 set_param(job_tag, "n_per_tslice_smear_median")(512)
 set_param(job_tag, "gf_ape_smear_coef")(0.5)
@@ -3354,7 +3260,6 @@ set_param(job_tag, "prop_smear_coef")(0.9375)
 set_param(job_tag, "prop_smear_step")(54)
 set_param(job_tag, "prob_acc_1_smear")(1 / 32)
 set_param(job_tag, "prob_acc_2_smear")(1 / 128)
-#
 set_param(job_tag, "hlbl_four_prob_scaling_factor")(1.0)
 set_param(job_tag, "hlbl_four_prob_scaling_factor_strange")(1.0)
 set_param(job_tag, "hlbl_four_num_chunk")(2048)
@@ -3365,7 +3270,6 @@ set_param(job_tag, "hlbl_two_plus_two_num_chunk")(8)
 # ----
 
 job_tag = "test-4nt8-checker"
-#
 set_param(job_tag, "seed")("test-4nt8")
 set_param(job_tag, "traj_list")(
     [
@@ -3373,7 +3277,6 @@ set_param(job_tag, "traj_list")(
         2000,
     ]
 )
-#
 set_param(job_tag, "total_site")(
     [
         4,
@@ -3390,11 +3293,9 @@ set_param(job_tag, "load_config_params", "twist_boundary_at_boundary")(
         -0.5,
     ]
 )
-#
 set_param(job_tag, "mk_sample_gauge_field", "rand_n_step")(2)
 set_param(job_tag, "mk_sample_gauge_field", "flow_n_step")(8)
 set_param(job_tag, "mk_sample_gauge_field", "hmc_n_traj")(1)
-#
 set_param(job_tag, "quark_flavor_list")(
     [
         "light",
@@ -3436,7 +3337,6 @@ for inv_type, mass in enumerate(get_param(job_tag, "quark_mass_list")):
         # set_param(job_tag, "fermion_params", inv_type, inv_acc)(get_param(job_tag, "fermion_params", inv_type, 0).copy())
         set_param(job_tag, f"cg_params-{inv_type}-{inv_acc}", "maxiter")(10)
         set_param(job_tag, f"cg_params-{inv_type}-{inv_acc}", "maxcycle")(1 + inv_acc)
-#
 set_param(job_tag, "lanc_params", 0, 0, "fermion_params")(
     get_param(job_tag, "fermion_params", 0, 0).copy()
 )
@@ -3481,12 +3381,9 @@ set_param(job_tag, "field_selection_psel_rate")(1 / 32)
 set_param(job_tag, "field_selection_psel_rate_median")(1 / 16)
 set_param(job_tag, "field_selection_fsel_rate")(1 / 8)
 set_param(job_tag, "field_selection_fsel_psrc_prop_norm_threshold")(1e-3)
-#
 set_param(job_tag, "prob_exact_wsrc")(1 / 4)
-#
 set_param(job_tag, "prob_acc_1_psrc")(1 / 4)
 set_param(job_tag, "prob_acc_2_psrc")(1 / 16)
-#
 set_param(job_tag, "n_per_tslice_smear")(2)
 set_param(job_tag, "n_per_tslice_smear_median")(8)
 set_param(job_tag, "gf_ape_smear_coef")(0.5)
@@ -3495,12 +3392,10 @@ set_param(job_tag, "prop_smear_coef")(0.9375)
 set_param(job_tag, "prop_smear_step")(10)
 set_param(job_tag, "prob_acc_1_smear")(1 / 4)
 set_param(job_tag, "prob_acc_2_smear")(1 / 16)
-#
 set_param(job_tag, "measurement", "psel_split_num_piece")(2)
 set_param(job_tag, "measurement", "fsel_psel_split_num_piece")(4)
 set_param(job_tag, "prob_acc_1_rand_u1_sparse")(1 / 4)
 set_param(job_tag, "prob_acc_2_rand_u1_sparse")(1 / 16)
-#
 set_param(job_tag, "a_inv_gev")(1.73)
 set_param(job_tag, "zz_vv")(0.71)
 set_param(job_tag, "hlbl_four_prob_scaling_factor")(1.0)
@@ -3573,7 +3468,7 @@ def gracefully_finish():
         q.check_log_json(__file__)
     qg.end_with_gpt()
     q.displayln_info("CHECK: finished successfully.")
-    exit()
+    sys.exit()
 
 def try_gracefully_finish():
     """

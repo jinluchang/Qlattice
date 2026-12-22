@@ -13,12 +13,12 @@ inline void demo()
   const Geometry geo(total_site);
   const RngState rs = RngState("seed");
   //
-  Field<Complex> f1;
+  FieldT<Complex> f1;
   f1.init(geo, 2);
   set_zero(f1);
   set_u_rand(f1, rs.split("f1"));
   const crc32_t crc_f1 = field_crc32(f1);
-  Field<ComplexF> f2;
+  FieldT<ComplexF> f2;
   f2.init(geo, 3);
   set_zero(f2);
   set_u_rand(f2, rs.split("f2"));
@@ -28,8 +28,8 @@ inline void demo()
   write_field(f2, path, "f2");
   close_shuffled_fields_writer(path);
   //
-  Field<Complex> f1r;
-  Field<ComplexF> f2r;
+  FieldT<Complex> f1r;
+  FieldT<ComplexF> f2r;
   //
   read_field(f1r, path, "f1");
   read_field(f2r, path, "f2");

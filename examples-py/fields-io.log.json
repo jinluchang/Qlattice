@@ -130,16 +130,16 @@
   "fields-io: tags=['prop.d', 'prop', 's_prop', 'prop1']"
  ],
  [
-  "fields-io: read_as_char tag='prop.d' type='FieldChar'"
+  "fields-io: read_as_char tag='prop.d' type='Field'"
  ],
  [
-  "fields-io: read_as_char tag='prop' type='FieldChar'"
+  "fields-io: read_as_char tag='prop' type='Field'"
  ],
  [
-  "fields-io: read_as_char tag='s_prop' type='SelectedFieldChar'"
+  "fields-io: read_as_char tag='s_prop' type='SelectedField'"
  ],
  [
-  "fields-io: read_as_char tag='prop1' type='SelectedFieldChar'"
+  "fields-io: read_as_char tag='prop1' type='SelectedField'"
  ],
  [
   "fields-io: tags_sfw=['prop.d', 'prop', 's_prop', 'prop1']"

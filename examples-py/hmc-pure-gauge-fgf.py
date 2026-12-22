@@ -185,7 +185,7 @@ def mk_gm_v_from_gm(job_tag, geo, mass_inv_matrix):
         if mass_inv_matrix is None:
             gm_v = gm.copy()
             return gm_v
-        f_basis = q.FieldRealD()
+        f_basis = q.Field(q.ElemTypeRealD)
         q.set_basis_from_anti_hermitian_matrix(f_basis, gm)
         f_basis_list = q.shuffle_field(f_basis, new_size_node)
         for f_basis_local in f_basis_list:
@@ -237,7 +237,7 @@ def mk_gm_set_rand(job_tag, geo, sqrt_mass_matrix):
         gm.set_rand(rs, 1.0)
         if sqrt_mass_matrix is None:
             return
-        f_basis = q.FieldRealD()
+        f_basis = q.Field(q.ElemTypeRealD)
         q.set_basis_from_anti_hermitian_matrix(f_basis, gm)
         f_basis_list = q.shuffle_field(f_basis, new_size_node)
         for f_basis_local in f_basis_list:
@@ -268,8 +268,8 @@ def gm_gm_v_hamilton_node(gm, gm_v):
     assert gm_v.geo == geo
     assert gm.multiplicity == 4
     assert gm_v.multiplicity == 4
-    f_basis = q.FieldRealD()
-    f_basis_v = q.FieldRealD()
+    f_basis = q.Field(q.ElemTypeRealD)
+    f_basis_v = q.Field(q.ElemTypeRealD)
     q.set_basis_from_anti_hermitian_matrix(f_basis, gm)
     q.set_basis_from_anti_hermitian_matrix(f_basis_v, gm_v)
     energy = np.sum(f_basis[:] * f_basis_v[:]).item()
@@ -293,8 +293,8 @@ def gm_blocked_correlation(gm1, gm2, block_site):
     mat_dim = block_site.volume() * 4
     new_size_node = total_site // block_site
     num_block = new_size_node.volume()
-    f1_basis = q.FieldRealD()
-    f2_basis = q.FieldRealD()
+    f1_basis = q.Field(q.ElemTypeRealD)
+    f2_basis = q.Field(q.ElemTypeRealD)
     q.set_basis_from_anti_hermitian_matrix(f1_basis, gm1)
     q.set_basis_from_anti_hermitian_matrix(f2_basis, gm2)
     f1_basis_list = q.shuffle_field(f1_basis, new_size_node)

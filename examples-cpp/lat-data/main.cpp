@@ -364,43 +364,43 @@ inline LatData make_const_any(const DataType dtype, const LatInfo& info,
   switch (dtype) {
     case DataType::ComplexD: {
       LatDataT<ComplexD>& view = result.as_typed<ComplexD>();
-      for (auto& value : view.res) {
-        value = ComplexD(re, im);
+      for (std::size_t k = 0; k < view.res.size(); ++k) {
+        view.res[k] = ComplexD(re, im);
       }
       break;
     }
     case DataType::RealD: {
       LatDataT<RealD>& view = result.as_typed<RealD>();
-      for (auto& value : view.res) {
-        value = re;
+      for (std::size_t k = 0; k < view.res.size(); ++k) {
+        view.res[k] = re;
       }
       break;
     }
     case DataType::ComplexF: {
       LatDataT<ComplexF>& view = result.as_typed<ComplexF>();
-      for (auto& value : view.res) {
-        value = ComplexF((RealF)re, (RealF)im);
+      for (std::size_t k = 0; k < view.res.size(); ++k) {
+        view.res[k] = ComplexF((RealF)re, (RealF)im);
       }
       break;
     }
     case DataType::RealF: {
       LatDataT<RealF>& view = result.as_typed<RealF>();
-      for (auto& value : view.res) {
-        value = (RealF)re;
+      for (std::size_t k = 0; k < view.res.size(); ++k) {
+        view.res[k] = (RealF)re;
       }
       break;
     }
     case DataType::Int: {
       LatDataT<Int>& view = result.as_typed<Int>();
-      for (auto& value : view.res) {
-        value = (Int)ival;
+      for (std::size_t k = 0; k < view.res.size(); ++k) {
+        view.res[k] = (Int)ival;
       }
       break;
     }
     case DataType::Long: {
       LatDataT<Long>& view = result.as_typed<Long>();
-      for (auto& value : view.res) {
-        value = ival;
+      for (std::size_t k = 0; k < view.res.size(); ++k) {
+        view.res[k] = ival;
       }
       break;
     }
@@ -499,7 +499,7 @@ inline LatData golden_R1()
 {
   LatDataT<Int> raw;
   raw.info.clear();
-  raw.res = {1, -2};
+  raw.res = std::vector<Int>{1, -2};
   raw.info.push_back(make_dim("t", 2, {"t0", "t1"}));
   return LatData::from_typed(raw);
 }
@@ -508,7 +508,7 @@ inline LatData golden_R2()
 {
   LatDataT<ComplexF> raw;
   raw.info.clear();
-  raw.res = {ComplexF(1.0f, 2.0f), ComplexF(-3.0f, 4.0f)};
+  raw.res = std::vector<ComplexF>{ComplexF(1.0f, 2.0f), ComplexF(-3.0f, 4.0f)};
   raw.info.push_back(make_dim("t", 2));
   return LatData::from_typed(raw);
 }
@@ -593,12 +593,20 @@ inline void probe_constructors()
     LatData a(DataType::Int);
     a.as_typed<Int>().res[0] = 42;
     LatData b = a;
+    check_into(ok,
+               a.as_typed<Int>().res.data() == b.as_typed<Int>().res.data() and
+                   b.as_typed<Int>().res[0] == 42,
+               "copy shares storage");
     b.as_typed<Int>().res[0] = 7;
-    check_into(ok, a.as_typed<Int>().res[0] == 42, "copy independent");
+    check_into(ok, a.as_typed<Int>().res[0] == 7,
+               "copy shared storage is writable");
     LatData c;
     c = a;
     c.as_typed<Int>().res[0] = 9;
-    check_into(ok, a.as_typed<Int>().res[0] == 42, "copy assign independent");
+    check_into(ok, a.as_typed<Int>().res[0] == 7, "copy assign independent");
+    check_into(ok, c.as_typed<Int>().res[0] == 9, "copy assign target value");
+    check_into(ok, c.as_typed<Int>().res.data() != a.as_typed<Int>().res.data(),
+               "copy assign separate storage");
     LatData d = std::move(b);
     check_into(ok, d.as_typed<Int>().res[0] == 7, "move ctor");
     LatData e;
@@ -674,39 +682,39 @@ inline void probe_shapes_and_views()
     const LatInfo scalar_info;
     LatDataT<ComplexD> c128;
     c128.info = scalar_info;
-    c128.res = {ComplexD(0.0, 0.0)};
+    c128.res = std::vector<ComplexD>{ComplexD(0.0, 0.0)};
     check_into(ok, LatData::from_typed(c128).dtype == DataType::ComplexD,
                "from_typed ComplexD");
     LatDataT<RealD> r64;
     r64.info = scalar_info;
-    r64.res = {0.0};
+    r64.res = std::vector<RealD>{0.0};
     const LatData a = LatData::from_typed(r64);
     check_into(ok, a.dtype == DataType::RealD, "from_typed real scalar");
     LatDataT<ComplexF> c64;
     c64.info = scalar_info;
-    c64.res = {ComplexF(0.0f, 0.0f)};
+    c64.res = std::vector<ComplexF>{ComplexF(0.0f, 0.0f)};
     check_into(ok, LatData::from_typed(c64).dtype == DataType::ComplexF,
                "from_typed ComplexF");
     LatDataT<RealF> r32;
     r32.info = scalar_info;
-    r32.res = {0.0f};
+    r32.res = std::vector<RealF>{0.0f};
     check_into(ok, LatData::from_typed(r32).dtype == DataType::RealF,
                "from_typed RealF");
     LatDataT<Int> i32;
     i32.info = scalar_info;
-    i32.res = {0};
+    i32.res = std::vector<Int>{0};
     check_into(ok, LatData::from_typed(i32).dtype == DataType::Int,
                "from_typed Int");
     LatDataT<Long> i64;
     i64.info = scalar_info;
-    i64.res = {0};
+    i64.res = std::vector<Long>{0};
     check_into(ok, LatData::from_typed(i64).dtype == DataType::Long,
                "from_typed Long");
     const LatData b = LatData::from_typed<RealD>(r64);
     check_into(ok, b.dtype == DataType::RealD, "from_typed template base");
     LatDataT<RealD> bads;
     bads.info.clear();
-    bads.res = {1.0};
+    bads.res = std::vector<RealD>{1.0};
     bads.info.push_back(make_dim("t", 2));
     check_into(
         ok,
@@ -714,7 +722,7 @@ inline void probe_shapes_and_views()
         "from_typed res mismatch");
     LatDataT<ComplexD> comp;
     comp.info.clear();
-    comp.res = {ComplexD(1.0, 2.0), ComplexD(3.0, 4.0)};
+    comp.res = std::vector<ComplexD>{ComplexD(1.0, 2.0), ComplexD(3.0, 4.0)};
     comp.info.push_back(make_dim("t", 2));
     const LatData ca = LatData::from_typed(comp);
     check_into(ok,
@@ -724,8 +732,9 @@ inline void probe_shapes_and_views()
                "complex in-memory metadata has no hidden dim");
     LatDataT<ComplexD> comp_re_im;
     comp_re_im.info.clear();
-    comp_re_im.res = {ComplexD(1.0, 2.0), ComplexD(3.0, 4.0),
-                      ComplexD(5.0, 6.0), ComplexD(7.0, 8.0)};
+    comp_re_im.res =
+        std::vector<ComplexD>{ComplexD(1.0, 2.0), ComplexD(3.0, 4.0),
+                              ComplexD(5.0, 6.0), ComplexD(7.0, 8.0)};
     comp_re_im.info.push_back(make_dim("t", 2));
     comp_re_im.info.push_back(make_dim("re-im", 2));
     const LatData cre = LatData::from_typed(comp_re_im);
@@ -750,7 +759,7 @@ inline void probe_metadata()
   {
     LatDataT<RealD> raw;
     raw.info.clear();
-    raw.res = {1.0, 2.0, 3.0, 4.0};
+    raw.res = std::vector<RealD>{1.0, 2.0, 3.0, 4.0};
     raw.info.push_back(make_dim("~name", 2));
     raw.info.push_back(make_dim("re-im", 2));
     raw.info.push_back(make_dim("tail", 1));
@@ -775,7 +784,7 @@ inline void probe_metadata()
   {
     LatDataT<ComplexD> raw;
     raw.info.clear();
-    raw.res = {ComplexD(0.0, 0.0)};
+    raw.res = std::vector<ComplexD>{ComplexD(0.0, 0.0)};
     const LatData a = LatData::from_typed(raw);
     check_into(ok, a.as_typed<ComplexD>().info.empty(),
                "complex in-memory info empty");
@@ -791,7 +800,7 @@ inline void probe_metadata()
   {
     LatDataT<RealD> raw;
     raw.info.clear();
-    raw.res = {1.0};
+    raw.res = std::vector<RealD>{1.0};
     raw.info.push_back(make_dim("~foo", 1));
     const LatData a = LatData::from_typed(raw);
     check_into(ok, a.info()[0].name == "~foo", "logical tilde name kept");
@@ -813,7 +822,7 @@ inline void probe_metadata()
     for (const std::string& bad_name : bad_names) {
       LatDataT<RealD> raw;
       raw.info.clear();
-      raw.res = {1.0};
+      raw.res = std::vector<RealD>{1.0};
       raw.info.push_back(make_dim(bad_name, 1));
       const LatData a = LatData::from_typed(raw);
       check_into(ok, expect_invalid_tag([&] { a.save_str(); }, "ValueError"),
@@ -821,7 +830,7 @@ inline void probe_metadata()
     }
     LatDataT<RealD> raw;
     raw.info.clear();
-    raw.res = {1.0, 2.0};
+    raw.res = std::vector<RealD>{1.0, 2.0};
     raw.info.push_back(make_dim("t", 2, {"a\"b", "z"}));
     const LatData a = LatData::from_typed(raw);
     check_into(ok, expect_invalid_tag([&] { a.save_str(); }, "ValueError"),
@@ -830,7 +839,7 @@ inline void probe_metadata()
   {
     LatDataT<RealD> raw;
     raw.info.clear();
-    raw.res = {1.0, 2.0};
+    raw.res = std::vector<RealD>{1.0, 2.0};
     raw.info.push_back(make_dim("re-im", 2));
     const LatData a = LatData::from_typed(raw);
     check_into(ok, a.info().back().name == "re-im",
@@ -908,7 +917,7 @@ inline void probe_file_io()
   std::remove(path.c_str());
   {
     LatData a;
-    a.as_typed<ComplexD>().res = {ComplexD(1.25, -2.5)};
+    a.as_typed<ComplexD>().res = std::vector<ComplexD>{ComplexD(1.25, -2.5)};
     a.save(path);
     check_into(ok, file_exists(path), "save writes file");
     LatData b;
@@ -1026,8 +1035,8 @@ inline void probe_qnorm_cast_payload()
   {
     LatDataT<Int> r;
     r.info.clear();
-    r.res = {std::numeric_limits<Int>::min(), std::numeric_limits<Int>::max(),
-             -1, 0, 1};
+    r.res = std::vector<Int>{std::numeric_limits<Int>::min(),
+                             std::numeric_limits<Int>::max(), -1, 0, 1};
     r.info.push_back(make_dim("t", 5));
     const LatData a = LatData::from_typed(r);
     check_into(ok,
@@ -1036,8 +1045,8 @@ inline void probe_qnorm_cast_payload()
                "qnorm Int boundary");
     LatDataT<Long> r64;
     r64.info.clear();
-    r64.res = {std::numeric_limits<Long>::min(),
-               std::numeric_limits<Long>::max(), -1, 1};
+    r64.res = std::vector<Long>{std::numeric_limits<Long>::min(),
+                                std::numeric_limits<Long>::max(), -1, 1};
     r64.info.push_back(make_dim("t", 4));
     const LatData b = LatData::from_typed(r64);
     check_into(ok,
@@ -1046,7 +1055,7 @@ inline void probe_qnorm_cast_payload()
                "qnorm Long boundary");
     LatDataT<Int> s;
     s.info.clear();
-    s.res = {1, -2, 3};
+    s.res = std::vector<Int>{1, -2, 3};
     s.info.push_back(make_dim("t", 3));
     const LatData c = LatData::from_typed(s);
     check_into(ok, qnorm(c) == 14.0, "qnorm Int simple");
@@ -1079,7 +1088,7 @@ inline void probe_qnorm_cast_payload()
                "dtype_name None rejects");
     LatDataT<Int> r;
     r.info.clear();
-    r.res = {1, -2, 3};
+    r.res = std::vector<Int>{1, -2, 3};
     r.info.push_back(make_dim("t", 3));
     const LatData a = LatData::from_typed(r);
     const LatData f = cast(a, DataType::RealD, false);
@@ -1090,7 +1099,7 @@ inline void probe_qnorm_cast_payload()
                "cast Int to ComplexD");
     LatDataT<RealD> f2;
     f2.info.clear();
-    f2.res = {1.9, -2.9};
+    f2.res = std::vector<RealD>{1.9, -2.9};
     f2.info.push_back(make_dim("t", 2));
     const LatData ff = LatData::from_typed(f2);
     const LatData fi = cast(ff, DataType::Int, true);
@@ -1102,7 +1111,7 @@ inline void probe_qnorm_cast_payload()
                "same_kind rejects RealD to Int");
     LatDataT<ComplexD> f3;
     f3.info.clear();
-    f3.res = {ComplexD(1.5, 0.0)};
+    f3.res = std::vector<ComplexD>{ComplexD(1.5, 0.0)};
     f3.info.push_back(make_dim("t", 1));
     const LatData fc = LatData::from_typed(f3);
     const LatData fr = cast(fc, DataType::RealD, true);

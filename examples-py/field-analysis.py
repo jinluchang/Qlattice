@@ -2,8 +2,9 @@
 
 check_eps = 1e-10
 
-import qlat as q
 import numpy as np
+
+import qlat as q
 
 size_node_list = [
     [1, 1, 1, 1],
@@ -28,8 +29,8 @@ geo = q.Geometry(total_site)
 q.json_results_append(f"field-analysis: geo.show()={geo.show()}")
 rs = q.RngState("seed")
 
-f1 = q.FieldComplexD(geo, 3)
-f2 = q.FieldComplexD(geo, 5)
+f1 = q.Field(q.ElemTypeComplexD, geo, 3)
+f2 = q.Field(q.ElemTypeComplexD, geo, 5)
 f1.set_rand(rs.split("f1"))
 f2.set_rand(rs.split("f2"))
 
@@ -132,7 +133,7 @@ geo_rank_local = q.Geometry(
     q.Coordinate([1, 1, 1, 1]),
     q.Coordinate([4, 4, 4, 4]),
 )
-f_rank_local = q.FieldRealD(geo_rank_local, 1)
+f_rank_local = q.Field(q.ElemTypeRealD, geo_rank_local, 1)
 f_rank_local.set_rand(rs.split("f-rank-local"))
 smear_coef = 0.25
 f_step_local = q.field_smear_step_local(f_rank_local, smear_coef, num_step=1)

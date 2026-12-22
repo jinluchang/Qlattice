@@ -67,7 +67,7 @@ int main(int argc, char* argv[])
     }
   }
   //
-  qlat::SelectedField<ComplexD> sf;
+  qlat::SelectedFieldT<ComplexD> sf;
   sf.init(fsel, 12 * 12);
   set_selected_field(sf, propM, fsel);
   Coordinate new_size_node = Coordinate(1, 1, 2, 4);

@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 
-import qlat as q
-
 import qlat_scripts.v1 as qs
-
 from qlat_scripts.v1 import (
-    set_param,
     get_param,
+    set_param,
 )
+
+import qlat as q
 
 @q.timer(is_timer_fork=True)
 def run_check_psel(get_psel):
@@ -29,7 +28,7 @@ def run_check_fsel_prob(get_fsel_prob):
     q.json_results_append(q.get_fname())
     fsel_prob = get_fsel_prob()
     psel = fsel_prob.fsel.to_psel()
-    psel_prob = q.SelectedPointsRealD(psel, 1)
+    psel_prob = q.SelectedPoints(q.ElemTypeRealD, psel, 1)
     psel_prob @= fsel_prob
     sig = q.get_data_sig(psel_prob[:], q.RngState("seed-sig"))
     q.json_results_append("psel_prob from fsel_prob sig", sig, 1e-14)

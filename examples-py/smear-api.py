@@ -278,13 +278,13 @@ check_returns_new_object(
 
 # ---- field smears ----
 
-f_c = q.FieldComplexD(geo, 3)
+f_c = q.Field(q.ElemTypeComplexD, geo, 3)
 f_c.set_rand(rs.split("f_c"))
 check_returns_new_object(
     "field_smear", lambda: q.field_smear(f_c, 2.0, num_step=1), f_c, get_field_sig
 )
 
-f_r = q.FieldRealD(geo, 1)
+f_r = q.Field(q.ElemTypeRealD, geo, 1)
 f_r.set_rand(rs.split("f_r"))
 check_returns_new_object(
     "field_smear_step",
@@ -293,7 +293,7 @@ check_returns_new_object(
     get_field_sig,
 )
 
-f_r_local = q.FieldRealD(geo_local, 1)
+f_r_local = q.Field(q.ElemTypeRealD, geo_local, 1)
 f_r_local.set_rand(rs.split("f_r_local"))
 check_returns_new_object(
     "field_smear_step_local",
@@ -340,7 +340,7 @@ q.json_results_append(
 
 # ---- field_smear num_step composition ----
 
-f_comp = q.FieldComplexD(geo, 1)
+f_comp = q.Field(q.ElemTypeComplexD, geo, 1)
 f_comp.set_rand(rs.split("f_comp"))
 f_two = q.field_smear(f_comp, 2.0, num_step=2)
 f_one_one = q.field_smear(q.field_smear(f_comp, 2.0, num_step=1), 2.0, num_step=1)

@@ -101,7 +101,7 @@ for is_forward in [
                     q.json_results_append(f"fft {total_site} {multiplicity} {seed}")
                     rs = q.RngState(f"{total_site} {multiplicity} {seed}")
                     geo = q.Geometry(total_site)
-                    f = q.FieldComplexD(geo, multiplicity)
+                    f = q.Field(q.ElemTypeComplexD, geo, multiplicity)
                     f.set_rand(q.RngState())
                     f0 = fft0 * f
                     f1 = fft1 * f

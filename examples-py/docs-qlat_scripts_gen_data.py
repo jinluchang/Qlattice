@@ -1,27 +1,27 @@
 #!/usr/bin/env python3
 
-import qlat as q
 import numpy as np
-
 from qlat_scripts.v1 import (
-    set_param,
     get_param,
+    set_param,
 )
 from qlat_scripts.v1.gen_data import (
+    calc_hvp_sum_tslice,
     mk_psrc_tag,
-    run_f_weight_uniform,
-    run_f_weight_load,
     run_f_rand_01,
-    run_fsel_prob,
-    run_psel_prob,
+    run_f_weight_load,
+    run_f_weight_uniform,
     run_fsel_from_fsel_prob,
-    run_psel_from_psel_prob,
+    run_fsel_prob,
     run_fsel_prob_sub_sampling,
+    run_fsel_split,
+    run_psel_from_psel_prob,
+    run_psel_prob,
     run_psel_prob_sub_sampling,
     run_psel_split,
-    run_fsel_split,
-    calc_hvp_sum_tslice,
 )
+
+import qlat as q
 
 q.begin_with_mpi()
 
@@ -168,7 +168,7 @@ q.json_results_append(
 
 q.json_results_append("calc_hvp_sum_tslice")
 
-chvp_16 = q.FieldComplexD(geo, 16)
+chvp_16 = q.Field(q.ElemTypeComplexD, geo, 16)
 chvp_16.set_zero()
 chvp_16[:, 0] = 1.0 + 0.5j
 ld_hvp_ts = calc_hvp_sum_tslice(chvp_16)

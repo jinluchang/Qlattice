@@ -36,20 +36,20 @@ q.json_results_append(
 )
 q.json_results_append(f"fsel.n_elems = {fsel.n_elems}")
 
-f1 = q.FieldComplexD(geo, multiplicity)
-f2 = q.FieldComplexF(geo, multiplicity)
-f3 = q.FieldRealD(geo, multiplicity)
-f4 = q.FieldRealF(geo, multiplicity)
+f1 = q.Field(q.ElemTypeComplexD, geo, multiplicity)
+f2 = q.Field(q.ElemTypeComplexF, geo, multiplicity)
+f3 = q.Field(q.ElemTypeRealD, geo, multiplicity)
+f4 = q.Field(q.ElemTypeRealF, geo, multiplicity)
 
-sf1 = q.SelectedFieldComplexD(fsel, multiplicity)
-sf2 = q.SelectedFieldComplexF(fsel, multiplicity)
-sf3 = q.SelectedFieldRealD(fsel, multiplicity)
-sf4 = q.SelectedFieldRealF(fsel, multiplicity)
+sf1 = q.SelectedField(q.ElemTypeComplexD, fsel, multiplicity)
+sf2 = q.SelectedField(q.ElemTypeComplexF, fsel, multiplicity)
+sf3 = q.SelectedField(q.ElemTypeRealD, fsel, multiplicity)
+sf4 = q.SelectedField(q.ElemTypeRealF, fsel, multiplicity)
 
-sp1 = q.SelectedPointsComplexD(psel, multiplicity)
-sp2 = q.SelectedPointsComplexF(psel, multiplicity)
-sp3 = q.SelectedPointsRealD(psel, multiplicity)
-sp4 = q.SelectedPointsRealF(psel, multiplicity)
+sp1 = q.SelectedPoints(q.ElemTypeComplexD, psel, multiplicity)
+sp2 = q.SelectedPoints(q.ElemTypeComplexF, psel, multiplicity)
+sp3 = q.SelectedPoints(q.ElemTypeRealD, psel, multiplicity)
+sp4 = q.SelectedPoints(q.ElemTypeRealF, psel, multiplicity)
 
 f1.set_zero()
 f2.set_zero()
@@ -241,49 +241,49 @@ q.json_results_append(f"sp4[:].shape={sp4[:].shape}")
 q.json_results_append(f"sp4[:].dtype={sp4[:].dtype}")
 
 f1.save_double("results/f1.field")
-f1r = q.FieldComplexD()
+f1r = q.Field(q.ElemTypeComplexD)
 f1r.load_double("results/f1.field")
 f1r -= f1
 q.json_results_append("f1r.qnorm()", f1r.qnorm(), check_eps)
 
 f3.save_double("results/f3.field")
-f3r = q.FieldRealD()
+f3r = q.Field(q.ElemTypeRealD)
 f3r.load_double("results/f3.field")
 f3r -= f3
 q.json_results_append("f3r.qnorm()", f3r.qnorm(), check_eps)
 
 sf1.save_double("results/sf1.sfield")
-sf1r = q.SelectedFieldComplexD(fsel)
+sf1r = q.SelectedField(q.ElemTypeComplexD, fsel)
 sf1r.load_double("results/sf1.sfield")
 sf1r -= sf1
 q.json_results_append("sf1r.qnorm()", sf1r.qnorm(), check_eps)
 
 sf3.save_double("results/sf3.sfield")
-sf3r = q.SelectedFieldRealD(fsel)
+sf3r = q.SelectedField(q.ElemTypeRealD, fsel)
 sf3r.load_double("results/sf3.sfield")
 sf3r -= sf3
 q.json_results_append("sf3r.qnorm()", sf3r.qnorm(), check_eps)
 
 sp1.save("results/sp1.lat")
-sp1r = q.SelectedPointsComplexD(psel)
+sp1r = q.SelectedPoints(q.ElemTypeComplexD, psel)
 sp1r.load("results/sp1.lat")
 sp1r -= sp1
 q.json_results_append("sp1r.qnorm()", sp1r.qnorm(), check_eps)
 
 sp2.save("results/sp2.latf")
-sp2r = q.SelectedPointsComplexF(psel)
+sp2r = q.SelectedPoints(q.ElemTypeComplexF, psel)
 sp2r.load("results/sp2.latf")
 sp2r -= sp2
 q.json_results_append("sp2r.qnorm()", sp2r.qnorm(), check_eps)
 
 sp3.save("results/sp3.lat")
-sp3r = q.SelectedPointsRealD(psel)
+sp3r = q.SelectedPoints(q.ElemTypeRealD, psel)
 sp3r.load("results/sp3.lat")
 sp3r -= sp3
 q.json_results_append("sp3r.qnorm()", sp3r.qnorm(), check_eps)
 
 sp4.save("results/sp4.latf")
-sp4r = q.SelectedPointsRealF(psel)
+sp4r = q.SelectedPoints(q.ElemTypeRealF, psel)
 sp4r.load("results/sp4.latf")
 sp4r -= sp4
 q.json_results_append("sp4r.qnorm()", sp4r.qnorm(), check_eps)

@@ -1,31 +1,31 @@
 #!/usr/bin/env python3
 
 import argparse
+import sys
 
-import qlat_gpt as qg
-import qlat as q
 import gpt as g
 import numpy as np
-
+import qlat_gpt as qg
 from auto_contractor import (
+    benchmark_eval_cexpr,
+    cache_compiled_cexpr,
+    contract_simplify_compile,
+    eval_cexpr,
+    get_expr_names,
     mk_scalar,
     mk_scalar5,
-    contract_simplify_compile,
-    cache_compiled_cexpr,
-    benchmark_eval_cexpr,
-    get_expr_names,
-    eval_cexpr,
+)
+from qlat_scripts.v1 import (
+    get_load_path,
+    get_param,
+    get_save_path,
+    is_test,
+    run_gf,
+    run_params,
+    set_param,
 )
 
-from qlat_scripts.v1 import (
-    set_param,
-    get_param,
-    is_test,
-    run_params,
-    run_gf,
-    get_load_path,
-    get_save_path,
-)
+import qlat as q
 
 def parse_args(argv=None):
     """
@@ -283,7 +283,6 @@ def measure_topo_dwf(
     assert len(lat_shape) == 4 and all(s > 0 for s in lat_shape), (
         f"measure_topo_dwf: lat_shape={lat_shape}"
     )
-    #
     mass = params["mass"]
     M5 = params["M5"]
     sparse_ratio = params["sparse_ratio"]
@@ -296,13 +295,9 @@ def measure_topo_dwf(
     maxiter_exact = params["maxiter_exact"]
     ama_prob = params["ama_prob"]
     seed = params["seed"]
-    #
     q.save_json_obj(params, f"{info_path}/params.json")
-    #
     rs = q.RngState(seed)
-    #
     rand_vol_u1_multiplicity = 12
-    #
     mobius_params = {
         "mass": mass,
         "M5": M5,
@@ -319,7 +314,6 @@ def measure_topo_dwf(
         "Ls": ls_sloppy,
         "boundary_phases": [1.0, 1.0, 1.0, 1.0],
     }
-    #
     mpi_split = g.default.get_ivec("--mpi_split", None, 4)
     if mpi_split is not None:
         n_grouped = g.default.get_int("--grouped", 12)
@@ -331,7 +325,6 @@ def measure_topo_dwf(
     )
     cg = inv.split(inv.cg({"eps": 1e-8, "maxiter": maxiter_exact}), mpi_split=mpi_split)
     pc = g.qcd.fermion.preconditioner
-    #
     slv_5d = inv.defect_correcting(
         inv.mixed_precision(
             inv.preconditioned(pc.eo2_ne(), cg),
@@ -346,23 +339,18 @@ def measure_topo_dwf(
         g.single,
         g.double,
     )
-    #
     gf = gf.copy()
     gf.unitarize()
-    #
     geo = gf.geo
     total_site = geo.total_site
-    #
     q.json_results_append("gf.plaq()", gf.plaq(), 1e-12)
     q.json_results_append("gf.link_trace()", gf.link_trace(), 1e-12)
-    #
     gt = q.GaugeTransform(geo)
     gt.set_rand(rs.split("gt-init"), 0.5, 50)
     gt.unitarize()
     gf = gt * gf
     q.json_results_append("after transform gf.plaq()", gf.plaq(), 1e-12)
     q.json_results_append("after transform gf.link_trace()", gf.link_trace(), 1e-12)
-    #
     stout_smear_steps = params.get("stout_smear_steps", 0)
     stout_smear_step_size = params.get("stout_smear_step_size", 0.1)
     if stout_smear_steps > 0:
@@ -377,14 +365,10 @@ def measure_topo_dwf(
             gf.link_trace(),
             1e-12,
         )
-    #
     psel_full = q.PointsSelection(geo)
-    #
     q.json_results_append(f"{total_site.volume()=}")
     q.json_results_append(f"{psel_full.n_points=}")
-    #
     xg_arr_full = psel_full.xg_arr
-    #
     psel_list = []
     for idx in range(sparse_ratio):
         sel_arr = mk_sparse_grid(xg_arr_full, sparse_ratio, idx)
@@ -394,29 +378,22 @@ def measure_topo_dwf(
         q.json_results_append(
             f"{sparse_ratio=} {idx=} {len(psel)=} {q.hash_sha256(psel)=}"
         )
-    #
     q.json_results_append(f"{len(psel_list)=}")
-    #
     gpt_gf = qg.gpt_from_qlat(gf)
     q.json_results_append(
         "g.qcd.gauge.plaquette(gpt_gf)", g.qcd.gauge.plaquette(gpt_gf), 1e-12
     )
-    #
     gf1 = qg.qlat_from_gpt(gpt_gf)
     q.json_results_append("gf1.plaq()", gf1.plaq(), 1e-12)
-    #
     qm = g.qcd.fermion.mobius(gpt_gf, mobius_params)
     qm_f = g.qcd.fermion.mobius(gpt_gf, mobius_params_sloppy)
     slv_qm = qm.propagator(slv_5d).grouped(n_grouped)
     slv_qm_f = qm_f.propagator(slv_5d_f).grouped(n_grouped)
     inv_qm = qg.InverterGPT(inverter=slv_qm, qtimer=q.Timer("py:slv_qm", True))
     inv_qm_f = qg.InverterGPT(inverter=slv_qm_f, qtimer=q.Timer("py:slv_qm_f", True))
-    #
     rs_rand_u1 = rs.split("qtopo-measure-dwf(rand_u1)")
     rs_ama = rs.split("qtopo-measure-dwf(ama)")
-    #
     info_list = []
-    #
     for rand_vol_u1_idx in range(num_of_rand_vol_u1):
         q.check_time_limit()
         pickle_path = (
@@ -436,7 +413,6 @@ def measure_topo_dwf(
             )
             fu1[:, 3:6] = fu1[:, 0:3]
             fu1[:, 6:12] = fu1[:, 0:6]
-            #
             q.json_results_append(
                 "fu1 sig",
                 q.get_data_sig_arr(fu1, rs_sig, 3),
@@ -473,11 +449,9 @@ def measure_topo_dwf(
                 assert isinstance(idx, int), f"check: idx type={type(idx)}"
                 if not q.does_file_exist_qar_sync_node(f"{mk_path(idx)}/psel.lati"):
                     return False
-                if not q.does_file_exist_qar_sync_node(
+                return q.does_file_exist_qar_sync_node(
                     f"{mk_path(idx)}/sp_prop_sol.lat"
-                ):
-                    return False
-                return True
+                )
             #
             @q.timer(is_verbose=True)
             def save(idx, sp_prop_sol):
@@ -589,7 +563,6 @@ def measure_topo_dwf(
                 )
                 gamma_5_sc[:, np.arange(3), :, np.arange(3)] = gamma_5_s[None, :, :]
                 gamma_5 = gamma_5_sc.reshape(12, 12).copy()
-                #
                 arr = sp_prop_sol[:, 0, :, :]
                 arr_t = gamma_5 @ arr.conj().swapaxes(-1, -2) @ gamma_5
                 arr_avg = 0.5 * (arr + arr_t)
@@ -673,9 +646,7 @@ def measure_topo_dwf(
                     q.get_data_sig_arr(sp_prop_sol, rs_sig, 3)
                     == q.get_data_sig_arr(sp_prop_sol_il[0], rs_sig, 3)
                 )
-            #
             sp_prop_sol_list = load([idx for idx in range(len(psel_list))])
-            #
             prop_sol = q.Prop(geo)
             prop_sol.set_zero()
             for sp_prop_sol in sp_prop_sol_list:
@@ -776,12 +747,10 @@ def measure_topo_dwf(
                 return val_arr
             #
             val_arr_list = q.parallel_map(eval, range(len(chunk_list)))
-            #
-            f_tadpole_loop = q.FieldComplexD(geo, 2)
+            f_tadpole_loop = q.Field(q.ElemTypeComplexD, geo, 2)
             f_tadpole_loop.set_zero()
             for idx, chunk in enumerate(chunk_list):
                 f_tadpole_loop.set_elems_xg(chunk, val_arr_list[idx])
-            #
             q.json_results_append(
                 "f_tadpole_loop sig",
                 q.get_data_sig_arr(f_tadpole_loop, rs_sig, 3),
@@ -790,52 +759,46 @@ def measure_topo_dwf(
             f_tadpole_loop.save_double(
                 f"{info_path}/field/rand_vol_u1_idx-{rand_vol_u1_idx}/f_tadpole_loop.field",
             )
-            #
             f_tadpole_loop_sum = f_tadpole_loop.glb_sum_tslice()[:].copy()
             q.json_results_append(
                 "f_tadpole_loop_sum sig",
                 q.get_data_sig_arr(f_tadpole_loop_sum, rs_sig, 3),
                 1e-7,
             )
-            f_tadpole_loop_imag_sqr = q.FieldRealD(geo, 2)
+            f_tadpole_loop_imag_sqr = q.Field(q.ElemTypeRealD, geo, 2)
             f_tadpole_loop_imag_sqr[:] = f_tadpole_loop[:].imag ** 2
             f_tadpole_loop_imag_sqr_sum = f_tadpole_loop_imag_sqr.glb_sum_tslice()[
                 :
             ].copy()
-            #
-            info = dict()
+            info = {}
             info["f_tadpole_loop_sum"] = f_tadpole_loop_sum
             info["f_tadpole_loop_imag_sqr_sum"] = f_tadpole_loop_imag_sqr_sum
-            #
             q.save_pickle_obj(
                 info,
                 f"{info_path}/pickle/rand_vol_u1_idx-{rand_vol_u1_idx}/info.pickle",
             )
-        #
         f_tadpole_loop_sum = info["f_tadpole_loop_sum"]
         f_tadpole_loop_imag_sqr_sum = info["f_tadpole_loop_imag_sqr_sum"]
-        #
         q.save_json_obj(
-            dict(
-                total=f_tadpole_loop_sum[:, 0].real.sum().item(),
-                total_err=np.sqrt(f_tadpole_loop_imag_sqr_sum[:, 0].sum()).item(),
-                tslice_sum=f_tadpole_loop_sum[:, 0].real,
-                tslice_sum_err=np.sqrt(f_tadpole_loop_imag_sqr_sum[:, 0].real),
-            ),
+            {
+                "total": f_tadpole_loop_sum[:, 0].real.sum().item(),
+                "total_err": np.sqrt(f_tadpole_loop_imag_sqr_sum[:, 0].sum()).item(),
+                "tslice_sum": f_tadpole_loop_sum[:, 0].real,
+                "tslice_sum_err": np.sqrt(f_tadpole_loop_imag_sqr_sum[:, 0].real),
+            },
             f"{info_path}/info/rand_vol_u1_idx-{rand_vol_u1_idx}/topo.json",
         )
         q.save_json_obj(
-            dict(
-                avg=f_tadpole_loop_sum[:, 1].real.sum().item() / geo.total_volume,
-                avg_err=np.sqrt(f_tadpole_loop_imag_sqr_sum[:, 1].sum()).item()
+            {
+                "avg": f_tadpole_loop_sum[:, 1].real.sum().item() / geo.total_volume,
+                "avg_err": np.sqrt(f_tadpole_loop_imag_sqr_sum[:, 1].sum()).item()
                 / geo.total_volume,
-                tslice_avg=f_tadpole_loop_sum[:, 1].real / geo.spatial_volume,
-                tslice_avg_err=np.sqrt(f_tadpole_loop_imag_sqr_sum[:, 1].real)
+                "tslice_avg": f_tadpole_loop_sum[:, 1].real / geo.spatial_volume,
+                "tslice_avg_err": np.sqrt(f_tadpole_loop_imag_sqr_sum[:, 1].real)
                 / geo.spatial_volume,
-            ),
+            },
             f"{info_path}/info/rand_vol_u1_idx-{rand_vol_u1_idx}/quark_condensate.json",
         )
-        #
         q.json_results_append(
             "f_tadpole_loop_sum topo sum and err",
             np.array(
@@ -857,9 +820,7 @@ def measure_topo_dwf(
             ),
             1e-7,
         )
-        #
         info_list.append(info)
-    #
     f_tadpole_loop_sum_arr = np.array(
         [info["f_tadpole_loop_sum"] for info in info_list],
         dtype=np.complex128,
@@ -868,37 +829,33 @@ def measure_topo_dwf(
         [info["f_tadpole_loop_imag_sqr_sum"] for info in info_list],
         dtype=np.float64,
     )
-    #
-    info = dict()
+    info = {}
     info["f_tadpole_loop_sum_arr"] = f_tadpole_loop_sum_arr
     info["f_tadpole_loop_imag_sqr_sum_arr"] = f_tadpole_loop_imag_sqr_sum_arr
-    #
     q.save_pickle_obj(
         info,
         f"{info_path}/pickle/info.pickle",
     )
-    #
     q.save_json_obj(
-        dict(
-            total=f_tadpole_loop_sum_arr[:, :, 0].real.sum(-1),
-            total_err=np.sqrt(f_tadpole_loop_imag_sqr_sum_arr[:, :, 0].sum(-1)),
-            tslice_sum=f_tadpole_loop_sum_arr[:, :, 0].real,
-            tslice_sum_err=np.sqrt(f_tadpole_loop_imag_sqr_sum_arr[:, :, 0]),
-        ),
+        {
+            "total": f_tadpole_loop_sum_arr[:, :, 0].real.sum(-1),
+            "total_err": np.sqrt(f_tadpole_loop_imag_sqr_sum_arr[:, :, 0].sum(-1)),
+            "tslice_sum": f_tadpole_loop_sum_arr[:, :, 0].real,
+            "tslice_sum_err": np.sqrt(f_tadpole_loop_imag_sqr_sum_arr[:, :, 0]),
+        },
         f"{info_path}/info/topo.json",
     )
     q.save_json_obj(
-        dict(
-            avg=f_tadpole_loop_sum_arr[:, :, 1].real.sum(-1) / geo.total_volume,
-            avg_err=np.sqrt(f_tadpole_loop_imag_sqr_sum_arr[:, :, 1].sum(-1))
+        {
+            "avg": f_tadpole_loop_sum_arr[:, :, 1].real.sum(-1) / geo.total_volume,
+            "avg_err": np.sqrt(f_tadpole_loop_imag_sqr_sum_arr[:, :, 1].sum(-1))
             / geo.total_volume,
-            tslice_avg=f_tadpole_loop_sum_arr[:, :, 1].real / geo.spatial_volume,
-            tslice_avg_err=np.sqrt(f_tadpole_loop_imag_sqr_sum_arr[:, :, 1])
+            "tslice_avg": f_tadpole_loop_sum_arr[:, :, 1].real / geo.spatial_volume,
+            "tslice_avg_err": np.sqrt(f_tadpole_loop_imag_sqr_sum_arr[:, :, 1])
             / geo.spatial_volume,
-        ),
+        },
         f"{info_path}/info/quark_condensate.json",
     )
-    #
     q.json_results_append(
         "f_tadpole_loop_sum_arr sig",
         q.get_data_sig_arr(f_tadpole_loop_sum_arr, rs_sig, 3),
@@ -925,10 +882,8 @@ def measure_topo_dwf(
         ),
         1e-7,
     )
-    #
     q.qtouch_info(f"{info_path}/checkpoint.txt")
     q.qremove_all_info(f"{info_path}/scratch")
-    #
     nt = geo.total_site[3]
     assert f_tadpole_loop_sum_arr.shape == (num_of_rand_vol_u1, nt, 2), (
         f"Expected shape ({num_of_rand_vol_u1}, {nt}, 2), got {f_tadpole_loop_sum_arr.shape}"
@@ -938,7 +893,6 @@ def measure_topo_dwf(
     )
     assert f_tadpole_loop_sum_arr.dtype == np.complex128
     assert f_tadpole_loop_imag_sqr_sum_arr.dtype == np.float64
-    #
     assert isinstance(info, dict), f"measure_topo_dwf: info type={type(info)}"
     assert "f_tadpole_loop_sum_arr" in info
     assert isinstance(info["f_tadpole_loop_sum_arr"], np.ndarray)
@@ -946,7 +900,6 @@ def measure_topo_dwf(
     assert "f_tadpole_loop_imag_sqr_sum_arr" in info
     assert isinstance(info["f_tadpole_loop_imag_sqr_sum_arr"], np.ndarray)
     assert info["f_tadpole_loop_imag_sqr_sum_arr"].dtype == np.float64
-    #
     return info
 
 # ------------------------------
@@ -968,7 +921,7 @@ def get_cexpr_tadpole_loop():
     fn_base = "cache/auto_contract_cexpr/get_cexpr_tadpole_loop"
     #
     def calc_cexpr():
-        diagram_type_dict = dict()
+        diagram_type_dict = {}
         diagram_type_dict[(("x_1", "x_1"), 1)] = "Type1"
         exprs = [
             mk_scalar5("c", "c", "x_1") + "qbar g5 q",
@@ -1287,7 +1240,7 @@ def sparse_solve(idx, psel, fu1, inverter):
         Sparse-solve index (used for logging only).
     psel : q.PointsSelection
         Sparse point selection defining the source locations.
-    fu1 : q.FieldComplexD
+    fu1 : q.Field
         Volume random U(1) field (multiplicity 12).
     inverter : qg.InverterGPT
         GPT inverter for the DWF operator (sloppy or exact).\n
@@ -1298,7 +1251,9 @@ def sparse_solve(idx, psel, fu1, inverter):
     """
     assert isinstance(idx, int), f"sparse_solve: idx type={type(idx)}"
     assert isinstance(psel, q.PointsSelection), f"sparse_solve: psel type={type(psel)}"
-    assert isinstance(fu1, q.FieldComplexD), f"sparse_solve: fu1 type={type(fu1)}"
+    assert getattr(fu1, "ctype", None) is q.ElemTypeComplexD, (
+        f"sparse_solve: fu1 type={type(fu1)}"
+    )
     assert isinstance(inverter, qg.InverterGPT), (
         f"sparse_solve: inverter type={type(inverter)}"
     )
@@ -1306,7 +1261,7 @@ def sparse_solve(idx, psel, fu1, inverter):
         f"sparse_solve: fu1.multiplicity={fu1.multiplicity} != 12"
     )
     geo = fu1.geo
-    sp_fu1 = q.SelectedPointsComplexD(psel, fu1.multiplicity)
+    sp_fu1 = q.SelectedPoints(q.ElemTypeComplexD, psel, fu1.multiplicity)
     sp_fu1 @= fu1
     sp_prop_src = q.PselProp(psel)
     sp_prop_src.set_zero()
@@ -1494,21 +1449,21 @@ def run():
     fn_gf_list = sys_args.gf
     fn_out_list = sys_args.out
     assert len(fn_gf_list) == len(fn_out_list)
-    params = dict(
-        mass=sys_args.mass,
-        M5=sys_args.M5,
-        sparse_ratio=sys_args.sparse_ratio,
-        num_of_rand_vol_u1=sys_args.num_of_rand_vol_u1,
-        ls=sys_args.ls,
-        ls_sloppy=sys_args.ls_sloppy,
-        b_plus_c=sys_args.b_plus_c,
-        b_plus_c_sloppy=sys_args.b_plus_c_sloppy,
-        maxiter_sloppy=sys_args.maxiter_sloppy,
-        maxiter_exact=sys_args.maxiter_exact,
-        ama_prob=sys_args.ama_prob,
-        stout_smear_steps=sys_args.stout_smear_steps,
-        stout_smear_step_size=sys_args.stout_smear_step_size,
-    )
+    params = {
+        "mass": sys_args.mass,
+        "M5": sys_args.M5,
+        "sparse_ratio": sys_args.sparse_ratio,
+        "num_of_rand_vol_u1": sys_args.num_of_rand_vol_u1,
+        "ls": sys_args.ls,
+        "ls_sloppy": sys_args.ls_sloppy,
+        "b_plus_c": sys_args.b_plus_c,
+        "b_plus_c_sloppy": sys_args.b_plus_c_sloppy,
+        "maxiter_sloppy": sys_args.maxiter_sloppy,
+        "maxiter_exact": sys_args.maxiter_exact,
+        "ama_prob": sys_args.ama_prob,
+        "stout_smear_steps": sys_args.stout_smear_steps,
+        "stout_smear_step_size": sys_args.stout_smear_step_size,
+    }
     for (
         fn_gf,
         fn_out,
@@ -1629,7 +1584,7 @@ if __name__ == "__main__":
     sys_args = parse_args()
     if sys_args.usage:
         show_usage()
-        exit()
+        sys.exit()
     qg.begin_with_gpt()
     get_all_cexpr()
     run()

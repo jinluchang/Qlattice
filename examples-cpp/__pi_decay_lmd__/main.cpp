@@ -3,7 +3,7 @@
 namespace qlat
 {  //
 
-inline void scalar_inversion(Field<ComplexD>& sol, const Field<ComplexD>& src,
+inline void scalar_inversion(FieldT<ComplexD>& sol, const FieldT<ComplexD>& src,
                              const double mass,
                              const CoordinateD momtwist = CoordinateD())
 // the mass is not necessarily the exponent of the exponential fall off
@@ -35,7 +35,7 @@ inline void scalar_inversion(Field<ComplexD>& sol, const Field<ComplexD>& src,
   sol *= 1.0 / geo.total_volume();
 }
 
-inline void scalar_derivative(Field<ComplexD>& sol, const Field<ComplexD>& src,
+inline void scalar_derivative(FieldT<ComplexD>& sol, const FieldT<ComplexD>& src,
                               const CoordinateD momtwist = CoordinateD())
 // v[m*4 + mu] = sv[m] * std::sin(kk[mu]);
 {
@@ -44,7 +44,7 @@ inline void scalar_derivative(Field<ComplexD>& sol, const Field<ComplexD>& src,
   sol.init(geo);
   qassert(sol.geo() == geo);
   const Coordinate total_site = geo.total_site();
-  Field<ComplexD> src_mom;
+  FieldT<ComplexD> src_mom;
   src_mom.init(geo_resize(src.geo()));
   src_mom = src;
   fft_complex_field(src_mom, true);
@@ -69,7 +69,7 @@ inline void scalar_derivative(Field<ComplexD>& sol, const Field<ComplexD>& src,
   sol *= 1.0 / geo.total_volume();
 }
 
-inline void scalar_divergence(Field<ComplexD>& sol, const Field<ComplexD>& src,
+inline void scalar_divergence(FieldT<ComplexD>& sol, const FieldT<ComplexD>& src,
                               const CoordinateD momtwist = CoordinateD())
 // v[m] += sv[m*4+mu] * std::sin(kk[mu]);
 {
@@ -78,7 +78,7 @@ inline void scalar_divergence(Field<ComplexD>& sol, const Field<ComplexD>& src,
   sol.init(geo);
   qassert(sol.geo() == geo);
   const Coordinate total_site = geo.total_site();
-  Field<ComplexD> src_mom;
+  FieldT<ComplexD> src_mom;
   src_mom.init(geo_resize(src.geo()));
   src_mom = src;
   fft_complex_field(src_mom, true);
