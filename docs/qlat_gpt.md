@@ -38,7 +38,8 @@ framework and Qlattice's field types. It provides:
 - **MPI initialization** that coordinates GPT's Grid layout with Qlattice's
   node geometry.
 - **Zero-copy-style field conversion** between GPT lattice objects and Qlattice
-  `Field` / `GaugeField` / `Prop` / `FermionField4d` / `FieldComplexD` via
+  `Field` / `GaugeField` / `Prop` / `FermionField4d` / generic `Field`
+  (dtype `ComplexD`) via
   cached `g.copy_plan` objects.
 - **Inverter and eigensystem wrappers** (`InverterGPT`, `EigSystemGPT`,
   `EigSystemCompressedGPT`) that adapt GPT's linear-algebra solvers to
@@ -90,7 +91,7 @@ type:
 | `mcolor` (single) | `GaugeTransform` |
 | `mspincolor` | `Prop` |
 | `vspincolor` | `FermionField4d` |
-| `list` of `complex` | `FieldComplexD` |
+| `list` of `complex` | generic `Field` (dtype `ComplexD`) |
 | `list` of any above | `list` of converted elements |
 
 Raises `Exception` for unrecognized types.
@@ -98,7 +99,8 @@ Raises `Exception` for unrecognized types.
 #### `gpt_from_qlat(obj) → object`
 
 Reverse of `qlat_from_gpt`. Auto-detects Qlattice types (`Prop`,
-`GaugeTransform`, `GaugeField`, `FermionField4d`, `FieldComplexD`) and converts
+`GaugeTransform`, `GaugeField`, `FermionField4d`, and generic `Field` with
+dtype `ComplexD`) and converts
 to the GPT equivalent. Lists are converted element-wise.
 
 ### Gauge Fields
@@ -111,8 +113,8 @@ individually via a cached copy plan, then merged with `q.merge_fields`.
 
 #### `gpt_from_qlat_gauge_field(gf) → list[mcolor]`
 
-Split a Qlattice `GaugeField` into 4 single-direction `FieldColorMatrix`
-objects, then convert each to a GPT `mcolor` field.
+Split a Qlattice `GaugeField` into 4 single-direction generic `Field` objects
+with dtype `ColorMatrix`, then convert each to a GPT `mcolor` field.
 
 ### Gauge Transforms
 
@@ -149,16 +151,17 @@ Convert a Qlattice `FermionField4d` to a GPT `vspincolor`.
 
 ### Complex Fields
 
-#### `qlat_from_gpt_complex(gpt_fcs) → FieldComplexD`
+#### `qlat_from_gpt_complex(gpt_fcs) → Field`
 
-Convert a list of GPT `complex` fields into a single Qlattice `FieldComplexD`.
+Convert a list of GPT `complex` fields into a single Qlattice generic `Field`
+with dtype `ComplexD`.
 If the list has one element, returns a multiplicity-1 field. Otherwise, converts
 each element separately and merges into a higher-multiplicity field.
 
 #### `gpt_from_qlat_complex(fc) → list[complex]`
 
-Split a Qlattice `FieldComplexD` (possibly multi-multiplicity) into individual
-GPT `complex` fields.
+Split a Qlattice generic `Field` with dtype `ComplexD` (possibly
+multi-multiplicity) into individual GPT `complex` fields.
 
 ---
 

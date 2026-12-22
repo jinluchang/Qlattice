@@ -39,12 +39,12 @@ Source: `qlat/qlat/qcd.pyx`
 `qcd` provides the core gauge-field infrastructure for lattice QCD
 simulations in qlat. It defines two primary classes:
 
-- **`GaugeField`** — A `FieldColorMatrix` with multiplicity 4 (one SU(3)
+- **`GaugeField`** — A generic `Field` (dtype `ColorMatrix`) subclass with multiplicity 4 (one SU(3)
   matrix per lattice direction) representing the gauge link variables U(x,mu).
   Supports NERSC-format I/O, plaquette and link-trace observables, Wilson
   lines, and boundary condition manipulation.
 
-- **`GaugeTransform`** — A `FieldColorMatrix` with multiplicity 1 representing
+- **`GaugeTransform`** — A generic `Field` (dtype `ColorMatrix`) subclass with multiplicity 1 representing
   a gauge transformation matrix V(x). Supports application to gauge fields,
   propagators, and fermion fields via the `*` operator, as well as CPS-format
   I/O.
@@ -73,7 +73,7 @@ q.end_with_mpi()
 
 ## `GaugeField` Class
 
-`GaugeField` inherits from `FieldColorMatrix` with fixed multiplicity 4.
+`GaugeField` is a convenience subclass of the generic `Field` with fixed dtype `ColorMatrix` and fixed multiplicity 4.
 Each site stores 4 color matrices — one for each of the four lattice directions, with $\mu$ running from $0$ to $3$.
 
 ### Constructor
@@ -148,7 +148,7 @@ field in place. The parameter `lmom` controls the boundary phase (default
 
 ## `GaugeTransform` Class
 
-`GaugeTransform` inherits from `FieldColorMatrix` with fixed multiplicity 1.
+`GaugeTransform` is a convenience subclass of the generic `Field` with fixed dtype `ColorMatrix` and fixed multiplicity 1.
 Each site stores one SU(3) matrix V(x) representing a gauge transformation.
 
 ### Constructor
@@ -272,14 +272,15 @@ Return the average link trace (trace of U divided by Nc).
 
 Display the plaquette and link trace to the log.
 
-#### `gf_plaq_field(gf: GaugeField) -> FieldRealD`
+#### `gf_plaq_field(gf: GaugeField) -> Field`
 
-Return a `FieldRealD` with multiplicity 1 containing the plaquette value
-at each site.
+Return a generic `Field` with dtype `RealD` and multiplicity 1 containing the
+plaquette value at each site.
 
-#### `set_tr_less_anti_herm_matrix(fc: FieldColorMatrix)`
+#### `set_tr_less_anti_herm_matrix(fc: Field)`
 
-Make each matrix in the field traceless anti-Hermitian in place.
+Make each matrix in the field traceless anti-Hermitian in place. `fc` must be
+a generic `Field` with dtype `ColorMatrix`.
 
 ---
 
@@ -292,7 +293,7 @@ of `wlf`. The gauge field `gf_ext` must already include halo expansion.
 
 | Parameter | Type | Description |
 |---|---|---|
-| `wlf` | `FieldColorMatrix` | Output field (modified in multiplicity `m`) |
+| `wlf` | `Field` | Output field (modified in multiplicity `m`) |
 | `m` | `int` | Multiplicity index to write |
 | `gf_ext` | `GaugeField` | Expanded gauge field |
 | `path` | `list[int]` | Sequence of directions; negative values mean reversed links |
@@ -301,7 +302,7 @@ of `wlf`. The gauge field `gf_ext` must already include halo expansion.
 Path encoding: `mu` for forward link, `-mu-1` for backward link.
 For example, `[0, 0, 3, -1, -1]` means mu, mu, nu, -mu, -mu.
 
-#### `gf_wilson_lines_no_comm(gf_ext, path_list) -> FieldColorMatrix`
+#### `gf_wilson_lines_no_comm(gf_ext, path_list) -> Field`
 
 Compute multiple Wilson lines. Each entry in `path_list` can be a plain
 `path` list or a `(path, path_n)` tuple.
@@ -311,7 +312,8 @@ Compute multiple Wilson lines. Each entry in `path_list` can be a plain
 | `gf_ext` | `GaugeField` | Expanded gauge field |
 | `path_list` | `list` | List of path specifications |
 
-Returns a `FieldColorMatrix` with multiplicity `len(path_list)`.
+Returns a generic `Field` with dtype `ColorMatrix` and multiplicity
+`len(path_list)`.
 
 ---
 
@@ -332,7 +334,7 @@ l x t rectangular loop.
 
 ### Random Color Matrix Field
 
-#### `set_g_rand_color_matrix_field(fc: FieldColorMatrix, rng: RngState, sigma: float, n_steps: int = 1)`
+#### `set_g_rand_color_matrix_field(fc: Field, rng: RngState, sigma: float, n_steps: int = 1)`
 
 Fill `fc` with random SU(3) matrices generated via Gaussian smearing
 around the identity.
@@ -345,11 +347,12 @@ around the identity.
 
 Apply a twist boundary condition in direction `mu` by modifying `gf` in place.
 
-#### `mk_left_expanded_field(gf) -> FieldColorMatrix`
+#### `mk_left_expanded_field(gf) -> Field`
 
-Return a left-expanded copy of the gauge field (expansion of 1 in each
-direction on the left side). Equivalent to `set_left_expanded_gauge_field`
-in the C++ library.
+Return a left-expanded generic `Field` copy of the gauge field (expansion of 1
+in each direction on the left side). Equivalent to
+`set_left_expanded_gauge_field` in the C++ library. The input/output dtype is
+`ColorMatrix`.
 
 #### `gf_reduce_half(gf: GaugeField) -> GaugeField`
 
@@ -372,7 +375,7 @@ Wick rotation phase factors for QED photon propagators.
 
 ```python
 invert_dwf_qed(f_in4d, gf1, mass, m5, ls, *, t_wick_phase_factor_arr=None,
-               is_dagger=False, stop_rsd=1e-8, max_num_iter=50000) -> FieldComplexD
+               is_dagger=False, stop_rsd=1e-8, max_num_iter=50000) -> Field
 ```
 
 Solve `M * out = in` (or `M^dag * out = in` if `is_dagger=True`) where M
@@ -382,8 +385,8 @@ solution).
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `f_in4d` | `FieldComplexD` | — | 4-D source field |
-| `gf1` | `FieldComplexD` | — | Left-expanded gauge field |
+| `f_in4d` | `Field` | — | 4-D source field (generic `Field`, dtype `ComplexD`) |
+| `gf1` | `Field` | — | Left-expanded gauge field (generic `Field`, dtype `ColorMatrix`) |
 | `mass` | `float` | — | Quark mass |
 | `m5` | `float` | — | Domain-wall height |
 | `ls` | `int` | — | Fifth-dimension extent |
@@ -396,7 +399,7 @@ solution).
 
 ```python
 cg_with_m_dwf_qed(f_in5d, gf1, mass, m5, ls, *, t_wick_phase_factor_arr=None,
-                  is_dagger=False, stop_rsd=1e-8, max_num_iter=50000) -> FieldComplexD
+                  is_dagger=False, stop_rsd=1e-8, max_num_iter=50000) -> Field
 ```
 
 Solve `M^dag M * out = in` (or `M M^dag * out = in` if `is_dagger=True`).
@@ -404,8 +407,8 @@ Input and output are 5-D fermion fields.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `f_in5d` | `FieldComplexD` | — | 5-D source field |
-| `gf1` | `FieldComplexD` | — | Left-expanded gauge field |
+| `f_in5d` | `Field` | — | 5-D source field |
+| `gf1` | `Field` | — | Left-expanded gauge field (generic `Field`, dtype `ColorMatrix`) |
 | `mass` | `float` | — | Quark mass |
 | `m5` | `float` | — | Domain-wall height |
 | `ls` | `int` | — | Fifth-dimension extent |
@@ -418,7 +421,7 @@ Input and output are 5-D fermion fields.
 
 ```python
 multiply_m_dwf_qed(f_in5d, gf1, mass, m5, ls, *, t_wick_phase_factor_arr=None,
-                   is_dagger=False) -> FieldComplexD
+                   is_dagger=False) -> Field
 ```
 
 Apply the DWF operator with QED corrections: compute `out = M * in` (or
@@ -426,8 +429,8 @@ Apply the DWF operator with QED corrections: compute `out = M * in` (or
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `f_in5d` | `FieldComplexD` | — | 5-D input field |
-| `gf1` | `FieldComplexD` | — | Left-expanded gauge field |
+| `f_in5d` | `Field` | — | 5-D input field |
+| `gf1` | `Field` | — | Left-expanded gauge field (generic `Field`, dtype `ColorMatrix`) |
 | `mass` | `float` | — | Quark mass |
 | `m5` | `float` | — | Domain-wall height |
 | `ls` | `int` | — | Fifth-dimension extent |
@@ -567,8 +570,8 @@ q.begin_with_mpi(size_node_list)
 total_site = q.Coordinate([4, 4, 4, 8])
 geo = q.Geometry(total_site)
 
-# QED gauge field: must be FieldComplexD (not GaugeField)
-gf_qed = q.FieldComplexD(geo, 4)
+# QED gauge field: generic Field (ColorMatrix dtype), not GaugeField
+gf_qed = q.Field(q.ElemTypeComplexD, geo, 4)
 gf_qed.set_unit()
 
 gf1 = q.mk_left_expanded_field(gf_qed)
@@ -578,7 +581,7 @@ m5 = 1.8
 ls = 12
 
 # 4d source field: multiplicity 4 (spin components)
-f_in = q.FieldComplexD(geo, 4)
+f_in = q.Field(q.ElemTypeComplexD, geo, 4)
 f_in.set_rand(q.RngState("source"))
 
 f_out = q.qcd.invert_dwf_qed(f_in, gf1, mass, m5, ls, stop_rsd=1e-8)

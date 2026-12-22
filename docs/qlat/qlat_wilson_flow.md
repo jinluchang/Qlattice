@@ -64,20 +64,20 @@ i.e. the average per site (not the total).
 ### `gf_energy_density_field`
 
 ```python
-gf_energy_density_field(gf: GaugeField) -> FieldRealD
+gf_energy_density_field(gf: GaugeField) -> Field
 ```
 
-Return a `FieldRealD` with `multiplicity == 1` containing the local energy
+Return a `Field` with `multiplicity == 1` containing the local energy
 density at each lattice site. This is the per-site version of
 `gf_energy_density`.
 
 ### `gf_energy_density_dir_field`
 
 ```python
-gf_energy_density_dir_field(gf: GaugeField) -> FieldRealD
+gf_energy_density_dir_field(gf: GaugeField) -> Field
 ```
 
-Return a `FieldRealD` with `multiplicity == 6` containing the energy density
+Return a `Field` with `multiplicity == 6` containing the energy density
 decomposed by the six Lorentz directions (`(mu, nu)` with `mu < nu`).
 
 For a smeared gauge field the relation to the plaquette is approximately:
@@ -182,12 +182,12 @@ gf_energy_derivative_density_field(
     epsilon: float = 0.0125,
     c1: float = 0.0,
     wilson_flow_integrator_type: str = None,
-) -> FieldRealD
+) -> Field
 ```
 
 Compute the derivative `dE/dt` of the energy density with respect to flow
 time at `t = 0` using a symmetric finite difference of step `2 * epsilon`.
-Returns a `FieldRealD` with `multiplicity == 1`. This is related to the
+Returns a `Field` with `multiplicity == 1`. This is related to the
 topological charge via the Yang-Mills gradient flow renormalization.
 `wilson_flow_integrator_type` accepts the same values as
 `gf_wilson_flow_step`; any other value raises `ValueError`.
@@ -197,7 +197,7 @@ topological charge via the Yang-Mills gradient flow renormalization.
 ```python
 gf_plaq_flow_force(
     gf: GaugeField,
-    plaq_factor: FieldRealD,
+    plaq_factor: Field,
 ) -> GaugeMomentum
 ```
 
@@ -316,10 +316,10 @@ mk_local_tree_gauge_f_dir(
     block_site: Coordinate,
     is_uniform: bool,
     rs: RngState,
-) -> FieldInt
+) -> Field
 ```
 
-Generate a `FieldInt` (multiplicity 1) specifying the tree direction at each
+Generate a `Field` (multiplicity 1) specifying the tree direction at each
 lattice site. If `f_dir[x] == 5` for a site, that site is a tree root (the
 gauge transformation is the identity). Used as input to
 `gt_local_tree_gauge`.
@@ -329,7 +329,7 @@ gauge transformation is the identity). Used as input to
 ```python
 gt_local_tree_gauge(
     gf: GaugeField,
-    f_dir: FieldInt,
+    f_dir: Field,
     num_step: int,
 ) -> GaugeTransform
 ```
@@ -357,7 +357,7 @@ gt_block_tree_gauge(
     num_smear_step: int = 4,
     f_dir_list: list = None,
     rs_f_dir: RngState = None,
-) -> tuple[GaugeTransform, list[FieldInt]]
+) -> tuple[GaugeTransform, list[Field]]
 ```
 
 High-level block tree gauge fixing. Returns `(gt_inv, f_dir_list)`.

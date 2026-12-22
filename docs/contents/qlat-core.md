@@ -440,11 +440,11 @@ Both; cheap copies/`MemoryView` shares preserve the label; non-data
 
 Public layouts are unchanged: CPU-only `MemoryView` 16 bytes (`memory_index`
 0, `p` 8; no `p_acc`), `vector` 24 bytes (`memory_view` 0, `n` 16), `box` 16
-bytes (`memory_view` 0), and measured `Field<Char>` 56,
-`SelectedField<Char>` 64 and `FieldSelection` 168; CUDA/HIP `MemoryView` 24
+bytes (`memory_view` 0), and measured `FieldT<Char>` 56,
+`SelectedFieldT<Char>` 64 and `FieldSelection` 168; CUDA/HIP `MemoryView` 24
 bytes (`memory_index` 0, `p` 8, `p_acc` 16), `vector` 32 bytes (`memory_view`
-0, `n` 24), `box` 24 bytes (`memory_view` 0), and measured `Field<Char>` 72,
-`SelectedField<Char>` 80 and `FieldSelection` 216. The internal `Memory`
+0, `n` 24), `box` 24 bytes (`memory_view` 0), and measured `FieldT<Char>` 72,
+`SelectedFieldT<Char>` 80 and `FieldSelection` 216. The internal `Memory`
 record is now 40 bytes CPU-only and 48 bytes CUDA/HIP with `alignof(Memory) == 8` (`bool
 is_external_memory` follows `Int alignment`, private `ref_count` at the end);
 it is not part of the installed ABI surface. The
@@ -501,25 +501,29 @@ moved accessors, while `test_memory_device_header_self_contained` compiles
 accessors. With the Memory ownership refactor and non-plain vector fix, the test additionally guards the ownership API and non-plain vector surface: the internal `Memory` default/owned/explicit-pointer constructors, deleted copy construction/assignment, noexcept move construction/assignment, destructor, `swap`/`clear`/`reset`/`clear_storage`, public refcount mutators `add_ref`/`increase_ref_count`/`release_ref`/`decrease_ref_count`, public accessors/storage helpers, private `Memory::set_mem_type` rejecting external storage via `qerr` (including same-type and zero-size; no `ref_count == 1`), `MemoryView::adopt_owned(const Long size...)`, public `set_mem_type`/`set_slot_mem_type`, removal of `memory_bank_set_mem_type`, non-plain relocation via `relocate_non_plain_elements`, and internal `Memory new_memory(...)` constructor tokens; `NonPlainElement` covers shared relocation and exception paths with refcount/index preservation, and non-plain `boxGeneric` has no element-lifetime support (use `vectorGeneric`). The old mirror/two-TU test files are gone. qlat's
 `test_memtype_both_contract.py` has 6 tests (adding the API/static guard for
 installed qlat headers and asserting `expand_tags`/`get_io_vec_cache` have no
-inline `.cpp` definitions) and `test_geometry_cow.py` has 10 (adding
-`test_no_field_selected_view_apis` and the C++ FieldG owned/external alias and
-`set_field_from_pointer` external-sharing checks), so counts are qlat-utils
-**692** and qlat **186** (Nix 184 passed, 2 skipped, 564 subtests).
+inline `.cpp` definitions); `test_geometry_cow.py` has 11 tests (adding the
+copy-without-data fresh-metadata check) and `test_lat_data.py` has 66 (adding
+`TestCoordinateContainers`, `TestGenericFieldCythonGuards`,
+`test_pselprop_default_multiplicity_advanced_setitem` and the new
+`TestGlbSumLatData.test_glb_sum_method_preserves_source` source-preservation
+test). Current counts are qlat-utils **694** and qlat
+**197** (Nix 195 passed, 2 skipped, 592 subtests); the counts in the historical
+paragraphs below remain previous-build evidence.
 
-### Field
+### FieldT
 
 ```c++
-template <typename M, QLAT_ENABLE_IF(IsDataValueType<M>::value)>
-struct Field {
+template <typename M, QLAT_ENABLE_IF(IsBasicFieldType<M>::value)>
+struct FieldT {
   // Avoid copy constructor when possible
   // (it is likely not be what you think it is)
   bool initialized;
   box<Geometry> geo;
   vector<M> field;
   //
-  Field() { init(); }
-  Field(const Field&) = default;
-  Field(Field&&) noexcept = default;
+  FieldT() { init(); }
+  FieldT(const FieldT&) = default;
+  FieldT(FieldT&&) noexcept = default;
   //
   void init();
   void init(const Geometry& geo_);
@@ -532,12 +536,12 @@ struct Field {
   // if initialized already, then check for matching geo (including
   // multiplicity)
   // can have different geo expansion
-  void init(const Field& f);
+  void init(const FieldT& f);
   // initialize to be identical to f if uninitilized
   // otherwise use assignment operator
   //
-  Field& operator=(const Field& f);
-  Field& operator=(Field&&) noexcept = default;
+  FieldT& operator=(const FieldT& f);
+  FieldT& operator=(FieldT&&) noexcept = default;
   // skip if same object
   // otherwise:
   // 1. assert f is initialized
@@ -577,24 +581,24 @@ struct Field {
 
 ```c++
 template <typename M, int multiplicity>
-struct FieldM : Field<M> {
-  using Field<M>::init;
+struct FieldM : FieldT<M> {
+  using FieldT<M>::init;
   //
   FieldM<M, multiplicity>() { init(); }
   //
   void init(const Geometry& geo_)
   {
-    Field<M>::init(geo_, multiplicity);
+    FieldT<M>::init(geo_, multiplicity);
   }
   void init(const Geometry& geo_, const int multiplicity_)
   {
     qassert(multiplicity == multiplicity_);
-    Field<M>::init(geo_, multiplicity);
+    FieldT<M>::init(geo_, multiplicity);
   }
-  void init(const Field<M>& f)
+  void init(const FieldT<M>& f)
   {
     qassert(multiplicity == f.geo().multiplicity);
-    Field<M>::init(f);
+    FieldT<M>::init(f);
   }
 };
 ```
@@ -623,11 +627,11 @@ struct FieldSelection {
 };
 ```
 
-### SelectedField
+### SelectedFieldT
 
 ```c++
-template <typename M, QLAT_ENABLE_IF(IsDataValueType<M>::value)>
-struct SelectedField {
+template <typename M, QLAT_ENABLE_IF(IsBasicFieldType<M>::value)>
+struct SelectedFieldT {
   // Avoid copy constructor when possible
   // (it is likely not be what you think it is)
   //
@@ -636,11 +640,11 @@ struct SelectedField {
   box<Geometry> geo;
   vector<M> field;  // field.size() == n_elems * multiplicity
   //
-  SelectedField() { init(); }
-  SelectedField(const SelectedField&) = default;
-  SelectedField(SelectedField&&) noexcept = default;
-  SelectedField& operator=(const SelectedField&);  // fresh geometry box; copy data
-  SelectedField& operator=(SelectedField&&) noexcept = default;
+  SelectedFieldT() { init(); }
+  SelectedFieldT(const SelectedFieldT&) = default;
+  SelectedFieldT(SelectedFieldT&&) noexcept = default;
+  SelectedFieldT& operator=(const SelectedFieldT&);  // fresh geometry box; copy data
+  SelectedFieldT& operator=(SelectedFieldT&&) noexcept = default;
   //
   void init();
   void init(const Geometry& geo_, const long n_elems_, const int multiplicity);
@@ -659,26 +663,48 @@ struct SelectedField {
 };
 ```
 
-`Field`, `SelectedField`, and `SelectedPoints` use the LatDataT-style
-`IsDataValueType<M>` class-head guards. The `Field` and `SelectedField` heads
-above and the `SelectedPoints` forward declaration use
-`QLAT_ENABLE_IF(IsDataValueType<M>::value)`; the `SelectedPoints` definition
-uses `QLAT_ENABLE_IF_ND(IsDataValueType<M>::value)`. Exactly 15 out-of-line
+`FieldT`, `SelectedFieldT`, and `SelectedPointsT` use the
+`IsBasicFieldType<M>` class-head guards (15 public field elements: six
+matrices/vectors, `ComplexD`/`ComplexF`, `RealD`/`RealF`, `Long`, `Int`, `Char`,
+`Coordinate`, `CoordinateD`). The `FieldT` and `SelectedFieldT` heads above and
+the `SelectedPointsT` forward declaration use
+`QLAT_ENABLE_IF(IsBasicFieldType<M>::value)`; the `SelectedPointsT` definition
+uses `QLAT_ENABLE_IF_ND(IsBasicFieldType<M>::value)`. Exactly 15 out-of-line
 member definitions (5 each for the three classes) use
-`QLAT_ENABLE_IF_ND(IsDataValueType<M>::value) B` and `Class<M, B>` types;
+`QLAT_ENABLE_IF_ND(IsBasicFieldType<M>::value) B` and `Class<M, B>` types;
 in-class self references use the injected class names. No derived-template
 guards are added: `FieldM` and the other derived templates keep their heads
 and inherit the base guard, while Cython/pxd one-argument declarations are
-unchanged. The defaulted second bool changes `Field`/`SelectedField`/
-`SelectedPoints` arity (default uses mangle as `Field<M, true>`,
-`SelectedField<M, true>`, and `SelectedPoints<M, true>`); their own data
-members are unchanged, but their embedded owning `vector`/`box` now contain
+unchanged. The defaulted second bool changes `FieldT`/`SelectedFieldT`/
+`SelectedPointsT` arity (default uses mangle as `FieldT<M, true>`,
+`SelectedFieldT<M, true>`, and `SelectedPointsT<M, true>`); their own data
+members are unchanged, but their embedded owning `vector`/`box` contain
 `MemoryView memory_view`, `Long n` (vector) and no inline `Memory`
 (task-260/task-262: `vectorGeneric` 24 bytes CPU-only, 32 bytes CUDA/HIP;
 `boxGeneric` 16 bytes CPU-only, 24 bytes CUDA/HIP), so
-`Field`/`SelectedField`/`SelectedPoints`/`FieldSelection`/`PointsSelection`
+`FieldT`/`SelectedFieldT`/`SelectedPointsT`/`FieldSelection`/`PointsSelection`
 layouts changed and a full qlat/Cython rebuild plus dependent C++ example
 rebuild are required.
+
+The bare C++ names `Field`, `SelectedField` and `SelectedPoints` are now
+non-template **type-erased handles** (`FieldElemType = DataType` plus
+`std::variant` over the 15 canonical typed classes). They provide default and
+`(elem_type)`/`(geo, multiplicity, elem_type)` constructors (and the
+`fsel`/`psel`/`n_points` forms for selections), `from_typed<M>` (shares the
+typed payload), `as_typed<M>()` (throws `qerr` on wrong active type),
+`is_initialized`/`get_multiplicity`/`get_geo`/`view()` (plus
+`get_n_elems`/`get_fsel`, `get_n_points`/`get_points_dist_type`/`get_psel`
+for selections), and the selection metadata share/clear helpers.
+`DataType::None`/unsupported element tags throw the tagged
+`std::invalid_argument` (`"ValueError: Field: ..."`). Copy construction is
+cheap (shared data/selection metadata), copy assignment (`Field::operator=`)
+is deep for data/selection storage, and move is cheap; `SelectedField`/
+`SelectedPoints` selection metadata is embedded in the typed objects and
+shared cheaply by C++ copy construction. Typed `FieldT`/`SelectedFieldT`/
+`SelectedPointsT` keep cheap shared copies and deep copy assignment as
+described above; Python `.copy(is_copying_data=False)` instead gives fresh
+zeroed data and independent `fsel`/`psel` metadata, while `.copy(True)` deep
+copies data.
 
 ### Geometry copy-on-write
 
@@ -689,27 +715,36 @@ provides:
 ```c++
 inline void set_geo_box(box<Geometry>& geo_box, const Geometry& geo_new,
                         const MemType mem_type);
+inline void ensure_geo_box_both(box<Geometry>& dst);
+inline void copy_geo_box_both(box<Geometry>& dst, const box<Geometry>& src);
 inline void swap_geo_boxes(box<Geometry>& geo_box1, box<Geometry>& geo_box2);
 Geometry make_geo_from_psel(const PointsSelection& psel);
 void set_geo_from_psel(box<Geometry>& geo_box, const PointsSelection& psel);
 ```
 
 `set_geo_box` allocates a fresh owning `Geometry` and installs it with move
-assignment; the old boxed Geometry is never written through. `swap_geo_boxes`
-uses the view-safe `swap_box_handles` in qlat-utils `vector.h`; the swapped
-boxes keep their own storage and a moved-from box is empty. `Field::set_geo`/`set_geo_eo` and
-`SelectedField::set_geo`/`set_geo_eo` enforce matching geometry, expansion,
-`only_local` and size invariants, then install a fresh box (`set_geo_eo` copies
-the Geometry, sets `eo`, and reinstalls it). Fresh-box paths also cover
-`Field::init(const Field&)` (adopting source labels for an uninitialized
-default target as in the Both section), `Field::init(geo)`/`init_zero(geo)`,
-`SelectedField::init(geo,...)`/`init_zero`, `SelectedField` copy assignment,
-`SelectedField::as_type`, `set_field_from_pointer`,
-`SelectedFieldG::set_pointer`, `set_field`, inverter/`CommPlanKey` sites and
-the geometry cache box helpers. `SelectedField` copy assignment copies
-metadata, installs a fresh geometry box (or clears it for an uninitialized
-source), and copies field data; `as_type` requires an initialized source
-and views the source field data with a fresh geometry box. `FieldSelection`
+assignment; the old boxed Geometry is never written through. It keeps its
+`MemType` parameter for API compatibility but ignores it and always installs
+`MemType::Both`. `ensure_geo_box_both` converts a shared owned slot in place so
+all handles observe `Both` and copies an external slot into a fresh `Both` box;
+`copy_geo_box_both` shares a box handle then enforces `Both`; `swap_geo_boxes`
+uses the view-safe `swap_box_handles` in qlat-utils `vector.h` and enforces
+`Both` on both boxes (the swapped boxes keep their own storage and a moved-from
+box is empty). `FieldT`/`SelectedFieldT` default construction, `init`/`init_zero`,
+copy/move construction, copy/move assignment, generic `Field`/`SelectedField`
+handles (forwarding to the typed containers), `FieldT::set_geo`/`set_geo_eo` and
+`SelectedFieldT::set_geo`/`set_geo_eo` enforce matching geometry, expansion,
+`only_local` and size invariants and install a fresh `Both` box (`set_geo_eo`
+copies the Geometry, sets `eo`, and reinstalls it). Fresh-box paths also cover
+`FieldT::init(const FieldT&)` (adopting a source payload label only for an
+uninitialized target payload at `get_default_mem_type()`; geometry stays
+`Both`), `FieldT::init(geo)`/`init_zero(geo)`, `SelectedFieldT::init(geo,...)`/
+`init_zero`, `SelectedFieldT` copy assignment (copy metadata, install a fresh
+`Both` geometry box or clear it for an uninitialized source, copy field data),
+`SelectedFieldT::as_type`, `set_field_from_pointer`,
+`SelectedFieldG::set_pointer`, `set_field`, inverter/`CommPlanKey` sites and the
+geometry cache box helpers. `as_type` requires an initialized source and views
+the source field data with a fresh `Both` geometry box. `FieldSelection`
 rebuilds such as `set_field_selection` allocate independent `f_rank`/
 `f_local_idx` geometry and data.
 
@@ -718,10 +753,10 @@ Geometry cache getters `get_geo_cache`, `get_geo_cache_resize`,
 `const Geometry&` owned by the cache. The box helpers
 `get_geo_cache_resize`/`get_geo_cache_local` (renamed from the declared
 `get_geo_resize`/`get_geo_local`) and `get_geo_cache(tot, box&)` install a
-fresh Geometry into the supplied box without touching the cache.
-`make_geo_from_psel` is pure and uses a CPU copy of the source `xgs`;
-`set_geo_from_psel(box<Geometry>&, psel)` installs a fresh Geometry while
-preserving the target box's mem label. `SelectedPoints` has no Geometry
+fresh `Both` Geometry into the supplied box without touching the cache; the
+internal `Gbox_key` cache boxes are also `Both`. `make_geo_from_psel` is pure
+and uses a CPU copy of the source `xgs`; `set_geo_from_psel(box<Geometry>&,
+psel)` installs a fresh `Both` Geometry. `SelectedPoints` has no Geometry
 member; its geometry interop is value-returning via these helpers and
 `qswap_cast`.
 
@@ -729,7 +764,7 @@ member; its geometry interop is value-returning via these helpers and
 takes a `Geometry&` output argument. The box overload still swaps geometry
 handles (`swap_geo_boxes`), and 2-arg and 3-arg (`const Geometry&` input)
 overloads return the resulting Geometry without modifying the input. Cython's
-`swap_sp_cast(self, SelectedPointsChar f1, Geometry geo=None)` returns the
+`swap_sp_cast(self, SelectedPoints f1, Geometry geo=None)` returns the
 resulting `Geometry`; the caller must rebind
 (`geo = f.swap_sp_cast(sp, geo)`). The 10 `eo` writes in `dslash.cpp` use
 `set_geo_eo`, so a shared input geometry is not mutated. Static guards in
@@ -738,27 +773,34 @@ resulting `Geometry`; the caller must rebind
 Cython signatures. `test_geometry_cow.cpp` exercises helper/cache/view
 detachment, Field/SelectedField/FieldSelection, make/set_geo_from_psel,
 value-returning qswap_cast, dslash shared-Geometry protection, owned/external
-FieldG alias and in-place writeback, and `set_field_from_pointer` external-bank
-sharing. The module has 10 tests (adding `test_no_field_selected_view_apis`);
-the 2 static guards that inspect sibling qlat-utils/examples-py trees skip in
-the qlat-only Nix source build, and direct full-tree runs have all 10 (the
-earlier task-262 two-rank run reported 184 passed, 566 subtests per rank;
-current Nix: 184 passed, 2 skipped, 564 subtests).
+FieldG alias and in-place writeback, `set_field_from_pointer` external-bank
+sharing, forced `Both` from `set_geo_box`, `Both` default boxes, the
+geometry-box `Both` lifecycle across `FieldT`/`SelectedFieldT`/`FieldBoxT`/
+generic handles/`FieldSelection`/caches/helpers, and payload/geometry
+`set_mem_type` isolation. The module currently has 11 tests (adding
+`test_no_field_selected_view_apis` and
+`test_copy_without_data_allocates_fresh_metadata_preserving_objects`); the 2
+static guards that inspect sibling qlat-utils/examples-py trees skip in the
+qlat-only Nix source build, and direct full-tree runs have all 11 (the earlier
+task-262 two-rank run reported 184 passed, 566 subtests per rank; the previous
+task-262 memory-ownership Nix check was 184 passed, 2 skipped, 564 subtests;
+current Nix for this pass: 195 passed, 2 skipped, 592 subtests).
 
 Task-262 geometry handle reuse in `FieldBoxT` copy/move/assign/init and swap
 and `FieldG::set_pointer` uses cheap `box<Geometry>` copies and
-`swap_box_handles`; updates still install fresh geometry boxes. In
+`swap_box_handles`; updates install fresh `Both` geometry boxes and the
+copy/move/assign/init paths enforce `Both` on their geometry boxes. In
 `field_shift_directT`'s local in-place branch (`shift_corrected == Coordinate()`
 with the same field pointer), the temporary `buf` pre-sets its field data label
-to `mem_comm` (`buf.field.set_mem_type(mem_comm)`) and installs a fresh
-`MemType::Uvm` geometry with `set_geo_box(buf.geo, geo, MemType::Uvm)` before
-deep-copying `fs[iv]`; this keeps the temporary geometry host+device accessible
-for Acc/CommAcc (which has no host pointer) and avoids the host
-`MemoryView::data()` qassert. `field_shift_local`'s read-only `Field<M> f0(fs)`
+to `mem_comm` (`buf.field.set_mem_type(mem_comm)`) and installs a fresh `Both`
+geometry with `set_geo_box(buf.geo, geo, MemType::Both)` (the helper always
+installs `Both`) before deep-copying `fs[iv]`; this keeps the temporary
+geometry host+device accessible for Acc/CommAcc (which has no host pointer) and
+avoids the host `MemoryView::data()` qassert. `field_shift_local`'s read-only `FieldT<M> f0(fs)`
 remains a shared copy, and the single-field `field_shift_direct` wrapper uses
-shared `Field<M>(fr)`/`Field<M>(fs)` copies instead of the removed `set_view`
+shared `FieldT<M>(fr)`/`FieldT<M>(fs)` copies instead of the removed `set_view`
 APIs. `vector_field_cast` shares owned bank storage via `vector_share_cast` for
-element vectors and has a `std::vector<Field<M>>` overload using `as_type`;
+element vectors and has a `std::vector<FieldT<M>>` overload using `as_type`;
 `vector_to_acc` copies elements and then restores the source `mem_type` instead
 of viewing. The C++ view API retains `as_selected_points()` and `as_type<N>()`
 (with `vector_share_cast`), and no Python API name or signature changed.
@@ -777,14 +819,28 @@ buffer through its original path, and leave `field_gpu` a non-owning alias with
 `vector`/`box` members. Wrappers do not probe `MemType::Both` or branch on
 dual storage: they call syncs unconditionally after modifications, and the
 syncs are safe for every MemType (copies only for CUDA/HIP dual Both).
-`Field::set_mem_type` and
-`SelectedField::set_mem_type` forward to `geo` and `field`;
-`PointsSelection::set_mem_type` forwards to `xgs`; `SelectedPoints::set_mem_type`
-forwards to `points`; and `FieldSelection::set_mem_type` forwards to all four
-members (`f_rank`, `f_local_idx`, `ranks`, `indices`). The whole/range sync
+`FieldT`/`SelectedFieldT`/`SelectedPointsT` `set_mem_type` changes only their
+payload (`field`/`points`); the generic handles forward to that payload, and
+the embedded `box<Geometry>` is always `Both`. Field payloads follow
+`get_default_mem_type()` (`Uvm` by default, matching `vector`;
+`q_default_mem_type` overridable, preserving explicit `Uvm`/`Both` labels).
+`PointsSelection::set_mem_type` forwards to `xgs`; `FieldSelection::set_mem_type`
+forwards to all four members (`f_rank`, `f_local_idx`, `ranks`, `indices`).
+`box`/`boxGeneric` default to `MemType::Both` (empty and value constructors),
+while `vector`/`vectorGeneric` keep `get_default_mem_type()`. The whole/range sync
 rules below are safe for every MemType; copies happen only for CUDA/HIP dual
 Both, and in CPU-only builds all of these syncs validate their ranges and are
 no-ops:
+
+In CUDA/HIP builds a default-`Both` box is dual Cpu+Acc; host writes through
+its host view after construction update only the CPU copy until an explicit
+sync, so initialize the host array before boxing (or use an explicit Acc box)
+when a qacc kernel reads it. `prop_smear` fills `mom_factors_v` before
+constructing its default-`Both` `mom_factors` box; the audit found no other
+mutable host-written generic box (other `mom_factors` boxes use explicit Acc;
+constants boxes are Uvm/read-only; geometry boxes use Both helpers).
+`TestSmearParity.test_prop_smear_standard_constant_field_is_preserved` guards
+the standard-mode qacc path in CUDA/cudasupport.
 
 - `Field`/`SelectedField`: `sync_to_acc(offset = 0, count = -1)` and
   `sync_to_cpu(...)` sync the field range and include the whole `geo` (the geo
@@ -803,14 +859,14 @@ The explicit Acc accessors are `get_data_acc`/`get_data_acc_const` and
 `SelectedPoints` and the free helpers; `PointsSelection` has
 `get_data_acc`/`get_data_acc_const` and `data_acc`), while
 `get_data`/`get_elems` remain context-selected. `Field::init(const Field&)`
-deep-copies into an uninitialized default target (both `geo` and `field` at
-the default label), adopting the source labels including Both; a target with
-an explicitly pre-set non-default label keeps it. `Field::operator=` computes
+deep-copies into an uninitialized default target, adopting the source payload
+label (including Both) only when the target payload is at
+`get_default_mem_type()`; a target with an explicitly pre-set non-default
+payload label keeps it, and the geometry box is always `Both`. `Field::operator=` computes
 the execution side with `get_copy_exec_mem_type(f0.field, f.field)`, writes with `qmem_for`, and calls
 `sync_after_write(f0.field, exec_mem_type)`. `set_field_from_pointer`
-rejects Both; `set_geo_from_psel(box<Geometry>&, psel)` preserves the target
-box's mem label (including Both) and `make_geo_from_psel` reads through a host
-Cpu copy of `xgs`. Selection builders/updaters use `qmem_for` + `sync_after_write`:
+rejects Both; `set_geo_from_psel(box<Geometry>&, psel)` installs a fresh `Both`
+geometry box and `make_geo_from_psel` reads through a host Cpu copy of `xgs`. Selection builders/updaters use `qmem_for` + `sync_after_write`:
 `mk_grid_field_selection` builds a host Cpu `FieldRank` then assigns it into
 the target and syncs; host loops sync before reads and after writes; query
 functions call `sync_to_cpu` before host reads; `set_field_m` and
@@ -862,20 +918,23 @@ for task-260 `MemoryView`/index map (removing `MemoryAcc` and the mirror),
 for task-262 conditional `MemoryView::p_acc`/CPU-only layouts and the FieldG
 fallback, for the task-262 public-surface simplification, the task-262 memory.h inline-policy follow-up and the task-262 memory-device header split. Clang was not
 run; cudasupport was built and its selected checks passed.
-The task-262 Memory ownership refactor and non-plain vector fix default, CUDA
-and cudasupport Nix builds/install checks exit 0 (12/12/8 derivations in
-4m18s/10m2s/10m4s; logs `tmp/memown-*-build*.log`). The qlat-utils Nix install
-checks report **692 passed, 3061 subtests** (8.87 s default, 38.85 s CUDA,
-38.99 s cudasupport) and the qlat Nix install checks report **184 passed, 2
-skipped, 564 subtests** (7.07 s default, 21.62 s CUDA, 21.55 s cudasupport), the
-two skips being the sibling-tree static guards absent from a qlat-only source
-build. The direct one-rank suites report qlat-utils **692 passed** (11.92 s
-default, 33.85 s CUDA, 33.79 s cudasupport; no subtest count in that direct
-environment) and qlat **186 passed** (9.41 s default, 20.36 s CUDA, 20.91 s
-cudasupport). The C++ `dist-io` and `selected-field` examples pass in default,
-CUDA and cudasupport (exit 0; `tmp/memown-examples-*`). The full two-rank suite
-was not rerun; the last default two-rank check ran `tests/test_mpi.py` only and
-reported **32 passed per rank** (0.35/0.34 s). The full `--group tests` gate was
+Current evidence for the CUDA-memory fix, geometry-box `Both`, LatData MPI shared-copy and smear/prop_smear box-Both pass is the smear-fix build: the default build (`tmp/task202f-smear-fix-default1.log`, exit 0, 11 builds) reports qlat **195 passed, 2 skipped, 592 subtests** in 8.44 s; the CUDA build (`tmp/task202f-smear-fix-cuda1.log`, exit 0, 11 builds) reports qlat-cuda **195 passed, 2 skipped, 592 subtests** in 25.33 s; the cudasupport build (`tmp/task202f-smear-fix-cudasupport1.log`, exit 0, 11 builds) reports qlat-cudasupport **195 passed, 2 skipped, 592 subtests** in 25.25 s. qlat-utils source is unchanged from the LatData-MPI-copy pass: its install checks were nix-cache hits in these rebuilds, with current-source evidence **694 passed, 3083 subtests** in `tmp/latdata-mpi-copy-default1.log` (9.12 s default) and `tmp/latdata-mpi-copy-cuda1.log` (37.94 s CUDA); cudasupport is also unchanged/cache-hit with no fresh timing. The 4-rank `smear-tests` example passes in default, CUDA and cudasupport with actual Makefile CHECK diffs identical to the reference (`tmp/task202f-smear-fixed-default.log`, `tmp/task202f-smear-fixed-cuda.log`, `tmp/task202f-smear-fixed-cudasupport.log`; checkdiff files 0 bytes). The 2-rank `prop-smear`/`smear-api` examples pass in CUDA and cudasupport with identical CHECK diffs (`tmp/task202f-prop-smear-cuda.log`, `tmp/task202f-prop-smear-cudasupport.log`, `tmp/task202f-smear-api-cuda.log`, `tmp/task202f-smear-api-cudasupport.log`). The new `TestSmearParity.test_prop_smear_standard_constant_field_is_preserved` fails pre-fix in CUDA/cudasupport (`tmp/task202f-newtest-prefix-cuda.log`, `tmp/task202f-newtest-prefix-cudasupport.log`: 2 failed, 1 passed) and passes post-fix at 1 and 2 ranks in default/CUDA/cudasupport (`tmp/task202f-newtest-default.log`, `tmp/task202f-newtest-2rank-default.log`, `tmp/task202f-newtest-2rank-cuda.log`, `tmp/task202f-newtest-2rank-cudasupport.log`: 1 passed, 2 subtests per rank). No cudasupport qlat-utils timing is current; the full `--group tests` gate was **held**; this docs-only pass makes no source/test/example/commit edits and does not rerun builds, tests, lint, the full-tree diff or the gate. Test details: qlat now has **197 tests** (46 + 16 + 32 + 15 + 66 + 5 + 6 + 11; the new test adds 1 test/+2 subtests); qlat-utils `TestExtendedDataTypeClass` (2 tests: `test_extended_members_and_derived_metadata`, `test_extended_aliases_and_latdata_rejection`); qlat `test_ref_parity.py` has 46 tests including the new `TestSmearParity.test_prop_smear_standard_constant_field_is_preserved` (2 subtests for spatial/time smearing, fails pre-fix CUDA/cudasupport); `TestCoordinateContainers` (4 tests: `test_elemtype_metadata_and_type_classes`, `test_generic_dtype_forms_and_removed_factory_names`, `test_coordinate_field_buffers_copy_and_assign`, `test_coordinate_selected_field_and_points_buffers`), `TestGenericFieldCythonGuards` (2 tests: `test_no_templated_cython_field_declarations`, `test_field_handles_are_generic_non_template_classes`), `TestSelectedPointsAdapter.test_pselprop_default_multiplicity_advanced_setitem`, `test_geometry_cow.py`'s `test_copy_without_data_allocates_fresh_metadata_preserving_objects` and C++ `test_geometry_box_both_lifecycle` harness, and `TestGlbSumLatData.test_glb_sum_method_preserves_source` (all six dtypes, 1 and 2 ranks) with the extended `test_glb_sum_copy_all_dtypes_and_shapes` source-preservation assertion after `q.glb_sum` dispatch. The C++ `examples-cpp/lat-data` probe continues to verify shared copy construction and independent deep assignment. Previous evidence is historical: the LatData-MPI-copy build before this smear fix (`tmp/latdata-mpi-copy-default1.log`, exit 0, 12 builds: qlat-utils 694/3083 in 9.12 s, qlat 194+2 skipped/590 in 8.43 s; `tmp/latdata-mpi-copy-cuda1.log`, exit 0, 12 builds: qlat-utils-cuda 694/3083 in 37.94 s, qlat-cuda 194+2 skipped/590 in 24.24 s) with its 2-rank targeted `glb_sum` 11 passed/55 deselected, full 2-rank `test_lat_data.py` 66 passed per rank and 2-rank `docs-lat_data.py`/`lat-data-mpi-collectives.py` passes; the geometry-build default/CUDA runs (`tmp/geobox-build-default4.log`: qlat-utils 694/3083 in 9.14 s, qlat 193+2 skipped/584 in 8.65 s; `tmp/geobox-build-cuda1.log`: qlat-utils-cuda 694/3083 in 39.19 s, qlat-cuda 193+2 skipped/584 in 24.26 s) and their example passes (`tmp/geobox-qtopo-cuda.log`, `tmp/geobox-lat-data-default2.log`, `tmp/geobox-lat-data-cuda2.log`); the pre-geometry build14 evidence (`tmp/build-current14.log`, `tmp/build-current14-cuda.log`: qlat-utils 694/3083 in 9.14 s / 38.02 s, qlat 193+2 skipped/584 in 7.75 s / 22.74 s) and the old C++ `lat-data --cuda` run in `tmp/geobox-lat-data-cuda.log` (wrapper exit 0 but 2 probe failures) are also historical; the earlier targeted serial CUDA rerun of 3 tests (build14) was not rerun for later passes. The previous build10 evidence (`tmp/build-current10.log`: qlat-utils 694/3083 in 9.81 s; qlat 192 passed, 2 skipped, 584 subtests in 7.72 s) and build20 evidence (`tmp/field-generic-build20.log`: qlat-utils 694 passed, 3083 subtests in 9.14 s; qlat 188 passed, 2 skipped, 572 subtests in 6.97 s; docs derivation failed on stale concrete-class autosummary) are historical.
+
+The previous task-262 Memory ownership refactor and non-plain vector fix
+default, CUDA and cudasupport Nix builds/install checks exit 0 (12/12/8
+derivations in 4m18s/10m2s/10m4s; logs `tmp/memown-*-build*.log`). The
+qlat-utils Nix install checks report **692 passed, 3061 subtests** (8.87 s
+default, 38.85 s CUDA, 38.99 s cudasupport) and the qlat Nix install checks
+report **184 passed, 2 skipped, 564 subtests** (7.07 s default, 21.62 s CUDA,
+21.55 s cudasupport), the two skips being the sibling-tree static guards absent
+from a qlat-only source build. The direct one-rank suites report qlat-utils
+**692 passed** (11.92 s default, 33.85 s CUDA, 33.79 s cudasupport; no subtest
+count in that direct environment) and qlat **186 passed** (9.41 s default,
+20.36 s CUDA, 20.91 s cudasupport). The C++ `dist-io` and `selected-field`
+examples pass in default, CUDA and cudasupport (exit 0;
+`tmp/memown-examples-*`). The full two-rank suite was not rerun; the last
+default two-rank check ran `tests/test_mpi.py` only and reported **32 passed per
+rank** (0.35/0.34 s). The full `--group tests` gate was
 not rerun for this refactor (**gate held**); `lint.py --check` and
 `git diff --check` were not rerun for this docs-only pass. The previous
 task-262 external-memory and remaining view-API cleanup default, CUDA and
@@ -965,13 +1024,15 @@ Cython/PXD `p_acc` guard, plus the new
 `test_api_functions_with_static_state_are_out_of_line` guard (installed qlat
 headers forbid `API inline` and `API static` function bodies, require `API`
 declarations for the moved state/cache getters, and assert `expand_tags`/
-`get_io_vec_cache` have no inline definitions in a `.cpp`). qlat counts are
-**186** (Nix 184+2 skipped/564). `test_geometry_cow.cpp` reads
+`get_io_vec_cache` have no inline definitions in a `.cpp`). Current qlat
+counts are **197** total (Nix 195 passed, 2 skipped, 592 subtests); the counts
+in historical paragraphs below are previous-build evidence.
+`test_geometry_cow.cpp` reads
 `h.memory_view.p` and adds the FieldG owned/external alias, in-place writeback
 and `set_field_from_pointer` external-sharing checks. The public layouts are CPU `MemoryView` 16, `vector<int>`
-24, `box<int>` 16, `Field<Char>` 56, `SelectedField<Char>` 64 and
+24, `box<int>` 16, `FieldT<Char>` 56, `SelectedFieldT<Char>` 64 and
 `FieldSelection` 168; CUDA `MemoryView` 24, `vector<int>` 32, `box<int>` 24,
-`Field<Char>` 72, `SelectedField<Char>` 80 and `FieldSelection` 216. The
+`FieldT<Char>` 72, `SelectedFieldT<Char>` 80 and `FieldSelection` 216. The
 internal `Memory` record is 40 bytes CPU-only and 48 bytes CUDA/HIP with `alignof(Memory) == 8` (`bool
 is_external_memory` follows `Int alignment`, private `ref_count` at the end);
 it is not part of the installed surface.
@@ -984,11 +1045,12 @@ never shrinks, and raw custom kernels/streams outside
 synchronize before mutating or freeing captured slots.
 `test_memtype_both_contract.py` has 6 tests, including the no-Both-probe/
 sync-helper static guard, the task-262 Cython/PXD `p_acc` guard, and the new
-API/static-state out-of-line guard. `test_geometry_cow.py` has 10 tests for the COW
-contract (8 static/Cython/example guards including
-`test_no_field_selected_view_apis`, the C++ contract compile/run, and the
-Python `swap_sp_cast` return check); the two sibling-tree static guards skip in
-the qlat-only Nix source build, and direct full-tree runs have all 10.
+API/static-state out-of-line guard. `test_geometry_cow.py` has 11 tests for the
+COW contract (8 static/Cython/example guards including
+`test_no_field_selected_view_apis`, the C++ contract compile/run, the Python
+`swap_sp_cast` return check, and `test_copy_without_data_allocates_fresh_metadata_preserving_objects`);
+the two sibling-tree static guards skip in the qlat-only Nix source build, and
+direct full-tree runs have all 11.
 
 ## Functions
 
@@ -998,20 +1060,20 @@ The mutable accessors keep their `Vector` return:
 
 ```c++
 template <typename M>
-qacc Vector<M> get_data(const Field<M>& f);
+qacc Vector<M> get_data(const FieldT<M>& f);
 
 template <typename M>
-Vector<M> get_data(const SelectedField<M>& sf);
+Vector<M> get_data(const SelectedFieldT<M>& sf);
 ```
 
 The read-only family returns `ConstVector` (C++-only, no Cython/pxd exposure):
 
 ```c++
 template <typename M>
-qacc ConstVector<M> get_data_const(const Field<M>& f);
+qacc ConstVector<M> get_data_const(const FieldT<M>& f);
 
 template <typename M>
-ConstVector<M> get_data_const(const SelectedField<M>& sf);
+ConstVector<M> get_data_const(const SelectedFieldT<M>& sf);
 ```
 
 `Vector<M>` and `ConstVector<M>` are public constrained derived classes over
@@ -1073,7 +1135,7 @@ message.
 
 ```c++
 template <typename M>
-void set_zero(SelectedField<M>& sf);
+void set_zero(SelectedFieldT<M>& sf);
 ```
 
 For a Both container, `set_zero` zeroes both the Cpu and Acc copies in
@@ -1088,17 +1150,17 @@ If two arguments are given, will view the two arguments as vector of real number
 
 ```c++
 template <typename M>
-double qnorm(const Field<M>& f);
+double qnorm(const FieldT<M>& f);
 
 template <typename M>
-double qnorm(const SelectedField<M>& sf);
+double qnorm(const SelectedFieldT<M>& sf);
 ```
 
 `qnorm_double` should type cast to interpret the data as double precision numbers.
 
 ```c++
 template <typename M>
-double qnorm_double(const Field<M>& f1, const Field<M>& f2);
+double qnorm_double(const FieldT<M>& f1, const FieldT<M>& f2);
 
 template <typename M>
 RealD qnorm_double(const ConstVector<M>& v1, const ConstVector<M>& v2);
@@ -1115,17 +1177,17 @@ former exact integer qnorm) are removed; the `Vector`/`Field`/`ConstVector`
 
 ```c++
 template <typename M>
-void qnorm_field(FieldM<double, 1>& f, const Field<M>& f1)
+void qnorm_field(FieldM<double, 1>& f, const FieldT<M>& f1)
 ```
 
 ### Qswap
 
 ```c++
 template <typename M>
-void qswap(Field<M>& f1, Field<M>& f2);
+void qswap(FieldT<M>& f1, FieldT<M>& f2);
 
 template <typename M>
-void qswap(SelectedField<M>& f1, SelectedField<M>& f2);
+void qswap(SelectedFieldT<M>& f1, SelectedFieldT<M>& f2);
 ```
 
 Owning container `qswap`/`qswap_cast` also handle Both<->Both and
@@ -1218,55 +1280,55 @@ inline PointSelection psel_from_fsel(const FieldSelection& fsel);
 
 ```c++
 template <typename M>
-bool is_consistent(const SelectedField<M>& sf, const FieldSelection& fsel);
+bool is_consistent(const SelectedFieldT<M>& sf, const FieldSelection& fsel);
 
-inline void set_selected_gindex(SelectedField<long>& sfgi,
+inline void set_selected_gindex(SelectedFieldT<long>& sfgi,
                                 const FieldSelection& fsel);
 
 template <typename M>
-void only_keep_selected_points(Field<M>& f, const FieldSelection& fsel);
+void only_keep_selected_points(FieldT<M>& f, const FieldSelection& fsel);
 
 template <typename M>
-void set_selected_field(SelectedField<M>& sf, const Field<M>& f,
+void set_selected_field(SelectedFieldT<M>& sf, const FieldT<M>& f,
                         const FieldSelection& fsel);
 
 template <typename M>
-void set_selected_field(SelectedField<M>& sf, const SelectedField<M>& sf0,
+void set_selected_field(SelectedFieldT<M>& sf, const SelectedFieldT<M>& sf0,
                         const FieldSelection& fsel, const FieldSelection& fsel0);
 // Does not clear sf's original value if not assigned
 
 template <typename M>
-void set_selected_points(SelectedPoints<M>& sp, const SelectedField<M>& sf,
+void set_selected_points(SelectedPointsT<M>& sp, const SelectedFieldT<M>& sf,
                          const PointSelection& psel, const FieldSelection& fsel);
 
 template <typename M>
-void set_field_selected(Field<M>& f, const SelectedField<M>& sf,
+void set_field_selected(FieldT<M>& f, const SelectedFieldT<M>& sf,
                         const FieldSelection& fsel,
                         const bool is_keeping_data = false);
 
 template <typename M>
-void acc_field(Field<M>& f, const Complex& coef, const SelectedField<M>& sf,
+void acc_field(FieldT<M>& f, const Complex& coef, const SelectedFieldT<M>& sf,
                const FieldSelection& fsel);
 // f can be empty
 
 template <typename M>
-void acc_field(Field<M>& f, const SelectedField<M>& sf,
+void acc_field(FieldT<M>& f, const SelectedFieldT<M>& sf,
                const FieldSelection& fsel)
 // f can be empty
 
 template <typename M>
-std::vector<M> field_sum_tslice(const SelectedField<M>& sf,
+std::vector<M> field_sum_tslice(const SelectedFieldT<M>& sf,
                                 const FieldSelection& fsel);
 // length = t_size * multiplicity
 
 template <typename M>
-void field_glb_sum_tslice_double(SelectedPoints<M>& sp,
-                                 const SelectedField<M>& sf,
+void field_glb_sum_tslice_double(SelectedPointsT<M>& sp,
+                                 const SelectedFieldT<M>& sf,
                                  const FieldSelection& fsel);
 
 template <typename M>
-void field_glb_sum_tslice_long(SelectedPoints<M>& sp,
-                               const SelectedField<M>& sf,
+void field_glb_sum_tslice_long(SelectedPointsT<M>& sp,
+                               const SelectedFieldT<M>& sf,
                                const FieldSelection& fsel);
 ```
 
@@ -1276,11 +1338,11 @@ void field_glb_sum_tslice_long(SelectedPoints<M>& sp,
 definition guard:
 
 ```c++
-template <typename M, QLAT_ENABLE_IF(IsDataValueType<M>::value)>
-struct SelectedPoints;
+template <typename M, QLAT_ENABLE_IF(IsBasicFieldType<M>::value)>
+struct SelectedPointsT;
 
-template <typename M, QLAT_ENABLE_IF_ND(IsDataValueType<M>::value)>
-struct SelectedPoints {
+template <typename M, QLAT_ENABLE_IF_ND(IsBasicFieldType<M>::value)>
+struct SelectedPointsT {
   // ...
 };
 ```
@@ -1290,7 +1352,7 @@ templates:
 
 ```c++
 template <typename M>
-void acc_field(Field<M>& f, const SelectedPoints<M>& sp, const Geometry& geo_,
+void acc_field(FieldT<M>& f, const SelectedPointsT<M>& sp, const Geometry& geo_,
                const PointSelection& psel)
 ```
 
@@ -1327,58 +1389,58 @@ struct ShuffledFieldsReader {
 ```c++
 template <typename M>
 long write(ShuffledFieldsWriter& sfw, const std::string& fn,
-           const Field<M>& field);
+           const FieldT<M>& field);
 
 template <typename M>
 long write(ShuffledFieldsWriter& sfw, const std::string& fn,
-           const SelectedField<M>& sf, const ShuffledBitSet& sbs);
+           const SelectedFieldT<M>& sf, const ShuffledBitSet& sbs);
 
 template <typename M>
-long read(ShuffledFieldsReader& sfr, const std::string& fn, Field<M>& field);
-
-template <typename M>
-long read(ShuffledFieldsReader& sfr, const std::string& fn,
-          SelectedField<M>& sf, FieldSelection& fsel);
+long read(ShuffledFieldsReader& sfr, const std::string& fn, FieldT<M>& field);
 
 template <typename M>
 long read(ShuffledFieldsReader& sfr, const std::string& fn,
-          const ShuffledBitSet& sbs, SelectedField<M>& sf);
+          SelectedFieldT<M>& sf, FieldSelection& fsel);
+
+template <typename M>
+long read(ShuffledFieldsReader& sfr, const std::string& fn,
+          const ShuffledBitSet& sbs, SelectedFieldT<M>& sf);
 // interface function
 // sbs must match the actual data
 // (code will verify & will fail if not match)
 
 template <typename M>
-long read_field(Field<M>& field, const std::string& path, const std::string& fn);
+long read_field(FieldT<M>& field, const std::string& path, const std::string& fn);
 
 template <typename M>
-long read_field(SelectedField<M>& sf, const std::string& path, const std::string& fn, const ShuffledBitSet& sbs);
-
-template <typename M>
-long write_float_from_double(ShuffledFieldsWriter& sfw, const std::string& fn,
-                             const Field<M>& field);
+long read_field(SelectedFieldT<M>& sf, const std::string& path, const std::string& fn, const ShuffledBitSet& sbs);
 
 template <typename M>
 long write_float_from_double(ShuffledFieldsWriter& sfw, const std::string& fn,
-                             const SelectedField<M>& sf, const ShuffledBitSet& sbs);
+                             const FieldT<M>& field);
+
+template <typename M>
+long write_float_from_double(ShuffledFieldsWriter& sfw, const std::string& fn,
+                             const SelectedFieldT<M>& sf, const ShuffledBitSet& sbs);
 
 template <typename M>
 long read_double_from_float(ShuffledFieldsReader& sfr, const std::string& fn,
-                            Field<M>& field);
+                            FieldT<M>& field);
 
 template <typename M>
 long read_double_from_float(ShuffledFieldsReader& sfr, const std::string& fn,
-                            SelectedField<M>& sf, FieldSelection& fsel);
+                            SelectedFieldT<M>& sf, FieldSelection& fsel);
 
 template <typename M>
 long read_double_from_float(ShuffledFieldsReader& sfr, const std::string& fn,
-                            const ShuffledBitSet& sbs, SelectedField<M>& sf);
+                            const ShuffledBitSet& sbs, SelectedFieldT<M>& sf);
 
 template <typename M>
-long read_field_double_from_float(Field<M>& field, const std::string& path,
+long read_field_double_from_float(FieldT<M>& field, const std::string& path,
                                   const std::string& fn);
 
 template <typename M>
-long read_field_double_from_float(SelectedField<M>& sf,
+long read_field_double_from_float(SelectedFieldT<M>& sf,
                                   const std::string& path,
                                   const std::string& fn,
                                   const ShuffledBitSet& sbs);
@@ -1409,11 +1471,11 @@ inline std::vector<std::string> properly_truncate_fields_sync_node(
 
 ```c++
 template <typename M>
-void shuffle_field(std::vector<Field<M> >& fs, const Field<M>& f,
+void shuffle_field(std::vector<FieldT<M> >& fs, const FieldT<M>& f,
                    const Coordinate& new_size_node);
 
 template <typename M>
-void shuffle_field_back(Field<M>& f, const std::vector<Field<M> >& fs,
+void shuffle_field_back(FieldT<M>& f, const std::vector<FieldT<M> >& fs,
                         const Coordinate& new_size_node);
 ```
 
@@ -1425,44 +1487,44 @@ inline ShufflePlan make_shuffle_plan(std::vector<FieldSelection>& fsels,
 
 ```c++
 template <typename M>
-void shuffle_field(std::vector<Field<M> >& fs, const Field<M>& f,
+void shuffle_field(std::vector<FieldT<M> >& fs, const FieldT<M>& f,
                    const ShufflePlan& sp);
 
 template <typename M>
-void shuffle_field_back(Field<M>& f, const std::vector<Field<M> >& fs,
+void shuffle_field_back(FieldT<M>& f, const std::vector<FieldT<M> >& fs,
                         const ShufflePlan& sp);
 // f needs to have correct size
 
 template <typename M>
-void shuffle_field(std::vector<SelectedField<M> >& fs,
-                   const SelectedField<M>& f, const ShufflePlan& sp);
+void shuffle_field(std::vector<SelectedFieldT<M> >& fs,
+                   const SelectedFieldT<M>& f, const ShufflePlan& sp);
 
 template <typename M>
-void shuffle_field_back(SelectedField<M>& f,
-                        const std::vector<SelectedField<M> >& fs,
+void shuffle_field_back(SelectedFieldT<M>& f,
+                        const std::vector<SelectedFieldT<M> >& fs,
                         const ShufflePlan& sp);
 // f needs to have correct size
 
 template <typename M>
-void shuffle_field(SelectedField<M>& sf, const SelectedField<M>& sf0,
+void shuffle_field(SelectedFieldT<M>& sf, const SelectedFieldT<M>& sf0,
                    const ShufflePlan& sp)
 
 template <typename M>
-void shuffle_field_back(SelectedField<M>& sf, const SelectedField<M>& sf0,
+void shuffle_field_back(SelectedFieldT<M>& sf, const SelectedFieldT<M>& sf0,
                         const ShufflePlan& sp)
 // sf can be empty
 ```
 
 ```c++
 template <typename M>
-void reflect_field(Field<M>& f)
+void reflect_field(FieldT<M>& f)
 
 template <typename M>
-void field_shift(Field<M>& f, const Field<M>& f1, const Coordinate& shift)
+void field_shift(FieldT<M>& f, const FieldT<M>& f1, const Coordinate& shift)
 
 template <typename M>
-void field_shift(SelectedField<M>& sf, FieldSelection& fsel,
-                 const SelectedField<M>& sf0, const FieldSelection& fsel0,
+void field_shift(SelectedFieldT<M>& sf, FieldSelection& fsel,
+                 const SelectedFieldT<M>& sf0, const FieldSelection& fsel0,
                  const Coordinate& shift, const bool is_reflect = false)
 // sf{gindex_s} = sf0{gindex}
 // xg_s <=> gindex_s

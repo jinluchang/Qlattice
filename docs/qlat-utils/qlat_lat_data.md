@@ -38,7 +38,7 @@ multi-dimensional array with named dimensions, optional string labels, a
 momentum-projected correlator tables, per-site observables, HVP tables and
 similar structured lattice-QCD data.
 
-There is one class for all six `DataType` members (`ComplexD`, `RealD`,
+There is one class for all six scalar LatData `DataType` members (`ComplexD`, `RealD`,
 `ComplexF`, `RealF`, `Long`, `Int`). The same non-arithmetic method surface is available on every dtype;
 there is no per-class method subset and no `is_complex=` input parameter —
 complexness is part of the dtype. `LatData.dtype` returns a `DataType`
@@ -109,6 +109,20 @@ natural alias strings are removed. Complex integers are **not** a dtype
 structured types, `int8`, and `longdouble`/`complex256` are not LatData storage
 dtypes.
 
+`DataType` itself now has **15 valid members** (`ComplexD` through
+`CoordinateD`, values 1-15; `None=0` is the C++-only sentinel) plus the
+`Int64t`/`Int32t`/`Int8t` aliases of `Long`/`Int`/`Char`. Those extended
+members describe field elements, selected containers and `DataView` buffers;
+`LatData` remains restricted to the six scalar storage dtypes above.
+`is_lat_data_dtype` is the six-member scalar predicate, while
+`is_valid_dtype` accepts all 15; `LatData(dtype=DataType.ColorMatrix)` (or any
+other non-scalar tag) raises a tagged `ValueError`. `DataType` helpers
+`dtype_name`, `dtype_from_name` (with the three aliases),
+`dtype_itemsize`, `dtype_format`, `dtype_shape`, `dtype_byte_size`,
+`dtype_is_complex` and `dtype_is_integer` cover all 15 tags; `DataType.Char`
+uses leaf format `b`, and both Coordinate tags have leaf shape `(4,)` and
+byte sizes matching `sizeof(Coordinate)`/`sizeof(CoordinateD)`.
+
 In C++ the in-memory storage is the element-tagged template
 `LatDataT<Element>` with `Element` one of `ComplexD`, `RealD`, `ComplexF`,
 `RealF`, `Long`, `Int`. There are **no** separate concrete container structs
@@ -132,14 +146,17 @@ included directly by `lat-data.h` and `data-view.h`). Include `data-type.h`
 directly when only the enum, the `IsBasicLatDataType` specializations or the
 dtype helpers are needed. It is
 declared `enum class DataType : std::uint32_t`; `None = 0` is the
-invalid/absent sentinel and the six valid members are `ComplexD = 1`,
-`RealD = 2`, `ComplexF = 3`, `RealF = 4`, `Long = 5`, `Int = 6` (`Long` maps
-to `int64`, `Int` to `int32`). The header statically asserts the
-`std::uint32_t` underlying type, the six valid values and `None = 0`; the
-Cython extern enum (`everything.pxd`, six valid members only, matching Python)
-and the C++ `LatDataPayload` variant use the same Long-before-Int order. The
-generic name is intentionally the seed for a future qlat-wide type system (a
-later step).
+invalid/absent sentinel and the 15 valid members are `ComplexD = 1` through
+`CoordinateD = 15` (`Long` maps to `int64`, `Int` to `int32`, `Coordinate` to
+four int32 components and `CoordinateD` to four float64 components); only the
+first six scalar tags are `is_lat_data_dtype`. The header statically asserts the
+`std::uint32_t` underlying type, the 15 valid values (`ComplexD=1` through
+`CoordinateD=15`) and `None = 0`; the Cython extern enum (all 15 members plus
+`None`, matching Python) and the C++ `LatDataPayload` variant use the same
+Long-before-Int order. `DataType` is now the qlat-wide tag/variant vocabulary
+(`FieldElemType`, generic `Field`/`SelectedField`/`SelectedPoints`, `DataView`,
+`FieldT`/`SelectedFieldT`/`SelectedPointsT`), while `LatData`/`LatDataT` keep
+only the six scalar tags.
 
 The Cython `extern enum` in `everything.pxd` is a binding declaration, not a
 second C++ definition. Element classification and mapping is the header-only
@@ -153,8 +170,19 @@ forward declaration, `value=false`, `is_complex=false`, `dtype=DataType{}`
 concrete `IsBasicDataType<...>::ElementaryType`; `get_type_name()` equal to
 `ComplexD`/`RealD`/`ComplexF`/`RealF`/`Long`/`Int`; `is_complex` true only
 for `ComplexD`/`ComplexF`). `data-type.h` includes `types.h` for those
-mappings. Unsupported types keep `value=false`, `dtype=DataType::None`,
-`get_type_name()=="unknown_type"` and
+mappings; its `IsBasicFieldType<M>` primary is in `type-traits.h` (same
+defaults, `dtype=DataType{}`/`None`), with 15 canonical field specializations
+(`ColorMatrix`, `WilsonMatrix`, `NonRelWilsonMatrix`, `IsospinMatrix`,
+`SpinMatrix`, `WilsonVector`, `ComplexD`, `ComplexF`, `RealD`, `RealF`,
+`Long`, `Int`, `Char`, `Coordinate`, `CoordinateD`) plus internal
+compatibility specializations that keep `dtype=DataType::None` (`array<M,N>`
+partial, `AdjointColorMatrix`, `uint8_t`, and the `*F` matrix/vector variants);
+qlat adds `ManyMagneticMoments` in `projection.h` and the qlat-local
+compatibility-only `RngState` specialization in `field-rng.h` (`value=true`,
+`is_complex=false`, `dtype=DataType::None`, `ElementaryType=RngState`,
+`get_type_name()=="RngState"`; not a canonical tag and not in the Python
+Field registry). Unsupported types keep
+`value=false`, `dtype=DataType::None`, `get_type_name()=="unknown_type"` and
 `ElementaryType=IsBasicDataType<M>::ElementaryType` (so `char` maps to
 `Char`, not literal `char`); because `DataType::None` is an enum value, not
 a type, `IsBasicLatDataType<DataType::None>` is invalid template syntax. The
@@ -326,7 +354,25 @@ struct and its six specializations are removed; the public replacement is
   the moved definition split change template mangled names and require a full
   rebuild (see above).
 - `LatData` is the type-erased handle holding a `std::variant` over the six
-  `LatDataT<T>` containers plus the full `DataType`. It is
+  `LatDataT<T>` containers plus the full `DataType`. Each `LatDataT<T>` payload
+  is `qlat::vector<T> res` (a `MemoryView`-backed owning vector), so copy
+  construction is a cheap shared-storage copy, copy assignment is a deep data
+  copy and move construction/assignment is cheap/noexcept; the `LatData`
+  handle follows the same cheap-copy-construction/deep-assignment/cheap-move
+  semantics. The C++ `examples-cpp/lat-data` probe verifies this contract on
+  `LatData` (`copy shares storage`, `copy shared storage is writable`,
+  `copy assign independent`, `copy assign target value`, `copy assign separate
+  storage`), so shared copy construction and independent deep assignment are
+  exercised. `collective_glb_sum_core` deep-assigns its working `LatData`
+  (`LatData work; work = ld;`), so `glb_sum(const LatData&)` leaves its source
+  and shared aliases untouched; the shared-copy audit also fixed
+  `contract_two_point_wall_snk_function` (`qlat/qlat/include/qlat/contract-pion.h`)
+  and `lat_data_cratio`/`lat_data_cratio_sqrt`/
+  `get_wall_src_prop_norm_ratio_compute` in
+  `examples-cpp/__load-select-data__/compute-wall-src-prop-norm-ratio.h` by
+  deep-assigning their const `LatDataT<ComplexD>` inputs. `LatData` defaults
+  to `DataType::ComplexD` with `Cpu` memory and
+  preserves an explicitly set `Uvm`/`Both` label. It is
   `struct API LatData` with public fields `LatDataPayload data` and
   `DataType dtype`; all qlat C++ record types are public-member structs with
   no redundant `public:` labels and no trailing-underscore field names. The
@@ -361,7 +407,10 @@ struct and its six specializations are removed; the public replacement is
   `LatData glb_sum(const LatData& ld)`; `bcast` and `glb_sum_in_place` return
   `0` on success (transport status code; failures throw tagged exceptions).
   The Python `LatData.bcast`/`glb_sum_in_place` methods return self and
-  `glb_sum` returns a copy; they ignore the C++ `Int`. There are no C++
+  `glb_sum` returns a copy; they ignore the C++ `Int`. `collective_glb_sum_core`
+  deep-assigns its working copy (`LatData work; work = ld;`), so the copying
+  form leaves `ld` and any shared aliases unchanged; `bcast` and collective
+  `load` also construct independent decoded results. There are no C++
   `LatData` member `bcast`/`glb_sum*` calls. Their definitions are in the
   library (`lib/lat-data-mpi.cpp`), not in the header. `bcast(LatDataT<T>&,
   Int)` remains `void`; in-place `glb_sum_in_place` on `LatDataT<T>`, scalar
@@ -404,8 +453,16 @@ struct and its six specializations are removed; the public replacement is
 - **Memory types and `MemType::Both`:** `MemType` in `qacc.h` has the order
   `Cpu, Acc, Uvm, Both, Comm, CommAcc, SIZE`; `Both` is a container-only
   label, exposed in C++ only (no Cython/Python MemType API). `show(MemType::Both)`
-  is `"both"`; `q_default_mem_type=both` is rejected (explicit-only), and
-  The memory helpers (`get_eff_mem_type` among them), both `alloc_mem`/both
+  is `"both"`; `q_default_mem_type=both` is rejected as a process default.
+  `box`/`boxGeneric` default to `MemType::Both` (empty and value constructors),
+  while `vector`/`vectorGeneric` keep `get_default_mem_type()` (no implicit
+  Both default). In CUDA/HIP builds a default-`Both` box is dual Cpu+Acc; host
+  writes after construction update only the CPU copy until an explicit sync, so
+  initialize the host array before boxing (or use an explicit Acc box) when a
+  qacc kernel reads it. `prop_smear` fills `mom_factors_v` before constructing
+  its default-`Both` `mom_factors` box, and the audit found no other mutable
+  host-written generic box; `TestSmearParity.test_prop_smear_standard_constant_field_is_preserved`
+  guards this path in CUDA/cudasupport. The memory helpers (`get_eff_mem_type` among them), both `alloc_mem`/both
 `free_mem` overloads, `copy_mem`, `set_mem`, `get_copy_exec_mem_type`,
 `sync_after_write`, `clear_mem_cache`/`clear_all_caches`,
 `displayln_malloc_stats` and `MemoryView` live in the installed minimal
@@ -607,7 +664,7 @@ pointer errors), rejects Both and installs fresh geometry. `FieldG`/`SelectedFie
 legacy `field_gpu` data into it (after `MemoryView::sync_bank()` and
 `copy_mem`) and releases the legacy `vector_gpu` buffer through its original
 path; `field_gpu` then aliases the base storage (`is_copy=true`). Raw-pointer/
-`vector_gpu` overloads and `set_field(Field<M>&, M*, ...)` alias external
+`vector_gpu` overloads and `set_field(FieldT<M>&, M*, ...)` alias external
 storage with `adopt_external` and preserve in-place writeback; external aliases
 do not keep the source allocation alive, and `clear_copy` releases the base
 record and clears the external handle without freeing the external buffer.
@@ -621,8 +678,8 @@ audit of 83 `.pyx`/`.pxd`/`.pyx.in`/`.pxd.in` files finds zero `p_acc`,
 `memory_bank_alignment`, `memory_bank_`, `memory_index`, `MemoryView` or
 `cppclass Memory`; the qlat-utils guard checks all six tokens in its package,
 and the qlat guard checks `p_acc`. The public layouts remain `MemoryView`
-16/24, `vector` 24/32, `box` 16/24 and measured Field/SelectedField/
-FieldSelection 56/64/168 CPU-only and 72/80/216 CUDA/HIP. `test_memtype_both.cpp`
+16/24, `vector` 24/32, `box` 16/24 and measured `FieldT`/`SelectedFieldT`/
+`FieldSelection` 56/64/168 CPU-only and 72/80/216 CUDA/HIP (previous Memory ownership pass; the current generic `Field`/`SelectedField`/`SelectedPoints` handles are separate type-erased classes). `test_memtype_both.cpp`
 includes `memory.h` before `vector.h` and asserts the public layouts,
 external-adoption/bank-sharing lifecycle and
 strict-access/Both/qacc/alloc-alignment/low-level API contract (including
@@ -717,7 +774,13 @@ inline-policy follow-up, the task-262 memory-device header split and the
 task-262 external-memory/remaining view-API cleanup. Clang was not run;
 cudasupport was built and its selected checks passed.
 
-The task-262 Memory ownership refactor and non-plain vector fix default, CUDA
+Current evidence for the CUDA-memory fix, geometry-box `Both`, LatData MPI shared-copy and smear/prop_smear box-Both pass is the smear-fix build: the default build (`tmp/task202f-smear-fix-default1.log`, exit 0, 11 builds) reports qlat **195 passed, 2 skipped, 592 subtests** in 8.44 s; the CUDA build (`tmp/task202f-smear-fix-cuda1.log`, exit 0, 11 builds) reports qlat-cuda **195 passed, 2 skipped, 592 subtests** in 25.33 s; the cudasupport build (`tmp/task202f-smear-fix-cudasupport1.log`, exit 0, 11 builds) reports qlat-cudasupport **195 passed, 2 skipped, 592 subtests** in 25.25 s. qlat-utils source is unchanged from the LatData-MPI-copy pass: its install checks were nix-cache hits in these rebuilds, with current-source evidence **694 passed, 3083 subtests** in `tmp/latdata-mpi-copy-default1.log` (9.12 s default) and `tmp/latdata-mpi-copy-cuda1.log` (37.94 s CUDA); cudasupport is also unchanged/cache-hit with no fresh timing. The 4-rank `smear-tests` example passes in default, CUDA and cudasupport with actual Makefile CHECK diffs identical to the reference (`tmp/task202f-smear-fixed-default.log`, `tmp/task202f-smear-fixed-cuda.log`, `tmp/task202f-smear-fixed-cudasupport.log`; checkdiff files 0 bytes). The 2-rank `prop-smear`/`smear-api` examples pass in CUDA and cudasupport with identical CHECK diffs (`tmp/task202f-prop-smear-cuda.log`, `tmp/task202f-prop-smear-cudasupport.log`, `tmp/task202f-smear-api-cuda.log`, `tmp/task202f-smear-api-cudasupport.log`). The new `TestSmearParity.test_prop_smear_standard_constant_field_is_preserved` fails pre-fix in CUDA/cudasupport (`tmp/task202f-newtest-prefix-cuda.log`, `tmp/task202f-newtest-prefix-cudasupport.log`: 2 failed, 1 passed) and passes post-fix at 1 and 2 ranks in default/CUDA/cudasupport (`tmp/task202f-newtest-default.log`, `tmp/task202f-newtest-2rank-default.log`, `tmp/task202f-newtest-2rank-cuda.log`, `tmp/task202f-newtest-2rank-cudasupport.log`: 1 passed, 2 subtests per rank). No cudasupport qlat-utils timing is current; the full `--group tests` gate was **held**; this docs-only pass makes no source/test/example/commit edits and does not rerun builds, tests, lint, the full-tree diff or the gate. Test details: qlat now has **197 tests** (46 + 16 + 32 + 15 + 66 + 5 + 6 + 11; the new test adds 1 test/+2 subtests); qlat-utils `TestExtendedDataTypeClass` (2 tests: `test_extended_members_and_derived_metadata`, `test_extended_aliases_and_latdata_rejection`); qlat `test_ref_parity.py` has 46 tests including the new `TestSmearParity.test_prop_smear_standard_constant_field_is_preserved` (2 subtests for spatial/time smearing, fails pre-fix CUDA/cudasupport); `TestCoordinateContainers` (4 tests: `test_elemtype_metadata_and_type_classes`, `test_generic_dtype_forms_and_removed_factory_names`, `test_coordinate_field_buffers_copy_and_assign`, `test_coordinate_selected_field_and_points_buffers`), `TestGenericFieldCythonGuards` (2 tests: `test_no_templated_cython_field_declarations`, `test_field_handles_are_generic_non_template_classes`), `TestSelectedPointsAdapter.test_pselprop_default_multiplicity_advanced_setitem`, `test_geometry_cow.py`'s `test_copy_without_data_allocates_fresh_metadata_preserving_objects` and C++ `test_geometry_box_both_lifecycle` harness, and `TestGlbSumLatData.test_glb_sum_method_preserves_source` (all six dtypes, 1 and 2 ranks) with the extended `test_glb_sum_copy_all_dtypes_and_shapes` source-preservation assertion after `q.glb_sum` dispatch. The C++ `examples-cpp/lat-data` probe continues to verify shared copy construction and independent deep assignment. Previous evidence is historical: the LatData-MPI-copy build before this smear fix (`tmp/latdata-mpi-copy-default1.log`, exit 0, 12 builds: qlat-utils 694/3083 in 9.12 s, qlat 194+2 skipped/590 in 8.43 s; `tmp/latdata-mpi-copy-cuda1.log`, exit 0, 12 builds: qlat-utils-cuda 694/3083 in 37.94 s, qlat-cuda 194+2 skipped/590 in 24.24 s) with its 2-rank targeted `glb_sum` 11 passed/55 deselected, full 2-rank `test_lat_data.py` 66 passed per rank and 2-rank `docs-lat_data.py`/`lat-data-mpi-collectives.py` passes; the geometry-build default/CUDA runs (`tmp/geobox-build-default4.log`: qlat-utils 694/3083 in 9.14 s, qlat 193+2 skipped/584 in 8.65 s; `tmp/geobox-build-cuda1.log`: qlat-utils-cuda 694/3083 in 39.19 s, qlat-cuda 193+2 skipped/584 in 24.26 s) and their example passes (`tmp/geobox-qtopo-cuda.log`, `tmp/geobox-lat-data-default2.log`, `tmp/geobox-lat-data-cuda2.log`); the pre-geometry build14 evidence (`tmp/build-current14.log`, `tmp/build-current14-cuda.log`: qlat-utils 694/3083 in 9.14 s / 38.02 s, qlat 193+2 skipped/584 in 7.75 s / 22.74 s) and the old C++ `lat-data --cuda` run in `tmp/geobox-lat-data-cuda.log` (wrapper exit 0 but 2 probe failures) are also historical; the earlier targeted serial CUDA rerun of 3 tests (build14) was not rerun for later passes. The previous build10 evidence (`tmp/build-current10.log`:
+qlat-utils 694/3083 in 9.81 s, qlat 192 passed, 2 skipped, 584 subtests in
+7.72 s) and build20 evidence (`tmp/field-generic-build20.log`: qlat-utils
+694/3083 in 9.14 s, qlat 188+2 skipped/572 in 6.97 s; docs derivation failed on
+stale concrete-class autosummary) are historical.
+
+For the previous task-262 Memory ownership refactor and non-plain vector fix, the default, CUDA
 and cudasupport Nix builds/install checks exit 0 (12/12/8 derivations in
 4m18s/10m2s/10m4s; logs `tmp/memown-*-build*.log`). The qlat-utils Nix install
 checks report **692 passed, 3061 subtests** (8.87 s default, 38.85 s CUDA,
@@ -799,14 +862,15 @@ guard, the wrapper/FieldG/`vector_gpu` rejection guards, the Cython/PXD `p_acc`
 guard, and the API/static-state out-of-line guard (installed qlat headers forbid
 `API inline` and `API static` function bodies, require `API` declarations for
 the moved state/cache getters, and assert `expand_tags`/`get_io_vec_cache` have
-no inline definitions in a `.cpp`). qlat counts are **186** (Nix 184+2
+no inline definitions in a `.cpp`). for the previous Memory ownership pass, qlat counted **186** (Nix 184+2
 skipped/564). `test_geometry_cow.cpp` reads `h.memory_view.p` and adds the
 FieldG owned/external alias, in-place writeback and `set_field_from_pointer`
-external-sharing checks; `test_geometry_cow.py` has 10 tests including
-`test_no_field_selected_view_apis`. The public layouts are CPU `MemoryView` 16,
-`vector<int>` 24, `box<int>` 16, `Field<Char>` 56, `SelectedField<Char>` 64 and
+external-sharing checks; `test_geometry_cow.py` has 11 tests including
+`test_no_field_selected_view_apis` and
+`test_copy_without_data_allocates_fresh_metadata_preserving_objects`. The public layouts are CPU `MemoryView` 16,
+`vector<int>` 24, `box<int>` 16, `FieldT<Char>` 56, `SelectedFieldT<Char>` 64 and
 `FieldSelection` 168; CUDA `MemoryView` 24, `vector<int>` 32, `box<int>` 24,
-`Field<Char>` 72, `SelectedField<Char>` 80 and `FieldSelection` 216. The
+`FieldT<Char>` 72, `SelectedFieldT<Char>` 80 and `FieldSelection` 216. The
 internal `Memory` record is 40 bytes CPU-only and 48 bytes CUDA/HIP with `alignof(Memory) == 8` (`bool
 is_external_memory` follows `Int alignment`, private `ref_count` at the end);
 it is not part of the installed surface.
@@ -824,19 +888,43 @@ two-rank run before the geometry tests reported 174 passed per rank.
   (`qlat-utils/qlat_utils/include/qlat-utils/data-view.h`, a separate public
   header; `lat-data.h` only forward-declares `DataView`, so include
   `data-view.h` when using `view()` or its fields): `DataView` is a
-  `struct API DataView` with seven public fields `DataType dtype`,
+  `struct API DataView` with **eight** public fields `DataType dtype`,
   `const void* data`, `void* data_mut`,
   `std::size_t element_count`, `std::size_t itemsize`,
-  `std::vector<Long> shape` and `std::vector<Long> strides`. It is a
-  non-template, runtime-typed, non-owning view with no `LatInfo`, names or
-  ownership. There are no accessors and no mutators or arithmetic kernels:
-  read the fields directly; `shape` is in elements and `strides` in bytes; a
-  shape-`()` scalar has empty `shape`/`strides` and `element_count == 1`.
+  `std::vector<Long> shape`, `std::vector<Long> strides` and
+  `std::string format`. It is a non-template, runtime-typed, non-owning view
+  with no `LatInfo`, names or ownership. There are no accessors and no mutators
+  or arithmetic kernels: read the fields directly; `shape` is the full Python
+  buffer shape (logical shape followed by the dtype component shape), `strides`
+  in bytes, `itemsize` the leaf size and `format` the leaf struct format
+  (`Zd`/`Zf`/`d`/`f`/`q`/`i`/`b`) derived from the extended `DataType` helpers;
+  a shape-`()` scalar dtype has empty `shape`/`strides` and
+  `element_count == 1`. `Char` is an explicit leaf layout (format `b`, empty
+  component shape), and matrix/vector/Coordinate dtypes carry their component
+  shapes (`(3,3)`, `(12,)`, `(4,)`, ...). `DataView` accepts every valid
+  non-`None` `DataType` (`is_valid_dtype`), not only the six LatData dtypes.
+- **Host-accessible memory:** `check_dataview_mem_type(mem_type)` accepts
+  host-accessible `MemType::Cpu`, `MemType::Both` (its CPU side) and
+  `MemType::Uvm`; `Acc`, `CommAcc`, `Comm` and every other memory type throw a
+  tagged `std::invalid_argument` with
+  `"ValueError: DataView: memory type must be Cpu, Both or Uvm; got ..."`,
+  mapped to Python `ValueError`. `LatData::view()`, typed
+  `FieldT`/`SelectedFieldT`/`SelectedPointsT::view()`, generic
+  `Field`/`SelectedField`/`SelectedPoints::view()`, selection
+  `FieldSelection::view()`/`PointsSelection::view()`, and the Python buffer
+  protocol all call this shared check. C++ `DataView` itself carries no
+  lifetime guard; the owning `LatData`/field must outlive the view, while the
+  Python buffer protocol keeps `view_count` and rejects structural mutation or
+  re-init while a view is live. `LatData` defaults to `Cpu` when no explicit
+  memory type is set. The typed/generic field payloads follow
+  `get_default_mem_type()` (`Uvm` by default, matching `vector`, and
+  overridable with `q_default_mem_type`; an explicit `Uvm`/`Both` label is
+  preserved).
 - `data` is the const pointer and `data_mut` is the const-only marker: it is
   null for `LatData::view() const` and for a default-constructed view, and
   non-null for a mutable view. The default constructor has
   `dtype == DataType.ComplexD`, both pointers null, `element_count == 0`,
-  `itemsize == 0` and empty `shape`/`strides`. The validating constructors
+  `itemsize == 0`, empty `shape`/`strides` and empty `format`. The validating constructors
   `DataView(const void* data, DataType dtype, const std::vector<Long>& shape)`
   and `DataView(void* data, DataType dtype, const std::vector<Long>& shape)`
   derive `itemsize`, `element_count` and `strides` and validate the
@@ -941,48 +1029,50 @@ an object of a given dtype, construct or `set_info` with `dtype=` first, or use
 (datatype-class)=
 ## `DataType` Class
 
-`DataType` is the Python/Cython singleton selector for the six LatData storage
-dtypes. It is defined in `qlat_utils/qlat_utils/types.pyx`, exported from
-`qlat_utils.types`, `qlat_utils.c` and the `qlat_utils` top level, and
+`DataType` is the Python/Cython singleton selector for the qlat-wide 15-value
+dtype vocabulary. It is defined in `qlat_utils/qlat_utils/types.pyx`, exported
+from `qlat_utils.types`, `qlat_utils.c` and the `qlat_utils` top level, and
 re-exported by `qlat` (`q.DataType`, `q.c.DataType`).
 
 | Operation | Behaviour |
 |---|---|
-| `DataType.ComplexD`, `.RealD`, `.ComplexF`, `.RealF`, `.Long`, `.Int` | the six singleton members; identity, equality (`==`) and hash are by member |
+| `DataType.ComplexD`, `.RealD`, `.ComplexF`, `.RealF`, `.Long`, `.Int`, `.ColorMatrix`, `.WilsonMatrix`, `.NonRelWilsonMatrix`, `.IsospinMatrix`, `.SpinMatrix`, `.WilsonVector`, `.Char`, `.Coordinate`, `.CoordinateD` | the 15 singleton members (`None` is C++-only); identity, equality and hash are by member |
+| `DataType.Int64t`, `.Int32t`, `.Int8t` | singleton aliases of `Long`, `Int`, `Char` |
 | `DataType(...)` | direct construction raises `TypeError`; instances are not `int` values |
-| `DataType.from_str(value)` | member-name strings only (`"ComplexD"`, ...); non-`str` raises `TypeError`; any other string raises `ValueError` |
-| `DataType.from_numpy(value)` | converts via canonical `np.dtype(value).name`; accepts `np.dtype`, canonical/NumPy strings (including byte-order forms), NumPy scalar classes and other dtype-like values for the six supported dtypes; `None` or invalid dtype raises `TypeError`; a valid but unsupported dtype raises `ValueError` (listing the supported `DataType` member names); a `DataType` value is rejected with `TypeError` |
-| `dt.to_str()`, `str(dt)` | member name (for example `"ComplexD"`, `"Long"`) |
-| `repr(dt)` | `DataType.<member>` (for example `DataType.ComplexD`) |
-| `dt.to_numpy()` | canonical native `np.dtype` (`complex128`, `float64`, `complex64`, `float32`, `int64`, `int32`) |
+| `DataType.from_str(value)` | member-name strings (including the aliases and `"Char"`/`"Coordinate"`); non-`str` raises `TypeError`; unknown strings raise `ValueError` |
+| `DataType.from_numpy(value)` | converts via canonical `np.dtype(value).name`; accepts the seven leaf NumPy names (`complex128`, `float64`, `complex64`, `float32`, `int64`, `int32`, `int8`) mapping `int8` to `Char`; `None`/invalid dtype raises `TypeError`; valid unsupported dtype raises `ValueError`; a `DataType` value is rejected with `TypeError` |
+| `dt.to_str()`, `str(dt)` | canonical member name (aliases report `"Long"`/`"Int"`/`"Char"`; extended members report their own names) |
+| `repr(dt)` | `DataType.<member>` |
+| `dt.to_numpy()` | leaf native `np.dtype`: six scalar dtypes plus matrix/vector `complex128`, `Char` `int8`, `Coordinate` `int32`, `CoordinateD` `float64` |
+| `dt.to_format()`, `dt.to_itemsize()`, `dt.to_shape()` | leaf buffer format, leaf item size and component shape (matrices `(3,3)` etc., vector `(12,)`, coordinates `(4,)`; `Char` shape `()`) |
 | `copy.copy(dt)`, `copy.deepcopy(dt)`, pickle | preserve the singleton (`__reduce__` uses `DataType.from_str`) |
-| `DataType.from_enum(enum)`, `dt.to_enum()` | Cython bridges to/from the C++ `qlat::DataType` enum; `data_type_from_enum`/`data_type_to_enum` are the module-level helper names |
-
-`DataType.from_str("ComplexD")` is the intended conversion for a member-name
-string; `DataType.from_str("complex128")` raises `ValueError` because
-`from_str` accepts member names only. `DataType.from_numpy("complex128")`,
-`DataType.from_numpy(np.dtype("complex128"))` and
-`DataType.from_numpy(np.complex128)` all return `DataType.ComplexD`.
+| `DataType.from_enum(enum)`, `dt.to_enum()` | Cython bridges to/from the C++ `qlat::DataType` enum; `data_type_from_enum`/`data_type_to_enum` are module-level helpers |
 
 The module constants `DEFAULT_DTYPE` (`DataType.ComplexD`) and
-`SUPPORTED_DTYPES` (the six singleton tuple in table order) are `DataType`
-values, not `np.dtype` objects. `LatData.dtype` returns one of these
-singletons; `LatData.to_numpy().dtype`, `np.asarray(ld).dtype` and buffer
-format strings remain NumPy/C values.
+`SUPPORTED_DTYPES` (the six scalar singleton tuple) are the LatData contract:
+`LatData.dtype` is one of the six, and `LatData(dtype=...)` rejects every
+extended tag with a tagged `ValueError`. Extended `DataType` values are used by
+generic fields/selections, `DataView` and buffer metadata; `dtype_shape`/
+`dtype_itemsize`/`dtype_format`/`dtype_byte_size` are the C++ helpers that
+supply those shapes, leaf sizes, formats and per-element byte sizes and agree
+with the Python `ElemType*` metadata (`Char` `b`, Coordinate/CoordinateD `(4,)`).
+The C++ `is_lat_data_dtype` predicate remains true only for the six scalar tags,
+while `is_valid_dtype` accepts all 15.
 
 On the C++ side, `qlat::DataType` is the enum in `data-type.h`
-(`enum class DataType : std::uint32_t`; `None=0`; `Long=5`, `Int=6`). Python
-exposes the six valid members only (`DataType::None` is C++-only). Helpers
+(`enum class DataType : std::uint32_t`; `None=0`; `Long=5`, `Int=6`,
+`Char=13`, `Coordinate=14`, `CoordinateD=15`). Python exposes all 15 valid
+members plus the three aliases (`None` is C++-only). Helpers
 `is_valid_dtype(DataType)`, `dtype_is_complex(DataType)`,
 `dtype_is_integer(DataType)`, `dtype_name(DataType)`,
-`dtype_from_name(name)` (returns `DataType`, `None` for unknown names) and
-`can_cast` live in namespace `qlat` and work on it; the old enum
-member names (`Complex128`, `Float64`, `Complex64`, `Float32`, `Int32`,
-`Int64`) are removed. `is_valid_dtype(None)` is false and `dtype_name(None)`
-rejects with a tagged `ValueError`; `dtype_from_name` accepts member names
-only. C++ diagnostics that name a dtype use member names. Cython
-declarations can use `cqlat_utils.DataType` for the enum and
-`DataType.from_enum`/`to_enum` for the Python singleton bridge.
+`dtype_from_name(name)` (returns `DataType`, `None` for unknown names),
+`dtype_itemsize`, `dtype_format`, `dtype_shape`, `dtype_byte_size`, `can_cast`
+and `is_lat_data_dtype` live in namespace `qlat`; the old enum member names
+(`Complex128`, `Float64`, `Complex64`, `Float32`, `Int32`, `Int64`) are removed.
+`is_valid_dtype(DataType::None)` is false and `dtype_name(None)` rejects with a
+tagged `ValueError`; `dtype_from_name` accepts member names and the three
+integer aliases. Cython declarations can use `cqlat_utils.DataType` for the
+enum and `DataType.from_enum`/`to_enum` for the Python singleton bridge.
 
 ---
 
@@ -1280,7 +1370,20 @@ are writable zero-copy views with logical shape `ld.shape`, dtype
 `ld.dtype.to_numpy()`,
 and the buffer format/itemsize in the
 [dtype table](#supported-dtypes). The scalar is 0-d; an empty object has its
-zero-size dimensions.
+zero-size dimensions. `LatData` defaults to `Cpu` memory and accepts
+`Cpu`/`Both`/`Uvm` for `view()`/buffer exports; other memory types raise the
+tagged `ValueError` from the shared `check_dataview_mem_type` check.
+
+Typed and generic `Field`/`SelectedField`/`SelectedPoints` (`FieldT<M>`,
+`SelectedPointsT<M>`, `Field`, `SelectedField`, `SelectedPoints`) also
+implement the buffer protocol through `DataView`: `np.asarray(f)` /
+`memoryview(f)` expose shape `(n_sites|n_elems|n_points, multiplicity,
+*dtype_shape)` with the extended leaf `format`/`itemsize` (e.g. `Char` format
+`b`, Coordinate shape `(4,)`), `view_count` tracks live exports, and
+re-init/structural mutators are rejected while `view_count > 0`. `LatData`
+defaults to `Cpu`; the field containers default to `get_default_mem_type()`
+(`Uvm` by default) only when no explicit memory type was given; an explicit
+`Uvm`/`Both` label is preserved.
 
 `view_count` is a read-only diagnostic count of live buffer exports (assignment
 raises `AttributeError`); normal code should not depend on it. `release_buffer`
@@ -1539,7 +1642,11 @@ hanging peers):
   guaranteed to wrap); there is no promotion. `glb_sum()` returns rank 0's
   labels and `glb_sum_in_place()` keeps the calling rank's labels (names and
   sizes must still agree). Scalar/empty operands participate when agreement
-  holds. Views are allowed.
+  holds. Views are allowed. The copying form leaves the operand and any shared
+  aliases unchanged; `TestGlbSumLatData.test_glb_sum_method_preserves_source`
+  covers all six dtypes at 1 and 2 ranks, and
+  `test_glb_sum_copy_all_dtypes_and_shapes` asserts source preservation after
+  `q.glb_sum` dispatch.
 - **`load` / `load_lat_data`:** all ranks must pass the same explicit target
   `dtype` (all `None` or the same dtype); mismatch is a collective
   `RuntimeError`. Node 0 reads the file; file/format errors are reported on all

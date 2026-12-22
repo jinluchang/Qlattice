@@ -133,8 +133,13 @@ with element tags ``ComplexD``, ``RealD``, ``ComplexF``, ``RealF``, ``Long`` and
 ``Int``; the old concrete ``LatData*`` structs are removed. The type-erased
 dtype-tagged C++ handle is ``LatData``, not a mixed real/complex storage
 container, and its ``view()`` returns the non-owning runtime-typed public-field
-``DataView`` struct (``data-view.h``) with fields ``dtype``, ``data``,
-``data_mut``, ``element_count``, ``itemsize``, ``shape`` and ``strides``; its
+``DataView`` struct (``data-view.h``) with eight fields: ``dtype``, ``data``,
+``data_mut``, ``element_count``, ``itemsize``, ``shape``, ``strides`` and
+``format``; it accepts all 15 valid non-``None`` ``DataType`` values, appends
+the dtype component shape to the logical shape and derives leaf
+itemsize/format/byte strides, and its views accept host-accessible
+``Cpu``/``Both``/``Uvm`` memory (other memory types raise tagged
+``ValueError: DataView: memory type must be Cpu, Both or Uvm; got ...``). Its
 accessors and in-place mutator/kernel methods are removed, ``data_mut`` is null
 for a const-only/default view, and ``LatDataT<T>`` free arithmetic/``set_zero``
 are declared in installed ``lat-data-func.h`` (definitions in the private
@@ -186,9 +191,12 @@ tagged exceptions) and ``LatData glb_sum(const LatData&)`` while the Python
 ``void``; in-place ``glb_sum_in_place`` on ``LatDataT<T>``/scalar
 ``T&``/``Vector<M>`` returns ``Int``. The C++ enum is ``qlat::DataType``
 (``enum class DataType : std::uint32_t``) with ``None = 0`` (C++-only sentinel)
-and the six valid members ``ComplexD``/``RealD``/``ComplexF``/``RealF``/``Long``/
-``Int``; complex values are stored directly as ``ComplexD``/``ComplexF``
-elements. The hidden trailing ``re-im`` dimension and re/im-splitting logic
+and 15 valid members ``ComplexD`` through ``CoordinateD`` (plus Python
+``Int64t``/``Int32t``/``Int8t`` aliases); ``LatData``/``.lat`` still store only
+the six scalar tags ``ComplexD``/``RealD``/``ComplexF``/``RealF``/``Long``/
+``Int`` (``is_lat_data_dtype``), while the extended tags are used by fields,
+selections and ``DataView``. Complex values are stored directly as
+``ComplexD``/``ComplexF`` elements. The hidden trailing ``re-im`` dimension and re/im-splitting logic
 exist only in the ``.lat`` codec below, not in memory, ``info()``,
 NumPy buffers, pickle data or MPI payloads.
 The enum lives in the self-contained, LatData-independent ``data-type.h``
@@ -213,22 +221,24 @@ keep ``value=false``, ``dtype=DataType::None`` and
 ``IsBasicLatDataType<DataType::None>`` is invalid template syntax. The former
 ``is_supported_element_by_lat_data<T>()`` and ``data_type_from_element<T>()``
 helpers are removed (no aliases). The header declares the dtype helpers
-(``is_valid_dtype``, ``dtype_is_complex``,
+(``is_valid_dtype``, ``is_lat_data_dtype``, ``dtype_is_complex``,
 ``dtype_is_integer``, ``dtype_name``, ``dtype_from_name`` returning
-``DataType`` with unknown/``"None"`` -> ``None``, ``can_cast``). The removed
+``DataType`` with unknown/``"None"`` -> ``None``, ``dtype_itemsize``,
+``dtype_format``, ``dtype_shape``, ``dtype_byte_size``, ``can_cast``). The removed
 ``LatDataElementTraits`` struct/specializations are replaced by the public
 ``IsBasicLatDataType`` trait.
 The installed self-contained ``type-traits.h`` (``qacc.h``, ``<cstdint>``,
 ``<string>`` + ``<type_traits>``) owns ``QLAT_ENABLE_IF``, its no-default
-``QLAT_ENABLE_IF_ND`` companion, and the six generic primary trait structs
+``QLAT_ENABLE_IF_ND`` companion, and the seven generic primary trait structs
 ``IsBasicDataType``, ``IsDataValueType``, ``IsDataVectorType``,
-``IsGetDataType``, ``IsDataContainerType`` and ``IsBasicLatDataType`` in
+``IsGetDataType``, ``IsDataContainerType``, ``IsBasicLatDataType`` and
+``IsBasicFieldType`` in
 ``namespace qlat``; the specializations remain in their original headers. The
 former ``GetBasicDataType`` name is removed (no alias; use
 ``IsDataContainerType``, whose primary has ``value=false``,
 ``ElementaryType``/``get_type_name()`` and whose ten qlat wrapper
 specializations set ``value`` conditionally from ``IsBasicDataType``:
-``Field``/``SelectedField``/``vector`` inner types, ``ColorMatrixT<D>`` for
+``FieldT``/``SelectedFieldT``/``SelectedPointsT``/``vector`` inner types, ``ColorMatrixT<D>`` for
 ``GaugeFieldT<D>``, ``WilsonMatrixT<D>`` for ``Propagator4dT<D>``, so
 unsupported-inner wrappers are false). The separate installed
 qlat-level ``qlat/qlat/include/qlat/type-traits.h`` owns the
@@ -353,7 +363,7 @@ access is
 ``qlat-utils/include/qlat-utils/utils.h`` (``get_data``/``get_data_const`` on
 ``DataView``; includes ``data-view.h``). Generic traits live in
 ``qlat-utils/include/qlat-utils/type-traits.h`` (installed and self-contained;
-the two SFINAE macros plus the six generic primary trait structs; use
+the two SFINAE macros plus the seven generic primary trait structs; use
 ``std::is_same_v`` directly; ``complex.h`` includes it for compatibility;
 ``IsMpiDataType``'s primary is in ``qlat/qlat/include/qlat/type-traits.h``,
 with its specializations in ``qlat/mpi.h``).
@@ -469,7 +479,3 @@ Support ``np.asarray(sp)``.
    SelectedPointsBase.load_str
    SelectedPointsBase.to_numpy
    SelectedPointsBase.from_numpy
-   SelectedPointsRealD.save
-   SelectedPointsRealD.load
-   SelectedPointsRealD.to_lat_data
-   SelectedPointsRealD.from_lat_data

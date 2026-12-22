@@ -42,9 +42,9 @@ On the C++ side, the installed `qlat/qlat/include/qlat/type-traits.h` header
 (includes only `<mpi.h>` and `<string>`) owns the `IsMpiDataType` primary
 trait; `qlat/mpi.h` includes it and retains the five specializations
 (`int8_t`, `int32_t`, `int64_t`, `RealF`, `RealD`) plus the
-`is_mpi_datatype`/`get_mpi_datatype` helpers. The six generic primary traits
+`is_mpi_datatype`/`get_mpi_datatype` helpers. The seven generic primary traits
 (`IsBasicDataType`, `IsDataValueType`, `IsDataVectorType`, `IsGetDataType`,
-`IsDataContainerType`, `IsBasicLatDataType`) live in the qlat-utils
+`IsDataContainerType`, `IsBasicLatDataType`, `IsBasicFieldType`) live in the qlat-utils
 `type-traits.h`; `IsBasicLatDataType`'s six specializations are in
 `data-type.h`.
 
@@ -179,7 +179,13 @@ Python methods wrap them and return self/copy (ignoring the C++ `Int`).
 `bcast(LatDataT<T>&, Int)` remains `void`; in-place `glb_sum_in_place` on
 `LatDataT<T>`, scalar `T&` and `Vector<M>` returns `Int`; out-of-place
 `glb_sum` remains. The Python methods expose the single `LatData` class. The
-MPI protocol versions and golden bytes are unchanged, and payloads are
+copying C++ `glb_sum(const LatData&)` reduces a deep-assigned working copy
+(`LatData work; work = ld;` in `collective_glb_sum_core`), so its source and
+any shared aliases are untouched; the in-place form writes the target's payload
+at the final stage. `TestGlbSumLatData.test_glb_sum_method_preserves_source`
+guards all six dtypes at 1 and 2 ranks, and the 2-rank `docs-lat_data.py` and
+`lat-data-mpi-collectives.py` examples pass in default and CUDA with unchanged
+references. The MPI protocol versions and golden bytes are unchanged, and payloads are
 canonical element-byte images (complex data is stored directly as
 `ComplexD`/`ComplexF` elements; the hidden trailing `re-im` dimension and the
 metadata/`re-im`-split logic exist only in the `.lat` codec). MPI

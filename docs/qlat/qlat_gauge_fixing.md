@@ -20,7 +20,7 @@ Source: `qlat/qlat/gauge_fixing.pyx` (C++ core in
 ## Overview
 
 `qlat.gauge_fixing` implements **Landau gauge fixing** and **Coulomb gauge
-fixing** on a distributed `GaugeField` (`Field<ColorMatrix>`) with a plain
+fixing** on a distributed `GaugeField` (`FieldT<ColorMatrix>`) with a plain
 local iterative scheme: every site is updated by the local gauge
 transformation that increases the gauge functional.  There is **no Fourier
 acceleration and no FFT**.  The site loops live in C++; the Python layer only
@@ -182,7 +182,7 @@ Two sweeps' worth of passes are fused, which matters on a GPU where every
 `qacc_for` is a kernel launch followed by a device synchronisation:
 
 - the per-site functional and divergence densities are evaluated in **one**
-  pass, held as the two components of a single `Field<RealD>`, and reduced by
+  pass, held as the two components of a single `FieldT<RealD>`, and reduced by
   **one** `field_glb_sum`, so the whole reduction is a single host sum plus a
   single `MPI_Allreduce` instead of two of each;
 - the four link updates of [Eq. (5)](#algorithm) run as **one** pass with the

@@ -387,19 +387,26 @@ properties of `Field`, `SelectedField`, `SelectedPoints`, `PointsSelection`
 and `FieldSelection` also return detached `Geometry` copies; editing such a
 copy does not change the underlying field or selection.
 
-On the C++ side `Field` and `SelectedField` store `box<Geometry>`. Cheap
-copies (including `Field`/`SelectedField` copy construction and
-`copy-on-write`-style handle reuse via `box<Geometry>`/`swap_box_handles`)
-share the geometry through `MemoryView`, but updates install a fresh owning
-`Geometry` rather than mutating geometry reachable through a shared, cached or
-aliased handle. `set_geo`/`set_geo_eo` (C++ only) validate and reinstall the
-geometry; `Field::init`/`init_zero`, `SelectedField` copy assignment and
-`as_type`, `set_field_from_pointer` and the geometry cache box helpers likewise
-allocate fresh geometry. `set_field_from_pointer` has no `is_copy`: it shares an
-existing bank slot found by `memory_view_find_bank_slot` and installs fresh
-geometry. Geometry cache getters return `const Geometry&`, and
-`make_geo_from_psel` / `set_geo_from_psel` keep `PointsSelection` geometry
-interop independent of the source storage.
+On the C++ side `Field` and `SelectedField` store `box<Geometry>`. Geometry
+boxes are always `MemType::Both` (host+Acc in CUDA/HIP builds, host-only in
+CPU-only builds): `set_geo_box` ignores its `MemType` argument and installs a
+fresh owning `Both` geometry, `ensure_geo_box_both`/`copy_geo_box_both` enforce
+`Both` for shared/copied handles, and `swap_geo_boxes` enforces `Both` on both
+swapped boxes. Default construction, init, copy/move construction, copy/move
+assignment, generic `Field`/`SelectedField` handles, `FieldSelection`'s
+`FieldRank`/`FieldIndex`, caches and `set_geo_from_psel` all maintain `Both`,
+while `set_mem_type` changes only the field payload. Cheap copies (including
+`Field`/`SelectedField` copy construction and copy-on-write-style handle reuse
+via `box<Geometry>`/`swap_box_handles`) share the geometry through `MemoryView`,
+but updates install a fresh owning `Geometry` rather than mutating geometry
+reachable through a shared, cached or aliased handle. `set_geo`/`set_geo_eo`
+(C++ only) validate and reinstall the geometry; `FieldT`/`SelectedFieldT`
+`init`/`init_zero`, copy assignment, `as_type`, `set_field_from_pointer` and the
+geometry cache box helpers likewise allocate fresh `Both` geometry.
+`set_field_from_pointer` has no `is_copy`: it shares an existing bank slot found
+by `memory_view_find_bank_slot` and installs fresh geometry. Geometry cache
+getters return `const Geometry&`, and `make_geo_from_psel` / `set_geo_from_psel`
+keep `PointsSelection` geometry interop independent of the source storage.
 
 `Field`/`SelectedField` `swap_sp_cast(f1, geo=None)` follows the same rule:
 it returns the resulting `Geometry` (the caller rebinds the variable), and

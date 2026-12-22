@@ -84,11 +84,10 @@ a list of `FieldBase` objects. Returns a list (or single field if one was given)
 
 | Function | Description |
 |---|---|
-| `qnorm_field(f)` | Per-site squared norm; returns `SelectedFieldRealD` or `SelectedPointsRealD` |
+| `qnorm_field(f)` | Per-site squared norm; returns the corresponding RealD generic `Field`/`SelectedField`/`SelectedPoints` (same family as the input) |
 | `sqrt_field(f)` | Element-wise square root; dispatches by field type |
 
-`sqrt_field` supports `FieldRealD`, `SelectedFieldRealD`, and
-`SelectedPointsRealD`. The underlying type-specific helpers are
+`sqrt_field` supports RealD generic `Field`, `SelectedField`, and `SelectedPoints` (`dtype is ElemTypeRealD`). The underlying type-specific helpers are
 `sqrt_field_real_d`, `sqrt_selected_field_real_d`, and
 `sqrt_selected_points_real_d`.
 
@@ -96,13 +95,13 @@ a list of `FieldBase` objects. Returns a list (or single field if one was given)
 
 ```python
 sf = field_shift(f, shift)        # shift any FieldBase
-sf = field_char_shift(f, shift)   # shift a FieldChar directly
+sf = field_char_shift(f, shift)   # shift a Field directly
 ```
 
 | Function | Description |
 |---|---|
 | `field_shift(f, shift)` | Return a new shifted copy of `f`; `self` is unchanged |
-| `field_char_shift(f, shift)` | Low-level shift for `FieldChar` |
+| `field_char_shift(f, shift)` | Low-level shift for `Field` |
 
 `shift` is a `Coordinate` specifying the cyclic displacement. Roughly:
 `shifted_field[(xg + shift) % total_site] == original_field[xg]`.
@@ -121,8 +120,8 @@ shuffle_field_back(f, f_list, new_size_node)   # reassemble in-place
 |---|---|
 | `shuffle_field(f, new_size_node)` | Split `f` into sub-fields for the new node layout |
 | `shuffle_field_back(f, f_list, new_size_node)` | Reassemble `f` from shuffled sub-fields (modifies `f` in-place) |
-| `shuffle_field_char(f, new_size_node)` | Low-level shuffle for `FieldChar` |
-| `shuffle_field_char_back(fc, f_list, new_size_node)` | Low-level reassemble for `FieldChar` |
+| `shuffle_field_char(f, new_size_node)` | Low-level shuffle for `Field` |
+| `shuffle_field_char_back(fc, f_list, new_size_node)` | Low-level reassemble for `Field` |
 
 ## Examples
 
@@ -132,7 +131,7 @@ import qlat as q
 q.begin_with_mpi([[1, 1, 1, 4]])
 
 geo = q.Geometry(q.Coordinate([4, 4, 4, 8]))
-f = q.FieldRealD(geo, 1)
+f = q.Field(q.ElemTypeRealD, geo, 1)
 f.set_zero()
 
 # Expand the field halo by 1 site on each side
@@ -140,7 +139,7 @@ f_e = q.field_expanded(f, 1, 1)
 print(f"Expanded n_sites: {f_e.n_sites}")
 
 # FFT (forward, spatial only) — requires ComplexD field
-f_c = q.FieldComplexD(geo, 1)
+f_c = q.Field(q.ElemTypeComplexD, geo, 1)
 f_c.set_zero()
 fft = q.mk_fft(True, is_only_spatial=True)
 f_fft = fft * f_c

@@ -59,8 +59,12 @@ The five propagator/field types are:
 | `SpinProp` | `SpinMatrix` (4x4) | Full-volume spin propagator (no colour index) |
 | `FermionField4d` | `WilsonVector` (12-component) | Single fermion field |
 
-Each class enforces `multiplicity == 1` — there is exactly one matrix or
-vector element per site.
+Each class is a convenience subclass of the generic field handle with fixed
+dtype and `multiplicity == 1` — there is exactly one matrix or vector element
+per site: `Prop`/`SelProp`/`PselProp` fix `WilsonMatrix`, `SpinProp` fixes
+`SpinMatrix`, and `FermionField4d` fixes `WilsonVector`. `Prop` inherits from
+`Field`, `SelProp` from `SelectedField`, `PselProp` from `SelectedPoints`, and
+the other two from `Field`.
 
 `Prop` stores a 12x12 complex matrix (4 spin x 3 colour) at every lattice
 site.  `SelProp` and `PselProp` are selected-site variants used for
@@ -75,7 +79,7 @@ counterpart used in QED corrections.  `FermionField4d` is a single
 ### `Prop`
 
 ```python
-class Prop(FieldWilsonMatrix)
+class Prop(Field)
 ```
 
 Full-volume propagator.  Each site stores one `WilsonMatrix` (12x12
@@ -99,7 +103,7 @@ complex matrix, with multiplicity equal to $1$).
 ### `SelProp`
 
 ```python
-class SelProp(SelectedFieldWilsonMatrix)
+class SelProp(SelectedField)
 ```
 
 Propagator defined on a field selection (a subset of lattice sites).
@@ -121,7 +125,7 @@ Propagator defined on a field selection (a subset of lattice sites).
 ### `PselProp`
 
 ```python
-class PselProp(SelectedPointsWilsonMatrix)
+class PselProp(SelectedPoints)
 ```
 
 Propagator defined on a points selection (an ordered list of sites).
@@ -145,7 +149,7 @@ Propagator defined on a points selection (an ordered list of sites).
 ### `SpinProp`
 
 ```python
-class SpinProp(FieldSpinMatrix)
+class SpinProp(Field)
 ```
 
 Full-volume spin propagator (4x4 complex matrix, no colour index).
@@ -163,13 +167,13 @@ Used for QED corrections.
 | Method | Description |
 |---|---|
 | `get_elem_sm(index, m=0) -> SpinMatrix` | Return the spin matrix at site `index` |
-| `glb_sum_tslice(t_dir=3) -> SelectedPointsSpinMatrix` | Sum over each time slice |
+| `glb_sum_tslice(t_dir=3) -> SelectedPoints` | Sum over each time slice |
 | `__getstate__` / `__setstate__` | Pickle support (single-node only) |
 
 ### `FermionField4d`
 
 ```python
-class FermionField4d(FieldWilsonVector)
+class FermionField4d(Field)
 ```
 
 A single 12-component fermion field (one `WilsonVector` per site).
@@ -228,11 +232,11 @@ around `set_wall_src`.
 ### `set_rand_vol_u1` / `mk_rand_vol_u1`
 
 ```python
-set_rand_vol_u1(fu1: FieldComplexD, geo: Geometry,
+set_rand_vol_u1(fu1: Field, geo: Geometry,
                 multiplicity: int, rs: RngState) -> None
 
 mk_rand_vol_u1(geo: Geometry, multiplicity: int,
-               rs: RngState) -> FieldComplexD
+               rs: RngState) -> Field
 ```
 
 Generate a volume-filling random U(1) field.  `mk_rand_vol_u1` creates
@@ -241,9 +245,9 @@ and returns the field; `set_rand_vol_u1` fills an existing one.
 ### `set_rand_vol_u1_src` / `mk_rand_vol_u1_src`
 
 ```python
-set_rand_vol_u1_src(prop_src: Prop, fu1: FieldComplexD) -> None
+set_rand_vol_u1_src(prop_src: Prop, fu1: Field) -> None
 
-mk_rand_vol_u1_src(fu1: FieldComplexD) -> Prop
+mk_rand_vol_u1_src(fu1: Field) -> Prop
 ```
 
 Construct a random-U1 volume source from a U(1) field `fu1`.  The source
@@ -252,7 +256,7 @@ propagator is proportional to `fu1`.
 ### `mk_rand_u1_src`
 
 ```python
-mk_rand_u1_src(sel, rs: RngState) -> tuple[Prop, FieldComplexD]
+mk_rand_u1_src(sel, rs: RngState) -> tuple[Prop, Field]
 ```
 
 Create a random-U1 source on selected sites.  `sel` can be a
@@ -263,7 +267,7 @@ Returns `(prop_src, fu1)` where `fu1` stores the random U(1) numbers.
 ### `get_rand_u1_sol`
 
 ```python
-get_rand_u1_sol(prop_sol: Prop, fu1: FieldComplexD,
+get_rand_u1_sol(prop_sol: Prop, fu1: Field,
                 sel) -> SelProp | PselProp
 ```
 
@@ -332,7 +336,7 @@ sol = fft_b * q.free_mom_invert(fft_f * src, mass=m, m5=m5, momtwist=t)
 ### `invert_qed`
 
 ```python
-invert_qed(sp_src: SpinProp, gf1: FieldComplexD,
+invert_qed(sp_src: SpinProp, gf1: Field,
            mass: float, m5: float, ls: int, *,
            t_wick_phase_factor_arr=None,
            is_dagger: bool = False,
@@ -346,7 +350,7 @@ spin-propagator sources.  Used for electromagnetic corrections.
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `sp_src` | `SpinProp` | — | Spin-propagator source |
-| `gf1` | `FieldComplexD` | — | Left-expanded QED gauge field |
+| `gf1` | `Field` | — | Left-expanded QED gauge field |
 | `mass` | `float` | — | Fermion mass |
 | `m5` | `float` | — | DWF fifth-dimensional mass |
 | `ls` | `int` | — | Fifth-dimensional extent |
@@ -416,7 +420,7 @@ or `PselProp`.
 ### `free_scalar_mom_invert`
 
 ```python
-free_scalar_mom_invert(f: FieldComplexD, mass: float,
+free_scalar_mom_invert(f: Field, mass: float,
                        momtwist: CoordinateD = None) -> None
 ```
 
@@ -427,7 +431,7 @@ defaults to zero when `None`.
 ### `free_scalar_deriv_mom`
 
 ```python
-free_scalar_deriv_mom(f: FieldComplexD, deriv, momtwist: CoordinateD = None, *,
+free_scalar_deriv_mom(f: Field, deriv, momtwist: CoordinateD = None, *,
                       even_deriv_kernel: str = None) -> None
 ```
 
@@ -481,9 +485,9 @@ sol = q.mk_fft(is_forward=False, is_normalizing=True) * f
 ### `free_scalar_invert`
 
 ```python
-free_scalar_invert(src: FieldComplexD, mass: float, *,
+free_scalar_invert(src: Field, mass: float, *,
                    momtwist: CoordinateD = None,
-                   mode_fft: int = 1) -> FieldComplexD
+                   mode_fft: int = 1) -> Field
 ```
 
 Compute the free-scalar inverse of a complex field in position space.
@@ -493,11 +497,11 @@ Transforms to momentum space, applies the inverse, and transforms back.
 ### `free_scalar_invert_deriv`
 
 ```python
-free_scalar_invert_deriv(src: FieldComplexD, mass: float, *,
+free_scalar_invert_deriv(src: Field, mass: float, *,
                          momtwist: CoordinateD = None,
                          mode_fft: int = 1,
                          deriv=None,
-                         even_deriv_kernel: str = None) -> FieldComplexD
+                         even_deriv_kernel: str = None) -> Field
 ```
 
 Position-space entry point for the derivative of the free scalar inverse.

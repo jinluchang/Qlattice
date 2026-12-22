@@ -113,13 +113,13 @@ in the ``./scripts`` flow it is installed by ``./scripts/qlat.sh``.
    PointsSelection
 
    FieldBase
-   FieldRealD
+   Field
 
    SelectedFieldBase
-   SelectedFieldRealD
+   SelectedField
 
    SelectedPointsBase
-   SelectedPointsRealD
+   SelectedPoints
 
 Utilities
 ---------
@@ -139,28 +139,30 @@ Self-Checks
 -----------
 
 The tests are a standard-library ``unittest`` suite in ``qlat/tests/`` — **8
-test modules, 186 tests** (45 + 16 + 32 + 15 + 57 + 5 + 6 + 10);
-``test_lat_data.py`` has 57 tests, ``test_constvector_contract.py`` has 5
-``ConstVector``/``get_data_const`` contract tests and
-``test_memtype_both_contract.py`` has 6 ``MemType::Both`` static guard tests
-(including the task-242 no-Both-probe/sync-helper guard, the task-262
-Cython/PXD ``p_acc`` guard, and the new ``test_api_functions_with_static_state_are_out_of_line`` guard), and
-``test_geometry_cow.py`` has 10 Geometry copy-on-write tests (8 static/Cython/
+test modules, 197 tests** (46 + 16 + 32 + 15 + 66 + 5 + 6 + 11);
+``test_lat_data.py`` has 66 tests (including the 4 ``TestCoordinateContainers``
+tests, the 2 ``TestGenericFieldCythonGuards`` tests,
+``TestSelectedPointsAdapter.test_pselprop_default_multiplicity_advanced_setitem``,
+and the new ``TestGlbSumLatData.test_glb_sum_method_preserves_source`` source-preservation test),
+``test_constvector_contract.py`` has 5 ``ConstVector``/``get_data_const``
+contract tests, ``test_memtype_both_contract.py`` has 6 ``MemType::Both`` static
+guard tests (including the task-242 no-Both-probe/sync-helper guard, the
+task-262 Cython/PXD ``p_acc`` guard, and the
+``test_api_functions_with_static_state_are_out_of_line`` guard), and
+``test_geometry_cow.py`` has 11 Geometry copy-on-write tests (8 static/Cython/
 example guards including ``test_no_field_selected_view_apis``, a C++ contract
-compile/run harness, and a Python ``swap_sp_cast`` return/immutability check);
-all static guard tests pass against the headers. With the task-262 Memory ownership refactor and non-plain vector fix, the qlat
-Nix install check reports **184 passed, 2 skipped, 564 subtests** (7.07 s
-default, 21.62 s CUDA, 21.55 s cudasupport), where the two skipped static guards
-reference the sibling qlat-utils/examples-py trees absent from the qlat-only
-source build (build logs ``tmp/memown-*-build*.log``). The direct one-rank suite
-reports **186 passed** (9.41 s default, 20.36 s CUDA, 20.91 s cudasupport; no
-subtest count in that direct environment). The full two-rank suite was not
-rerun; the last default two-rank check ran only ``tests/test_mpi.py`` and
-reported **32 passed per rank** (0.35/0.34 s). The full ``--group tests`` gate
-was not rerun for this refactor (**gate held**); ``lint.py --check`` and
-``git diff --check`` were not rerun for this docs-only pass. The C++
-``dist-io`` and ``selected-field`` examples passed in default, CUDA and
-cudasupport (exit 0; ``tmp/memown-examples-*``). The previous task-262
+compile/run harness, a Python ``swap_sp_cast`` return/immutability check, and
+``test_copy_without_data_allocates_fresh_metadata_preserving_objects``); all
+static guard tests pass against the headers. Current evidence for the CUDA-memory fix, geometry-box `Both`, LatData MPI shared-copy and smear/prop_smear box-Both pass is the smear-fix build: the default build (`tmp/task202f-smear-fix-default1.log`, exit 0, 11 builds) reports qlat **195 passed, 2 skipped, 592 subtests** in 8.44 s; the CUDA build (`tmp/task202f-smear-fix-cuda1.log`, exit 0, 11 builds) reports qlat-cuda **195 passed, 2 skipped, 592 subtests** in 25.33 s; the cudasupport build (`tmp/task202f-smear-fix-cudasupport1.log`, exit 0, 11 builds) reports qlat-cudasupport **195 passed, 2 skipped, 592 subtests** in 25.25 s. qlat-utils source is unchanged from the LatData-MPI-copy pass: its install checks were nix-cache hits in these rebuilds, with current-source evidence **694 passed, 3083 subtests** in `tmp/latdata-mpi-copy-default1.log` (9.12 s default) and `tmp/latdata-mpi-copy-cuda1.log` (37.94 s CUDA); cudasupport is also unchanged/cache-hit with no fresh timing. The 4-rank `smear-tests` example passes in default, CUDA and cudasupport with actual Makefile CHECK diffs identical to the reference (`tmp/task202f-smear-fixed-default.log`, `tmp/task202f-smear-fixed-cuda.log`, `tmp/task202f-smear-fixed-cudasupport.log`; checkdiff files 0 bytes). The 2-rank `prop-smear`/`smear-api` examples pass in CUDA and cudasupport with identical CHECK diffs (`tmp/task202f-prop-smear-cuda.log`, `tmp/task202f-prop-smear-cudasupport.log`, `tmp/task202f-smear-api-cuda.log`, `tmp/task202f-smear-api-cudasupport.log`). The new `TestSmearParity.test_prop_smear_standard_constant_field_is_preserved` fails pre-fix in CUDA/cudasupport (`tmp/task202f-newtest-prefix-cuda.log`, `tmp/task202f-newtest-prefix-cudasupport.log`: 2 failed, 1 passed) and passes post-fix at 1 and 2 ranks in default/CUDA/cudasupport (`tmp/task202f-newtest-default.log`, `tmp/task202f-newtest-2rank-default.log`, `tmp/task202f-newtest-2rank-cuda.log`, `tmp/task202f-newtest-2rank-cudasupport.log`: 1 passed, 2 subtests per rank). No cudasupport qlat-utils timing is current; the full `--group tests` gate was **held**; this docs-only pass makes no source/test/example/commit edits and does not rerun builds, tests, lint, the full-tree diff or the gate. Test details: qlat now has **197 tests** (46 + 16 + 32 + 15 + 66 + 5 + 6 + 11; the new test adds 1 test/+2 subtests); qlat-utils `TestExtendedDataTypeClass` (2 tests: `test_extended_members_and_derived_metadata`, `test_extended_aliases_and_latdata_rejection`); qlat `test_ref_parity.py` has 46 tests including the new `TestSmearParity.test_prop_smear_standard_constant_field_is_preserved` (2 subtests for spatial/time smearing, fails pre-fix CUDA/cudasupport); `TestCoordinateContainers` (4 tests: `test_elemtype_metadata_and_type_classes`, `test_generic_dtype_forms_and_removed_factory_names`, `test_coordinate_field_buffers_copy_and_assign`, `test_coordinate_selected_field_and_points_buffers`), `TestGenericFieldCythonGuards` (2 tests: `test_no_templated_cython_field_declarations`, `test_field_handles_are_generic_non_template_classes`), `TestSelectedPointsAdapter.test_pselprop_default_multiplicity_advanced_setitem`, `test_geometry_cow.py`'s `test_copy_without_data_allocates_fresh_metadata_preserving_objects` and C++ `test_geometry_box_both_lifecycle` harness, and `TestGlbSumLatData.test_glb_sum_method_preserves_source` (all six dtypes, 1 and 2 ranks) with the extended `test_glb_sum_copy_all_dtypes_and_shapes` source-preservation assertion after `q.glb_sum` dispatch. The C++ `examples-cpp/lat-data` probe continues to verify shared copy construction and independent deep assignment. Previous evidence is historical: the LatData-MPI-copy build before this smear fix (`tmp/latdata-mpi-copy-default1.log`, exit 0, 12 builds: qlat-utils 694/3083 in 9.12 s, qlat 194+2 skipped/590 in 8.43 s; `tmp/latdata-mpi-copy-cuda1.log`, exit 0, 12 builds: qlat-utils-cuda 694/3083 in 37.94 s, qlat-cuda 194+2 skipped/590 in 24.24 s) with its 2-rank targeted `glb_sum` 11 passed/55 deselected, full 2-rank `test_lat_data.py` 66 passed per rank and 2-rank `docs-lat_data.py`/`lat-data-mpi-collectives.py` passes; the geometry-build default/CUDA runs (`tmp/geobox-build-default4.log`: qlat-utils 694/3083 in 9.14 s, qlat 193+2 skipped/584 in 8.65 s; `tmp/geobox-build-cuda1.log`: qlat-utils-cuda 694/3083 in 39.19 s, qlat-cuda 193+2 skipped/584 in 24.26 s) and their example passes (`tmp/geobox-qtopo-cuda.log`, `tmp/geobox-lat-data-default2.log`, `tmp/geobox-lat-data-cuda2.log`); the pre-geometry build14 evidence (`tmp/build-current14.log`, `tmp/build-current14-cuda.log`: qlat-utils 694/3083 in 9.14 s / 38.02 s, qlat 193+2 skipped/584 in 7.75 s / 22.74 s) and the old C++ `lat-data --cuda` run in `tmp/geobox-lat-data-cuda.log` (wrapper exit 0 but 2 probe failures) are also historical; the earlier targeted serial CUDA rerun of 3 tests (build14) was not rerun for later passes. The previous build10
+evidence (``tmp/build-current10.log``: 192 passed, 2 skipped, 584 subtests in
+7.72 s) and large FieldT/type-erasure build20 evidence
+(``tmp/field-generic-build20.log``: 188 passed, 2 skipped, 572 subtests in 6.97
+s; docs derivation failed on stale concrete-class autosummary) are historical. The previous task-262 Memory ownership
+refactor and non-plain vector fix qlat Nix install check reported **184 passed,
+2 skipped, 564 subtests** (7.07 s default, 21.62 s CUDA, 21.55 s cudasupport),
+with direct one-rank suite **186 passed** (9.41 s default, 20.36 s CUDA, 20.91 s
+cudasupport; no subtest count in that direct environment); the last two-rank
+run reported **32 passed per rank** (0.35/0.34 s). The previous task-262
 external-memory and remaining view-API cleanup Nix checks reported **184
 passed, 2 skipped, 564 subtests** (7.16 s default, 21.99 s CUDA, 21.94 s
 cudasupport) and its direct one-rank suite **186 passed, 564 subtests** (7.84 s
@@ -184,24 +186,28 @@ subtests (8.00 s default, 22.02 s CUDA) and 181 passed, 2 skipped, 564 subtests
 reported **174 passed per rank** (0 skipped; 4.69 s and 4.67 s; that
 environment lacks pytest-subtests, so it reports no subtest counts); the
 follow-up did not rerun the two-rank suite; the earlier task-262 memory-device run reported
-184 passed, 566 subtests per rank in both builds. The modules cover: 45
+184 passed, 566 subtests per rank in both builds. The modules cover: 46
 numerical parity tests against the pure-NumPy
-``qlat_ref`` (``test_ref_parity.py``), 16 interface-parity tests
+``qlat_ref`` (``test_ref_parity.py``, including the new
+``TestSmearParity.test_prop_smear_standard_constant_field_is_preserved``),
+16 interface-parity tests
 (``test_ref_interface_parity.py``), 32 MPI tests including 7
 ``TestMpiAutoError`` tests (``test_mpi.py``), 15 tests of the import guard itself
-(``test_path_guard.py``), 57 LatData tests in ``test_lat_data.py`` (exports and
-the ``DataType`` API, ``bcast``/``glb_sum`` collectives, collective load with
+(``test_path_guard.py``), 66 LatData tests in ``test_lat_data.py`` (exports,
+the extended ``DataType`` API, coordinate container buffer/copy tests, generic field Cython guards, ``bcast``/``glb_sum`` collectives (including the new source-preservation test), collective load with
 Cython preflight, PointsSelection/SelectedPoints adapters, ``contract_*``
 wrappers, and the Cython/C++ static guards, including enum-order,
 underlying-type, member-name pickle/string-policy, and the
 ``TestFieldSelectedGuardContract`` Field/Selected class-head and Geometry
-basic-type checks), 5 ``ConstVector``/``get_data_const`` contract tests
+basic-type checks, ``TestCoordinateContainers`` 4 coordinate tests, and ``TestGenericFieldCythonGuards`` 2 tests),
+5 ``ConstVector``/``get_data_const`` contract tests
 (``test_constvector_contract.py``), 6 ``MemType::Both`` static guard tests in
 ``test_memtype_both_contract.py`` (3 wrapper/FieldG/``vector_gpu`` rejection
 guards plus the task-242 no-Both-probe/sync-helper guard, the task-262
 Cython/PXD ``p_acc`` guard, and the new ``test_api_functions_with_static_state_are_out_of_line`` guard), and
-10 Geometry COW
-tests (``test_geometry_cow.py``).
+11 Geometry COW
+tests (``test_geometry_cow.py``, including
+``test_copy_without_data_allocates_fresh_metadata_preserving_objects``).
 These are the cross-checks that used to live in ``qlat-ref/tests/``; ``qlat``
 owns them because it is the package that depends on ``qlat_ref``, now as an
 unconditional check-time dependency.  The suite is part of the source tree and
@@ -255,7 +261,7 @@ or, from the repository root::
 
     python3 -m unittest discover -s qlat/tests -t qlat -v
 
-Measured for the task-262 Memory ownership refactor and non-plain vector fix: the
+For the previous task-262 Memory ownership refactor and non-plain vector fix, the
 qlat Nix install checks report **184 passed, 2 skipped, 564 subtests** (7.07 s
 default, 21.62 s CUDA, 21.55 s cudasupport), the two skips being the sibling-tree
 static guards absent from a qlat-only source build (build logs

@@ -28,7 +28,7 @@ Source: `qlat/qlat/hmc.pyx`
 `hmc` provides the building blocks for a Hybrid Monte Carlo (HMC) simulation of
 pure SU(3) lattice gauge theory. The key components are:
 
-- **`GaugeMomentum`** — a `FieldColorMatrix` with multiplicity 4 (one
+- **`GaugeMomentum`** — a generic `Field` (dtype `ColorMatrix`) subclass with multiplicity 4 (one
   anti-Hermitian matrix per spacetime direction) representing the conjugate
   momentum to the gauge field.
 - **Hamiltonian evaluation** — `gm_hamilton_node` (kinetic energy) and
@@ -55,7 +55,8 @@ the momentum after every MD step — see
 
 ## `GaugeMomentum` Class
 
-`GaugeMomentum` is a subclass of `FieldColorMatrix` with fixed multiplicity 4
+`GaugeMomentum` is a convenience subclass of the generic `Field` with fixed
+dtype `ColorMatrix` and fixed multiplicity 4
 (one anti-Hermitian 3x3 matrix per direction). It serves as the conjugate
 momentum field in HMC.
 
@@ -76,7 +77,7 @@ GaugeMomentum(geo: Geometry = None)
 Fill the momentum field with Gaussian random anti-Hermitian matrices drawn
 from `rng` with standard deviation `sigma`.
 
-#### `set_rand_fa(mf: FieldRealD, rng: RngState)`
+#### `set_rand_fa(mf: Field, rng: RngState)`
 
 Fill the momentum field with Gaussian random anti-Hermitian matrices using a
 per-site, per-direction weight from `mf` (multiplicity 4). This is used for
@@ -100,7 +101,7 @@ Fill `gm` with Gaussian random anti-Hermitian matrices (standard deviation
 #### `set_rand_gauge_momentum_fa(gm, mf, rng)`
 
 ```python
-set_rand_gauge_momentum_fa(gm: GaugeMomentum, mf: FieldRealD, rng: RngState) -> None
+set_rand_gauge_momentum_fa(gm: GaugeMomentum, mf: Field, rng: RngState) -> None
 ```
 
 Flavour-action variant: weight each direction by the corresponding element of
@@ -122,7 +123,7 @@ directions.
 #### `gm_hamilton_node_fa(gm, mf) -> float`
 
 ```python
-gm_hamilton_node_fa(gm: GaugeMomentum, mf: FieldRealD) -> float
+gm_hamilton_node_fa(gm: GaugeMomentum, mf: Field) -> float
 ```
 
 Flavour-action variant of the kinetic energy, weighted by `mf`.
@@ -159,7 +160,7 @@ Dual (adjoint) evolution: `U <- U * exp(-i * step_size * P_dual)`.
 #### `gf_evolve_fa(gf, gm, mf, step_size)`
 
 ```python
-gf_evolve_fa(gf: GaugeField, gm: GaugeMomentum, mf: FieldRealD, step_size: float) -> None
+gf_evolve_fa(gf: GaugeField, gm: GaugeMomentum, mf: Field, step_size: float) -> None
 ```
 
 Flavour-action variant of `gf_evolve`, weighted per-site/direction by `mf`.
@@ -167,7 +168,7 @@ Flavour-action variant of `gf_evolve`, weighted per-site/direction by `mf`.
 #### `gf_evolve_fa_dual(gf, gm_dual, mf_dual, step_size)`
 
 ```python
-gf_evolve_fa_dual(gf: GaugeField, gm_dual: GaugeMomentum, mf_dual: FieldRealD, step_size: float) -> None
+gf_evolve_fa_dual(gf: GaugeField, gm_dual: GaugeMomentum, mf_dual: Field, step_size: float) -> None
 ```
 
 Flavour-action dual evolution.
@@ -247,7 +248,7 @@ implemented.
 
 ```python
 project_gauge_transform(gm: GaugeMomentum, gm_dual: GaugeMomentum,
-                        mf: FieldRealD, mf_dual: FieldRealD) -> float
+                        mf: Field, mf_dual: Field) -> float
 ```
 
 Project out the pure gauge-transformation component from the momentum fields.
@@ -257,7 +258,7 @@ Returns the projected norm.
 
 ```python
 set_gauge_transform_momentum(gm: GaugeMomentum, gm_dual: GaugeMomentum,
-                             gtm: FieldColorMatrix) -> None
+                             gtm: Field) -> None
 ```
 
 Set `gm` and `gm_dual` so that a combined evolution with `gf_evolve` and
@@ -270,7 +271,7 @@ Set `gm` and `gm_dual` so that a combined evolution with `gf_evolve` and
 #### `set_anti_hermitian_matrix_from_basis(fc, basis)`
 
 ```python
-set_anti_hermitian_matrix_from_basis(fc: FieldColorMatrix, basis: FieldRealD) -> None
+set_anti_hermitian_matrix_from_basis(fc: Field, basis: Field) -> None
 ```
 
 Convert a real-valued basis representation to anti-Hermitian matrices:
@@ -285,7 +286,7 @@ where `T_a` are the 8 SU(3) generators satisfying `T_a^dag = -T_a` and
 #### `set_basis_from_anti_hermitian_matrix(basis, fc)`
 
 ```python
-set_basis_from_anti_hermitian_matrix(basis: FieldRealD, fc: FieldColorMatrix) -> None
+set_basis_from_anti_hermitian_matrix(basis: Field, fc: Field) -> None
 ```
 
 Inverse of `set_anti_hermitian_matrix_from_basis`: extract the 8-component
@@ -452,8 +453,8 @@ q.begin_with_mpi(size_node_list)
 total_site = q.Coordinate([4, 4, 4, 8])
 geo = q.Geometry(total_site)
 
-fc = q.FieldColorMatrix(geo, 4)
-basis = q.FieldRealD(geo, 4 * 8)
+fc = q.Field(q.ElemTypeColorMatrix, geo, 4)
+basis = q.Field(q.ElemTypeRealD, geo, 4 * 8)
 
 # Convert anti-Hermitian matrices to basis and back
 q.set_basis_from_anti_hermitian_matrix(basis, fc)

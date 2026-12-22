@@ -156,6 +156,14 @@ inline LatDataT<ComplexD> contract_two_point_wall_snk_function(
 // perform sparse correction
 ```
 
+The `ld_two_point_wall_snk_func`/`ld_two_point_func` overload deep-assigns its
+const `LatDataT<ComplexD>` input before the sparse correction
+(`LatDataT<ComplexD> ld; ld = ld_two_point_func;`) because `LatDataT` copy
+construction shares its payload vector; this keeps the caller's shared data
+unchanged. The same shared-copy alias audit fixed `lat_data_cratio`,
+`lat_data_cratio_sqrt` and `get_wall_src_prop_norm_ratio_compute` in
+`examples-cpp/__load-select-data__/compute-wall-src-prop-norm-ratio.h`.
+
 $$
 \text{ld}[t_\text{sep}][\text{op}_\text{src}][\text{op}_\text{snk}] = \text{Tr}\Big( \big(\sum_\vec x S_1(\vec x,t_\text{snk};t_\text{src}) \Gamma_{\text{op}_\text{src}} \sum_\vec y S_2(t_\text{src};\vec y,t_\text{snk})\big) \Gamma_{\text{op}_\text{snk}} \Big) = \text{Tr}\Big( \big(\sum_\vec x S_1(\vec x,t_\text{snk};t_\text{src}) \Gamma_{\text{op}_\text{src}} \gamma_5 \sum_\vec y S_2(\vec y,t_\text{snk};t_\text{src})^\dagger \gamma_5\big) \Gamma_{\text{op}_\text{snk}} \Big)
 \tag{13}
@@ -233,7 +241,7 @@ inline void contract_psel_fsel_distribution_acc(FieldM<Complex, 1>& pos,
 // ssp = make_shift_shuffle_plan(fsel, -xg_y);
 
 template <typename M>
-void rescale_field_with_psel_fsel_distribution(Field<M>& f,
+void rescale_field_with_psel_fsel_distribution(FieldT<M>& f,
                                                const FieldM<Complex, 1>& pfdist);
 ```
 
@@ -246,7 +254,7 @@ $$
 
 ```cpp
 template <typename M>
-void reflect_field(Field<M>& f);
+void reflect_field(FieldT<M>& f);
 ```
 
 From ``field-shuffle.h``
@@ -275,7 +283,7 @@ H(x)[8\mu+\nu] = \theta_\mu \theta_\nu H(x)[8\mu+\nu]
 $$
 
 ```cpp
-inline void field_complex_conjugate(Field<Complex>& f);
+inline void field_complex_conjugate(FieldT<Complex>& f);
 ```
 
 $$
@@ -449,7 +457,7 @@ Proper factor is compensated so it can be treated as if ``xg_x`` is contracted f
 
 
 ```cpp
-inline void contract_chvp(SelectedField<Complex>& chvp,
+inline void contract_chvp(SelectedFieldT<Complex>& chvp,
                           const SelProp& prop1_x_y, const SelProp& prop2_x_y,
                           const FieldSelection& fsel);
 ```

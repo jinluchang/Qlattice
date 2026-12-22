@@ -1,4 +1,4 @@
-# `qlat.field_type_dict` — Field Element-Type Registry
+# `qlat.field_type_dict` — Field Element-Type Dispatch Lists
 
 Source: `qlat/qlat/field_type_dict.py`
 
@@ -24,22 +24,28 @@ Source: `qlat/qlat/field_type_dict.py`
 
 ## Overview
 
-`field_type_dict` provides a centralised registry of field element types used
-by Qlattice's field I/O, serialisation, and dispatch machinery. Other modules
-consult these dictionaries and lists to determine which C++ code path to
-invoke for a given element type (e.g. `ColorMatrix`, `WilsonVector`,
-`ComplexD`, `RealD`, `Long`, `Char`).
+`field_type_dict` provides the element-type category lists used by Qlattice's
+field I/O, serialisation, and dispatch machinery. Other modules consult these
+lists to determine which C++ code path to invoke for a given element type (e.g.
+`ColorMatrix`, `WilsonVector`, `ComplexD`, `RealD`, `Long`, `Char`).
 
-The three dictionaries are initially empty and are populated at import time
-by the C/C++ extension modules. The category lists group the `ElemType*`
-classes by their numeric representation (complex, double, float, long, char)
-for convenient lookup.
+The three dictionaries (`field_type_dict`, `selected_field_type_dict`,
+`selected_points_type_dict`) are now **empty legacy compatibility containers**.
+The generated `Field{Type}`/`SelectedField{Type}`/`SelectedPoints{Type}`
+modules that used to populate them no longer exist; there is no per-element
+concrete class to map a dtype to. Field construction always uses the generic
+`Field`/`SelectedField`/`SelectedPoints` classes with `dtype=...`. The category
+lists remain and are what internal dispatch uses; they group the `ElemType*`
+classes by numeric representation (complex, double, float, long, char).
 
-> **Scope note:** this `ElemType*` registry and the Field/Selected dispatch
-> are unchanged in this release.  The `LatData` dtype system uses the six
-> `DataType` singletons (`ComplexD`, `RealD`, `ComplexF`, `RealF`, `Long`,
-> `Int`); `ElemType*` are not `DataType` values.  The only bridge is the
-> selected-points `to_lat_data`/`from_lat_data` mapping documented in
+> **Scope note:** the `ElemType*` values are still separate from `DataType`
+> values. `DataType` has 15 valid members (plus the `Int64t`/`Int32t`/`Int8t`
+> aliases), and `IsBasicFieldType<M>` drives the C++ `FieldT`/`SelectedFieldT`/
+> `SelectedPointsT` templates. `LatData` itself still accepts only the six
+> scalar dtypes (`ComplexD`, `RealD`, `ComplexF`, `RealF`, `Long`, `Int`);
+> `is_lat_data_dtype` is the scalar predicate. The selected-points
+> `to_lat_data`/`from_lat_data` bridge is limited to the supported scalar/matrix
+> groups documented in
 > [`qlat_selected_points_types.md`](qlat_selected_points_types.md); see
 > [the migration guide](../contents/latdata-migration.md).
 
@@ -53,9 +59,10 @@ for convenient lookup.
 field_type_dict: dict
 ```
 
-Maps `Field` subclass names (or element-type identifiers) to their
-corresponding C++ field types. Used by `Field` constructors and I/O routines
-to select the correct template instantiation.
+An empty `{}` legacy compatibility dictionary. It no longer maps `ElemType`
+keys to `Field{Type}` classes; construct `q.Field(dtype=...)` instead. The
+module object itself is available as `qlat.field_type_dict` (and the dictionaries
+are also importable from `qlat.field_type_dict`).
 
 ### `selected_field_type_dict`
 
@@ -63,8 +70,9 @@ to select the correct template instantiation.
 selected_field_type_dict: dict
 ```
 
-Maps `SelectedField` subclass names to their C++ types. Analogous to
-`field_type_dict` but for fields that operate on a subset of lattice sites.
+An empty `{}` legacy compatibility dictionary. It no longer maps `ElemType`
+keys to `SelectedField{Type}` classes; construct `q.SelectedField(dtype=...)`
+with a `FieldSelection` instead.
 
 ### `selected_points_type_dict`
 
@@ -72,15 +80,15 @@ Maps `SelectedField` subclass names to their C++ types. Analogous to
 selected_points_type_dict: dict
 ```
 
-Maps `SelectedPoints` subclass names to their C++ types. Used for
-point-based field data that has been extracted at specific lattice
-coordinates.
+An empty `{}` legacy compatibility dictionary. It no longer maps `ElemType`
+keys to `SelectedPoints{Type}` classes; construct `q.SelectedPoints(dtype=...)`
+with a `PointsSelection` instead.
 
 ---
 
 ## Element-Type Category Lists
 
-Each list groups `ElemType*` classes from `qlat_utils` by their underlying
+Each list groups `ElemType*` values from `qlat_utils` by their underlying
 numeric representation. These are used internally to dispatch to the
 appropriate C++ template specialisation.
 
@@ -113,11 +121,12 @@ field_ctypes_double = [
     ElemTypeWilsonVector,
     ElemTypeComplexD,
     ElemTypeRealD,
+    ElemTypeCoordinateD,
 ]
 ```
 
 Element types stored as double-precision real numbers. Superset of
-`field_ctypes_complex` plus `ElemTypeRealD`.
+`field_ctypes_complex` plus `ElemTypeRealD` and `ElemTypeCoordinateD`.
 
 ### `field_ctypes_float`
 
@@ -134,12 +143,13 @@ Single-precision element types.
 
 ```python
 field_ctypes_long = [
+    ElemTypeCoordinate,
     ElemTypeLong,
     ElemTypeInt64t,
 ]
 ```
 
-Integer (64-bit) element types.
+Integer (64-bit) element types, including `ElemTypeCoordinate`.
 
 ### `field_ctypes_char`
 
@@ -152,9 +162,9 @@ field_ctypes_char = [
 
 Byte-level element types.
 
-> **Note:** `field_ctypes_char` is defined in `qlat.field_type_dict` but is
-> **not** re-exported at the top `qlat` level (not in `c.__all__`).
-> Access it as `qlat.field_type_dict.field_ctypes_char` or via
+> **Note:** `field_ctypes_char` is defined in `qlat.field_type_dict`; it is
+> also available through the qlat package export. Access it as
+> `qlat.field_type_dict.field_ctypes_char` or via
 > `import qlat.field_type_dict as ftd; ftd.field_ctypes_char`.
 
 ---
@@ -185,17 +195,10 @@ size_node_list = [
 
 q.begin_with_mpi(size_node_list)
 
-print("field_type_dict keys:")
-for key in sorted(ftd.field_type_dict.keys(), key=str):
-    print(f"  {key}")
-
-print("\nselected_field_type_dict keys:")
-for key in sorted(ftd.selected_field_type_dict.keys(), key=str):
-    print(f"  {key}")
-
-print("\nselected_points_type_dict keys:")
-for key in sorted(ftd.selected_points_type_dict.keys(), key=str):
-    print(f"  {key}")
+assert ftd.field_type_dict == {}
+assert ftd.selected_field_type_dict == {}
+assert ftd.selected_points_type_dict == {}
+print("All three legacy type dictionaries are empty.")
 
 q.end_with_mpi()
 ```

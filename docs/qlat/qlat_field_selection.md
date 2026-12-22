@@ -431,7 +431,7 @@ Pickle support. Only works on a single node.
 
 ## `SelectedShufflePlan` Class
 
-Builds an MPI communication plan for redistributing `SelectedPointsChar`
+Builds an MPI communication plan for redistributing `SelectedPoints`
 data between different point distribution types. The plan is reusable and
 can shuffle forward or in reverse.
 
@@ -520,19 +520,19 @@ Lists of `FieldSelection` objects derived from the point selections
 
 ### Shuffle Methods
 
-### `shuffle(sp_src: SelectedPointsChar, *, is_reverse=False) -> SelectedPointsChar`
+### `shuffle(sp_src: SelectedPoints, *, is_reverse=False) -> SelectedPoints`
 
-Shuffle a single `SelectedPointsChar` using this plan. If `is_reverse=True`,
+Shuffle a single `SelectedPoints` using this plan. If `is_reverse=True`,
 shuffles in the reverse direction.
 
 ### `shuffle_list(sp_src_list, *, is_reverse=False) -> list`
 
-Shuffle a list of `SelectedPointsChar` objects.
+Shuffle a list of `SelectedPoints` objects.
 
 ### `shuffle_sp(cls, src, *, is_reverse=False)`
 
 Shuffle a single field object (`SelectedPointsBase`, `SelectedFieldBase`, or
-`FieldBase`). Converts to `SelectedPointsChar` internally, shuffles, and
+`FieldBase`). Converts to `SelectedPoints` internally, shuffles, and
 converts back to type `cls`.
 
 ### `shuffle_sp_list(cls, src_list, *, is_reverse=False)`
@@ -543,9 +543,9 @@ Shuffle a list of field objects.
 
 ## Module-Level Functions
 
-### `mk_xg_field(geo: Geometry) -> FieldInt`
+### `mk_xg_field(geo: Geometry) -> Field`
 
-Create a `FieldInt` containing the global coordinate index for each local
+Create a `Field` containing the global coordinate index for each local
 site.
 
 ### `get_psel_single(total_site, xg=None) -> PointsSelection`

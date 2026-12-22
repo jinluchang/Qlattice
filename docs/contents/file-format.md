@@ -29,34 +29,34 @@ Can read or write data in this format via:
 
 ```c++
 template <typename M>
-long write_field(const Field<M>& f, const std::string& path,
+long write_field(const FieldT<M>& f, const std::string& path,
                  const Coordinate& new_size_node = Coordinate());
 ```
 ```c++
 template <typename M>
-long read_field(Field<M>& f, const std::string& path,
+long read_field(FieldT<M>& f, const std::string& path,
                 const Coordinate& new_size_node_ = Coordinate());
 ```
 ```c++
 template <typename M>
 long write_field_float_from_double(
-    const Field<M>& f, const std::string& path,
+    const FieldT<M>& f, const std::string& path,
     const Coordinate& new_size_node = Coordinate());
 ```
 ```c++
 template <typename M>
-long write_field_double(const Field<M>& f, const std::string& path,
+long write_field_double(const FieldT<M>& f, const std::string& path,
                         const Coordinate& new_size_node = Coordinate());
 ```
 ```c++
 template <typename M>
 long read_field_double_from_float(
-    Field<M>& f, const std::string& path,
+    FieldT<M>& f, const std::string& path,
     const Coordinate& new_size_node = Coordinate());
 ```
 ```c++
 template <typename M>
-long read_field_double(Field<M>& f, const std::string& path,
+long read_field_double(FieldT<M>& f, const std::string& path,
                        const Coordinate& new_size_node = Coordinate());
 ```
 

@@ -183,8 +183,11 @@ Return `True` if the named field is stored as a sparse (selected) field.
 
 ### `read_as_char(fn: str)`
 
-Read a field as raw bytes. Returns `SelectedFieldChar` for sparse fields,
-`FieldChar` for dense fields, or `None` if the field does not exist.
+Read a field as raw bytes. Returns a generic `SelectedField` with
+`dtype=ElemTypeChar` for sparse fields, a generic `Field` with
+`dtype=ElemTypeChar` for dense fields, or `None` if the field does not exist.
+There are no concrete `FieldChar`/`SelectedFieldChar` classes. The `fields-io`
+example's reference log reflects these generic type names.
 
 ### `read(fn: str, obj)`
 

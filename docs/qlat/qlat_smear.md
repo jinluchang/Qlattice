@@ -447,6 +447,15 @@ prop_smeared = q.prop_smear(prop, gf_ext, 0.9375, num_step=10)
 
 Set `mom = 0.5 * hadron_momentum` for momentum-projected smearing.
 
+`mode="standard"` fills its momentum-factor host array before constructing the
+default-`Both` box read by its qacc kernel, so CUDA/cudasupport builds see the
+initialized dual CPU+Acc storage (pre-fix they read the stale/NaN accelerator
+copy); a constant propagator is preserved. This is guarded by
+`TestSmearParity.test_prop_smear_standard_constant_field_is_preserved` in
+`qlat/tests/test_ref_parity.py`. The 4-rank `smear-tests` example passes in
+default, CUDA and cudasupport, and the 2-rank `prop-smear`/`smear-api` examples
+pass in CUDA and cudasupport with unchanged references.
+
 ---
 
 ### `prop_spatial_smear_no_comm`

@@ -230,10 +230,19 @@ The implemented members are:
 | `__len__`, `__getitem__`, `__setitem__` | buffer access |
 | `__getstate__`, `__setstate__` | pickling |
 
-`glb_sum()` returns a plain `(multiplicity,)` NumPy array (single process);
-qlat's `FieldRealD.glb_sum()` returns a one-point `SelectedPointsRealD`.  This
-is a declared deviation; the buffer layout, the zero-copy view and the
-per-site values match qlat.
+`glb_sum()` returns a plain `(multiplicity,)` NumPy array (single process).
+qlat's generic `q.Field(dtype=q.ElemTypeRealD, ...).glb_sum()` returns a
+one-point generic `q.SelectedPoints` with `ElemTypeRealD` (qlat has no
+generated `SelectedPointsRealD` class); the reference always returns the NumPy
+array.  This is a declared deviation; the buffer layout, the
+zero-copy view and the per-site values match qlat.
+
+For the reference field types (`GaugeField`, `FieldRealD`, ...),
+`copy(is_copying_data=False)` returns a fresh independent zeroed array with
+the same geometry/multiplicity and never shares memory with the source;
+`copy(True)` deep-copies.  This now mirrors qlat's
+`copy(is_copying_data=False)` behavior (fresh zeroed storage, independent
+metadata for selected containers) and is covered by the reference tests.
 
 ## The Array Bridge
 

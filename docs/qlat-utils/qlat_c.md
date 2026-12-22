@@ -183,10 +183,12 @@ probe compiling it alone and both include orders, and the expanded Cython/PXD
 guard); the public-surface guard requires
 `adopt_external`/`is_slot_external`/`memory_view_find_bank_slot` and the removal
 of the old view/bank names. With the Memory ownership refactor and non-plain vector fix, the test additionally guards the ownership API and non-plain vector surface: the internal `Memory` default/owned/explicit-pointer constructors, deleted copy construction/assignment, noexcept move construction/assignment, destructor, `swap`/`clear`/`reset`/`clear_storage`, public refcount mutators `add_ref`/`increase_ref_count`/`release_ref`/`decrease_ref_count`, public accessors/storage helpers, private `Memory::set_mem_type` rejecting external storage via `qerr` (including same-type and zero-size; no `ref_count == 1`), `MemoryView::adopt_owned(const Long size...)`, public `set_mem_type`/`set_slot_mem_type`, removal of `memory_bank_set_mem_type`, non-plain relocation via `relocate_non_plain_elements`, and internal `Memory new_memory(...)` constructor tokens; `NonPlainElement` covers shared relocation and exception paths with refcount/index preservation, and non-plain `boxGeneric` has no element-lifetime support (use `vectorGeneric`). `get_alignment(MemType::Both)` throws and non-Both
-alignments are positive. The public layouts remain `MemoryView` 16/24, `vector`
-24/32, `box` 16/24 and measured Field/SelectedField/FieldSelection 56/64/168
-CPU-only and 72/80/216 CUDA/HIP; the internal `Memory` record is 40/48 bytes and
-is not part of the installed surface. Under the task-262 API/static policy,
+alignments are positive. The public layouts measured in the previous Memory
+ownership pass remain `MemoryView` 16/24, `vector` 24/32, `box` 16/24 and typed
+`FieldT`/`SelectedFieldT`/`FieldSelection` 56/64/168 CPU-only and 72/80/216
+CUDA/HIP (the current generic `Field`/`SelectedField`/`SelectedPoints` handles
+are separate type-erased classes, not re-measured here); the internal `Memory`
+record is 40/48 bytes and is not part of the installed surface. Under the task-262 API/static policy,
 installed headers declare stateful getters as `API` declarations with
 out-of-line definitions and must not define `API inline` or `API static`
 function bodies; the `test_api_functions_with_static_state_are_out_of_line`
@@ -250,48 +252,86 @@ contraction over three Wilson matrices.
 
 `ElemType*` classes describe the element type stored in `Field`/`SelectedField`
 containers (e.g. `ElemTypeComplexD`, `ElemTypeWilsonMatrix`, `ElemTypeRealF`).
-They are used by the higher-level `Field` and `SelectedField` classes and are
-unchanged in this release. They are **not** `DataType` values: `ElemType*`
-objects are rejected as `LatData(dtype=...)` inputs with `TypeError`. The only
-bridge is the selected-points `to_lat_data`/`from_lat_data` mapping. The
-Python-visible dtype selector is the `DataType` class (in `qlat_utils.types`,
-re-exported here); on the C++ side the enum `qlat::DataType` lives in its self-contained
-installed header `qlat-utils/qlat_utils/include/qlat-utils/data-type.h`
+They are used by the higher-level generic `Field`/`SelectedField`/
+`SelectedPoints` classes and the typed `FieldT`/`SelectedFieldT`/
+`SelectedPointsT` templates through the `IsBasicFieldType<M>` trait. They are
+**not** `DataType` values: `ElemType*` objects are rejected as
+`LatData(dtype=...)` inputs with `TypeError`. The selected-points
+`to_lat_data`/`from_lat_data` bridge is limited to the supported scalar/matrix
+groups. The Python-visible dtype selector is the `DataType` class (in
+`qlat_utils.types`, re-exported here); on the C++ side the enum
+`qlat::DataType` lives in its self-contained installed header
+`qlat-utils/qlat_utils/include/qlat-utils/data-type.h`
 (independent of LatData and standalone-compilable; includes `complex.h` for
 the tag aliases, `type-traits.h` and `types.h`, plus
-`<cstdint>`/`<string>`/`<type_traits>`; included
-directly by `lat-data.h` and `data-view.h`) with `None = 0` (C++-only
-invalid/absent sentinel) and the six valid members `ComplexD`, `RealD`,
-`ComplexF`, `RealF`, `Long`, `Int` (`enum class DataType : std::uint32_t`;
-`Long=5`, `Int=6`). `everything.pxd` carries only the Cython extern binding
-(six valid members, matching Python). The element predicate/mapping is the
+`<cstdint>`/`<string>`/`<type_traits>`; included directly by `lat-data.h` and
+`data-view.h`) with `None = 0` (C++-only invalid/absent sentinel) and the
+15 valid members `ComplexD=1` through `CoordinateD=15` plus the Python
+`Int64t`/`Int32t`/`Int8t` aliases (`enum class DataType : std::uint32_t`;
+`Long=5`, `Int=6`, `Char=13`, `Coordinate=14`, `CoordinateD=15`).
+`everything.pxd` carries the Cython extern binding (all 15 valid members plus
+`None`, matching Python); `is_lat_data_dtype` is the six scalar predicate and
+the C++ `LatDataPayload` variant stays over the six scalar `LatDataT<T>`
+containers (`LatDataT<T>`'s payload is `qlat::vector<T> res`). `LatData`
+defaults to a `ComplexD` shape-() scalar in `Cpu` memory and preserves an
+explicit `Uvm`/`Both` label; C++ `LatData` copy construction is cheap/shared,
+assignment deep and move cheap. `glb_sum(const LatData&)` deep-assigns its
+working copy in `collective_glb_sum_core` (`LatData work; work = ld;`), so it
+leaves the source and shared aliases unchanged; the shared-copy audit also
+fixed `contract_two_point_wall_snk_function` (`contract-pion.h`) and the
+`compute-wall-src-prop-norm-ratio.h` helpers (`lat_data_cratio`,
+`lat_data_cratio_sqrt`, `get_wall_src_prop_norm_ratio_compute`) by
+deep-assigning their const inputs. The new qlat
+`TestGlbSumLatData.test_glb_sum_method_preserves_source` covers all six dtypes
+at 1 and 2 ranks. The LatData element predicate/mapping is the
 `IsBasicLatDataType<M>` trait (primary in `type-traits.h`, six full
 specializations in `data-type.h`; `value`, `is_complex`, `dtype`,
 `ElementaryType = typename IsBasicDataType<M>::ElementaryType`, and
-`get_type_name()`); `data-type.h` includes `types.h` for the mappings.
+`get_type_name()`); `data-type.h` includes `types.h` for the mappings. The
+installed `IsBasicFieldType<M>` trait (primary in `type-traits.h` with
+`value=false`, `dtype=DataType::None`) has 15 canonical field specializations
+(`ColorMatrix`, `WilsonMatrix`, `NonRelWilsonMatrix`, `IsospinMatrix`,
+`SpinMatrix`, `WilsonVector`, `ComplexD`, `ComplexF`, `RealD`, `RealF`,
+`Long`, `Int`, `Char`, `Coordinate`, `CoordinateD`) and internal compatibility
+specializations with `dtype=None` (`array<M,N>` partial, `AdjointColorMatrix`,
+`uint8_t`, seven `*F` matrix/vector variants); qlat adds
+`ManyMagneticMoments` in `projection.h` and the qlat-local
+compatibility-only `RngState` specialization in `field-rng.h` (`value=true`,
+`is_complex=false`, `dtype=DataType::None`, `ElementaryType=RngState`,
+`get_type_name()=="RngState"`; not one of the 15 canonical tags and not
+exposed through the Python Field classes). Only the 15 canonical members are
+public field tags.
 Unsupported types have `value=false`, `dtype=DataType::None`,
 `ElementaryType=IsBasicDataType<M>::ElementaryType` (`char` maps to `Char`)
 and `get_type_name()=="unknown_type"`; because `DataType::None` is an enum
 value, `IsBasicLatDataType<DataType::None>` is invalid template syntax. The
 old `is_supported_element_by_lat_data<T>()`/`data_type_from_element<T>()`
 helpers are removed (no aliases). The header also declares the dtype helpers
-`is_valid_dtype`, `dtype_is_complex`, `dtype_is_integer`, `dtype_name`,
-`dtype_from_name` (returns `DataType`; unknown -> `None`) and `can_cast`;
-these helpers are in namespace `qlat`; `dtype_name(None)` rejects with a
-tagged `ValueError`. The former public
+`is_valid_dtype`, `is_lat_data_dtype`, `dtype_is_complex`, `dtype_is_integer`,
+`dtype_name`, `dtype_from_name` (returns `DataType`; unknown -> `None`;
+aliases `Int64t`/`Int32t`/`Int8t` canonicalize), `dtype_itemsize`,
+`dtype_format`, `dtype_shape`, `dtype_byte_size` and `can_cast`; these
+helpers are in namespace `qlat`; `dtype_name(None)` rejects with a tagged
+`ValueError`. The former public
 `LatDataElementTraits` struct/specializations are removed; the public
 replacement is `IsBasicLatDataType`. The installed
 self-contained `type-traits.h` owns `QLAT_ENABLE_IF` and its no-default
-`QLAT_ENABLE_IF_ND` companion, plus the six generic primary trait structs
+`QLAT_ENABLE_IF_ND` companion, plus the seven generic primary trait structs
 `IsBasicDataType`, `IsDataValueType`, `IsDataVectorType`, `IsGetDataType`,
-`IsDataContainerType` and `IsBasicLatDataType` in `namespace qlat`; their
-specializations remain in their original headers, with the six
-`IsBasicLatDataType` specializations in `data-type.h`. `IsDataContainerType`
+`IsDataContainerType`, `IsBasicLatDataType` and `IsBasicFieldType` in
+`namespace qlat`; their specializations remain in their original headers, with
+the six `IsBasicLatDataType` and 15 canonical `IsBasicFieldType`
+specializations in `data-type.h`. `IsDataContainerType`
 (the former `GetBasicDataType`, removed with no alias) has primary
 `value=false` with `ElementaryType`/`get_type_name()`, and ten qlat wrapper
-specializations with conditional `value` from `IsBasicDataType`
-(`GaugeFieldT` uses `ColorMatrixT`, `Propagator4dT` uses `WilsonMatrixT`);
-unsupported-inner wrappers are false. qlat-utils `types.h` stays 37
+specializations with conditional `value` from `IsBasicDataType` (`FieldT`/
+`SelectedFieldT`/`SelectedPointsT`/`vector` families use the inner type,
+`GaugeFieldT` uses `ColorMatrixT`, `Propagator4dT` uses `WilsonMatrixT`);
+unsupported-inner wrappers are false. C++ `FieldT`/`SelectedFieldT`/
+`SelectedPointsT` class heads now use `QLAT_ENABLE_IF(IsBasicFieldType<M>::value)`
+(with the `SelectedPointsT` definition using `QLAT_ENABLE_IF_ND`); the
+non-template `Field`/`SelectedField`/`SelectedPoints` handles dispatch over a
+15-member `std::variant` payload tagged by `FieldElemType`/`DataType`. qlat-utils `types.h` stays 37
 `IsBasicDataType` (generic `WilsonVectorT<T>` added, dormant
 `ColorMatrixT<RealDD>` removed) + 2 `IsDataValueType`; `IsDataVectorType` has
 10 specializations (8 in `utils.h`, 2 in `vector.h`, including
@@ -325,8 +365,9 @@ an empty string or the raw first metadata error, and `qnorm` is approximate-only
 `Vector::as_const()` returns `ConstVector` and `Array::as_const()` returns the
 new `ConstArray`, one-way; public data containers are guarded derived classes
 over unguarded generic bases, and no new `get_data`/`get_data_const` overloads
-were added. Its generic name is intentionally a seed for the future qlat-wide
-type system (a later step). See
+were added. `DataType` is now the current qlat-wide tag/variant vocabulary
+(extended field elements, type-erased handles and `DataView`), while `LatData`
+keeps its six scalar storage dtypes. See
 [the migration guide](../contents/latdata-migration.md).
 
 ### MPI / Node Utilities

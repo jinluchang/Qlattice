@@ -132,7 +132,7 @@ Returns a new field; the input is not modified.
 ### `mk_field_smear_mom_kernel`
 
 ```python
-mk_field_smear_mom_kernel(total_site: tuple, radius: float) -> FieldRealD
+mk_field_smear_mom_kernel(total_site: tuple, radius: float) -> Field
 ```
 
 Build the 4D Gaussian smearing kernel in momentum space:
@@ -161,7 +161,7 @@ Results are cached (up to 128 entries).
 ### `mk_field_smear_mom_kernel_spatial`
 
 ```python
-mk_field_smear_mom_kernel_spatial(total_site: tuple, radius: float) -> FieldRealD
+mk_field_smear_mom_kernel_spatial(total_site: tuple, radius: float) -> Field
 ```
 
 Build the spatial-only Gaussian smearing kernel:
@@ -183,7 +183,7 @@ mk_sphere_sum_mom_kernel(
     total_site: tuple,
     radius: float,
     is_only_spatial: bool,
-) -> FieldRealD
+) -> Field
 ```
 
 Build the momentum-space kernel for sphere summation. In coordinate
@@ -258,13 +258,13 @@ The input field is not modified.
 
 ```python
 field_convolution(
-    f1: FieldComplexD,
-    f2: FieldComplexD,
+    f1: Field,
+    f2: Field,
     idx1: np.ndarray = None,
     idx2: np.ndarray = None,
     *,
     is_only_spatial: bool = False,
-) -> FieldComplexD
+) -> Field
 ```
 
 Compute the cross-correlation of two complex fields via FFT:
@@ -276,8 +276,8 @@ $$
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `f1` | `FieldComplexD` | — | First field |
-| `f2` | `FieldComplexD` | — | Second field (must have same `total_site`) |
+| `f1` | `Field` | — | First field |
+| `f2` | `Field` | — | Second field (must have same `total_site`) |
 | `idx1` | `np.ndarray` or `None` | `None` | Multiplicity indices for `f1`; defaults to all |
 | `idx2` | `np.ndarray` or `None` | `None` | Multiplicity indices for `f2`; defaults to all |
 | `is_only_spatial` | `bool` | `False` | If `True`, convolve only in spatial directions |
@@ -304,7 +304,7 @@ q.begin_with_mpi(size_node_list)
 total_site = q.Coordinate([4, 4, 4, 8])
 geo = q.Geometry(total_site)
 
-f = q.FieldComplexD(geo, 1)
+f = q.Field(q.ElemTypeComplexD, geo, 1)
 f.set_zero()
 f[0] = np.array([1.0 + 0.0j])
 
@@ -329,7 +329,7 @@ q.begin_with_mpi(size_node_list)
 total_site = q.Coordinate([4, 4, 4, 8])
 geo = q.Geometry(total_site)
 
-f = q.FieldComplexD(geo, 1)
+f = q.Field(q.ElemTypeComplexD, geo, 1)
 f.set_zero()
 f[0] = np.array([1.0 + 0.0j])
 
@@ -354,7 +354,7 @@ q.begin_with_mpi(size_node_list)
 total_site = q.Coordinate([4, 4, 4, 8])
 geo = q.Geometry(total_site)
 
-f = q.FieldComplexD(geo, 1)
+f = q.Field(q.ElemTypeComplexD, geo, 1)
 f.set_zero()
 f[0] = np.array([1.0 + 0.0j])
 
@@ -379,11 +379,11 @@ q.begin_with_mpi(size_node_list)
 total_site = q.Coordinate([4, 4, 4, 8])
 geo = q.Geometry(total_site)
 
-f1 = q.FieldComplexD(geo, 1)
+f1 = q.Field(q.ElemTypeComplexD, geo, 1)
 f1.set_zero()
 f1[0] = np.array([1.0 + 0.0j])
 
-f2 = q.FieldComplexD(geo, 1)
+f2 = q.Field(q.ElemTypeComplexD, geo, 1)
 f2.set_zero()
 f2[0] = np.array([1.0 + 0.0j])
 

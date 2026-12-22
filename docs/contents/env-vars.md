@@ -73,7 +73,7 @@
 
   Default is `256`.
 
-  A value below the element type's `alignof` is raised to it, so e.g. `q_alignment=16` cannot under-align `Field<WilsonMatrix>` (whose elements are 256-byte aligned); lowering it is only useful to shrink the padding for weakly aligned payloads. The allocation size is rounded up to a multiple of the applied alignment (required by `std::aligned_alloc`).
+  A value below the element type's `alignof` is raised to it, so e.g. `q_alignment=16` cannot under-align `FieldT<WilsonMatrix>` (whose elements are 256-byte aligned); lowering it is only useful to shrink the padding for weakly aligned payloads. The allocation size is rounded up to a multiple of the applied alignment (required by `std::aligned_alloc`).
 
 - `q_alignment_comm`
 
@@ -173,9 +173,21 @@
 - `q_default_mem_type`
 
   Default is `uvm`. Possible values include `cpu`, `acc`, `comm`, `uvm`.
-  `both` is rejected: `MemType::Both` is explicit-only and valid only on
-  owning containers, never as the process default (setting
-  `q_default_mem_type=both` fails).
+  `both` is rejected as a process default (setting `q_default_mem_type=both`
+  fails). `MemType::Both` is a container label: since task-262 `box`/
+  `boxGeneric` default to `Both` (empty and value constructors), while
+  `vector`/`vectorGeneric` keep `get_default_mem_type()` and do not gain an
+  implicit Both default. The `FieldT`/`SelectedFieldT`/`SelectedPointsT`
+  payloads (and the generic `Field`/`SelectedField`/`SelectedPoints` handles)
+  restore `get_default_mem_type()` (`Uvm` by default), matching the old
+  coherent CUDA behavior; `set_mem_type` changes only payloads, and geometry
+  boxes are always `Both`. In CUDA/HIP builds a default-`Both` box is dual
+Cpu+Acc, so write host data before constructing the box (or construct an
+explicit `Acc` box): host writes through an already-constructed box update
+only the CPU copy until sync. `prop_smear` fills `mom_factors_v` before
+constructing `mom_factors`. `LatData` keeps its `Cpu` default; explicit
+  `Uvm`/`Both` labels are preserved. `get_alignment(Both)` and the other tuning
+  helpers still reject Both.
 
 ## Useful options
 

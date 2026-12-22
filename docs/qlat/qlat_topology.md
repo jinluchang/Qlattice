@@ -48,10 +48,10 @@ For a single instanton the action is `8 * pi^2 / g^2`, and `beta = 6 / g^2`.
 ### `gf_plaq_action_density_field`
 
 ```python
-gf_plaq_action_density_field(gf: GaugeField) -> FieldRealD
+gf_plaq_action_density_field(gf: GaugeField) -> Field
 ```
 
-Return a `FieldRealD` with `multiplicity == 1` containing the plaquette
+Return a `Field` with `multiplicity == 1` containing the plaquette
 action density at each site:
 
 ```
@@ -81,10 +81,10 @@ gf_plaq_action_density_field(gf).glb_sum()[:].item() / total_volume
 ### `gf_spatial_plaq_action_density_field`
 
 ```python
-gf_spatial_plaq_action_density_field(gf: GaugeField) -> FieldRealD
+gf_spatial_plaq_action_density_field(gf: GaugeField) -> Field
 ```
 
-Return a `FieldRealD` with `multiplicity == 1` containing the spatial
+Return a `Field` with `multiplicity == 1` containing the spatial
 plaquette action density at each site. Only spatial plaquettes (those not
 involving the time direction) are included in the sum.
 
@@ -103,10 +103,10 @@ Return the spatially averaged spatial-plaquette action density as a scalar.
 ### `gf_topology_field_clf`
 
 ```python
-gf_topology_field_clf(gf: GaugeField) -> FieldRealD
+gf_topology_field_clf(gf: GaugeField) -> Field
 ```
 
-Return a `FieldRealD` with `multiplicity == 1` containing the topological
+Return a generic `Field` (dtype `ElemTypeRealD`, `multiplicity == 1`) containing the topological
 charge density at each site using the basic clover-leaf discretization of
 the field strength tensor. This is **not** the improved definition.
 
@@ -126,10 +126,10 @@ gf_topology_field_clf(gf).glb_sum()[:].item()
 ### `gf_topology_field`
 
 ```python
-gf_topology_field(gf: GaugeField) -> FieldRealD
+gf_topology_field(gf: GaugeField) -> Field
 ```
 
-Return a `FieldRealD` with `multiplicity == 1` containing the topological
+Return a generic `Field` (dtype `ElemTypeRealD`, `multiplicity == 1`) containing the topological
 charge density at each site using the 5-loop improved definition from
 [arXiv:hep-lat/9701012 equation (2-7)](https://arxiv.org/abs/hep-lat/9701012).
 This definition reduces discretization errors compared to the basic
@@ -151,10 +151,10 @@ gf_topology_field(gf).glb_sum()[:].item()
 ### `gf_topology_terms_field`
 
 ```python
-gf_topology_terms_field(gf: GaugeField) -> FieldRealD
+gf_topology_terms_field(gf: GaugeField) -> Field
 ```
 
-Return a `FieldRealD` with `multiplicity == 5` containing the five individual
+Return a `Field` with `multiplicity == 5` containing the five individual
 loop terms that sum to give the 5-loop improved topological charge density.
 Useful for analyzing the contribution of each term. The sum over the last
 axis equals `gf_topology_field`:

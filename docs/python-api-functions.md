@@ -13,32 +13,32 @@ This reference is for users of the installed packages and for maintainers who ne
 (about-basis)=
 ### Extraction basis
 
-- **Packages:** `qlat_utils`, `qlat`, and `qlat_ref`, each version `1.22`, from the workspace sources (Python 3.14.10). The `qlat_utils` Python API was refreshed from the current-tree build and its DataType/DataView, removed-wrapper-class and enum-order/string-policy entries were updated from the current sources; the `qlat` and `qlat_ref` public surface is unchanged from the last installed extraction (2026-12-15) apart from task-245's `Field`/`SelectedField` `swap_sp_cast` signature `(f1, geo=None)` returning the resulting Geometry and its geometry copy-on-write behavior (no in-place Geometry mutation; `.geo` properties return detached copies). Test counts and timings for qlat-utils: **692 tests / 3061 subtests** in the task-262 Memory ownership refactor and non-plain vector fix Nix install checks (8.87 s default, 38.85 s CUDA, 38.99 s cudasupport; 0 skipped). The direct one-rank suite reports **692 passed** (11.92 s default, 33.85 s CUDA, 33.79 s cudasupport; no subtest count in that direct environment). The full two-rank suite was not rerun; the last default two-rank check ran only `tests/test_mpi.py` and reported **32 passed per rank** (0.35/0.34 s). The full `--group tests` gate was not rerun for this refactor (**gate held**); `lint.py --check` and `git diff --check` were not rerun for this docs-only pass. The C++ `dist-io` and `selected-field` examples passed in default, CUDA and cudasupport (exit 0). The previous task-262 external-memory and remaining view-API cleanup Nix install checks reported **692 tests / 3061 subtests** (8.92 s default, 36.62 s CUDA, 36.53 s cudasupport; 0 skipped), its direct one-rank suite **692 passed, 3073 subtests** (8.71 s default, 8.57 s CUDA, 8.57 s cudasupport), and its gate **400.9 s** (all 14 builds). The previous task-262 API/static audit and MemoryView/view/geometry cleanup Nix checks reported 692/3061 (8.86 s default, 37.35 s CUDA, 37.38 s cudasupport), its direct one-rank suite reported 692 passed (9.60/34.38/34.19 s; no subtest count in that direct environment), and its gate finished in 404.3 s. Historical task-262 memory-device Nix checks were 691/3061 (8.89 s default, 38.34 s CUDA, 37.13 s cudasupport) and its direct one-rank suite 691/3073 (9.29/34.58/35.65 s), with the earlier two-rank run 184 passed, 566 subtests per rank (default 13.31/13.14 s; CUDA 23.89/23.91 s). Historical task-262 inline-policy Nix checks were 690/3050 (7.78 s default, 31.33 s CUDA, 31.43 s cudasupport), its direct one-rank suite was not rerun, and the earlier task-262 public-surface direct run reported 690 passed in 7.36 s (no subtest count in that direct environment; task-245 7.24/26.26 s; task-242 default 7.39 s). qlat: **184 passed, 2 skipped, 564 subtests** in the task-262 Memory ownership refactor and non-plain vector fix Nix checks (7.07 s default, 21.62 s CUDA, 21.55 s cudasupport), the two skips being the sibling-tree static guards absent from a qlat-only build. The direct one-rank suite reports **186 passed** (9.41 s default, 20.36 s CUDA, 20.91 s cudasupport; no subtest count in that direct environment). The full two-rank suite was not rerun; the last default two-rank check ran `tests/test_mpi.py` only and reported **32 passed per rank** (0.35/0.34 s). The full `--group tests` gate was not rerun for this refactor (**gate held**); `lint.py --check` and `git diff --check` were not rerun for this docs-only pass. The C++ `dist-io` and `selected-field` examples passed in default, CUDA and cudasupport (exit 0). The previous task-262 external-memory and remaining view-API cleanup Nix checks were **184 passed, 2 skipped, 564 subtests** (7.16/21.99/21.94 s), its direct suite **186 passed, 564 subtests** (7.84/7.87/7.88 s), and its gate **400.9 s** (all 14 builds). The previous task-262 API/static audit and MemoryView/view/geometry cleanup Nix checks were 183 passed, 2 skipped, 564 subtests (7.13 s default, 21.90 s CUDA, 22.00 s cudasupport), its direct one-rank suite 185 passed (7.88/20.19/20.75 s), and its gate 404.3 s. Historical memory-device Nix checks were 182 passed, 2 skipped, 564 subtests (7.07 s default, 21.76 s CUDA, 21.80 s cudasupport), its direct suite 184/564 (7.79/20.57/22.70 s), and its earlier two-rank run 184 passed, 566 subtests per rank. Historical inline-policy Nix checks were 182+2 skipped/564 (7.12 s default, 22.67 s CUDA, 22.77 s cudasupport), with its earlier public-surface direct run 184/7.74 s (task-245 8.00/22.02 s); the two skipped static guards reference sibling qlat-utils/examples-py trees absent from the qlat-only build. A task-243 two-rank run before the 10 geometry tests passed 174 per rank (0 skipped; 4.69 s and 4.67 s; no pytest-subtests counts in that environment).
+- **Packages:** `qlat_utils`, `qlat`, and `qlat_ref`, each version `1.22`, from the workspace sources (Python 3.14.10). The `qlat_utils` and `qlat` Python API entries were refreshed for the task-262 generic Python/Cython field-handle fixes and box-`Both` default pass: generic top-level `Field`/`SelectedField`/`SelectedPoints` classes (with their `FieldBase`/`SelectedFieldBase`/`SelectedPointsBase` bases and domain alias subclasses), extended 15-value `DataType`, eight-field `DataView`, coordinate containers, restored `to_numpy`/`from_numpy` and `init_from_sp_ssp`/`init_from_sf_ssp` APIs, and empty legacy `field_type_dict` registries (no generated concrete classes). For this pass, current evidence for the CUDA-memory fix, geometry-box `Both`, LatData MPI shared-copy and smear/prop_smear box-Both pass is the smear-fix build: the default build (`tmp/task202f-smear-fix-default1.log`, exit 0, 11 builds) reports qlat **195 passed, 2 skipped, 592 subtests** in 8.44 s; the CUDA build (`tmp/task202f-smear-fix-cuda1.log`, exit 0, 11 builds) reports qlat-cuda **195 passed, 2 skipped, 592 subtests** in 25.33 s; the cudasupport build (`tmp/task202f-smear-fix-cudasupport1.log`, exit 0, 11 builds) reports qlat-cudasupport **195 passed, 2 skipped, 592 subtests** in 25.25 s. qlat-utils source is unchanged from the LatData-MPI-copy pass: its install checks were nix-cache hits in these rebuilds, with current-source evidence **694 passed, 3083 subtests** in `tmp/latdata-mpi-copy-default1.log` (9.12 s default) and `tmp/latdata-mpi-copy-cuda1.log` (37.94 s CUDA); cudasupport is also unchanged/cache-hit with no fresh timing. The 4-rank `smear-tests` example passes in default, CUDA and cudasupport with actual Makefile CHECK diffs identical to the reference (`tmp/task202f-smear-fixed-default.log`, `tmp/task202f-smear-fixed-cuda.log`, `tmp/task202f-smear-fixed-cudasupport.log`; checkdiff files 0 bytes). The 2-rank `prop-smear`/`smear-api` examples pass in CUDA and cudasupport with identical CHECK diffs (`tmp/task202f-prop-smear-cuda.log`, `tmp/task202f-prop-smear-cudasupport.log`, `tmp/task202f-smear-api-cuda.log`, `tmp/task202f-smear-api-cudasupport.log`). The new `TestSmearParity.test_prop_smear_standard_constant_field_is_preserved` fails pre-fix in CUDA/cudasupport (`tmp/task202f-newtest-prefix-cuda.log`, `tmp/task202f-newtest-prefix-cudasupport.log`: 2 failed, 1 passed) and passes post-fix at 1 and 2 ranks in default/CUDA/cudasupport (`tmp/task202f-newtest-default.log`, `tmp/task202f-newtest-2rank-default.log`, `tmp/task202f-newtest-2rank-cuda.log`, `tmp/task202f-newtest-2rank-cudasupport.log`: 1 passed, 2 subtests per rank). No cudasupport qlat-utils timing is current; the full `--group tests` gate was **held**; this docs-only pass makes no source/test/example/commit edits and does not rerun builds, tests, lint, the full-tree diff or the gate. Test details: qlat now has **197 tests** (46 + 16 + 32 + 15 + 66 + 5 + 6 + 11; the new test adds 1 test/+2 subtests); qlat-utils `TestExtendedDataTypeClass` (2 tests: `test_extended_members_and_derived_metadata`, `test_extended_aliases_and_latdata_rejection`); qlat `test_ref_parity.py` has 46 tests including the new `TestSmearParity.test_prop_smear_standard_constant_field_is_preserved` (2 subtests for spatial/time smearing, fails pre-fix CUDA/cudasupport); `TestCoordinateContainers` (4 tests: `test_elemtype_metadata_and_type_classes`, `test_generic_dtype_forms_and_removed_factory_names`, `test_coordinate_field_buffers_copy_and_assign`, `test_coordinate_selected_field_and_points_buffers`), `TestGenericFieldCythonGuards` (2 tests: `test_no_templated_cython_field_declarations`, `test_field_handles_are_generic_non_template_classes`), `TestSelectedPointsAdapter.test_pselprop_default_multiplicity_advanced_setitem`, `test_geometry_cow.py`'s `test_copy_without_data_allocates_fresh_metadata_preserving_objects` and C++ `test_geometry_box_both_lifecycle` harness, and `TestGlbSumLatData.test_glb_sum_method_preserves_source` (all six dtypes, 1 and 2 ranks) with the extended `test_glb_sum_copy_all_dtypes_and_shapes` source-preservation assertion after `q.glb_sum` dispatch. The C++ `examples-cpp/lat-data` probe continues to verify shared copy construction and independent deep assignment. Previous evidence is historical: the LatData-MPI-copy build before this smear fix (`tmp/latdata-mpi-copy-default1.log`, exit 0, 12 builds: qlat-utils 694/3083 in 9.12 s, qlat 194+2 skipped/590 in 8.43 s; `tmp/latdata-mpi-copy-cuda1.log`, exit 0, 12 builds: qlat-utils-cuda 694/3083 in 37.94 s, qlat-cuda 194+2 skipped/590 in 24.24 s) with its 2-rank targeted `glb_sum` 11 passed/55 deselected, full 2-rank `test_lat_data.py` 66 passed per rank and 2-rank `docs-lat_data.py`/`lat-data-mpi-collectives.py` passes; the geometry-build default/CUDA runs (`tmp/geobox-build-default4.log`: qlat-utils 694/3083 in 9.14 s, qlat 193+2 skipped/584 in 8.65 s; `tmp/geobox-build-cuda1.log`: qlat-utils-cuda 694/3083 in 39.19 s, qlat-cuda 193+2 skipped/584 in 24.26 s) and their example passes (`tmp/geobox-qtopo-cuda.log`, `tmp/geobox-lat-data-default2.log`, `tmp/geobox-lat-data-cuda2.log`); the pre-geometry build14 evidence (`tmp/build-current14.log`, `tmp/build-current14-cuda.log`: qlat-utils 694/3083 in 9.14 s / 38.02 s, qlat 193+2 skipped/584 in 7.75 s / 22.74 s) and the old C++ `lat-data --cuda` run in `tmp/geobox-lat-data-cuda.log` (wrapper exit 0 but 2 probe failures) are also historical; the earlier targeted serial CUDA rerun of 3 tests (build14) was not rerun for later passes. The previous build10 evidence (`tmp/build-current10.log`: qlat-utils 694/3083 in 9.81 s; qlat 192 passed, 2 skipped, 584 subtests in 7.72 s) and build20 evidence (`tmp/field-generic-build20.log`: qlat-utils 694/3083 in 9.14 s; qlat 188+2 skipped/572 in 6.97 s; docs derivation failed on stale concrete-class autosummary) are historical. The previous task-262 Memory ownership refactor and non-plain vector fix Nix install checks reported **692 tests / 3061 subtests** (8.87 s default, 38.85 s CUDA, 38.99 s cudasupport; 0 skipped). Its direct one-rank suite reported **692 passed** (11.92 s default, 33.85 s CUDA, 33.79 s cudasupport; no subtest count in that direct environment). The full two-rank suite was not rerun; the last default two-rank check ran only `tests/test_mpi.py` and reported **32 passed per rank** (0.35/0.34 s). The full `--group tests` gate was not rerun for this refactor (**gate held**); `lint.py --check` and `git diff --check` were not rerun for this docs-only pass. The C++ `dist-io` and `selected-field` examples passed in default, CUDA and cudasupport (exit 0). The previous task-262 external-memory and remaining view-API cleanup Nix install checks reported **692 tests / 3061 subtests** (8.92 s default, 36.62 s CUDA, 36.53 s cudasupport; 0 skipped), its direct one-rank suite **692 passed, 3073 subtests** (8.71 s default, 8.57 s CUDA, 8.57 s cudasupport), and its gate **400.9 s** (all 14 builds). The previous task-262 API/static audit and MemoryView/view/geometry cleanup Nix checks reported 692/3061 (8.86 s default, 37.35 s CUDA, 37.38 s cudasupport), its direct one-rank suite reported 692 passed (9.60/34.38/34.19 s; no subtest count in that direct environment), and its gate finished in 404.3 s. Historical task-262 memory-device Nix checks were 691/3061 (8.89 s default, 38.34 s CUDA, 37.13 s cudasupport) and its direct one-rank suite 691/3073 (9.29/34.58/35.65 s), with the earlier two-rank run 184 passed, 566 subtests per rank (default 13.31/13.14 s; CUDA 23.89/23.91 s). Historical task-262 inline-policy Nix checks were 690/3050 (7.78 s default, 31.33 s CUDA, 31.43 s cudasupport), its direct one-rank suite was not rerun, and the earlier task-262 public-surface direct run reported 690 passed in 7.36 s (no subtest count in that direct environment; task-245 7.24/26.26 s; task-242 default 7.39 s). For the previous task-262 Memory ownership refactor and non-plain vector fix, qlat Nix checks reported **184 passed, 2 skipped, 564 subtests** (7.07 s default, 21.62 s CUDA, 21.55 s cudasupport), the two skips being the sibling-tree static guards absent from a qlat-only build. Its direct one-rank suite reported **186 passed** (9.41 s default, 20.36 s CUDA, 20.91 s cudasupport; no subtest count in that direct environment). The full two-rank suite was not rerun; the last default two-rank check ran `tests/test_mpi.py` only and reported **32 passed per rank** (0.35/0.34 s). The full `--group tests` gate was not rerun for this refactor (**gate held**); `lint.py --check` and `git diff --check` were not rerun for this docs-only pass. The C++ `dist-io` and `selected-field` examples passed in default, CUDA and cudasupport (exit 0). The previous task-262 external-memory and remaining view-API cleanup Nix checks were **184 passed, 2 skipped, 564 subtests** (7.16/21.99/21.94 s), its direct suite **186 passed, 564 subtests** (7.84/7.87/7.88 s), and its gate **400.9 s** (all 14 builds). The previous task-262 API/static audit and MemoryView/view/geometry cleanup Nix checks were 183 passed, 2 skipped, 564 subtests (7.13 s default, 21.90 s CUDA, 22.00 s cudasupport), its direct one-rank suite 185 passed (7.88/20.19/20.75 s), and its gate 404.3 s. Historical memory-device Nix checks were 182 passed, 2 skipped, 564 subtests (7.07 s default, 21.76 s CUDA, 21.80 s cudasupport), its direct suite 184/564 (7.79/20.57/22.70 s), and its earlier two-rank run 184 passed, 566 subtests per rank. Historical inline-policy Nix checks were 182+2 skipped/564 (7.12 s default, 22.67 s CUDA, 22.77 s cudasupport), with its earlier public-surface direct run 184/7.74 s (task-245 8.00/22.02 s); the two skipped static guards reference sibling qlat-utils/examples-py trees absent from the qlat-only build. A task-243 two-rank run before the 10 geometry tests passed 174 per rank (0 skipped; 4.69 s and 4.67 s; no pytest-subtests counts in that environment).
 
-    The installed `memory.h` (162 lines) and the installed internal `memory-device.h` (146 lines, listed next to `memory.h` in `qlat-utils/qlat_utils/include/qlat-utils/meson.build`) split declarations from device definitions: `memory.h` includes `<qlat-utils/memory-device.h>` at the end, `memory-device.h` includes `memory.h`, both include orders are self-contained, and no non-installed header is included by an installed header. `memory.h` exposes `MemoryView`, MemType/alignment helpers, alloc/free/copy/set, `get_copy_exec_mem_type`, `sync_after_write`, cache-clear and malloc-stat declarations; `Memory`, `MemoryStats`/`MemCache`, tuning helpers, `alloc_mem_alloc`/`free_mem_free`, `MemoryViewMap`/`get_memory_view_map`, the host bank and `memory_view_*` helpers are in non-installed `qlat-utils/qlat_utils/lib/memory-internal.h`. `everything.pxd` no longer declares the `Memory` cppclass and keeps only the minimal `memory.h` extern block; Cython/PXD and installed headers use public `MemoryView` methods (the old `get_memory()` methods are removed). `Memory` is internal (40 bytes CPU-only / 48 bytes CUDA/HIP with `alignof(Memory) == 8`; public fields `p`, conditional `p_acc`, `Long size`, `mutable MemType mem_type`, `Int alignment = 1`, `bool is_external_memory = false`, then the private non-negative `Long ref_count`; default empty constructor (`ref_count=0`); explicit owned constructor `Memory(Long size, MemType, Long alignment=1)` allocating/owning storage (`ref_count=1`; dual Both Cpu+Acc with partial-failure cleanup; zero size is an owned zero-size typed slot); explicit-pointer constructor `Memory(void* p, void* p_acc, Long size, MemType, Long alignment=1)` always external and never allocating/freeing (`ref_count=1`); copy construction/assignment deleted; noexcept move construction/assignment transferring and resetting the source; `swap`, `clear`, `reset`, `clear_storage(target)`; destructor; public refcount mutators `add_ref`/`increase_ref_count`/`release_ref`/`decrease_ref_count`; `get_ref_count()`, `get_p()`, `get_p_acc()`, `get_size()`, `get_mem_type()`, `get_alignment()`, `data_size()`, `is_owned()`, `is_external()`, `is_empty()`, `set_zero()`, `copy_from()`, `sync_to_acc()`, `sync_to_cpu()`, `check_sync_range()`; private storage-only friend `Memory::set_mem_type`; `alloc_mem`/`free_mem` called only by `Memory` and tests). All `set_view*`/`adopt_borrowed`/`is_view`/`is_borrowed` names are removed; `MemoryView` has the host factory `adopt_owned(Long size, MemType, Long alignment=1)`, the new public static `adopt_external(p, p_acc, size, mem_type, alignment)`, `is_slot_external()`, `set_mem_type`/`set_slot_mem_type` (the sole public bank/type-change entry, validating registration/refcount, synchronizing, calling the private friend, refreshing `p`/`p_acc` for all registered handles and revalidating; the old `memory_bank_set_mem_type` is removed), and `memory_view_find_bank_slot(p, size, mem_type, alignment)` (declared in `memory-device.h`, defined out-of-line in `lib/vector.cpp`; matches pointer/size/mem_type/valid alignment, prefers owned over external, errors on metadata mismatch or absent pointer). `vector`/`box` share `MemoryView` on copy construction, moves transfer and empty the source, copy assignment is deep, and `vector_share_cast` provides cheap byte-cast sharing for `as_type`/selected-field projections; `set_mem_type` allows shared owned slots in place and rejects external slots (no detach path). For non-plain `vectorGeneric` elements, `set_mem_type` calls `relocate_non_plain_elements`: temporary CPU copies, destroy old, `MemoryView::set_mem_type`, placement-construct target, and failure cleanup/restore (a restore failure calls `std::terminate`); non-plain `boxGeneric` has no element-lifetime support (raw `copy_mem`; unsupported and not lifetime-safe — use `vectorGeneric`). `Field`/`SelectedField`/`SelectedPoints` default copy constructors cheaply share; copy assignment is deep/fresh; `set_field_from_pointer` has no `is_copy` and shares an existing bank slot (fresh geometry); `FieldG`/`SelectedFieldG` owned `field_gpu` paths allocate fresh owned `MemoryView` storage with `adopt_owned(size, target, alignof(M))`, set the base `Field::n`, copy the legacy `field_gpu` data in, release the legacy `vector_gpu` buffer through its original path, and leave `field_gpu` a non-owning alias (`is_copy=true`), while raw-pointer/`vector_gpu` overloads alias external storage via `adopt_external` and preserve in-place writeback (external aliases do not keep the source alive). Python `copy(is_copying_data=...)` is unchanged. The task-262 API/static policy leaves no `API inline`/`API static` function bodies in installed headers (the 85 `API inline` removal and guard details are in the core docs).
+    The installed `memory.h` (162 lines) and the installed internal `memory-device.h` (146 lines, listed next to `memory.h` in `qlat-utils/qlat_utils/include/qlat-utils/meson.build`) split declarations from device definitions: `memory.h` includes `<qlat-utils/memory-device.h>` at the end, `memory-device.h` includes `memory.h`, both include orders are self-contained, and no non-installed header is included by an installed header. `memory.h` exposes `MemoryView`, MemType/alignment helpers, alloc/free/copy/set, `get_copy_exec_mem_type`, `sync_after_write`, cache-clear and malloc-stat declarations; `Memory`, `MemoryStats`/`MemCache`, tuning helpers, `alloc_mem_alloc`/`free_mem_free`, `MemoryViewMap`/`get_memory_view_map`, the host bank and `memory_view_*` helpers are in non-installed `qlat-utils/qlat_utils/lib/memory-internal.h`. `everything.pxd` no longer declares the `Memory` cppclass and keeps only the minimal `memory.h` extern block; Cython/PXD and installed headers use public `MemoryView` methods (the old `get_memory()` methods are removed). `Memory` is internal (40 bytes CPU-only / 48 bytes CUDA/HIP with `alignof(Memory) == 8`; public fields `p`, conditional `p_acc`, `Long size`, `mutable MemType mem_type`, `Int alignment = 1`, `bool is_external_memory = false`, then the private non-negative `Long ref_count`; default empty constructor (`ref_count=0`); explicit owned constructor `Memory(Long size, MemType, Long alignment=1)` allocating/owning storage (`ref_count=1`; dual Both Cpu+Acc with partial-failure cleanup; zero size is an owned zero-size typed slot); explicit-pointer constructor `Memory(void* p, void* p_acc, Long size, MemType, Long alignment=1)` always external and never allocating/freeing (`ref_count=1`); copy construction/assignment deleted; noexcept move construction/assignment transferring and resetting the source; `swap`, `clear`, `reset`, `clear_storage(target)`; destructor; public refcount mutators `add_ref`/`increase_ref_count`/`release_ref`/`decrease_ref_count`; `get_ref_count()`, `get_p()`, `get_p_acc()`, `get_size()`, `get_mem_type()`, `get_alignment()`, `data_size()`, `is_owned()`, `is_external()`, `is_empty()`, `set_zero()`, `copy_from()`, `sync_to_acc()`, `sync_to_cpu()`, `check_sync_range()`; private storage-only friend `Memory::set_mem_type`; `alloc_mem`/`free_mem` called only by `Memory` and tests). All `set_view*`/`adopt_borrowed`/`is_view`/`is_borrowed` names are removed; `MemoryView` has the host factory `adopt_owned(Long size, MemType, Long alignment=1)`, the new public static `adopt_external(p, p_acc, size, mem_type, alignment)`, `is_slot_external()`, `set_mem_type`/`set_slot_mem_type` (the sole public bank/type-change entry, validating registration/refcount, synchronizing, calling the private friend, refreshing `p`/`p_acc` for all registered handles and revalidating; the old `memory_bank_set_mem_type` is removed), and `memory_view_find_bank_slot(p, size, mem_type, alignment)` (declared in `memory-device.h`, defined out-of-line in `lib/vector.cpp`; matches pointer/size/mem_type/valid alignment, prefers owned over external, errors on metadata mismatch or absent pointer). `vector`/`box` share `MemoryView` on copy construction, moves transfer and empty the source, copy assignment is deep, and `vector_share_cast` provides cheap byte-cast sharing for `as_type`/selected-field projections; `set_mem_type` allows shared owned slots in place and rejects external slots (no detach path). For non-plain `vectorGeneric` elements, `set_mem_type` calls `relocate_non_plain_elements`: temporary CPU copies, destroy old, `MemoryView::set_mem_type`, placement-construct target, and failure cleanup/restore (a restore failure calls `std::terminate`); non-plain `boxGeneric` has no element-lifetime support (raw `copy_mem`; unsupported and not lifetime-safe — use `vectorGeneric`). `Field`/`SelectedField`/`SelectedPoints` default copy constructors cheaply share; copy assignment is deep/fresh; `set_field_from_pointer` has no `is_copy` and shares an existing bank slot (fresh geometry); `FieldG`/`SelectedFieldG` owned `field_gpu` paths allocate fresh owned `MemoryView` storage with `adopt_owned(size, target, alignof(M))`, set the base `Field::n`, copy the legacy `field_gpu` data in, release the legacy `vector_gpu` buffer through its original path, and leave `field_gpu` a non-owning alias (`is_copy=true`), while raw-pointer/`vector_gpu` overloads alias external storage via `adopt_external` and preserve in-place writeback (external aliases do not keep the source alive). Python `copy(is_copying_data=True)` deep-copies; `copy(is_copying_data=False)` now allocates fresh zeroed data (and independent `fsel`/`psel` metadata for selected containers), matching the current typed/generic copy semantics. The task-262 API/static policy leaves no `API inline`/`API static` function bodies in installed headers (the 85 `API inline` removal and guard details are in the core docs).
 
-  The public layouts remain CPU-only `MemoryView` 16, `vector` 24, `box` 16 and CUDA/HIP `MemoryView` 24, `vector` 32, `box` 24; `Field`/`SelectedField`/`FieldSelection` are 56/64/168 CPU-only and 72/80/216 CUDA/HIP. This is an internal/ABI change that does not change the Python API; `MemoryAcc` and the mirror are removed. The Python tests include the qlat-utils `MemoryView`/`vector`/`box` public-API contract and public layouts, external-memory adoption and bank-slot sharing (`test_external_memory`), standalone `memory.h` and `memory-device.h` compile probes (`test_memory_header_self_contained` and `test_memory_device_header_self_contained`), a public-surface token/inline-policy guard over both headers (no inline function definitions or `API inline`; declarations/definitions split; `API` declarations for the moved functions; `qacc` allowlist declared in `memory.h` and defined in `memory-device.h`; requires `adopt_external`/`is_slot_external`/`memory_view_find_bank_slot` and rejects `is_view`/`set_view`/`adopt_borrowed`/`is_slot_borrowed`), the static-state API guard (`test_api_functions_with_static_state_are_out_of_line`), expanded Cython/PXD exclusion guards, typed-empty/strict-access/get_data contracts, `get_alignment(MemType::Both)` throws/non-Both positive checks, `test_alloc_alignment_and_low_level_api`, qacc closures and `test_sync_and_mutations`, plus the ownership/`set_mem_type` guards and `NonPlainElement` shared relocation/exception paths (`test_memory_type_change_ownership_rules`, `test_non_plain_vector_shared_type_change`); the public-surface guard also checks the ownership/constructor/special-member shape, private `Memory::set_mem_type` with `qerr`/no `ref_count == 1`, `MemoryView::adopt_owned(const Long size...)`, public `set_mem_type`/`set_slot_mem_type`, the removal of `memory_bank_set_mem_type`, and vector non-plain relocation via `relocate_non_plain_elements`; the qlat no-Both-probe/sync-helper guard, wrapper/FieldG/`vector_gpu` rejection guards, Cython/PXD `p_acc` guard, and the qlat static-state API guard (6 qlat contract tests), and 10 Geometry copy-on-write tests in `test_geometry_cow.py` (including `test_no_field_selected_view_apis` and the C++ FieldG owned/external alias and `set_field_from_pointer` external-sharing checks). The task-239 `memory.h` header split and the task-245/250/253/257/260/262 C++ memory changes left the Python API surface unchanged; task-262 now has qlat-utils 692 tests (its `test_memtype_both.py` has six methods) and qlat 186 (6 contract tests, 10 geometry tests). The C++ API/static and view/geometry/`is_copy` cleanup also leaves every Python name and signature unchanged. qlat-ref remains 423 tests / 226 subtests (unchanged; its 41.74 s timing was measured in the fresh task-130 environment; see the package Self-Checks pages).
+  The public layouts measured in the previous Memory ownership pass remain CPU-only `MemoryView` 16, `vector` 24, `box` 16 and CUDA/HIP `MemoryView` 24, `vector` 32, `box` 24; that pass also measured the then-typed container layouts `Field`/`SelectedField`/`FieldSelection` 56/64/168 CPU-only and 72/80/216 CUDA/HIP. For the current task-262 large FieldT/type-erasure refactor, the typed containers are `FieldT`/`SelectedFieldT`/`SelectedPointsT` and bare `Field`/`SelectedField`/`SelectedPoints` are type-erased handles; the generic-handle layout was not re-measured by this docs-only pass. This is an internal/ABI change that does not change the Python API; `MemoryAcc` and the mirror are removed. The Python tests include the qlat-utils `MemoryView`/`vector`/`box` public-API contract and public layouts, external-memory adoption and bank-slot sharing (`test_external_memory`), standalone `memory.h` and `memory-device.h` compile probes (`test_memory_header_self_contained` and `test_memory_device_header_self_contained`), a public-surface token/inline-policy guard over both headers (no inline function definitions or `API inline`; declarations/definitions split; `API` declarations for the moved functions; `qacc` allowlist declared in `memory.h` and defined in `memory-device.h`; requires `adopt_external`/`is_slot_external`/`memory_view_find_bank_slot` and rejects `is_view`/`set_view`/`adopt_borrowed`/`is_slot_borrowed`), the static-state API guard (`test_api_functions_with_static_state_are_out_of_line`), expanded Cython/PXD exclusion guards, typed-empty/strict-access/get_data contracts, `get_alignment(MemType::Both)` throws/non-Both positive checks, `test_alloc_alignment_and_low_level_api`, qacc closures and `test_sync_and_mutations`, plus the ownership/`set_mem_type` guards and `NonPlainElement` shared relocation/exception paths (`test_memory_type_change_ownership_rules`, `test_non_plain_vector_shared_type_change`); the public-surface guard also checks the ownership/constructor/special-member shape, private `Memory::set_mem_type` with `qerr`/no `ref_count == 1`, `MemoryView::adopt_owned(const Long size...)`, public `set_mem_type`/`set_slot_mem_type`, the removal of `memory_bank_set_mem_type`, and vector non-plain relocation via `relocate_non_plain_elements`; the qlat no-Both-probe/sync-helper guard, wrapper/FieldG/`vector_gpu` rejection guards, Cython/PXD `p_acc` guard, and the qlat static-state API guard (6 qlat contract tests), and 11 Geometry copy-on-write tests in `test_geometry_cow.py` (including `test_no_field_selected_view_apis`, the C++ FieldG owned/external alias and `set_field_from_pointer` external-sharing checks, and `test_copy_without_data_allocates_fresh_metadata_preserving_objects`). The task-239 `memory.h` header split and the task-245/250/253/257/260/262 C++ memory changes left the Python API surface unchanged. For the current CUDA-memory fix, geometry-box `Both`, LatData MPI shared-copy and smear/prop_smear box-Both pass, current evidence is the smear-fix build: the default build (`tmp/task202f-smear-fix-default1.log`, exit 0, 11 builds) reports qlat **195 passed, 2 skipped, 592 subtests** in 8.44 s; the CUDA build (`tmp/task202f-smear-fix-cuda1.log`, exit 0, 11 builds) reports qlat-cuda **195 passed, 2 skipped, 592 subtests** in 25.33 s; the cudasupport build (`tmp/task202f-smear-fix-cudasupport1.log`, exit 0, 11 builds) reports qlat-cudasupport **195 passed, 2 skipped, 592 subtests** in 25.25 s. qlat-utils source is unchanged from the LatData-MPI-copy pass: its install checks were nix-cache hits in these rebuilds, with current-source evidence **694 passed, 3083 subtests** in `tmp/latdata-mpi-copy-default1.log` (9.12 s default) and `tmp/latdata-mpi-copy-cuda1.log` (37.94 s CUDA); cudasupport is also unchanged/cache-hit with no fresh timing. The 4-rank `smear-tests` example passes in default, CUDA and cudasupport with actual Makefile CHECK diffs identical to the reference (`tmp/task202f-smear-fixed-default.log`, `tmp/task202f-smear-fixed-cuda.log`, `tmp/task202f-smear-fixed-cudasupport.log`; checkdiff files 0 bytes). The 2-rank `prop-smear`/`smear-api` examples pass in CUDA and cudasupport with identical CHECK diffs (`tmp/task202f-prop-smear-cuda.log`, `tmp/task202f-prop-smear-cudasupport.log`, `tmp/task202f-smear-api-cuda.log`, `tmp/task202f-smear-api-cudasupport.log`). The new `TestSmearParity.test_prop_smear_standard_constant_field_is_preserved` fails pre-fix in CUDA/cudasupport (`tmp/task202f-newtest-prefix-cuda.log`, `tmp/task202f-newtest-prefix-cudasupport.log`: 2 failed, 1 passed) and passes post-fix at 1 and 2 ranks in default/CUDA/cudasupport (`tmp/task202f-newtest-default.log`, `tmp/task202f-newtest-2rank-default.log`, `tmp/task202f-newtest-2rank-cuda.log`, `tmp/task202f-newtest-2rank-cudasupport.log`: 1 passed, 2 subtests per rank). No cudasupport qlat-utils timing is current; the full `--group tests` gate was **held**; this docs-only pass makes no source/test/example/commit edits and does not rerun builds, tests, lint, the full-tree diff or the gate. Test details: qlat now has **197 tests** (46 + 16 + 32 + 15 + 66 + 5 + 6 + 11; the new test adds 1 test/+2 subtests); qlat-utils `TestExtendedDataTypeClass` (2 tests: `test_extended_members_and_derived_metadata`, `test_extended_aliases_and_latdata_rejection`); qlat `test_ref_parity.py` has 46 tests including the new `TestSmearParity.test_prop_smear_standard_constant_field_is_preserved` (2 subtests for spatial/time smearing, fails pre-fix CUDA/cudasupport); `TestCoordinateContainers` (4 tests: `test_elemtype_metadata_and_type_classes`, `test_generic_dtype_forms_and_removed_factory_names`, `test_coordinate_field_buffers_copy_and_assign`, `test_coordinate_selected_field_and_points_buffers`), `TestGenericFieldCythonGuards` (2 tests: `test_no_templated_cython_field_declarations`, `test_field_handles_are_generic_non_template_classes`), `TestSelectedPointsAdapter.test_pselprop_default_multiplicity_advanced_setitem`, `test_geometry_cow.py`'s `test_copy_without_data_allocates_fresh_metadata_preserving_objects` and C++ `test_geometry_box_both_lifecycle` harness, and `TestGlbSumLatData.test_glb_sum_method_preserves_source` (all six dtypes, 1 and 2 ranks) with the extended `test_glb_sum_copy_all_dtypes_and_shapes` source-preservation assertion after `q.glb_sum` dispatch. The C++ `examples-cpp/lat-data` probe continues to verify shared copy construction and independent deep assignment. Previous evidence is historical: the LatData-MPI-copy build before this smear fix (`tmp/latdata-mpi-copy-default1.log`, exit 0, 12 builds: qlat-utils 694/3083 in 9.12 s, qlat 194+2 skipped/590 in 8.43 s; `tmp/latdata-mpi-copy-cuda1.log`, exit 0, 12 builds: qlat-utils-cuda 694/3083 in 37.94 s, qlat-cuda 194+2 skipped/590 in 24.24 s) with its 2-rank targeted `glb_sum` 11 passed/55 deselected, full 2-rank `test_lat_data.py` 66 passed per rank and 2-rank `docs-lat_data.py`/`lat-data-mpi-collectives.py` passes; the geometry-build default/CUDA runs (`tmp/geobox-build-default4.log`: qlat-utils 694/3083 in 9.14 s, qlat 193+2 skipped/584 in 8.65 s; `tmp/geobox-build-cuda1.log`: qlat-utils-cuda 694/3083 in 39.19 s, qlat-cuda 193+2 skipped/584 in 24.26 s) and their example passes (`tmp/geobox-qtopo-cuda.log`, `tmp/geobox-lat-data-default2.log`, `tmp/geobox-lat-data-cuda2.log`); the pre-geometry build14 evidence (`tmp/build-current14.log`, `tmp/build-current14-cuda.log`: qlat-utils 694/3083 in 9.14 s / 38.02 s, qlat 193+2 skipped/584 in 7.75 s / 22.74 s) and the old C++ `lat-data --cuda` run in `tmp/geobox-lat-data-cuda.log` (wrapper exit 0 but 2 probe failures) are also historical; the earlier targeted serial CUDA rerun of 3 tests (build14) was not rerun for later passes. The previous build10 evidence (qlat-utils 694/3083 in 9.81 s, qlat 192+2 skipped/584 in 7.72 s) and build20 evidence (qlat-utils 694/3083 in 9.14 s, qlat 188+2 skipped/572 in 6.97 s) are historical. The C++ API/static and view/geometry/`is_copy` cleanup also leaves every Python name and signature unchanged. qlat-ref remains 423 tests / 226 subtests (unchanged; its 41.74 s timing was measured in the fresh task-130 environment; see the package Self-Checks pages).
 - **Enumeration:** public submodules were enumerated with `pkgutil`/`importlib`; functions and methods were inspected with runtime `inspect.signature()` (the Cython build uses `binding=True, embedsignature=True`); `qlat_ref.__all__` (96 entries) is authoritative for the `qlat_ref` top level. `qlat` and `qlat_utils` define no top-level `__all__`; their real public surface was derived by filtering runtime exports to package-owned objects (`__module__` inside the package), dropping internal module-local `class q` helpers and leaked third-party imports.
-- **Cython constructors:** constructor signatures for Cython `cdef` classes come from the workspace `.pyx`/`.pyx.in` source (`__init__`, then `__cinit__`, or the implicit no-argument constructor), with Cython type annotations and `not None` constraints omitted so signatures read as normal Python signatures. Pure-Python class constructors come from `inspect.signature()`. `QFile` and `QarFile` are keyword-only in source and were runtime-verified to reject positional arguments (their installed Cython class docstrings show a stale positional-first form).
+- **Cython constructors:** constructor signatures for Cython `cdef` classes come from the workspace `.pyx` source (`__init__`, then `__cinit__`, or the implicit no-argument constructor; qlat_utils modules that still use `.pyx.in` templates are read from the template), with Cython type annotations and `not None` constraints omitted so signatures read as normal Python signatures. Pure-Python class constructors come from `inspect.signature()`. `QFile` and `QarFile` are keyword-only in source and were runtime-verified to reject positional arguments (their installed Cython class docstrings show a stale positional-first form).
 - **Descriptions:** class/function purposes and caveats come from runtime docstrings and the repository docs (`docs/qlat-utils/`, `docs/qlat/`, `docs/qlat-ref/`). No package source was modified for this inventory.
 
 (about-conventions)=
 ### Conventions and notation
 
 - **Function entries** are rows in three-column tables `Function | Signature | Module`. The `Module` column gives the defining module; the signature text preserves defaults, keyword-only markers (`*`), positional-only markers (`/`), varargs (`*args`/`**kwargs`), and return annotations where present.
-- **Class entries** are `####` blocks headed by an explicit anchor and the class name, with a **Constructor** line (the class call signature; accepted forms are listed for `*args` constructors), **Module**, **Base**/inheritance, **Purpose**, and public attributes or operator notes where the package inventory provides them. Method tables are `Method | Signature | Origin/Notes` (the generated-family tables use `Applies to / Notes` for the affected-class column). Method signatures preserve defaults and keyword-only markers; `qlat_utils` and `qlat_ref` rows show the explicit receiver (`self`), while `qlat` rows omit the receiver.
-- **Public methods only.** Method tables contain public, non-constructor methods, including inherited public methods (marked with their origin or base class). Operators/dunders and private names are excluded from function/method tables; public attributes/properties are documented as attributes, not methods. A few user-facing operator notes and one interface caveat (inversion is invoked with `inverter * prop_src`) are retained in class blocks as documentation. Inherited method sets are not repeated where a base-class or family cross-reference is the design; the full method interface is preserved by the referenced table.
+- **Class entries** are `####` blocks headed by an explicit anchor and the class name, with a **Constructor** line (the class call signature; accepted forms are listed for `*args` constructors), **Module**, **Base**/inheritance, **Purpose**, and public attributes or operator notes where the package inventory provides them. Method tables are `Method | Signature | Origin/Notes`. Method signatures preserve defaults and keyword-only markers; `qlat_utils` and `qlat_ref` rows show the explicit receiver (`self`), while `qlat` rows omit the receiver.
+- **Public methods only.** Method tables contain public, non-constructor methods, including inherited public methods (marked with their origin or base class). Operators/dunders and private names are excluded from function/method tables; public attributes/properties are documented as attributes, not methods. A few user-facing operator notes and one interface caveat (inversion is invoked with `inverter * prop_src`) are retained in class blocks as documentation. Inherited method sets are not repeated where a base-class cross-reference is the design; the full method interface is preserved by the referenced table.
 - **Module-only entries.** `†` marks a function row whose name is not exported at the package top level: in `qlat_utils` it must be reached through its defining submodule; in `qlat` it is written `qlat.<module>.<name>` rather than `q.<name>` and also carries `†`; in `qlat_ref` it is not in `qlat_ref.__all__` (the seven `qlat_ref.rng` helpers). Module-only classes are marked in their class blocks (`Buffer`, `HmcParams` and `MpPoolSingle` in `qlat_utils`; none in `qlat` or `qlat_ref`). Some `qlat_ref` rows document a module-only object whose name is also bound at top level to a different object (`qlat_ref.gauge_fixing.fix_*` versus the `qlat_ref.gauge` wrappers; `qlat_ref.gauge.get_gauge_functional`/`get_gauge_divergence` versus the `qlat_ref.observables` versions); those cases are identified by the `Module` column and alias notes rather than by `†`.
 - **Package qualification.** In Section 1 (`qlat_utils`) and Section 3 (`qlat_ref`) function names are shown as defined in their module. In Section 2 (`qlat`), `q.<name>` denotes a name exported at the `qlat` package top level (`import qlat as q`), `qlat.<module>.<name>` denotes a module-only name, and `†` repeats the module-only marker.
 - **Data names.** Non-callable public constants, configuration dictionaries, type tuples, and exported runtime-state slots are listed separately in their package's data group and are not counted in function/class totals.
-- **Aliases and re-exports.** `qlat_utils` is canonical: all 376 public `qlat_utils` callables (43 classes + 333 functions) and its shared data names are re-exported identically by `qlat`, so Section 2 lists only `qlat`-owned APIs and never duplicates them. The three `qlat_utils`/`qlat` name collisions (`q`, `c`, `utils_io`) are documented in Section 2's package notes. `qlat_ref` is an independent pure-NumPy package; its `qlat_ref.gauge` facade re-exports and alias accounting are documented in Section 3.11 and Appendix A.3.
+- **Aliases and re-exports.** `qlat_utils` is canonical: all 378 public `qlat_utils` callables (45 classes + 333 functions) and its shared data names are re-exported identically by `qlat`, so Section 2 lists only `qlat`-owned APIs and never duplicates them. The three `qlat_utils`/`qlat` name collisions (`q`, `c`, `utils_io`) are documented in Section 2's package notes. `qlat_ref` is an independent pure-NumPy package; its `qlat_ref.gauge` facade re-exports and alias accounting are documented in Section 3.11 and Appendix A.3.
 
 (about-reading)=
 ### Reading guide
 
-- Use the [Table of contents](#toc) to jump to a package or domain group, and the [Class index](#class-index) to jump directly to any of the 140 public classes (including each class in the generated `Field{T}`, `SelectedField{T}`, and `SelectedPoints{T}` families).
+- Use the [Table of contents](#toc) to jump to a package or domain group, and the [Class index](#class-index) to jump directly to any of the 97 public classes.
 - Start with **Section 1 (`qlat_utils`)** for the shared foundation (coordinates, matrices, RNG, LatData, QAR, jackknife and fitting, caches, plotting, utilities); **Section 2 (`qlat`)** covers only `qlat`-owned APIs on top of that foundation; **Section 3 (`qlat_ref`)** covers the independent pure-NumPy reference package.
-- Each package section opens with package-specific scope/source notes and ends with its numbered domain groups. Each group has a one-sentence purpose; class blocks follow the prose or function tables for that group. Within generated-family groups, the family table lists all 16 classes and a second table lists methods once with an `Applies to` column.
+- Each package section opens with package-specific scope/source notes and ends with its numbered domain groups. Each group has a one-sentence purpose; class blocks follow the prose or function tables for that group. The field type group documents the generic top-level `Field`/`SelectedField`/`SelectedPoints` classes and their bases; there are no generated per-element class families or family tables.
 - Different packages' function names sometimes coincide (for example `RngState`, `Geometry`, and `ColorMatrix` appear in more than one package); use the package sections and the `Module` column to disambiguate. Counts, row counts, and alias reconciliation are in [Appendix A](#appendix-a).
 
 (toc)=
@@ -71,7 +71,7 @@ This reference is for users of the installed packages and for maintainers who ne
   - [1.18 Top-level non-callable public data (not counted in function/class totals)](#sec-1-18)
 - [2. qlat](#pkg-qlat)
   - [2.1 Lattice geometry](#sec-2-1)
-  - [2.2 Field type hierarchy and factories](#sec-2-2)
+  - [2.2 Field type hierarchy, generic classes and domain aliases](#sec-2-2)
   - [2.3 Field selection, shifting, expansion and communication](#sec-2-3)
   - [2.4 Field operations, FFT, analysis, truncation and double helpers](#sec-2-4)
   - [2.5 Field I/O](#sec-2-5)
@@ -112,15 +112,15 @@ This reference is for users of the installed packages and for maintainers who ne
 (class-index)=
 ## Class index
 
-Every one of the 140 public classes is linked below. `qlat_utils` and `qlat_ref` class entries point to their class block; each generated-family class in `qlat` points to its row in the family table (the family method table is shared and appears under the family block). Classes are ordered as they appear in the domain sections.
+Every one of the 97 public classes is linked below. `qlat_utils`, `qlat` and `qlat_ref` class entries point to their class block (the generic `Field`/`SelectedField`/`SelectedPoints` classes have their own blocks, and domain aliases link to their own blocks). Classes are ordered as they appear in the domain sections.
 
-**qlat_utils (46 classes)**
+**qlat_utils (48 classes)**
 
 | Group | Classes |
 |---|---|
 | [1.1 Runtime display, timing, and diagnostics](#sec-1-1) | [Timer](#cls-qlat-utils-timer), [TimerNone](#cls-qlat-utils-timernone), [TimerFork](#cls-qlat-utils-timerfork), [SetDisplayMethod](#cls-qlat-utils-setdisplaymethod) |
 | [1.3 Coordinates, modular arithmetic, and lattice geometry](#sec-1-3) | [Coordinate](#cls-qlat-utils-coordinate), [CoordinateD](#cls-qlat-utils-coordinated) |
-| [1.4 Fixed-size matrices, element types, and propagator conversion](#sec-1-4) | [ColorMatrix](#cls-qlat-utils-colormatrix), [SpinMatrix](#cls-qlat-utils-spinmatrix), [WilsonMatrix](#cls-qlat-utils-wilsonmatrix), [Buffer](#cls-qlat-utils-buffer), [DataType](#cls-qlat-utils-datatype), [ElemType](#cls-qlat-utils-elemtype), [ElemTypeColorMatrix](#cls-qlat-utils-elemtypecolormatrix), [ElemTypeWilsonMatrix](#cls-qlat-utils-elemtypewilsonmatrix), [ElemTypeNonRelWilsonMatrix](#cls-qlat-utils-elemtypenonrelwilsonmatrix), [ElemTypeIsospinMatrix](#cls-qlat-utils-elemtypeisospinmatrix), [ElemTypeSpinMatrix](#cls-qlat-utils-elemtypespinmatrix), [ElemTypeWilsonVector](#cls-qlat-utils-elemtypewilsonvector), [ElemTypeComplexD](#cls-qlat-utils-elemtypecomplexd), [ElemTypeComplexF](#cls-qlat-utils-elemtypecomplexf), [ElemTypeRealD](#cls-qlat-utils-elemtypereald), [ElemTypeRealF](#cls-qlat-utils-elemtyperealf), [ElemTypeLong](#cls-qlat-utils-elemtypelong), [ElemTypeInt](#cls-qlat-utils-elemtypeint), [ElemTypeChar](#cls-qlat-utils-elemtypechar), [ElemTypeInt64t](#cls-qlat-utils-elemtypeint64t), [ElemTypeInt32t](#cls-qlat-utils-elemtypeint32t), [ElemTypeInt8t](#cls-qlat-utils-elemtypeint8t) |
+| [1.4 Fixed-size matrices, element types, and propagator conversion](#sec-1-4) | [ColorMatrix](#cls-qlat-utils-colormatrix), [SpinMatrix](#cls-qlat-utils-spinmatrix), [WilsonMatrix](#cls-qlat-utils-wilsonmatrix), [Buffer](#cls-qlat-utils-buffer), [DataType](#cls-qlat-utils-datatype), [ElemType](#cls-qlat-utils-elemtype), [ElemTypeColorMatrix](#cls-qlat-utils-elemtypecolormatrix), [ElemTypeWilsonMatrix](#cls-qlat-utils-elemtypewilsonmatrix), [ElemTypeNonRelWilsonMatrix](#cls-qlat-utils-elemtypenonrelwilsonmatrix), [ElemTypeIsospinMatrix](#cls-qlat-utils-elemtypeisospinmatrix), [ElemTypeSpinMatrix](#cls-qlat-utils-elemtypespinmatrix), [ElemTypeWilsonVector](#cls-qlat-utils-elemtypewilsonvector), [ElemTypeComplexD](#cls-qlat-utils-elemtypecomplexd), [ElemTypeComplexF](#cls-qlat-utils-elemtypecomplexf), [ElemTypeRealD](#cls-qlat-utils-elemtypereald), [ElemTypeRealF](#cls-qlat-utils-elemtyperealf), [ElemTypeLong](#cls-qlat-utils-elemtypelong), [ElemTypeInt](#cls-qlat-utils-elemtypeint), [ElemTypeChar](#cls-qlat-utils-elemtypechar), [ElemTypeCoordinate](#cls-qlat-utils-elemtypecoordinate), [ElemTypeCoordinateD](#cls-qlat-utils-elemtypecoordinated), [ElemTypeInt64t](#cls-qlat-utils-elemtypeint64t), [ElemTypeInt32t](#cls-qlat-utils-elemtypeint32t), [ElemTypeInt8t](#cls-qlat-utils-elemtypeint8t) |
 | [1.5 Random numbers and data signatures](#sec-1-5) | [RngState](#cls-qlat-utils-rngstate) |
 | [1.6 Data values, interpolation, statistics, and value formatting](#sec-1-6) | [NewDictValues](#cls-qlat-utils-newdictvalues), [ShowKwargs](#cls-qlat-utils-showkwargs), [use_kwargs](#cls-qlat-utils-usekwargs) |
 | [1.7 All-mode averaging (AMA)](#sec-1-7) | [AmaVal](#cls-qlat-utils-amaval) |
@@ -131,12 +131,12 @@ Every one of the 140 public classes is linked below. `qlat_utils` and `qlat_ref`
 | [1.14 JSON serialization and persistent file I/O](#sec-1-14) | [ExtendedEncoder](#cls-qlat-utils-extendedencoder), [ExtendedDecoder](#cls-qlat-utils-extendeddecoder), [QlatEncoder](#cls-qlat-utils-qlatencoder), [QlatDecoder](#cls-qlat-utils-qlatdecoder) |
 | [1.15 Caches and memoization](#sec-1-15) | [Cache](#cls-qlat-utils-cache), [LRUCache](#cls-qlat-utils-lrucache) |
 
-**qlat (84 classes)**
+**qlat (39 classes)**
 
 | Group | Classes |
 |---|---|
 | [2.1 Lattice geometry](#sec-2-1) | [Geometry](#cls-qlat-geometry) |
-| [2.2 Field type hierarchy and factories](#sec-2-2) | [FieldBase](#cls-qlat-fieldbase), [SelectedFieldBase](#cls-qlat-selectedfieldbase), [SelectedPointsBase](#cls-qlat-selectedpointsbase), [FieldColorMatrix](#cls-qlat-fieldcolormatrix), [FieldWilsonMatrix](#cls-qlat-fieldwilsonmatrix), [FieldNonRelWilsonMatrix](#cls-qlat-fieldnonrelwilsonmatrix), [FieldIsospinMatrix](#cls-qlat-fieldisospinmatrix), [FieldSpinMatrix](#cls-qlat-fieldspinmatrix), [FieldWilsonVector](#cls-qlat-fieldwilsonvector), [FieldComplexD](#cls-qlat-fieldcomplexd), [FieldComplexF](#cls-qlat-fieldcomplexf), [FieldRealD](#cls-qlat-fieldreald), [FieldRealF](#cls-qlat-fieldrealf), [FieldLong](#cls-qlat-fieldlong), [FieldInt](#cls-qlat-fieldint), [FieldInt64t](#cls-qlat-fieldint64t), [FieldInt32t](#cls-qlat-fieldint32t), [FieldInt8t](#cls-qlat-fieldint8t), [FieldChar](#cls-qlat-fieldchar), [SelectedFieldColorMatrix](#cls-qlat-selectedfieldcolormatrix), [SelectedFieldWilsonMatrix](#cls-qlat-selectedfieldwilsonmatrix), [SelectedFieldNonRelWilsonMatrix](#cls-qlat-selectedfieldnonrelwilsonmatrix), [SelectedFieldIsospinMatrix](#cls-qlat-selectedfieldisospinmatrix), [SelectedFieldSpinMatrix](#cls-qlat-selectedfieldspinmatrix), [SelectedFieldWilsonVector](#cls-qlat-selectedfieldwilsonvector), [SelectedFieldComplexD](#cls-qlat-selectedfieldcomplexd), [SelectedFieldComplexF](#cls-qlat-selectedfieldcomplexf), [SelectedFieldRealD](#cls-qlat-selectedfieldreald), [SelectedFieldRealF](#cls-qlat-selectedfieldrealf), [SelectedFieldLong](#cls-qlat-selectedfieldlong), [SelectedFieldInt](#cls-qlat-selectedfieldint), [SelectedFieldInt64t](#cls-qlat-selectedfieldint64t), [SelectedFieldInt32t](#cls-qlat-selectedfieldint32t), [SelectedFieldInt8t](#cls-qlat-selectedfieldint8t), [SelectedFieldChar](#cls-qlat-selectedfieldchar), [SelectedPointsColorMatrix](#cls-qlat-selectedpointscolormatrix), [SelectedPointsWilsonMatrix](#cls-qlat-selectedpointswilsonmatrix), [SelectedPointsNonRelWilsonMatrix](#cls-qlat-selectedpointsnonrelwilsonmatrix), [SelectedPointsIsospinMatrix](#cls-qlat-selectedpointsisospinmatrix), [SelectedPointsSpinMatrix](#cls-qlat-selectedpointsspinmatrix), [SelectedPointsWilsonVector](#cls-qlat-selectedpointswilsonvector), [SelectedPointsComplexD](#cls-qlat-selectedpointscomplexd), [SelectedPointsComplexF](#cls-qlat-selectedpointscomplexf), [SelectedPointsRealD](#cls-qlat-selectedpointsreald), [SelectedPointsRealF](#cls-qlat-selectedpointsrealf), [SelectedPointsLong](#cls-qlat-selectedpointslong), [SelectedPointsInt](#cls-qlat-selectedpointsint), [SelectedPointsInt64t](#cls-qlat-selectedpointsint64t), [SelectedPointsInt32t](#cls-qlat-selectedpointsint32t), [SelectedPointsInt8t](#cls-qlat-selectedpointsint8t), [SelectedPointsChar](#cls-qlat-selectedpointschar) |
+| [2.2 Field type hierarchy, generic classes and domain aliases](#sec-2-2) | [Field](#cls-qlat-field), [SelectedField](#cls-qlat-selectedfield), [SelectedPoints](#cls-qlat-selectedpoints), [FieldBase](#cls-qlat-fieldbase), [SelectedFieldBase](#cls-qlat-selectedfieldbase), [SelectedPointsBase](#cls-qlat-selectedpointsbase) |
 | [2.3 Field selection, shifting, expansion and communication](#sec-2-3) | [FieldSelection](#cls-qlat-fieldselection), [PointsSelection](#cls-qlat-pointsselection), [SelectedShufflePlan](#cls-qlat-selectedshuffleplan), [CommMarks](#cls-qlat-commmarks), [CommPlan](#cls-qlat-commplan) |
 | [2.4 Field operations, FFT, analysis, truncation and double helpers](#sec-2-4) | [FastFourierTransform](#cls-qlat-fastfouriertransform) |
 | [2.5 Field I/O](#sec-2-5) | [ShuffledBitSet](#cls-qlat-shuffledbitset), [ShuffledFieldsReader](#cls-qlat-shuffledfieldsreader), [ShuffledFieldsWriter](#cls-qlat-shuffledfieldswriter) |
@@ -163,16 +163,16 @@ Every one of the 140 public classes is linked below. `qlat_utils` and `qlat_ref`
 (pkg-qlat-utils)=
 ## 1. qlat_utils
 
-Canonical home of the shared core utilities; all qlat-owned public functions, classes, and public methods are listed here once. `qlat` re-exports the same 376 top-level callables (see Section 2 (`qlat`) and Appendix A.4 for the re-export mapping).
+Canonical home of the shared core utilities; all qlat-owned public functions, classes, and public methods are listed here once. `qlat` re-exports the same 378 top-level callables (see Section 2 (`qlat`) and Appendix A.4 for the re-export mapping).
 
 **Section scope and conventions**
 
-- **Source of truth:** current workspace `qlat_utils` version `1.22` (Python 3.14.10), with the API refreshed from the current-tree build and enumerated with `pkgutil`/`importlib` and `inspect`; workspace `qlat-utils/qlat_utils/` `.pyx`/`.pyx.in` source read for Cython class constructor signatures. No package source was modified for this inventory.
-- **Modules (`23`):** `ama`, `c`, `cache`, `coordinate`, `cutils`, `data`, `jackknife_utils`, `json`, `lat_data`, `load_prop`, `lru_cache`, `mat`, `parallel`, `q_fit_corr`, `q_fit_corr_2`, `q_hlt_reconstruction`, `qar`, `qplot`, `rng_state`, `timer`, `types`, `utils`, `utils_io`. `c` defines no callables itself: its `__all__` (185 names = 153 functions + 30 classes + 2 data) only re-exports objects defined in the other modules, so it adds no rows.
+- **Source of truth:** current workspace `qlat_utils` version `1.22` (Python 3.14.10), with the API refreshed from the current-tree build and enumerated with `pkgutil`/`importlib` and `inspect`; workspace `qlat-utils/qlat_utils/` `.pyx` source (and remaining `.pyx.in` templates where used) read for Cython class constructor signatures. No package source was modified for this inventory.
+- **Modules (`23`):** `ama`, `c`, `cache`, `coordinate`, `cutils`, `data`, `jackknife_utils`, `json`, `lat_data`, `load_prop`, `lru_cache`, `mat`, `parallel`, `q_fit_corr`, `q_fit_corr_2`, `q_hlt_reconstruction`, `qar`, `qplot`, `rng_state`, `timer`, `types`, `utils`, `utils_io`. `c` defines no callables itself: its `__all__` (187 names = 153 functions + 32 classes + 2 data) only re-exports objects defined in the other modules, so it adds no rows.
 - **Top-level vs module-only:** `†` marks a module-only function (defined in the module named in the Module column, not exported at the `qlat_utils` package top level). Unmarked entries are available both as `qlat_utils.<name>` and in their source module. Module-only classes are marked in their class block. All module-only function/class entries are counted in the coverage statement.
 - **Function signatures:** rendered from runtime `inspect.signature`, including keyword-only (`*`), varargs (`*args`/`**kwargs`), and return annotations where present. Three deterministic normalizations: (1) functions wrapped by `use_kwargs(default_dict)` (the `g_*`/state/blocking jackknife functions, `show_val`, `show_val_err`) show the initial injected defaults from their default dictionaries (`default_show_val_kwargs`, `default_g_jk_kwargs`); at runtime `inspect.signature` follows the decorator's `__wrapped__` to the undecorated function and therefore reports those keyword-only parameters without defaults, so the initial defaults are restored for readability; the mutable dictionaries are documented in their groups; (2) cache functions show `ca=cache` (the global `Cache()` instance, whose dict repr is `{}` at runtime); (3) `parallel_map`/`parallel_map_sum` show `process_initialization=process_initialization` (the module function) instead of a memory address.
-- **Class constructors:** shown as the class call signature. `inspect.signature` works for pure-Python classes; for Cython `cdef` classes the constructor was taken from workspace `.pyx`/`.pyx.in` source (`__init__` or `__cinit__`, or implicit no-arg), with Cython type annotations (`cc.Bool`, `Long`, `char*`, etc.) omitted. Provenance is noted per class. `QFile(*, ...)` and `QarFile(*, ...)` are keyword-only in source and were runtime-verified to reject positional arguments (their installed Cython class docstrings show a stale positional-first form).
-- **Methods:** only non-underscore, non-constructor public methods are tabled. Private/dunder methods and operators (`__getitem__`, `__add__`, `__mul__`, `__imatmul__`, `__enter__`/`__exit__`, etc.) are excluded. Inherited methods are listed with their base origin (e.g. `dict`, `json.decoder.JSONDecoder`) or cross-referenced to a shared family table.
+- **Class constructors:** shown as the class call signature. `inspect.signature` works for pure-Python classes; for Cython `cdef` classes the constructor was taken from workspace `.pyx` source (or the remaining `.pyx.in` template where used) (`__init__` or `__cinit__`, or implicit no-arg), with Cython type annotations (`cc.Bool`, `Long`, `char*`, etc.) omitted. Provenance is noted per class. `QFile(*, ...)` and `QarFile(*, ...)` are keyword-only in source and were runtime-verified to reject positional arguments (their installed Cython class docstrings show a stale positional-first form).
+- **Methods:** only non-underscore, non-constructor public methods are tabled. Private/dunder methods and operators (`__getitem__`, `__add__`, `__mul__`, `__imatmul__`, `__enter__`/`__exit__`, etc.) are excluded. Inherited methods are listed with their base origin (e.g. `dict`, `json.decoder.JSONDecoder`) or cross-referenced to a base-class table (`FieldBase`, `SelectedFieldBase`, `SelectedPointsBase`).
 - **Aliases/collisions:** no two top-level callables are aliases of the same object. Same-name objects in different modules, module-attribute shadowing, and re-export lists are recorded in Appendix A.1.
 
 (sec-1-1)=
@@ -429,19 +429,20 @@ The 3×3 `ColorMatrix`, 4×4 `SpinMatrix`, and 12×12 `WilsonMatrix` types with 
 (cls-qlat-utils-datatype)=
 #### DataType
 - **Module:** `qlat_utils.types`
-- **Constructor:** `DataType(...)` — raises `TypeError`; use the six singleton attributes, `from_str` or `from_numpy` *(source: `types.pyx` `__cinit__`)*
+- **Constructor:** `DataType(...)` — raises `TypeError`; use the 15 singleton attributes (or the `Int64t`/`Int32t`/`Int8t` aliases), `from_str` or `from_numpy` *(source: `types.pyx` `__cinit__`)*
 - **Base:** `object`
-- **Purpose:** Singleton selector for the six LatData storage dtypes, mirroring the C++ `enum class qlat::DataType : std::uint32_t` (`ComplexD=1, RealD=2, ComplexF=3, RealF=4, Long=5, Int=6`; `Long` maps to `int64`, `Int` to `int32`).  It is deliberately not an `int`; identity, equality and hash are by member.  Export paths: `qlat_utils.DataType`, `qlat_utils.types.DataType`, `qlat_utils.c.DataType`, and `qlat.DataType`/`qlat.c.DataType` through the normal re-exports.
-- **Attributes:** `ComplexD`, `RealD`, `ComplexF`, `RealF`, `Long`, `Int` (singleton descriptors)
+- **Purpose:** Singleton selector for the qlat-wide 15-value dtype vocabulary, mirroring the C++ `enum class qlat::DataType : std::uint32_t` (`None=0` C++-only; `ComplexD=1` through `CoordinateD=15`).  Only the six scalar members are LatData storage dtypes (`SUPPORTED_DTYPES`); the others describe field elements, selections and `DataView` buffers.  It is deliberately not an `int`; identity, equality and hash are by member.  Export paths: `qlat_utils.DataType`, `qlat_utils.types.DataType`, `qlat_utils.c.DataType`, and `qlat.DataType`/`qlat.c.DataType` through the normal re-exports.
+- **Attributes:** `ComplexD`, `RealD`, `ComplexF`, `RealF`, `Long`, `Int`, `ColorMatrix`, `WilsonMatrix`, `NonRelWilsonMatrix`, `IsospinMatrix`, `SpinMatrix`, `WilsonVector`, `Char`, `Coordinate`, `CoordinateD` (singleton descriptors), plus aliases `Int64t`, `Int32t`, `Int8t`
 
 | Method | Signature | Origin/Notes |
 |---|---|---|
-| `from_numpy` | `(value)` | classmethod; canonical `np.dtype(value).name` bridge for `complex128`/`float64`/`complex64`/`float32`/`int64`/`int32`; `None`/invalid dtype/`DataType` raises `TypeError`; valid but unsupported dtype raises `ValueError` (listing the supported `DataType` member names) |
-| `from_str` | `(value)` | classmethod; member names only (`ComplexD`, `RealD`, `ComplexF`, `RealF`, `Long`, `Int`); non-`str` raises `TypeError`; any other string raises `ValueError` |
-| `to_numpy` | `(self)` | canonical native `np.dtype` for the member |
-| `to_str` | `(self)` | member name; `str(dt)` returns the same; `repr(dt)` is `DataType.<member>` |
+| `from_numpy` | `(value)` | classmethod; canonical `np.dtype(value).name` bridge for the seven leaf names `complex128`/`float64`/`complex64`/`float32`/`int64`/`int32`/`int8` (`int8` maps to `Char`); `None`/invalid dtype/`DataType` raises `TypeError`; valid but unsupported dtype raises `ValueError` |
+| `from_str` | `(value)` | classmethod; member names and the `Int64t`/`Int32t`/`Int8t` aliases (canonicalized to `Long`/`Int`/`Char`); non-`str` raises `TypeError`; any other string raises `ValueError` |
+| `to_numpy` | `(self)` | leaf native `np.dtype` for the member (six scalar dtypes plus matrix/vector `complex128`, `Char` `int8`, coordinates `int32`/`float64`) |
+| `to_format` / `to_itemsize` / `to_shape` | `(self)` | leaf buffer format, leaf item size and component shape (`(3,3)` etc., vector `(12,)`, coordinates `(4,)`, `Char` shape `()`) |
+| `to_str` | `(self)` | canonical member name; `str(dt)` returns the same; `repr(dt)` is `DataType.<member>` |
 
-- **Notes:** `DEFAULT_DTYPE is DataType.ComplexD`; `SUPPORTED_DTYPES` is `(DataType.ComplexD, DataType.RealD, DataType.ComplexF, DataType.RealF, DataType.Long, DataType.Int)`.  `dtype=` arguments accept `DataType` only (or `None` where optional); strings, `np.dtype`, NumPy scalar classes and `ElemType*` objects raise `TypeError` at local APIs (collective load reports `ValueError`).  `LatData.dtype` is a `DataType`; `LatData.to_numpy().dtype`/`np.asarray(ld).dtype` are `np.dtype`.  Canonical NumPy dtype strings are confined to the `from_numpy`/`to_numpy` NumPy bridge (and NumPy-facing displays); pickle v1, CLI diagnostics, `dtype_name`/`dtype_from_name` and LatData diagnostics use `DataType` member names.  Pickle/copy preserve the singleton; Cython `from_enum`/`to_enum` (and `data_type_from_enum`/`data_type_to_enum`) bridge to the C++ enum.  C++ `DataType` adds the C++-only sentinel `None = 0` before the six valid values; `data-type.h` includes `complex.h`, `type-traits.h` and `types.h` (for the `IsBasicDataType` mappings), plus `<cstdint>`/`<string>`/`<type_traits>`, defines the six full `IsBasicLatDataType` specializations (primary in `type-traits.h`; `value=true`, matching `dtype`, `is_complex` true only for `ComplexD`/`ComplexF`, `ElementaryType = typename IsBasicDataType<...>::ElementaryType`, `get_type_name()` equal to the member name; unsupported types get `value=false`/`dtype=DataType::None`/`ElementaryType=IsBasicDataType<M>::ElementaryType`, so `char` maps to `Char`, and `IsBasicLatDataType<DataType::None>` is invalid template syntax because `None` is an enum value), and declares the dtype helpers (`is_valid_dtype`, `dtype_is_complex`, `dtype_is_integer`, `dtype_name`, `dtype_from_name` returning `DataType` with unknown/`"None"` -> `None`, `can_cast`; all in namespace `qlat`; `dtype_name(None)` rejects with a tagged `ValueError`).  `type-traits.h` owns `QLAT_ENABLE_IF` and `QLAT_ENABLE_IF_ND`, the six generic primary trait structs (`IsBasicDataType`, `IsDataValueType`, `IsDataVectorType`, `IsGetDataType`, `IsDataContainerType`, `IsBasicLatDataType`; specializations in their original headers, with `IsBasicLatDataType`'s six in `data-type.h`), and the retained `qacc.h`; `IsDataContainerType` (the former `GetBasicDataType`, removed with no alias) has primary `value=false`/`ElementaryType`/`get_type_name()` and ten qlat wrapper specializations with conditional `value` from `IsBasicDataType` (`GaugeFieldT` -> `ColorMatrixT`, `Propagator4dT` -> `WilsonMatrixT`; unsupported-inner wrappers are false); the old `is_supported_element_by_lat_data<T>()` and `data_type_from_element<T>()` helpers are removed (no aliases); the installed qlat-level `qlat/qlat/include/qlat/type-traits.h` owns the `IsMpiDataType` primary, with five specializations and helpers in `qlat/mpi.h`.  `qlat::is_same`/`qlat::is_same_v` are removed: use `std::is_same_v` directly with `<type_traits>` (152 direct uses; value-only on NVCC).  C++ uses `LatDataT<T>` with element tags and `DataView`; the old concrete structs are removed.  The minimal installed `lat-data.h` includes `complex.h`, `data-type.h` and `type-traits.h` directly, declares the public static factory `LatData::from_info(const LatInfo&, const DataType)` (defined in `lib/lat-data-any.cpp`), and holds the C++ types; installed `lat-data-func.h` holds the declarations plus the 5 open-`VecS`/3 complex-factor header templates, with **no public constants, status/error enums or exception structs** (0 `inline ` definitions, 0 `LatDataT<T, B>::` definitions, 0 `QLAT_ENABLE_IF_ND`).  The canonical `encode_payload`/`decode_payload` codec is now private hidden `qlat::detail` code (declarations only in non-installed `lib/lat-data-internal.h`, definitions in `lib/lat-data-any.cpp`) and is not declared by installed headers or `everything.pxd`.  The closed helper definitions (including `get_data_const`), 5 `LatDataT` member definitions and 3 `LatData::as_typed`/`from_typed` definitions live in the private `lib/lat-data-templates-impl.h` with explicit instantiations in `lib/lat-data-templates.cpp`; the 5 non-template `LatDim` helpers are `API` definitions in `lib/lat-data.cpp`; `lat_info_size`/`lat_data_size` keep their defaults only in the header.  `LatDataT` is guarded at its class head with `QLAT_ENABLE_IF(IsBasicLatDataType<T>::value)` (second defaulted bool class parameter; in-class `static_assert` retained; layout unchanged; default uses mangle as `LatDataT<T, true>`); the 29 element helpers and 14 split helpers are unguarded plain templates; 100 `QLAT_ENABLE_IF` and 28 `QLAT_ENABLE_IF_ND` uses (8 in the private LatData impl: 5 member + 3 complex-factor definitions; 16 in qlat core.h: SelectedPoints definition plus 15 out-of-line Field/SelectedField/SelectedPoints definitions; 4 in handle.h: ConstVector/ConstArray definitions plus out-of-line Vector::as_const/Array::as_const), 0 direct `std::enable_if_t` function guards; the class-arity/mangled-name change requires a full rebuild.  Public C++ errors are standard tagged `std::invalid_argument`/`std::runtime_error` with `"<PythonExceptionName>: "` `what()` prefixes (`ValueError`/`TypeError`/`BufferError`/`FileNotFoundError`/`OSError`/`RuntimeError`), mapped/stripped by `qlat_latdata_handler` (all `except +` declarations; no private bridge); the old public error structs/enums are removed, `check_consistency(const LatInfo&, DataType)` returns an empty string or the raw first metadata error, and a few C++-only/transport families remain intentionally untagged.  `qnorm` is approximate-only (`RealD`/Python float for all six dtypes; former exact integer qnorm removed).  Read-only accessors return `ConstVector` (`get_elems_const`, `lat_data_get_const`, the 19 `get_data_const` overloads; `Vector::as_const()` returns `ConstVector` and `Array::as_const()` returns the new `ConstArray`, one-way; public data containers `Handle`/`ConstHandle`/`Vector`/`ConstVector`/`Array`/`ConstArray`/`vector`/`box` are guarded derived classes over unguarded generic bases with 10 `IsDataVectorType` specializations including `ConstVector`/`ConstArray`; no new `get_data`/`get_data_const` overloads), mutable `get_data`/write paths remain `Vector`, and raw-byte `get_data`/`get_data_const(DataView)` are C++-only.  Cython preflight before `bcast`/collective `load` uses public `mpi_auto_error` (local path/dtype/root priority 4, receiver view priority 3; all ranks raise the selected mapped error; old local-status helpers removed); C++ `bcast(LatData&, Int)`/`glb_sum_in_place(LatData&)` return `Int` (0 = success), Python `bcast`/`glb_sum_in_place` return self and `glb_sum` returns a copy.  See `docs/qlat-utils/qlat_types.md`, `docs/qlat-utils/qlat_lat_data.md`, `docs/qlat-utils/qlat_timer.md` and `docs/contents/latdata-migration.md`.
+- **Notes:** `DEFAULT_DTYPE is DataType.ComplexD`; `SUPPORTED_DTYPES` is `(DataType.ComplexD, DataType.RealD, DataType.ComplexF, DataType.RealF, DataType.Long, DataType.Int)`.  `dtype=` arguments accept `DataType` only (or `None` where optional); strings, `np.dtype`, NumPy scalar classes and `ElemType*` objects raise `TypeError` at local APIs (collective load reports `ValueError`).  `LatData.dtype` is a `DataType`; `LatData.to_numpy().dtype`/`np.asarray(ld).dtype` are `np.dtype`.  Canonical NumPy dtype strings are confined to the `from_numpy`/`to_numpy` NumPy bridge (and NumPy-facing displays); pickle v1, CLI diagnostics, `dtype_name`/`dtype_from_name` and LatData diagnostics use `DataType` member names.  Pickle/copy preserve the singleton; Cython `from_enum`/`to_enum` (and `data_type_from_enum`/`data_type_to_enum`) bridge to the C++ enum.  C++ `DataType` adds the C++-only sentinel `None = 0` before the 15 valid values; `data-type.h` includes `complex.h`, `type-traits.h` and `types.h` (for the `IsBasicDataType` mappings), plus `<cstdint>`/`<string>`/`<type_traits>`, defines the six full `IsBasicLatDataType` specializations and 15 canonical `IsBasicFieldType` specializations (primaries in `type-traits.h`; `value=true`, matching `dtype`, `is_complex` true only for `ComplexD`/`ComplexF`, `ElementaryType = typename IsBasicDataType<...>::ElementaryType`, `get_type_name()` equal to the member name; unsupported types get `value=false`/`dtype=DataType::None`/`ElementaryType=IsBasicDataType<M>::ElementaryType`, so `char` maps to `Char`, and `IsBasicLatDataType<DataType::None>` is invalid template syntax because `None` is an enum value; qlat adds the compatibility-only `ManyMagneticMoments` (`projection.h`) and `RngState` (`field-rng.h`) specializations, neither of the 15 canonical tags and neither exposed through the Python type-erased Field registry), and declares the dtype helpers (`is_valid_dtype`, `is_lat_data_dtype`, `dtype_is_complex`, `dtype_is_integer`, `dtype_name`, `dtype_from_name` returning `DataType` with unknown/`"None"` -> `None` and alias canonicalization, `dtype_itemsize`, `dtype_format`, `dtype_shape`, `dtype_byte_size`, `can_cast`; all in namespace `qlat`; `dtype_name(None)` rejects with a tagged `ValueError`).  `type-traits.h` owns `QLAT_ENABLE_IF` and `QLAT_ENABLE_IF_ND`, the seven generic primary trait structs (`IsBasicDataType`, `IsDataValueType`, `IsDataVectorType`, `IsGetDataType`, `IsDataContainerType`, `IsBasicLatDataType`, `IsBasicFieldType`; specializations in their original headers, with `IsBasicLatDataType`'s six in `data-type.h`), and the retained `qacc.h`; `IsDataContainerType` (the former `GetBasicDataType`, removed with no alias) has primary `value=false`/`ElementaryType`/`get_type_name()` and ten qlat wrapper specializations with conditional `value` from `IsBasicDataType` (`GaugeFieldT` -> `ColorMatrixT`, `Propagator4dT` -> `WilsonMatrixT`; unsupported-inner wrappers are false); the old `is_supported_element_by_lat_data<T>()` and `data_type_from_element<T>()` helpers are removed (no aliases); the installed qlat-level `qlat/qlat/include/qlat/type-traits.h` owns the `IsMpiDataType` primary, with five specializations and helpers in `qlat/mpi.h`.  `qlat::is_same`/`qlat::is_same_v` are removed: use `std::is_same_v` directly with `<type_traits>` (152 direct uses; value-only on NVCC).  C++ uses `LatDataT<T>` with element tags and `DataView`; `LatDataT<T>`'s payload is `qlat::vector<T> res`, the `LatData` handle defaults to a `ComplexD` shape-() scalar in `Cpu` memory (preserving explicit `Uvm`/`Both`) and copy-constructs cheaply/shared, deep-copies on assignment and moves cheaply; the old concrete structs are removed.  The minimal installed `lat-data.h` includes `complex.h`, `data-type.h` and `type-traits.h` directly, declares the public static factory `LatData::from_info(const LatInfo&, const DataType)` (defined in `lib/lat-data-any.cpp`), and holds the C++ types; installed `lat-data-func.h` holds the declarations plus the 5 open-`VecS`/3 complex-factor header templates, with **no public constants, status/error enums or exception structs** (0 `inline ` definitions, 0 `LatDataT<T, B>::` definitions, 0 `QLAT_ENABLE_IF_ND`).  The canonical `encode_payload`/`decode_payload` codec is now private hidden `qlat::detail` code (declarations only in non-installed `lib/lat-data-internal.h`, definitions in `lib/lat-data-any.cpp`) and is not declared by installed headers or `everything.pxd`.  The closed helper definitions (including `get_data_const`), 5 `LatDataT` member definitions and 3 `LatData::as_typed`/`from_typed` definitions live in the private `lib/lat-data-templates-impl.h` with explicit instantiations in `lib/lat-data-templates.cpp`; the 5 non-template `LatDim` helpers are `API` definitions in `lib/lat-data.cpp`; `lat_info_size`/`lat_data_size` keep their defaults only in the header.  `LatDataT` is guarded at its class head with `QLAT_ENABLE_IF(IsBasicLatDataType<T>::value)` (second defaulted bool class parameter; in-class `static_assert` retained; layout unchanged; default uses mangle as `LatDataT<T, true>`); the 29 element helpers and 14 split helpers are unguarded plain templates; 100 `QLAT_ENABLE_IF` and 28 `QLAT_ENABLE_IF_ND` uses (8 in the private LatData impl: 5 member + 3 complex-factor definitions; 16 in qlat core.h: SelectedPoints definition plus 15 out-of-line Field/SelectedField/SelectedPoints definitions; 4 in handle.h: ConstVector/ConstArray definitions plus out-of-line Vector::as_const/Array::as_const), 0 direct `std::enable_if_t` function guards; the class-arity/mangled-name change requires a full rebuild.  Public C++ errors are standard tagged `std::invalid_argument`/`std::runtime_error` with `"<PythonExceptionName>: "` `what()` prefixes (`ValueError`/`TypeError`/`BufferError`/`FileNotFoundError`/`OSError`/`RuntimeError`), mapped/stripped by `qlat_latdata_handler` (all `except +` declarations; no private bridge); the old public error structs/enums are removed, `check_consistency(const LatInfo&, DataType)` returns an empty string or the raw first metadata error, and a few C++-only/transport families remain intentionally untagged.  `qnorm` is approximate-only (`RealD`/Python float for all six dtypes; former exact integer qnorm removed).  Read-only accessors return `ConstVector` (`get_elems_const`, `lat_data_get_const`, the 19 `get_data_const` overloads; `Vector::as_const()` returns `ConstVector` and `Array::as_const()` returns the new `ConstArray`, one-way; public data containers `Handle`/`ConstHandle`/`Vector`/`ConstVector`/`Array`/`ConstArray`/`vector`/`box` are guarded derived classes over unguarded generic bases with 10 `IsDataVectorType` specializations including `ConstVector`/`ConstArray`; no new `get_data`/`get_data_const` overloads), mutable `get_data`/write paths remain `Vector`, and raw-byte `get_data`/`get_data_const(DataView)` are C++-only.  Cython preflight before `bcast`/collective `load` uses public `mpi_auto_error` (local path/dtype/root priority 4, receiver view priority 3; all ranks raise the selected mapped error; old local-status helpers removed); C++ `bcast(LatData&, Int)`/`glb_sum_in_place(LatData&)` return `Int` (0 = success), Python `bcast`/`glb_sum_in_place` return self and `glb_sum` returns a copy.  See `docs/qlat-utils/qlat_types.md`, `docs/qlat-utils/qlat_lat_data.md`, `docs/qlat-utils/qlat_timer.md` and `docs/contents/latdata-migration.md`.
 
 
 (cls-qlat-utils-elemtype)=
@@ -455,7 +456,7 @@ The 3×3 `ColorMatrix`, 4×4 `SpinMatrix`, and 12×12 `WilsonMatrix` types with 
 
 ##### Shared `ElemType` descriptor methods
 
-The five static methods below are defined on each of the 16 concrete `ElemType` subclasses; `ElemType` itself defines no public methods.
+The five static methods below are defined on each of the 18 concrete `ElemType` subclasses (15 canonical element types plus the `Int64t`/`Int32t`/`Int8t` aliases, including `ElemTypeCoordinate`/`ElemTypeCoordinateD`); `ElemType` itself defines no public methods.
 
 | Method | Signature | Origin/Notes |
 |---|---|---|
@@ -580,6 +581,24 @@ The five static methods below are defined on each of the 16 concrete `ElemType` 
 - **Base:** `qlat_utils.types.ElemType`
 - **Purpose:** Element-type descriptor for the C++ `Char` type.
 - **Attributes:** `name = 'Char'`, `sizeof_m = 1`
+- **Methods:** the five shared `ElemType` descriptor staticmethods (`py_format()`, `py_itemsize()`, `py_ndim()`, `py_shape()`, `py_size()`), each defined on this class; see the shared table above.
+
+(cls-qlat-utils-elemtypecoordinate)=
+#### ElemTypeCoordinate
+- **Module:** `qlat_utils.types`
+- **Constructor:** `ElemTypeCoordinate()` — *(source: `types.pyx` (implicit no-arg))*
+- **Base:** `qlat_utils.types.ElemType`
+- **Purpose:** Element-type descriptor for the C++ `Coordinate` type (4-component int32, leaf shape `(4,)`, `sizeof_m = 16`).
+- **Attributes:** `name = 'Coordinate'`, `sizeof_m = 16`
+- **Methods:** the five shared `ElemType` descriptor staticmethods (`py_format()`, `py_itemsize()`, `py_ndim()`, `py_shape()`, `py_size()`), each defined on this class; see the shared table above.
+
+(cls-qlat-utils-elemtypecoordinated)=
+#### ElemTypeCoordinateD
+- **Module:** `qlat_utils.types`
+- **Constructor:** `ElemTypeCoordinateD()` — *(source: `types.pyx` (implicit no-arg))*
+- **Base:** `qlat_utils.types.ElemType`
+- **Purpose:** Element-type descriptor for the C++ `CoordinateD` type (4-component float64, leaf shape `(4,)`, `sizeof_m = 32`).
+- **Attributes:** `name = 'CoordinateD'`, `sizeof_m = 32`
 - **Methods:** the five shared `ElemType` descriptor staticmethods (`py_format()`, `py_itemsize()`, `py_ndim()`, `py_shape()`, `py_size()`), each defined on this class; see the shared table above.
 
 (cls-qlat-utils-elemtypeint64t)=
@@ -1123,7 +1142,7 @@ The QAR archive reader/writer (`QarFile`), virtual file abstraction (`QFile`), n
 (sec-1-13)=
 ### 1.13 LatData containers and lattice-data I/O
 
-Single-class `LatData` container for the six `DataType` storage values (`DataType.ComplexD` default, `DataType.RealD`, `DataType.ComplexF`, `DataType.RealF`, `DataType.Long`, `DataType.Int`) with named dimensions and string labels, NumPy/buffer conversion, MPI collectives, `.lat` serialization and load/save helpers.  Python arithmetic operators and `set_zero()` are removed; use the writable zero-copy `np.asarray(ld)` view (the `to_numpy()` copy is not for in-place work).  `dtype=` accepts a `DataType` singleton only (or `None` where optional); `LatData.dtype` returns a `DataType`, while `to_numpy().dtype` and `np.asarray(ld).dtype` remain `np.dtype`.  `DataType` is defined in `qlat_utils.types` (§1.4).  Module-level data objects `DEFAULT_DTYPE` (`DataType.ComplexD`) and `SUPPORTED_DTYPES` (tuple of the six `DataType` singletons) are exported from `qlat_utils.lat_data`.  The old typed shims (`LatDataRealF`/`LatDataInt`/`LatDataLong`) and typed factories/loaders are removed; `ElemType*` remain Field/Selected element-type descriptors and are not `DataType` values.  Python `qnorm()` always returns float for all six dtypes (approximate-only double accumulator; former exact integer qnorm is a feature loss).  `LatData.bcast()`/`glb_sum_in_place()` return self and `glb_sum()` returns a copy; C++ `bcast(LatData&, Int)`/`glb_sum_in_place(LatData&)` return `Int` (0 on success, failures throw tagged exceptions) and `glb_sum(const LatData&)` returns a new `LatData`.  The Cython preflight before `bcast`/collective `load` uses the public `mpi_auto_error` helper (local path/dtype/root errors priority 4, receiver live-view `BufferError` priority 3; highest priority wins, ties lowest rank, all ranks raise the selected mapped error; old local-status helpers removed).  In C++ the storage is the element-tagged `LatDataT<T>` container (old concrete `LatData*` structs removed), the type-erased handle is `struct API LatData` with public `data`/`dtype` fields (old `dtype()` accessor removed; Python `.dtype` property remains), the minimal installed `lat-data.h` includes `complex.h`, `data-type.h` and `type-traits.h` directly, declares the public static factory `LatData::from_info(const LatInfo&, const DataType)` (defined in `lib/lat-data-any.cpp`), and installed `lat-data-func.h` keeps the declarations plus the 5 open-`VecS`/3 complex-factor header templates with no public constants, status/error enums or exception structs (closed helpers including `get_data_const`, 5 `LatDataT` members and 3 `LatData::as_typed`/`from_typed` definitions in private `lib/lat-data-templates-impl.h`, explicit instantiations in `lib/lat-data-templates.cpp`; 5 non-template `LatDim` helpers `API` in `lib/lat-data.cpp`; no shim).  The canonical `encode_payload`/`decode_payload` codec is private hidden `qlat::detail` code (declarations only in non-installed `lib/lat-data-internal.h`, definitions in `lib/lat-data-any.cpp`), used by `.lat`/MPI and C++ `cast`, with no installed-header/`everything.pxd` declaration.  `DataView` is the non-owning runtime-typed public-field struct (seven fields; no accessors or mutators/kernels); raw-byte `get_data(const DataView&)`/`get_data_const(const DataView&)` return `Vector<Char>`/`ConstVector<Char>` declared in `utils.h` and defined out-of-line in `lib/utils.cpp`, C++-only.  `data-type.h` adds the C++-only `None = 0` sentinel before the six valid values, includes `complex.h`/`type-traits.h`/`types.h` (for the `IsBasicDataType` mappings), plus `<cstdint>`/`<string>`/`<type_traits>`, defines the six full `IsBasicLatDataType` specializations (primary in `type-traits.h`; `value=true`, matching `dtype`, `is_complex` true only for `ComplexD`/`ComplexF`, `ElementaryType = typename IsBasicDataType<...>::ElementaryType`, `get_type_name()` equal to the member name; unsupported types get `value=false`/`dtype=DataType::None`/`ElementaryType=IsBasicDataType<M>::ElementaryType`, so `char` maps to `Char`, and `IsBasicLatDataType<DataType::None>` is invalid template syntax because `None` is an enum value), and declares dtype helpers (`is_valid_dtype`, `dtype_is_complex`, `dtype_is_integer`, `dtype_name`, `dtype_from_name` returning `DataType` with unknown/`"None"` -> `None`, `can_cast`) in namespace `qlat`. The old `is_supported_element_by_lat_data<T>()`/`data_type_from_element<T>()` helpers are removed (no aliases).  `type-traits.h` owns `QLAT_ENABLE_IF`/`QLAT_ENABLE_IF_ND` and the six generic primary trait structs (`IsBasicDataType`, `IsDataValueType`, `IsDataVectorType`, `IsGetDataType`, `IsDataContainerType`, `IsBasicLatDataType`; specializations in their original headers, with `IsBasicLatDataType`'s six in `data-type.h`), while `IsDataContainerType` (the former `GetBasicDataType`, removed with no alias) has primary `value=false`/`ElementaryType`/`get_type_name()` and ten qlat wrapper specializations with conditional `value` from `IsBasicDataType` (`GaugeFieldT` -> `ColorMatrixT`, `Propagator4dT` -> `WilsonMatrixT`; unsupported-inner wrappers are false); the installed qlat-level `qlat/qlat/include/qlat/type-traits.h` owns the `IsMpiDataType` primary, with five specializations/helpers in `qlat/mpi.h`.  `qlat::is_same`/`qlat::is_same_v` are removed: use `std::is_same_v` directly (152 direct uses; value-only on NVCC).  `LatDataT` is guarded at its class head with `QLAT_ENABLE_IF(IsBasicLatDataType<T>::value)` (second defaulted bool class parameter; in-class `static_assert` retained; layout unchanged; default uses mangle as `LatDataT<T, true>`); the 29 element helpers and 14 split helpers are unguarded plain templates; the 8 LatDataT-related `QLAT_ENABLE_IF_ND` uses are all in the impl (5 member + 3 complex-factor definitions); full rebuild required.  Public C++ errors are standard tagged exceptions (`std::invalid_argument`/`std::runtime_error`, `"<PythonExceptionName>: "` prefixes) mapped/stripped by `qlat_latdata_handler`; old public error structs/enums are removed; `check_consistency(const LatInfo&, DataType)` returns an empty string or the raw first metadata error.  Read-only accessors return `ConstVector` (`get_elems_const`, `lat_data_get_const`, the 19 `get_data_const` overloads; `Vector::as_const()` returns `ConstVector` and `Array::as_const()` returns the new `ConstArray`, one-way; the public containers are guarded derived classes over unguarded generic bases, with 10 `IsDataVectorType` specializations including `ConstVector`/`ConstArray` and no new `get_data`/`get_data_const` overloads); mutable `get_data`/write paths remain `Vector`.  Pickle v1 is the 4-tuple `("v1", dtype_member_name, dims, data)`: `data` is an owning, explicit little-endian, C-order `np.ndarray` of shape `tuple(dim sizes)` for non-empty objects (0-d for a scalar) and `None` for every empty/huge-empty shape; there are no payload/CRC, format or dict fields. `__setstate__` validates the exact 4-tuple, version `"v1"`, dtype member name, dims and the exact ndarray allowlist atomically; old dictionary/`v1`-bytes, 5-element, typed-class, unversioned and canonical-NumPy-string states are rejected (`ValueError`; `TypeError` for a non-tuple/old dict or list state).  Cython allocates through the public `LatData::from_info` factory and fills through transient NumPy views with `np.copyto(..., casting="no")`; the private `_any_from_info_and_payload`/`_zero_payload` helpers and all Cython codec/`zlib` calls are removed.  See `docs/qlat-utils/qlat_lat_data.md` and `docs/contents/latdata-migration.md`.
+Single-class `LatData` container for the six `DataType` storage values (`DataType.ComplexD` default, `DataType.RealD`, `DataType.ComplexF`, `DataType.RealF`, `DataType.Long`, `DataType.Int`) with named dimensions and string labels, NumPy/buffer conversion, MPI collectives, `.lat` serialization and load/save helpers.  Python arithmetic operators and `set_zero()` are removed; use the writable zero-copy `np.asarray(ld)` view (the `to_numpy()` copy is not for in-place work).  `dtype=` accepts a `DataType` singleton only (or `None` where optional); `LatData.dtype` returns a `DataType`, while `to_numpy().dtype` and `np.asarray(ld).dtype` remain `np.dtype`.  `DataType` is defined in `qlat_utils.types` (§1.4).  Module-level data objects `DEFAULT_DTYPE` (`DataType.ComplexD`) and `SUPPORTED_DTYPES` (tuple of the six `DataType` singletons) are exported from `qlat_utils.lat_data`.  The old typed shims (`LatDataRealF`/`LatDataInt`/`LatDataLong`) and typed factories/loaders are removed; `ElemType*` remain Field/Selected element-type descriptors and are not `DataType` values.  Python `qnorm()` always returns float for all six dtypes (approximate-only double accumulator; former exact integer qnorm is a feature loss).  `LatData.bcast()`/`glb_sum_in_place()` return self and `glb_sum()` returns a copy; the copying `glb_sum` leaves its receiver and any shared aliases unchanged (C++ `collective_glb_sum_core` deep-assigns `LatData work; work = ld;`), and the new `TestGlbSumLatData.test_glb_sum_method_preserves_source` covers all six dtypes at 1 and 2 ranks; C++ `bcast(LatData&, Int)`/`glb_sum_in_place(LatData&)` return `Int` (0 on success, failures throw tagged exceptions) and `glb_sum(const LatData&)` returns a new `LatData`.  The Cython preflight before `bcast`/collective `load` uses the public `mpi_auto_error` helper (local path/dtype/root errors priority 4, receiver live-view `BufferError` priority 3; highest priority wins, ties lowest rank, all ranks raise the selected mapped error; old local-status helpers removed).  In C++ the storage is the element-tagged `LatDataT<T>` container (old concrete `LatData*` structs removed), the type-erased handle is `struct API LatData` with public `data`/`dtype` fields (old `dtype()` accessor removed; Python `.dtype` property remains), the minimal installed `lat-data.h` includes `complex.h`, `data-type.h` and `type-traits.h` directly, declares the public static factory `LatData::from_info(const LatInfo&, const DataType)` (defined in `lib/lat-data-any.cpp`), and installed `lat-data-func.h` keeps the declarations plus the 5 open-`VecS`/3 complex-factor header templates with no public constants, status/error enums or exception structs (closed helpers including `get_data_const`, 5 `LatDataT` members and 3 `LatData::as_typed`/`from_typed` definitions in private `lib/lat-data-templates-impl.h`, explicit instantiations in `lib/lat-data-templates.cpp`; 5 non-template `LatDim` helpers `API` in `lib/lat-data.cpp`; no shim).  The canonical `encode_payload`/`decode_payload` codec is private hidden `qlat::detail` code (declarations only in non-installed `lib/lat-data-internal.h`, definitions in `lib/lat-data-any.cpp`), used by `.lat`/MPI and C++ `cast`, with no installed-header/`everything.pxd` declaration.  `DataView` is the non-owning runtime-typed public-field struct (eight fields including `format`; no accessors or mutators/kernels; host-accessible `Cpu`/`Both`/`Uvm` visibility, with other memory types raising `ValueError: DataView: memory type must be Cpu, Both or Uvm; got ...`); raw-byte `get_data(const DataView&)`/`get_data_const(const DataView&)` return `Vector<Char>`/`ConstVector<Char>` declared in `utils.h` and defined out-of-line in `lib/utils.cpp`, C++-only.  `data-type.h` adds the C++-only `None = 0` sentinel before the 15 valid values, includes `complex.h`/`type-traits.h`/`types.h` (for the `IsBasicDataType` mappings), plus `<cstdint>`/`<string>`/`<type_traits>`, defines the six full `IsBasicLatDataType` specializations and 15 canonical `IsBasicFieldType` specializations (primaries in `type-traits.h`; `value=true`, matching `dtype`, `is_complex` true only for `ComplexD`/`ComplexF`, `ElementaryType = typename IsBasicDataType<...>::ElementaryType`, `get_type_name()` equal to the member name; unsupported types get `value=false`/`dtype=DataType::None`/`ElementaryType=IsBasicDataType<M>::ElementaryType`, so `char` maps to `Char`, and `IsBasicLatDataType<DataType::None>` is invalid template syntax because `None` is an enum value; qlat adds the compatibility-only `ManyMagneticMoments` (`projection.h`) and `RngState` (`field-rng.h`) specializations, neither of the 15 canonical tags and neither exposed through the Python type-erased Field registry), and declares dtype helpers (`is_valid_dtype`, `dtype_is_complex`, `dtype_is_integer`, `dtype_name`, `dtype_from_name` returning `DataType` with unknown/`"None"` -> `None`, `can_cast`) in namespace `qlat`. The old `is_supported_element_by_lat_data<T>()`/`data_type_from_element<T>()` helpers are removed (no aliases).  `type-traits.h` owns `QLAT_ENABLE_IF`/`QLAT_ENABLE_IF_ND` and the seven generic primary trait structs (`IsBasicDataType`, `IsDataValueType`, `IsDataVectorType`, `IsGetDataType`, `IsDataContainerType`, `IsBasicLatDataType`, `IsBasicFieldType`; specializations in their original headers, with `IsBasicLatDataType`'s six in `data-type.h`), while `IsDataContainerType` (the former `GetBasicDataType`, removed with no alias) has primary `value=false`/`ElementaryType`/`get_type_name()` and ten qlat wrapper specializations with conditional `value` from `IsBasicDataType` (`GaugeFieldT` -> `ColorMatrixT`, `Propagator4dT` -> `WilsonMatrixT`; unsupported-inner wrappers are false); the installed qlat-level `qlat/qlat/include/qlat/type-traits.h` owns the `IsMpiDataType` primary, with five specializations/helpers in `qlat/mpi.h`.  `qlat::is_same`/`qlat::is_same_v` are removed: use `std::is_same_v` directly (152 direct uses; value-only on NVCC).  `LatDataT` is guarded at its class head with `QLAT_ENABLE_IF(IsBasicLatDataType<T>::value)` (second defaulted bool class parameter; in-class `static_assert` retained; layout unchanged; default uses mangle as `LatDataT<T, true>`); the 29 element helpers and 14 split helpers are unguarded plain templates; the 8 LatDataT-related `QLAT_ENABLE_IF_ND` uses are all in the impl (5 member + 3 complex-factor definitions); full rebuild required.  Public C++ errors are standard tagged exceptions (`std::invalid_argument`/`std::runtime_error`, `"<PythonExceptionName>: "` prefixes) mapped/stripped by `qlat_latdata_handler`; old public error structs/enums are removed; `check_consistency(const LatInfo&, DataType)` returns an empty string or the raw first metadata error.  Read-only accessors return `ConstVector` (`get_elems_const`, `lat_data_get_const`, the 19 `get_data_const` overloads; `Vector::as_const()` returns `ConstVector` and `Array::as_const()` returns the new `ConstArray`, one-way; the public containers are guarded derived classes over unguarded generic bases, with 10 `IsDataVectorType` specializations including `ConstVector`/`ConstArray` and no new `get_data`/`get_data_const` overloads); mutable `get_data`/write paths remain `Vector`.  Pickle v1 is the 4-tuple `("v1", dtype_member_name, dims, data)`: `data` is an owning, explicit little-endian, C-order `np.ndarray` of shape `tuple(dim sizes)` for non-empty objects (0-d for a scalar) and `None` for every empty/huge-empty shape; there are no payload/CRC, format or dict fields. `__setstate__` validates the exact 4-tuple, version `"v1"`, dtype member name, dims and the exact ndarray allowlist atomically; old dictionary/`v1`-bytes, 5-element, typed-class, unversioned and canonical-NumPy-string states are rejected (`ValueError`; `TypeError` for a non-tuple/old dict or list state).  Cython allocates through the public `LatData::from_info` factory and fills through transient NumPy views with `np.copyto(..., casting="no")`; the private `_any_from_info_and_payload`/`_zero_payload` helpers and all Cython codec/`zlib` calls are removed.  See `docs/qlat-utils/qlat_lat_data.md` and `docs/contents/latdata-migration.md`.
 
 
 (cls-qlat-utils-latdata)=
@@ -1432,7 +1451,7 @@ interface of the installed `qlat` package (version 1.22, Python 3.14.10 in
 `result-py-local`): public functions, classes and public class methods.
 Function and method signatures come from runtime `inspect.signature()` on the
 installed package (the Cython modules are built with `binding=True,
-embedsignature=True`); all 391 qlat-owned functions and their public methods are inspectable.
+embedsignature=True`); all 372 qlat-owned functions and their public methods are inspectable.
 Constructor signatures for Cython classes come from the workspace source
 `__init__`/`__cinit__` (authoritative for parameter names, keyword-only
 markers and defaults), and those for pure-Python classes from
@@ -1453,7 +1472,7 @@ properties/attributes are outside the method tables; class constructors are
 shown as the class signature.
 
 **Deduplication and re-exports.** `qlat` starts with `from qlat_utils import *`.
-All 376 intended public `qlat_utils` callables (43 classes + 333 functions)
+All 378 intended public `qlat_utils` callables (45 classes + 333 functions)
 are importable from `qlat` as the same objects. Those APIs are documented
 once in Section 1 (`qlat_utils`) and are **not** repeated here; they are not
 counted in the qlat counts below. Three names collide because `qlat` defines
@@ -1462,7 +1481,7 @@ its own attribute with the same name:
 | Name | `qlat` object | `qlat_utils` object | Difference |
 |---|---|---|---|
 | `q` | class `qlat.selected_points_io.q` (module-local namespace helper) | class `qlat_utils.parallel.q` (module-local namespace helper) | Different internal helper classes; neither is public API, and `qlat.q` is excluded from this inventory. |
-| `c` | module `qlat.c` — package API aggregator / extension loader (`__all__` has 251 names) | module `qlat_utils.c` — core-package native loader/aggregator (its API is documented in Section 1 (`qlat_utils`)) | Different modules. |
+| `c` | module `qlat.c` — package API aggregator / extension loader (`__all__` has 203 names) | module `qlat_utils.c` — core-package native loader/aggregator (its API is documented in Section 1 (`qlat_utils`)) | Different modules. |
 | `utils_io` | compiled module `qlat.utils_io` — lock management, shutdown, time limits (`check_stop`, `check_time_limit`, `obtain_lock`, `qquit`, `release_lock`; see section 2.16) | pure-Python module `qlat_utils.utils_io` — file/JSON/pickle I/O helpers (documented in Section 1 (`qlat_utils`)) | Different modules with unrelated APIs. |
 
 All other `qlat_utils` top-level names (including the non-callable
@@ -1514,9 +1533,65 @@ form).
 | `q.geo_resize` | `(geo, expansion_left=None, expansion_right=None)` | `qlat.geometry` |
 
 (sec-2-2)=
-### 2.2 Field type hierarchy and factories
+### 2.2 Field type hierarchy, generic classes and domain aliases
 
-Base field containers, the generated 16-type `Field`/`SelectedField`/`SelectedPoints` families, their constructors and module-only assignment helpers.
+Base field containers, the three top-level generic handles (`Field`, `SelectedField`, `SelectedPoints`), their base classes, and the domain alias subclasses that fix an element dtype and/or multiplicity. The old generated 18-name `Field{T}`/`SelectedField{T}`/`SelectedPoints{T}` module families, the `.pyx.in` templates and the 18 `set_field_f_f_*` helpers are removed.
+
+`qlat.Field`, `qlat.SelectedField` and `qlat.SelectedPoints` are **type-erased generic
+classes**, not factory functions, and are the only public classes in
+`qlat.field_types`, `qlat.selected_field_types` and
+`qlat.selected_points_types`. Each wraps a non-template C++ handle and a
+canonical `ElemType`/`DataType` tag; `_canonicalize_ctype` accepts an `ElemType`
+class/alias (`Int64t`/`Int32t`/`Int8t` canonicalize to `Long`/`Int`/`Char`), a
+`DataType` singleton, a name string (`"RealD"`, `"float64"`, `"CD"`, …) or a
+NumPy dtype, and raises `TypeError` for `None`. The generic classes keep public
+`.fsel`/`.psel` metadata synchronized with the typed implementation and delegate
+operations dynamically. There are no concrete per-element classes, no templated
+Cython field classes and no code that reads the three legacy registries:
+`field_type_dict`, `selected_field_type_dict` and `selected_points_type_dict`
+are empty `{}` compatibility containers (the `qlat.field_type_dict` module still
+exports the `field_ctypes_*` dispatch lists).
+
+**Domain alias subclasses** (each fixes `dtype` and validates `multiplicity`):
+
+| Alias | Module | Base | Fixed `dtype` | Multiplicity |
+|---|---|---|---|---|
+| `GaugeField` | `qlat.qcd` | `Field` | `ElemTypeColorMatrix` | 4 |
+| `GaugeTransform` | `qlat.qcd` | `Field` | `ElemTypeColorMatrix` | 1 |
+| `GaugeMomentum` | `qlat.hmc` | `Field` | `ElemTypeColorMatrix` | 4 |
+| `Prop` | `qlat.propagator` | `Field` | `ElemTypeWilsonMatrix` | 1 |
+| `SelProp` | `qlat.propagator` | `SelectedField` | `ElemTypeWilsonMatrix` | 1 |
+| `PselProp` | `qlat.propagator` | `SelectedPoints` | `ElemTypeWilsonMatrix` | 1 |
+| `SpinProp` | `qlat.propagator` | `Field` | `ElemTypeSpinMatrix` | 1 |
+| `FermionField4d` | `qlat.propagator` | `Field` | `ElemTypeWilsonVector` | 1 |
+| `CommMarks` | `qlat.field_utils` | `Field` | `ElemTypeChar` | default 0 |
+
+The C++ `FieldRank`/`FieldIndex` names remain aliases of `FieldM` and are not
+Python classes.
+
+(cls-qlat-field)=
+#### Field
+- **Module:** `qlat.field_types`
+- **Constructor:** `Field(dtype=None, *args, ctype=None, geo=None, multiplicity=None)` — generic type-erased handle. `ctype` is a legacy synonym for `dtype`. Accepted forms include `Field()`; `Field(RealD)`; `Field(dtype=RealD)`; `Field(dtype=RealD, geo=geo, multiplicity=1)`; `Field(RealD, geo, multiplicity)`; `Field(ctype=RealD, geo=geo, multiplicity=1)`. `geo` omitted leaves the field uninitialized until `init_from_geo`/`init`.
+- **Base:** `qlat.field_base.FieldBase`
+- **Purpose:** Generic lattice field over every site, backed by the non-template C++ `Field` handle; `.geo` remains a detached copy. The dtype is a runtime property (`ElemType`/`DataType`), so no per-element subclass exists.
+- **Methods:** all 47 public methods of `FieldBase` (table below) are inherited. `SelectedField`/`SelectedPoints` can be scattered into it with `@=`; `Field @= Field` calls the C++ `assign_field(Field&, const Field&)` (`FieldT::operator=`), preserving an initialized destination's geometry/halo and multiplicity when the source geometry fits inside it (an uninitialized destination adopts the source geometry). Global reductions return the generic `SelectedPoints` with the matching dtype; `swap_sp_cast` requires a generic `SelectedPoints` with `ElemTypeChar`; `qnorm_field()` returns a generic `Field` with `RealD` dtype.
+
+(cls-qlat-selectedfield)=
+#### SelectedField
+- **Module:** `qlat.selected_field_types`
+- **Constructor:** `SelectedField(dtype=None, *args, ctype=None, fsel=None, multiplicity=None)` — generic type-erased handle; aliases canonicalize. Accepted forms include `SelectedField(dtype=RealD)`; `SelectedField(RealD)`; `SelectedField(dtype=RealD, fsel=fsel, multiplicity=1)`; `SelectedField(RealD, fsel, multiplicity)`; and with `multiplicity == 0` stores `fsel` without allocating field storage.
+- **Base:** `qlat.field_base.SelectedFieldBase`
+- **Purpose:** Generic field defined only on the sites selected by a `FieldSelection`, with synchronized public `.fsel` metadata.
+- **Methods:** all 36 public methods of `SelectedFieldBase` (table below) are inherited. `.copy(is_copying_data=False)` provides fresh zeroed data and an independent `fsel` copy; `.copy(True)` deep-copies data. `to_numpy()`/`from_numpy(arr)` are restored base methods; `swap_sp_cast` swaps with a generic Char-dtype `SelectedPoints`; `qnorm_field()` returns a generic `SelectedField`. `SelProp` is the WilsonMatrix/multiplicity-1 alias.
+
+(cls-qlat-selectedpoints)=
+#### SelectedPoints
+- **Module:** `qlat.selected_points_types`
+- **Constructor:** `SelectedPoints(dtype=None, *args, ctype=None, psel=_UNSET, multiplicity=_UNSET, n_points=_UNSET, points_dist_type=_UNSET, is_reverse=False)` — generic type-erased handle; aliases canonicalize. Accepted forms include `SelectedPoints(dtype=RealD)`; `SelectedPoints(RealD)`; `SelectedPoints(dtype=RealD, psel=psel, multiplicity=1)`; `SelectedPoints(RealD, psel, multiplicity)`; `SelectedPoints(RealD, n_points, multiplicity, "g")`; `SelectedPoints(RealD, None)`; and the shuffle forms `SelectedPoints(RealD, sp, ssp)`, `SelectedPoints(RealD, sp, ssp, is_reverse)` and `SelectedPoints(RealD, sf, ssp)`. `points_dist_type` is one of `g`/`f`/`l`/`r`/`o`; `ssp` is a `SelectedShufflePlan`.
+- **Base:** `qlat.field_base.SelectedPointsBase`
+- **Purpose:** Generic data stored at selected lattice points, with synchronized public `.psel` metadata; an integer positional `psel` is interpreted as `n_points` and requires `points_dist_type`.
+- **Methods:** all 28 public methods of `SelectedPointsBase` (table below) are inherited. `init_from_sp_ssp(sp, ssp=None, is_reverse=False)` and `init_from_sf_ssp(sf, ssp)` are public initializers used by the shuffle constructor forms; `to_numpy()`/`from_numpy(arr)` are restored base methods; `.copy(is_copying_data=False)` provides fresh zeroed data and an independent `psel` copy; `.copy(True)` deep-copies data. `PselProp` is the WilsonMatrix/multiplicity-1 alias.
 
 (cls-qlat-fieldbase)=
 #### FieldBase
@@ -1524,33 +1599,58 @@ Base field containers, the generated 16-type `Field`/`SelectedField`/`SelectedPo
 - **Constructor:** `FieldBase()` (implicit no-argument constructor; `qlat/qlat/field_base.pyx` has no explicit `__init__`).
 - **Module:** `qlat.field_base`
 - **Inheritance:** none (base is `object`)
-- **Purpose:** Base class of lattice fields defined on every site of a `Geometry` (class docstring).
-- **Methods:** All public methods are defined on the class.
+- **Purpose:** Base class of lattice fields defined on every site of a `Geometry`; shared by the generic `Field` handle and all element dtypes.
+- **Methods:** All 47 public methods are defined on the class.
 
 | Method | Signature | Origin/Notes |
 |---|---|---|
 | `as_field` | `(ctype=ElemTypeComplexD)` | — |
 | `cast_from` | `(other)` | — |
+| `copy` | `(is_copying_data=True)` | — |
 | `crc32` | `()` | — |
 | `double_from_float` | `(ff)` | — |
 | `float_from_double` | `(f)` | — |
 | `from_field` | `(f)` | — |
 | `get_data_sig` | `(rng)` | — |
 | `get_elem` | `(idx, m=0)` | — |
+| `get_elem_xg` | `(xg_arr, m)` | — |
 | `get_elems` | `(idx)` | — |
+| `get_elems_xg` | `(xg_arr)` | — |
+| `glb_max` | `()` | — |
+| `glb_min` | `()` | — |
+| `glb_sum` | `()` | — |
+| `glb_sum_tslice` | `(*, t_dir=3)` | — |
+| `init_from_geo` | `(geo=None, multiplicity=0)` | — |
 | `load_64` | `(path, *args, **kwargs)` | — |
 | `load_direct` | `(path, *args, **kwargs)` | — |
 | `load_double` | `(path, *args, **kwargs)` | — |
 | `load_double_from_float` | `(path, *args, **kwargs)` | — |
 | `mview` | `()` | — |
+| `qnorm` | `()` | — |
+| `qnorm_field` | `()` | — |
+| `read_direct` | `(fn, new_size_node=None)` | — |
+| `read_sfr_direct` | `(sfr, fn)` | — |
+| `release_buffer` | `(buf)` | — |
 | `save_64` | `(path, *args, **kwargs)` | — |
 | `save_direct` | `(path, *args, **kwargs)` | — |
 | `save_double` | `(path, *args, **kwargs)` | — |
 | `save_float_from_double` | `(path, *args, **kwargs)` | — |
 | `set_elem` | `(idx, m, val)` | — |
+| `set_elem_xg` | `(xg_arr, m, val)` | — |
 | `set_elems` | `(idx, val)` | — |
+| `set_elems_xg` | `(xg_arr, val)` | — |
 | `set_m` | `(f1, m, m1)` | — |
+| `set_rand` | `(rng, upper=1.0, lower=0.0)` | — |
+| `set_rand_g` | `(rng, center=0.0, sigma=1.0)` | — |
+| `set_unit` | `(coef=1.0)` | — |
+| `set_zero` | `()` | — |
+| `shift` | `(shift=None, is_reflect=False)` | — |
+| `swap` | `(f1)` | — |
+| `swap_cast` | `(f1)` | — |
+| `swap_sp_cast` | `(f1, geo=None)` | — |
 | `to_from_endianness` | `(tag)` | — |
+| `write_direct` | `(fn, new_size_node=None)` | — |
+| `write_sfw_direct` | `(sfw, fn, *, skip_if_exist=False)` | — |
 
 (cls-qlat-selectedfieldbase)=
 #### SelectedFieldBase
@@ -1558,29 +1658,47 @@ Base field containers, the generated 16-type `Field`/`SelectedField`/`SelectedPo
 - **Constructor:** `SelectedFieldBase()` (implicit no-argument constructor; `qlat/qlat/field_base.pyx` has no explicit `__init__`).
 - **Module:** `qlat.field_base`
 - **Inheritance:** none (base is `object`)
-- **Purpose:** Base class of typed fields stored only on the sites selected by a `FieldSelection`.
-- **Methods:** All public methods are defined on the class.
+- **Purpose:** Base class of field handles stored only on the sites selected by a `FieldSelection`; shared by the generic `SelectedField` handle and all element dtypes.
+- **Methods:** All 36 public methods are defined on the class.
 
 | Method | Signature | Origin/Notes |
 |---|---|---|
 | `cast_from` | `(other)` | — |
+| `copy` | `(is_copying_data=True)` | — |
 | `double_from_float` | `(ff)` | — |
 | `float_from_double` | `(f)` | — |
+| `from_numpy` | `(arr)` | — |
 | `get_data_sig` | `(rng)` | — |
 | `get_elem` | `(idx, m=0)` | — |
 | `get_elems` | `(idx)` | — |
 | `glb_sum_tslice` | `(*, t_dir=3)` | — |
+| `init_from_fsel` | `(fsel=None, multiplicity=0)` | — |
 | `load_64` | `(path, *args, **kwargs)` | — |
 | `load_direct` | `(path, *args, **kwargs)` | — |
 | `load_double` | `(path, *args, **kwargs)` | — |
 | `load_double_from_float` | `(path, *args, **kwargs)` | — |
+| `qnorm` | `()` | — |
+| `qnorm_field` | `()` | — |
+| `read_direct` | `(fn)` | — |
+| `read_sfr_direct` | `(sfr, fn)` | — |
+| `release_buffer` | `(buf)` | — |
 | `save_64` | `(path, *args, **kwargs)` | — |
 | `save_direct` | `(path, *args, **kwargs)` | — |
 | `save_double` | `(path, *args, **kwargs)` | — |
 | `save_float_from_double` | `(path, *args, **kwargs)` | — |
 | `set_elem` | `(idx, m, val)` | — |
 | `set_elems` | `(idx, val)` | — |
+| `set_rand` | `(rng, upper=1.0, lower=0.0)` | — |
+| `set_rand_g` | `(rng, center=0.0, sigma=1.0)` | — |
+| `set_zero` | `()` | — |
+| `shift` | `(shift=None, is_reflect=False)` | — |
+| `swap` | `(f1)` | — |
+| `swap_cast` | `(f1)` | — |
+| `swap_sp_cast` | `(f1, geo=None)` | — |
 | `to_from_endianness` | `(tag)` | — |
+| `to_numpy` | `()` | — |
+| `write_direct` | `(fn)` | — |
+| `write_sfw_direct` | `(sfw, fn, *, skip_if_exist=False)` | — |
 
 (cls-qlat-selectedpointsbase)=
 #### SelectedPointsBase
@@ -1588,210 +1706,47 @@ Base field containers, the generated 16-type `Field`/`SelectedField`/`SelectedPo
 - **Constructor:** `SelectedPointsBase()` (implicit no-argument constructor; `qlat/qlat/field_base.pyx` has no explicit `__init__`).
 - **Module:** `qlat.field_base`
 - **Inheritance:** none (base is `object`)
-- **Purpose:** Base class of typed fields stored at selected lattice points (`PointsSelection`).
-- **Methods:** All public methods are defined on the class.
+- **Purpose:** Base class of field handles stored at selected lattice points (`PointsSelection`); shared by the generic `SelectedPoints` handle and all element dtypes.
+- **Methods:** All 28 public methods are defined on the class.
 
 | Method | Signature | Origin/Notes |
 |---|---|---|
+| `bcast` | `(root=0)` | — |
 | `cast_from` | `(other)` | — |
+| `copy` | `(is_copying_data=True)` | — |
+| `from_lat_data` | `(ld)` | — |
 | `from_numpy` | `(arr)` | — |
 | `get_data_sig` | `(rng)` | — |
 | `get_elem` | `(idx, m=0)` | — |
 | `get_elems` | `(idx)` | — |
-| `load_str` | `(content)` | — |
-| `save_str` | `()` | — |
+| `init_from_n_points` | `(n_points, multiplicity, points_dist_type)` | — |
+| `init_from_psel` | `(psel, multiplicity=0)` | — |
+| `init_from_sf_ssp` | `(sf, ssp)` | — |
+| `init_from_sp_ssp` | `(sp, ssp=None, is_reverse=False)` | — |
+| `load` | `(path, is_sync_node=True)` | — |
+| `load_str` | `(content, is_sync_node=True)` | — |
+| `qnorm` | `()` | — |
+| `qnorm_field` | `()` | — |
+| `release_buffer` | `(buf)` | — |
+| `save` | `(path, is_sync_node=True)` | — |
+| `save_str` | `(is_sync_node=True)` | — |
 | `set_elem` | `(idx, m, val)` | — |
 | `set_elems` | `(idx, val)` | — |
+| `set_rand` | `(rng, upper=1.0, lower=0.0)` | — |
+| `set_rand_g` | `(rng, center=0.0, sigma=1.0)` | — |
+| `set_zero` | `()` | — |
+| `swap` | `(f1)` | — |
+| `swap_cast` | `(f1)` | — |
+| `to_lat_data` | `()` | — |
 | `to_numpy` | `()` | — |
 
-(family-qlat-field)=
-#### Field{T} family (16 classes)
-
-- **Constructor:** `Field{T}(*args)` (`__init__` in `qlat/qlat/field_types.pyx.in`). Accepted forms: `Field{T}()`; `Field{T}(geo)`; `Field{T}(geo, multiplicity)` (delegates to `init_from_geo(geo=None, multiplicity=0)`).
-- **Module:** `qlat.field_types` · **Inheritance:** each `Field{T}` derives directly from `FieldBase`, which derives from `object`.
-- **Purpose:** Typed lattice fields defined on every site of a `Geometry` (one class per element type); generated from `qlat/qlat/field_types.pyx.in`.
-- **Geometry copy-on-write:** the `.geo` property returns a detached `Geometry` copy (editing it does not alter the field); `swap_sp_cast(f1, geo=None)` swaps field data and returns the resulting `Geometry` without modifying the supplied `geo` Geometry in place.
-- **Inherited methods:** all 22 public methods of `FieldBase` (listed in the `FieldBase` block above) are inherited unchanged.
-
-**Classes in the family**
-
-| Class | Base | Element type (`ctype`) | Notes |
-|---|---|---|---|
-| `FieldColorMatrix`{#cls-qlat-fieldcolormatrix} | `FieldBase` | `ElemTypeColorMatrix` | — |
-| `FieldWilsonMatrix`{#cls-qlat-fieldwilsonmatrix} | `FieldBase` | `ElemTypeWilsonMatrix` | — |
-| `FieldNonRelWilsonMatrix`{#cls-qlat-fieldnonrelwilsonmatrix} | `FieldBase` | `ElemTypeNonRelWilsonMatrix` | — |
-| `FieldIsospinMatrix`{#cls-qlat-fieldisospinmatrix} | `FieldBase` | `ElemTypeIsospinMatrix` | — |
-| `FieldSpinMatrix`{#cls-qlat-fieldspinmatrix} | `FieldBase` | `ElemTypeSpinMatrix` | — |
-| `FieldWilsonVector`{#cls-qlat-fieldwilsonvector} | `FieldBase` | `ElemTypeWilsonVector` | — |
-| `FieldComplexD`{#cls-qlat-fieldcomplexd} | `FieldBase` | `ElemTypeComplexD` | — |
-| `FieldComplexF`{#cls-qlat-fieldcomplexf} | `FieldBase` | `ElemTypeComplexF` | — |
-| `FieldRealD`{#cls-qlat-fieldreald} | `FieldBase` | `ElemTypeRealD` | adds `glb_max`, `glb_min` |
-| `FieldRealF`{#cls-qlat-fieldrealf} | `FieldBase` | `ElemTypeRealF` | adds `glb_max`, `glb_min` |
-| `FieldLong`{#cls-qlat-fieldlong} | `FieldBase` | `ElemTypeLong` | adds `glb_max`, `glb_min` |
-| `FieldInt`{#cls-qlat-fieldint} | `FieldBase` | `ElemTypeInt` | adds `glb_max`, `glb_min` |
-| `FieldInt64t`{#cls-qlat-fieldint64t} | `FieldBase` | `ElemTypeInt64t` | adds `glb_max`, `glb_min` |
-| `FieldInt32t`{#cls-qlat-fieldint32t} | `FieldBase` | `ElemTypeInt32t` | adds `glb_max`, `glb_min` |
-| `FieldInt8t`{#cls-qlat-fieldint8t} | `FieldBase` | `ElemTypeInt8t` | — |
-| `FieldChar`{#cls-qlat-fieldchar} | `FieldBase` | `ElemTypeChar` | — |
-
-**Methods defined on the family** (the signatures below are identical across the classes in the `Applies to` column)
-
-| Method | Signature | Applies to / Notes |
-|---|---|---|
-| `copy` | `(is_copying_data=True)` | all 16 |
-| `get_elem_xg` | `(xg_arr, m)` | all 16 |
-| `get_elems_xg` | `(xg_arr)` | all 16 |
-| `glb_sum` | `()` | all 16 |
-| `glb_sum_tslice` | `(*, t_dir=3)` | all 16 |
-| `init_from_geo` | `(geo=None, multiplicity=0)` | all 16 |
-| `qnorm` | `()` | all 16 |
-| `qnorm_field` | `()` | all 16 |
-| `read_direct` | `(fn, new_size_node=None)` | all 16 |
-| `read_sfr_direct` | `(sfr, fn)` | all 16 |
-| `release_buffer` | `(buf)` | all 16 |
-| `set_elem_xg` | `(xg_arr, m, val)` | all 16 |
-| `set_elems_xg` | `(xg_arr, val)` | all 16 |
-| `set_rand` | `(rng, upper=1.0, lower=0.0)` | all 16 |
-| `set_rand_g` | `(rng, center=0.0, sigma=1.0)` | all 16 |
-| `set_unit` | `(coef=(1+0j))` | all 16 |
-| `set_zero` | `()` | all 16 |
-| `shift` | `(shift=None, is_reflect=False)` | all 16 |
-| `swap` | `(f1)` | all 16 |
-| `swap_cast` | `(f1)` | all 16 |
-| `swap_sp_cast` | `(f1, geo=None)` | all 16; returns resulting `Geometry`, input `geo` not modified |
-| `write_direct` | `(fn, new_size_node=None)` | all 16 |
-| `write_sfw_direct` | `(sfw, fn, *, skip_if_exist=False)` | all 16 |
-| `glb_max` | `()` | 6 types: `FieldRealD`, `FieldRealF`, `FieldLong`, `FieldInt`, `FieldInt64t`, `FieldInt32t` |
-| `glb_min` | `()` | 6 types: `FieldRealD`, `FieldRealF`, `FieldLong`, `FieldInt`, `FieldInt64t`, `FieldInt32t` |
-
-(family-qlat-selected-field)=
-#### SelectedField{T} family (16 classes)
-
-- **Constructor:** `SelectedField{T}(*args)` (`__init__` in `qlat/qlat/selected_field_types.pyx.in`). Accepted forms: `SelectedField{T}()`; `SelectedField{T}(fsel)` (stores `fsel`, leaves storage uninitialized); `SelectedField{T}(fsel, multiplicity)` (allocates storage when `multiplicity > 0`).
-- **Module:** `qlat.selected_field_types` · **Inheritance:** each `SelectedField{T}` derives directly from `SelectedFieldBase`, which derives from `object`.
-- **Purpose:** Typed fields stored only on the sites selected by a `FieldSelection` (one class per element type); generated from `qlat/qlat/selected_field_types.pyx.in`.
-- **Geometry copy-on-write:** the `.geo` property returns a detached `Geometry` copy (editing it does not alter the field); `swap_sp_cast(f1, geo=None)` swaps field data and returns the resulting `Geometry` without modifying the supplied `geo` Geometry in place.
-- **Inherited methods:** all 18 public methods of `SelectedFieldBase` (listed in the `SelectedFieldBase` block above) are inherited unchanged.
-
-**Classes in the family**
-
-| Class | Base | Element type (`ctype`) | Notes |
-|---|---|---|---|
-| `SelectedFieldColorMatrix`{#cls-qlat-selectedfieldcolormatrix} | `SelectedFieldBase` | `ElemTypeColorMatrix` | — |
-| `SelectedFieldWilsonMatrix`{#cls-qlat-selectedfieldwilsonmatrix} | `SelectedFieldBase` | `ElemTypeWilsonMatrix` | — |
-| `SelectedFieldNonRelWilsonMatrix`{#cls-qlat-selectedfieldnonrelwilsonmatrix} | `SelectedFieldBase` | `ElemTypeNonRelWilsonMatrix` | — |
-| `SelectedFieldIsospinMatrix`{#cls-qlat-selectedfieldisospinmatrix} | `SelectedFieldBase` | `ElemTypeIsospinMatrix` | — |
-| `SelectedFieldSpinMatrix`{#cls-qlat-selectedfieldspinmatrix} | `SelectedFieldBase` | `ElemTypeSpinMatrix` | — |
-| `SelectedFieldWilsonVector`{#cls-qlat-selectedfieldwilsonvector} | `SelectedFieldBase` | `ElemTypeWilsonVector` | — |
-| `SelectedFieldComplexD`{#cls-qlat-selectedfieldcomplexd} | `SelectedFieldBase` | `ElemTypeComplexD` | — |
-| `SelectedFieldComplexF`{#cls-qlat-selectedfieldcomplexf} | `SelectedFieldBase` | `ElemTypeComplexF` | — |
-| `SelectedFieldRealD`{#cls-qlat-selectedfieldreald} | `SelectedFieldBase` | `ElemTypeRealD` | — |
-| `SelectedFieldRealF`{#cls-qlat-selectedfieldrealf} | `SelectedFieldBase` | `ElemTypeRealF` | — |
-| `SelectedFieldLong`{#cls-qlat-selectedfieldlong} | `SelectedFieldBase` | `ElemTypeLong` | — |
-| `SelectedFieldInt`{#cls-qlat-selectedfieldint} | `SelectedFieldBase` | `ElemTypeInt` | — |
-| `SelectedFieldInt64t`{#cls-qlat-selectedfieldint64t} | `SelectedFieldBase` | `ElemTypeInt64t` | — |
-| `SelectedFieldInt32t`{#cls-qlat-selectedfieldint32t} | `SelectedFieldBase` | `ElemTypeInt32t` | — |
-| `SelectedFieldInt8t`{#cls-qlat-selectedfieldint8t} | `SelectedFieldBase` | `ElemTypeInt8t` | — |
-| `SelectedFieldChar`{#cls-qlat-selectedfieldchar} | `SelectedFieldBase` | `ElemTypeChar` | — |
-
-**Methods defined on the family** (the signatures below are identical across the classes in the `Applies to` column)
-
-| Method | Signature | Applies to / Notes |
-|---|---|---|
-| `copy` | `(is_copying_data=True)` | all 16 |
-| `init_from_fsel` | `(fsel=None, multiplicity=0)` | all 16 |
-| `qnorm` | `()` | all 16 |
-| `qnorm_field` | `()` | all 16 |
-| `read_direct` | `(fn)` | all 16 |
-| `read_sfr_direct` | `(sfr, fn)` | all 16 |
-| `release_buffer` | `(buf)` | all 16 |
-| `set_rand` | `(rng, upper=1.0, lower=0.0)` | all 16 |
-| `set_rand_g` | `(rng, center=0.0, sigma=1.0)` | all 16 |
-| `set_zero` | `()` | all 16 |
-| `shift` | `(shift=None, is_reflect=False)` | all 16 |
-| `swap` | `(f1)` | all 16 |
-| `swap_cast` | `(f1)` | all 16 |
-| `swap_sp_cast` | `(f1, geo=None)` | all 16; returns resulting `Geometry`, input `geo` not modified |
-| `write_direct` | `(fn)` | all 16 |
-| `write_sfw_direct` | `(sfw, fn, *, skip_if_exist=False)` | all 16 |
-
-(family-qlat-selected-points)=
-#### SelectedPoints{T} family (16 classes)
-
-- **Constructor:** `SelectedPoints{T}(*args)` (`__init__` in `qlat/qlat/selected_points_types.pyx.in`). Accepted forms: `SelectedPoints{T}()`; `SelectedPoints{T}(n_points, multiplicity, points_dist_type)`; `SelectedPoints{T}(None)`; `SelectedPoints{T}(psel)`; `SelectedPoints{T}(psel, multiplicity)`; `SelectedPoints{T}(sp, ssp)`; `SelectedPoints{T}(sp, ssp, is_reverse)`; `SelectedPoints{T}(sf, ssp)`. `points_dist_type` is one of `g`, `f`, `l`, `r`, `o`; `ssp` is a `SelectedShufflePlan`.
-- **Module:** `qlat.selected_points_types` · **Inheritance:** each `SelectedPoints{T}` derives directly from `SelectedPointsBase`, which derives from `object`.
-- **Purpose:** Typed fields stored at selected lattice points (`PointsSelection`, one class per element type); generated from `qlat/qlat/selected_points_types.pyx.in`.
-- **Inherited methods:** all 10 public methods of `SelectedPointsBase` (listed in the `SelectedPointsBase` block above) are inherited unchanged.
-
-**Classes in the family**
-
-| Class | Base | Element type (`ctype`) | Notes |
-|---|---|---|---|
-| `SelectedPointsColorMatrix`{#cls-qlat-selectedpointscolormatrix} | `SelectedPointsBase` | `ElemTypeColorMatrix` | adds `from_lat_data`, `to_lat_data` |
-| `SelectedPointsWilsonMatrix`{#cls-qlat-selectedpointswilsonmatrix} | `SelectedPointsBase` | `ElemTypeWilsonMatrix` | adds `from_lat_data`, `to_lat_data` |
-| `SelectedPointsNonRelWilsonMatrix`{#cls-qlat-selectedpointsnonrelwilsonmatrix} | `SelectedPointsBase` | `ElemTypeNonRelWilsonMatrix` | adds `from_lat_data`, `to_lat_data` |
-| `SelectedPointsIsospinMatrix`{#cls-qlat-selectedpointsisospinmatrix} | `SelectedPointsBase` | `ElemTypeIsospinMatrix` | adds `from_lat_data`, `to_lat_data` |
-| `SelectedPointsSpinMatrix`{#cls-qlat-selectedpointsspinmatrix} | `SelectedPointsBase` | `ElemTypeSpinMatrix` | adds `from_lat_data`, `to_lat_data` |
-| `SelectedPointsWilsonVector`{#cls-qlat-selectedpointswilsonvector} | `SelectedPointsBase` | `ElemTypeWilsonVector` | adds `from_lat_data`, `to_lat_data` |
-| `SelectedPointsComplexD`{#cls-qlat-selectedpointscomplexd} | `SelectedPointsBase` | `ElemTypeComplexD` | adds `from_lat_data`, `to_lat_data` |
-| `SelectedPointsComplexF`{#cls-qlat-selectedpointscomplexf} | `SelectedPointsBase` | `ElemTypeComplexF` | adds `from_lat_data`, `to_lat_data` |
-| `SelectedPointsRealD`{#cls-qlat-selectedpointsreald} | `SelectedPointsBase` | `ElemTypeRealD` | adds `from_lat_data`, `to_lat_data` |
-| `SelectedPointsRealF`{#cls-qlat-selectedpointsrealf} | `SelectedPointsBase` | `ElemTypeRealF` | adds `from_lat_data`, `to_lat_data` |
-| `SelectedPointsLong`{#cls-qlat-selectedpointslong} | `SelectedPointsBase` | `ElemTypeLong` | adds `from_lat_data`, `to_lat_data` |
-| `SelectedPointsInt`{#cls-qlat-selectedpointsint} | `SelectedPointsBase` | `ElemTypeInt` | adds `from_lat_data`, `to_lat_data` |
-| `SelectedPointsInt64t`{#cls-qlat-selectedpointsint64t} | `SelectedPointsBase` | `ElemTypeInt64t` | adds `from_lat_data`, `to_lat_data` |
-| `SelectedPointsInt32t`{#cls-qlat-selectedpointsint32t} | `SelectedPointsBase` | `ElemTypeInt32t` | adds `from_lat_data`, `to_lat_data` |
-| `SelectedPointsInt8t`{#cls-qlat-selectedpointsint8t} | `SelectedPointsBase` | `ElemTypeInt8t` | no `from_lat_data` / `to_lat_data` |
-| `SelectedPointsChar`{#cls-qlat-selectedpointschar} | `SelectedPointsBase` | `ElemTypeChar` | no `from_lat_data` / `to_lat_data` |
-
-**Methods defined on the family** (the signatures below are identical across the classes in the `Applies to` column)
-
-| Method | Signature | Applies to / Notes |
-|---|---|---|
-| `bcast` | `(root=0)` | all 16 |
-| `copy` | `(is_copying_data=True)` | all 16 |
-| `init_from_n_points` | `(n_points, multiplicity, points_dist_type)` | all 16 |
-| `init_from_psel` | `(psel, multiplicity=0)` | all 16 |
-| `init_from_sf_ssp` | `(sf, ssp)` | all 16 |
-| `init_from_sp_ssp` | `(sp, ssp=None, is_reverse=False)` | all 16 |
-| `load` | `(path, is_sync_node=True)` | all 16 |
-| `load_str` | `(content, is_sync_node=True)` | all 16; overrides `SelectedPointsBase.load_str` |
-| `qnorm` | `()` | all 16 |
-| `qnorm_field` | `()` | all 16 |
-| `release_buffer` | `(buf)` | all 16 |
-| `save` | `(path, is_sync_node=True)` | all 16 |
-| `save_str` | `(is_sync_node=True)` | all 16; overrides `SelectedPointsBase.save_str` |
-| `set_rand` | `(rng, upper=1.0, lower=0.0)` | all 16 |
-| `set_rand_g` | `(rng, center=0.0, sigma=1.0)` | all 16 |
-| `set_zero` | `()` | all 16 |
-| `swap` | `(f1)` | all 16 |
-| `swap_cast` | `(f1)` | all 16 |
-| `from_lat_data` | `(ld)` | 14 types (all except `SelectedPointsInt8t`, `SelectedPointsChar`) |
-| `to_lat_data` | `()` | 14 types (all except `SelectedPointsInt8t`, `SelectedPointsChar`) |
-
-| Function | Signature | Module |
-|---|---|---|
-| `q.Field` | `(ctype, geo=None, multiplicity=0)` | `qlat.field_base_utils` |
-| `q.SelectedField` | `(ctype, fsel, multiplicity=0)` | `qlat.field_base_utils` |
-| `q.SelectedPoints` | `(ctype, psel, multiplicity=0)` | `qlat.field_base_utils` |
-| `qlat.field_types.set_field_f_f_Char` † | `(self, other)` | `qlat.field_types` |
-| `qlat.field_types.set_field_f_f_ColorMatrix` † | `(self, other)` | `qlat.field_types` |
-| `qlat.field_types.set_field_f_f_ComplexD` † | `(self, other)` | `qlat.field_types` |
-| `qlat.field_types.set_field_f_f_ComplexF` † | `(self, other)` | `qlat.field_types` |
-| `qlat.field_types.set_field_f_f_Int` † | `(self, other)` | `qlat.field_types` |
-| `qlat.field_types.set_field_f_f_Int32t` † | `(self, other)` | `qlat.field_types` |
-| `qlat.field_types.set_field_f_f_Int64t` † | `(self, other)` | `qlat.field_types` |
-| `qlat.field_types.set_field_f_f_Int8t` † | `(self, other)` | `qlat.field_types` |
-| `qlat.field_types.set_field_f_f_IsospinMatrix` † | `(self, other)` | `qlat.field_types` |
-| `qlat.field_types.set_field_f_f_Long` † | `(self, other)` | `qlat.field_types` |
-| `qlat.field_types.set_field_f_f_NonRelWilsonMatrix` † | `(self, other)` | `qlat.field_types` |
-| `qlat.field_types.set_field_f_f_RealD` † | `(self, other)` | `qlat.field_types` |
-| `qlat.field_types.set_field_f_f_RealF` † | `(self, other)` | `qlat.field_types` |
-| `qlat.field_types.set_field_f_f_SpinMatrix` † | `(self, other)` | `qlat.field_types` |
-| `qlat.field_types.set_field_f_f_WilsonMatrix` † | `(self, other)` | `qlat.field_types` |
-| `qlat.field_types.set_field_f_f_WilsonVector` † | `(self, other)` | `qlat.field_types` |
-
-`Field`, `SelectedField` and `SelectedPoints` are pure-Python factories that dispatch on `ctype` to the concrete generated class. The 16 `set_field_f_f_*` functions are generated module-only helpers that assign data between two `Field{T}` objects of the same element type; their first parameter is declared `self` in the generated source, so the runtime signatures read `(self, other)`.
+**Field/selected type dictionaries.** `qlat.field_type_dict` exports the three
+legacy dictionaries (`field_type_dict`, `selected_field_type_dict`,
+`selected_points_type_dict`) as empty `{}` containers, plus the category lists
+`field_ctypes_complex`, `field_ctypes_double`, `field_ctypes_float`,
+`field_ctypes_long` and `field_ctypes_char` (with the internal
+`field_ctypes_complex_f`/`complex_or_complex_f`/`double_or_float` unions). There
+are no generated concrete classes and no `qlat.field_types.*` assignment helpers.
 
 (sec-2-3)=
 ### 2.3 Field selection, shifting, expansion and communication
@@ -1897,9 +1852,9 @@ Selecting lattice sites and points, shifting and shuffling fields, and building 
 
 - **Constructor:** `CommMarks(geo=None, multiplicity=0)` (`__init__` in `qlat/qlat/field_utils.pyx`).
 - **Module:** `qlat.field_utils`
-- **Inheritance:** `FieldInt8t` → `FieldBase`
-- **Purpose:** `FieldInt8t` marks used to build a `CommPlan` for field halo expansion (`set_marks_field_all`, `make_field_expand_comm_plan`).
-- **Methods:** No public methods are defined on `CommMarks`; all 45 public methods are inherited unchanged from `FieldInt8t` (see its class block/family tables).
+- **Inheritance:** `Field` → `FieldBase`
+- **Purpose:** `Field` marks used to build a `CommPlan` for field halo expansion (`set_marks_field_all`, `make_field_expand_comm_plan`).
+- **Methods:** No public methods are defined on `CommMarks`; all 47 public methods are inherited unchanged from the generic `Field`/`FieldBase` (see the class block and `FieldBase` table).
 
 (cls-qlat-commplan)=
 #### CommPlan
@@ -2087,9 +2042,9 @@ Gauge-field and gauge-transform containers, gauge action parameters, gauge fixin
 
 - **Constructor:** `GaugeField(geo=None, multiplicity=4)` (`__init__` in `qlat/qlat/qcd.pyx`).
 - **Module:** `qlat.qcd`
-- **Inheritance:** `FieldColorMatrix` → `FieldBase`
-- **Purpose:** Gauge field (`FieldColorMatrix` with multiplicity 4) with link traces, plaquettes, unitarization, twist boundary conditions and NERSC-format I/O helpers (`save`, `load`).
-- **Methods:** Methods defined on `GaugeField` (including any overrides of `FieldColorMatrix`) are listed below; all other public methods of `FieldColorMatrix` (45 total) are inherited unchanged (see its class block/family tables).
+- **Inheritance:** `Field` → `FieldBase`
+- **Purpose:** Gauge field (generic `Field` subclass with fixed dtype `ElemTypeColorMatrix` and multiplicity 4) with link traces, plaquettes, unitarization, twist boundary conditions and NERSC-format I/O helpers (`save`, `load`).
+- **Methods:** Methods defined on `GaugeField` (including any overrides of `Field`) are listed below; all other public methods of the generic `Field` (47 total) are inherited unchanged (see the class block and `FieldBase` table).
 
 | Method | Signature | Origin/Notes |
 |---|---|---|
@@ -2097,7 +2052,7 @@ Gauge-field and gauge-transform containers, gauge action parameters, gauge fixin
 | `load` | `(path)` | own (new) |
 | `plaq` | `()` | own (new) |
 | `save` | `(path)` | own (new) |
-| `set_rand` | `(rng, sigma=0.5, n_step=1)` | overrides `FieldColorMatrix.set_rand` |
+| `set_rand` | `(rng, sigma=0.5, n_step=1)` | overrides `Field.set_rand` |
 | `show_info` | `()` | own (new) |
 | `su_projection` | `(tolerance=1e-08)` | own (new) |
 | `twist_boundary_at_boundary` | `(lmom=-0.5, mu=3)` | own (new) |
@@ -2108,9 +2063,9 @@ Gauge-field and gauge-transform containers, gauge action parameters, gauge fixin
 
 - **Constructor:** `GaugeTransform(geo=None, multiplicity=1)` (`__init__` in `qlat/qlat/qcd.pyx`).
 - **Module:** `qlat.qcd`
-- **Inheritance:** `FieldColorMatrix` → `FieldBase`
-- **Purpose:** Gauge transformation (`FieldColorMatrix` with multiplicity 1) with inversion, generic Field-format I/O (`save`, `load`) and CPS-format I/O (`save_cps`, `load_cps`).
-- **Methods:** Methods defined on `GaugeTransform` (including any overrides of `FieldColorMatrix`) are listed below; all other public methods of `FieldColorMatrix` (45 total) are inherited unchanged (see its class block/family tables).
+- **Inheritance:** `Field` → `FieldBase`
+- **Purpose:** Gauge transformation (generic `Field` subclass with fixed dtype `ElemTypeColorMatrix` and multiplicity 1) with inversion, generic Field-format I/O (`save`, `load`) and CPS-format I/O (`save_cps`, `load_cps`).
+- **Methods:** Methods defined on `GaugeTransform` (including any overrides of `Field`) are listed below; all other public methods of the generic `Field` (47 total) are inherited unchanged (see the class block and `FieldBase` table).
 
 | Method | Signature | Origin/Notes |
 |---|---|---|
@@ -2119,7 +2074,7 @@ Gauge-field and gauge-transform containers, gauge action parameters, gauge fixin
 | `load_cps` | `(path)` | own (new) |
 | `save` | `(path)` | own (new) |
 | `save_cps` | `(path)` | own (new) |
-| `set_rand` | `(rng, sigma=0.5, n_step=1)` | overrides `FieldColorMatrix.set_rand` |
+| `set_rand` | `(rng, sigma=0.5, n_step=1)` | overrides `Field.set_rand` |
 | `unitarize` | `()` | own (new) |
 
 (cls-qlat-gaugeaction)=
@@ -2361,13 +2316,13 @@ Gauge momentum, Hamiltonians, forces, the force-gradient integrator, Metropolis 
 
 - **Constructor:** `GaugeMomentum(geo=None)` (`__init__` in `qlat/qlat/hmc.pyx`).
 - **Module:** `qlat.hmc`
-- **Inheritance:** `FieldColorMatrix` → `FieldBase`
-- **Purpose:** Conjugate momentum field (`FieldColorMatrix` with multiplicity 4, one anti-Hermitian matrix per lattice direction).
-- **Methods:** Methods defined on `GaugeMomentum` (including any overrides of `FieldColorMatrix`) are listed below; all other public methods of `FieldColorMatrix` (45 total) are inherited unchanged (see its class block/family tables).
+- **Inheritance:** `Field` → `FieldBase`
+- **Purpose:** Conjugate momentum field (generic `Field` subclass with fixed dtype `ElemTypeColorMatrix` and multiplicity 4, one anti-Hermitian matrix per lattice direction).
+- **Methods:** Methods defined on `GaugeMomentum` (including any overrides of `Field`) are listed below; all other public methods of the generic `Field` (47 total) are inherited unchanged (see the class block and `FieldBase` table).
 
 | Method | Signature | Origin/Notes |
 |---|---|---|
-| `set_rand` | `(rng, sigma=1.0)` | overrides `FieldColorMatrix.set_rand` |
+| `set_rand` | `(rng, sigma=1.0)` | overrides `Field.set_rand` |
 | `set_rand_fa` | `(mf, rng)` | own (new) |
 
 | Function | Signature | Module |
@@ -2437,32 +2392,32 @@ Propagator containers, source and free-field helpers, and conserved-point/HVP/pi
 
 - **Constructor:** `FermionField4d(geo=None, multiplicity=1)` (`__init__` in `qlat/qlat/propagator.pyx`).
 - **Module:** `qlat.propagator`
-- **Inheritance:** `FieldWilsonVector` → `FieldBase`
-- **Purpose:** Fermion-field container based on `FieldWilsonVector` (multiplicity 1).
-- **Methods:** No public methods are defined on `FermionField4d`; all 45 public methods are inherited unchanged from `FieldWilsonVector` (see its class block/family tables).
+- **Inheritance:** `Field` → `FieldBase`
+- **Purpose:** Fermion-field container: generic `Field` subclass with fixed dtype `ElemTypeWilsonVector` and multiplicity 1.
+- **Methods:** No public methods are defined on `FermionField4d`; all 47 public methods are inherited unchanged from the generic `Field`/`FieldBase` (see the class block and `FieldBase` table).
 
 (cls-qlat-prop)=
 #### Prop
 
 - **Constructor:** `Prop(geo=None, multiplicity=1)` (`__init__` in `qlat/qlat/propagator.pyx`).
 - **Module:** `qlat.propagator`
-- **Inheritance:** `FieldWilsonMatrix` → `FieldBase`
-- **Purpose:** Propagator container based on `FieldWilsonMatrix` (multiplicity 1); adds `get_elem_wm` and a time-slice sum that returns a `PselProp`.
-- **Methods:** Methods defined on `Prop` (including any overrides of `FieldWilsonMatrix`) are listed below; all other public methods of `FieldWilsonMatrix` (45 total) are inherited unchanged (see its class block/family tables).
+- **Inheritance:** `Field` → `FieldBase`
+- **Purpose:** Propagator container: generic `Field` subclass with fixed dtype `ElemTypeWilsonMatrix` and multiplicity 1; adds `get_elem_wm` and a time-slice sum that returns a `PselProp`.
+- **Methods:** Methods defined on `Prop` (including any overrides of `Field`) are listed below; all other public methods of the generic `Field` (47 total) are inherited unchanged (see the class block and `FieldBase` table).
 
 | Method | Signature | Origin/Notes |
 |---|---|---|
 | `get_elem_wm` | `(index, m=0)` | own (new) |
-| `glb_sum_tslice` | `(*, t_dir=3)` | overrides `FieldWilsonMatrix.glb_sum_tslice` |
+| `glb_sum_tslice` | `(*, t_dir=3)` | overrides `Field.glb_sum_tslice` |
 
 (cls-qlat-selprop)=
 #### SelProp
 
 - **Constructor:** `SelProp(fsel=None, multiplicity=1)` (`__init__` in `qlat/qlat/propagator.pyx`).
 - **Module:** `qlat.propagator`
-- **Inheritance:** `SelectedFieldWilsonMatrix` → `SelectedFieldBase`
-- **Purpose:** Selected propagator based on `SelectedFieldWilsonMatrix` (multiplicity 1); adds `get_elem_wm`.
-- **Methods:** Methods defined on `SelProp` (including any overrides of `SelectedFieldWilsonMatrix`) are listed below; all other public methods of `SelectedFieldWilsonMatrix` (34 total) are inherited unchanged (see its class block/family tables).
+- **Inheritance:** `SelectedField` → `SelectedFieldBase`
+- **Purpose:** Selected propagator: generic `SelectedField` subclass with fixed dtype `ElemTypeWilsonMatrix` and multiplicity 1; adds `get_elem_wm`.
+- **Methods:** Methods defined on `SelProp` (including any overrides of `SelectedField`) are listed below; all other public methods of the generic `SelectedField` (36 total) are inherited unchanged (see the class block and `SelectedFieldBase` table).
 
 | Method | Signature | Origin/Notes |
 |---|---|---|
@@ -2471,11 +2426,11 @@ Propagator containers, source and free-field helpers, and conserved-point/HVP/pi
 (cls-qlat-pselprop)=
 #### PselProp
 
-- **Constructor:** `PselProp(*args)` (`__init__` in `qlat/qlat/propagator.pyx`). Accepted forms: `PselProp()`; `PselProp(psel)`; `PselProp(psel, 1)` (multiplicity must be 1); `SelProp`-based forms forwarded to `SelectedPointsWilsonMatrix.__init__` (source checks `isinstance(args[0], SelProp)`).
+- **Constructor:** `PselProp(*args)` (`__init__` in `qlat/qlat/propagator.pyx`). Accepted forms: `PselProp()`; `PselProp(psel)`; `PselProp(psel, 1)` (multiplicity must be 1); `SelProp`-based forms forwarded to `SelectedPoints.__init__` (source checks `isinstance(args[0], SelProp)`).
 - **Module:** `qlat.propagator`
-- **Inheritance:** `SelectedPointsWilsonMatrix` → `SelectedPointsBase`
-- **Purpose:** Propagator stored at selected points, based on `SelectedPointsWilsonMatrix` (multiplicity 1); adds `get_elem_wm` and `SelProp` constructor forms.
-- **Methods:** Methods defined on `PselProp` (including any overrides of `SelectedPointsWilsonMatrix`) are listed below; all other public methods of `SelectedPointsWilsonMatrix` (28 total) are inherited unchanged (see its class block/family tables).
+- **Inheritance:** `SelectedPoints` → `SelectedPointsBase`
+- **Purpose:** Propagator stored at selected points: generic `SelectedPoints` subclass with fixed dtype `ElemTypeWilsonMatrix` and multiplicity 1; adds `get_elem_wm` and `SelProp` constructor forms.
+- **Methods:** Methods defined on `PselProp` (including any overrides of `SelectedPoints`) are listed below; all other public methods of the generic `SelectedPoints` (28 total) are inherited unchanged (see the class block and `SelectedPointsBase` table).
 
 | Method | Signature | Origin/Notes |
 |---|---|---|
@@ -2486,19 +2441,19 @@ Propagator containers, source and free-field helpers, and conserved-point/HVP/pi
 
 - **Constructor:** `SpinProp(geo=None, multiplicity=1)` (`__init__` in `qlat/qlat/propagator.pyx`).
 - **Module:** `qlat.propagator`
-- **Inheritance:** `FieldSpinMatrix` → `FieldBase`
-- **Purpose:** Spin-matrix propagator based on `FieldSpinMatrix` (multiplicity 1); adds `get_elem_sm` and a time-slice sum override.
-- **Methods:** Methods defined on `SpinProp` (including any overrides of `FieldSpinMatrix`) are listed below; all other public methods of `FieldSpinMatrix` (45 total) are inherited unchanged (see its class block/family tables).
+- **Inheritance:** `Field` → `FieldBase`
+- **Purpose:** Spin-matrix propagator: generic `Field` subclass with fixed dtype `ElemTypeSpinMatrix` and multiplicity 1; adds `get_elem_sm` and a time-slice sum override.
+- **Methods:** Methods defined on `SpinProp` (including any overrides of `Field`) are listed below; all other public methods of the generic `Field` (47 total) are inherited unchanged (see the class block and `FieldBase` table).
 
 | Method | Signature | Origin/Notes |
 |---|---|---|
 | `get_elem_sm` | `(index, m=0)` | own (new) |
-| `glb_sum_tslice` | `(*, t_dir=3)` | overrides `FieldSpinMatrix.glb_sum_tslice` |
+| `glb_sum_tslice` | `(*, t_dir=3)` | overrides `Field.glb_sum_tslice` |
 
 (cls-qlat-currentmoments)=
 #### CurrentMoments
 
-- **Constructor:** `CurrentMoments(*args)` (`__init__` in `qlat/qlat/hlbl_contract.pyx`). Accepted forms: `CurrentMoments()`; `CurrentMoments(current, psel_d_prob_xy)` (`current` is a `SelectedPointsWilsonMatrix`; `psel_d_prob_xy` is a `SelectedPointsRealD`).
+- **Constructor:** `CurrentMoments(*args)` (`__init__` in `qlat/qlat/hlbl_contract.pyx`). Accepted forms: `CurrentMoments()`; `CurrentMoments(current, psel_d_prob_xy)` (`current` is a `SelectedPoints`; `psel_d_prob_xy` is a `SelectedPoints`).
 - **Module:** `qlat.hlbl_contract`
 - **Inheritance:** none (base is `object`)
 - **Purpose:** Stores HLbL current moments; `set_from_current` builds it from a local current and a point-probability field.
@@ -2860,14 +2815,14 @@ Curated non-callable public data exported by `qlat` itself (qlat-owned only; the
 | `field_ctypes_double` | list of `ElemType*` | `qlat.field_type_dict` (`qlat.c` re-export) | Element types used for double fields. |
 | `field_ctypes_float` | list of `ElemType*` | `qlat.field_type_dict` (`qlat.c` re-export) | Element types used for float fields. |
 | `field_ctypes_long` | list of `ElemType*` | `qlat.field_type_dict` (`qlat.c` re-export) | Element types used for long fields. |
-| `selected_field_type_dict` | dict | `qlat.field_type_dict` | Maps element-type tokens to `SelectedField{T}` classes. |
-| `selected_points_type_dict` | dict | `qlat.field_type_dict` | Maps element-type tokens to `SelectedPoints{T}` classes. |
+| `selected_field_type_dict` | empty `dict` (`{}`) | `qlat.field_type_dict` | Legacy compatibility container; no concrete `SelectedField{T}` classes exist. |
+| `selected_points_type_dict` | empty `dict` (`{}`) | `qlat.field_type_dict` | Legacy compatibility container; no concrete `SelectedPoints{T}` classes exist. |
 | `cache_inv` | `Cache` (runtime state) | `qlat.inverter` (`qlat.c` re-export) | Exported runtime cache used by the inverter code; not a configuration constant. |
 | `comm` | `None` initially (runtime state) | `qlat.mpi_utils` | Exported MPI communicator slot set by `set_comm`; not a configuration constant. |
 | `mpi_comm` | `None` initially (runtime state) | `qlat.mat_mpi` | Exported MPI communicator slot set by `set_mpi_comm`; not a configuration constant. |
 | `obtained_lock_history_list` | list (runtime state) | `qlat.utils_io` (`qlat.c` re-export) | Exported lock-acquisition history used by `obtain_lock`; not a configuration constant. |
 
-**Module-only data.** `qlat.field_type_dict.__all__` has 8 data names: the six names above (`selected_field_type_dict`, `selected_points_type_dict`, `field_ctypes_complex`, `field_ctypes_double`, `field_ctypes_float`, `field_ctypes_long`) plus two module-only names: `field_ctypes_char` (list `[ElemTypeChar, ElemTypeInt8t]`) and `field_type_dict` (dict mapping element-type tokens to `Field{T}` classes). Access the latter two as `qlat.field_type_dict.field_ctypes_char` and `qlat.field_type_dict.field_type_dict`; the top-level attribute `qlat.field_type_dict` is the submodule (the imported module binds over the dict of the same name).
+**Module-only data.** `qlat.field_type_dict.__all__` has 8 data names: the six names above (`selected_field_type_dict`, `selected_points_type_dict`, `field_ctypes_complex`, `field_ctypes_double`, `field_ctypes_float`, `field_ctypes_long`) plus two module-only names: `field_ctypes_char` (list `[ElemTypeChar, ElemTypeInt8t]`) and `field_type_dict` (an empty legacy `{}` container; the other two registries are also empty). Access the latter two as `qlat.field_type_dict.field_ctypes_char` and `qlat.field_type_dict.field_type_dict`; the top-level attribute `qlat.field_type_dict` is the submodule (the imported module binds over the dict of the same name).
 
 (sec-2-19)=
 ### 2.19 Module index
@@ -2876,7 +2831,7 @@ All 53 installed public `qlat` submodules (excluding `__main__` and `tempita`). 
 
 | Module | Section(s) | Public definitions | Notes |
 |---|---|---|---|
-| `qlat.c` | — | 0 functions, 0 classes | API aggregator/extension loader; `__all__` = 251 top-level names (175 functions, 71 classes, 5 data); defines no callables of its own. |
+| `qlat.c` | — | 0 functions, 0 classes | API aggregator/extension loader; `__all__` = 203 top-level names (172 functions, 26 classes, 5 data); defines no callables of its own. |
 | `qlat.cgfhmc` | 2.10 | 19 functions, 0 classes | — |
 | `qlat.contract_field` | 2.11 | 1 function, 0 classes | — |
 | `qlat.contract_hvp` | 2.11 | 1 function, 0 classes | — |
@@ -2889,7 +2844,7 @@ All 53 installed public `qlat` submodules (excluding `__main__` and `tempita`). 
 | `qlat.field_selection` | 2.3 | 4 functions, 3 classes | — |
 | `qlat.field_truncation` | 2.4 | 10 functions, 0 classes | — |
 | `qlat.field_type_dict` | — | 0 functions, 0 classes | Data registries; `__all__` = 8 data names (see §2.18). |
-| `qlat.field_types` | 2.2 | 16 functions, 16 classes | — |
+| `qlat.field_types` | 2.2 | 0 functions, 1 class (`Field`) | Generic handle; no generated per-element classes. |
 | `qlat.field_utils` | 2.3, 2.4 | 12 functions, 2 classes | — |
 | `qlat.field_utils_utils` | 2.3, 2.4 | 9 functions, 1 class | — |
 | `qlat.fields_io` | 2.5 | 8 functions, 3 classes | — |
@@ -2918,9 +2873,9 @@ All 53 installed public `qlat` submodules (excluding `__main__` and `tempita`). 
 | `qlat.qm_action` | 2.8 | 17 functions, 1 class | — |
 | `qlat.scalar_action` | 2.8 | 4 functions, 1 class | — |
 | `qlat.scalar_action_utils` | 2.8 | 2 functions, 0 classes | — |
-| `qlat.selected_field_types` | 2.2 | 0 functions, 16 classes | — |
+| `qlat.selected_field_types` | 2.2 | 0 functions, 1 class (`SelectedField`) | Generic handle; no generated per-element classes. |
 | `qlat.selected_points_io` | 2.5 | 2 functions, 0 classes | — |
-| `qlat.selected_points_types` | 2.2 | 0 functions, 16 classes | — |
+| `qlat.selected_points_types` | 2.2 | 0 functions, 1 class (`SelectedPoints`) | Generic handle; no generated per-element classes. |
 | `qlat.smear` | 2.7 | 8 functions, 0 classes | — |
 | `qlat.smear_prop` | 2.7 | 4 functions, 0 classes | `__all__` = 1 name (`prop_spatial_smear`) |
 | `qlat.topology` | 2.6 | 7 functions, 0 classes | — |
@@ -3306,7 +3261,8 @@ Class notes: `FieldColorMatrix.copy()`/the other fields copy via
 selection or `qnorm_field` helpers).  `FieldColorMatrix.glb_sum()` sums over
 local (== global) sites and returns a `(multiplicity, NC, NC)` array;
 `FieldRealD.glb_sum()` returns a `(multiplicity,)` NumPy array (qlat returns
-a one-point `SelectedPointsRealD`, a declared deviation).  Pickling state is
+a one-point generic `qlat.SelectedPoints` with `ElemTypeRealD`, a declared
+deviation).  Pickling state is
 the buffer plus geometry/multiplicity.  `GaugeField.save`/`load` use the
 standard NERSC `4D_SU3_GAUGE` format: `load` rebuilds the third row via
 Gram-Schmidt unitarization and raises `OSError` on a `CHECKSUM`/`CRC32HASH`
@@ -3889,7 +3845,7 @@ This inventory covers the installed public Python surface of `qlat_utils`, `qlat
 - **CLI, template, and test helpers:** package `__main__` entry points and `scripts/` CLI implementations; the source-only code-generation helper `tempita.py` (not installed in this environment for `qlat_utils` or `qlat`); and the historical `qlat_ref.tests` / `tests.py` test shim (not a public module entry; the 14 public `qlat_ref` modules are those in `__all__`). CLI helper behaviour and options are not part of the Python API inventory.
 - **Separate modules/packages:** the top-level `qlat_gpt` module installed by `qlat` is a separate GPT interface and is not expanded here; `qlat.auto_contractor` is not installed in the `result-py-local` environment and is not covered; the separate `qlat_grid` and `qlat_cps` packages are outside the three-package scope.
 - **Module-local mutable state and non-exported data:** module-level mutable state not listed in the curated data tables (for example `q_fit_corr.mp_pool_global`/`n_proc_global`, `qplot.valid_fn_chars`, and the `qlat_utils.c` loader state `ext`/`ext2`/`flags`/`lib_path`) is outside the function/class inventory. `qlat` module-local constants other than the top-level `qlat`-owned names in §2.18 and the `qlat.field_type_dict.__all__` data are not exhaustively enumerated. `qlat_ref` private switches such as `hmc_utils._VERBOSE` are logging-only and excluded.
-- **`qlat_utils` APIs in `qlat`:** all 376 public `qlat_utils` callables and shared data are re-exported identically by `qlat`; they are documented once in Section 1 and are not repeated in Section 2. The three collisions (`q`, `c`, `utils_io`) are recorded in Section 2's package notes. `qlat_ref` has no dependency on `qlat`; names shared with `qlat` are a parity surface, not re-exports.
+- **`qlat_utils` APIs in `qlat`:** all 378 public `qlat_utils` callables and shared data are re-exported identically by `qlat`; they are documented once in Section 1 and are not repeated in Section 2. The three collisions (`q`, `c`, `utils_io`) are recorded in Section 2's package notes. `qlat_ref` has no dependency on `qlat`; names shared with `qlat` are a parity surface, not re-exports.
 
 (appendix-a)=
 ## Appendix A. Coverage summary
@@ -3905,15 +3861,15 @@ This appendix reproduces the coverage statements and counts supplied by the thre
 | Metric | Count | Basis |
 |---|---|---|
 | Top-level public functions | 333 | callable objects at `qlat_utils.<name>` whose `__module__` starts with `qlat_utils.` |
-| Top-level public classes | 43 | `qlat_utils` top-level classes |
-| Top-level public callables | 376 | 333 functions + 43 classes |
+| Top-level public classes | 45 | `qlat_utils` top-level classes |
+| Top-level public callables | 378 | 333 functions + 45 classes |
 | Module-only public functions | 61 | module-owned objects not exported at package top level (58 distinct names) |
 | Module-only public classes | 3 | `Buffer`, `HmcParams`, `MpPoolSingle` |
 | Total public functions (objects) | 394 | all module-owned functions; 388 distinct names |
-| Total public classes | 46 | 43 top-level + 3 module-only |
-| Classes with public methods | 36 | of 46 classes; 10 classes have no public methods (constructor only) |
-| Public class–method pairs | 261 | 240 defined on the class + 21 inherited (`dict`/JSON bases) |
-| Method rows in this section | 186 | 16 `ElemType` subclasses share a 5-row table (saving 75 pair rows); the single `LatData` class uses the 33-row table; `DataType` has a 4-row table |
+| Total public classes | 48 | 45 top-level + 3 module-only |
+| Classes with public methods | 38 | of 48 classes; 10 classes have no public methods (constructor only) |
+| Public class–method pairs | 274 | 253 defined on the class + 21 inherited (`dict`/JSON bases) |
+| Method rows in this section | 187 | the 18 concrete `ElemType` subclasses share a 5-row table (saving 85 pair rows); the single `LatData` class uses the 33-row table; `DataType` has a 4-row table |
 | Function name collisions across modules | 6 | see list below |
 | Top-level non-callable public data names | 25 | listed above, not counted in callable totals |
 | Modules examined | 23 | all public `qlat_utils` submodules except CLI/codegen/test helpers |
@@ -3922,11 +3878,11 @@ This appendix reproduces the coverage statements and counts supplied by the thre
 
 **Verification checks performed:**
 
-- All 394 module-owned function objects and 46 public classes are assigned to exactly one group/class block; counts sum to the extracted totals (333 top-level functions + 61 module-only functions; 43 top-level classes + 3 module-only classes).
-- All 185 names in `qlat_utils.c.__all__` (153 functions + 30 classes + 2 data: `DEFAULT_DTYPE`, `SUPPORTED_DTYPES`) exist at top level and are identical objects to the per-module definitions already listed; they add no duplicate rows.
-- All 16 `ElemType` subclasses expose the same five `py_*` staticmethods (all defined on each subclass); `LatData` has 33 public methods, `DataType` has the four public methods `from_str`, `from_numpy`, `to_str` and `to_numpy`, and the removed `LatData` shim classes are absent (verified programmatically).
-- Top-level callable aliasing check: no two of the 376 top-level callable names share the same object; `qlat_utils.qplot.__all__` lists 11 exported names (8 functions + 3 data); `qlat_utils.q_hlt_reconstruction.__all__` lists 13 functions; no `__all__` contains underscore-prefixed names, so no exported underscore names were added.
-- Every table row was generated from the runtime objects; Cython constructors were taken from `.pyx`/`.pyx.in` source and `QFile`/`QarFile` keyword-only behavior was confirmed by runtime calls (positional args raise `TypeError`).
+- All 394 module-owned function objects and 48 public classes are assigned to exactly one group/class block; counts sum to the extracted totals (333 top-level functions + 61 module-only functions; 45 top-level classes + 3 module-only classes).
+- All 187 names in `qlat_utils.c.__all__` (153 functions + 32 classes + 2 data: `DEFAULT_DTYPE`, `SUPPORTED_DTYPES`) exist at top level and are identical objects to the per-module definitions already listed; they add no duplicate rows.
+- All 18 concrete `ElemType` subclasses expose the same five `py_*` staticmethods (all defined on each subclass); `LatData` has 33 public methods, `DataType` has the four public methods `from_str`, `from_numpy`, `to_str` and `to_numpy`, and the removed `LatData` shim classes are absent (verified programmatically).
+- Top-level callable aliasing check: no two of the 378 top-level callable names share the same object; `qlat_utils.qplot.__all__` lists 11 exported names (8 functions + 3 data); `qlat_utils.q_hlt_reconstruction.__all__` lists 13 functions; no `__all__` contains underscore-prefixed names, so no exported underscore names were added.
+- Every table row was generated from the runtime objects; Cython constructors were taken from `.pyx` source (or the remaining `.pyx.in` template where used) and `QFile`/`QarFile` keyword-only behavior was confirmed by runtime calls (positional args raise `TypeError`).
 
 **Name collisions (same function name, different objects):**
 
@@ -3944,7 +3900,7 @@ This appendix reproduces the coverage statements and counts supplied by the thre
 
 **Unresolved gaps / caveats:**
 
-- Cython constructor signatures are not inspectable at runtime; they are shown from the current workspace `.pyx`/`.pyx.in` source. If the installed `.so` was built from different Cython sources, those constructor declarations could differ (the installed pure-Python files were verified byte-identical to the tree during recon).
+- Cython constructor signatures are not inspectable at runtime; they are shown from the current workspace `.pyx` source (or the remaining `.pyx.in` template where used). If the installed `.so` was built from different Cython sources, those constructor declarations could differ (the installed pure-Python files were verified byte-identical to the tree during recon).
 - The `QFile`/`QarFile` class docstrings in the installed build show a positional-first form inconsistent with the source; the keyword-only source signature was confirmed against runtime behavior, and the discrepancy is recorded in each class block.
 - `use_kwargs` accepts `keys` in its constructor, but this build's implementation sets `self.keys = None` regardless; the optional key filtering documented in its docstring is not active.
 
@@ -3955,43 +3911,43 @@ This appendix reproduces the coverage statements and counts supplied by the thre
 
 **Name-set validation.**
 
-- qlat-owned top-level callables: **328 functions + 84 classes = 412**, all 84 classes exported at package top level; **0 module-only classes**.
-- Module-only qlat-owned functions: **63** (included in groups with `qlat.<module>.<name>` names; 19 of them are the `qlat.vector_utils` legacy group 17).
-- Total qlat-owned public functions documented: **391** (328 top-level + 63 module-only); total qlat-owned public classes: **84**.
-- Generated families: 16 `Field{T}` + 16 `SelectedField{T}` + 16 `SelectedPoints{T}` = 48 of the 84 classes; base classes `FieldBase`, `SelectedFieldBase` and `SelectedPointsBase` are documented with their full method tables.
-- Re-exported `qlat_utils` public callables (not counted here; in Section 1 (`qlat_utils`)): 376 (43 classes + 333 functions). Including them, `qlat` exposes 788 package-owned top-level callables, matching the recon count.
-- Validated against `qlat.c.__all__` (251 names = 175 functions + 71 classes + 5 data): every name is present at `qlat` top level as the identical object. The remaining top-level qlat-owned names are 153 functions and 13 classes not listed in `qlat.c.__all__` (supplied by the other qlat modules, both pure-Python and Cython), plus 19 further qlat-owned non-callable names (24 total minus the 5 in `qlat.c.__all__`). `qlat.field_type_dict` defines data only; `qlat.c` defines no callables of its own.
+- qlat-owned top-level callables: **325 functions + 39 classes = 364**, all 39 classes exported at package top level; no module-only classes remain (the 54 generated `Field{T}`/`SelectedField{T}`/`SelectedPoints{T}` classes were removed).
+- Module-only qlat-owned functions: **47 function objects (46 distinct names; `is_initialized` is also exported from another module as a distinct object)** (included in groups with `qlat.<module>.<name>` names; 19 of them are the `qlat.vector_utils` legacy group 17).
+- Total qlat-owned public functions documented: **372** (325 top-level + 47 module-only objects); total qlat-owned public classes: **39** (all top-level).
+- Generic handles: `Field`, `SelectedField` and `SelectedPoints` are the only classes in their modules; `FieldBase`, `SelectedFieldBase` and `SelectedPointsBase` are documented with their full method tables, and the domain aliases (`GaugeField`, `GaugeTransform`, `GaugeMomentum`, `Prop`, `SelProp`, `PselProp`, `SpinProp`, `FermionField4d`, `CommMarks`) are convenience subclasses fixing dtype/multiplicity.
+- Re-exported `qlat_utils` public callables (not counted here; in Section 1 (`qlat_utils`)): 378 (45 classes + 333 functions). Including them, `qlat` exposes 742 package-owned top-level callables.
+- Validated against `qlat.c.__all__` (203 names = 172 functions + 26 classes + 5 data): every name is present at `qlat` top level as the identical object. The remaining top-level qlat-owned names are 153 functions and 13 classes not listed in `qlat.c.__all__` (supplied by the other qlat modules, both pure-Python and Cython), plus 19 further qlat-owned non-callable names (24 total minus the 5 in `qlat.c.__all__`). `qlat.field_type_dict` defines data only; `qlat.c` defines no callables of its own.
 - Modules: 53 installed public submodules; 51 contain public callables, while `qlat.c` (aggregator) and `qlat.field_type_dict` (data) define none.
 
 **Method coverage.**
 
-- Classes with at least one public method (own or inherited): **79 of 84**; classes with none: `EigSystem`, `Inverter`, `InverterDwfFreeField`, `InverterGaugeTransform`, `ShuffledBitSet`.
-- Sum of per-class public method names (non-dunder, including inherited, before deduplication): **2337**.
-- Method table rows emitted in this section (deduplicated via base-class cross-references and family grouping): **306**.
+- Classes with at least one public method (own or inherited): **34 of 39**; classes with none: `EigSystem`, `Inverter`, `InverterDwfFreeField`, `InverterGaugeTransform`, `ShuffledBitSet`.
+- Sum of per-class public method names (non-dunder, including inherited, before deduplication): **805**.
+- Method table rows emitted in this section (deduplicated via base-class cross-references, with full base-class tables): **306**.
 - Inverter classes invoke inversion via the excluded operator dunder `__mul__`; this is noted in their purposes. Properties/attributes and all other operator dunders are outside the method tables by the stated convention.
 
 **Signature coverage and provenance.**
 
-- Function signatures: 391/391 from runtime `inspect.signature()`; no function/method signature gaps.
-- Constructor signatures: 84/84 classes have a documented signature. 76 Cython classes use the workspace source `__init__`/`__cinit__`, including 5 implicit no-argument constructors (`FieldBase`, `SelectedFieldBase`, `SelectedPointsBase`, `CommPlan`, `Inverter`); 8 pure-Python classes use `inspect.signature()`. Cython-declared type annotations/`not None` constraints are omitted; defaults, keyword-only markers and `*args` are preserved.
-- Classes with `*args` constructors state their accepted forms (transcribed from the dispatch code/source docstrings in the workspace `.pyx`/`.pyx.in` files): `Geometry`, `FieldSelection`, `PointsSelection`, `SelectedShufflePlan`, `CurrentMoments`, `PselProp`, and the three generated families.
+- Function signatures: 372/372 from runtime `inspect.signature()`; no function/method signature gaps.
+- Constructor signatures: 39/39 classes have a documented signature. 31 Cython classes use the workspace source `__init__`/`__cinit__`, including 5 implicit no-argument constructors (`FieldBase`, `SelectedFieldBase`, `SelectedPointsBase`, `CommPlan`, `Inverter`); 8 pure-Python classes use `inspect.signature()`. Cython-declared type annotations/`not None` constraints are omitted; defaults, keyword-only markers and `*args` are preserved.
+- Classes with `*args` constructors state their accepted forms (transcribed from the dispatch code/source docstrings in the workspace `.pyx` files): `Geometry`, `FieldSelection`, `PointsSelection`, `SelectedShufflePlan`, `CurrentMoments`, `Field`, `SelectedField`, `SelectedPoints`, and the domain alias subclasses (`GaugeField`, `GaugeTransform`, `GaugeMomentum`, `Prop`, `SelProp`, `PselProp`, `SpinProp`, `FermionField4d`, `CommMarks`).
 - `qlat` exports no public underscore-prefixed callables at top level (only dunder/module metadata), so none are added beyond the rules above.
 
 **Limitations / unresolved gaps.** None found in names or signatures. The `*args` accepted-form lists are transcribed from the source dispatch code (not exhaustively exercised at runtime), and operator/dunder interfaces (for example `inverter * prop`, field assignment `@=`, and the NumPy buffer protocol) are intentionally excluded by the task's method convention. Module-local data/constants other than the top-level qlat-owned names in §2.18 and the `qlat.field_type_dict.__all__` data are not exhaustively enumerated, because this section inventories functions, classes and methods.
 
 **Counts summary.**
 
-- Owned top-level functions: 328
-- Owned top-level classes: 84
-- Added module-only functions: 63
+- Owned top-level functions: 325
+- Owned top-level classes: 39
+- Added module-only functions: 47 function objects (46 distinct names)
 - Added module-only classes: 0
-- Total function rows: 391
-- Classes with methods: 79
+- Total function rows: 372
+- Classes with methods: 34
 - Total method rows: 306
-- Class blocks (individual) + family blocks: 36 + 3
+- Class blocks (individual): 39
 - Top-level qlat-owned non-callable names: 24 (20 configuration/constants + 4 exported runtime-state names)
 
-**Re-export note.** All `qlat_utils` public names re-exported by `qlat` (376 callables plus shared data) are documented in Section 1 (`qlat_utils`) and are intentionally not repeated here; only the three collisions (`q`, `c`, `utils_io`) are recorded in the introduction.
+**Re-export note.** All `qlat_utils` public names re-exported by `qlat` (378 callables plus shared data) are documented in Section 1 (`qlat_utils`) and are intentionally not repeated here; only the three collisions (`q`, `c`, `utils_io`) are recorded in the introduction.
 
 (app-a-3)=
 ### A.3 qlat_ref
@@ -4132,14 +4088,14 @@ The counts above are the counts supplied by the three package sections. They are
 
 | Package | Function rows | Public classes | Method rows | Basis and alias accounting |
 |---|---:|---:|---:|---|
-| `qlat_utils` | 394 | 46 | 186 | 333 top-level + 61 module-only function objects, and 43 top-level + 3 module-only classes. The 186 method rows cover 261 class–method pairs (240 defined on the class + 21 inherited from `dict`/JSON bases): 16 `ElemType` subclasses share one 5-row table (saving 75 rows), the single `LatData` class uses the 33-row table, and `DataType` contributes a 4-row table. `qlat_utils.c.__all__` (153 functions + 30 classes + 2 data) is a re-export manifest and adds no rows. |
-| `qlat` (owned APIs only) | 391 | 84 | 306 | 328 top-level + 63 module-only `qlat`-owned functions; 84 `qlat`-owned classes (all top-level; 48 are the 16+16+16 generated families), 0 module-only classes. The 306 rows cover 2,337 per-class public method names before deduplication, via base-class cross-references and family tables. The 376 re-exported `qlat_utils` callables and shared data are documented in Section 1 and are not counted or repeated here. |
+| `qlat_utils` | 394 | 48 | 187 | 333 top-level + 61 module-only function objects, and 45 top-level + 3 module-only classes. The 187 method rows cover 274 class–method pairs (253 defined on the class + 21 inherited from `dict`/JSON bases): 18 concrete `ElemType` subclasses share one 5-row table (saving 85 rows), the single `LatData` class uses the 33-row table, and `DataType` contributes a 4-row table. `qlat_utils.c.__all__` (153 functions + 32 classes + 2 data) is a re-export manifest and adds no rows. |
+| `qlat` (owned APIs only) | 372 | 39 | 306 | 325 top-level + 47 module-only qlat-owned function objects (46 distinct names); all 39 qlat-owned classes are top-level (the 54 generated module-only classes are removed). The 306 rows cover 805 per-class public method names before deduplication, via full base-class tables and cross-references. The 378 re-exported `qlat_utils` callables and shared data are documented in Section 1 and are not counted or repeated here. |
 | `qlat_ref` | 80 | 10 | 107 | 80 rows = 68 rows matching top-level function-export objects + 3 `fix_*` rows (labeled `qlat_ref.gauge_fixing`, serving the canonical drivers and, by identical signature, the top-level `qlat_ref.gauge` wrappers) + 7 `qlat_ref.rng` helper rows + 2 `qlat_ref.gauge` defaulted-accessor rows. The rows (plus alias notes for the 3 wrapper objects) cover the 93 public callables defined in the 14 modules (10 classes + 82 non-underscore functions + `_fix_gauge`): the 12 module-only function objects are 7 RNG helpers + 3 canonical `gauge_fixing.fix_*` drivers + 2 facade accessors, where the 3 canonical drivers share names with the top-level forwarding wrappers and the 2 accessors share names with the top-level `observables` functions; the 2 accessor rows are labeled `qlat_ref.gauge`, and the wrappers share the canonical rows rather than adding duplicate rows. 107 method rows include 30 inherited `FieldColorMatrix` rows (10 each under `GaugeField`, `GaugeTransform`, and `GaugeMomentum`). |
-| **All three** | **865** | **140** | **599** | Row totals: 394+391+80 function rows, 46+84+10 classes, 186+306+107 method rows. |
+| **All three** | **846** | **97** | **600** | Row totals: 394+372+80 function rows, 48+39+10 classes, 187+306+107 method rows. |
 
 Cross-package alias rules used in these counts:
 
-- `qlat_utils` is canonical. Its 376 top-level callables (43 classes + 333 functions) are the same objects at the `qlat` top level and are counted only in Section 1. The 25 `qlat_utils`-origin non-callable data names shared at top level are likewise documented once (§1.18), and `qlat` counts only its own 24 data names (§2.18). The two non-callable totals therefore reconcile to `qlat`'s 49 public top-level data names (24 + 25).
+- `qlat_utils` is canonical. Its 378 top-level callables (45 classes + 333 functions) are the same objects at the `qlat` top level and are counted only in Section 1. The 25 `qlat_utils`-origin non-callable data names shared at top level are likewise documented once (§1.18), and `qlat` counts only its own 24 data names (§2.18). The two non-callable totals therefore reconcile to `qlat`'s 49 public top-level data names (24 + 25).
 - The three `qlat_utils`/`qlat` collisions (`q`, `c`, `utils_io`) are different objects in the two packages and are documented in Section 2's package notes; they are not counted as re-exports of each other.
 - `qlat_ref` is independent and pure-NumPy. Its 10 classes are each defined in one module; every other module binding of those names is an alias and is not counted again. Its `qlat_ref.gauge` facade has 44 `__all__` entries (5 facade-local wrappers + 39 re-exports) and is accounted for in §3.11 and Appendix A.3; no HMC, smearing, or Wilson-flow names are re-exported there.
-- The row totals (865 functions, 140 classes, 599 methods) are the sums of the package-section rows. They should not be read as a count of unique objects across the three packages, because packages intentionally mirror names (for example `Geometry`, `ColorMatrix`, `RngState`, `GaugeField`, `GaugeAction`, `FieldRealD`) and because shared family tables and base-class cross-references make some rows stand for multiple class methods.
+- The row totals (846 functions, 97 classes, 600 methods) are the sums of the package-section rows. They should not be read as a count of unique objects across the three packages, because packages intentionally mirror names (for example `Geometry`, `ColorMatrix`, `RngState`, `GaugeField`, `GaugeAction`, `FieldRealD`) and because base-class cross-references make some rows stand for multiple class methods.

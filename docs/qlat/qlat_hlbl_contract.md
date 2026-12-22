@@ -24,6 +24,14 @@ Source: `qlat/qlat/hlbl_contract.pyx`
 
 ## Overview
 
+> **Generic handles:** the Cython signatures in this module accept the generic
+> `qlat.SelectedPoints` handle (with the appropriate dtype). There are no
+> concrete per-element selected-points classes to import; construct arguments
+> with `q.SelectedPoints(dtype=..., psel=..., multiplicity=...)`. The dtype
+> tags used by this module are `ElemTypeRealD` for muon-line/probability fields
+> and `ElemTypeComplexD` for the local currents and HVP tensors.
+
+
 `hlbl_contract` implements the hadronic light-by-light (HLbL) scattering
 contraction routines needed for the muon anomalous magnetic moment (g-2)
 calculation on the lattice. The module provides:
@@ -60,7 +68,7 @@ q.end_with_mpi()
 
 ## Muon-Line Field
 
-### `mk_m_z_field_tag(psel_d, xg_x, xg_y, a, tag) -> SelectedPointsRealD`
+### `mk_m_z_field_tag(psel_d, xg_x, xg_y, a, tag) -> SelectedPoints`
 
 Compute the muon-line field at vertex z for sampled source point x and
 sink point y.
@@ -73,7 +81,7 @@ sink point y.
 | `a` | `float` | Lattice spacing (in muon-mass units; use `muon_mass * a` in lattice units) |
 | `tag` | `int` | `0` = subtraction (preferred), `1` = no subtraction |
 
-Returns a `SelectedPointsRealD` containing the muon-line field values at
+Returns a `SelectedPoints` containing the muon-line field values at
 the selected points.
 
 ---
@@ -96,7 +104,7 @@ Generate the contraction labels for the two-plus-two pair HLbL diagram.
 
 ## Local Current from Propagators
 
-### `mk_local_current_from_props(sprop1, sprop2) -> SelectedPointsWilsonMatrix`
+### `mk_local_current_from_props(sprop1, sprop2) -> SelectedPoints`
 
 Construct the local electromagnetic current from a pair of point-selected
 propagators:
@@ -110,7 +118,7 @@ J(x) = gamma5 * sprop2^+ * gamma5 * gamma_mu * sprop1
 | `sprop1` | `PselProp` | First propagator (forward) |
 | `sprop2` | `PselProp` | Second propagator (conjugated with gamma5) |
 
-Returns a `SelectedPointsWilsonMatrix` containing the current at each
+Returns a `SelectedPoints` containing the current at each
 selected point.
 
 ---
@@ -123,8 +131,8 @@ Compute the probability-weighted field for a pair of source/sink points.
 
 | Parameter | Type | Description |
 |---|---|---|
-| `psel_prob` | `SelectedPointsRealD` | Probability weights for the primary point selection |
-| `psel_d_prob` | `SelectedPointsRealD` | Probability weights for the detector point selection |
+| `psel_prob` | `SelectedPoints` | Probability weights for the primary point selection |
+| `psel_d_prob` | `SelectedPoints` | Probability weights for the detector point selection |
 | `idx_xg_x` | `int` | Index of source point x in `psel` |
 | `idx_xg_y` | `int` | Index of sink point y in `psel` |
 
@@ -145,7 +153,7 @@ distribution, used in the HLbL tensor decomposition.
 
 Create an uninitialized instance.
 
-### `CurrentMoments(current: SelectedPointsWilsonMatrix, psel_d_prob_xy: SelectedPointsRealD)`
+### `CurrentMoments(current: SelectedPoints, psel_d_prob_xy: SelectedPoints)`
 
 Create and compute moments from a local current field weighted by
 detector-point probabilities.
@@ -167,7 +175,7 @@ In-place assignment: `self @= v1`.
 
 ### Compute Moments
 
-### `set_from_current(current: SelectedPointsWilsonMatrix, psel_d_prob_xy: SelectedPointsRealD)`
+### `set_from_current(current: SelectedPoints, psel_d_prob_xy: SelectedPoints)`
 
 Compute moments from the given current and probability fields.
 
@@ -192,13 +200,13 @@ Returns a 3-D NumPy array of shape `(n_labels, s_limit, l_limit)`.
 | Parameter | Type | Description |
 |---|---|---|
 | `coef` | `complex` | Overall coefficient (default 1.0) |
-| `psel_prob` | `SelectedPointsRealD` | Probability weights for primary point selection |
-| `psel_d_prob` | `SelectedPointsRealD` | Probability weights for detector point selection |
+| `psel_prob` | `SelectedPoints` | Probability weights for primary point selection |
+| `psel_d_prob` | `SelectedPoints` | Probability weights for detector point selection |
 | `idx_xg_x` | `int` | Index of source point x in `psel` |
 | `idx_xg_y` | `int` | Index of sink point y in `psel` |
-| `smf_d` | `SelectedPointsRealD` | Muon-line field at vertex z |
-| `sc_xy` | `SelectedPointsWilsonMatrix` | Local current $J(x)$ for the $x \to y$ direction |
-| `sc_yx` | `SelectedPointsWilsonMatrix` | Local current $J(x)$ for the $y \to x$ direction |
+| `smf_d` | `SelectedPoints` | Muon-line field at vertex z |
+| `sc_xy` | `SelectedPoints` | Local current $J(x)$ for the $x \to y$ direction |
+| `sc_yx` | `SelectedPoints` | Local current $J(x)$ for the $y \to x$ direction |
 | `cm_xy` | `CurrentMoments` | Current moments for the $x \to y$ direction |
 | `cm_yx` | `CurrentMoments` | Current moments for the $y \to x$ direction |
 | `inv_type` | `int` | `0` = light quark, `1` = strange quark |
@@ -225,11 +233,11 @@ has shape `(n_labels, s_limit, l_limit)`.
 | Parameter | Type | Description |
 |---|---|---|
 | `coef` | `complex` | Overall coefficient |
-| `psel_prob` | `SelectedPointsRealD` | Probability weights for primary point selection |
-| `psel_lps_prob` | `SelectedPointsRealD` | Probability weights for the loop point selection |
+| `psel_prob` | `SelectedPoints` | Probability weights for primary point selection |
+| `psel_lps_prob` | `SelectedPoints` | Probability weights for the loop point selection |
 | `idx_xg_x` | `int` | Index of source point x in `psel` |
-| `lps_hvp_x` | `SelectedPointsComplexD` | HVP tensor at point x |
-| `edl_list_c` | `SelectedPointsComplexD` | External double-line list |
+| `lps_hvp_x` | `SelectedPoints` | HVP tensor at point x |
+| `edl_list_c` | `SelectedPoints` | External double-line list |
 | `r_sq_limit` | `int` | Maximum $r^2$ cutoff |
 | `muon_mass` | `float` | Muon mass |
 | `z_v` | `float` | Vector coupling constant |
@@ -331,8 +339,8 @@ psel = q.PointsSelection(total_site, [[0, 0, 0, 0],
 psel_d = q.PointsSelection(total_site, [[0, 0, 0, 0]])
 
 # Probability weights (uniform for demonstration)
-psel_prob = q.SelectedPointsRealD(psel, 1)
-psel_d_prob = q.SelectedPointsRealD(psel_d, 1)
+psel_prob = q.SelectedPoints(dtype=q.ElemTypeRealD, psel=psel, multiplicity=1)
+psel_d_prob = q.SelectedPoints(dtype=q.ElemTypeRealD, psel=psel_d, multiplicity=1)
 psel_prob.set_zero()
 psel_d_prob.set_zero()
 
@@ -370,7 +378,7 @@ sprop1.set_zero()
 sprop2.set_zero()
 
 scf = q.hlbl_contract.mk_local_current_from_props(sprop1, sprop2)
-psel_d_prob = q.SelectedPointsRealD(psel_d, 1)
+psel_d_prob = q.SelectedPoints(dtype=q.ElemTypeRealD, psel=psel_d, multiplicity=1)
 psel_d_prob.set_zero()
 
 cm = q.hlbl_contract.CurrentMoments(scf, psel_d_prob)

@@ -12,12 +12,18 @@ as ``qlat_utils`` (and re-exported by ``qlat``).  With nix it is the
 installed by ``./scripts/qlat-utils.sh``; its runtime dependencies are
 ``numpy``, ``psutil`` and ``cython``.
 
-``LatData`` is a single class with six ``DataType`` storage values
+``LatData`` is a single class with six scalar ``DataType`` storage values
 (``DataType.ComplexD`` default, ``DataType.RealD``, ``DataType.ComplexF``,
 ``DataType.RealF``, ``DataType.Long``, ``DataType.Int``) and the
 ``.lat`` file format; the C++ layer stores elements in element-tagged
 ``LatDataT<T>`` containers and exposes the runtime-typed public-field
-``DataView`` struct (seven public fields; no accessors or mutators/kernels).
+``DataView`` struct (eight public fields including ``format``; no accessors or
+mutators/kernels; host-accessible ``Cpu``/``Both``/``Uvm`` visibility, with
+other memory types raising tagged ``ValueError: DataView: memory type must be
+Cpu, Both or Uvm; got ...``). ``DataType`` itself
+now has 15 valid members (plus the ``Int64t``/``Int32t``/``Int8t`` aliases);
+the extended members describe generic fields/selections and ``DataView``
+buffers, while ``LatData`` remains limited to the six scalar tags.
 The C++ raw-byte ``get_data(const DataView&)`` overload is declared in
 ``utils.h`` (which includes ``data-view.h``) and defined out-of-line in
 ``lib/utils.cpp`` next to ``get_data(const std::string&)``; it returns
@@ -198,7 +204,7 @@ Example code::
     val = cache_x.get(key)
     val = cache_x.pop(key, None)
 
-The C++ ``clear_all_caches``/``clear_mem_cache``/``displayln_malloc_stats`` declarations and the public MemType/alignment helpers live in the installed 162-line ``qlat-utils/memory.h``, with the installed internal 146-line ``memory-device.h`` holding the ``qacc``/device definitions (both include each other so either include order is self-contained); ``get_alignment`` and the public MemType/copy/sync helpers are defined out-of-line in ``lib/vector.cpp``, while ``clear_all_caches``/``clear_mem_cache``/``displayln_malloc_stats`` are defined in ``lib/cache.cpp`` (``displayln_malloc_stats`` brings the guarded ``<malloc.h>`` include). ``get_alignment`` rejects ``MemType::Both`` in all builds via ``qassert``; the internal chunk/cache helpers retain the CPU-only Both mapping. ``MemCache`` and the chunk/cache-size tuning helpers live in non-installed ``lib/memory-internal.h``. ``vector.h`` and ``cache.h`` include ``memory.h`` (``cache.h`` no longer includes ``vector.h``). The Python API above is unchanged.
+The C++ ``clear_all_caches``/``clear_mem_cache``/``displayln_malloc_stats`` declarations and the public MemType/alignment helpers live in the installed 162-line ``qlat-utils/memory.h``, with the installed internal 146-line ``memory-device.h`` holding the ``qacc``/device definitions (both include each other so either include order is self-contained); ``get_alignment`` and the public MemType/copy/sync helpers are defined out-of-line in ``lib/vector.cpp``, while ``clear_all_caches``/``clear_mem_cache``/``displayln_malloc_stats`` are defined in ``lib/cache.cpp`` (``displayln_malloc_stats`` brings the guarded ``<malloc.h>`` include). ``get_alignment`` rejects ``MemType::Both`` in all builds via ``qassert``; the internal chunk/cache helpers retain the CPU-only Both mapping. Since task-262, ``box``/``boxGeneric`` default to ``MemType::Both`` (empty and value constructors), while ``vector``/``vectorGeneric`` keep ``get_default_mem_type()`` and do not gain an implicit Both default. ``MemCache`` and the chunk/cache-size tuning helpers live in non-installed ``lib/memory-internal.h``. ``vector.h`` and ``cache.h`` include ``memory.h`` (``cache.h`` no longer includes ``vector.h``). The Python API above is unchanged.
 
 The installed ``memory.h`` declares the allowlisted ``qacc`` items
 (``is_both_dual_mem_type``, ``get_storage_mem_type`` and ``MemoryView``'s
@@ -320,7 +326,7 @@ Self-Checks
 -----------
 
 The tests are a standard-library ``unittest`` suite in ``qlat-utils/tests/`` —
-**22 test modules, 692 tests** (all run by default; 0 skipped, 0 xfailed,
+**22 test modules, 694 tests** (all run by default; 0 skipped, 0 xfailed,
 including the multi-chunk ``LatData`` encoding round trip, the ``DataView``
 C++ public-field/constructor and tagged-error taxonomy tests, the read-only
 ``get_data_const``/``ConstVector`` C++ contract and static guards, the
@@ -378,7 +384,13 @@ or, from the repository root::
 
     python3 -m unittest discover -s qlat-utils/tests -t qlat-utils -v
 
-Measured for the task-262 Memory ownership refactor and non-plain vector fix: the
+Current evidence for the CUDA-memory fix, geometry-box `Both`, LatData MPI shared-copy and smear/prop_smear box-Both pass is the smear-fix build: the default build (`tmp/task202f-smear-fix-default1.log`, exit 0, 11 builds) reports qlat **195 passed, 2 skipped, 592 subtests** in 8.44 s; the CUDA build (`tmp/task202f-smear-fix-cuda1.log`, exit 0, 11 builds) reports qlat-cuda **195 passed, 2 skipped, 592 subtests** in 25.33 s; the cudasupport build (`tmp/task202f-smear-fix-cudasupport1.log`, exit 0, 11 builds) reports qlat-cudasupport **195 passed, 2 skipped, 592 subtests** in 25.25 s. qlat-utils source is unchanged from the LatData-MPI-copy pass: its install checks were nix-cache hits in these rebuilds, with current-source evidence **694 passed, 3083 subtests** in `tmp/latdata-mpi-copy-default1.log` (9.12 s default) and `tmp/latdata-mpi-copy-cuda1.log` (37.94 s CUDA); cudasupport is also unchanged/cache-hit with no fresh timing. The 4-rank `smear-tests` example passes in default, CUDA and cudasupport with actual Makefile CHECK diffs identical to the reference (`tmp/task202f-smear-fixed-default.log`, `tmp/task202f-smear-fixed-cuda.log`, `tmp/task202f-smear-fixed-cudasupport.log`; checkdiff files 0 bytes). The 2-rank `prop-smear`/`smear-api` examples pass in CUDA and cudasupport with identical CHECK diffs (`tmp/task202f-prop-smear-cuda.log`, `tmp/task202f-prop-smear-cudasupport.log`, `tmp/task202f-smear-api-cuda.log`, `tmp/task202f-smear-api-cudasupport.log`). The new `TestSmearParity.test_prop_smear_standard_constant_field_is_preserved` fails pre-fix in CUDA/cudasupport (`tmp/task202f-newtest-prefix-cuda.log`, `tmp/task202f-newtest-prefix-cudasupport.log`: 2 failed, 1 passed) and passes post-fix at 1 and 2 ranks in default/CUDA/cudasupport (`tmp/task202f-newtest-default.log`, `tmp/task202f-newtest-2rank-default.log`, `tmp/task202f-newtest-2rank-cuda.log`, `tmp/task202f-newtest-2rank-cudasupport.log`: 1 passed, 2 subtests per rank). No cudasupport qlat-utils timing is current; the full `--group tests` gate was **held**; this docs-only pass makes no source/test/example/commit edits and does not rerun builds, tests, lint, the full-tree diff or the gate. Test details: qlat now has **197 tests** (46 + 16 + 32 + 15 + 66 + 5 + 6 + 11; the new test adds 1 test/+2 subtests); qlat-utils `TestExtendedDataTypeClass` (2 tests: `test_extended_members_and_derived_metadata`, `test_extended_aliases_and_latdata_rejection`); qlat `test_ref_parity.py` has 46 tests including the new `TestSmearParity.test_prop_smear_standard_constant_field_is_preserved` (2 subtests for spatial/time smearing, fails pre-fix CUDA/cudasupport); `TestCoordinateContainers` (4 tests: `test_elemtype_metadata_and_type_classes`, `test_generic_dtype_forms_and_removed_factory_names`, `test_coordinate_field_buffers_copy_and_assign`, `test_coordinate_selected_field_and_points_buffers`), `TestGenericFieldCythonGuards` (2 tests: `test_no_templated_cython_field_declarations`, `test_field_handles_are_generic_non_template_classes`), `TestSelectedPointsAdapter.test_pselprop_default_multiplicity_advanced_setitem`, `test_geometry_cow.py`'s `test_copy_without_data_allocates_fresh_metadata_preserving_objects` and C++ `test_geometry_box_both_lifecycle` harness, and `TestGlbSumLatData.test_glb_sum_method_preserves_source` (all six dtypes, 1 and 2 ranks) with the extended `test_glb_sum_copy_all_dtypes_and_shapes` source-preservation assertion after `q.glb_sum` dispatch. The C++ `examples-cpp/lat-data` probe continues to verify shared copy construction and independent deep assignment. Previous evidence is historical: the LatData-MPI-copy build before this smear fix (`tmp/latdata-mpi-copy-default1.log`, exit 0, 12 builds: qlat-utils 694/3083 in 9.12 s, qlat 194+2 skipped/590 in 8.43 s; `tmp/latdata-mpi-copy-cuda1.log`, exit 0, 12 builds: qlat-utils-cuda 694/3083 in 37.94 s, qlat-cuda 194+2 skipped/590 in 24.24 s) with its 2-rank targeted `glb_sum` 11 passed/55 deselected, full 2-rank `test_lat_data.py` 66 passed per rank and 2-rank `docs-lat_data.py`/`lat-data-mpi-collectives.py` passes; the geometry-build default/CUDA runs (`tmp/geobox-build-default4.log`: qlat-utils 694/3083 in 9.14 s, qlat 193+2 skipped/584 in 8.65 s; `tmp/geobox-build-cuda1.log`: qlat-utils-cuda 694/3083 in 39.19 s, qlat-cuda 193+2 skipped/584 in 24.26 s) and their example passes (`tmp/geobox-qtopo-cuda.log`, `tmp/geobox-lat-data-default2.log`, `tmp/geobox-lat-data-cuda2.log`); the pre-geometry build14 evidence (`tmp/build-current14.log`, `tmp/build-current14-cuda.log`: qlat-utils 694/3083 in 9.14 s / 38.02 s, qlat 193+2 skipped/584 in 7.75 s / 22.74 s) and the old C++ `lat-data --cuda` run in `tmp/geobox-lat-data-cuda.log` (wrapper exit 0 but 2 probe failures) are also historical; the earlier targeted serial CUDA rerun of 3 tests (build14) was not rerun for later passes. The previous build10 evidence (``tmp/build-current10.log``:
+qlat-utils 694/3083 in 9.81 s; qlat 192 passed, 2 skipped, 584 subtests in
+7.72 s) and large FieldT/type-erasure build20 evidence
+(``tmp/field-generic-build20.log``: 694/3083 in 9.14 s; docs derivation failed
+on stale concrete-class autosummary) are historical.
+
+The previous task-262 Memory ownership refactor and non-plain vector fix: the
 default/CUDA/cudasupport Nix install checks report **692 passed, 3061 subtests
 passed** in 8.87 s / 38.85 s / 38.99 s, with 0 skipped (build logs
 ``tmp/memown-*-build*.log``). The direct one-rank suites report **692 passed**
@@ -482,7 +494,7 @@ signatures.  The ``test_cli.py`` CLI regression,
 token/inline-policy and static-state API guards, ``memory-device.h``
 self-containment probe and standalone ``memory.h`` compile probe) and the DataType
 order/uint32/string-policy guards pass in the fresh environment (not skipped).
-The fresh Nix build install checks also run this suite and pass.  All 692
+The fresh Nix build install checks also run this suite and pass.  All 694
 tests run by default; there is no opt-in slow-test gate.
 
 ``qlat-ref`` is a *test-time* dependency only: the reference-parity checks

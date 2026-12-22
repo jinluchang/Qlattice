@@ -24,11 +24,11 @@ Source: `qlat/qlat/instanton_map.py`
    - [`displayln_info_p_inst_list`](#displayln_info_p_inst_list)
 6. [InstantonMap Class](#instantonmap-class)
    - [`InstantonMap.__init__`](#instantonmap__init__)
-   - [`InstantonMap.shift`](#instantonmap_shift)
-   - [`InstantonMap.convert_xg`](#instantonmap_convert_xg)
-   - [`InstantonMap.half_lattice`](#instantonmap_half_lattice)
-   - [`InstantonMap.acc_time`](#instantonmap_acc_time)
-   - [`InstantonMap.acc_topo_info`](#instantonmap_acc_topo_info)
+   - [`InstantonMap.shift`](#instantonmap-shift)
+   - [`InstantonMap.convert_xg`](#instantonmap-convert-xg)
+   - [`InstantonMap.half_lattice`](#instantonmap-half-lattice)
+   - [`InstantonMap.acc_time`](#instantonmap-acc-time)
+   - [`InstantonMap.acc_topo_info`](#instantonmap-acc-topo-info)
 7. [Top-Level Computation](#top-level-computation)
    - [`compute_inst_map`](#compute_inst_map)
    - [`displayln_info_inst_map_obj`](#displayln_info_inst_map_obj)
@@ -115,12 +115,12 @@ gf_energy_derivative_density_field_topo(
     epsilon: float = 0.0125,
     flow_typw: str | float | None = None,
     wilson_flow_integrator_type: str | None = None,
-) -> FieldRealD
+) -> Field
 ```
 
 Compute the derivative `dE/dt` of the energy density with respect to flow
 time using a symmetric finite difference of step `2 * epsilon`. Supports
-the same flow types as `gf_flow_topo`. Returns a `FieldRealD` with
+the same flow types as `gf_flow_topo`. Returns a `Field` with
 multiplicity 1. It accepts the same `wilson_flow_integrator_type` values as
 `gf_flow_topo`; any other value raises `ValueError`.
 
@@ -145,7 +145,7 @@ the two directions defining the plaquette.
 ```python
 get_extreme_plaq_xg_list(
     plaq_xg_arr: np.ndarray,
-    f_plaq: FieldRealD,
+    f_plaq: Field,
     threshold: float,
 ) -> list[tuple[float, list[float]]]
 ```
@@ -321,8 +321,8 @@ Accumulate flow time and increment the step counter after a flow step.
 
 ```python
 InstantonMap.acc_topo_info(
-    f_plaq: FieldRealD,
-    f_topo: FieldRealD | None = None,
+    f_plaq: Field,
+    f_topo: Field | None = None,
 ) -> None
 ```
 

@@ -65,11 +65,11 @@ get_plaq_factor_for_gf_scale_flow(
     total_site: tuple,
     is_spatial: bool,
     t_dir: int,
-) -> FieldRealD
+) -> Field
 ```
 
 Construct a plaquette factor field for use with `gf_plaq_flow_force`.
-Returns a `FieldRealD` with multiplicity 6 (one factor per plaquette
+Returns a `Field` with multiplicity 6 (one factor per plaquette
 direction). The result is cached by `(total_site, is_spatial, t_dir)`.
 
 When `is_spatial=False`, all factors are set to 1 (standard Wilson flow).

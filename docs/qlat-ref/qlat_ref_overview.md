@@ -237,7 +237,11 @@ directions `(0, 1, 2)`.
    `qassert`.  The tolerance is the trace-gain threshold in both packages.
 9. **`FieldRealD.glb_sum` returns a NumPy array.**  It returns the
    `(multiplicity,)` sum over sites, whereas qlat returns a one-point
-   `SelectedPointsRealD`; `qlat_ref` has no selected-points types.
+   generic `qlat.SelectedPoints` with `ElemTypeRealD` (qlat has no generated
+   `SelectedPointsRealD` class);
+   `qlat_ref` has no selected-points types.  Reference field
+   `copy(is_copying_data=False)` now allocates an independent fresh zeroed
+   array like qlat.
 
 The reasoning, the reproductions and the upstream status of every underlying
 `qlat` defect are recorded in `tmp/qlat-ref-reorg/qlat-issues.md`.

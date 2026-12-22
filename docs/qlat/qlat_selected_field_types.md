@@ -1,13 +1,13 @@
-# `qlat.selected_field_types` — Typed Selected-Field Classes
+# `qlat.selected_field_types` — Generic Selected-Field Handles
 
-Source: `qlat/qlat/selected_field_types.pyx.in`
+Source: `qlat/qlat/selected_field_types.pyx`
 
 > **Note:** Update this document when updating the source file.
 
 ## Outline
 
 1. [Overview](#overview)
-2. [Generated Types](#generated-types)
+2. [Supported Element Types](#supported-element-types)
 3. [Construction](#construction)
 4. [Properties](#properties)
 5. [Assignment and Copying](#assignment-and-copying)
@@ -23,40 +23,59 @@ Source: `qlat/qlat/selected_field_types.pyx.in`
 
 ## Overview
 
-`selected_field_types` is a template module (`.pyx.in`) that generates concrete
-`SelectedField{Type}` subclasses of `SelectedFieldBase` for every lattice data
-type. Each generated class stores field data only on a subset of lattice sites
-identified by a `FieldSelection`, reducing memory and communication costs when
-only part of the lattice is needed.
+`selected_field_types` declares the single generic
+`SelectedField(SelectedFieldBase)` class. It stores field data only on a subset
+of lattice sites identified by a `FieldSelection`, reducing memory and
+communication costs when only part of the lattice is needed. The element type
+is a runtime `dtype`, backed by the non-template C++ `SelectedField`
+type-erased handle. There are no generated `SelectedField{Type}` classes and no
+`.pyx.in` template; the domain alias `SelProp` (in the propagator module) is a
+convenience subclass fixing `WilsonMatrix` and multiplicity 1.
 
-All selected-field classes are registered in `selected_field_type_dict`:
-`selected_field_type_dict[ElemTypeRealD]` returns `SelectedFieldRealD`.
+## Supported Element Types
 
-## Generated Types
-
-The template generates `SelectedField` variants for all 16 element types:
-
-| Category | Classes |
-|---|---|
-| Complex matrices | `SelectedFieldColorMatrix`, `SelectedFieldWilsonMatrix`, `SelectedFieldNonRelWilsonMatrix`, `SelectedFieldIsospinMatrix`, `SelectedFieldSpinMatrix` |
-| Complex scalars | `SelectedFieldWilsonVector`, `SelectedFieldComplexD`, `SelectedFieldComplexF` |
-| Real scalars | `SelectedFieldRealD`, `SelectedFieldRealF` |
-| Integer types | `SelectedFieldLong`, `SelectedFieldInt`, `SelectedFieldInt64t`, `SelectedFieldInt32t`, `SelectedFieldInt8t`, `SelectedFieldChar` |
+The dtype accepts the same canonical ElemType/DataType values as `Field`:
+the five complex matrices (`ColorMatrix`, `WilsonMatrix`,
+`NonRelWilsonMatrix`, `IsospinMatrix`, `SpinMatrix`), `WilsonVector`,
+`ComplexD`/`ComplexF`, `RealD`/`RealF`, the integer values (`Long`, `Int`,
+`Int64t`, `Int32t`, `Int8t`, `Char`), and `Coordinate`/`CoordinateD`.
+`_canonicalize_ctype` accepts an ElemType class/alias, a `DataType` singleton,
+a name string, or a NumPy dtype; `None` raises `TypeError`. Coordinate
+containers support buffers/copy/assignment/swap/`set_zero`, but arithmetic,
+random initialization, I/O and LatData conversion are intentionally not
+supported.
 
 ## Construction
 
+The generic constructor is:
+
 ```python
-sf = SelectedFieldRealD()                   # empty (uninitialized)
-sf = SelectedFieldRealD(fsel)               # allocate with field selection
-sf = SelectedFieldRealD(fsel, multiplicity) # with given multiplicity
+SelectedField(dtype=None, *args, ctype=None, fsel=None, multiplicity=None)
 ```
 
-`fsel` is a `FieldSelection` object specifying which lattice sites are selected.
+`ctype` is a legacy synonym for `dtype`. Accepted forms include:
+
+```python
+sf = q.SelectedField(dtype=q.ElemTypeRealD)                  # empty
+sf = q.SelectedField(q.ElemTypeRealD)                        # dtype as positional arg
+sf = q.SelectedField(dtype=q.ElemTypeRealD, fsel=fsel, multiplicity=1)
+sf = q.SelectedField(q.ElemTypeRealD, fsel)                  # allocation with selection
+sf = q.SelectedField(q.ElemTypeRealD, fsel, multiplicity)
+sf = q.SelectedField(ctype=q.ElemTypeRealD, fsel=fsel, multiplicity=1)
+```
+
+`fsel` is a `FieldSelection` specifying which lattice sites are selected.
+With `multiplicity == 0` the selected field stores `fsel` metadata without
+allocating field storage; a nonzero multiplicity allocates storage. Selection
+metadata is exposed as `self.fsel`; typed/generic copy construction shares
+`fsel` cheaply. `FieldSelection` may also come from a `Psel`/selection builder;
+see [`qlat.field_selection`](qlat_field_selection.md).
 
 ## Properties
 
 | Property | Type | Description |
 |---|---|---|
+| `fsel` | `FieldSelection` | Selection of the stored lattice sites |
 | `n_elems` | `int` | Number of selected sites |
 | `total_site` | `Coordinate` | Total lattice dimensions |
 | `multiplicity` | `int` | Number of elements per site |
@@ -75,11 +94,12 @@ sf  @= sp                   # SelectedField ← SelectedPoints
 
 | Method | Description |
 |---|---|
-| `copy(is_copying_data=True)` | Deep copy; returns a new `SelectedField` with same `fsel` |
+| `copy(is_copying_data=True)` | `True`: deep data copy; `False`: fresh independent zeroed buffer and an independent `fsel` copy (same geometry/multiplicity/n_elems), never sharing the source metadata or data |
+| `to_numpy()` / `from_numpy(arr)` | Direct NumPy buffer conversion/copy helpers on the base class |
 | `set_zero()` | Set all elements to zero |
 | `swap(f1)` | Swap contents with another `SelectedField` of the same type |
-| `swap_cast(f1)` | Swap raw bytes with a `SelectedFieldChar` |
-| `swap_sp_cast(sp, geo=None)` | Swap raw bytes (and optional geometry) with a `SelectedPointsChar`; returns the resulting `Geometry`; the input `geo` is not modified and `psel`/`fsel` are unaffected |
+| `swap_cast(f1)` | Swap raw bytes with a `SelectedField` |
+| `swap_sp_cast(sp, geo=None)` | Swap raw bytes (and optional geometry) with a generic `SelectedPoints` of `ElemTypeChar`; returns the resulting `Geometry`; the input `geo` is not modified and `psel`/`fsel` are unaffected |
 
 ```python
 geo = sf.swap_sp_cast(sp)          # swap field data; returns resulting geometry
@@ -101,7 +121,7 @@ sf.set_rand_g(rng, center=0.0, sigma=1.0)     # Gaussian random
 | Method | Description |
 |---|---|
 | `qnorm()` | Global squared norm (scalar float) |
-| `qnorm_field()` | Per-site squared norm → `SelectedFieldRealD` |
+| `qnorm_field()` | Per-site squared norm → `SelectedField` |
 
 ## Shifting and Reflection
 
@@ -125,17 +145,30 @@ sf.write_sfw_direct(sfw, filename, skip_if_exist=True)   # skip if already writt
 
 The shuffled I/O methods (`read_sfr_direct`, `write_sfw_direct`) use a
 `ShuffledBitSet` cache from the reader/writer for efficient data transfer.
+`read_as_char` returns a generic `SelectedField` with `ElemTypeChar`.
 
 ## NumPy Buffer Protocol
 
-All selected-field types support zero-copy NumPy access:
+All supported selected-field dtypes support zero-copy NumPy access through the
+Python buffer protocol using `DataView`:
 
 ```python
 arr = np.asarray(sf)    # shape: (n_elems, multiplicity, *element_shape)
 ```
 
-The buffer protocol follows the same conventions as `Field{Type}` but with
-`n_elems` (selected sites) instead of `n_sites` (local sites).
+`DataView` carries the extended `DataType` and leaf `format`, shape, itemsize
+and byte strides; `SelectedField.view()` accepts host-accessible memory
+(`Cpu`/`Both`/`Uvm` allowed; `Acc`/`CommAcc`/`Comm` and other memory raise a
+tagged `ValueError: DataView: memory type must be Cpu, Both or Uvm; got ...`,
+mapped to Python `ValueError`). `view_count` tracks live buffer
+exports; mutating/reinitializing while `view_count > 0` is rejected. The
+buffer protocol follows the same conventions as `Field` but with `n_elems`
+(selected sites) instead of `n_sites` (local sites). Coordinate containers are
+supported for buffers/copy/assignment/swap/`set_zero`, but their
+arithmetic/random/I/O methods are not supported. On the C++ side the typed
+templates are `SelectedFieldT<M>` (with `FieldT<M>`/`SelectedPointsT<M>`) and
+are guarded by `IsBasicFieldType<M>`; the bare C++ `SelectedField` is the
+type-erased handle.
 
 ## Serialization
 
@@ -149,10 +182,13 @@ identical data.
 
 ## Selected-Field Type Dictionary
 
-```python
-from qlat.field_type_dict import selected_field_type_dict
+`selected_field_type_dict` is an empty legacy compatibility dictionary, not a
+factory map. Construct the generic class with `dtype=...` instead:
 
-SelectedFieldRealD = selected_field_type_dict[ElemTypeRealD]
+```python
+import qlat as q
+assert q.selected_field_type_dict == {}
+sf = q.SelectedField(dtype=q.ElemTypeRealD, fsel=fsel, multiplicity=1)
 ```
 
 ## Examples
@@ -166,7 +202,7 @@ q.begin_with_mpi([1, 1, 1, 4])
 geo = q.Geometry(q.Coordinate([4, 4, 4, 8]))
 
 # Create a field and populate it
-f = q.FieldRealD(geo, 1)
+f = q.Field(dtype=q.ElemTypeRealD, geo=geo, multiplicity=1)
 rng = q.RngState("seed-1")
 f.set_rand_g(rng)
 
@@ -174,13 +210,17 @@ f.set_rand_g(rng)
 fsel = q.FieldSelection(geo, 0)
 
 # Create a selected field
-sf = q.SelectedFieldRealD(fsel, 1)
+sf = q.SelectedField(dtype=q.ElemTypeRealD, fsel=fsel, multiplicity=1)
 sf @= f                    # scatter from full field
 print(f"n_elems: {sf.n_elems}")
 
 # Access as NumPy array
 arr = np.asarray(sf)
 print(f"Shape: {arr.shape}")
+
+# Restored direct NumPy conversion
+sf2 = q.SelectedField(dtype=q.ElemTypeRealD, fsel=fsel, multiplicity=1)
+sf2.from_numpy(sf.to_numpy())
 
 # Norm
 norm = sf.qnorm()

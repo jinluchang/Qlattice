@@ -48,18 +48,28 @@ helpers (`is_valid_dtype`, `dtype_is_complex`,
 unknown/`"None"` -> `None`, `can_cast`). The old
 `is_supported_element_by_lat_data<T>()` and `data_type_from_element<T>()`
 helpers are removed (no aliases). `DataType` has `None = 0` (C++-only)
-plus the six valid values.
+plus the 15 valid values (six scalar LatData tags plus matrix/vector/Char/
+Coordinate/CoordinateD), with aliases only in Python and `is_lat_data_dtype`
+selecting the six LatData storage tags. `data-type.h` also carries the 15
+canonical `IsBasicFieldType` specializations (plus internal compatibility
+specializations with `dtype=DataType::None`); qlat adds the local
+compatibility-only `IsBasicFieldType<RngState>` specialization in
+`field-rng.h` (`value=true`, `is_complex=false`, `dtype=DataType::None`,
+`ElementaryType=RngState`, `get_type_name()=="RngState"`; not canonical and
+not exposed through the Python Field classes).
 The installed self-contained `type-traits.h` (`qacc.h`, `<cstdint>`,
 `<string>` + `<type_traits>`) owns the defaulted `QLAT_ENABLE_IF`, its
-no-default `QLAT_ENABLE_IF_ND` companion, and the six generic primary trait
+no-default `QLAT_ENABLE_IF_ND` companion, and the seven generic primary trait
 structs `IsBasicDataType`, `IsDataValueType`, `IsDataVectorType`,
-`IsGetDataType`, `IsDataContainerType` and `IsBasicLatDataType` in
+`IsGetDataType`, `IsDataContainerType`, `IsBasicLatDataType` and
+`IsBasicFieldType` in
 `namespace qlat` (specializations remain in their original headers;
 `IsDataContainerType`, the former `GetBasicDataType` removed without alias,
 has primary `value=false` and ten wrapper specializations with conditional
 `value` from `IsBasicDataType`, including `ColorMatrixT` for `GaugeFieldT`
 and `WilsonMatrixT` for `Propagator4dT`; `IsBasicLatDataType` has its six
-specializations in `data-type.h`). The separate installed qlat-level
+specializations in `data-type.h`, alongside `IsBasicFieldType`'s 15 canonical
+ones). The separate installed qlat-level
 `qlat/qlat/include/qlat/type-traits.h` owns the `IsMpiDataType` primary;
 `qlat/mpi.h` includes it and retains the five specializations and helpers.
 `qacc.h` is retained for installed-header compatibility;

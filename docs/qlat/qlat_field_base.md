@@ -1,4 +1,4 @@
-# `qlat.field_base` — Base Classes and Factories for Lattice Fields
+# `qlat.field_base` — Base Classes for Lattice Fields
 
 Source: `qlat/qlat/field_base.pyx`
 
@@ -7,7 +7,7 @@ Source: `qlat/qlat/field_base.pyx`
 ## Outline
 
 1. [Overview](#overview)
-2. [Factory Functions](#factory-functions)
+2. [Top-Level Generic Classes](#top-level-generic-classes)
    - [`Field`](#field)
    - [`SelectedField`](#selectedfield)
    - [`SelectedPoints`](#selectedpoints)
@@ -32,19 +32,27 @@ Source: `qlat/qlat/field_base.pyx`
 
 ## Overview
 
-`field_base` defines the three core abstract base classes and their
-corresponding factory functions that form the data layer of qlat:
+`field_base` defines the three core abstract base classes that form the data
+layer of qlat:
 
-| Class | Description | Factory |
+| Base class | Description | Top-level generic class |
 |---|---|---|
-| `FieldBase` | A lattice field defined on every site of a `Geometry` | `Field(ctype, geo, multiplicity)` |
-| `SelectedFieldBase` | A field defined only on sites selected by a `FieldSelection` | `SelectedField(ctype, fsel, multiplicity)` |
-| `SelectedPointsBase` | Data at a discrete set of points selected by a `PointsSelection` | `SelectedPoints(ctype, psel, multiplicity)` |
+| `FieldBase` | A lattice field defined on every site of a `Geometry` | `Field(dtype=None, *args, ctype=None, geo=None, multiplicity=None)` |
+| `SelectedFieldBase` | A field defined only on sites selected by a `FieldSelection` | `SelectedField(dtype=None, *args, ctype=None, fsel=None, multiplicity=None)` |
+| `SelectedPointsBase` | Data at a discrete set of points selected by a `PointsSelection` | `SelectedPoints(dtype=None, *args, ctype=None, psel=..., multiplicity=..., n_points=..., points_dist_type=..., is_reverse=False)` |
 
-Concrete subclasses (e.g., `FieldRealD`, `FieldComplexD`, `SelectedFieldRealF`,
-`SelectedPointsComplexD`, …) are defined in `field_types.pyx`,
-`selected_field_types.pyx`, and `selected_points_types.pyx`. The factory
-functions here provide a uniform way to construct them by `ctype`.
+The top-level `qlat.Field`, `qlat.SelectedField` and `qlat.SelectedPoints` are
+the **type-erased generic classes** defined in `field_types.pyx`,
+`selected_field_types.pyx` and `selected_points_types.pyx`; they are not Python
+factory functions and are not defined in `field_base.pyx`. Each wraps a
+type-erased C++ handle plus a canonical `ElemType` tag and dispatches to the
+matching typed implementation. There are no generated per-element
+`Field{Type}`/`SelectedField{Type}`/`SelectedPoints{Type}` classes; domain
+aliases (`GaugeField`, `Prop`, `SelProp`, `PselProp`, `GaugeMomentum`,
+`SpinProp`, `FermionField4d`, `GaugeTransform`, `CommMarks`) are convenience
+subclasses fixing `dtype`/`multiplicity`. `field_base_utils` provides the
+pure-Python `_hidden_field`/`_hidden_selected_field`/`_hidden_selected_points`
+helpers and split/merge helpers.
 
 Each field stores an array of elements indexed by site (and a multiplicity
 index within each site). Elements can be real/complex scalars or small fixed-size
@@ -56,21 +64,27 @@ zero-copy interoperability with NumPy operations.
 
 ---
 
-## Factory Functions
+## Top-Level Generic Classes
 
 ### `Field`
 
 ```python
-Field(ctype, geo=None, multiplicity=0) -> FieldBase subclass
+Field(dtype=None, *args, ctype=None, geo=None, multiplicity=None) -> Field
 ```
 
-Create a `Field` of the given element type.
+Create a type-erased generic `Field` of the given element type. `dtype` accepts
+an ElemType class/alias, a `DataType` singleton, a name string, or a NumPy
+dtype; `Int64t`/`Int32t`/`Int8t` canonicalize to `Long`/`Int`/`Char`. `ctype`
+is a legacy synonym. `None` raises `TypeError`.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `ctype` | `ElemType` | — | Element type (e.g., `ElemTypeRealD`, `ElemTypeComplexD`) |
+| `dtype`/`ctype` | `ElemType`/`DataType`/`str`/NumPy dtype | — | Element type (e.g., `ElemTypeRealD`, `ElemTypeComplexD`) |
 | `geo` | `Geometry` or `None` | `None` | Lattice geometry; if `None`, field is uninitialized |
-| `multiplicity` | `int` | `0` | Number of elements per site |
+| `multiplicity` | `int` | `None` | Number of elements per site |
+
+Positional forms `Field(dtype, geo, multiplicity)` and
+`Field(ctype=..., geo=..., multiplicity=...)` are accepted.
 
 ```python
 import qlat as q
@@ -86,7 +100,7 @@ q.begin_with_mpi(size_node_list)
 
 total_site = q.Coordinate([4, 4, 4, 8])
 geo = q.Geometry(total_site)
-f = q.Field(q.ElemTypeRealD, geo, 4)  # 4 real doubles per site
+f = q.Field(dtype=q.ElemTypeRealD, geo=geo, multiplicity=4)  # 4 real doubles per site
 
 q.end_with_mpi()
 ```
@@ -94,37 +108,50 @@ q.end_with_mpi()
 ### `SelectedField`
 
 ```python
-SelectedField(ctype, fsel, multiplicity=0) -> SelectedFieldBase subclass
+SelectedField(dtype=None, *args, ctype=None, fsel=None, multiplicity=None) -> SelectedField
 ```
 
-Create a `SelectedField` defined only on the sites selected by `fsel`.
+Create a type-erased generic `SelectedField` defined only on the sites selected
+by `fsel`. `dtype`/`ctype` follow the same canonicalization as `Field`.
+`multiplicity == 0` stores `fsel` without allocating field storage.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `ctype` | `ElemType` | — | Element type |
-| `fsel` | `FieldSelection` | — | Site selection |
-| `multiplicity` | `int` | `0` | Number of elements per selected site |
+| `dtype`/`ctype` | `ElemType`/`DataType`/`str`/NumPy dtype | — | Element type |
+| `fsel` | `FieldSelection` | `None` | Site selection |
+| `multiplicity` | `int` | `None` | Number of elements per selected site |
 
 ### `SelectedPoints`
 
 ```python
-SelectedPoints(ctype, psel, multiplicity=0) -> SelectedPointsBase subclass
+SelectedPoints(dtype=None, *args, ctype=None, psel=_UNSET,
+               multiplicity=_UNSET, n_points=_UNSET,
+               points_dist_type=_UNSET, is_reverse=False) -> SelectedPoints
 ```
 
-Create a `SelectedPoints` holding data at the points specified by `psel`.
+Create a type-erased generic `SelectedPoints` holding data at the points
+specified by `psel`. The integer form
+`SelectedPoints(dtype, n_points, multiplicity, points_dist_type)` requires
+`points_dist_type`. The shuffle forms `(dtype, sp, ssp)`,
+`(dtype, sp, ssp, is_reverse)` and `(dtype, sf, ssp)` are also accepted, with
+public initializers `init_from_sp_ssp(sp, ssp=None, is_reverse=False)` and
+`init_from_sf_ssp(sf, ssp)`.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `ctype` | `ElemType` | — | Element type |
+| `dtype`/`ctype` | `ElemType`/`DataType`/`str`/NumPy dtype | — | Element type |
 | `psel` | `PointsSelection` | — | Point selection |
-| `multiplicity` | `int` | `0` | Number of elements per point |
+| `multiplicity` | `int` | — | Number of elements per point |
 
 ---
 
 ## `FieldBase` Class
 
-`FieldBase` is the abstract base class for all concrete `Field` types. It
-provides common operations shared by all element types.
+`FieldBase` is the abstract base class shared by the generic `Field` handle
+and all field element types. It provides common operations shared by all
+element types, including the in-place `@=` assignment (with a `Field` source it
+calls the C++ `assign_field` and preserves an initialized destination's
+geometry/halo; an uninitialized destination adopts the source geometry).
 
 ### Type Casting
 
@@ -354,9 +381,9 @@ Convert between native endianness and the specified endianness in-place.
 #### `float_from_double(f: FieldBase)`
 
 Convert double-precision field `f` to single-precision in `self` (which must
-be `FieldRealF`).
+be `Field`).
 
-#### `double_from_float(ff: FieldRealF)`
+#### `double_from_float(ff: Field)`
 
 Convert single-precision field `ff` to double-precision in `self`.
 
@@ -375,8 +402,9 @@ works reliably on a single MPI node (or when all nodes hold identical data).
 
 ## `SelectedFieldBase` Class
 
-`SelectedFieldBase` is the abstract base class for all concrete
-`SelectedField` types. It mirrors `FieldBase` but operates only on sites
+`SelectedFieldBase` is the abstract base class shared by the generic
+`SelectedField` handle and all selected-field element types. It mirrors
+`FieldBase` but operates only on sites
 selected by a `FieldSelection`.
 
 Key differences from `FieldBase`:
@@ -397,19 +425,21 @@ support all behave analogously to `FieldBase` (see above).
 
 ## `SelectedPointsBase` Class
 
-`SelectedPointsBase` is the abstract base class for all concrete
-`SelectedPoints` types. It holds data at a discrete set of lattice points
-selected by a `PointsSelection`.
+`SelectedPointsBase` is the abstract base class shared by the generic
+`SelectedPoints` handle and all selected-points element types. It holds data at
+a discrete set of lattice points selected by a `PointsSelection`.
 
 Key differences from `FieldBase`:
 
 - Initialized with a `PointsSelection` (`psel`) instead of a `Geometry`.
 - `__len__` returns `n_points`.
 - Provides `save_str()` / `load_str(content)` for text-based serialization.
-- Provides `to_numpy()` / `from_numpy(arr)` for direct NumPy interop.
+- Provides restored `to_numpy()` / `from_numpy(arr)` methods for direct NumPy interop.
+- Provides public `init_from_sp_ssp(sp, ssp=None, is_reverse=False)` and
+  `init_from_sf_ssp(sf, ssp)` initializers used by the shuffle constructor forms.
 - `get_data_sig` normalizes the result by `geo.num_node` when the points
   distribution type is `"g"` (global).
-- No arithmetic operators defined.
+- Supports in-place arithmetic (`+=`, `-=`, `*=`) like `FieldBase`.
 
 Methods `cast_from`, `get_data_sig`, `__getitem__`/`__setitem__`,
 `get_elems`/`set_elems`, `get_elem`/`set_elem`, and pickle support all behave
@@ -461,7 +491,7 @@ mk_merged_fields_ms(fms) -> FieldBase
 Convenience wrapper that creates and returns the merged field. Equivalent to:
 
 ```python
-f = Field(ctype)
+f = Field(dtype=fms[0][0].dtype)
 merge_fields_ms(f, fms)
 return f
 ```
@@ -487,7 +517,7 @@ q.begin_with_mpi(size_node_list)
 
 total_site = q.Coordinate([4, 4, 4, 8])
 geo = q.Geometry(total_site)
-f = q.Field(q.ElemTypeRealD, geo, 4)
+f = q.Field(dtype=q.ElemTypeRealD, geo=geo, multiplicity=4)
 
 # Fill with random data
 rng = q.RngState("seed")
@@ -516,8 +546,8 @@ q.begin_with_mpi(size_node_list)
 
 total_site = q.Coordinate([4, 4, 4, 8])
 geo = q.Geometry(total_site)
-f1 = q.Field(q.ElemTypeRealD, geo, 1)
-f2 = q.Field(q.ElemTypeRealD, geo, 1)
+f1 = q.Field(dtype=q.ElemTypeRealD, geo=geo, multiplicity=1)
+f2 = q.Field(dtype=q.ElemTypeRealD, geo=geo, multiplicity=1)
 
 rng = q.RngState("seed")
 f1.set_rand(rng, 1.0, -1.0)
@@ -572,7 +602,7 @@ q.begin_with_mpi(size_node_list)
 
 total_site = q.Coordinate([4, 4, 4, 8])
 geo = q.Geometry(total_site)
-f_real = q.Field(q.ElemTypeRealD, geo, 2)
+f_real = q.Field(dtype=q.ElemTypeRealD, geo=geo, multiplicity=2)
 rng = q.RngState("seed")
 f_real.set_rand(rng, 1.0, -1.0)
 
@@ -598,7 +628,7 @@ q.begin_with_mpi(size_node_list)
 
 total_site = q.Coordinate([4, 4, 4, 8])
 geo = q.Geometry(total_site)
-f = q.Field(q.ElemTypeRealD, geo, 1)
+f = q.Field(dtype=q.ElemTypeRealD, geo=geo, multiplicity=1)
 rng = q.RngState("seed")
 f.set_rand(rng, 1.0, -1.0)
 
@@ -628,7 +658,7 @@ q.begin_with_mpi(size_node_list)
 
 total_site = q.Coordinate([4, 4, 4, 8])
 geo = q.Geometry(total_site)
-f = q.Field(q.ElemTypeRealD, geo, 6)
+f = q.Field(dtype=q.ElemTypeRealD, geo=geo, multiplicity=6)
 rng = q.RngState("seed")
 f.set_rand(rng, 1.0, -1.0)
 
@@ -661,8 +691,8 @@ q.begin_with_mpi(size_node_list)
 
 total_site = q.Coordinate([4, 4, 4, 8])
 geo = q.Geometry(total_site)
-f0 = q.Field(q.ElemTypeRealD, geo, 3)
-f1 = q.Field(q.ElemTypeRealD, geo, 3)
+f0 = q.Field(dtype=q.ElemTypeRealD, geo=geo, multiplicity=3)
+f1 = q.Field(dtype=q.ElemTypeRealD, geo=geo, multiplicity=3)
 rng = q.RngState("seed")
 f0.set_rand(rng, 1.0, -1.0)
 f1.set_rand(rng, 1.0, -1.0)
