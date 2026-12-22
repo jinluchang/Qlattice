@@ -8,25 +8,27 @@ Documentation: ``docs/qlat/qlat_selected_points_io.md``
 
 class q:
     from qlat_utils import (
-        timer,
+        get_fname,
         get_id_node,
         get_num_node,
-        get_fname,
+        timer,
     )
+
     from .field_selection import (
         PointsSelection,
         SelectedShufflePlan,
     )
 
 @q.timer
-def load_selected_points_list(cls, psel_list, path_list):
+def load_selected_points_list(cls, psel_list, path_list, *, ctype=None):
     """
     Load SelectedPoints from disk and shuffle to Local distribution.\n
     Distributed read: each file is assigned to one MPI rank (round-robin).
     That rank loads both the psel and sp from disk. Non-loading ranks
     contribute no data. The ``"l_from_g"`` shuffle plan then redistributes
     the data so every node holds only its locally-owned points.\n
-    - ``cls``: a SelectedPoints type, e.g. ``q.SelectedPointsRealD``.
+    - ``cls``: the public ``q.SelectedPoints`` class (with ``ctype`` set to
+      the element type, e.g. ``q.ElemTypeRealD``) or an internal typed class.
     - ``psel_list``: list of PointsSelection (Global) or file paths (str),
       or a single PointsSelection / file path string.
       If a string, the psel is loaded from the path on the owning node only.
@@ -35,6 +37,23 @@ def load_selected_points_list(cls, psel_list, path_list):
     - ``path_list``: list of sp file paths, each saved by ``sp.save(path)``.\n
     Returns a list of locally-distributed SelectedPoints objects.
     """
+    from .selected_points_types import SelectedPoints as _GenericSelectedPoints
+    #
+    is_generic = cls is _GenericSelectedPoints
+    if is_generic and ctype is None:
+        raise ValueError(
+            "load_selected_points_list: ctype is required when cls is q.SelectedPoints"
+        )
+    #
+    def make_sp(psel=None):
+        if is_generic:
+            if psel is None:
+                return cls(ctype)
+            return cls(ctype, psel)
+        if psel is None:
+            return cls()
+        return cls(psel)
+    #
     id_node = q.get_id_node()
     num_node = q.get_num_node()
     n_paths = len(path_list)
@@ -49,7 +68,7 @@ def load_selected_points_list(cls, psel_list, path_list):
         sp_list = []
         for i, path in enumerate(path_list):
             root = root_list[i]
-            sp = cls(psel)
+            sp = make_sp(psel)
             if root == id_node:
                 sp.load(path, is_sync_node=False)
             sp_list.append(sp)
@@ -80,11 +99,11 @@ def load_selected_points_list(cls, psel_list, path_list):
                 psel.load(psel_list[i], is_sync_node=False)
             else:
                 psel = psel_list[i]
-            sp = cls(psel)
+            sp = make_sp(psel)
             sp.load(path, is_sync_node=False)
         else:
             psel = psel_empty
-            sp = cls()
+            sp = make_sp()
         sp_list.append(sp)
         psel_list_resolved.append(psel)
     ssp = q.SelectedShufflePlan("l_from_g", psel_list_resolved, root_list)

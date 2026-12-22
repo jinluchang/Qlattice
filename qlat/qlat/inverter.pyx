@@ -44,7 +44,7 @@ cdef class InverterDomainWall(Inverter):
         self.xx = cc.InverterDomainWall()
 
     def __init__(self, *, GaugeField gf, FermionAction fa, qtimer=TimerNone()):
-        cc.setup_inverter(self.xx, gf.xxx().val(), fa.xx)
+        cc.setup_inverter(self.xx, gf.xx, fa.xx)
         self.timer = qtimer
         assert isinstance(self.timer, (Timer, TimerNone,))
 
@@ -87,7 +87,7 @@ cdef class InverterDomainWall(Inverter):
 
 def invert_inverter_domain_wall(
         Prop prop_sol, Prop prop_src, InverterDomainWall inv):
-    cc.invert_prop_dw(prop_sol.xxx().val(), prop_src.xxx().val(), inv.xx)
+    cc.invert_prop_dw(prop_sol.xx, prop_src.xx, inv.xx)
 
 def get_stop_rsd_inverter_domain_wall(InverterDomainWall inv):
     return inv.stop_rsd()

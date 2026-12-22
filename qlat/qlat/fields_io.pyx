@@ -14,8 +14,8 @@ from qlat_utils.all cimport *
 from . cimport everything as cc
 from .field_base cimport FieldBase, SelectedFieldBase
 from .field_selection cimport FieldSelection
-from .field_types cimport FieldChar
-from .selected_field_types cimport SelectedFieldChar
+from .field_types cimport Field
+from .selected_field_types cimport SelectedField
 
 class q:
     from qlat_utils import (
@@ -138,7 +138,7 @@ cdef class ShuffledFieldsReader:
 
     def read_as_char(self, fn):
         """
-        return SelectedFieldChar or FieldChar.
+        return SelectedField(dtype=ElemTypeChar) or Field(dtype=ElemTypeChar).
         return None if `fn not in self`.
         """
         has_field = self.has(fn)
@@ -146,9 +146,9 @@ cdef class ShuffledFieldsReader:
             return None
         is_sparse = self.is_sparse_field(fn)
         if is_sparse:
-            obj = SelectedFieldChar(None)
+            obj = SelectedField(dtype=ElemTypeChar)
         else:
-            obj = FieldChar()
+            obj = Field(dtype=ElemTypeChar)
         total_bytes = obj.read_sfr_direct(self, fn)
         assert total_bytes > 0
         return obj

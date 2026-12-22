@@ -21,8 +21,7 @@ class q:
     )
 
 from .field_selection cimport FieldSelection, PointsSelection
-from .field_types cimport FieldRealD, FieldComplexD
-from .selected_points_types cimport SelectedPointsRealD, SelectedPointsComplexD, SelectedPointsWilsonMatrix
+from .selected_points_types cimport SelectedPoints
 from .propagator cimport Prop, SelProp, PselProp
 from .geometry cimport Geometry
 
@@ -50,13 +49,13 @@ def mk_m_z_field_tag(
         ):
     """
     return smf_d
-    smf is SelectedPointsRealD() as the muon-line-field of vertex z
+    smf is a SelectedPoints(dtype=ElemTypeRealD) as the muon-line-field of vertex z
     a is the lattice spacing (when muon_mass = 1). In lattice unit one should use muon_mass * a for this parameter
     tag = 0: sub # preferred
     tag = 1: nosub
     """
     cdef Geometry geo = psel_d.geo
-    cdef SelectedPointsRealD smf_d = SelectedPointsRealD(psel_d)
+    cdef SelectedPoints smf_d = SelectedPoints(dtype=ElemTypeRealD, psel=psel_d)
     cc.set_m_z_field_tag(smf_d.xx, psel_d.xx, geo.xx, xg_x.xx, xg_y.xx, a, tag)
     return smf_d
 
@@ -80,14 +79,14 @@ def mk_local_current_from_props(
     assert len(psel_d) == len(sprop2.psel)
     cdef Geometry geo = psel_d.geo
     assert geo.local_site == sprop2.psel.geo.local_site
-    cdef SelectedPointsWilsonMatrix scf = SelectedPointsWilsonMatrix(psel_d)
+    cdef SelectedPoints scf = SelectedPoints(dtype=ElemTypeWilsonMatrix, psel=psel_d)
     cc.set_local_current_from_props(scf.xx, sprop1.xx, sprop2.xx, psel_d.xx, geo.xx)
     return scf
 
 @q.timer
 def mk_psel_d_prob_xy(
-        SelectedPointsRealD psel_prob,
-        SelectedPointsRealD psel_d_prob,
+        SelectedPoints psel_prob,
+        SelectedPoints psel_d_prob,
         const cc.Long idx_xg_x,
         const cc.Long idx_xg_y,
         ):
@@ -99,7 +98,7 @@ def mk_psel_d_prob_xy(
     cdef Geometry geo = psel.geo
     if geo.local_site != psel_d.geo.local_site:
         raise Exception(f"psel site: {geo.local_site} ; psel_d site: {psel_d.geo.local_site}.")
-    cdef SelectedPointsRealD psel_d_prob_xy = SelectedPointsRealD(psel_d)
+    cdef SelectedPoints psel_d_prob_xy = SelectedPoints(dtype=ElemTypeRealD, psel=psel_d)
     cdef cc.RealD prob_pair = cc.set_psel_d_prob_xy(
             psel_d_prob_xy.xx,
             psel.xx,
@@ -119,11 +118,11 @@ cdef class CurrentMoments:
     def __init__(self, *args):
         """
         CurrentMoments()
-        CurrentMoments(SelectedPointsWilsonMatrix current, SelectedPointsRealD psel_d_prob_xy)
+        CurrentMoments(SelectedPoints current, SelectedPoints psel_d_prob_xy)
         """
         cdef cc.Int len_args = len(args)
         if len_args > 0:
-            if isinstance(args[0], SelectedPointsWilsonMatrix):
+            if isinstance(args[0], SelectedPoints):
                 current, psel_d_prob_xy = args
                 self.set_from_current(current, psel_d_prob_xy)
             else:
@@ -148,8 +147,8 @@ cdef class CurrentMoments:
     @q.timer
     def set_from_current(
             self,
-            SelectedPointsWilsonMatrix current,
-            SelectedPointsRealD psel_d_prob_xy,
+            SelectedPoints current,
+            SelectedPoints psel_d_prob_xy,
             ):
         cdef CurrentMoments cm = CurrentMoments()
         cdef PointsSelection psel_d = psel_d_prob_xy.psel
@@ -171,13 +170,13 @@ cdef class CurrentMoments:
 @q.timer
 def contract_four_pair_no_glb_sum(
         cc.PyComplexD coef,
-        SelectedPointsRealD psel_prob,
-        SelectedPointsRealD psel_d_prob,
+        SelectedPoints psel_prob,
+        SelectedPoints psel_d_prob,
         const cc.Long idx_xg_x,
         const cc.Long idx_xg_y,
-        SelectedPointsRealD smf_d,
-        SelectedPointsWilsonMatrix sc_xy,
-        SelectedPointsWilsonMatrix sc_yx,
+        SelectedPoints smf_d,
+        SelectedPoints sc_xy,
+        SelectedPoints sc_yx,
         CurrentMoments cm_xy,
         CurrentMoments cm_yx,
         const cc.Int inv_type,
@@ -240,11 +239,11 @@ def contract_four_pair_no_glb_sum(
 @q.timer
 def contract_two_plus_two_pair_no_glb_sum(
         cc.PyComplexD coef,
-        SelectedPointsRealD psel_prob,
-        SelectedPointsRealD psel_lps_prob,
+        SelectedPoints psel_prob,
+        SelectedPoints psel_lps_prob,
         const cc.Long idx_xg_x,
-        SelectedPointsComplexD lps_hvp_x,
-        SelectedPointsComplexD edl_list_c,
+        SelectedPoints lps_hvp_x,
+        SelectedPoints edl_list_c,
         const cc.Long r_sq_limit,
         const cc.RealD muon_mass,
         const cc.RealD z_v,

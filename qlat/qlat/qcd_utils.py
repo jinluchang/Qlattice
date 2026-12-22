@@ -7,18 +7,20 @@ summaries, Wilson-line path loops, and left-expanded fields.\n
 
 class q:
     from qlat_utils import (
-        timer_verbose,
+        ElemTypeColorMatrix,
         displayln_info,
+        timer_verbose,
     )
+
     from .field_types import (
-        FieldColorMatrix,
-    )
-    from .geometry import (
-        geo_resize,
+        Field,
     )
     from .field_utils_utils import (
         field_expanded,
         refresh_expanded_1,
+    )
+    from .geometry import (
+        geo_resize,
     )
     from .qcd import (
         gf_wilson_line_no_comm,
@@ -40,7 +42,7 @@ def gf_wilson_lines_no_comm(gf_ext, path_list):
     """
     multiplicity = len(path_list)
     geo = q.geo_resize(gf_ext.geo)
-    wlf = q.FieldColorMatrix(geo, multiplicity)
+    wlf = q.Field(dtype=q.ElemTypeColorMatrix, geo=geo, multiplicity=multiplicity)
     for m, p in enumerate(path_list):
         if isinstance(p, tuple) and len(p) == 2:
             path, path_n = p

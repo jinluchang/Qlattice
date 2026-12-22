@@ -41,6 +41,9 @@ pxd_files = files(
   'geometry.pxd',
   'field_selection.pxd',
   'field_base.pxd',
+  'field_types.pxd',
+  'selected_field_types.pxd',
+  'selected_points_types.pxd',
   'field_utils.pxd',
   'qcd.pxd',
   'propagator.pxd',
@@ -68,45 +71,13 @@ c_py = custom_target('c.py',
   install_dir: py3.get_install_dir() / 'qlat',
   )
 
-name_pyx_in_list = [
-  'field_types',
-  'selected_field_types',
-  'selected_points_types',
-  ]
-
-foreach name: name_pyx_in_list
-  cp_pxd = custom_target(f'@name@.pxd',
-    input: f'@name@.pxd.in',
-    output: f'@name@.pxd',
-    command: [ py3, tempita, '@INPUT@', '@OUTPUT@', ],
-    install: true,
-    install_dir: py3.get_install_dir() / 'qlat',
-    )
-  pxd_tgts += cp_pxd
-endforeach
-
-foreach name: name_pyx_in_list
-  cp_pyx = custom_target(f'@name@.pyx',
-    input: f'@name@.pyx.in',
-    output: f'@name@.pyx',
-    command: [ py3, tempita, '@INPUT@', '@OUTPUT@', ],
-    install: false,
-    )
-  cplib = py3.extension_module(f'@name@',
-    cp_pyx, pxd_tgts,
-    dependencies: deps,
-    include_directories: incdir,
-    link_with: clib,
-    install: true,
-    subdir: 'qlat',
-    install_rpath: ':'.join(qlat_utils_lib + [ '$ORIGIN/lib', ]),
-    )
-endforeach
-
 name_pyx_list = [
   'geometry',
   'field_selection',
   'field_base',
+  'field_types',
+  'selected_field_types',
+  'selected_points_types',
   'field_utils',
   'utils_io',
   'qcd',

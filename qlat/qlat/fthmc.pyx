@@ -60,22 +60,22 @@ def add_rand_order_flow2_flow_info(
         fi.xx.v.push_back(step.v[i])
 
 def gf_flow(GaugeField gf, GaugeField gf0, FlowInfo fi):
-    cc.gf_flow(gf.xxx().val(), gf0.xxx().val(), fi.xx)
+    cc.gf_flow(gf.xx, gf0.xx, fi.xx)
 
 def gf_flow_inv(GaugeField gf, GaugeField gf1, FlowInfo fi):
-    cc.gf_flow_inv(gf.xxx().val(), gf1.xxx().val(), fi.xx)
+    cc.gf_flow_inv(gf.xx, gf1.xx, fi.xx)
 
 def gf_hamilton_flowed_node(GaugeField gf0, GaugeAction ga, FlowInfo fi):
-    return cc.gf_hamilton_flowed_node(gf0.xxx().val(), ga.xx, fi.xx)
+    return cc.gf_hamilton_flowed_node(gf0.xx, ga.xx, fi.xx)
 
 def set_gm_force_flowed(
         GaugeMomentum gm_force, GaugeField gf0, GaugeAction ga, FlowInfo fi):
     cc.set_gm_force_flowed(
-        gm_force.xxx().val(), gf0.xxx().val(), ga.xx, fi.xx)
+        gm_force.xx, gf0.xx, ga.xx, fi.xx)
 
 def set_gm_force_flowed_no_det(
         GaugeMomentum gm_force, GaugeMomentum gm_force_pre, GaugeField gf0,
         FlowInfo fi):
     cc.set_gm_force_flowed_no_det(
-        gm_force.xxx().val(), gm_force_pre.xxx().val(), gf0.xxx().val(),
+        gm_force.xx, gm_force_pre.xx, gf0.xx,
         fi.xx)

@@ -11,19 +11,22 @@ import numpy as np
 
 class q:
     from qlat_utils import (
+        Coordinate,
+        ElemTypeComplexD,
+        ElemTypeRealD,
+        cache_call,
+        get_fname,
+        set_zero,
         timer,
         timer_verbose,
-        get_fname,
-        Coordinate,
-        cache_call,
-        set_zero,
     )
+
     from .c import (
         Geometry,
-        FieldRealD,
-        FieldComplexD,
         mk_fft,
     )
+    from .field_base import FieldBase
+    from .field_types import Field
 
 @q.timer
 def mk_shift_xg_idx_arr(total_site, xg_shift, geo=None):
@@ -182,7 +185,7 @@ def mk_field_smear_mom_kernel(total_site, radius):
     r"""
     return f
     ``radius`` is the smear radius in lattice unit.
-    ``isinstance(f, q.FieldRealD)``
+    ``f.ctype is q.ElemTypeRealD and isinstance(f, q.FieldBase)``
     ``isinstance(total_site, tuple)``
     ``f.total_site == q.Coordinate(total_site)``
     #
@@ -192,7 +195,7 @@ def mk_field_smear_mom_kernel(total_site, radius):
     assert isinstance(total_site, tuple)
     total_site = q.Coordinate(total_site)
     geo = q.Geometry(total_site)
-    f = q.FieldRealD(geo, 1)
+    f = q.Field(dtype=q.ElemTypeRealD, geo=geo, multiplicity=1)
     xg_arr = geo.xg_arr
     q.set_zero(f)
     total_site_arr = total_site.to_numpy()
@@ -217,7 +220,7 @@ def mk_field_smear_mom_kernel_spatial(total_site, radius):
     r"""
     return f
     ``radius`` is the smear radius in lattice unit.
-    ``isinstance(f, q.FieldRealD)``
+    ``f.ctype is q.ElemTypeRealD and isinstance(f, q.FieldBase)``
     ``isinstance(total_site, tuple)``
     ``f.total_site == q.Coordinate(total_site)``
     #
@@ -235,7 +238,7 @@ def mk_field_smear_mom_kernel_spatial(total_site, radius):
     assert isinstance(total_site, tuple)
     total_site = q.Coordinate(total_site)
     geo = q.Geometry(total_site)
-    f = q.FieldRealD(geo, 1)
+    f = q.Field(dtype=q.ElemTypeRealD, geo=geo, multiplicity=1)
     q.set_zero(f)
     total_site_arr = total_site.to_numpy()
     xg_arr = geo.xg_arr()
@@ -258,7 +261,7 @@ def mk_sphere_sum_mom_kernel(total_site, radius, is_only_spatial):
     r"""
     return f
     ``radius`` is the smear radius in lattice unit.
-    ``isinstance(f, q.FieldRealD)``
+    ``f.ctype is q.ElemTypeRealD and isinstance(f, q.FieldBase)``
     ``isinstance(total_site, tuple)``
     ``f.total_site == q.Coordinate(total_site)``
     #
@@ -268,7 +271,7 @@ def mk_sphere_sum_mom_kernel(total_site, radius, is_only_spatial):
     assert isinstance(total_site, tuple)
     total_site = q.Coordinate(total_site)
     geo = q.Geometry(total_site)
-    f = q.FieldComplexD(geo, 1)
+    f = q.Field(dtype=q.ElemTypeComplexD, geo=geo, multiplicity=1)
     q.set_zero(f)
     total_site_arr = total_site.to_numpy()
     if radius == np.inf:
@@ -297,7 +300,7 @@ def mk_sphere_sum_mom_kernel(total_site, radius, is_only_spatial):
         True, is_normalizing=False, is_only_spatial=is_only_spatial, mode_fft=mode_fft
     )
     f_f = fft_f * f
-    f = q.FieldRealD(geo, 1)
+    f = q.Field(dtype=q.ElemTypeRealD, geo=geo, multiplicity=1)
     f[:] = f_f[:].real
     return f
 
@@ -369,12 +372,14 @@ def field_convolution(f1, f2, idx1=None, idx2=None, *, is_only_spatial=False):
     where
     ff[xg_rel] = \sum_{xg} f2[xg + xg_rel, idx2] * f1[xg, idx1]
     #
-    isinstance(f1, q.FieldComplexD)
-    isinstance(f1, q.FieldComplexD)
+    f1.ctype is q.ElemTypeComplexD
+    f1.ctype is q.ElemTypeComplexD
     len(idx1) == len(idx2)
     """
-    assert isinstance(f1, q.FieldComplexD)
-    assert isinstance(f2, q.FieldComplexD)
+    assert isinstance(f1, q.FieldBase)
+    assert isinstance(f2, q.FieldBase)
+    assert f1.ctype is q.ElemTypeComplexD
+    assert f2.ctype is q.ElemTypeComplexD
     geo = f1.geo
     assert geo.total_site == f2.geo.total_site
     if idx1 is None and idx2 is None:
@@ -393,7 +398,7 @@ def field_convolution(f1, f2, idx1=None, idx2=None, *, is_only_spatial=False):
     )
     f_f2 = fft_f * f2
     f_f1 = fft_b * f1
-    f_ff = q.FieldComplexD(geo, len(idx1))
+    f_ff = q.Field(dtype=q.ElemTypeComplexD, geo=geo, multiplicity=len(idx1))
     f_ff[:] = f_f2[:, idx2] * f_f1[:, idx1]
     if is_only_spatial:
         f_ff *= geo.total_site[3] / geo.total_volume

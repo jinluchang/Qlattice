@@ -12,47 +12,47 @@ class q:
         Coordinate,
         CoordinateD,
     )
+
     from .field_base import (
         FieldBase,
         SelectedFieldBase,
         SelectedPointsBase,
     )
     from .field_type_dict import (
-        field_type_dict,
-        selected_field_type_dict,
-        selected_points_type_dict,
+        field_ctypes_char,
+        field_ctypes_complex,
+        field_ctypes_double,
+        field_ctypes_float,
+        field_ctypes_long,
     )
 
 ### -------------------------------------------------------------------
 
-def Field(ctype, geo=None, multiplicity=0):
-    assert ctype in q.field_type_dict
-    FieldType = q.field_type_dict[ctype]
-    field = FieldType(geo, multiplicity)
-    return field
+def _hidden_field(ctype, geo=None, multiplicity=0):
+    from .field_types import Field
+    #
+    return Field(dtype=ctype, geo=geo, multiplicity=multiplicity)
 
-def SelectedField(ctype, fsel, multiplicity=0):
+def _hidden_selected_field(ctype, fsel=None, multiplicity=0):
     """
-    SelectedField(ctype, fsel) with the default multiplicity == 0 creates an
-    *empty*, uninitialized field that keeps fsel: it is meant to be filled
-    later, e.g. with load_double / float_from_double (see examples-py
+    SelectedField(dtype=ctype, fsel=fsel) with the default multiplicity == 0
+    creates an *empty*, uninitialized field that keeps fsel: it is meant to be
+    filled later, e.g. with load_double / float_from_double (see examples-py
     selected-convert-io.py).  Pass a positive multiplicity to allocate now.
     """
-    assert ctype in q.field_type_dict
-    FieldType = q.selected_field_type_dict[ctype]
-    field = FieldType(fsel, multiplicity)
-    return field
+    from .selected_field_types import SelectedField
+    #
+    return SelectedField(dtype=ctype, fsel=fsel, multiplicity=multiplicity)
 
-def SelectedPoints(ctype, psel, multiplicity=0):
+def _hidden_selected_points(ctype, psel=None, multiplicity=0):
     """
-    SelectedPoints(ctype, psel) with the default multiplicity == 0 creates an
-    *empty*, uninitialized field that keeps psel; pass a positive multiplicity
-    to allocate now.
+    SelectedPoints(dtype=ctype, psel=psel) with the default multiplicity == 0
+    creates an *empty*, uninitialized selected-points object that keeps psel;
+    pass a positive multiplicity to allocate now.
     """
-    assert ctype in q.field_type_dict
-    FieldType = q.selected_points_type_dict[ctype]
-    field = FieldType(psel, multiplicity)
-    return field
+    from .selected_points_types import SelectedPoints
+    #
+    return SelectedPoints(dtype=ctype, psel=psel, multiplicity=multiplicity)
 
 def field_check_key(idx):
     """
@@ -91,7 +91,7 @@ def split_fields(fs, f):
     ctype = f.ctype
     for i in range(nf):
         if not isinstance(fs[i], q.FieldBase):
-            fs[i] = Field(ctype)
+            fs[i] = _hidden_field(ctype)
         else:
             assert fs[i].ctype is ctype
     f._cc_split_fields(fs)
@@ -129,7 +129,7 @@ def mk_merged_fields_ms(fms):
     ctype = fms[0][0].ctype
     for m in range(multiplicity):
         assert ctype is fms[m][0].ctype
-    f = Field(ctype)
+    f = _hidden_field(ctype)
     merge_fields_ms(f, fms)
     return f
 
@@ -165,6 +165,7 @@ def acc_field_sfield(f, f1):
     assert isinstance(f, q.FieldBase)
     assert isinstance(f1, q.SelectedFieldBase)
     assert f1.ctype is f.ctype
+    f1._sync_fsel()
     f._cc_acc_field_sfield(f1, f1.fsel)
 
 def acc_field_spfield(f, f1, geo=None, psel=None):
@@ -178,6 +179,7 @@ def acc_field_spfield(f, f1, geo=None, psel=None):
         psel = f1.psel
     if geo is None:
         geo = psel.geo
+    f1._sync_psel()
     f._cc_acc_field_spfield(f1, geo, psel)
 
 def glb_sum_tslice_long_sfield(sp, f, t_dir=3):

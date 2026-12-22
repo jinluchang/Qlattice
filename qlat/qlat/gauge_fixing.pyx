@@ -100,7 +100,7 @@ def fix_gauge(
         c_dirs.push_back(mu)
     cdef GaugeTransform gt = GaugeTransform()
     cdef GaugeFixingInfo info = gf_fix_gauge(
-        gt.xxx().val(), gf.xxx().val(), c_dirs, max_iter, eps, alpha, verbose, check_every
+        gt.xx, gf.xx, c_dirs, max_iter, eps, alpha, verbose, check_every
     )
     return gt, _get_info_dict(info, "custom")
 
@@ -134,7 +134,7 @@ def fix_landau_gauge(
     _check_check_every(check_every)
     cdef GaugeTransform gt = GaugeTransform()
     cdef GaugeFixingInfo info = gf_fix_landau_gauge(
-        gt.xxx().val(), gf.xxx().val(), max_iter, eps, alpha, verbose, check_every
+        gt.xx, gf.xx, max_iter, eps, alpha, verbose, check_every
     )
     return gt, _get_info_dict(info, "landau")
 
@@ -171,7 +171,7 @@ def fix_coulomb_gauge(
     _check_check_every(check_every)
     cdef GaugeTransform gt = GaugeTransform()
     cdef GaugeFixingInfo info = gf_fix_coulomb_gauge(
-        gt.xxx().val(), gf.xxx().val(), max_iter, eps, alpha, verbose, check_every
+        gt.xx, gf.xx, max_iter, eps, alpha, verbose, check_every
     )
     return gt, _get_info_dict(info, "coulomb")
 
@@ -183,7 +183,7 @@ def get_gauge_functional(GaugeField gf, dirs):
     cdef std_vector[Int] c_dirs
     for mu in dirs:
         c_dirs.push_back(mu)
-    return gf_gauge_functional(gf.xxx().val(), c_dirs)
+    return gf_gauge_functional(gf.xx, c_dirs)
 
 def get_gauge_divergence(GaugeField gf, dirs):
     """
@@ -193,7 +193,7 @@ def get_gauge_divergence(GaugeField gf, dirs):
     cdef std_vector[Int] c_dirs
     for mu in dirs:
         c_dirs.push_back(mu)
-    return gf_gauge_divergence(gf.xxx().val(), c_dirs)
+    return gf_gauge_divergence(gf.xx, c_dirs)
 
 def get_unitarity_error(gf):
     """
@@ -209,9 +209,9 @@ def get_unitarity_error(gf):
     hide a type error at the call site.
     """
     if isinstance(gf, GaugeField):
-        return gf_gauge_unitarity_error((<GaugeField>gf).xxx().val())
+        return gf_gauge_unitarity_error((<GaugeField>gf).xx)
     if isinstance(gf, GaugeTransform):
-        return gf_gauge_unitarity_error((<GaugeTransform>gf).xxx().val())
+        return gf_gauge_unitarity_error((<GaugeTransform>gf).xx)
     raise TypeError(
         "get_unitarity_error: expected a GaugeField or a GaugeTransform, got "
         + type(gf).__name__

@@ -13,7 +13,7 @@ Documentation: ``docs/qlat/qlat_qm_action.md``\n
 
 from qlat_utils.all cimport *
 from .field_base cimport FieldBase
-from .field_types cimport FieldRealD
+from .field_types cimport Field
 from . cimport everything as cc
 
 cdef class QMAction:
@@ -96,30 +96,30 @@ cdef class QMAction:
 
     def action_node(self, f):
         assert isinstance(f, FieldBase)
-        return self.xx.action_node((<FieldRealD>f).xx)
+        return cc.qm_action_action_node(self.xx, (<Field>f).xx)
 
     def hmc_m_hamilton_node(self, m):
         assert isinstance(m, FieldBase)
-        return self.xx.hmc_m_hamilton_node((<FieldRealD>m).xx)
+        return cc.qm_action_hmc_m_hamilton_node(self.xx, (<Field>m).xx)
 
     def sum_sq(self, f):
         assert isinstance(f, FieldBase)
-        return self.xx.sum_sq((<FieldRealD>f).xx)
+        return cc.qm_action_sum_sq(self.xx, (<Field>f).xx)
 
     def hmc_set_force(self, force, f):
         assert isinstance(force, FieldBase)
         assert isinstance(f, FieldBase)
-        self.xx.hmc_set_force((<FieldRealD>force).xx, (<FieldRealD>f).xx)
+        cc.qm_action_hmc_set_force(self.xx, (<Field>force).xx, (<Field>f).xx)
 
     def hmc_field_evolve(self, f, m, step_size):
         assert isinstance(f, FieldBase)
         assert isinstance(m, FieldBase)
-        self.xx.hmc_field_evolve(
-            (<FieldRealD>f).xx, (<FieldRealD>m).xx, step_size)
+        cc.qm_action_hmc_field_evolve(
+            self.xx, (<Field>f).xx, (<Field>m).xx, step_size)
 
     def hmc_set_rand_momentum(self, m, RngState rs):
         assert isinstance(m, FieldBase)
-        self.xx.hmc_set_rand_momentum((<FieldRealD>m).xx, rs.xx)
+        cc.qm_action_hmc_set_rand_momentum(self.xx, (<Field>m).xx, rs.xx)
 
 ### -------------------------------------------------------------------
 ### cqlat-compatible entry points

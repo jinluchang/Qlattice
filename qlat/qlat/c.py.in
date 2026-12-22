@@ -16,6 +16,8 @@ type_name_list = [
     'Int32t',
     'Int8t',
     'Char',
+    'Coordinate',
+    'CoordinateD',
     ]
 }}
 
@@ -61,14 +63,6 @@ __all__ += [
         'geo_resize',
         'geo_eo',
         ]
-
-{{for name in type_name_list}}
-__all__ += [
-        'Field{{name}}',
-        'SelectedField{{name}}',
-        'SelectedPoints{{name}}',
-        ]
-{{endfor}}
 
 __all__ += [
         'Field',

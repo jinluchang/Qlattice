@@ -1,6 +1,5 @@
 from . cimport everything as cqlat
-from .field_types cimport FieldColorMatrix
+from .field_types cimport Field
 
-cdef class GaugeMomentum(FieldColorMatrix):
-
-    cdef cqlat.HandleGeneric[cqlat.GaugeMomentum] xxx(self)
+cdef class GaugeMomentum(Field):
+    pass

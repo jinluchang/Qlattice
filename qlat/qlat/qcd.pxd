@@ -1,10 +1,8 @@
 from . cimport everything as cqlat
-from .field_types cimport FieldColorMatrix
+from .field_types cimport Field
 
-cdef class GaugeField(FieldColorMatrix):
+cdef class GaugeField(Field):
+    pass
 
-    cdef cqlat.HandleGeneric[cqlat.GaugeField] xxx(self)
-
-cdef class GaugeTransform(FieldColorMatrix):
-
-    cdef cqlat.HandleGeneric[cqlat.GaugeTransform] xxx(self)
+cdef class GaugeTransform(Field):
+    pass

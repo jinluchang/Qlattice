@@ -10,37 +10,31 @@ import math
 
 class q:
     from qlat_utils import (
-        timer,
+        ElemTypeRealD,
         displayln_info,
+        timer,
     )
-    from .geometry import (
-        geo_resize,
-    )
+
     from .field_base import (
         FieldBase,
         SelectedFieldBase,
         SelectedPointsBase,
-    )
-    from .field_types import (
-        FieldRealD,
-    )
-    from .selected_field_types import (
-        SelectedFieldRealD,
-    )
-    from .selected_points_types import (
-        SelectedPointsRealD,
     )
     from .field_utils import (
         sqrt_field_real_d,
         sqrt_selected_field_real_d,
         sqrt_selected_points_real_d,
     )
+    from .geometry import (
+        geo_resize,
+    )
 
 def field_expanded(f, expansion_left, expansion_right):
     geo = f.geo
     multiplicity = f.multiplicity
     geo_e = q.geo_resize(geo, expansion_left, expansion_right)
-    f_e = type(f)(geo_e, multiplicity)
+    assert isinstance(f, q.FieldBase)
+    f_e = type(f)(dtype=f.ctype, geo=geo_e, multiplicity=multiplicity)
     f_e @= f
     return f_e
 
@@ -174,11 +168,11 @@ def qnorm_field(f):
 
 @q.timer
 def sqrt_field(f):
-    if isinstance(f, q.FieldRealD):
+    if isinstance(f, q.FieldBase) and f.ctype is q.ElemTypeRealD:
         f_ret = q.sqrt_field_real_d(f)
-    elif isinstance(f, q.SelectedFieldRealD):
+    elif isinstance(f, q.SelectedFieldBase) and f.ctype is q.ElemTypeRealD:
         f_ret = q.sqrt_selected_field_real_d(f)
-    elif isinstance(f, q.SelectedPointsRealD):
+    elif isinstance(f, q.SelectedPointsBase) and f.ctype is q.ElemTypeRealD:
         f_ret = q.sqrt_selected_points_real_d(f)
     else:
         q.displayln_info("sqrt_field:", type(f))

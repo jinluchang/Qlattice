@@ -6,11 +6,12 @@ Documentation: ``docs/qlat_gpt.md``\n
 .. note:: Update the documentation when updating this source file.
 """
 
-import gpt as g
-import qlat as q
 import math
-
 import textwrap
+
+import gpt as g
+
+import qlat as q
 
 def mk_grid(geo=None):
     if geo is None:
@@ -136,7 +137,7 @@ def qlat_from_gpt_gauge_field(gpt_gf):
     tag = "qlat_from_gpt"
     plan = get_qlat_gpt_copy_plan(ctype, total_site, multiplicity, tag)
     geo = q.Geometry(total_site)
-    fs = [q.FieldColorMatrix(geo, 1) for i in range(4)]
+    fs = [q.Field(q.ElemTypeColorMatrix, geo, 1) for i in range(4)]
     assert len(fs) == 4
     for i in range(4):
         plan(memoryview(fs[i]), gpt_gf[i])
@@ -259,25 +260,25 @@ def qlat_from_gpt_complex(gpt_fcs):
     plan = get_qlat_gpt_copy_plan(ctype, total_site, multiplicity, tag)
     geo = q.Geometry(total_site)
     n = len(gpt_fcs)
-    fs = [q.FieldComplexD(geo, multiplicity) for i in range(n)]
+    fs = [q.Field(q.ElemTypeComplexD, geo, multiplicity) for i in range(n)]
     for i in range(n):
-        plan(memoryview(fs), gpt_fcs[i])
+        plan(memoryview(fs[i]), gpt_fcs[i])
     if n == 1:
         return fs[0]
-    ff = q.FieldComplexD(q.Geometry(total_site), n)
+    ff = q.Field(q.ElemTypeComplexD, q.Geometry(total_site), n)
     q.merge_fields(ff, fs)
     return ff
 
 @q.timer
 def gpt_from_qlat_complex(fc):
-    assert isinstance(fc, q.FieldComplexD)
+    assert isinstance(fc, q.Field) and fc.ctype is q.ElemTypeComplexD
     geo = fc.geo
     ctype = q.ElemTypeComplexD
     total_site = geo.total_site
     multiplicity = 1
     tag = "gpt_from_qlat"
     plan = get_qlat_gpt_copy_plan(ctype, total_site, multiplicity, tag)
-    n = geo.multiplicity
+    n = fc.multiplicity
     fs = [
         None,
     ] * n
@@ -288,27 +289,21 @@ def gpt_from_qlat_complex(fc):
     ] * n
     for i in range(n):
         gpt_fcs[i] = g.complex(grid)
-        plan(gpt_fcs[i], memoryview(fs))
+        plan(gpt_fcs[i], memoryview(fs[i]))
         fs[i] = None
     return gpt_fcs
 
 def is_gpt_prop(obj):
-    if (
+    return bool(
         isinstance(obj, g.core.lattice)
         and obj.describe() == "ot_matrix_spin_color(4,3);none"
-    ):
-        return True
-    else:
-        return False
+    )
 
 def is_gpt_ff4d(obj):
-    if (
+    return bool(
         isinstance(obj, g.core.lattice)
         and obj.describe() == "ot_vector_spin_color(4,3);none"
-    ):
-        return True
-    else:
-        return False
+    )
 
 def is_gpt_gauge_field(obj):
     if isinstance(obj, list) and len(obj) == 4:
@@ -323,13 +318,10 @@ def is_gpt_gauge_field(obj):
         return False
 
 def is_gpt_gauge_transform(obj):
-    if (
+    return bool(
         isinstance(obj, g.core.lattice)
         and obj.describe() == "ot_matrix_su_n_fundamental_group(3);none"
-    ):
-        return True
-    else:
-        return False
+    )
 
 def is_gpt_complex(obj):
     if isinstance(obj, list):
@@ -370,7 +362,7 @@ def gpt_from_qlat(obj):
         return gpt_from_qlat_gauge_field(obj)
     elif isinstance(obj, q.FermionField4d):
         return gpt_from_qlat_ff4d(obj)
-    elif isinstance(obj, q.FieldComplexD):
+    elif isinstance(obj, q.Field) and obj.ctype is q.ElemTypeComplexD:
         return gpt_from_qlat_complex(obj)
     elif isinstance(obj, list):
         return [gpt_from_qlat(p) for p in obj]
@@ -411,11 +403,7 @@ class InverterGPT(q.Inverter):
         )
 
     def __mul__(self, prop_src):
-        assert (
-            isinstance(prop_src, q.Prop)
-            or isinstance(prop_src, q.FermionField4d)
-            or isinstance(prop_src, list)
-        )
+        assert isinstance(prop_src, (q.Prop, q.FermionField4d, list))
         self.timer.start()
         g_src = gpt_from_qlat(prop_src)
         g_sol = gpt_invert(g_src, self.inverter, self.gpt_timer)
@@ -609,7 +597,6 @@ class non_linear_cg(g.algorithms.base_iterative):
             for i in range(self.maxiter):
                 d = f.gradient(x, dx)
                 assert isinstance(d, list)
-                #
                 if s_last is None:
                     beta = 0
                     s = d
@@ -619,38 +606,30 @@ class non_linear_cg(g.algorithms.base_iterative):
                         s[nu] = g(d[nu] + beta * s_last[nu])
                         if hasattr(s[nu].otype, "project"):
                             s[nu] = g.project(s[nu], "defect")
-                #
                 c = self.line_search(
                     s, x, dx, d, f.gradient, -self.step, max_c=self.max_c
                 )
-                #
                 rs = (
                     sum(g.norm2(d)) / sum([s.grid.gsites * s.otype.nfloats for s in d])
                 ) ** 0.5
-                #
                 if c is None or math.isnan(c):
                     self.log(
                         f"non_linear_cg: rank={g.rank()} c={c} reset s. iteration {i}: f(x) = {f(x):.15e}, |df|/sqrt(dof) = {rs:e}, beta = {beta}"
                     )
                     return False
-                #
                 for nu, x_mu in enumerate(dx):
                     x_mu @= g.group.compose(-self.step * c * s[nu], x_mu)
                     x_mu @= g.project(x_mu, "defect")
-                #
                 self.log_convergence(i, rs, self.eps)
-                #
                 if i % self.nf == 0:
                     self.log(
                         f"iteration {i}: f(x) = {f(x):.15e}, |df|/sqrt(dof) = {rs:e}, beta = {beta}, step = {c * self.step}"
                     )
-                #
                 if rs <= self.eps:
                     self.log(
                         f"converged in {i + 1} iterations: f(x) = {f(x):.15e}, |df|/sqrt(dof) = {rs:e}"
                     )
                     return True
-                #
                 if abs(c) > self.max_c:
                     d_last = None
                     s_last = None
@@ -658,12 +637,11 @@ class non_linear_cg(g.algorithms.base_iterative):
                 # keep last search direction
                 d_last = d
                 s_last = s
-                #
             self.log(
                 f"NOT converged in {i + 1} iterations;  |df|/sqrt(dof) = {rs:e} / {self.eps:e}"
             )
             return False
-            #
+        #
         return opt
 
 ###
@@ -700,7 +678,6 @@ def gauge_fix_coulomb(
     )
     # create rng if needed
     rng = None if rng_seed is None else g.random(rng_seed)
-    #
     if gt is None:
         gtu = q.GaugeTransform(gf.geo)
         gtu.set_unit()
@@ -726,7 +703,6 @@ def gauge_fix_coulomb(
             3,
         )
     split_grid = Usep[0][0].grid.split(mpi_split, Usep[0][0].grid.fdimensions)
-    #
     g.message("Split grid")
     Usep_split = [g.split(Usep[mu], split_grid, cache) for mu in range(3)]
     Vt_split = g.split(Vt, split_grid, cache)
@@ -774,13 +750,10 @@ def gauge_fix_coulomb(
     #
     for t in range(Nt_split):
         fix_t_slice(t)
-    #
     g.message("Unsplit")
     g.unsplit(Vt, Vt_split, cache)
-    #
     g.message("Project to group (should only remove rounding errors)")
     Vt = [g.project(vt, "defect") for vt in Vt]
-    #
     g.message("Test")
     # test results
     s = 0.0

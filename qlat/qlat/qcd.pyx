@@ -12,11 +12,7 @@ Documentation: ``docs/qlat/qlat_qcd.md``\n
 from qlat_utils.all cimport *
 from . cimport everything as cc
 from .geometry cimport Geometry
-from .field_types cimport (
-    FieldRealD,
-    FieldColorMatrix,
-    FieldComplexD,
-)
+from .field_types cimport Field
 from .propagator cimport (
     Prop,
     SelProp,
@@ -39,15 +35,23 @@ class q:
 
 import numpy as np
 
-cdef class GaugeField(FieldColorMatrix):
+cdef class GaugeField(Field):
 
-    def __init__(self, Geometry geo=None, multiplicity=4):
-        assert multiplicity == 4
-        super().__init__(geo, 4)
-
-    cdef cc.HandleGeneric[cc.GaugeField] xxx(self):
-        assert self.xx.multiplicity == 4 or self.xx.multiplicity == 0
-        return cc.HandleGeneric[cc.GaugeField](<cc.GaugeField&>self.xx)
+    def __init__(self, *args, dtype=None, geo=None, multiplicity=None):
+        cdef object rest = list(args)
+        if dtype is not None and dtype is not ElemTypeColorMatrix:
+            raise ValueError(f"GaugeField: dtype must be ElemTypeColorMatrix, got {dtype}")
+        if geo is None and len(rest) > 0:
+            geo = rest.pop(0)
+        if multiplicity is None and len(rest) > 0:
+            multiplicity = rest.pop(0)
+        if len(rest) > 0:
+            raise TypeError(f"GaugeField: too many arguments {args}")
+        if multiplicity is None:
+            multiplicity = 4
+        if multiplicity != 4:
+            raise ValueError(f"GaugeField: multiplicity must be 4, got {multiplicity}")
+        super().__init__(dtype=ElemTypeColorMatrix, geo=geo, multiplicity=4)
 
     @q.timer
     def save(self, path):
@@ -55,7 +59,7 @@ cdef class GaugeField(FieldColorMatrix):
         Save with the standard NERSC format
         """
         cdef bytes path_b = as_bytes(path)
-        return cc.save_gauge_field(self.xxx().val(), path_b)
+        return cc.save_gauge_field(self.xx, path_b)
 
     @q.timer
     def load(self, path):
@@ -63,7 +67,7 @@ cdef class GaugeField(FieldColorMatrix):
         Load with the standard NERSC format
         """
         cdef bytes path_b = as_bytes(path)
-        return cc.load_gauge_field(self.xxx().val(), path_b)
+        return cc.load_gauge_field(self.xx, path_b)
 
     def set_rand(self, RngState rng, cc.RealD sigma=0.5, cc.Int n_step=1):
         set_g_rand_color_matrix_field(self, rng, sigma, n_step)
@@ -78,7 +82,7 @@ cdef class GaugeField(FieldColorMatrix):
         `gf_ape_smear(gf, 0.0, 1)`; `tolerance` is the trace-gain threshold of
         the SU(2) subgroup sweep.
         """
-        cc.gf_su_projection(self.xxx().val(), tolerance)
+        cc.gf_su_projection(self.xx, tolerance)
 
     def plaq(self):
         return gf_avg_plaq(self)
@@ -97,15 +101,23 @@ cdef class GaugeField(FieldColorMatrix):
 
 ###
 
-cdef class GaugeTransform(FieldColorMatrix):
+cdef class GaugeTransform(Field):
 
-    def __init__(self, Geometry geo=None, multiplicity=1):
-        assert multiplicity == 1
-        super().__init__(geo, 1)
-
-    cdef cc.HandleGeneric[cc.GaugeTransform] xxx(self):
-        assert self.xx.multiplicity == 1 or self.xx.multiplicity == 0
-        return cc.HandleGeneric[cc.GaugeTransform](<cc.GaugeTransform&>self.xx)
+    def __init__(self, *args, dtype=None, geo=None, multiplicity=None):
+        cdef object rest = list(args)
+        if dtype is not None and dtype is not ElemTypeColorMatrix:
+            raise ValueError(f"GaugeTransform: dtype must be ElemTypeColorMatrix, got {dtype}")
+        if geo is None and len(rest) > 0:
+            geo = rest.pop(0)
+        if multiplicity is None and len(rest) > 0:
+            multiplicity = rest.pop(0)
+        if len(rest) > 0:
+            raise TypeError(f"GaugeTransform: too many arguments {args}")
+        if multiplicity is None:
+            multiplicity = 1
+        if multiplicity != 1:
+            raise ValueError(f"GaugeTransform: multiplicity must be 1, got {multiplicity}")
+        super().__init__(dtype=ElemTypeColorMatrix, geo=geo, multiplicity=1)
 
     @q.timer
     def save(self, path):
@@ -127,7 +139,7 @@ cdef class GaugeTransform(FieldColorMatrix):
         Save with the format used in CPS
         """
         cdef bytes path_b = as_bytes(path)
-        return cc.save_gauge_transform_cps(self.xxx().val(), path_b)
+        return cc.save_gauge_transform_cps(self.xx, path_b)
 
     @q.timer
     def load_cps(self, path):
@@ -135,7 +147,7 @@ cdef class GaugeTransform(FieldColorMatrix):
         Load with the format used in CPS
         """
         cdef bytes path_b = as_bytes(path)
-        return cc.load_gauge_transform_cps(self.xxx().val(), path_b)
+        return cc.load_gauge_transform_cps(self.xx, path_b)
 
     def set_rand(self, RngState rng, cc.RealD sigma=0.5, cc.Int n_step=1):
         set_g_rand_color_matrix_field(self, rng, sigma, n_step)
@@ -163,34 +175,34 @@ cdef class GaugeTransform(FieldColorMatrix):
         if isinstance(other, GaugeTransform):
             gt1 = other
             gt = GaugeTransform()
-            cc.gt_apply_gauge_transformation(gt.xxx().val(), gt1.xxx().val(), self.xxx().val())
+            cc.gt_apply_gauge_transformation(gt.xx, gt1.xx, self.xx)
             return gt
         elif isinstance(other, GaugeField):
             gf1 = other
             gf = GaugeField()
-            cc.gf_apply_gauge_transformation(gf.xxx().val(), gf1.xxx().val(), self.xxx().val(), False)
+            cc.gf_apply_gauge_transformation(gf.xx, gf1.xx, self.xx, False)
             return gf
         elif isinstance(other, Prop):
             prop1 = other
             prop = Prop()
-            cc.prop_apply_gauge_transformation(prop.xxx().val(), prop1.xxx().val(), self.xxx().val())
+            cc.prop_apply_gauge_transformation(prop.xx, prop1.xx, self.xx)
             return prop
         elif isinstance(other, SelProp):
             s_prop1 = other
             fsel = other.fsel
             s_prop = SelProp(fsel)
-            cc.prop_apply_gauge_transformation(s_prop.xx, s_prop1.xx, self.xxx().val(), fsel.xx)
+            cc.prop_apply_gauge_transformation(s_prop.xx, s_prop1.xx, self.xx, fsel.xx)
             return s_prop
         elif isinstance(other, PselProp):
             ps_prop1 = other
             psel = other.psel
             ps_prop = PselProp(psel)
-            cc.prop_apply_gauge_transformation(ps_prop.xx, ps_prop1.xx, self.xxx().val(), psel.xx)
+            cc.prop_apply_gauge_transformation(ps_prop.xx, ps_prop1.xx, self.xx, psel.xx)
             return ps_prop
         elif isinstance(other, FermionField4d):
             ff1 = other
             ff = FermionField4d()
-            cc.ff_apply_gauge_transformation(ff.xxx().val(), ff1.xxx().val(), self.xxx().val())
+            cc.ff_apply_gauge_transformation(ff.xx, ff1.xx, self.xx)
             return ff
         elif isinstance(other, list):
             return [ self * p for p in other ]
@@ -199,36 +211,36 @@ cdef class GaugeTransform(FieldColorMatrix):
 
     def inv(self):
         cdef GaugeTransform gt_inv = GaugeTransform()
-        cc.gt_invert(gt_inv.xxx().val(), self.xxx().val())
+        cc.gt_invert(gt_inv.xx, self.xx)
         return gt_inv
 
 ###
 
 def gf_avg_plaq(GaugeField gf):
     assert gf is not None
-    return cc.gf_avg_plaq(gf.xxx().val())
+    return cc.gf_avg_plaq(gf.xx)
 
 def gf_avg_spatial_plaq(GaugeField gf):
     assert gf is not None
-    return cc.gf_avg_spatial_plaq(gf.xxx().val())
+    return cc.gf_avg_spatial_plaq(gf.xx)
 
 def gf_avg_link_trace(GaugeField gf):
     assert gf is not None
-    return cc.gf_avg_link_trace(gf.xxx().val())
+    return cc.gf_avg_link_trace(gf.xx)
 
 def gf_plaq_field(GaugeField gf):
     assert gf is not None
-    cdef FieldRealD f_plaq = FieldRealD()
-    cc.gf_plaq_field(f_plaq.xx, gf.xxx().val())
+    cdef Field f_plaq = Field(dtype=ElemTypeRealD)
+    cc.gf_plaq_field(f_plaq.xx, gf.xx)
     return f_plaq
 
 @q.timer
-def set_tr_less_anti_herm_matrix(FieldColorMatrix fc):
+def set_tr_less_anti_herm_matrix(Field fc):
     cc.make_tr_less_anti_herm_matrix(fc.xx)
 
 def gf_wilson_line_no_comm(wlf, m, gf_ext, path, path_n=None):
     """
-    wlf = FieldColorMatrix(geo)
+    wlf = Field(dtype=ElemTypeColorMatrix, geo=geo)
     will only modify the m'th component
     e.g. path = [ mu, mu, nu, -mu-1, -mu-1, ]
     e.g. path = [ mu, nu, -mu-1, ], path_n = [ 2, 1, 2, ]
@@ -236,24 +248,23 @@ def gf_wilson_line_no_comm(wlf, m, gf_ext, path, path_n=None):
     cdef cc.std_vector[cc.Int] path_v = cc.std_vector[cc.Int]()
     cdef cc.std_vector[cc.Int] path_n_v = cc.std_vector[cc.Int]()
     cdef Py_ssize_t i
+    cdef Field wlf_f = wlf
+    cdef GaugeField gf_f = gf_ext
     for i in range(len(path)):
         path_v.push_back(path[i])
     if path_n is None:
-        cc.gf_wilson_line_no_comm((<FieldColorMatrix>wlf).xx, m,
-                                  (<GaugeField>gf_ext).xxx().val(), path_v)
+        cc.gf_wilson_line_no_comm(wlf_f.xx, m, gf_f.xx, path_v)
     else:
         for i in range(len(path_n)):
             path_n_v.push_back(path_n[i])
-        cc.gf_wilson_line_no_comm((<FieldColorMatrix>wlf).xx, m,
-                                  (<GaugeField>gf_ext).xxx().val(), path_v,
-                                  path_n_v)
+        cc.gf_wilson_line_no_comm(wlf_f.xx, m, gf_f.xx, path_v, path_n_v)
 
 def gf_avg_wilson_loop_normalized_tr(GaugeField gf, int l, int t):
     cdef cc.PyComplexD tr = cc.pycc_d(
-        cc.matrix_trace(cc.gf_avg_wilson_loop(gf.xxx().val(), l, t)))
+        cc.matrix_trace(cc.gf_avg_wilson_loop(gf.xx, l, t)))
     return tr.real / 3.0
 
-def set_g_rand_color_matrix_field(FieldColorMatrix fc, RngState rng,
+def set_g_rand_color_matrix_field(Field fc, RngState rng,
                                   cc.RealD sigma, cc.Int n_steps=1):
     cc.set_g_rand_color_matrix_field(fc.xx, rng.xx, sigma, n_steps)
 
@@ -261,7 +272,7 @@ def gf_twist_boundary_at_boundary(GaugeField gf, cc.RealD lmom=-0.5, int mu=3):
     """
     modify gf in place
     """
-    cc.py_twist_boundary_at_boundary(gf.xxx().val(), lmom, mu)
+    cc.py_twist_boundary_at_boundary(gf.xx, lmom, mu)
 
 ### -------------------------------------------------------------------
 ### cqlat-compatible entry points
@@ -271,14 +282,14 @@ def save_gauge_transform_cps(GaugeTransform gt, path):
     Save a GaugeTransform with the format used in CPS.
     """
     cdef bytes path_b = as_bytes(path)
-    return cc.save_gauge_transform_cps(gt.xxx().val(), path_b)
+    return cc.save_gauge_transform_cps(gt.xx, path_b)
 
 def load_gauge_transform_cps(GaugeTransform gt, path):
     """
     Load a GaugeTransform with the format used in CPS.
     """
     cdef bytes path_b = as_bytes(path)
-    return cc.load_gauge_transform_cps(gt.xxx().val(), path_b)
+    return cc.load_gauge_transform_cps(gt.xx, path_b)
 
 def gf_reduce_half(GaugeField gf):
     """
@@ -288,14 +299,14 @@ def gf_reduce_half(GaugeField gf):
     `gf_reduce_half(gf.shift())`
     """
     cdef GaugeField hgf = GaugeField()
-    cc.gf_reduce_half(hgf.xxx().val(), gf.xxx().val())
+    cc.gf_reduce_half(hgf.xx, gf.xx)
     return hgf
 
 ###
 
 @q.timer
 def invert_dwf_qed(
-        FieldComplexD f_in4d, FieldComplexD gf1,
+        Field f_in4d, Field gf1,
         cc.RealD mass, cc.RealD m5, cc.Int ls,
         *,
         t_wick_phase_factor_arr=None,
@@ -309,7 +320,7 @@ def invert_dwf_qed(
     #
     gf1 = q.mk_left_expanded_field(gf)
     """
-    cdef FieldComplexD f_out4d = FieldComplexD()
+    cdef Field f_out4d = Field(dtype=ElemTypeComplexD)
     cdef cc.vector[cc.ComplexD] t_wick_phase_factor_vec = cc.vector[cc.ComplexD]()
     cdef cc.Int t_size
     cdef cc.Int i
@@ -325,7 +336,7 @@ def invert_dwf_qed(
 
 @q.timer
 def cg_with_m_dwf_qed(
-        FieldComplexD f_in5d, FieldComplexD gf1,
+        Field f_in5d, Field gf1,
         cc.RealD mass, cc.RealD m5, cc.Int ls,
         *,
         t_wick_phase_factor_arr=None,
@@ -338,7 +349,7 @@ def cg_with_m_dwf_qed(
     #
     gf1 = q.mk_left_expanded_field(gf)
     """
-    cdef FieldComplexD f_out5d = FieldComplexD()
+    cdef Field f_out5d = Field(dtype=ElemTypeComplexD)
     cdef cc.vector[cc.ComplexD] t_wick_phase_factor_vec = cc.vector[cc.ComplexD]()
     cdef cc.Int t_size
     cdef cc.Int i
@@ -354,7 +365,7 @@ def cg_with_m_dwf_qed(
 
 @q.timer
 def multiply_m_dwf_qed(
-        FieldComplexD f_in5d, FieldComplexD gf1,
+        Field f_in5d, Field gf1,
         cc.RealD mass, cc.RealD m5, cc.Int ls,
         *,
         t_wick_phase_factor_arr=None,
@@ -363,7 +374,7 @@ def multiply_m_dwf_qed(
     """
     gf1 = q.mk_left_expanded_field(gf)
     """
-    cdef FieldComplexD f_out5d = FieldComplexD()
+    cdef Field f_out5d = Field(dtype=ElemTypeComplexD)
     cdef cc.vector[cc.ComplexD] t_wick_phase_factor_vec = cc.vector[cc.ComplexD]()
     cdef cc.Int t_size
     cdef cc.Int i

@@ -11,32 +11,33 @@ Documentation: ``docs/qlat/qlat_flow_scale.md``\n
 import numpy as np
 
 class q:
-    from qlat_utils import (
-        timer,
-        displayln_info,
-        TimerFork,
-        timer_display,
-        set_verbose_level,
-        cache_call,
-        get_fname,
-        does_file_exist_qar_sync_node,
-        json_results_append,
-        save_pickle_obj,
-        RngState,
-        is_test,
-        get_data_sig_arr,
-        Coordinate,
-    )
-
     from qlat.c import (
-        FieldRealD,
         GaugeField,
         Geometry,
-        gf_plaq_flow_force,
-        gf_plaq_field,
         gf_energy_density_dir_field,
         gf_evolve,
+        gf_plaq_field,
+        gf_plaq_flow_force,
     )
+    from qlat_utils import (
+        Coordinate,
+        ElemTypeRealD,
+        RngState,
+        TimerFork,
+        cache_call,
+        displayln_info,
+        does_file_exist_qar_sync_node,
+        get_data_sig_arr,
+        get_fname,
+        is_test,
+        json_results_append,
+        save_pickle_obj,
+        set_verbose_level,
+        timer,
+        timer_display,
+    )
+
+    from .field_types import Field
 
 ### --------------------------------------
 
@@ -59,7 +60,7 @@ def get_plaq_factor_for_gf_scale_flow(total_site, is_spatial, t_dir):
     """
     assert isinstance(total_site, tuple)
     geo = q.Geometry(q.Coordinate(total_site))
-    plaq_factor = q.FieldRealD(geo, 6)
+    plaq_factor = q.Field(dtype=q.ElemTypeRealD, geo=geo, multiplicity=6)
     if is_spatial:
         plaq_factor.set_zero()
         pfv = plaq_factor[:]
@@ -203,14 +204,14 @@ def gf_flow_record(
     """
     if flow_time is None:
         flow_time = flow_time_default
-    params = dict(
-        step_size=step_size,
-        num_step=num_step,
-        flow_time=flow_time,
-        is_spatial=is_spatial,
-        t_dir=t_dir,
-        integrator_type=integrator_type,
-    )
+    params = {
+        "step_size": step_size,
+        "num_step": num_step,
+        "flow_time": flow_time,
+        "is_spatial": is_spatial,
+        "t_dir": t_dir,
+        "integrator_type": integrator_type,
+    }
     info_list = []
     for i in range(num_step):
         q.gf_flow_scale(
@@ -224,25 +225,25 @@ def gf_flow_record(
         flow_time += step_size
         plaq_tslice = gf_plaq_tslice(gf)
         energy_density_dir_tslice = gf_energy_density_dir_tslice(gf)
-        info = dict(
-            flow_time=flow_time,
-            plaq_tslice=plaq_tslice,
-            energy_density_dir_tslice=energy_density_dir_tslice,
-        )
+        info = {
+            "flow_time": flow_time,
+            "plaq_tslice": plaq_tslice,
+            "energy_density_dir_tslice": energy_density_dir_tslice,
+        }
         info_list.append(info)
-    obj_record = dict(
-        info_list=info_list,
-        params=params,
-    )
+    obj_record = {
+        "info_list": info_list,
+        "params": params,
+    }
     return obj_record
 
-default_run_flow_scale_params = dict(
-    step_size=0.05,
-    num_step=400,
-    is_spatial=False,
-    t_dir=3,
-    integrator_type="runge-kutta",
-)
+default_run_flow_scale_params = {
+    "step_size": 0.05,
+    "num_step": 400,
+    "is_spatial": False,
+    "t_dir": 3,
+    "integrator_type": "runge-kutta",
+}
 
 @q.timer(is_timer_fork=True)
 def run_flow_scale(fn_out, *, get_gf=None, fn_gf=None, params=None):

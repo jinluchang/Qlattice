@@ -1,24 +1,19 @@
 from . cimport everything as cqlat
-from .field_types cimport FieldWilsonMatrix, FieldWilsonVector, FieldSpinMatrix
-from .selected_field_types cimport SelectedFieldWilsonMatrix, SelectedFieldSpinMatrix
-from .selected_points_types cimport SelectedPointsWilsonMatrix, SelectedPointsSpinMatrix
+from .field_types cimport Field
+from .selected_field_types cimport SelectedField
+from .selected_points_types cimport SelectedPoints
 
-cdef class Prop(FieldWilsonMatrix):
+cdef class Prop(Field):
+    pass
 
-    cdef cqlat.HandleGeneric[cqlat.Prop] xxx(self)
+cdef class SelProp(SelectedField):
+    pass
 
-cdef class SelProp(SelectedFieldWilsonMatrix):
+cdef class PselProp(SelectedPoints):
+    pass
 
-    cdef cqlat.HandleGeneric[cqlat.SelProp] xxx(self)
+cdef class FermionField4d(Field):
+    pass
 
-cdef class PselProp(SelectedPointsWilsonMatrix):
-
-    cdef cqlat.HandleGeneric[cqlat.PselProp] xxx(self)
-
-cdef class FermionField4d(FieldWilsonVector):
-
-    cdef cqlat.HandleGeneric[cqlat.FermionField4d] xxx(self)
-
-cdef class SpinProp(FieldSpinMatrix):
-
-    cdef cqlat.HandleGeneric[cqlat.SpinProp] xxx(self)
+cdef class SpinProp(Field):
+    pass

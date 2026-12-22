@@ -17,9 +17,7 @@ Documentation: ``docs/qlat/qlat_propagator.md``\n
 from qlat_utils.all cimport *
 from . cimport everything as cc
 from .geometry cimport Geometry
-from .field_types cimport (
-        FieldComplexD,
-        )
+from .field_types cimport Field
 from .field_selection cimport (
         FieldSelection,
         PointsSelection,
@@ -35,15 +33,23 @@ class q:
 
 import numpy as np
 
-cdef class Prop(FieldWilsonMatrix):
+cdef class Prop(Field):
 
-    def __init__(self, Geometry geo=None, multiplicity=1):
-        assert multiplicity == 1
-        super().__init__(geo, 1)
-
-    cdef cc.HandleGeneric[cc.Prop] xxx(self):
-        assert self.xx.multiplicity == 1 or self.xx.multiplicity == 0
-        return cc.HandleGeneric[cc.Prop](<cc.Prop&>self.xx)
+    def __init__(self, *args, dtype=None, geo=None, multiplicity=None):
+        cdef object rest = list(args)
+        if dtype is not None and dtype is not ElemTypeWilsonMatrix:
+            raise ValueError(f"Prop: dtype must be ElemTypeWilsonMatrix, got {dtype}")
+        if geo is None and len(rest) > 0:
+            geo = rest.pop(0)
+        if multiplicity is None and len(rest) > 0:
+            multiplicity = rest.pop(0)
+        if len(rest) > 0:
+            raise TypeError(f"Prop: too many arguments {args}")
+        if multiplicity is None:
+            multiplicity = 1
+        if multiplicity != 1:
+            raise ValueError(f"Prop: multiplicity must be 1, got {multiplicity}")
+        super().__init__(dtype=ElemTypeWilsonMatrix, geo=geo, multiplicity=1)
 
     def get_elem_wm(self, cc.Long index, int m=0):
         cdef WilsonMatrix wm = WilsonMatrix()
@@ -63,22 +69,30 @@ cdef class Prop(FieldWilsonMatrix):
         super().__setstate__(state)
 
     def glb_sum_tslice(self, *, cc.Int t_dir=3):
-        cdef SelectedPointsWilsonMatrix sp = super().glb_sum_tslice(t_dir=t_dir)
+        cdef SelectedPoints sp = <SelectedPoints>super().glb_sum_tslice(t_dir=t_dir)
         cdef PselProp sp_prop = PselProp(sp.psel)
         sp_prop @= sp
         return sp_prop
 
 ###
 
-cdef class SelProp(SelectedFieldWilsonMatrix):
+cdef class SelProp(SelectedField):
 
-    def __init__(self, FieldSelection fsel=None, multiplicity=1):
-        assert multiplicity == 1
-        super().__init__(fsel, 1)
-
-    cdef cc.HandleGeneric[cc.SelProp] xxx(self):
-        assert self.xx.multiplicity == 1 or self.xx.multiplicity == 0
-        return cc.HandleGeneric[cc.SelProp](<cc.SelProp&>self.xx)
+    def __init__(self, *args, dtype=None, fsel=None, multiplicity=None):
+        cdef object rest = list(args)
+        if dtype is not None and dtype is not ElemTypeWilsonMatrix:
+            raise ValueError(f"SelProp: dtype must be ElemTypeWilsonMatrix, got {dtype}")
+        if fsel is None and len(rest) > 0:
+            fsel = rest.pop(0)
+        if multiplicity is None and len(rest) > 0:
+            multiplicity = rest.pop(0)
+        if len(rest) > 0:
+            raise TypeError(f"SelProp: too many arguments {args}")
+        if multiplicity is None:
+            multiplicity = 1
+        if multiplicity != 1:
+            raise ValueError(f"SelProp: multiplicity must be 1, got {multiplicity}")
+        super().__init__(dtype=ElemTypeWilsonMatrix, fsel=fsel, multiplicity=1)
 
     def get_elem_wm(self, cc.Long idx, int m=0):
         cdef WilsonMatrix wm = WilsonMatrix()
@@ -99,27 +113,24 @@ cdef class SelProp(SelectedFieldWilsonMatrix):
 
 ###
 
-cdef class PselProp(SelectedPointsWilsonMatrix):
+cdef class PselProp(SelectedPoints):
 
-    def __init__(self, *args):
-        cdef cc.Int len_args = len(args)
-        if len_args == 0:
-            super().__init__()
-        elif isinstance(args[0], PointsSelection):
-            if len(args) == 1:
-                psel, = args
+    def __init__(self, *args, dtype=None, **kwargs):
+        if dtype is not None and dtype is not ElemTypeWilsonMatrix:
+            raise ValueError(f"PselProp: dtype must be ElemTypeWilsonMatrix, got {dtype}")
+        has_psel_arg = len(args) > 0 and isinstance(args[0], PointsSelection)
+        has_psel_kw = "psel" in kwargs and isinstance(kwargs["psel"], PointsSelection)
+        if (has_psel_arg and len(args) == 1) or (len(args) == 0 and has_psel_kw):
+            if "multiplicity" in kwargs:
+                if kwargs["multiplicity"] != 1:
+                    raise ValueError(
+                        f"PselProp: multiplicity must be 1, got {kwargs['multiplicity']}"
+                    )
             else:
-                psel, multiplicity, = args
-                assert multiplicity == 1
-            super().__init__(psel, 1)
-        elif isinstance(args[0], SelProp):
-            super().__init__(*args)
-        else:
-            assert False
-
-    cdef cc.HandleGeneric[cc.PselProp] xxx(self):
-        assert self.xx.multiplicity == 1 or self.xx.multiplicity == 0
-        return cc.HandleGeneric[cc.PselProp](<cc.PselProp&>self.xx)
+                kwargs["multiplicity"] = 1
+        elif len(args) == 2 and has_psel_arg and args[1] != 1:
+            raise ValueError(f"PselProp: multiplicity must be 1, got {args[1]}")
+        super().__init__(*args, dtype=ElemTypeWilsonMatrix, **kwargs)
 
     def get_elem_wm(self, cc.Long idx, int m=0):
         cdef WilsonMatrix wm = WilsonMatrix()
@@ -140,15 +151,23 @@ cdef class PselProp(SelectedPointsWilsonMatrix):
 
 ###
 
-cdef class SpinProp(FieldSpinMatrix):
+cdef class SpinProp(Field):
 
-    def __init__(self, Geometry geo=None, multiplicity=1):
-        assert multiplicity == 1
-        super().__init__(geo, 1)
-
-    cdef cc.HandleGeneric[cc.SpinProp] xxx(self):
-        assert self.xx.multiplicity == 1 or self.xx.multiplicity == 0
-        return cc.HandleGeneric[cc.SpinProp](<cc.SpinProp&>self.xx)
+    def __init__(self, *args, dtype=None, geo=None, multiplicity=None):
+        cdef object rest = list(args)
+        if dtype is not None and dtype is not ElemTypeSpinMatrix:
+            raise ValueError(f"SpinProp: dtype must be ElemTypeSpinMatrix, got {dtype}")
+        if geo is None and len(rest) > 0:
+            geo = rest.pop(0)
+        if multiplicity is None and len(rest) > 0:
+            multiplicity = rest.pop(0)
+        if len(rest) > 0:
+            raise TypeError(f"SpinProp: too many arguments {args}")
+        if multiplicity is None:
+            multiplicity = 1
+        if multiplicity != 1:
+            raise ValueError(f"SpinProp: multiplicity must be 1, got {multiplicity}")
+        super().__init__(dtype=ElemTypeSpinMatrix, geo=geo, multiplicity=1)
 
     def get_elem_sm(self, cc.Long index, int m=0):
         cdef SpinMatrix sm = SpinMatrix()
@@ -168,21 +187,21 @@ cdef class SpinProp(FieldSpinMatrix):
         super().__setstate__(state)
 
     def glb_sum_tslice(self, *, cc.Int t_dir=3):
-        cdef SelectedPointsSpinMatrix sp = super().glb_sum_tslice(t_dir=t_dir)
+        cdef SelectedPoints sp = <SelectedPoints>super().glb_sum_tslice(t_dir=t_dir)
         return sp
 
 ###
 
 def set_point_src(Prop prop_src not None, Geometry geo not None, Coordinate xg not None, cc.PyComplexD value=1.0):
-    cc.set_point_src(prop_src.xxx().val(), geo.xx, xg.xx, cc.ccpy_d(value))
+    cc.set_point_src(prop_src.xx, geo.xx, xg.xx, cc.ccpy_d(value))
 
 def set_wall_src(Prop prop_src not None, Geometry geo not None, int tslice, CoordinateD lmom=None):
     if lmom is None:
         lmom = CoordinateD()
-    cc.set_wall_src(prop_src.xxx().val(), geo.xx, tslice, lmom.xx)
+    cc.set_wall_src(prop_src.xx, geo.xx, tslice, lmom.xx)
 
 def set_rand_vol_u1(
-        FieldComplexD fu1 not None,
+        Field fu1 not None,
         Geometry geo not None,
         cc.Int multiplicity,
         RngState rs not None,
@@ -191,12 +210,12 @@ def set_rand_vol_u1(
 
 def set_rand_vol_u1_src(
         Prop prop_src not None,
-        FieldComplexD fu1 not None,
+        Field fu1 not None,
         ):
     """
     prop_src ~ fu1
     """
-    cc.set_rand_vol_u1_src(prop_src.xxx().val(), fu1.xx)
+    cc.set_rand_vol_u1_src(prop_src.xx, fu1.xx)
 
 @q.timer
 def mk_point_src(Geometry geo not None, Coordinate xg not None, cc.PyComplexD value=1.0):
@@ -220,13 +239,13 @@ def mk_rand_vol_u1(
     return prop_src, fu1
     prop_src ~ fu1
     """
-    cdef FieldComplexD fu1 = FieldComplexD(geo, multiplicity)
+    cdef Field fu1 = Field(dtype=ElemTypeComplexD, geo=geo, multiplicity=multiplicity)
     set_rand_vol_u1(fu1, geo, multiplicity, rs)
     return fu1
 
 @q.timer
 def mk_rand_vol_u1_src(
-        FieldComplexD fu1 not None,
+        Field fu1 not None,
         ):
     """
     return prop_src
@@ -244,7 +263,7 @@ def mk_rand_u1_src(sel, rs):
     sel can be psel or fsel
     """
     cdef Prop prop_src = Prop()
-    cdef FieldComplexD fu1 = FieldComplexD()
+    cdef Field fu1 = Field(dtype=ElemTypeComplexD)
     cdef FieldSelection fsel
     cdef PointsSelection psel
     cdef Geometry geo
@@ -252,21 +271,21 @@ def mk_rand_u1_src(sel, rs):
     if isinstance(sel, FieldSelection):
         fsel = <FieldSelection>sel
         cc.py_set_rand_u1_src_fsel(
-            prop_src.xxx().val(), fu1.xx, fsel.xx, rs_c.xx)
+            prop_src.xx, fu1.xx, fsel.xx, rs_c.xx)
     elif isinstance(sel, PointsSelection):
         psel = <PointsSelection>sel
         geo = psel.geo
         assert isinstance(geo, Geometry)
         cc.py_set_rand_u1_src_psel(
-            prop_src.xxx().val(), fu1.xx, psel.xx, geo.xx, rs_c.xx)
+            prop_src.xx, fu1.xx, psel.xx, geo.xx, rs_c.xx)
     else:
         raise Exception(f"mk_rand_u1_src {type(sel)}")
     return (prop_src, fu1,)
 
 @q.timer
-def get_rand_u1_sol(Prop prop_sol, FieldComplexD fu1, sel):
+def get_rand_u1_sol(Prop prop_sol, Field fu1, sel):
     assert isinstance(prop_sol, Prop)
-    assert isinstance(fu1, FieldComplexD)
+    assert isinstance(fu1, Field) and fu1.ctype is ElemTypeComplexD
     cdef SelProp s_prop
     cdef PselProp sp_prop
     cdef FieldSelection fsel
@@ -275,13 +294,13 @@ def get_rand_u1_sol(Prop prop_sol, FieldComplexD fu1, sel):
         fsel = <FieldSelection>sel
         s_prop = SelProp(fsel)
         cc.py_set_rand_u1_sol_fsel(
-            s_prop.xxx().val(), prop_sol.xxx().val(), fu1.xx, fsel.xx)
+            s_prop.xx, prop_sol.xx, fu1.xx, fsel.xx)
         return s_prop
     elif isinstance(sel, PointsSelection):
         psel = <PointsSelection>sel
         sp_prop = PselProp(psel)
         cc.py_set_rand_u1_sol_psel(
-            sp_prop.xxx().val(), prop_sol.xxx().val(), fu1.xx, psel.xx)
+            sp_prop.xx, prop_sol.xx, fu1.xx, psel.xx)
         return sp_prop
     else:
         raise Exception(f"get_rand_u1_sol {type(sel)}")
@@ -303,12 +322,12 @@ def free_invert(prop_src, cc.RealD mass, cc.RealD m5=1.0, CoordinateD momtwist=N
     if isinstance(prop_src, Prop):
         qcd_prop_src = prop_src
         qcd_prop_sol = Prop()
-        cc.free_invert(qcd_prop_sol.xxx().val(), qcd_prop_src.xxx().val(), mass, m5, momtwist.xx)
+        cc.free_invert(qcd_prop_sol.xx, qcd_prop_src.xx, mass, m5, momtwist.xx)
         return qcd_prop_sol
     elif isinstance(prop_src, SpinProp):
         spin_prop_src = prop_src
         spin_prop_sol = SpinProp()
-        cc.free_invert(spin_prop_sol.xxx().val(), spin_prop_src.xxx().val(), mass, m5, momtwist.xx)
+        cc.free_invert(spin_prop_sol.xx, spin_prop_src.xx, mass, m5, momtwist.xx)
         return spin_prop_sol
     else:
         assert False
@@ -331,19 +350,19 @@ def free_mom_invert(prop_src, cc.RealD mass, cc.RealD m5=1.0, CoordinateD momtwi
     if isinstance(prop_src, Prop):
         qcd_prop_src = prop_src
         qcd_prop_sol = Prop()
-        cc.free_mom_invert(qcd_prop_sol.xxx().val(), qcd_prop_src.xxx().val(), mass, m5, momtwist.xx)
+        cc.free_mom_invert(qcd_prop_sol.xx, qcd_prop_src.xx, mass, m5, momtwist.xx)
         return qcd_prop_sol
     elif isinstance(prop_src, SpinProp):
         spin_prop_src = prop_src
         spin_prop_sol = SpinProp()
-        cc.free_mom_invert(spin_prop_sol.xxx().val(), spin_prop_src.xxx().val(), mass, m5, momtwist.xx)
+        cc.free_mom_invert(spin_prop_sol.xx, spin_prop_src.xx, mass, m5, momtwist.xx)
         return spin_prop_sol
     else:
         assert False
 
 @q.timer
 def invert_qed(
-        SpinProp sp_src, FieldComplexD gf1,
+        SpinProp sp_src, Field gf1,
         cc.RealD mass, cc.RealD m5, cc.Int ls,
         *,
         t_wick_phase_factor_arr=None,
@@ -363,49 +382,31 @@ def invert_qed(
         for i in range(t_size):
             t_wick_phase_factor_vec[i] = cc.ccpy_d(t_wick_phase_factor_arr[i])
     cc.invert_qed(
-        sp_sol.xxx().val(), sp_src.xxx().val(), gf1.xx,
+        sp_sol.xx, sp_src.xx, gf1.xx,
         mass, m5, ls, t_wick_phase_factor_vec,
         is_dagger, stop_rsd, max_num_iter)
     return sp_sol
 
 def convert_mspincolor_from_wm(prop_wm):
-    cdef Prop prop_msc_prop
-    cdef SelProp prop_msc_s_prop
-    cdef PselProp prop_msc_sp_prop
     prop_msc = prop_wm.copy(False)
     if isinstance(prop_wm, Prop):
-        prop_msc_prop = prop_msc
-        cc.convert_mspincolor_from_wm(
-            prop_msc_prop.xxx().val(), (<Prop>prop_wm).xxx().val())
+        cc.convert_mspincolor_from_wm((<Prop>prop_msc).xx, (<Prop>prop_wm).xx)
     elif isinstance(prop_wm, SelProp):
-        prop_msc_s_prop = prop_msc
-        cc.convert_mspincolor_from_wm(
-            prop_msc_s_prop.xxx().val(), (<SelProp>prop_wm).xxx().val())
+        cc.convert_mspincolor_from_wm((<SelProp>prop_msc).xx, (<SelProp>prop_wm).xx)
     elif isinstance(prop_wm, PselProp):
-        prop_msc_sp_prop = prop_msc
-        cc.convert_mspincolor_from_wm(
-            prop_msc_sp_prop.xxx().val(), (<PselProp>prop_wm).xxx().val())
+        cc.convert_mspincolor_from_wm((<PselProp>prop_msc).xx, (<PselProp>prop_wm).xx)
     else:
         raise Exception("prop type match failed")
     return prop_msc
 
 def convert_wm_from_mspincolor(prop_msc):
-    cdef Prop prop_wm_prop
-    cdef SelProp prop_wm_s_prop
-    cdef PselProp prop_wm_sp_prop
     prop_wm = prop_msc.copy(False)
     if isinstance(prop_msc, Prop):
-        prop_wm_prop = prop_wm
-        cc.convert_wm_from_mspincolor(
-            prop_wm_prop.xxx().val(), (<Prop>prop_msc).xxx().val())
+        cc.convert_wm_from_mspincolor((<Prop>prop_wm).xx, (<Prop>prop_msc).xx)
     elif isinstance(prop_msc, SelProp):
-        prop_wm_s_prop = prop_wm
-        cc.convert_wm_from_mspincolor(
-            prop_wm_s_prop.xxx().val(), (<SelProp>prop_msc).xxx().val())
+        cc.convert_wm_from_mspincolor((<SelProp>prop_wm).xx, (<SelProp>prop_msc).xx)
     elif isinstance(prop_msc, PselProp):
-        prop_wm_sp_prop = prop_wm
-        cc.convert_wm_from_mspincolor(
-            prop_wm_sp_prop.xxx().val(), (<PselProp>prop_msc).xxx().val())
+        cc.convert_wm_from_mspincolor((<PselProp>prop_wm).xx, (<PselProp>prop_msc).xx)
     else:
         raise Exception("prop type match failed")
     return prop_wm
@@ -420,8 +421,8 @@ def mk_ff_list_from_prop(Prop prop):
     cdef cc.Int num_field = 12
     cdef list ff_list = []
     cdef FermionField4d ff
-    cdef cc.std_vector[cc.FermionField4d] ff_vec
-    cc.set_ff_vec_from_prop(ff_vec, prop.xxx().val())
+    cdef cc.std_vector[cc.Field] ff_vec
+    cc.set_ff_vec_from_prop_vec(ff_vec, prop.xx)
     assert <cc.Int>ff_vec.size() == num_field
     for i in range(num_field):
         ff = FermionField4d()
@@ -439,12 +440,13 @@ def mk_prop_from_ff_list(list ff_list):
     assert len(ff_list) == num_field
     cdef Prop prop = Prop()
     cdef FermionField4d ff
-    cdef cc.std_vector[cc.FermionField4d] ff_vec
+    cdef cc.std_vector[cc.Field] ff_vec
     ff_vec.resize(num_field)
     for i in range(num_field):
+        ff_vec[i] = cc.Field(cc.dtype_from_name(as_bytes("WilsonVector")))
         ff = ff_list[i]
         cc.qswap(ff_vec[i], ff.xx)
-    cc.set_prop_from_ff_vec(prop.xxx().val(), ff_vec)
+    cc.set_prop_from_ff_vec_vec(prop.xx, ff_vec)
     for i in range(num_field):
         ff = ff_list[i]
         cc.qswap(ff_vec[i], ff.xx)
@@ -455,13 +457,15 @@ def flip_tpbc_with_tslice(prop, tslice_flip_tpbc):
     cdef PselProp ps
     cdef Geometry geo
     if isinstance(prop, SelProp):
-        cc.flip_tpbc_with_tslice((<SelProp>prop).xxx().val(),
+        (<SelProp>prop)._sync_fsel()
+        cc.flip_tpbc_with_tslice((<SelProp>prop).xx,
                                  (<SelProp>prop).fsel.xx,
                                  tslice_flip_tpbc)
     elif isinstance(prop, PselProp):
         ps = <PselProp>prop
+        ps._sync_psel()
         geo = ps.psel.geo
-        cc.flip_tpbc_with_tslice(ps.xxx().val(), ps.psel.xx,
+        cc.flip_tpbc_with_tslice(ps.xx, ps.psel.xx,
                                  tslice_flip_tpbc, geo.total_site[3])
     else:
         print(type(prop))
@@ -470,37 +474,39 @@ def flip_tpbc_with_tslice(prop, tslice_flip_tpbc):
 ### -------------------------------------------------------------------
 ### cqlat-compatible entry points
 
-def set_rand_u1_src_psel(Prop prop, FieldComplexD fu1, PointsSelection psel,
+def set_rand_u1_src_psel(Prop prop, Field fu1, PointsSelection psel,
                          Geometry geo, RngState rs):
-    cc.py_set_rand_u1_src_psel(prop.xxx().val(), fu1.xx, psel.xx, geo.xx,
+    cc.py_set_rand_u1_src_psel(prop.xx, fu1.xx, psel.xx, geo.xx,
                                rs.xx)
 
-def set_rand_u1_sol_psel(PselProp sp_prop, Prop prop, FieldComplexD fu1,
+def set_rand_u1_sol_psel(PselProp sp_prop, Prop prop, Field fu1,
                          PointsSelection psel):
-    cc.py_set_rand_u1_sol_psel(sp_prop.xxx().val(), prop.xxx().val(), fu1.xx,
+    cc.py_set_rand_u1_sol_psel(sp_prop.xx, prop.xx, fu1.xx,
                                psel.xx)
 
-def set_rand_u1_src_fsel(Prop prop, FieldComplexD fu1, FieldSelection fsel,
+def set_rand_u1_src_fsel(Prop prop, Field fu1, FieldSelection fsel,
                          RngState rs):
-    cc.py_set_rand_u1_src_fsel(prop.xxx().val(), fu1.xx, fsel.xx, rs.xx)
+    cc.py_set_rand_u1_src_fsel(prop.xx, fu1.xx, fsel.xx, rs.xx)
 
-def set_rand_u1_sol_fsel(SelProp sf_prop, Prop prop, FieldComplexD fu1,
+def set_rand_u1_sol_fsel(SelProp sf_prop, Prop prop, Field fu1,
                          FieldSelection fsel):
-    cc.py_set_rand_u1_sol_fsel(sf_prop.xxx().val(), prop.xxx().val(), fu1.xx,
+    cc.py_set_rand_u1_sol_fsel(sf_prop.xx, prop.xx, fu1.xx,
                                fsel.xx)
 
 def flip_tpbc_with_tslice_sp_prop(PselProp sp_prop,
                                   cc.Int tslice_flip_tpbc):
     cdef Geometry geo = sp_prop.psel.geo
-    cc.flip_tpbc_with_tslice(sp_prop.xxx().val(), sp_prop.psel.xx,
+    sp_prop._sync_psel()
+    cc.flip_tpbc_with_tslice(sp_prop.xx, sp_prop.psel.xx,
                              tslice_flip_tpbc, geo.total_site[3])
 
 def flip_tpbc_with_tslice_s_prop(SelProp s_prop, cc.Int tslice_flip_tpbc):
-    cc.flip_tpbc_with_tslice(s_prop.xxx().val(), s_prop.fsel.xx,
+    s_prop._sync_fsel()
+    cc.flip_tpbc_with_tslice(s_prop.xx, s_prop.fsel.xx,
                              tslice_flip_tpbc)
 
 @q.timer
-def free_scalar_mom_invert(FieldComplexD f, mass, CoordinateD momtwist=None):
+def free_scalar_mom_invert(Field f, mass, CoordinateD momtwist=None):
     """
     Apply the free scalar inverse in momentum space, in-place.\n
     `f` is assumed to already be in momentum space (e.g. the output of a
@@ -512,7 +518,7 @@ def free_scalar_mom_invert(FieldComplexD f, mass, CoordinateD momtwist=None):
     cc.free_scalar_mom_invert(f.xx, mass, momtwist.xx)
 
 @q.timer
-def free_scalar_deriv_mom(FieldComplexD f, deriv, CoordinateD momtwist=None, *, even_deriv_kernel=None):
+def free_scalar_deriv_mom(Field f, deriv, CoordinateD momtwist=None, *, even_deriv_kernel=None):
     """
     Apply a lattice derivative in momentum space, in-place.\n
     `f` is assumed to already be in momentum space (e.g. the output of a
@@ -567,14 +573,20 @@ def free_scalar_deriv_mom(FieldComplexD f, deriv, CoordinateD momtwist=None, *, 
         deriv_vec[i] = n
     cc.free_scalar_deriv_mom(f.xx, deriv_vec, momtwist.xx, is_even_deriv_central)
 
-cdef class FermionField4d(FieldWilsonVector):
+cdef class FermionField4d(Field):
 
-    def __init__(self, Geometry geo=None, multiplicity=1):
-        assert multiplicity == 1
-        super().__init__(geo, 1)
-
-    cdef cc.HandleGeneric[cc.FermionField4d] xxx(self):
-        assert self.xx.multiplicity == 1 or self.xx.multiplicity == 0
-        return cc.HandleGeneric[cc.FermionField4d](<cc.FermionField4d&>self.xx)
-
-###
+    def __init__(self, *args, dtype=None, geo=None, multiplicity=None):
+        cdef object rest = list(args)
+        if dtype is not None and dtype is not ElemTypeWilsonVector:
+            raise ValueError(f"FermionField4d: dtype must be ElemTypeWilsonVector, got {dtype}")
+        if geo is None and len(rest) > 0:
+            geo = rest.pop(0)
+        if multiplicity is None and len(rest) > 0:
+            multiplicity = rest.pop(0)
+        if len(rest) > 0:
+            raise TypeError(f"FermionField4d: too many arguments {args}")
+        if multiplicity is None:
+            multiplicity = 1
+        if multiplicity != 1:
+            raise ValueError(f"FermionField4d: multiplicity must be 1, got {multiplicity}")
+        super().__init__(dtype=ElemTypeWilsonVector, geo=geo, multiplicity=1)

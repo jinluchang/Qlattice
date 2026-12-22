@@ -22,9 +22,7 @@ from .field_base cimport (
         SelectedFieldBase,
         FieldBase,
         )
-from .selected_points_types cimport (
-        SelectedPointsChar,
-        )
+from .selected_points_types cimport SelectedPoints
 
 import numpy as np
 
@@ -41,6 +39,22 @@ class q:
     from .mpi_utils import (
             get_comm,
             )
+
+### -------------------------------------------------------------------
+
+def _make_shuffle_dst(cls, ctype):
+    """
+    Create a destination object for :meth:`SelectedShufflePlan.shuffle_sp`.
+    The element type is inferred from the source object.
+    """
+    try:
+        return cls(dtype=ctype)
+    except TypeError:
+        return cls()
+
+def _new_sp_char(psel=None):
+    from .selected_points_types import SelectedPoints as _GenericSelectedPoints
+    return _GenericSelectedPoints(dtype=ElemTypeChar, psel=psel)
 
 ### -------------------------------------------------------------------
 
@@ -443,27 +457,31 @@ cdef class SelectedShufflePlan:
         return self.fsel_dst_list
 
     @q.timer
-    def shuffle(self, SelectedPointsChar sp_src, *, bint is_reverse=False):
+    def shuffle(self, SelectedPointsBase sp_src, *, bint is_reverse=False):
         """
         shuffle `sp_src` with this plan
         return `sp_dst`
-        The type for all `sp` is `SelectedPointsChar`
+        The type for all `sp` is SelectedPoints with Char element type.
         """
         assert 1 == len(self.psel_send_list)
         assert 1 == len(self.psel_recv_list)
-        assert isinstance(sp_src, SelectedPointsChar)
+        assert isinstance(sp_src, SelectedPointsBase)
+        assert sp_src.ctype is ElemTypeChar
         psel_src = self.psel_send_list[0]
         psel_dst = self.psel_recv_list[0]
         psel = sp_src.psel
-        cdef SelectedPointsChar sp_dst
+        cdef SelectedPointsBase sp_dst
         if is_reverse:
             assert (psel is None) or (psel_dst is None) or (psel == psel_dst)
-            sp_dst = SelectedPointsChar(psel_src)
+            sp_dst = <SelectedPointsBase>_new_sp_char(psel_src)
+            sp_src._sync_psel()
             cc.shuffle_selected_points_back(sp_dst.xx, sp_src.xx, self.xx)
         else:
             assert (psel is None) or (psel_src is None) or(psel == psel_src)
-            sp_dst = SelectedPointsChar(psel_dst)
+            sp_dst = <SelectedPointsBase>_new_sp_char(psel_dst)
+            sp_src._sync_psel()
             cc.shuffle_selected_points(sp_dst.xx, sp_src.xx, self.xx)
+        sp_dst._sync_psel()
         return sp_dst
 
     @q.timer
@@ -471,7 +489,7 @@ cdef class SelectedShufflePlan:
         """
         shuffle `sp_src_list` with this plan
         return `sp_dst_list`
-        The type for all `sp` is `SelectedPointsChar`
+        The type for all `sp` is SelectedPoints with Char element type.
         """
         if is_reverse:
             psel_src_list = self.psel_recv_list
@@ -481,29 +499,34 @@ cdef class SelectedShufflePlan:
             psel_dst_list = self.psel_recv_list
         assert len(sp_src_list) == len(psel_src_list)
         for sp_src, psel_src in zip(sp_src_list, psel_src_list):
-            assert isinstance(sp_src, SelectedPointsChar)
+            assert isinstance(sp_src, SelectedPointsBase)
+            assert sp_src.ctype is ElemTypeChar
             psel = sp_src.psel
             assert (psel is None) or (psel_src is None) or (psel == psel_src)
-        cdef cc.std_vector[cc.SelectedPoints[cc.Char]] sp_src_vec
-        cdef cc.std_vector[cc.SelectedPoints[cc.Char]] sp_dst_vec
-        cdef SelectedPointsChar sp
+        cdef cc.std_vector[cc.SelectedPoints] sp_src_vec
+        cdef cc.std_vector[cc.SelectedPoints] sp_dst_vec
+        cdef SelectedPointsBase sp
+        cdef int i
         sp_src_vec.resize(len(psel_src_list))
         for i in range(sp_src_vec.size()):
-            sp = sp_src_list[i]
+            sp_src_vec[i] = cc.SelectedPoints(cc.dtype_from_name(as_bytes("Char")))
+            sp = <SelectedPointsBase>sp_src_list[i]
+            sp._sync_psel()
             cc.qswap(sp.xx, sp_src_vec[i])
         if is_reverse:
-            cc.shuffle_selected_points_back(sp_dst_vec, sp_src_vec, self.xx)
+            cc.shuffle_selected_points_back_vec(sp_dst_vec, sp_src_vec, self.xx)
         else:
-            cc.shuffle_selected_points(sp_dst_vec, sp_src_vec, self.xx)
+            cc.shuffle_selected_points_vec(sp_dst_vec, sp_src_vec, self.xx)
         assert <cc.Long>sp_dst_vec.size() == len(psel_dst_list)
-        sp_dst_list = [ SelectedPointsChar(psel) for psel in psel_dst_list ]
+        sp_dst_list = [ _new_sp_char(psel) for psel in psel_dst_list ]
         for i in range(sp_src_vec.size()):
-            sp = sp_src_list[i]
+            sp = <SelectedPointsBase>sp_src_list[i]
             cc.qswap(sp.xx, sp_src_vec[i])
         for i in range(sp_dst_vec.size()):
-            sp = sp_dst_list[i]
+            sp = <SelectedPointsBase>sp_dst_list[i]
             assert sp.psel is psel_dst_list[i]
             cc.qswap(sp.xx, sp_dst_vec[i])
+            sp._sync_psel()
         return sp_dst_list
 
     @q.timer
@@ -515,11 +538,12 @@ cdef class SelectedShufflePlan:
         """
         assert len(self.psel_send_list) == 1
         assert len(self.psel_recv_list) == 1
-        cdef SelectedPointsChar spc_src
-        cdef SelectedPointsChar spc_dst
+        cdef SelectedPointsBase spc_src
+        cdef SelectedPointsBase spc_dst
         cdef Geometry geo
         cdef list geo_send_list
         cdef list geo_recv_list
+        src_ctype = src.ctype
         if is_reverse:
             geo_send_list = self.geo_recv_list
             geo_recv_list = self.geo_send_list
@@ -534,49 +558,51 @@ cdef class SelectedShufflePlan:
         if geo_recv_list is not None:
             if len(geo_recv_list) == 1:
                 geo_recv = geo_recv_list[0]
-        spc_src = SelectedPointsChar()
+        spc_src = <SelectedPointsBase>_new_sp_char(None)
         if isinstance(src, SelectedPointsBase):
-            src.swap_cast(spc_src)
+            (<SelectedPointsBase>src).swap_cast(spc_src)
             spc_dst = self.shuffle(spc_src, is_reverse=is_reverse)
-            src.swap_cast(spc_src)
+            (<SelectedPointsBase>src).swap_cast(spc_src)
         elif isinstance(src, SelectedFieldBase):
             geo = Geometry()
-            geo = src.swap_sp_cast(spc_src, geo)
+            geo = (<SelectedFieldBase>src).swap_sp_cast(spc_src, geo)
             if geo_send is not None:
                 assert geo == geo_send
             spc_dst = self.shuffle(spc_src, is_reverse=is_reverse)
-            geo = src.swap_sp_cast(spc_src, geo)
+            geo = (<SelectedFieldBase>src).swap_sp_cast(spc_src, geo)
         elif isinstance(src, FieldBase):
             geo = Geometry()
-            geo = src.swap_sp_cast(spc_src, geo)
+            geo = (<FieldBase>src).swap_sp_cast(spc_src, geo)
             if geo_send is not None:
                 assert geo == geo_send
             spc_dst = self.shuffle(spc_src, is_reverse=is_reverse)
-            geo = src.swap_sp_cast(spc_src, geo)
+            geo = (<FieldBase>src).swap_sp_cast(spc_src, geo)
         else:
             assert False
-        dst = cls()
+        dst = _make_shuffle_dst(cls, src_ctype)
         if geo_recv is None:
             geo_recv = Geometry()
         geo = geo_recv.copy()
         if isinstance(src, SelectedPointsBase):
-            dst.swap_cast(spc_dst)
+            (<SelectedPointsBase>dst).swap_cast(spc_dst)
             if is_reverse:
                 psel_list = self.psel_send_list
             else:
                 psel_list = self.psel_recv_list
             assert len(psel_list) == 1
-            dst.psel = psel_list[0]
+            (<SelectedPointsBase>dst).psel = psel_list[0]
+            (<SelectedPointsBase>dst)._sync_psel()
         elif isinstance(src, SelectedFieldBase):
-            geo = dst.swap_sp_cast(spc_dst, geo)
+            geo = (<SelectedFieldBase>dst).swap_sp_cast(spc_dst, geo)
             if is_reverse:
                 fsel_list = self.fsel_send_list
             else:
                 fsel_list = self.fsel_recv_list
             if len(fsel_list) == 1:
-                dst.fsel = fsel_list[0]
+                (<SelectedFieldBase>dst).fsel = fsel_list[0]
+                (<SelectedFieldBase>dst)._sync_fsel()
         elif isinstance(src, FieldBase):
-            geo = dst.swap_sp_cast(spc_dst, geo)
+            geo = (<FieldBase>dst).swap_sp_cast(spc_dst, geo)
         else:
             assert False
         return dst
@@ -594,6 +620,7 @@ cdef class SelectedShufflePlan:
         cdef list psel_recv_list
         cdef int num_send
         cdef int num_recv
+        src_ctype = src_list[0].ctype if len(src_list) > 0 else None
         if is_reverse:
             geo_send_list = self.geo_recv_list
             geo_recv_list = self.geo_send_list
@@ -621,15 +648,16 @@ cdef class SelectedShufflePlan:
             geo_recv_list = [ None for i in range(num_recv) ]
         spc_src_list = []
         geo_src_list = []
+        cdef SelectedPointsBase spc_src
         for idx, (src, geo_send,) in enumerate(zip(src_list, geo_send_list)):
-            spc_src = SelectedPointsChar()
+            spc_src = <SelectedPointsBase>_new_sp_char(None)
             geo_src = Geometry()
             if isinstance(src, SelectedPointsBase):
-                src.swap_cast(spc_src)
+                (<SelectedPointsBase>src).swap_cast(spc_src)
                 if src.psel is not None:
                     assert src.psel == psel_send_list[idx]
             elif isinstance(src, SelectedFieldBase):
-                geo_src = src.swap_sp_cast(spc_src, geo_src)
+                geo_src = (<SelectedFieldBase>src).swap_sp_cast(spc_src, geo_src)
                 assert geo_send is not None
                 assert geo_src == geo_send
                 if is_reverse:
@@ -641,7 +669,7 @@ cdef class SelectedShufflePlan:
                     if src.fsel is not fsel_list[idx]:
                         assert PointsSelection(src.fsel) == self.psel_send_list[idx]
             elif isinstance(src, FieldBase):
-                geo_src = src.swap_sp_cast(spc_src, geo_src)
+                geo_src = (<FieldBase>src).swap_sp_cast(spc_src, geo_src)
                 assert geo_send is not None
                 assert geo_src == geo_send
                 assert spc_src.n_points == geo_send.local_volume_expanded
@@ -654,35 +682,36 @@ cdef class SelectedShufflePlan:
         assert len(spc_dst_list) == num_recv
         for src, spc_src, geo_src in zip(src_list, spc_src_list, geo_src_list):
             if isinstance(src, SelectedPointsBase):
-                src.swap_cast(spc_src)
+                (<SelectedPointsBase>src).swap_cast(<SelectedPointsBase>spc_src)
             elif isinstance(src, SelectedFieldBase):
-                geo_src = src.swap_sp_cast(spc_src, geo_src)
+                geo_src = (<SelectedFieldBase>src).swap_sp_cast(<SelectedPointsBase>spc_src, geo_src)
             elif isinstance(src, FieldBase):
-                geo_src = src.swap_sp_cast(spc_src, geo_src)
+                geo_src = (<FieldBase>src).swap_sp_cast(<SelectedPointsBase>spc_src, geo_src)
             else:
                 assert False
         dst_list = []
         cdef Geometry geo
         for idx, (spc_dst, geo_recv,) in enumerate(zip(spc_dst_list, geo_recv_list)):
-            dst = cls()
+            dst = _make_shuffle_dst(cls, src_ctype)
             if isinstance(src, SelectedPointsBase):
-                dst.swap_cast(spc_dst)
-                assert dst.psel is psel_recv_list[idx]
+                (<SelectedPointsBase>dst).swap_cast(<SelectedPointsBase>spc_dst)
+                assert (<SelectedPointsBase>dst).psel is psel_recv_list[idx]
             elif isinstance(src, SelectedFieldBase):
                 assert geo_recv is not None
                 geo = geo_recv.copy()
-                geo = dst.swap_sp_cast(spc_dst, geo)
+                geo = (<SelectedFieldBase>dst).swap_sp_cast(<SelectedPointsBase>spc_dst, geo)
                 if is_reverse:
                     fsel_list = self.fsel_send_list
                 else:
                     fsel_list = self.fsel_recv_list
                 assert len(fsel_list) == num_recv
-                dst.fsel = fsel_list[idx]
+                (<SelectedFieldBase>dst).fsel = fsel_list[idx]
+                (<SelectedFieldBase>dst)._sync_fsel()
             elif isinstance(src, FieldBase):
                 assert geo_recv is not None
                 geo = geo_recv.copy()
                 assert geo.local_volume_expanded == spc_dst.n_points
-                geo = dst.swap_sp_cast(spc_dst, geo)
+                geo = (<FieldBase>dst).swap_sp_cast(<SelectedPointsBase>spc_dst, geo)
             else:
                 assert False
             dst_list.append(dst)
@@ -787,14 +816,10 @@ cdef class PointsSelection:
             cc.shuffle_field_selection(self.xx, fsel.xx, ssp.xx)
 
     def __getbuffer__(self, Py_buffer *buffer, int flags):
-        cdef int ndim = 2
+        cdef cc.DataView view = self.xx.view()
+        cdef int ndim = view.shape.size()
         cdef Buffer buf = Buffer(self, ndim)
-        buf.format = 'i'
-        buf.itemsize = sizeof(cc.Int)
-        buf.buf = <char*>(self.xx.data())
-        buf.set_dim_size(0, self.xx.size())
-        buf.set_dim_size(1, 4)
-        buf.update_strides_from_shape()
+        buf.set_data_view(view)
         buf.set_buffer(buffer, flags)
         self.view_count += 1
 
@@ -822,7 +847,9 @@ cdef class PointsSelection:
     def swap(self, PointsSelection other):
         cc.qswap(self.xx, other.xx)
 
-    def swap_sp_cast(self, SelectedPointsChar other, Coordinate total_site):
+    def swap_sp_cast(self, SelectedPointsBase other, Coordinate total_site):
+        assert other.ctype is ElemTypeChar
+        other._sync_psel()
         assert other.psel is None
         cc.qswap_cast(self.xx, other.xx, total_site.xx)
 
@@ -1162,18 +1189,12 @@ cdef class FieldSelection:
         The values are rank (rank >= 0 means selected, rank == -1 means not selected)
         Need to call fsel.update() after modifying the f_rank via this buffer view.
         """
-        cdef int ndim = 1
-        cdef Buffer buf = Buffer(self, ndim)
-        buf.format = 'q'
-        buf.itemsize = sizeof(cc.Int64t)
-        if self.xx.f_rank.field.size() > 0:
-            buf.buf = <char*>(self.xx.f_rank.field.data())
-        else:
-            buf.buf = <char*>0
-        cdef int multiplicity = self.xx.f_rank.multiplicity
+        cdef int multiplicity = cc.fsel_f_rank_multiplicity(self.xx)
         assert multiplicity == 1
-        buf.set_dim_size(0, self.xx.f_rank.field.size())
-        buf.update_strides_from_shape()
+        cdef cc.DataView view = self.xx.view()
+        cdef int ndim = view.shape.size()
+        cdef Buffer buf = Buffer(self, ndim)
+        buf.set_data_view(view)
         buf.set_buffer(buffer, flags)
         self.view_count += 1
 
@@ -1218,13 +1239,13 @@ cdef class FieldSelection:
         if self.view_count > 0:
             raise Exception("FieldSelection: self.view_count>0")
         self.xx.init()
-        cc.mk_field_selection(self.xx.f_rank, geo.xx, val)
+        cc.fsel_mk_field_selection(self.xx, geo.xx, val)
         self.update()
 
     def set_rand(self, Coordinate total_site not None, cc.Long n_per_tslice, RngState rs not None):
         if self.view_count > 0:
             raise Exception("FieldSelection: self.view_count>0")
-        cc.mk_field_selection(self.xx.f_rank, total_site.xx, n_per_tslice, rs.xx)
+        cc.fsel_mk_field_selection_rand(self.xx, total_site.xx, n_per_tslice, rs.xx)
         self.update()
 
     def set_rand_psel(self, Coordinate total_site not None, cc.Long n_per_tslice, RngState rs not None,
@@ -1241,7 +1262,7 @@ cdef class FieldSelection:
         Add psel points to the selection, with the rank specified as rank_psel.
         If the point is already selected with lower rank, the rank is unchanged.
         """
-        cc.add_field_selection(self.xx.f_rank, psel.xx, rank_psel)
+        cc.fsel_add_field_selection_psel(self.xx, psel.xx, rank_psel)
         self.update()
 
     def add_fsel(self, FieldSelection fsel):
@@ -1249,7 +1270,7 @@ cdef class FieldSelection:
         Add fsel points to the selection, with the rank specified in fsel.
         If the point is already selected with lower rank, the rank is unchanged.
         """
-        cc.add_field_selection(self.xx.f_rank, fsel.xx)
+        cc.fsel_add_field_selection_fsel(self.xx, fsel.xx)
         self.update()
 
     def intersect_with(self, FieldSelection fsel):
@@ -1346,7 +1367,7 @@ cdef class FieldSelection:
 
     def idx_from_coordinate(self, Coordinate xg not None):
         cdef cc.Coordinate xl_xx = self.xx.get_geo().coordinate_l_from_g(xg.xx)
-        cdef cc.Long idx = self.xx.f_local_idx.get_elem(xl_xx)
+        cdef cc.Long idx = cc.fsel_f_local_idx_get_elem(self.xx, xl_xx)
         return idx
 
     def coordinate_from_idx(self, cc.Long idx):
@@ -1383,7 +1404,9 @@ cache_points_selection = q.mk_cache("points_selection")
 
 @q.timer
 def mk_xg_field(Geometry geo):
-    cdef FieldInt f = FieldInt()
+    from .field_types import Field as _Field
+    cdef FieldBase f
+    f = <FieldBase>_Field(dtype=ElemTypeInt)
     cc.set_xg_field(f.xx, geo.xx)
     return f
 

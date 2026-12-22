@@ -24,10 +24,10 @@ class q:
 def contract_pion_field(prop, tslice):
     cdef LatData ld = LatData()
     if isinstance(prop, Prop):
-        cc.contract_pion(ld.xx, (<Prop>prop).xxx().val(), tslice)
+        cc.contract_pion(ld.xx, (<Prop>prop).xx, tslice)
         return ld
     elif isinstance(prop, SelProp):
-        cc.contract_pion(ld.xx, (<SelProp>prop).xxx().val(), tslice,
+        cc.contract_pion(ld.xx, (<SelProp>prop).xx, tslice,
                          (<SelProp>prop).fsel.xx)
         return ld
     else:

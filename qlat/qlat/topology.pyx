@@ -12,7 +12,7 @@ Documentation: ``docs/qlat/qlat_topology.md``\n
 
 from qlat_utils.all cimport *
 from . cimport everything as cc
-from .field_types cimport FieldRealD
+from .field_types cimport Field
 from .geometry cimport Geometry
 from .qcd cimport GaugeField
 from .hmc cimport GaugeMomentum
@@ -46,8 +46,8 @@ def gf_plaq_action_density_field(GaugeField gf):
     Single instanton action = 8 * sqr(PI) / g^2
     beta = 6/g^2
     """
-    paf = FieldRealD()
-    cc.clf_plaq_action_density_field(paf.xx, gf.xxx().val())
+    cdef Field paf = Field(dtype=ElemTypeRealD)
+    cc.clf_plaq_action_density_field(paf.xx, gf.xx)
     return paf
 
 @q.timer
@@ -57,8 +57,8 @@ def gf_spatial_plaq_action_density_field(GaugeField gf):
     paf.geo.multiplicity == 1
     \sum_P(spatial only) (1 - 1/3 * Re Tr U_P)
     """
-    paf = FieldRealD()
-    cc.clf_spatial_plaq_action_density_field(paf.xx, gf.xxx().val())
+    cdef Field paf = Field(dtype=ElemTypeRealD)
+    cc.clf_spatial_plaq_action_density_field(paf.xx, gf.xx)
     return paf
 
 @q.timer
@@ -91,8 +91,8 @@ def gf_topology_field_clf(GaugeField gf):
     Use the basic gf_clover_leaf_field
     NOT using 5 loop improved definition
     """
-    topf = FieldRealD()
-    cc.clf_topology_field(topf.xx, gf.xxx().val())
+    cdef Field topf = Field(dtype=ElemTypeRealD)
+    cc.clf_topology_field(topf.xx, gf.xx)
     return topf
 
 @q.timer
@@ -103,8 +103,8 @@ def gf_topology_field(GaugeField gf):
     Using the 5 loop improved definition
     https://arxiv.org/pdf/hep-lat/9701012v2.pdf
     """
-    topf = FieldRealD()
-    cc.clf_topology_field_5(topf.xx, gf.xxx().val())
+    cdef Field topf = Field(dtype=ElemTypeRealD)
+    cc.clf_topology_field_5(topf.xx, gf.xx)
     return topf
 
 @q.timer
@@ -114,6 +114,6 @@ def gf_topology_terms_field(GaugeField gf):
     topf.geo.multiplicity == 5
     sum of the 5 terms should equal to gf_topology_field
     """
-    topf = FieldRealD()
-    cc.clf_topology_field_5_terms(topf.xx, gf.xxx().val())
+    cdef Field topf = Field(dtype=ElemTypeRealD)
+    cc.clf_topology_field_5_terms(topf.xx, gf.xx)
     return topf

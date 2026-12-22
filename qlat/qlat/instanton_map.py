@@ -45,8 +45,6 @@ class q:
     from qlat.c import (
         Coordinate,
         CoordinateD,
-        FieldComplexD,
-        FieldRealD,
         Geometry,
         PointsSelection,
         gf_energy_density_field,
@@ -61,8 +59,11 @@ class q:
         gf_topology_terms,
         gf_wilson_flow_step,
     )
+    from .field_types import Field
     from qlat_utils import (
         Coordinate,
+        ElemTypeComplexD,
+        ElemTypeRealD,
         RngState,
         displayln_info,
         filter_np_results,
@@ -169,7 +170,7 @@ def gf_flow_topo(
             wilson_flow_integrator_type=wilson_flow_integrator_type,
         )
     else:
-        plaq_factor = q.FieldRealD(geo, 6)
+        plaq_factor = q.Field(dtype=q.ElemTypeRealD, geo=geo, multiplicity=6)
         f_plaq = q.gf_plaq_field(gf)
         plaq_min = np.min(f_plaq.glb_min()[:]).item()
         plaq_max = np.max(f_plaq.glb_max()[:]).item()
@@ -887,8 +888,8 @@ class InstantonMap:
             assert isinstance(self.topo_sphere_sum_radius_list, list)
             geo = f_topo.geo
             f_topo.glb_sum()[:].item()
-            f_topo_c = q.FieldComplexD(geo, 1)
-            f_s_topo = q.FieldRealD(geo, 1)
+            f_topo_c = q.Field(dtype=q.ElemTypeComplexD, geo=geo, multiplicity=1)
+            f_s_topo = q.Field(dtype=q.ElemTypeRealD, geo=geo, multiplicity=1)
             f_topo_c[:] = f_topo[:]
             num_radius = len(self.topo_sphere_sum_radius_list)
             s_topo_arr = np.zeros(

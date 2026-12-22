@@ -12,14 +12,14 @@ Documentation: ``docs/qlat/qlat_field_type_dict.md``\n
 """
 
 __all__ = [
-    "field_type_dict",
-    "selected_field_type_dict",
-    "selected_points_type_dict",
+    "field_ctypes_char",
     "field_ctypes_complex",
     "field_ctypes_double",
     "field_ctypes_float",
     "field_ctypes_long",
-    "field_ctypes_char",
+    "field_type_dict",
+    "selected_field_type_dict",
+    "selected_points_type_dict",
 ]
 
 ### -------------------------------------------------------------------
@@ -30,8 +30,12 @@ class q:
         ElemTypeColorMatrix,
         ElemTypeComplexD,
         ElemTypeComplexF,
-        ElemTypeInt64t,
+        ElemTypeCoordinate,
+        ElemTypeCoordinateD,
+        ElemTypeInt,
         ElemTypeInt8t,
+        ElemTypeInt32t,
+        ElemTypeInt64t,
         ElemTypeIsospinMatrix,
         ElemTypeLong,
         ElemTypeNonRelWilsonMatrix,
@@ -77,6 +81,7 @@ field_ctypes_double = [
     q.ElemTypeWilsonVector,
     q.ElemTypeComplexD,
     q.ElemTypeRealD,
+    q.ElemTypeCoordinateD,
 ]
 
 field_ctypes_float = [
@@ -87,6 +92,7 @@ field_ctypes_float = [
 field_ctypes_double_or_float = field_ctypes_double + field_ctypes_float
 
 field_ctypes_long = [
+    q.ElemTypeCoordinate,
     q.ElemTypeLong,
     q.ElemTypeInt64t,
 ]

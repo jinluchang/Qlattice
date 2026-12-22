@@ -25,7 +25,7 @@ import numpy as np
 
 def gf_ape_smear(GaugeField gf, double alpha, cc.Long num_step=1):
     cdef GaugeField gf1 = gf.copy()
-    cc.gf_ape_smear(gf1.xxx().val(), gf.xxx().val(), alpha, num_step)
+    cc.gf_ape_smear(gf1.xx, gf.xx, alpha, num_step)
     return gf1
 
 def gf_su_projection(GaugeField gf, cc.RealD tolerance=1.0e-8):
@@ -41,7 +41,7 @@ def gf_su_projection(GaugeField gf, cc.RealD tolerance=1.0e-8):
     field.  Returns a new gauge field; `gf` is not modified.
     """
     cdef GaugeField gf1 = gf.copy()
-    cc.gf_su_projection(gf1.xxx().val(), tolerance)
+    cc.gf_su_projection(gf1.xx, tolerance)
     return gf1
 
 def gf_ape_smear_no_proj(GaugeField gf, cc.RealD alpha, cc.Long num_step=1, cc.RealD accumulated_alpha=0.5):
@@ -65,7 +65,7 @@ def gf_ape_smear_no_proj(GaugeField gf, cc.RealD alpha, cc.Long num_step=1, cc.R
     Returns a new gauge field; `gf` is not modified.
     """
     cdef GaugeField gf1 = gf.copy()
-    cc.gf_ape_smear_no_proj(gf1.xxx().val(), gf.xxx().val(), alpha, num_step, accumulated_alpha)
+    cc.gf_ape_smear_no_proj(gf1.xx, gf.xx, alpha, num_step, accumulated_alpha)
     return gf1
 
 def gf_ape_smear_no_proj_rescaling(GaugeField gf, double alpha, cc.Long num_step=1):
@@ -86,7 +86,7 @@ def gf_ape_smear_no_proj_rescaling(GaugeField gf, double alpha, cc.Long num_step
     Returns a new gauge field; `gf` is not modified.
     """
     cdef GaugeField gf1 = gf.copy()
-    cc.gf_ape_smear_no_proj_rescaling(gf1.xxx().val(), gf.xxx().val(), alpha, num_step)
+    cc.gf_ape_smear_no_proj_rescaling(gf1.xx, gf.xx, alpha, num_step)
     return gf1
 
 def gf_ape_smear_spatial(GaugeField gf, double alpha, cc.Long num_step=1):
@@ -94,7 +94,7 @@ def gf_ape_smear_spatial(GaugeField gf, double alpha, cc.Long num_step=1):
     used value: alpha = 0.5, num_step = 30
     """
     cdef GaugeField gf1 = gf.copy()
-    cc.gf_ape_smear_spatial(gf1.xxx().val(), gf.xxx().val(), alpha, num_step)
+    cc.gf_ape_smear_spatial(gf1.xx, gf.xx, alpha, num_step)
     return gf1
 
 def gf_hyp_smear(GaugeField gf, double alpha1, double alpha2, double alpha3, cc.Long num_step=1):
@@ -103,7 +103,7 @@ def gf_hyp_smear(GaugeField gf, double alpha1, double alpha2, double alpha3, cc.
     10.1103/PhysRevD.64.034504 Eq(4)
     """
     cdef GaugeField gf1 = gf.copy()
-    cc.gf_hyp_smear(gf1.xxx().val(), gf.xxx().val(), alpha1, alpha2, alpha3, num_step)
+    cc.gf_hyp_smear(gf1.xx, gf.xx, alpha1, alpha2, alpha3, num_step)
     return gf1
 
 @q.timer
@@ -125,10 +125,10 @@ def prop_smear(Prop prop, GaugeField gf,
     if mom is None:
         mom = CoordinateD()
     if mode == "standard":
-        cc.prop_smear(prop1.xxx().val(), gf.xxx().val(),
+        cc.prop_smear(prop1.xx, gf.xx,
                       coef, num_step, mom.xx, smear_in_time_dir)
     elif mode == "qlat":
-        cc.prop_smear_qlat_convention(prop1.xxx().val(), gf.xxx().val(),
+        cc.prop_smear_qlat_convention(prop1.xx, gf.xx,
                                       coef, num_step, mom.xx, smear_in_time_dir, 1)
     else:
         raise Exception(f"prop_smear(prop, gf, coef={coef}, num_step={num_step}, mom={mom}, smear_in_time_dir={smear_in_time_dir}, mode={mode})")
@@ -144,14 +144,15 @@ def prop_spatial_smear_no_comm(list ff_list, GaugeField gf, cc.RealD coef, cc.Lo
     if mom is None:
         mom = q.CoordinateD()
     cdef cc.Int num_field = len(ff_list)
-    cdef cc.std_vector[cc.FermionField4d] ff_vec
+    cdef cc.std_vector[cc.Field] ff_vec
     cdef FermionField4d ff
     ff_vec.resize(num_field)
     for i in range(num_field):
+        ff_vec[i] = cc.Field(cc.dtype_from_name(as_bytes("WilsonVector")))
         assert isinstance(ff_list[i], FermionField4d)
         ff = ff_list[i]
         cc.qswap(ff.xx, ff_vec[i])
-    cc.prop_spatial_smear_no_comm(ff_vec, gf.xxx().val(), coef, step, mom.xx)
+    cc.prop_spatial_smear_no_comm_vec(ff_vec, gf.xx, coef, step, mom.xx)
     for i in range(num_field):
         ff = ff_list[i]
         cc.qswap(ff.xx, ff_vec[i])

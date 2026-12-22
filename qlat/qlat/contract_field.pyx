@@ -12,7 +12,7 @@ Documentation: ``docs/qlat/qlat_contract_field.md``\n
 
 from qlat_utils.all cimport *
 from . cimport everything as cc
-from .field_types cimport FieldComplexD
+from .field_types cimport Field
 from .propagator cimport Prop
 
 class q:
@@ -26,7 +26,7 @@ def contract_chvp_16(prop1, prop2):
     return chvp_16
     #
     inline void contract_chvp_16(
-        FieldM<ComplexD, 16>& chvp_16,
+        Field& chvp_16,
         const Propagator4d& prop1_x_y,
         const Propagator4d& prop2_x_y)
     #
@@ -37,7 +37,7 @@ def contract_chvp_16(prop1, prop2):
     mu: polarization at sink location x
     nu: polarization at source location y
     """
-    cdef FieldComplexD chvp_16 = FieldComplexD()
-    cc.py_contract_chvp_16(chvp_16.xx, (<Prop>prop1).xxx().val(),
-                           (<Prop>prop2).xxx().val())
+    cdef Field chvp_16 = Field(dtype=ElemTypeComplexD)
+    cc.py_contract_chvp_16(chvp_16.xx, (<Prop>prop1).xx,
+                           (<Prop>prop2).xx)
     return chvp_16

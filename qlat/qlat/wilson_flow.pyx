@@ -12,10 +12,7 @@ Documentation: ``docs/qlat/qlat_wilson_flow.md``\n
 
 from qlat_utils.all cimport *
 from . cimport everything as cc
-from .field_types cimport (
-    FieldInt,
-    FieldRealD,
-)
+from .field_types cimport Field
 from .geometry cimport Geometry
 from .qcd cimport (
     GaugeField,
@@ -43,13 +40,13 @@ class q:
 
 @q.timer
 def gf_energy_density(GaugeField gf):
-    return cc.gf_energy_density(gf.xxx().val())
+    return cc.gf_energy_density(gf.xx)
 
 @q.timer
 def gf_energy_density_field(GaugeField gf):
     cdef Geometry geo = gf.geo
-    cdef FieldRealD fd = FieldRealD(geo, 1)
-    cc.gf_energy_density_field(fd.xx, gf.xxx().val())
+    cdef Field fd = Field(dtype=ElemTypeRealD, geo=geo, multiplicity=1)
+    cc.gf_energy_density_field(fd.xx, gf.xx)
     return fd
 
 @q.timer
@@ -64,12 +61,12 @@ def gf_energy_density_dir_field(GaugeField gf):
     https://arxiv.org/pdf/1203.4469.pdf
     """
     cdef Geometry geo = gf.geo
-    cdef FieldRealD fd = FieldRealD(geo, 6)
-    cc.gf_energy_density_dir_field(fd.xx, gf.xxx().val())
+    cdef Field fd = Field(dtype=ElemTypeRealD, geo=geo, multiplicity=6)
+    cc.gf_energy_density_dir_field(fd.xx, gf.xx)
     return fd
 
 @q.timer
-def gf_plaq_flow_force(GaugeField gf, FieldRealD plaq_factor):
+def gf_plaq_flow_force(GaugeField gf, Field plaq_factor):
     """
     Compute force with plaq dependent beta factor (relative to standard
     ``set_wilson_flow_z``).
@@ -77,7 +74,7 @@ def gf_plaq_flow_force(GaugeField gf, FieldRealD plaq_factor):
     Check ``gf_plaq_field`` for the order of plaq.
     """
     cdef GaugeMomentum gm_force = GaugeMomentum()
-    cc.set_plaq_flow_z(gm_force.xxx().val(), gf.xxx().val(), plaq_factor.xx)
+    cc.set_plaq_flow_z(gm_force.xx, gf.xx, plaq_factor.xx)
     return gm_force
 
 # ----------------------
@@ -85,7 +82,7 @@ def gf_plaq_flow_force(GaugeField gf, FieldRealD plaq_factor):
 @q.timer
 def gf_wilson_flow_force(GaugeField gf, cc.RealD c1=0.0):
     cdef GaugeMomentum gm_force = GaugeMomentum()
-    cc.set_wilson_flow_z(gm_force.xxx().val(), gf.xxx().val(), c1)
+    cc.set_wilson_flow_z(gm_force.xx, gf.xx, c1)
     return gm_force
 
 @q.timer
@@ -103,9 +100,9 @@ def gf_wilson_flow_step(GaugeField gf, cc.RealD epsilon, *, cc.RealD c1=0.0, str
     if wilson_flow_integrator_type is None:
         wilson_flow_integrator_type = "runge-kutta"
     if wilson_flow_integrator_type == "runge-kutta":
-        cc.gf_wilson_flow_step(gf1.xxx().val(), gf.xxx().val(), epsilon, c1=c1)
+        cc.gf_wilson_flow_step(gf1.xx, gf.xx, epsilon, c1=c1)
     elif wilson_flow_integrator_type == "euler":
-        cc.gf_wilson_flow_step_euler(gf1.xxx().val(), gf.xxx().val(), epsilon, c1=c1)
+        cc.gf_wilson_flow_step_euler(gf1.xx, gf.xx, epsilon, c1=c1)
     else:
         raise ValueError(
             f"gf_wilson_flow_step: unknown wilson_flow_integrator_type ="
@@ -117,9 +114,9 @@ def gf_wilson_flow_step(GaugeField gf, cc.RealD epsilon, *, cc.RealD c1=0.0, str
 @q.timer
 def gf_energy_derivative_density_field(GaugeField gf, *, cc.RealD epsilon=0.0125, cc.RealD c1=0.0, str wilson_flow_integrator_type=None):
     cdef GaugeField gf1 = gf_wilson_flow_step(gf, epsilon, c1=c1, wilson_flow_integrator_type=wilson_flow_integrator_type)
-    cdef FieldRealD fd1 = gf_energy_density_field(gf1)
+    cdef Field fd1 = <Field>gf_energy_density_field(gf1)
     cdef GaugeField gf2 = gf_wilson_flow_step(gf, -epsilon, c1=c1, wilson_flow_integrator_type=wilson_flow_integrator_type)
-    cdef FieldRealD fd2 = gf_energy_density_field(gf2)
+    cdef Field fd2 = <Field>gf_energy_density_field(gf2)
     fd1 -= fd2
     fd1 *= 1 / (2 * epsilon)
     return fd1
@@ -133,7 +130,7 @@ def gf_stout_smear(GaugeField gf, cc.RealD step_size, cc.Long num_step=1):
     The loop over `num_step` is performed by the C++ `gf_stout_smear`.
     """
     cdef GaugeField gf1 = gf.copy()
-    cc.gf_stout_smear(gf1.xxx().val(), gf.xxx().val(), step_size, num_step)
+    cc.gf_stout_smear(gf1.xx, gf.xx, step_size, num_step)
     return gf1
 
 @q.timer
@@ -145,7 +142,7 @@ def gf_stout_smear_block(GaugeField gf, Coordinate block_site, cc.RealD step_siz
     Otherwise, perform stout smearing for each block separately.
     """
     cdef GaugeField gf1 = gf.copy()
-    cc.gf_stout_smear_block(gf1.xxx().val(), gf.xxx().val(), block_site.xx, step_size, num_step)
+    cc.gf_stout_smear_block(gf1.xx, gf.xx, block_site.xx, step_size, num_step)
     return gf1
 
 @q.timer
@@ -158,7 +155,7 @@ def gf_stout_smear_local(GaugeField gf, Coordinate block_site, cc.RealD step_siz
     Otherwise, perform stout smearing for each block separately.
     """
     cdef GaugeField gf1 = gf.copy()
-    cc.gf_stout_smear_local(gf1.xxx().val(), gf.xxx().val(), block_site.xx, step_size, num_step)
+    cc.gf_stout_smear_local(gf1.xx, gf.xx, block_site.xx, step_size, num_step)
     return gf1
 
 @q.timer
@@ -169,7 +166,7 @@ def gf_local_avg_plaq(GaugeField gf, Coordinate block_site):
     If `block_site == q.Coordinate()`, then `block_site = geo.node_site`.
     Otherwise, perform stout smearing for each block separately.
     """
-    return cc.gf_local_avg_plaq(gf.xxx().val(), block_site.xx)
+    return cc.gf_local_avg_plaq(gf.xx, block_site.xx)
 
 @q.timer
 def mk_local_tree_gauge_f_dir(
@@ -184,12 +181,12 @@ def mk_local_tree_gauge_f_dir(
     if dir == 5 for a lattice site, then the point is one of the tree root,
     i.e. if f_dir[x] == 5, then gt[x] is identity.
     """
-    cdef FieldInt f_dir = FieldInt()
+    cdef Field f_dir = Field(dtype=ElemTypeInt)
     cc.set_local_tree_gauge_f_dir(f_dir.xx, geo.xx, block_site.xx, is_uniform, rs.xx)
     return f_dir
 
 @q.timer
-def gt_local_tree_gauge(GaugeField gf, FieldInt f_dir, cc.Int num_step):
+def gt_local_tree_gauge(GaugeField gf, Field f_dir, cc.Int num_step):
     """
     return gt_inv
     Note that the gauge fixed gauge field should be obtained as
@@ -201,7 +198,7 @@ def gt_local_tree_gauge(GaugeField gf, FieldInt f_dir, cc.Int num_step):
     """
     cdef Geometry geo = gf.geo
     cdef GaugeTransform gt_inv = GaugeTransform(geo)
-    cc.gt_local_tree_gauge(gt_inv.xxx().val(), gf.xxx().val(), f_dir.xx, num_step)
+    cc.gt_local_tree_gauge(gt_inv.xx, gf.xx, f_dir.xx, num_step)
     return gt_inv
 
 @q.timer

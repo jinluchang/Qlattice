@@ -23,7 +23,7 @@ class q:
 
 def get_gm_force_magnitudes(GaugeMomentum gm_force, cc.Int n_elems):
     cdef cc.std_vector[cc.RealD] mag_vec = cc.get_gm_force_magnitudes(
-        gm_force.xxx().val(), n_elems)
+        gm_force.xx, n_elems)
     cdef size_t i
     cdef list ret = []
     for i in range(mag_vec.size()):
@@ -31,7 +31,7 @@ def get_gm_force_magnitudes(GaugeMomentum gm_force, cc.Int n_elems):
     return ret
 
 def display_gm_force_magnitudes(GaugeMomentum gm_force, cc.Int n_elems):
-    cc.display_gm_force_magnitudes(gm_force.xxx().val(), n_elems)
+    cc.display_gm_force_magnitudes(gm_force.xx, n_elems)
 
 def save_gm_force_magnitudes_list(fn):
     q.mk_file_dirs_info(fn)
@@ -42,6 +42,6 @@ def display_gauge_field_info_table_with_wilson_flow(
     cc.Int flow_steps, cc.Int steps, cc.RealD c1=0.0
 ):
     cc.display_gauge_field_info_table_with_wilson_flow(
-        as_bytes(fn_gf_info), as_bytes(fn_wilson_flow_energy), gf.xxx().val(),
+        as_bytes(fn_gf_info), as_bytes(fn_wilson_flow_energy), gf.xx,
         flow_time, flow_steps, steps, c1
     )
