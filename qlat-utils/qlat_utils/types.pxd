@@ -17,10 +17,10 @@ cdef class Buffer:
 
 ### -------------------------------------------------------------------
 
-cdef class ElemType:
+cdef class FieldType:
     pass
 
-cdef class ElemTypeColorMatrix(ElemType):
+cdef class FieldTypeColorMatrix(FieldType):
     @staticmethod
     cdef char* format()
     @staticmethod
@@ -32,7 +32,7 @@ cdef class ElemTypeColorMatrix(ElemType):
     @staticmethod
     cdef Py_ssize_t size()
 
-cdef class ElemTypeWilsonMatrix(ElemType):
+cdef class FieldTypeWilsonMatrix(FieldType):
     @staticmethod
     cdef char* format()
     @staticmethod
@@ -44,7 +44,7 @@ cdef class ElemTypeWilsonMatrix(ElemType):
     @staticmethod
     cdef Py_ssize_t size()
 
-cdef class ElemTypeNonRelWilsonMatrix(ElemType):
+cdef class FieldTypeNonRelWilsonMatrix(FieldType):
     @staticmethod
     cdef char* format()
     @staticmethod
@@ -56,7 +56,7 @@ cdef class ElemTypeNonRelWilsonMatrix(ElemType):
     @staticmethod
     cdef Py_ssize_t size()
 
-cdef class ElemTypeIsospinMatrix(ElemType):
+cdef class FieldTypeIsospinMatrix(FieldType):
     @staticmethod
     cdef char* format()
     @staticmethod
@@ -68,7 +68,7 @@ cdef class ElemTypeIsospinMatrix(ElemType):
     @staticmethod
     cdef Py_ssize_t size()
 
-cdef class ElemTypeSpinMatrix(ElemType):
+cdef class FieldTypeSpinMatrix(FieldType):
     @staticmethod
     cdef char* format()
     @staticmethod
@@ -80,7 +80,7 @@ cdef class ElemTypeSpinMatrix(ElemType):
     @staticmethod
     cdef Py_ssize_t size()
 
-cdef class ElemTypeWilsonVector(ElemType):
+cdef class FieldTypeWilsonVector(FieldType):
     @staticmethod
     cdef char* format()
     @staticmethod
@@ -92,7 +92,7 @@ cdef class ElemTypeWilsonVector(ElemType):
     @staticmethod
     cdef Py_ssize_t size()
 
-cdef class ElemTypeComplexD(ElemType):
+cdef class FieldTypeComplexD(FieldType):
     @staticmethod
     cdef char* format()
     @staticmethod
@@ -104,7 +104,7 @@ cdef class ElemTypeComplexD(ElemType):
     @staticmethod
     cdef Py_ssize_t size()
 
-cdef class ElemTypeComplexF(ElemType):
+cdef class FieldTypeComplexF(FieldType):
     @staticmethod
     cdef char* format()
     @staticmethod
@@ -116,7 +116,7 @@ cdef class ElemTypeComplexF(ElemType):
     @staticmethod
     cdef Py_ssize_t size()
 
-cdef class ElemTypeRealD(ElemType):
+cdef class FieldTypeRealD(FieldType):
     @staticmethod
     cdef char* format()
     @staticmethod
@@ -128,7 +128,7 @@ cdef class ElemTypeRealD(ElemType):
     @staticmethod
     cdef Py_ssize_t size()
 
-cdef class ElemTypeRealF(ElemType):
+cdef class FieldTypeRealF(FieldType):
     @staticmethod
     cdef char* format()
     @staticmethod
@@ -140,7 +140,7 @@ cdef class ElemTypeRealF(ElemType):
     @staticmethod
     cdef Py_ssize_t size()
 
-cdef class ElemTypeLong(ElemType):
+cdef class FieldTypeLong(FieldType):
     @staticmethod
     cdef char* format()
     @staticmethod
@@ -152,7 +152,7 @@ cdef class ElemTypeLong(ElemType):
     @staticmethod
     cdef Py_ssize_t size()
 
-cdef class ElemTypeInt(ElemType):
+cdef class FieldTypeInt(FieldType):
     @staticmethod
     cdef char* format()
     @staticmethod
@@ -164,7 +164,7 @@ cdef class ElemTypeInt(ElemType):
     @staticmethod
     cdef Py_ssize_t size()
 
-cdef class ElemTypeInt64t(ElemType):
+cdef class FieldTypeInt64t(FieldType):
     @staticmethod
     cdef char* format()
     @staticmethod
@@ -176,7 +176,7 @@ cdef class ElemTypeInt64t(ElemType):
     @staticmethod
     cdef Py_ssize_t size()
 
-cdef class ElemTypeInt32t(ElemType):
+cdef class FieldTypeInt32t(FieldType):
     @staticmethod
     cdef char* format()
     @staticmethod
@@ -188,7 +188,7 @@ cdef class ElemTypeInt32t(ElemType):
     @staticmethod
     cdef Py_ssize_t size()
 
-cdef class ElemTypeInt8t(ElemType):
+cdef class FieldTypeInt8t(FieldType):
     @staticmethod
     cdef char* format()
     @staticmethod
@@ -200,7 +200,7 @@ cdef class ElemTypeInt8t(ElemType):
     @staticmethod
     cdef Py_ssize_t size()
 
-cdef class ElemTypeChar(ElemType):
+cdef class FieldTypeChar(FieldType):
     @staticmethod
     cdef char* format()
     @staticmethod
@@ -212,7 +212,7 @@ cdef class ElemTypeChar(ElemType):
     @staticmethod
     cdef Py_ssize_t size()
 
-cdef class ElemTypeCoordinate(ElemType):
+cdef class FieldTypeCoordinate(FieldType):
     @staticmethod
     cdef char* format()
     @staticmethod
@@ -224,7 +224,7 @@ cdef class ElemTypeCoordinate(ElemType):
     @staticmethod
     cdef Py_ssize_t size()
 
-cdef class ElemTypeCoordinateD(ElemType):
+cdef class FieldTypeCoordinateD(FieldType):
     @staticmethod
     cdef char* format()
     @staticmethod

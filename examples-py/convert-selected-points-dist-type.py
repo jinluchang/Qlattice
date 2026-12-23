@@ -51,7 +51,7 @@ def test_l_to_g(geo, multiplicity, seed):
     )
     psel_l = make_local_psel(geo, rs.split("psel_l"))
     q.json_results_append(f"psel_l.points_dist_type={psel_l.points_dist_type}")
-    sp_l = q.SelectedPoints(q.ElemTypeComplexD, psel_l, multiplicity)
+    sp_l = q.SelectedPoints(q.DataType.ComplexD, psel_l, multiplicity)
     sp_l.set_rand(rs.split("sp_l"))
     q.json_results_append(f"sp_l.points_dist_type={sp_l.points_dist_type}")
     #
@@ -76,7 +76,7 @@ def test_g_to_l(geo, multiplicity, seed):
     n_points = total_site.volume() // 16
     psel_g = make_global_psel(geo, n_points, rs.split("psel_g"))
     q.json_results_append(f"psel_g.points_dist_type={psel_g.points_dist_type}")
-    sp_g = q.SelectedPoints(q.ElemTypeComplexD, psel_g, multiplicity)
+    sp_g = q.SelectedPoints(q.DataType.ComplexD, psel_g, multiplicity)
     sp_g.set_rand(rs.split("sp_g"))
     q.json_results_append(f"sp_g.points_dist_type={sp_g.points_dist_type}")
     #
@@ -103,7 +103,7 @@ def test_l_to_g_roundtrip(geo, multiplicity, seed):
     #
     # Create a g-type psel with the same points for signature comparison
     psel_g = make_global_psel(geo, psel_l.n_points, rs.split("psel_g_ref"))
-    sp_g_ref = q.SelectedPoints(q.ElemTypeComplexD, psel_g, multiplicity)
+    sp_g_ref = q.SelectedPoints(q.DataType.ComplexD, psel_g, multiplicity)
     sp_g_ref.set_rand(rs.split("sp_g_ref"))
     sig_g_ref = q.get_data_sig_arr(sp_g_ref, rs.split("sig"), 2)
     #
@@ -133,7 +133,7 @@ def test_g_to_l_roundtrip(geo, multiplicity, seed):
     )
     n_points = total_site.volume() // 16
     psel_g = make_global_psel(geo, n_points, rs.split("psel_g"))
-    sp_g = q.SelectedPoints(q.ElemTypeComplexD, psel_g, multiplicity)
+    sp_g = q.SelectedPoints(q.DataType.ComplexD, psel_g, multiplicity)
     sp_g.set_rand(rs.split("sp_g"))
     sig_g = q.get_data_sig_arr(sp_g, rs.split("sig"), 2)
     q.json_results_append("g sig", sig_g, 1e-10)
@@ -156,7 +156,7 @@ def test_sp_points_dist_type_assertion(geo, multiplicity, seed):
     q.json_results_append(f"{fname}: total_site={total_site}")
     n_points = total_site.volume() // 16
     psel = make_global_psel(geo, n_points, rs.split("psel"))
-    sp = q.SelectedPoints(q.ElemTypeComplexD, psel, multiplicity)
+    sp = q.SelectedPoints(q.DataType.ComplexD, psel, multiplicity)
     sp.set_rand(rs.split("sp"))
     #
     # Should pass when correct type specified
@@ -182,7 +182,7 @@ def test_root_parameter(geo, multiplicity, seed):
     rs = q.RngState(f"seed {fname} {seed}")
     q.json_results_append(f"{fname}: total_site={total_site}")
     psel_l = make_local_psel(geo, rs.split("psel"))
-    sp_l = q.SelectedPoints(q.ElemTypeComplexD, psel_l, multiplicity)
+    sp_l = q.SelectedPoints(q.DataType.ComplexD, psel_l, multiplicity)
     sp_l.set_rand(rs.split("sp"))
     #
     # l -> g with explicit root=0 (no broadcast)
@@ -204,7 +204,7 @@ def test_invalid_conversion(geo, multiplicity, seed):
     #
     # l -> l should raise
     psel_l = make_local_psel(geo, rs.split("psel"))
-    sp_l = q.SelectedPoints(q.ElemTypeComplexD, psel_l, multiplicity)
+    sp_l = q.SelectedPoints(q.DataType.ComplexD, psel_l, multiplicity)
     try:
         q.convert_selected_points_dist_type(sp_l, "l")
         q.json_results_append("l->l invalid: FAIL (no exception)")
@@ -213,7 +213,7 @@ def test_invalid_conversion(geo, multiplicity, seed):
     #
     # g -> g should raise
     psel_g = make_global_psel(geo, n_points, rs.split("psel_g"))
-    sp_g = q.SelectedPoints(q.ElemTypeComplexD, psel_g, multiplicity)
+    sp_g = q.SelectedPoints(q.DataType.ComplexD, psel_g, multiplicity)
     try:
         q.convert_selected_points_dist_type(sp_g, "g")
         q.json_results_append("g->g invalid: FAIL (no exception)")
@@ -228,10 +228,10 @@ def test_types_and_multiplicity(geo, seed):
     q.json_results_append(f"{fname}: total_site={total_site}")
     n_points = total_site.volume() // 16
     for cls_name, ctype in [
-        ("SelectedPointsRealD", q.ElemTypeRealD),
-        ("SelectedPointsRealF", q.ElemTypeRealF),
-        ("SelectedPointsComplexD", q.ElemTypeComplexD),
-        ("SelectedPointsComplexF", q.ElemTypeComplexF),
+        ("SelectedPointsRealD", q.DataType.RealD),
+        ("SelectedPointsRealF", q.DataType.RealF),
+        ("SelectedPointsComplexD", q.DataType.ComplexD),
+        ("SelectedPointsComplexF", q.DataType.ComplexF),
     ]:
         for mult in [1, 2, 5]:
             # g -> l -> g round-trip

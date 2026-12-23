@@ -143,7 +143,7 @@ always uses `idx=0`.)
 #### `action_node`
 
 ```python
-action_node(f: FieldBase) -> float
+action_node(f: Field) -> float
 ```
 
 Compute the local (per-node) action contribution for field `f`. Used in the
@@ -154,7 +154,7 @@ Metropolis accept/reject step.
 #### `hmc_m_hamilton_node`
 
 ```python
-hmc_m_hamilton_node(m: FieldBase) -> float
+hmc_m_hamilton_node(m: Field) -> float
 ```
 
 Compute the local kinetic-energy contribution from conjugate momenta `m`.
@@ -164,7 +164,7 @@ Compute the local kinetic-energy contribution from conjugate momenta `m`.
 #### `sum_sq`
 
 ```python
-sum_sq(f: FieldBase) -> float
+sum_sq(f: Field) -> float
 ```
 
 Compute the sum of squares of field `f` (local node contribution).
@@ -174,7 +174,7 @@ Compute the sum of squares of field `f` (local node contribution).
 #### `hmc_set_force`
 
 ```python
-hmc_set_force(force: FieldBase, f: FieldBase) -> None
+hmc_set_force(force: Field, f: Field) -> None
 ```
 
 Compute the force (negative gradient of the action) for field `f` and store
@@ -185,7 +185,7 @@ it in `force`.
 #### `hmc_field_evolve`
 
 ```python
-hmc_field_evolve(f: FieldBase, m: FieldBase, step_size: float) -> None
+hmc_field_evolve(f: Field, m: Field, step_size: float) -> None
 ```
 
 Evolve field `f` by one leapfrog step: `f += step_size * m`. Modifies `f`
@@ -196,7 +196,7 @@ in place.
 #### `hmc_set_rand_momentum`
 
 ```python
-hmc_set_rand_momentum(m: FieldBase, rs: RngState) -> None
+hmc_set_rand_momentum(m: Field, rs: RngState) -> None
 ```
 
 Set conjugate momenta `m` to random Gaussian values using the random number

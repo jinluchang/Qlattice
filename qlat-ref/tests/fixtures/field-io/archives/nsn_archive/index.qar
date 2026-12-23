@@ -1,0 +1,42 @@
+#!/usr/bin/env qar-glimpse
+
+QAR-FILE 1 0 53
+0
+
+19
+field_real_d_direct
+dense
+0 0 0 0
+200 200 200 200
+
+
+QAR-FILE 1 0 63
+1
+
+20
+nsn_sf_real_d_direct
+sparse
+200 200 200 200
+306 290 274 274
+
+
+QAR-FILE 1 0 63
+2
+
+20
+nsn_sf_real_d_double
+sparse
+306 290 274 274
+412 380 348 348
+
+
+QAR-FILE 1 0 62
+3
+
+19
+nsn_sf_real_d_float
+sparse
+412 380 348 348
+501 461 421 421
+
+

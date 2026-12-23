@@ -304,7 +304,7 @@ q.begin_with_mpi(size_node_list)
 total_site = q.Coordinate([4, 4, 4, 8])
 geo = q.Geometry(total_site)
 
-f = q.Field(q.ElemTypeComplexD, geo, 1)
+f = q.Field(q.DataType.ComplexD, geo, 1)
 f.set_zero()
 f[0] = np.array([1.0 + 0.0j])
 
@@ -329,7 +329,7 @@ q.begin_with_mpi(size_node_list)
 total_site = q.Coordinate([4, 4, 4, 8])
 geo = q.Geometry(total_site)
 
-f = q.Field(q.ElemTypeComplexD, geo, 1)
+f = q.Field(q.DataType.ComplexD, geo, 1)
 f.set_zero()
 f[0] = np.array([1.0 + 0.0j])
 
@@ -354,7 +354,7 @@ q.begin_with_mpi(size_node_list)
 total_site = q.Coordinate([4, 4, 4, 8])
 geo = q.Geometry(total_site)
 
-f = q.Field(q.ElemTypeComplexD, geo, 1)
+f = q.Field(q.DataType.ComplexD, geo, 1)
 f.set_zero()
 f[0] = np.array([1.0 + 0.0j])
 
@@ -379,11 +379,11 @@ q.begin_with_mpi(size_node_list)
 total_site = q.Coordinate([4, 4, 4, 8])
 geo = q.Geometry(total_site)
 
-f1 = q.Field(q.ElemTypeComplexD, geo, 1)
+f1 = q.Field(q.DataType.ComplexD, geo, 1)
 f1.set_zero()
 f1[0] = np.array([1.0 + 0.0j])
 
-f2 = q.Field(q.ElemTypeComplexD, geo, 1)
+f2 = q.Field(q.DataType.ComplexD, geo, 1)
 f2.set_zero()
 f2[0] = np.array([1.0 + 0.0j])
 

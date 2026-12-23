@@ -231,8 +231,8 @@ The implemented members are:
 | `__getstate__`, `__setstate__` | pickling |
 
 `glb_sum()` returns a plain `(multiplicity,)` NumPy array (single process).
-qlat's generic `q.Field(dtype=q.ElemTypeRealD, ...).glb_sum()` returns a
-one-point generic `q.SelectedPoints` with `ElemTypeRealD` (qlat has no
+qlat's generic `q.Field(dtype=q.DataType.RealD, ...).glb_sum()` returns a
+one-point generic `q.SelectedPoints` with `DataType.RealD` (qlat has no
 generated `SelectedPointsRealD` class); the reference always returns the NumPy
 array.  This is a declared deviation; the buffer layout, the
 zero-copy view and the per-site values match qlat.

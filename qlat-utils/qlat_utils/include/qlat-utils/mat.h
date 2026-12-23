@@ -83,12 +83,12 @@ qacc WilsonMatrix operator*(const WilsonMatrix& m, const ComplexD& a)
 
 qacc WilsonMatrix operator*(const SpinMatrix& m1, const WilsonMatrix& m2)
 {
-  return operator* <Real>(m1, m2);
+  return operator* <RealD>(m1, m2);
 }
 
 qacc WilsonMatrix operator*(const WilsonMatrix& m1, const SpinMatrix& m2)
 {
-  return operator* <Real>(m1, m2);
+  return operator* <RealD>(m1, m2);
 }
 
 qacc ColorMatrix matrix_adjoint(const ColorMatrix& m)

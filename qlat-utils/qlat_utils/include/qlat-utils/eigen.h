@@ -36,27 +36,25 @@ namespace Eigen
 
 template <>
 struct NumTraits<thrust::complex<float>> : NumTraits<std::complex<float>> {
-  typedef float Real;
-  typedef typename NumTraits<Real>::Literal Literal;
+  typedef typename NumTraits<float>::Literal Literal;
   enum {
     IsComplexD = 1,
-    RequireInitialization = NumTraits<Real>::RequireInitialization,
-    ReadCost = 2 * NumTraits<Real>::ReadCost,
-    AddCost = 2 * NumTraits<Real>::AddCost,
-    MulCost = 4 * NumTraits<Real>::MulCost + 2 * NumTraits<Real>::AddCost
+    RequireInitialization = NumTraits<float>::RequireInitialization,
+    ReadCost = 2 * NumTraits<float>::ReadCost,
+    AddCost = 2 * NumTraits<float>::AddCost,
+    MulCost = 4 * NumTraits<float>::MulCost + 2 * NumTraits<float>::AddCost
   };
 };
 
 template <>
 struct NumTraits<thrust::complex<double>> : NumTraits<std::complex<double>> {
-  typedef double Real;
-  typedef typename NumTraits<Real>::Literal Literal;
+  typedef typename NumTraits<double>::Literal Literal;
   enum {
     IsComplexD = 1,
-    RequireInitialization = NumTraits<Real>::RequireInitialization,
-    ReadCost = 2 * NumTraits<Real>::ReadCost,
-    AddCost = 2 * NumTraits<Real>::AddCost,
-    MulCost = 4 * NumTraits<Real>::MulCost + 2 * NumTraits<Real>::AddCost
+    RequireInitialization = NumTraits<double>::RequireInitialization,
+    ReadCost = 2 * NumTraits<double>::ReadCost,
+    AddCost = 2 * NumTraits<double>::AddCost,
+    MulCost = 4 * NumTraits<double>::MulCost + 2 * NumTraits<double>::AddCost
   };
 };
 

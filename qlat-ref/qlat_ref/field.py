@@ -34,6 +34,8 @@ That is also how the gauge-fixing reference
 import numpy as np
 
 from .base import NC, Coordinate, Geometry
+from .data_type import DataType
+from .field_io import Field as _GenericField
 from .mat import get_matrix_adjoint, get_su3_exp, get_unitarized
 
 ### -------------------------------------------------------------------
@@ -68,11 +70,12 @@ class FieldColorMatrix:
     """
     A lattice field of ``NC x NC`` complex matrices, one per site and
     multiplicity slot.\n
-    Mirrors ``qlat.field_types.FieldColorMatrix``: the NumPy buffer
-    ``(local_volume, multiplicity, NC, NC)``, ``copy``, ``set_zero``,
-    ``set_unit``, ``set_rand``, ``set_rand_g``, ``qnorm``, ``qnorm_field``,
-    ``swap``, ``glb_sum``, ``@=`` assignment and the geometry properties
-    (``geo``, ``total_site``, ``n_sites``, ``multiplicity``, ``sizeof_m``).\n
+    This is qlat_ref's compatibility site-field class for legacy typed-field
+    callers: the NumPy buffer ``(local_volume, multiplicity, NC, NC)``,
+    ``copy``, ``set_zero``, ``set_unit``, ``set_rand``, ``set_rand_g``,
+    ``qnorm``, ``qnorm_field``, ``swap``, ``glb_sum``, ``@=`` assignment and
+    the geometry properties (``geo``, ``total_site``, ``n_sites``,
+    ``multiplicity``, ``sizeof_m``).\n
     .. note:: ``np.asarray(f)`` is a zero-copy view of the internal buffer, so
        ``np.asarray(f)[...] = x`` writes through to the field.  That is the
        documented array bridge; see the module docstring.
@@ -506,9 +509,7 @@ class FieldRealD:
 
 def _get_link_array(gf):
     """Return the ``(4, Nt, Nx, Ny, Nz, NC, NC)`` array of a link field (helper)."""
-    if isinstance(gf, FieldColorMatrix):
-        if gf.geo is None:
-            raise ValueError("qlat_ref: the field has no geometry")
+    if getattr(gf, "geo", None) is not None and hasattr(gf, "multiplicity"):
         return get_array_from_field(gf)
     arr = np.asarray(gf, dtype=np.complex128)
     if arr.ndim != 7 or arr.shape[0] != 4:
@@ -663,24 +664,47 @@ def get_field_from_array(arr, geo=None):
 
 ### -------------------------------------------------------------------
 
-class GaugeField(FieldColorMatrix):
+class GaugeField(_GenericField):
     """
     A lattice gauge field: one ``SU(3)`` matrix per site and link direction.\n
-    Mirrors ``qlat.qcd.GaugeField``: multiplicity ``4`` (one matrix per link
-    direction), :meth:`set_rand`, :meth:`unitarize`, :meth:`plaq`,
-    :meth:`link_trace`, :meth:`su_projection`, :meth:`save` and
-    :meth:`load` (the standard NERSC ``4D_SU3_GAUGE`` format), plus the
-    inherited :class:`FieldColorMatrix` surface.
+    This is the clean generic :class:`qlat_ref.field_io.Field` subclass with
+    ``ColorMatrix`` elements and multiplicity ``4``, mirroring
+    ``qlat.qcd.GaugeField``.  Its domain methods are :meth:`set_rand`,
+    :meth:`unitarize`, :meth:`plaq`, :meth:`link_trace`,
+    :meth:`su_projection`, :meth:`twist_boundary_at_boundary`, the NERSC
+    :meth:`save`/:meth:`load` pair, and the inherited clean Field methods.
     """
 
-    _MULTIPLICITY = 4
-
     def __init__(self, geo=None, multiplicity=4):
-        if multiplicity != 4:
-            raise ValueError(
-                f"qlat_ref: a GaugeField has multiplicity 4, got {multiplicity}"
+        if not isinstance(multiplicity, int):
+            raise TypeError(
+                "GaugeField: multiplicity must be an int, got "
+                f"{type(multiplicity).__name__}"
             )
-        super().__init__(geo, 4)
+        if multiplicity != 4:
+            raise ValueError(f"GaugeField: multiplicity must be 4, got {multiplicity}")
+        super().__init__(DataType.ColorMatrix, geo, 4)
+        if geo is None:
+            self._multiplicity = 4
+            self._arr = np.zeros((0, 4, NC, NC), dtype=np.complex128)
+
+    def _check_init(self):
+        """Internal geometry check (not part of the clean public API)."""
+        if self._geo is None:
+            raise ValueError(
+                "qlat_ref: the field was created without a Geometry; reinitialize"
+                " it first"
+            )
+
+    def show_geo(self):
+        """Return the geometry repr of the field (helper of ``__repr__``)."""
+        return repr(self._geo)
+
+    def __repr__(self):
+        return (
+            f"GaugeField(geo={self.show_geo()}, multiplicity={self.multiplicity},"
+            f" qnorm={self.qnorm():.6e})"
+        )
 
     def set_rand(self, rng, sigma=0.5, n_step=1):
         """
@@ -693,7 +717,7 @@ class GaugeField(FieldColorMatrix):
         ``sigma=0.5`` is qlat's default.
         """
         self._check_init()
-        self[:] = _get_rand_color_matrix_field(
+        self._arr[...] = _get_rand_color_matrix_field(
             self.geo, rng, sigma=sigma, n_step=n_step, multiplicity=4
         )
 
@@ -750,30 +774,64 @@ class GaugeField(FieldColorMatrix):
         """Load with the standard NERSC ``4D_SU3_GAUGE`` format."""
         return _load_gauge_field_nersc(self, path)
 
-### -------------------------------------------------------------------
+    def save_nersc(self, path):
+        """Save with the standard NERSC ``4D_SU3_GAUGE`` format."""
+        return self.save(path)
 
-class GaugeTransform(FieldColorMatrix):
+    def load_nersc(self, path):
+        """Load with the standard NERSC ``4D_SU3_GAUGE`` format."""
+        return self.load(path)
+
+    def show_info(self):
+        """Display plaquette and link trace info."""
+        print(
+            f"gf_show_info: plaq = {self.plaq():.16f} ; "
+            f"link_trace = {self.link_trace():.16f}."
+        )
+
+class GaugeTransform(_GenericField):
     """
     A gauge transformation: one ``SU(3)`` matrix per site.\n
-    Mirrors ``qlat.qcd.GaugeTransform`` (multiplicity ``1``) including the
-    ``*`` algebra: ``gt * gt`` composes (``t = t1 * t0``), ``gt * gf``
-    transforms the gauge field with
+    This is the clean generic :class:`qlat_ref.field_io.Field` subclass with
+    ``ColorMatrix`` elements and multiplicity ``1``, mirroring
+    ``qlat.qcd.GaugeTransform`` including the ``*`` algebra: ``gt * gt``
+    composes, ``gt * gf`` transforms the gauge field with
     ``U_mu(x) <- gt(x) U_mu(x) gt(x + mu)^dagger``, ``gt * gm`` transforms a
-    momentum at the same site (through the momentum's ``__rmul__``), and
-    :meth:`inv` returns the site-wise adjoint.\n
-    .. note:: The composition order follows qlat's
-       ``gt_apply_gauge_transformation``: ``t0 <- t1 * t0``, i.e. the operand
-       acts **first**.
+    momentum at the same site, and :meth:`inv` returns the site-wise adjoint.
     """
 
-    _MULTIPLICITY = 1
-
     def __init__(self, geo=None, multiplicity=1):
+        if not isinstance(multiplicity, int):
+            raise TypeError(
+                "GaugeTransform: multiplicity must be an int, got "
+                f"{type(multiplicity).__name__}"
+            )
         if multiplicity != 1:
             raise ValueError(
-                f"qlat_ref: a GaugeTransform has multiplicity 1, got {multiplicity}"
+                f"GaugeTransform: multiplicity must be 1, got {multiplicity}"
             )
-        super().__init__(geo, 1)
+        super().__init__(DataType.ColorMatrix, geo, 1)
+        if geo is None:
+            self._multiplicity = 1
+            self._arr = np.zeros((0, 1, NC, NC), dtype=np.complex128)
+
+    def _check_init(self):
+        if self._geo is None:
+            raise ValueError(
+                "qlat_ref: the field was created without a Geometry; reinitialize"
+                " it first"
+            )
+
+    def show_geo(self):
+        """Return the geometry repr of the field (helper of ``__repr__``)."""
+        return repr(self._geo)
+
+    def __repr__(self):
+        return (
+            f"GaugeTransform(geo={self.show_geo()},"
+            f" multiplicity={self.multiplicity},"
+            f" qnorm={self.qnorm():.6e})"
+        )
 
     def set_rand(self, rng, sigma=0.5, n_step=1):
         """
@@ -781,7 +839,7 @@ class GaugeTransform(FieldColorMatrix):
         ``sigma=0.5`` is qlat's default.
         """
         self._check_init()
-        self[:] = _get_rand_color_matrix_field(
+        self._arr[...] = _get_rand_color_matrix_field(
             self.geo, rng, sigma=sigma, n_step=n_step, multiplicity=1
         )
 
@@ -801,7 +859,6 @@ class GaugeTransform(FieldColorMatrix):
         if isinstance(other, GaugeTransform):
             return _get_gauge_transform_composed(self, other)
         if isinstance(other, GaugeMomentum):
-            # same-site adjoint action, no shift (qlat's own `__rmul__` path)
             return gm_apply_gauge_transformation(other, self)
         if isinstance(other, GaugeField):
             return _get_gauge_transformed_field(self, other)
@@ -809,31 +866,103 @@ class GaugeTransform(FieldColorMatrix):
             return [self * p for p in other]
         return NotImplemented
 
-    def save(self, path):
-        """Save as double precision with the generic field format."""
+    def save(
+        self,
+        path,
+        field_name=None,
+        *,
+        precision=None,
+        endian="auto",
+        new_size_node=None,
+        skip_if_exists=False,
+    ):
+        """Save with qlat's generic local/archive field format."""
         self._check_init()
-        return _save_double_field_nersc(self, path)
+        return _GenericField.save(
+            self,
+            path,
+            field_name=field_name,
+            precision=precision,
+            endian=endian,
+            new_size_node=new_size_node,
+            skip_if_exists=skip_if_exists,
+        )
 
-    def load(self, path):
-        """Load as double precision with the generic field format."""
-        return _load_double_field_nersc(self, path)
+    def load(
+        self,
+        path,
+        field_name=None,
+        *,
+        precision=None,
+        endian="auto",
+        new_size_node=None,
+    ):
+        """Load with qlat's generic local/archive field format."""
+        return _GenericField.load(
+            self,
+            path,
+            field_name=field_name,
+            precision=precision,
+            endian=endian,
+            new_size_node=new_size_node,
+        )
 
-### -------------------------------------------------------------------
+    def save_cps(self, path):
+        """Save in the CPS gauge-transform format (``GF_TYPE = COULOMB_T``)."""
+        self._check_init()
+        from .field_io import save_cps_gauge_transform
+        #
+        return save_cps_gauge_transform(self, path)
 
-class GaugeMomentum(FieldColorMatrix):
+    def load_cps(self, path):
+        """Load a CPS gauge-transform file."""
+        from .field_io import load_cps_gauge_transform
+        #
+        return load_cps_gauge_transform(self, path)
+
+class GaugeMomentum(_GenericField):
     """
     The conjugate momentum of a gauge field: one anti-Hermitian ``3 x 3``
     matrix per site and link direction (multiplicity ``4``).\n
-    Mirrors ``qlat.hmc.GaugeMomentum``: :meth:`set_rand`,
-    :meth:`set_rand_fa` and the ``gt * gm`` sugar, which is
-    ``gm_apply_gauge_transformation(self, gt)`` (adjoint action at the **same**
-    site, no shift).
+    This is the clean generic :class:`qlat_ref.field_io.Field` subclass with
+    ``ColorMatrix`` elements and multiplicity ``4``.  It mirrors
+    ``qlat.hmc.GaugeMomentum``: :meth:`set_rand`, :meth:`set_rand_fa` and the
+    ``gt * gm`` sugar, which is :func:`gm_apply_gauge_transformation` (adjoint
+    action at the **same** site, no shift).
     """
 
-    _MULTIPLICITY = 4
+    def __init__(self, geo=None, multiplicity=4):
+        if not isinstance(multiplicity, int):
+            raise TypeError(
+                "GaugeMomentum: multiplicity must be an int, got "
+                f"{type(multiplicity).__name__}"
+            )
+        if multiplicity != 4:
+            raise ValueError(
+                f"GaugeMomentum: multiplicity must be 4, got {multiplicity}"
+            )
+        super().__init__(DataType.ColorMatrix, geo, 4)
+        if geo is None:
+            self._multiplicity = 4
+            self._arr = np.zeros((0, 4, NC, NC), dtype=np.complex128)
 
-    def __init__(self, geo=None):
-        super().__init__(geo, 4)
+    def _check_init(self):
+        if self._geo is None:
+            raise ValueError(
+                "qlat_ref: the field was created without a Geometry; reinitialize"
+                " it first"
+            )
+
+    def show_geo(self):
+        """Return the geometry repr of the field (helper of ``__repr__``)."""
+        return repr(self._geo)
+
+    def __repr__(self):
+        return (
+            f"GaugeMomentum(geo={self.show_geo()},"
+            f" multiplicity={self.multiplicity},"
+            f" qnorm={self.qnorm():.6e})"
+        )
 
     def set_rand(self, rng, sigma=1.0):
         """
@@ -848,20 +977,45 @@ class GaugeMomentum(FieldColorMatrix):
 
     def set_rand_fa(self, mf, rng):
         """
-        Fill with Gaussian anti-Hermitian matrices scaled per site by
-        ``sqrt(mf[x])`` (qlat's ``set_rand_gauge_momentum(gm, mf, rng)``).\n
-        A ``+inf`` entry zeroes that site's matrix, matching qlat.
+        Fill with Gaussian anti-Hermitian matrices scaled per link direction
+        by ``sqrt(mf[x, mu])`` (qlat's
+        ``set_rand_gauge_momentum(gm, mf, rng)``).\n
+        ``mf`` is a ``RealD`` field with multiplicity 4, matching the C++
+        ``FieldT<RealD>`` overload's ``mf.multiplicity == 4`` assertion.  A
+        ``+inf`` entry zeroes that link direction's matrix, matching qlat.
         """
         self._check_init()
         self.set_rand(rng, sigma=1.0)
-        mf_arr = np.asarray(mf, dtype=np.float64).reshape(-1)
-        if mf_arr.shape[0] != self.geo.local_volume:
+        if hasattr(mf, "multiplicity"):
+            if getattr(mf, "dtype", None) is not DataType.RealD:
+                raise TypeError(
+                    "GaugeMomentum.set_rand_fa: mf must be a RealD Field or a"
+                    f" RealD array, got {getattr(mf, 'dtype', None)}"
+                )
+            if mf.multiplicity != 4:
+                raise ValueError(
+                    "GaugeMomentum.set_rand_fa: mf multiplicity must be 4, got"
+                    f" {mf.multiplicity}"
+                )
+        mf_arr = np.asarray(mf, dtype=np.float64)
+        if mf_arr.ndim == 1:
+            if mf_arr.shape[0] != self.geo.local_volume * 4:
+                raise ValueError(
+                    "GaugeMomentum.set_rand_fa: mf must have local_volume * 4"
+                    f" entries, got {mf_arr.shape[0]}"
+                )
+            mf_arr = mf_arr.reshape((self.geo.local_volume, 4))
+        else:
+            squeezed = mf_arr.reshape((self.geo.local_volume, 4))
+            if squeezed.shape != mf_arr.shape:
+                mf_arr = squeezed
+        if mf_arr.shape != (self.geo.local_volume, 4):
             raise ValueError(
-                f"qlat_ref: mf has {mf_arr.shape[0]} entries but the lattice has"
-                f" {self.geo.local_volume} local sites"
+                "GaugeMomentum.set_rand_fa: mf content is not per-site,"
+                f" per-direction RealD (got shape {mf_arr.shape})"
             )
         fac = np.where(np.isinf(mf_arr), 0.0, np.sqrt(mf_arr))
-        self._arr[...] = self._arr * fac[:, None, None, None]
+        self._arr[...] = self._arr * fac[:, :, None, None]
 
     def __rmul__(self, other):
         """``gt * gm`` sugar for :func:`gm_apply_gauge_transformation`."""
@@ -1155,9 +1309,9 @@ def _load_gauge_field_nersc(gf, path):
     total_site = tuple(int(header[f"DIMENSION_{i + 1}"]) for i in range(4))
     geo = Geometry(Coordinate(total_site))
     if gf.geo is None:
-        gf.init_from_geo(geo, 4)
+        gf._reinit_from_geo(geo, 4)
     else:
-        gf.init_from_geo(geo, 4)
+        gf._reinit_from_geo(geo, 4)
     with open(path, "rb") as f:
         f.seek(offset)
         raw = f.read()
@@ -1272,9 +1426,9 @@ def _load_double_field_nersc(f, path):
     multiplicity = int(header["multiplicity"])
     geo = Geometry(Coordinate(total_site))
     if f.geo is None:
-        f.init_from_geo(geo, multiplicity)
+        f._reinit_from_geo(geo, multiplicity)
     else:
-        f.init_from_geo(geo, multiplicity)
+        f._reinit_from_geo(geo, multiplicity)
     arr = np.frombuffer(payload, dtype=np.dtype(">c16")).astype(np.complex128)
     f._arr[...] = arr.reshape(np.asarray(f).shape)
     return len(payload)

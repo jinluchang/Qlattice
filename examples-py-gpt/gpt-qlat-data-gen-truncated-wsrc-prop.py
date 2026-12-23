@@ -161,7 +161,7 @@ def run_prop_wsrc_truncated_save(job_tag, traj, *, get_gf, get_gt, inv_type):
                 f"ps_prop_ws sig {tag}", q.get_data_sig(ps_prop_ws, q.RngState())
             )
             qar_ws.write(
-                f"{tag} ; wsnk.lat", "", ps_prop_ws.save_str(), skip_if_exist=True
+                f"{tag} ; wsnk.lat", "", ps_prop_ws.to_bytes(), skip_if_exist=True
             )
             qar_ws.flush()
             q.clean_cache(q.cache_inv)
@@ -259,7 +259,7 @@ def run_prop_wsrc_truncated_evolve_save(job_tag, traj, *, get_gf, get_gt, inv_ty
                 f"ps_prop_ws sig {tag}", q.get_data_sig(ps_prop_ws, q.RngState())
             )
             qar_ws.write(
-                f"{tag} ; wsnk.lat", "", ps_prop_ws.save_str(), skip_if_exist=True
+                f"{tag} ; wsnk.lat", "", ps_prop_ws.to_bytes(), skip_if_exist=True
             )
             qar_ws.flush()
             q.clean_cache(q.cache_inv)

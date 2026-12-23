@@ -1,8 +1,10 @@
+#include <qlat-utils/data-view.h>
 #include <qlat-utils/lat-data-func.h>
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <limits>
 #include <string>
 #include <type_traits>
@@ -18,6 +20,59 @@ namespace
 {  //
 
 // Fixed-size MPI descriptor/error-status helpers (design r5 §7.3).
+
+// Frozen LatData MPI wire dtype codes.  These are historical on-wire bytes and
+// are deliberately independent of DataType enum ordering/values.  Measured from
+// the pre-decoupling implementation where the wire byte was the DataType enum
+// value: ComplexD=1, RealD=2, ComplexF=3, RealF=4, Long=5, Int=6, Char=13.
+// 0 is the "no dtype"/"no target" descriptor sentinel.  Do not renumber; the
+// .lat textual headers and field/QAR formats are separate frozen mappings.
+constexpr std::uint8_t lat_data_mpi_wire_code(const DataType dtype) noexcept
+{
+  switch (dtype) {
+    case DataType::ComplexD:
+      return 1;
+    case DataType::RealD:
+      return 2;
+    case DataType::ComplexF:
+      return 3;
+    case DataType::RealF:
+      return 4;
+    case DataType::Long:
+      return 5;
+    case DataType::Int:
+      return 6;
+    case DataType::Char:
+      return 13;
+    case DataType::None:
+    default:
+      return 0;
+  }
+}
+
+constexpr DataType lat_data_mpi_wire_dtype(const std::uint8_t code) noexcept
+{
+  switch (code) {
+    case 0:
+      return DataType::None;
+    case 1:
+      return DataType::ComplexD;
+    case 2:
+      return DataType::RealD;
+    case 3:
+      return DataType::ComplexF;
+    case 4:
+      return DataType::RealF;
+    case 5:
+      return DataType::Long;
+    case 6:
+      return DataType::Int;
+    case 13:
+      return DataType::Char;
+    default:
+      return DataType::None;
+  }
+}
 
 int mpi_status_priority(const std::uint32_t status) noexcept
 {
@@ -200,7 +255,7 @@ std::string encode_metadata_blob(const LatInfo& info, const DataType dtype)
   }
   std::string blob;
   blob.reserve(5 + 4 * info.size());
-  blob.push_back((char)(std::uint8_t)dtype);
+  blob.push_back((char)lat_data_mpi_wire_code(dtype));
   append_u32_le(blob, (std::uint32_t)info.size());
   for (std::size_t ii = 0; ii < info.size(); ++ii) {
     const LatDim& dim = info[ii];
@@ -227,11 +282,12 @@ bool decode_metadata_blob(const std::string& blob, LatInfo& info,
     error = "missing dtype";
     return false;
   }
-  if (dtype_code < 1 or dtype_code > 6) {
+  const DataType wire_dtype = lat_data_mpi_wire_dtype(dtype_code);
+  if (wire_dtype == DataType::None or not is_lat_data_dtype(wire_dtype)) {
     error = "invalid dtype";
     return false;
   }
-  dtype = (DataType)dtype_code;
+  dtype = wire_dtype;
   std::uint32_t ndim = 0;
   if (not read_u32_le(blob, pos, ndim)) {
     error = "missing ndim";
@@ -422,59 +478,38 @@ SelectedLocalError select_local_errors(
 void reduce_payload_in_work(LatData& work)
 {
   const DataType dtype = work.dtype;
+  if (not is_lat_data_dtype(dtype)) {
+    throw_collective_status(5, "glb_sum: invalid local dtype.");
+  }
+  DataView view = work.view();
+  const Long nbytes = (Long)(view.element_count * view.itemsize);
+  if (nbytes == 0) {
+    return;
+  }
+  if (view.data_mut == nullptr) {
+    throw_collective_status(5, "glb_sum: payload is not CPU-accessible.");
+  }
   Int rc = 0;
   switch (dtype) {
+    case DataType::ComplexD:
+    case DataType::RealD:
+      rc = glb_sum_real_d_vec(view.data_mut, nbytes);
+      break;
+    case DataType::ComplexF:
+    case DataType::RealF:
+      rc = glb_sum_real_f_vec(view.data_mut, nbytes);
+      break;
+    case DataType::Int:
+      rc = glb_sum_int_vec(view.data_mut, nbytes);
+      break;
+    case DataType::Long:
+      rc = glb_sum_long_vec(view.data_mut, nbytes);
+      break;
+    case DataType::Char:
+      rc = glb_sum_byte_vec(view.data_mut, nbytes);
+      break;
     case DataType::None:
-      // Invalid sentinel; preserve the previous no-op behavior.
       break;
-    case DataType::ComplexD: {
-      LatDataT<ComplexD>& view = work.as_typed<ComplexD>();
-      if (view.res.size() > 0) {
-        rc = glb_sum_real_d_vec(view.res.data(),
-                                (Long)view.res.size() * (Long)sizeof(ComplexD));
-      }
-      break;
-    }
-    case DataType::RealD: {
-      LatDataT<RealD>& view = work.as_typed<RealD>();
-      if (view.res.size() > 0) {
-        rc = glb_sum_real_d_vec(view.res.data(),
-                                (Long)view.res.size() * (Long)sizeof(RealD));
-      }
-      break;
-    }
-    case DataType::ComplexF: {
-      LatDataT<ComplexF>& view = work.as_typed<ComplexF>();
-      if (view.res.size() > 0) {
-        rc = glb_sum_real_f_vec(view.res.data(),
-                                (Long)view.res.size() * (Long)sizeof(ComplexF));
-      }
-      break;
-    }
-    case DataType::RealF: {
-      LatDataT<RealF>& view = work.as_typed<RealF>();
-      if (view.res.size() > 0) {
-        rc = glb_sum_real_f_vec(view.res.data(),
-                                (Long)view.res.size() * (Long)sizeof(RealF));
-      }
-      break;
-    }
-    case DataType::Int: {
-      LatDataT<Int>& view = work.as_typed<Int>();
-      if (view.res.size() > 0) {
-        rc = glb_sum_int_vec(view.res.data(),
-                             (Long)view.res.size() * (Long)sizeof(Int));
-      }
-      break;
-    }
-    case DataType::Long: {
-      LatDataT<Long>& view = work.as_typed<Long>();
-      if (view.res.size() > 0) {
-        rc = glb_sum_long_vec(view.res.data(),
-                              (Long)view.res.size() * (Long)sizeof(Long));
-      }
-      break;
-    }
   }
   if (rc != 0) {
     throw_collective_status(5, "glb_sum: payload Allreduce failed.");
@@ -524,7 +559,7 @@ GlbSumResult collective_glb_sum_core(const LatData& ld,
   } catch (...) {
     set_local_error(local_error, 1, "glb_sum: invalid local data.");
   }
-  desc.dtype = is_lat_data_dtype(dtype) ? (std::uint8_t)dtype : 0;
+  desc.dtype = is_lat_data_dtype(dtype) ? lat_data_mpi_wire_code(dtype) : 0;
   desc.ndim = (std::uint32_t)local_info.size();
   desc.payload_len = (std::uint64_t)local_payload.size();
   desc.metadata_len =
@@ -540,7 +575,7 @@ GlbSumResult collective_glb_sum_core(const LatData& ld,
   if (selected.found) {
     raise_local_selection(descs, selected, local_error.message);
   }
-  const DataType agreed_dtype = (DataType)descs[0].dtype;
+  const DataType agreed_dtype = lat_data_mpi_wire_dtype(descs[0].dtype);
   if (not is_lat_data_dtype(agreed_dtype)) {
     throw_collective_status(3, "glb_sum: root dtype is invalid.");
   }
@@ -590,7 +625,7 @@ GlbSumResult collective_glb_sum_core(const LatData& ld,
     if (not decode_metadata_blob(segment, info, blob_dtype, error)) {
       throw_collective_status(3, "glb_sum: invalid metadata blob: " + error);
     }
-    if ((std::uint32_t)blob_dtype != (std::uint32_t)descs[ii].dtype or
+    if (lat_data_mpi_wire_code(blob_dtype) != descs[ii].dtype or
         (std::uint64_t) info.size() != (std::uint64_t)descs[ii].ndim) {
       throw_collective_status(
           5, "glb_sum: metadata blob disagrees with descriptor.");
@@ -661,25 +696,28 @@ Int glb_sum_in_place(LatData& ld)
   const GlbSumResult result = collective_glb_sum_core(ld, true);
   LatData decoded =
       detail::decode_payload(result.info, result.dtype, result.payload);
-  if (ld.data.index() != decoded.data.index()) {
+  if (ld.dtype != decoded.dtype) {
     detail::throw_runtime(
         LatDataErrorKind::InvalidState,
         "glb_sum_in_place: reduced dtype changed unexpectedly.");
   }
-  std::visit(
-      [&](auto& dst) {
-        using D = typename std::decay<decltype(dst)>::type;
-        const D& src = std::get<D>(decoded.data);
-        if (dst.res.size() != src.res.size()) {
-          detail::throw_runtime(
-              LatDataErrorKind::InvalidState,
-              "glb_sum_in_place: reduced payload size changed unexpectedly.");
-        }
-        if (src.res.size() > 0) {
-          std::copy_n(src.res.data(), src.res.size(), dst.res.data());
-        }
-      },
-      ld.data);
+  DataView dst = ld.view();
+  const DataView src = decoded.view();
+  const std::size_t dst_bytes = dst.element_count * dst.itemsize;
+  const std::size_t src_bytes = src.element_count * src.itemsize;
+  if (dst_bytes != src_bytes) {
+    detail::throw_runtime(
+        LatDataErrorKind::InvalidState,
+        "glb_sum_in_place: reduced payload size changed unexpectedly.");
+  }
+  if (dst_bytes > 0) {
+    if (dst.data_mut == nullptr or src.data == nullptr) {
+      detail::throw_runtime(
+          LatDataErrorKind::InvalidState,
+          "glb_sum_in_place: reduced payload changed unexpectedly.");
+    }
+    std::memcpy(dst.data_mut, src.data, dst_bytes);
+  }
   return 0;
 }
 
@@ -697,7 +735,7 @@ static void load_core(LatData& ld, const std::string& path,
   const bool target_valid =
       (not target.has_value()) or is_lat_data_dtype(*target);
   const std::uint8_t target_code =
-      target_valid and target.has_value() ? (std::uint8_t)(*target) : 0;
+      target_valid and target.has_value() ? lat_data_mpi_wire_code(*target) : 0;
   if (not target_valid) {
     set_local_error(local_error, 1, "load: invalid target dtype.");
   }
@@ -743,7 +781,7 @@ static void load_core(LatData& ld, const std::string& path,
               local_error, 3,
               "load: source payload disagrees with its logical metadata.");
         } else {
-          desc.dtype = (std::uint8_t)dtype;
+          desc.dtype = lat_data_mpi_wire_code(dtype);
           desc.ndim = (std::uint32_t)info.size();
           desc.payload_len = (std::uint64_t)source_payload.size();
           desc.metadata_len = (std::uint32_t)source_metadata.size();
@@ -769,7 +807,7 @@ static void load_core(LatData& ld, const std::string& path,
         set_local_error(local_error, 1,
                         "load: local metadata exceeds 32-bit length.");
       } else {
-        desc.dtype = (std::uint8_t)dtype;
+        desc.dtype = lat_data_mpi_wire_code(dtype);
         desc.ndim = (std::uint32_t)info.size();
         desc.payload_len = expected_payload_bytes(info, dtype);
         desc.metadata_len = (std::uint32_t)metadata.size();
@@ -789,7 +827,7 @@ static void load_core(LatData& ld, const std::string& path,
   if (selected.found) {
     raise_local_selection(descs, selected, local_error.message);
   }
-  const DataType root_dtype = (DataType)descs[0].dtype;
+  const DataType root_dtype = lat_data_mpi_wire_dtype(descs[0].dtype);
   if (not is_lat_data_dtype(root_dtype) or (id == 0 and not have_source)) {
     throw_collective_status(3, "load: root source data is invalid.");
   }
@@ -803,8 +841,10 @@ static void load_core(LatData& ld, const std::string& path,
   for (std::size_t ii = 0; ii < descs.size(); ++ii) {
     const std::uint8_t code = descs[ii].target_dtype;
     if (code != 0) {
-      if (not is_lat_data_dtype((DataType)code) or
-          not can_cast(root_dtype, (DataType)code, false)) {
+      const DataType target_dtype = lat_data_mpi_wire_dtype(code);
+      if (target_dtype == DataType::None or
+          not is_lat_data_dtype(target_dtype) or
+          not can_cast(root_dtype, target_dtype, false)) {
         illegal_conversion = true;
       }
     }
@@ -840,7 +880,7 @@ static void load_core(LatData& ld, const std::string& path,
   if (not decode_metadata_blob(root_metadata, info, blob_dtype, decode_error)) {
     throw_collective_status(3, "load: invalid root metadata: " + decode_error);
   }
-  if ((std::uint32_t)blob_dtype != (std::uint32_t)descs[0].dtype or
+  if (lat_data_mpi_wire_code(blob_dtype) != descs[0].dtype or
       (std::uint64_t) info.size() != (std::uint64_t)descs[0].ndim) {
     throw_collective_status(
         3, "load: root metadata blob disagrees with descriptor.");
@@ -872,15 +912,19 @@ static void load_core(LatData& ld, const std::string& path,
     throw_collective_status(3, "load: invalid payload.");
   }
   const std::uint8_t target_code_final = descs[0].target_dtype;
-  if (target_code_final != 0 and (DataType) target_code_final != blob_dtype) {
-    try {
-      decoded = cast(decoded, (DataType)target_code_final, false);
-    } catch (const std::exception& e) {
-      throw_collective_status(6,
-                              std::string("load: dtype conversion failed: ") +
-                                  detail::error_message_from_what(e.what()));
-    } catch (...) {
-      throw_collective_status(6, "load: dtype conversion failed.");
+  if (target_code_final != 0) {
+    const DataType target_dtype_final =
+        lat_data_mpi_wire_dtype(target_code_final);
+    if (target_dtype_final != blob_dtype) {
+      try {
+        decoded = cast(decoded, target_dtype_final, false);
+      } catch (const std::exception& e) {
+        throw_collective_status(6,
+                                std::string("load: dtype conversion failed: ") +
+                                    detail::error_message_from_what(e.what()));
+      } catch (...) {
+        throw_collective_status(6, "load: dtype conversion failed.");
+      }
     }
   }
   ld = std::move(decoded);
@@ -922,7 +966,7 @@ static void bcast_core(LatData& ld, const Int root)
   } catch (...) {
     set_local_error(local_error, 1, "bcast: invalid local data.");
   }
-  desc.dtype = is_lat_data_dtype(dtype) ? (std::uint8_t)dtype : 0;
+  desc.dtype = is_lat_data_dtype(dtype) ? lat_data_mpi_wire_code(dtype) : 0;
   desc.ndim = (std::uint32_t)info.size();
   desc.payload_len = expected;
   desc.metadata_len =
@@ -965,7 +1009,8 @@ static void bcast_core(LatData& ld, const Int root)
   }
   const Int src_root = (Int)root_code;
   const LatDataMpiDescriptor& root_desc = descs[(std::size_t)src_root];
-  if (not is_lat_data_dtype((DataType)root_desc.dtype)) {
+  if (lat_data_mpi_wire_dtype(root_desc.dtype) == DataType::None or
+      not is_lat_data_dtype(lat_data_mpi_wire_dtype(root_desc.dtype))) {
     throw_collective_status(3, "bcast: root dtype is invalid.");
   }
   const std::uint32_t metadata_len = root_desc.metadata_len;
@@ -993,7 +1038,7 @@ static void bcast_core(LatData& ld, const Int root)
                                decode_error)) {
     throw_collective_status(3, "bcast: invalid root metadata: " + decode_error);
   }
-  if ((std::uint32_t)blob_dtype != (std::uint32_t)root_desc.dtype or
+  if (lat_data_mpi_wire_code(blob_dtype) != root_desc.dtype or
       (std::uint64_t) info_dec.size() != (std::uint64_t)root_desc.ndim) {
     throw_collective_status(
         3, "bcast: root metadata blob disagrees with descriptor.");

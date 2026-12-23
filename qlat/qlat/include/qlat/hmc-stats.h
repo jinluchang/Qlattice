@@ -293,4 +293,32 @@ inline void display_gauge_field_info_table_with_wilson_flow(
   }
 }
 
+// Erased handle overloads.
+inline void display_gm_force_magnitudes(const Field& gm_force,
+                                        const Int n_elems)
+{
+  display_gm_force_magnitudes(
+      reinterpret_cast<const GaugeMomentum&>(gm_force.as_typed<ColorMatrix>()),
+      n_elems);
+}
+
+inline std::vector<RealD> get_gm_force_magnitudes(const Field& gm_force,
+                                                  const Int n_elems)
+{
+  return get_gm_force_magnitudes(
+      reinterpret_cast<const GaugeMomentum&>(gm_force.as_typed<ColorMatrix>()),
+      n_elems);
+}
+
+inline void display_gauge_field_info_table_with_wilson_flow(
+    const std::string& fn_gf_info, const std::string& fn_wilson_flow_energy,
+    const Field& gf, const RealD flow_time, const Int flow_steps,
+    const Int steps, const RealD c1)
+{
+  display_gauge_field_info_table_with_wilson_flow(
+      fn_gf_info, fn_wilson_flow_energy,
+      reinterpret_cast<const GaugeField&>(gf.as_typed<ColorMatrix>()),
+      flow_time, flow_steps, steps, c1);
+}
+
 }  // namespace qlat

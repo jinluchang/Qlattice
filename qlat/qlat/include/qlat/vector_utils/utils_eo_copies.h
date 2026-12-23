@@ -160,7 +160,7 @@ void apply_eo_zeros(std::vector<qlat::FieldM<Ty, civ>>& src,
   }
 }
 
-template <typename Ty, Int civ, int8_t Real>
+template <typename Ty, Int civ, int8_t SignMode>
 void reduce_color_Re(qlat::vector_gpu<Ty>& res, qlat::FieldM<Ty, civ>& p0,
                      qlat::FieldM<Ty, civ>& p1, const Int sign)
 {
@@ -173,18 +173,18 @@ void reduce_color_Re(qlat::vector_gpu<Ty>& res, qlat::FieldM<Ty, civ>& p0,
   Qassert(Long(res.size()) == V);
   Ty* resP = res.data();
   qacc_for(isp, V, {
-    if (Real == 1)
+    if (SignMode == 1)
       for (Int ic = 0; ic < civ; ic++) {
         resP[isp] +=
             (sign *
              (qlat::qconj(pa[isp * civ + ic]) * pb[isp * civ + ic]).real());
       }
-    if (Real == 0)
+    if (SignMode == 0)
       for (Int ic = 0; ic < civ; ic++) {
         resP[isp] +=
             (sign * (qlat::qconj(pa[isp * civ + ic]) * pb[isp * civ + ic]));
       }
-    if (Real == -1)
+    if (SignMode == -1)
       for (Int ic = 0; ic < civ; ic++) {
         resP[isp] +=
             (sign *
@@ -195,15 +195,16 @@ void reduce_color_Re(qlat::vector_gpu<Ty>& res, qlat::FieldM<Ty, civ>& p0,
 
 template <typename Ty, Int civ>
 void reduce_color(qlat::vector_gpu<Ty>& res, qlat::FieldM<Ty, civ>& p0,
-                  qlat::FieldM<Ty, civ>& p1, const Int sign, const int8_t Real)
+                  qlat::FieldM<Ty, civ>& p1, const Int sign,
+                  const int8_t SignMode)
 {
-  if (Real == 1) {
+  if (SignMode == 1) {
     reduce_color_Re<Ty, civ, 1>(res, p0, p1, sign);
   }
-  if (Real == 0) {
+  if (SignMode == 0) {
     reduce_color_Re<Ty, civ, 0>(res, p0, p1, sign);
   }
-  if (Real == -1) {
+  if (SignMode == -1) {
     reduce_color_Re<Ty, civ, -1>(res, p0, p1, sign);
   }
 }
@@ -212,12 +213,12 @@ template <typename Ty, Int civ>
 void reduce_color(std::vector<qlat::vector_gpu<Ty>>& res,
                   std::vector<qlat::FieldM<Ty, civ>>& p0,
                   std::vector<qlat::FieldM<Ty, civ>>& p1, const Int sign,
-                  const int8_t Real)
+                  const int8_t SignMode)
 {
   const unsigned int nsrc = res.size();
   Qassert(p0.size() == nsrc and p1.size() == nsrc);
   for (unsigned int ni = 0; ni < nsrc; ni++) {
-    reduce_color(res[ni], p0[ni], p1[ni], sign, Real);
+    reduce_color(res[ni], p0[ni], p1[ni], sign, SignMode);
   }
 }
 

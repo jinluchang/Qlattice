@@ -96,7 +96,7 @@ def mk_delta_src(latt_size):
     return arr
 
 def mk_field_from_global(geo, arr):
-    f = q.Field(q.ElemTypeComplexD, geo, 1)
+    f = q.Field(q.DataType.ComplexD, geo, 1)
     buf = np.asarray(f)
     for index in range(geo.local_volume):
         xg = geo.coordinate_g_from_l(geo.coordinate_from_index(index))

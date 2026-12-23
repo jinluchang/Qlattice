@@ -6,29 +6,33 @@ Documentation: ``docs/qlat/qlat_selected_points_io.md``
 .. note:: Update the documentation when updating this source file.
 """
 
+from qlat_utils import DataType
+
 class q:
     from qlat_utils import (
+        DataType,
         get_fname,
         get_id_node,
         get_num_node,
         timer,
     )
 
+    from .field import SelectedPoints
     from .field_selection import (
         PointsSelection,
         SelectedShufflePlan,
     )
 
 @q.timer
-def load_selected_points_list(cls, psel_list, path_list, *, ctype=None):
+def load_selected_points_list(cls, psel_list, path_list, *, dtype=None):
     """
     Load SelectedPoints from disk and shuffle to Local distribution.\n
     Distributed read: each file is assigned to one MPI rank (round-robin).
     That rank loads both the psel and sp from disk. Non-loading ranks
     contribute no data. The ``"l_from_g"`` shuffle plan then redistributes
     the data so every node holds only its locally-owned points.\n
-    - ``cls``: the public ``q.SelectedPoints`` class (with ``ctype`` set to
-      the element type, e.g. ``q.ElemTypeRealD``) or an internal typed class.
+    - ``cls``: the public ``q.SelectedPoints`` class (with ``dtype`` set to
+      the element DataType, e.g. ``q.DataType.RealD``) or an internal typed class.
     - ``psel_list``: list of PointsSelection (Global) or file paths (str),
       or a single PointsSelection / file path string.
       If a string, the psel is loaded from the path on the owning node only.
@@ -37,19 +41,21 @@ def load_selected_points_list(cls, psel_list, path_list, *, ctype=None):
     - ``path_list``: list of sp file paths, each saved by ``sp.save(path)``.\n
     Returns a list of locally-distributed SelectedPoints objects.
     """
-    from .selected_points_types import SelectedPoints as _GenericSelectedPoints
+    from .field import SelectedPoints as _GenericSelectedPoints
     #
     is_generic = cls is _GenericSelectedPoints
-    if is_generic and ctype is None:
+    if is_generic and dtype is None:
         raise ValueError(
-            "load_selected_points_list: ctype is required when cls is q.SelectedPoints"
+            "load_selected_points_list: dtype is required when cls is q.SelectedPoints"
         )
+    if dtype is not None and not isinstance(dtype, DataType):
+        raise TypeError("load_selected_points_list: dtype must be a DataType")
     #
     def make_sp(psel=None):
         if is_generic:
             if psel is None:
-                return cls(ctype)
-            return cls(ctype, psel)
+                return cls(dtype)
+            return cls(dtype, psel)
         if psel is None:
             return cls()
         return cls(psel)
@@ -83,7 +89,6 @@ def load_selected_points_list(cls, psel_list, path_list, *, ctype=None):
                 psel_l = sp_dst.psel
             else:
                 assert psel_l == sp_dst.psel
-            sp_dst.psel = psel_l
             sp_dst_list.append(sp_dst)
         return sp_dst_list
     # List of psels: use batch shuffle.

@@ -1,0 +1,5 @@
+geon.num_node = 1
+geon.size_node[0] = 1
+geon.size_node[1] = 1
+geon.size_node[2] = 1
+geon.size_node[3] = 1

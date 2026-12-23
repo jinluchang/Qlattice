@@ -232,7 +232,7 @@ Convert to the base `LatData` class with `dtype=q.DataType.Int` and the
 logical `idx`/`mu` layout (`idx` has size
 `n_points + 1` with its first label `"total_site"`, `mu` has size 4).  It
 returns a base `LatData`; the `DataType`/dimension mapping is the bridge to the
-old `ElemType` data. In C++ the adapter
+old data. In C++ the adapter
 stores these tables in the element-tagged `LatDataT<Int>` container (logical
 `idx`/`mu` dimensions; no hidden `re-im` dimension).
 
@@ -531,8 +531,8 @@ Shuffle a list of `SelectedPoints` objects.
 
 ### `shuffle_sp(cls, src, *, is_reverse=False)`
 
-Shuffle a single field object (`SelectedPointsBase`, `SelectedFieldBase`, or
-`FieldBase`). Converts to `SelectedPoints` internally, shuffles, and
+Shuffle a single field object (`SelectedPoints`, `SelectedField`, or
+`Field`). Converts to `SelectedPoints` internally, shuffles, and
 converts back to type `cls`.
 
 ### `shuffle_sp_list(cls, src_list, *, is_reverse=False)`

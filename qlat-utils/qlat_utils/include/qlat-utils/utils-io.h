@@ -171,20 +171,18 @@ inline Int qfclose_info(FILE*& file)
   return qfclose(file);
 }
 
-template <typename M>
-Long qwrite_data(const Vector<M>& v, FILE* fp)
+inline Long qwrite_data(const Vector<Char>& v, FILE* fp)
 {
   TIMER_FLOPS("qwrite_data");
   timer.flops += v.data_size();
-  return sizeof(M) * std::fwrite((void*)v.p, sizeof(M), v.n, fp);
+  return (Long)std::fwrite((void*)v.p, 1, v.n, fp);
 }
 
-template <typename M>
-Long qread_data(const Vector<M>& v, FILE* fp)
+inline Long qread_data(const Vector<Char>& v, FILE* fp)
 {
   TIMER_FLOPS("qread_data");
   timer.flops += v.data_size();
-  return sizeof(M) * std::fread((void*)v.p, sizeof(M), v.n, fp);
+  return (Long)std::fread((void*)v.p, 1, v.n, fp);
 }
 
 inline std::string qgetline(FILE* fp)

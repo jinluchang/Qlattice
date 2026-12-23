@@ -2,7 +2,7 @@
 #include <sys/sysinfo.h>
 #include <unistd.h>
 
-#define Cy qlat::Complex
+#define Cy qlat::ComplexD
 /// #define Et Eigen::RowMajor
 #define Et Eigen::ColMajor
 #define D 3

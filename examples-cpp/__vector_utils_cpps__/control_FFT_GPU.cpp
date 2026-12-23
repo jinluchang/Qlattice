@@ -8,7 +8,7 @@
 #include "utils_check_fun.h"
 #include "utils_io_vec.h"
 
-#define TyD qlat::Complex
+#define TyD qlat::ComplexD
 #define TyF qlat::ComplexD
 
 int main(int argc, char* argv[])

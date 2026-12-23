@@ -357,11 +357,12 @@ void MemCache::add(void* ptr, const Long size, const Long alignment)
 {
   qassert(mem_type != MemType::Both);
   qassert(size > 0);
+  qassert(alignment > 0);
+  qassert((alignment & (alignment - 1)) == 0);
   mem_cache_size += size;
   static MemoryStats& ms = get_mem_stats();
   ms.cache[static_cast<Int>(mem_type)] += size;
-  db.insert(std::pair<Long, void*>(size, ptr));
-  db_alignment[ptr] = alignment;
+  db[std::pair<Long, Long>(size, alignment)].push_back(ptr);
   if (mem_cache_size > mem_cache_max_size) {
     gc();
   }
@@ -370,23 +371,25 @@ void MemCache::add(void* ptr, const Long size, const Long alignment)
 void* MemCache::del(const Long size, const Long min_alignment)
 {
   qassert(mem_type != MemType::Both);
-  const auto range = db.equal_range(size);
-  for (auto iter = range.first; iter != range.second; ++iter) {
-    void* ptr = iter->second;
-    const auto alignment_iter = db_alignment.find(ptr);
-    const Long alignment =
-        (alignment_iter == db_alignment.end()) ? 1 : alignment_iter->second;
-    if (alignment < min_alignment) {
-      continue;
-    }
-    mem_cache_size -= size;
-    static MemoryStats& ms = get_mem_stats();
-    ms.cache[static_cast<Int>(mem_type)] -= size;
-    db.erase(iter);
-    db_alignment.erase(ptr);
-    return ptr;
+  qassert(size > 0);
+  qassert(min_alignment > 0);
+  qassert((min_alignment & (min_alignment - 1)) == 0);
+  // Best fit: take the smallest cached alignment >= min_alignment in the exact
+  // chunk-rounded size bucket.  No linear scan over cached blocks.
+  auto iter = db.lower_bound(std::pair<Long, Long>(size, min_alignment));
+  if (iter == db.end() or iter->first.first != size) {
+    return NULL;
   }
-  return NULL;
+  qassert(not iter->second.empty());
+  void* ptr = iter->second.back();
+  iter->second.pop_back();
+  if (iter->second.empty()) {
+    db.erase(iter);
+  }
+  mem_cache_size -= size;
+  static MemoryStats& ms = get_mem_stats();
+  ms.cache[static_cast<Int>(mem_type)] -= size;
+  return ptr;
 }
 
 void MemCache::gc()
@@ -400,15 +403,15 @@ void MemCache::gc()
   static MemoryStats& ms = get_mem_stats();
   ms.cache[static_cast<Int>(mem_type)] -= mem_cache_size;
   for (auto iter = db.cbegin(); iter != db.cend(); ++iter) {
-    const Long size = iter->first;
-    void* ptr = iter->second;
-    qassert(ptr != NULL);
-    free_mem_free(ptr, size, mem_type);
-    mem_cache_size -= size;
+    const Long size = iter->first.first;
+    for (void* ptr : iter->second) {
+      qassert(ptr != NULL);
+      free_mem_free(ptr, size, mem_type);
+      mem_cache_size -= size;
+    }
   }
   qassert(mem_cache_size == 0);
   db.clear();
-  db_alignment.clear();
 }
 
 std::vector<MemCache> mk_mem_cache_vec()

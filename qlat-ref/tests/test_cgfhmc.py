@@ -1299,9 +1299,9 @@ class TestCgfhmcDriverVectors(unittest.TestCase):
                     qr.RngState(seed).split("1").split("set_rand_gauge_momentum"), 1.0
                 )
                 gf_hand = qr.GaugeField(geo)
-                gf_hand @= gf_init
+                gf_hand.assign(gf_init)
                 gm_hand = qr.GaugeMomentum(geo)
-                gm_hand @= gm
+                gm_hand.assign(gm)
                 for _ in range(n_step):
                     gf_evolve(gf_hand, gm_hand, lam * dt)
                     gm_evolve_fg_pure_gauge(
@@ -1315,11 +1315,11 @@ class TestCgfhmcDriverVectors(unittest.TestCase):
                     gt, _ = fix_landau_gauge(
                         gf_hand, max_iter=25, eps=1.0e-10, alpha=0.1
                     )
-                    gf_hand @= gt * gf_hand
-                    gm_hand @= gt * gm_hand
+                    gf_hand.assign(gt * gf_hand)
+                    gm_hand.assign(gt * gm_hand)
                 gf_hand.unitarize()
                 gf_got = qr.GaugeField(geo)
-                gf_got @= gf_init
+                gf_got.assign(gf_init)
                 cgfhmc.run_hmc_cgfhmc_pure_gauge(
                     gf_got,
                     ga,

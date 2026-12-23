@@ -724,7 +724,7 @@ assert np.all(q.get_data_sig_arr(gf, q.RngState(), 3) == gf_sig)
 
 # ---- field_smear (Gaussian smearing) ----
 
-f1 = q.Field(q.ElemTypeComplexD, geo, 3)
+f1 = q.Field(q.DataType.ComplexD, geo, 3)
 f1.set_rand(rs.split("f1"))
 for radius in [1.0, 2.0, 3.0]:
     sf = q.field_smear(f1, radius)
@@ -741,7 +741,7 @@ q.json_results_append(
 
 # ---- field_smear_step (density field smearing) ----
 
-f_real = q.Field(q.ElemTypeRealD, geo, 1)
+f_real = q.Field(q.DataType.RealD, geo, 1)
 f_real.set_rand(rs.split("f_real"))
 for coef in [0.5, 0.8]:
     sf_step = q.field_smear_step(f_real, coef, 3)

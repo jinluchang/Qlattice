@@ -26,16 +26,16 @@ prop_arr = np.asarray(prop)
 q.json_results_append(f"prop_arr.dtype={prop_arr.dtype}")
 q.json_results_append(f"prop_arr.shape={prop_arr.shape}")
 
-prop.save_double("results/prop-double.field")
+prop.save("results/prop-double.field")
 prop = q.Prop()
-prop.load_double("results/prop-double.field")
+prop.load("results/prop-double.field")
 
 q.json_results_append(f"prop load_double crc32 = {prop.crc32()}")
 q.json_results_append("prop load_double qnorm", prop.qnorm(), check_eps)
 
-prop.save_float_from_double("results/prop-float.field")
+prop.save("results/prop-float.field", precision="float")
 prop = q.Prop()
-prop.load_double_from_float("results/prop-float.field")
+prop.load("results/prop-float.field", precision="float")
 
 q.json_results_append(f"prop load_double_from_float crc32 = {prop.crc32()}")
 q.json_results_append("prop load_double_from_float qnorm", prop.qnorm(), check_eps)
@@ -82,7 +82,7 @@ fselc_load = q.load_pickle_obj(
 assert np.all(fselc[:] == fselc_load[:])
 
 s_prop = q.SelProp(fselc)
-s_prop @= prop
+s_prop.assign(prop)
 
 q.save_pickle_obj(
     s_prop, f"results/s_prop-{q.get_id_node()}.pickle", is_sync_node=False
@@ -98,15 +98,13 @@ n2 = q.glb_sum(n1)
 q.json_results_append(f"s_prop n_elems = {n1}")
 q.json_results_append(f"s_prop glb_sum n_elems = {n2}")
 
-sp_prop = q.PselProp(
-    s_prop,
-    q.SelectedShufflePlan(
-        "r_from_l",
-        q.PointsSelection(s_prop.fsel),
-        s_prop.fsel.geo,
-        rs.split("shuffle_selected_field-1"),
-    ),
+ssp = q.SelectedShufflePlan(
+    "r_from_l",
+    q.PointsSelection(s_prop.fsel),
+    s_prop.fsel.geo,
+    rs.split("shuffle_selected_field-1"),
 )
+sp_prop = ssp.shuffle_sp(q.PselProp, s_prop)
 q.json_results_append("sp_prop from shuffle_selected_field")
 q.json_results_append(
     "sp_prop from shuffle_selected_field qnorm", sp_prop.qnorm(), check_eps
@@ -138,7 +136,7 @@ q.json_results_append("sp_prop from shuffle_selected_field sig1", sig1, check_ep
 q.json_results_append("sp_prop from shuffle_selected_field sig2", sig2, check_eps)
 
 sp_prop = q.PselProp(psel)
-sp_prop @= prop
+sp_prop.assign(prop)
 
 q.json_results_append("sp_prop from psel qnorm", sp_prop.qnorm(), check_eps)
 
@@ -171,10 +169,10 @@ sp_prop_load = q.load_pickle_obj("results/sp_prop.pickle")
 assert np.all(sp_prop[:] == sp_prop_load[:])
 
 s_prop = q.SelProp(fsel)
-s_prop @= prop
-s_prop.save_double("results/prop.sfield")
+s_prop.assign(prop)
+s_prop.save("results/prop.sfield")
 s_prop1 = q.SelProp(fsel)
-s_prop1.load_double("results/prop.sfield")
+s_prop1.load("results/prop.sfield")
 s_prop1 -= s_prop
 
 q.json_results_append("s_prop save load qnorm", s_prop.qnorm(), check_eps)
@@ -187,19 +185,19 @@ q.json_results_append(f"s_prop_arr.dtype={s_prop_arr.dtype}")
 q.json_results_append(f"s_prop_arr.shape={s_prop_arr.shape}")
 
 prop1 = q.SelProp(fselc)
-prop1 @= prop
+prop1.assign(prop)
 
 q.json_results_append("prop1 from s_prop qnorm", prop1.qnorm(), check_eps)
 
 sp_prop1 = q.PselProp(psel)
-sp_prop1 @= prop1
+sp_prop1.assign(prop1)
 sp_prop1 -= sp_prop
 
 q.json_results_append("sp_prop qnorm in sp_prop1 check", sp_prop.qnorm(), check_eps)
 q.json_results_append(f"sp_prop1 diff qnorm = {sp_prop1.qnorm() < check_eps}")
 
 s_prop1 = q.SelProp(fsel)
-s_prop1 @= prop1
+s_prop1.assign(prop1)
 s_prop1 -= s_prop
 
 q.json_results_append("s_prop qnorm in s_prop1 check", s_prop.qnorm(), check_eps)
@@ -218,9 +216,9 @@ assert prop_wm.qnorm() == 0
 s_prop = q.SelProp(fsel)
 s_prop_msc = q.SelProp(fsel)
 s_prop_wm = q.SelProp(fsel)
-s_prop @= prop
-s_prop_msc @= prop_msc
-s_prop_wm @= prop
+s_prop.assign(prop)
+s_prop_msc.assign(prop_msc)
+s_prop_wm.assign(prop)
 s_prop_msc1 = q.convert_mspincolor_from_wm(s_prop)
 s_prop_wm1 = q.convert_wm_from_mspincolor(s_prop_msc)
 s_prop_msc1 -= s_prop_msc
@@ -231,9 +229,9 @@ assert s_prop_wm1.qnorm() == 0
 sp_prop = q.PselProp(psel)
 sp_prop_msc = q.PselProp(psel)
 sp_prop_wm = q.PselProp(psel)
-sp_prop @= prop
-sp_prop_msc @= prop_msc
-sp_prop_wm @= prop
+sp_prop.assign(prop)
+sp_prop_msc.assign(prop_msc)
+sp_prop_wm.assign(prop)
 sp_prop_msc1 = q.convert_mspincolor_from_wm(sp_prop)
 sp_prop_wm1 = q.convert_wm_from_mspincolor(sp_prop_msc)
 sp_prop_msc1 -= sp_prop_msc

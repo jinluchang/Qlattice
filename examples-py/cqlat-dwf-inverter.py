@@ -1,16 +1,12 @@
 #!/usr/bin/env python3
 
-# Tests for the cqlat InverterDomainWall interface (qlat/qlat/inverter.pyx):
-#     InverterDomainWall (a cdef class owning its C++ object by value),
-#     get_stop_rsd_inverter_domain_wall, set_stop_rsd_inverter_domain_wall,
-#     get_max_num_iter_inverter_domain_wall, set_max_num_iter_inverter_domain_wall,
-#     get_max_mixed_precision_cycle_inverter_domain_wall,
-#     set_max_mixed_precision_cycle_inverter_domain_wall
+# Tests for the Python InverterDomainWall API (qlat/qlat/inverter.py):
+#     InverterDomainWall,
+#     stop_rsd / set_stop_rsd,
+#     max_num_iter / set_max_num_iter,
+#     max_mixed_precision_cycle / set_max_mixed_precision_cycle.
 #
-# These are reached both directly through ``qlat.c`` (``qc.<name>(...)``) and
-# through the Python class ``q.InverterDomainWall`` (qlat/qlat/inverter.pyx).
-#
-# The setters in ``qlat/qlat/inverter.pyx`` assign the requested value verbatim: there is no
+# The setters in ``qlat/qlat/inverter.py`` assign the requested value verbatim: there is no
 # clamping and no range assertion, so every value must round-trip exactly.
 # The defaults come from ``InverterParams::init()`` in
 # qlat/qlat/include/qlat/dslash.h.
@@ -24,7 +20,6 @@ import gc
 import numpy as np
 
 import qlat as q
-import qlat.c as qc
 
 # --- defaults from InverterParams::init() (qlat/qlat/include/qlat/dslash.h)
 default_stop_rsd = 1e-8
@@ -54,37 +49,30 @@ fa = q.FermionAction(mass=0.1, ls=8, m5=1.0, mobius_scale=1.0)
 
 inv = q.InverterDomainWall(gf=gf, fa=fa)
 
-# --- the three getter defaults (Python wrapper and direct cqlat call)
+# --- the three getter defaults
 assert isinstance(inv.stop_rsd(), float)
 assert isinstance(inv.max_num_iter(), int)
 assert isinstance(inv.max_mixed_precision_cycle(), int)
 assert inv.stop_rsd() == default_stop_rsd
 assert inv.max_num_iter() == default_max_num_iter
 assert inv.max_mixed_precision_cycle() == default_max_mixed_precision_cycle
-assert qc.get_stop_rsd_inverter_domain_wall(inv) == default_stop_rsd
-assert qc.get_max_num_iter_inverter_domain_wall(inv) == default_max_num_iter
-assert (
-    qc.get_max_mixed_precision_cycle_inverter_domain_wall(inv)
-    == default_max_mixed_precision_cycle
-)
 q.json_results_append(
     "cqlat-dwf-inverter: default stop_rsd", float(inv.stop_rsd()), check_eps
 )
-q.json_results_append(f"cqlat-dwf-inverter: default max_num_iter = {inv.max_num_iter()}")
+q.json_results_append(
+    f"cqlat-dwf-inverter: default max_num_iter = {inv.max_num_iter()}"
+)
 q.json_results_append(
     f"cqlat-dwf-inverter: default max_mixed_precision_cycle = {inv.max_mixed_precision_cycle()}"
 )
 
-# --- Python wrapper setters round-trip through the cqlat setters/getters
+# --- Python setters round-trip
 inv.set_stop_rsd(1e-3)
 assert inv.stop_rsd() == 1e-3
-assert qc.get_stop_rsd_inverter_domain_wall(inv) == 1e-3
 inv.set_max_num_iter(3)
 assert inv.max_num_iter() == 3
-assert qc.get_max_num_iter_inverter_domain_wall(inv) == 3
 inv.set_max_mixed_precision_cycle(7)
 assert inv.max_mixed_precision_cycle() == 7
-assert qc.get_max_mixed_precision_cycle_inverter_domain_wall(inv) == 7
 q.json_results_append(
     "cqlat-dwf-inverter: set_stop_rsd(1e-3)", float(inv.stop_rsd()), check_eps
 )
@@ -93,17 +81,20 @@ q.json_results_append(
     f"cqlat-dwf-inverter: set_max_mixed_precision_cycle(7) = {inv.max_mixed_precision_cycle()}"
 )
 
-# --- direct cqlat setters behave identically
-qc.set_stop_rsd_inverter_domain_wall(inv, 1e-6)
+# --- additional Python setter values round-trip
+# The historical JSON entry labels are kept for reference .log.json compatibility.
+inv.set_stop_rsd(1e-6)
 assert inv.stop_rsd() == 1e-6
-qc.set_max_num_iter_inverter_domain_wall(inv, 11)
+inv.set_max_num_iter(11)
 assert inv.max_num_iter() == 11
-qc.set_max_mixed_precision_cycle_inverter_domain_wall(inv, 13)
+inv.set_max_mixed_precision_cycle(13)
 assert inv.max_mixed_precision_cycle() == 13
 q.json_results_append(
     "cqlat-dwf-inverter: qc.set_stop_rsd(1e-6)", float(inv.stop_rsd()), check_eps
 )
-q.json_results_append(f"cqlat-dwf-inverter: qc.set_max_num_iter(11) = {inv.max_num_iter()}")
+q.json_results_append(
+    f"cqlat-dwf-inverter: qc.set_max_num_iter(11) = {inv.max_num_iter()}"
+)
 q.json_results_append(
     f"cqlat-dwf-inverter: qc.set_max_mixed_precision_cycle(13) = {inv.max_mixed_precision_cycle()}"
 )
@@ -121,8 +112,12 @@ inv.set_max_mixed_precision_cycle(0)
 assert inv.max_mixed_precision_cycle() == 0
 inv.set_max_mixed_precision_cycle(-9)
 assert inv.max_mixed_precision_cycle() == -9
-q.json_results_append(f"cqlat-dwf-inverter: setters do not clamp = {inv.stop_rsd() == -1.0}")
-q.json_results_append(f"cqlat-dwf-inverter: set_max_num_iter(-5) stored = {inv.max_num_iter()}")
+q.json_results_append(
+    f"cqlat-dwf-inverter: setters do not clamp = {inv.stop_rsd() == -1.0}"
+)
+q.json_results_append(
+    f"cqlat-dwf-inverter: set_max_num_iter(-5) stored = {inv.max_num_iter()}"
+)
 q.json_results_append(
     f"cqlat-dwf-inverter: set_max_mixed_precision_cycle(-9) stored = "
     f"{inv.max_mixed_precision_cycle()}"
@@ -147,7 +142,9 @@ inv.set_max_mixed_precision_cycle(1)
 sol_coarse = inv * src
 err_coarse = sol_diff_qnorm(sol_coarse, qinv_free * src)
 assert np.isfinite(err_coarse) and err_coarse > 1e-3, err_coarse
-q.json_results_append(f"cqlat-dwf-inverter: 1 iteration is not converged = {err_coarse > 1e-3}")
+q.json_results_append(
+    f"cqlat-dwf-inverter: 1 iteration is not converged = {err_coarse > 1e-3}"
+)
 
 inv.set_max_num_iter(default_max_num_iter)
 inv.set_max_mixed_precision_cycle(default_max_mixed_precision_cycle)
@@ -164,10 +161,12 @@ q.json_results_append(
 )
 err_inv = sol_diff_qnorm(sol, sol_free)
 assert np.isfinite(err_inv) and err_inv < 1e-5, err_inv
-q.json_results_append(f"cqlat-dwf-inverter: inversion matches free field = {err_inv < 1e-5}")
+q.json_results_append(
+    f"cqlat-dwf-inverter: inversion matches free field = {err_inv < 1e-5}"
+)
 
-# --- InverterDomainWall destruction (the cdef class owns its C++ object by
-# --- value); the historical marker name is kept for the reference .log.json.
+# --- InverterDomainWall destruction; the historical marker name is kept for
+# --- the reference .log.json.
 inv_tmp = q.InverterDomainWall(gf=gf, fa=fa)
 inv_tmp.set_stop_rsd(1e-4)
 assert inv_tmp.stop_rsd() == 1e-4

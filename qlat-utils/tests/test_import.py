@@ -336,12 +336,13 @@ class TestPublicSurface(QlatUtilsTestCase):
         self.assertEqual(
             qu.SUPPORTED_DTYPES,
             (
-                qu.DataType.ComplexD,
                 qu.DataType.RealD,
-                qu.DataType.ComplexF,
                 qu.DataType.RealF,
+                qu.DataType.ComplexD,
+                qu.DataType.ComplexF,
                 qu.DataType.Long,
                 qu.DataType.Int,
+                qu.DataType.Char,
             ),
         )
         for dt in qu.SUPPORTED_DTYPES:

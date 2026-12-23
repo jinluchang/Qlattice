@@ -1,284 +1,197 @@
-# `qlat.field_types` — Generic Lattice Field Handles
+# `qlat.field` — Generic Lattice Field Handles
 
-Source: `qlat/qlat/field_types.pyx`
+Source: `qlat/qlat/field.py`
 
 > **Note:** Update this document when updating the source file.
 
 ## Outline
 
 1. [Overview](#overview)
-2. [Field Element Types](#field-element-types)
+2. [Element Types](#element-types)
 3. [Construction](#construction)
 4. [Properties](#properties)
-5. [Mutation Operations](#mutation-operations)
-6. [Global Reductions](#global-reductions)
-7. [Element Access by Coordinate](#element-access-by-coordinate)
-8. [Field Shifting and Reflection](#field-shifting-and-reflection)
-9. [I/O Operations](#io-operations)
-10. [Assignment and Copying](#assignment-and-copying)
-11. [NumPy Buffer Protocol](#numpy-buffer-protocol)
-12. [Field Type Dictionary](#field-type-dictionary)
-13. [Examples](#examples)
+5. [Mutation and Copying](#mutation-and-copying)
+6. [Indexing and NumPy Buffers](#indexing-and-numpy-buffers)
+7. [Shift and Gather/Scatter](#shift-and-gatherscatter)
+8. [I/O](#io)
+9. [Examples](#examples)
 
 ---
 
 ## Overview
 
-`qlat.field_types` declares the single generic `Field(FieldBase)` class. It is
-backed by the non-template C++ `Field` type-erased handle, and the element type
-(`dtype`) is a runtime property. There are no generated per-element
-`Field{Type}` classes, no `.pyx.in`/`.pxd.in` or Tempita template, and no `set_field_f_f_*`
-helpers. Code that needs a type-specific field uses `q.Field(dtype=...)`;
-domain aliases such as `GaugeField`, `Prop`, and `SpinProp` live in their own
-modules as convenience subclasses that fix `dtype`/`multiplicity`.
+`qlat.field` is the public pure-Python lattice-field API. The primary
+type-erased field class is `Field`, a subclass of the private Cython handle
+`FieldCore`. It stores one element per lattice site, with an integer
+`multiplicity` for fields that carry several elements per site.
 
-The C++ side still has the typed `FieldT<M>` template (and
-`SelectedFieldT<M>`/`SelectedPointsT<M>`); the Python/Cython surface exposes
-only the generic handles and their bases. The C++ `FieldRank`/`FieldIndex`
-names remain aliases of `FieldM` and are not Python classes.
+The public generic classes are:
 
-## Field Element Types
+- `Field` — elements on every site of a `Geometry`;
+- `SelectedField` — elements on the sites of a `FieldSelection`;
+- `SelectedPoints` — elements on the points of a `PointsSelection`.
 
-The supported dtypes are the ElemType/DataType values below. The runtime
-`dtype` property is a canonical type; `_canonicalize_ctype` accepts an ElemType
-class or alias (for example `Int64t` becomes `Long`), a `DataType` singleton, a
-name string (`"RealD"`, `"float64"`, `"CD"`, ...), or a NumPy dtype. Passing
-`None` raises `TypeError`.
+Domain aliases subclass these generic classes and fix a `DataType` and/or
+multiplicity: `GaugeField`, `GaugeTransform`, `GaugeMomentum`, `Prop`,
+`SelProp`, `PselProp`, `SpinProp`, `FermionField4d`, `CommMarks`, and others.
+Use the generic classes directly for all other element types and layouts.
 
-| Element type | Element shape |
-|---|---|
-| `ColorMatrix` | 3×3 complex (`(2, 3)`) |
-| `WilsonMatrix` | 4×3 complex (`(2, 12)`) |
-| `NonRelWilsonMatrix` | 2×3 complex (`(2, 6)`) |
-| `IsospinMatrix` | 2×2 complex (`(2, 2)`) |
-| `SpinMatrix` | 4×4 complex (`(2, 4)`) |
-| `WilsonVector` | complex vector, length 12 (`(1, 12)`) |
-| `ComplexD`, `ComplexF` | complex scalar |
-| `RealD`, `RealF` | real scalar |
-| `Long`, `Int`, `Int64t`, `Int32t`, `Int8t`, `Char` | signed integer scalar |
-| `Coordinate`, `CoordinateD` | 4-component coordinate (`(4,)`) |
+Element types are selected only by canonical `DataType` singletons, for
+example `q.DataType.RealD`, `q.DataType.ComplexD`, or
+`q.DataType.ColorMatrix`. `f.dtype` returns a `DataType`; there is no
+alternate type property and no string or NumPy-dtype coercion in field
+constructors. See [`../qlat-utils/qlat_types.md`](../qlat-utils/qlat_types.md)
+for the 23 canonical `DataType` names and their metadata.
 
-`Coordinate` and `CoordinateD` are valid field/selected container elements:
-init, buffers/copy/assignment/swap and `set_zero` are supported, while
-arithmetic, random initialization, I/O and `to_lat_data`/`from_lat_data`
-conversions are intentionally not supported for them.
+---
+
+## Element Types
+
+`Field(q.DataType.<name>)` accepts any of the 23 canonical `DataType` members.
+`q.SUPPORTED_DTYPES` is the 7-member tuple of base storage dtypes
+`(RealD, RealF, ComplexD, ComplexF, Long, Int, Char)`; these are the dtypes
+accepted by `LatData`. `Int64t`, `Int32t`, and `Int8t` are input aliases for
+`Long`, `Int`, and `Char` when reading names.
+
+The field's element shape and byte size follow the `DataType` metadata, for
+example `ColorMatrix` has element shape `(3, 3)` of `complex128` (144 bytes),
+`WilsonMatrix` has `(12, 12)` of `complex128`, and `RealD` has shape `()` of
+`float64`.
+
+---
 
 ## Construction
 
-The generic constructor is:
-
 ```python
-Field(dtype=None, *args, ctype=None, geo=None, multiplicity=None)
+q.Field(dtype, geo=None, multiplicity=0)
 ```
 
-`ctype` is a legacy synonym for `dtype`. Accepted forms include:
+| Parameter | Type | Meaning |
+|---|---|---|
+| `dtype` | `DataType` | Required element type singleton |
+| `geo` | `Geometry` or `None` | Local lattice geometry; `None` leaves the field uninitialized |
+| `multiplicity` | non-negative `int` | Number of elements per site; positive values allocate storage |
 
-```python
-f = q.Field(dtype=q.ElemTypeRealD)               # empty field
-f = q.Field(q.ElemTypeRealD)                     # dtype as positional arg
-f = q.Field(dtype=q.ElemTypeRealD, geo=geo, multiplicity=1)
-f = q.Field(q.ElemTypeRealD, geo, 1)             # one real double per site
-f = q.Field(q.ElemTypeRealD, geo, 3)             # multiplicity 3
-f = q.Field(ctype=q.ElemTypeRealD, geo=geo, multiplicity=1)
-```
+Passing a non-`DataType` dtype, a non-`Geometry` geo, or a negative
+multiplicity raises `TypeError`/`ValueError` respectively. A field with
+`multiplicity == 0` is uninitialized with the geometry attached; a positive
+multiplicity allocates and zero-initializes storage.
 
-`geo` is a `Geometry` defining the lattice; the multiplicity is the number of
-elements per site. When `geo` is omitted the field is empty until
-`init_from_geo`/`init` is called. `field_type_dict` no longer maps dtypes to
-constructors: use the generic `Field` with `dtype=...`.
+`Field.init_from_geo(geo, multiplicity=0)` re-initializes an existing
+generic field. Domain aliases use their constructors (for example
+`q.GaugeField(geo)` and `q.GaugeTransform(geo)`) and `assign`/re-binding.
+
+Fields are also returned by many library functions; those results have
+`dtype` set to the appropriate canonical `DataType`.
+
+---
 
 ## Properties
 
-| Property | Type | Description |
-|---|---|---|
-| `geo` | `Geometry` | Detached copy of the field's lattice geometry; editing it does not alter the field |
-| `total_site` | `Coordinate` | Total lattice dimensions |
-| `n_sites` | `int` | Number of local sites stored on this node |
-| `multiplicity` | `int` | Number of elements per site |
-| `sizeof_m` | `int` | Size of one element in bytes |
+| Property / method | Meaning |
+|---|---|
+| `dtype` | Canonical `DataType` of the field |
+| `geo` | Geometry of the field |
+| `total_site` | `Coordinate` total lattice size |
+| `multiplicity` | Elements per site |
+| `n_sites` | Number of local sites |
+| `sizeof_m` | Byte size of one element |
+| `local_volume` | Number of local sites |
+| `initialized` / `is_initialized()` | Whether storage is initialized |
 
-The generic handle delegates to its type-erased implementation; `dtype`
-reports the canonical element type.
+Use `f.geo`, `f.total_site`, `f.local_volume`, and `f.n_sites` to query the
+layout. `f.view_count` reports active NumPy/buffer views.
 
-## Mutation Operations
+---
 
-```python
-f.set_zero()                            # set all elements to zero
-f.set_unit(coef=1.0+0j)                 # set to unit matrix/scalar (times coef)
-f.set_rand(rng, upper=1.0, lower=0.0)   # uniform random in [lower, upper)
-f.set_rand_g(rng, center=0.0, sigma=1.0)  # Gaussian random
-```
+## Mutation and Copying
 
-`rng` is an `RngState` object for reproducible random number generation.
-Operations that need arithmetic/random support reject coordinate and other
-unsupported dtypes.
+Common field methods include:
 
-## Global Reductions
+- `set_zero()`, `set_unit(...)`, `set_rand(...)`, `set_rand_g(...)`;
+- `assign(other)` and in-place `@=` for compatible fields;
+- `copy()` / `zeros_like()`, `astype(dtype)`, `reinterpret(dtype, ...)`;
+- element-wise helpers `multiply(...)`, `reciprocal()`, `sqrt()`,
+  `assign_real_part(...)`, `assign_complex_from_real(...)`,
+  `assign_abs(...)`, `assign_ratio(...)`, and `assign_less_than(...)`;
+- checksums `get_data_sig()`, `crc32()`, and global reductions `glb_sum()`,
+  `qnorm()`, `qnorm_field()`, `glb_max()`, `glb_min()`, and
+  `glb_sum_tslice(t_dir=3)`.
 
-These methods perform MPI reductions across all nodes and return the generic `SelectedPoints` (dtype matches the field):
+Arithmetic on NumPy views (`q.arr` via `np.asarray(f)`) updates the field
+in place. Assignment (`@=` or `assign`) preserves the destination's
+geometry and halo when it is already initialized; an uninitialized
+destination adopts the source layout. Use `set_zero()` before accumulating.
 
-```python
-sp = f.glb_sum()             # global sum → SelectedPoints (n_points=1)
-sp = f.glb_sum_tslice(t_dir=3)  # sum per timeslice → SelectedPoints
+---
 
-# Available for RealD, RealF, Long, Int, Int64t, Int32t:
-sp = f.glb_max()             # global maximum → SelectedPoints (n_points=1)
-sp = f.glb_min()             # global minimum → SelectedPoints (n_points=1)
-```
+## Indexing and NumPy Buffers
 
-```python
-norm = f.qnorm()             # global squared norm (scalar float)
-f_n = f.qnorm_field()        # per-site squared norm → Field (RealD)
-```
+`np.asarray(f)` (and `f[:]`) returns a writeable, zero-copy NumPy view with
+leading axes `(local_volume, multiplicity, *element_shape)`. Axis 0 is the
+flat local site index; `f.__getitem__`/`f.__setitem__` operate on that view.
+The `Buffer` protocol is implemented by `FieldCore`; no copy is made for
+`np.asarray`, and writes through the view are immediately visible to the
+field.
 
-## Element Access by Coordinate
+For a `Field` with geometry total site `L`, the local view length is
+`geo.local_volume`, not `geo.total_site`. Use `f.get_xg(...)` to convert
+between local flat indices and global coordinates.
 
-Read/write individual elements or collections of elements specified by
-coordinate arrays:
+---
 
-```python
-sp = f.get_elems_xg(xg_arr)       # get elements at coordinates → SelectedPoints
-f.set_elems_xg(xg_arr, val)       # set elements at coordinates from value
+## Shift and Gather/Scatter
 
-sp = f.get_elem_xg(xg_arr, m)     # get single multiplicity m at coordinates
-f.set_elem_xg(xg_arr, m, val)     # set single multiplicity m at coordinates
-```
+- `shift(shift_coor, ...)` shifts field data on the lattice;
+- `get_xg(...)` reads element values at global/local coordinates;
+- `set_xg(...)` writes element values at global/local coordinates;
+- `expanded`/`refresh_expanded` manage the communication-expanded halo when
+  needed by shuffles and gathers;
+- `release_buffer()` releases active views before re-initialization.
 
-`xg_arr` can be an `xg` coordinate, `xg_list`, or `xg_arr`.
+See `docs/qlat/qlat_field_selection.md` for selection construction and
+`docs/qlat/qlat_fields_io.md` for the archive I/O layer.
 
-## Field Shifting and Reflection
+---
 
-```python
-f1 = f.shift(shift, is_reflect=False)  # return shifted copy (self is unchanged)
-```
+## I/O
 
-If `shift` is `None`, returns a copy. Otherwise, the field is shifted
-cyclically by the given coordinate. If `is_reflect=True`, coordinates are
-negated after shifting.
-
-## I/O Operations
-
-```python
-f.read_direct(filename, new_size_node=None)
-f.write_direct(filename, new_size_node=None)
-
-f.read_sfr_dynamic(sfr, filename)           # read from ShuffledFieldsReader
-f.write_sfw_dynamic(sfw, filename, skip_if_exist=False)  # write via ShuffledFieldsWriter
-```
-
-The field dtype is retained by the generic handle; the `read_as_char` path
-returns a generic `Field` with `ElemTypeChar` rather than a concrete class.
-
-## Assignment and Copying
-
-The `@=` operator assigns field data and accepts generic `Field`,
-`SelectedField`, or `SelectedPoints`. Assigning from another `Field` copies the
-source data into the destination while preserving the destination geometry and
-halo when the destination is already initialized; the source geometry must be
-included in the destination geometry and multiplicities must match. An
-uninitialized destination adopts the source geometry. The C++ entry point is
-`assign_field(Field&, const Field&)`, which calls `FieldT::operator=`.
+Field I/O is template-free and available on the generic classes:
 
 ```python
-f1 @= f2                         # copy field data (destination geo/halo preserved)
-f1 @= selected_field              # scatter SelectedField into Field
-f1 @= selected_points             # scatter SelectedPoints into Field
+f.save(target, field_name=None, *, precision=None, endian="auto",
+       new_size_node=None, skip_if_exists=False)
+f.load(source, field_name=None, *, precision=None, endian="auto",
+       new_size_node=None)
 ```
 
-Other assignment and swap methods:
+A `target`/`source` may be a path or a `ShuffledFieldsWriter`/
+`ShuffledFieldsReader`. `precision` and `endian` are validated and passed
+through to the `LatData` codec; `Char` storage uses the additive `.latc`
+recommendation in the `.lat` family. There are no per-type `.pyx.in`/`.pxd.in`
+templates or generated I/O wrappers: all field types use the same generic
+`LatData` codec.
 
-```python
-f2 = f.copy(is_copying_data=True)  # deep data copy
-f3 = f.copy(is_copying_data=False)  # fresh zeroed data, same geo/multiplicity (no data sharing)
-f.swap(f1)                         # swap data with another Field
-f.swap_cast(f1)                    # swap with Field (byte-cast)
-geo = f.swap_sp_cast(sp)           # swap with SelectedPoints; return resulting geometry
-geo = f.swap_sp_cast(sp, geo)      # optional geometry swap; geo input is not modified
-```
-
-`swap_sp_cast(sp, geo=None)` requires a generic `SelectedPoints` with
-`ElemTypeChar` dtype. It returns the resulting `Geometry`; rebind the variable
-(`geo = f.swap_sp_cast(sp, geo)`). The supplied `geo` is copied and never
-modified in place, and the field's `.geo` property is a detached copy. Geometry
-updates use copy-on-write internally, so a `Geometry` reachable through another
-field or cache is not mutated.
-
-## NumPy Buffer Protocol
-
-All supported field dtypes implement the Python buffer protocol, enabling
-zero-copy NumPy access:
-
-```python
-arr = np.asarray(f)               # shape: (n_sites, multiplicity, *element_shape)
-arr = np.asarray(f, dtype=np.float64)       # real components only
-arr = np.asarray(f, dtype=np.complex128)    # complex components only
-```
-
-For scalar types (RealD, ComplexD, Int, etc.), the element shape is empty.
-For matrix types, element dimensions appear after the multiplicity axis.
-
-## Field Type Dictionary
-
-`qlat.field_type_dict` still exports `field_type_dict`,
-`selected_field_type_dict`, and `selected_points_type_dict`, but all three are
-now empty legacy compatibility dictionaries: the generated concrete classes
-that used to populate them no longer exist. The category lists
-(`field_ctypes_complex`, `field_ctypes_complex_f`,
-`field_ctypes_complex_or_complex_f`, `field_ctypes_double`,
-`field_ctypes_double_or_float`, `field_ctypes_float`, `field_ctypes_long`,
-`field_ctypes_char`) remain and are what internal dispatch uses.
-
-```python
-import qlat as q
-from qlat import field_type_dict as ftd
-
-assert ftd.field_type_dict == {}
-assert q.selected_field_type_dict == {}
-f = q.Field(dtype=q.ElemTypeRealD, geo=geo, multiplicity=1)
-```
-
-`qlat.Field` is the generic class (not a factory returning a concrete typed
-class); `_impl` holds the typed implementation while the wrapper exposes the
-type-erased handle surface.
+---
 
 ## Examples
 
 ```python
-import qlat as q
 import numpy as np
+import qlat as q
 
-q.begin_with_mpi([[1, 1, 1, 4]])
-
-# Create a geometry and a generic field
+q.begin_with_mpi([[1, 1, 1, 1]])
 geo = q.Geometry(q.Coordinate([4, 4, 4, 8]))
-f = q.Field(dtype=q.ElemTypeRealD, geo=geo, multiplicity=1)
 
-# Set to Gaussian random
-rng = q.RngState("seed-42")
-f.set_rand_g(rng, center=0.0, sigma=1.0)
-
-# Access as NumPy array (zero-copy)
-arr = np.asarray(f)
-print(f"Shape: {arr.shape}")            # (local_sites, multiplicity)
-
-# Set zero and set a site to 1
+f = q.Field(q.DataType.RealD, geo, 1)
 f.set_zero()
-f.set_elem_xg(q.Coordinate([0, 0, 0, 0]), 0, 1.0)
-sp = f.get_elem_xg(q.Coordinate([0, 0, 0, 0]), 0)
-print(f"Value: {np.asarray(sp)}")
+arr = np.asarray(f)                    # shape (local_volume, 1)
+arr[0, 0] = 1.0
 
-# Global sum
-sp_sum = f.glb_sum()
-total = np.asarray(sp_sum).ravel()[0]
-print(f"Total sum: {total}")
-
-# Copy and shift
-f_shift = f.shift(q.Coordinate([1, 0, 0, 0]))
-
-# I/O
-f.write_direct("field.dat")
-f2 = q.Field(dtype=q.ElemTypeRealD)
-f2.read_direct("field.dat")
+f2 = q.Field(q.DataType.RealD, geo, 1)
+f2.assign(f)
+f3 = f.copy()
+print(f.dtype, f.multiplicity, f.n_sites, f.qnorm())
 
 q.end_with_mpi()
 ```

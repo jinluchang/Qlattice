@@ -97,8 +97,8 @@ def compute_prop_wsrc_full(
         inv_type=inv_type,
         inv_acc=inv_acc,
     )
-    q.qnorm_field(prop).save_double(sfw, tag + " ; qnorm_field")
-    prop.save_double(sfw, tag, skip_if_exist=True)
+    prop.qnorm_field().save(sfw, tag + " ; qnorm_field")
+    prop.save(sfw, tag, skip_if_exists=True)
     sfw.flush()
 
 @q.timer_verbose
@@ -191,8 +191,8 @@ def run_prop_wsrc_full(job_tag, traj, *, inv_type, get_gf, get_eig, get_gt, get_
 def avg_weight_from_prop_full(geo, prop_nf_dict):
     """
     prop_nf_dict[(inv_type, tslice,)] => prop_nf, prop_nf_glb_sum_tslice
-    type(prop_nf) = q.Field(q.ElemTypeRealD)
-    type(prop_nf_glb_sum_tslice) = q.SelectedPoints(q.ElemTypeRealD)
+    type(prop_nf) = q.Field(q.DataType.RealD)
+    type(prop_nf_glb_sum_tslice) = q.SelectedPoints(q.DataType.RealD)
     """
     fname = q.get_fname()
     inv_type_name_list = [
@@ -240,7 +240,7 @@ def avg_weight_from_prop_full(geo, prop_nf_dict):
         0,
         1,
     ]:
-        f = q.Field(q.ElemTypeRealD, geo, 1)
+        f = q.Field(q.DataType.RealD, geo, 1)
         q.set_zero(f)
         f_weight_avg.append(f)
     for k, v in prop_nf_dict.items():
@@ -254,7 +254,7 @@ def avg_weight_from_prop_full(geo, prop_nf_dict):
         # q.displayln_info(q.avg_err(weight.ravel()))
         view = f_weight_avg[inv_type][:].reshape(local_field_shape)
         view += weight / n_samples[inv_type]
-    f_weight_final = q.Field(q.ElemTypeRealD, geo, 1)
+    f_weight_final = q.Field(q.DataType.RealD, geo, 1)
     q.set_zero(f_weight_final)
     f_weight_final[:] = 0.5
     for inv_type in [
@@ -321,9 +321,9 @@ def compute_f_weight_from_wsrc_prop_full(
                 continue
             q.displayln_info(0, f"{fname}: idx={idx} tag='{tag}'")
             idx += 1
-            prop_nf = q.Field(q.ElemTypeRealD, geo, 1)
+            prop_nf = q.Field(q.DataType.RealD, geo, 1)
             q.set_zero(prop_nf)
-            prop_nf.load_double(sfr, tag + " ; qnorm_field")
+            prop_nf.load(sfr, tag + " ; qnorm_field")
             prop_nf_dict[
                 (
                     inv_type,
@@ -337,9 +337,7 @@ def compute_f_weight_from_wsrc_prop_full(
         1,
     ]:
         inv_type_name = inv_type_name_list[inv_type]
-        f_weight_avg[inv_type].save_double(
-            get_save_path(fn_f_weight_type_list[inv_type])
-        )
+        f_weight_avg[inv_type].save(get_save_path(fn_f_weight_type_list[inv_type]))
         q.displayln_info(
             -1,
             fname,
@@ -347,7 +345,7 @@ def compute_f_weight_from_wsrc_prop_full(
             inv_type_name,
             f_weight_avg[inv_type].glb_sum_tslice()[:].ravel(),
         )
-    f_weight_final.save_double(get_save_path(fn_f_weight))
+    f_weight_final.save(get_save_path(fn_f_weight))
     q.displayln_info(
         -1,
         fname,
@@ -363,7 +361,7 @@ def run_f_weight_from_wsrc_prop_full(job_tag, traj):
     Or if wsrc_prop_full is not available
     return None
     #
-    ``f_weight`` is of type ``q.Field(q.ElemTypeRealD, geo, 1)``.
+    ``f_weight`` is of type ``q.Field(q.DataType.RealD, geo, 1)``.
     #
     get_f_weight = run_f_weight_from_wsrc_prop_full(job_tag, traj)
     """
@@ -373,8 +371,8 @@ def run_f_weight_from_wsrc_prop_full(job_tag, traj):
     @q.lazy_call
     @q.timer_verbose
     def get_f_weight():
-        f_weight = q.Field(q.ElemTypeRealD)
-        total_bytes = f_weight.load_double(get_load_path(fn_f_weight))
+        f_weight = q.Field(q.DataType.RealD)
+        total_bytes = f_weight.load(get_load_path(fn_f_weight))
         assert total_bytes > 0
         return f_weight
     #
@@ -425,7 +423,7 @@ def run_f_weight_uniform(job_tag, traj):
     return get_f_weight
         f_weight = get_f_weight()
     #
-    ``f_weight`` is of type ``q.Field(q.ElemTypeRealD, geo, 1)``.
+    ``f_weight`` is of type ``q.Field(q.DataType.RealD, geo, 1)``.
     #
     get_f_weight = run_f_weight_uniform(job_tag, traj)
     #
@@ -437,8 +435,8 @@ def run_f_weight_uniform(job_tag, traj):
     @q.lazy_call
     @q.timer_verbose
     def get_f_weight():
-        f_weight = q.Field(q.ElemTypeRealD)
-        total_bytes = f_weight.load_double(get_load_path(fn_f_weight))
+        f_weight = q.Field(q.DataType.RealD)
+        total_bytes = f_weight.load(get_load_path(fn_f_weight))
         assert total_bytes > 0
         return f_weight
     #
@@ -449,9 +447,9 @@ def run_f_weight_uniform(job_tag, traj):
         return None
     total_site = q.Coordinate(get_param(job_tag, "total_site"))
     geo = q.Geometry(total_site)
-    f_weight = q.Field(q.ElemTypeRealD, geo, 1)
+    f_weight = q.Field(q.DataType.RealD, geo, 1)
     f_weight.set_unit()
-    f_weight.save_double(get_save_path(fn_f_weight))
+    f_weight.save(get_save_path(fn_f_weight))
     q.release_lock()
     return ret
 
@@ -461,7 +459,7 @@ def run_f_weight_load(job_tag, traj):
     return get_f_weight
         f_weight = get_f_weight()
     #
-    ``f_weight`` is of type ``q.Field(q.ElemTypeRealD, geo, 1)``.
+    ``f_weight`` is of type ``q.Field(q.DataType.RealD, geo, 1)``.
     #
     get_f_weight = run_f_weight_load(job_tag, traj)
     #
@@ -473,8 +471,8 @@ def run_f_weight_load(job_tag, traj):
     @q.lazy_call
     @q.timer_verbose
     def get_f_weight():
-        f_weight = q.Field(q.ElemTypeRealD)
-        total_bytes = f_weight.load_double(get_load_path(fn_f_weight))
+        f_weight = q.Field(q.DataType.RealD)
+        total_bytes = f_weight.load(get_load_path(fn_f_weight))
         assert total_bytes > 0
         return f_weight
     #
@@ -489,7 +487,7 @@ def run_f_rand_01(job_tag, traj):
     return get_f_rand_01
         f_rand_01 = get_f_rand_01()
     #
-    ``f_rand_01`` is of type ``q.Field(q.ElemTypeRealD, geo, 1)``.
+    ``f_rand_01`` is of type ``q.Field(q.DataType.RealD, geo, 1)``.
     #
     get_f_rand_01 = run_f_rand_01(job_tag, traj)
     """
@@ -499,8 +497,8 @@ def run_f_rand_01(job_tag, traj):
     @q.lazy_call
     @q.timer_verbose
     def get_f_rand_01():
-        f_rand_01 = q.Field(q.ElemTypeRealD)
-        total_bytes = f_rand_01.load_double(get_load_path(fn_f_rand_01))
+        f_rand_01 = q.Field(q.DataType.RealD)
+        total_bytes = f_rand_01.load(get_load_path(fn_f_rand_01))
         assert total_bytes > 0
         return f_rand_01
     #
@@ -517,9 +515,9 @@ def run_f_rand_01(job_tag, traj):
         .split("run_sel_from_wsrc_prop_full")
         .split("f_rand_01")
     )
-    f_rand_01 = q.Field(q.ElemTypeRealD, geo, 1)
+    f_rand_01 = q.Field(q.DataType.RealD, geo, 1)
     f_rand_01.set_rand(rs, 1.0, 0.0)
-    f_rand_01.save_double(get_save_path(fn_f_rand_01))
+    f_rand_01.save(get_save_path(fn_f_rand_01))
     q.release_lock()
     return ret
 
@@ -533,8 +531,8 @@ def run_fsel_prob(job_tag, traj, *, get_f_rand_01, get_f_weight):
     #
     One can set ``get_f_rand_01=None`` and ``get_f_weight=None`` if one intend to load existing data on ``fsel_prob`` instead of generating new ``fsel_prob``.
     #
-    ``get_f_weight`` is of type ``lambda : q.Field(q.ElemTypeRealD, geo, 1)``.
-    ``get_f_rand_01`` is of type ``lambda : q.Field(q.ElemTypeRealD, geo, 1)``.
+    ``get_f_weight`` is of type ``lambda : q.Field(q.DataType.RealD, geo, 1)``.
+    ``get_f_rand_01`` is of type ``lambda : q.Field(q.DataType.RealD, geo, 1)``.
     #
     get_fsel_prob = run_fsel_prob(job_tag, traj, get_f_rand_01=get_f_rand_01, get_f_weight=get_f_weight)
     get_fsel = lambda : get_fsel_prob().fsel
@@ -551,8 +549,8 @@ def run_fsel_prob(job_tag, traj, *, get_f_rand_01, get_f_weight):
         fsel = q.FieldSelection()
         total_size = fsel.load(get_load_path(fn_fsel))
         assert total_size > 0
-        fsel_prob = q.SelectedField(q.ElemTypeRealD, fsel, 1)
-        total_size = fsel_prob.load_double(get_load_path(fn_fsel_prob))
+        fsel_prob = q.SelectedField(q.DataType.RealD, fsel, 1)
+        total_size = fsel_prob.load(get_load_path(fn_fsel_prob))
         assert total_size > 0
         return fsel_prob
     #
@@ -577,7 +575,7 @@ def run_fsel_prob(job_tag, traj, *, get_f_rand_01, get_f_weight):
                 psel = get_psel_prob().psel
                 fsel.add_psel(psel)
                 total_volume = fsel.total_site.volume()
-                fsel_prob = q.SelectedField(q.ElemTypeRealD, fsel, 1)
+                fsel_prob = q.SelectedField(q.DataType.RealD, fsel, 1)
                 fsel_prob[:] = q.glb_sum(len(fsel)) / total_volume
                 return fsel_prob
             #
@@ -599,10 +597,10 @@ def run_fsel_prob(job_tag, traj, *, get_f_rand_01, get_f_weight):
     f_weight = get_f_weight()
     fsel = make_fsel_from_weight(f_weight, f_rand_01, fsel_rate)
     fsel.save(get_save_path(fn_fsel))
-    fsel_prob = q.SelectedField(q.ElemTypeRealD, fsel, 1)
-    fsel_prob @= f_weight
+    fsel_prob = q.SelectedField(q.DataType.RealD, fsel, 1)
+    fsel_prob.assign(f_weight)
     fsel_prob[:] = np.minimum(1.0, fsel_prob[:] * fsel_rate)
-    fsel_prob.save_double(get_save_path(fn_fsel_prob))
+    fsel_prob.save(get_save_path(fn_fsel_prob))
     q.release_lock()
     return ret
 
@@ -616,8 +614,8 @@ def run_psel_prob(job_tag, traj, *, get_f_rand_01, get_f_weight, tag=None):
     #
     One can set ``get_f_rand_01=None`` and ``get_f_weight=None`` if one intend to load existing data on ``psel_prob`` instead of generating new ``psel_prob``.
     #
-    ``get_f_weight`` is of type ``lambda : q.Field(q.ElemTypeRealD, geo, 1)``.
-    ``get_f_rand_01`` is of type ``lambda : q.Field(q.ElemTypeRealD, geo, 1)``.
+    ``get_f_weight`` is of type ``lambda : q.Field(q.DataType.RealD, geo, 1)``.
+    ``get_f_rand_01`` is of type ``lambda : q.Field(q.DataType.RealD, geo, 1)``.
     #
     tag can be "small", "median", "large", etc
     #
@@ -639,7 +637,7 @@ def run_psel_prob(job_tag, traj, *, get_f_rand_01, get_f_weight, tag=None):
     def get_psel_prob():
         psel = q.PointsSelection()
         psel.load(get_load_path(fn_psel))
-        psel_prob = q.SelectedPoints(q.ElemTypeRealD, psel, 1)
+        psel_prob = q.SelectedPoints(q.DataType.RealD, psel, 1)
         psel_prob.load(get_load_path(fn_psel_prob))
         return psel_prob
     #
@@ -658,7 +656,7 @@ def run_psel_prob(job_tag, traj, *, get_f_rand_01, get_f_weight, tag=None):
             def get_psel_prob_old():
                 psel = q.PointsSelection()
                 psel.load(get_load_path(fn_psel))
-                psel_prob = q.SelectedPoints(q.ElemTypeRealD, psel, 1)
+                psel_prob = q.SelectedPoints(q.DataType.RealD, psel, 1)
                 psel_prob[:] = len(psel) / total_volume
                 return psel_prob
             #
@@ -687,8 +685,8 @@ def run_psel_prob(job_tag, traj, *, get_f_rand_01, get_f_weight, tag=None):
     f_weight = get_f_weight()
     psel = make_psel_from_weight(f_weight, f_rand_01, psel_rate)
     psel.save(get_save_path(fn_psel))
-    psel_prob = q.SelectedPoints(q.ElemTypeRealD, psel, 1)
-    psel_prob @= f_weight
+    psel_prob = q.SelectedPoints(q.DataType.RealD, psel, 1)
+    psel_prob.assign(f_weight)
     psel_prob[:] = np.minimum(1.0, psel_prob[:] * psel_rate)
     psel_prob.save(get_save_path(fn_psel_prob))
     q.release_lock()
@@ -736,15 +734,15 @@ def run_fsel_prob_sub_sampling(
         f_rand_01 = get_f_rand_01()
         geo = f_rand_01.geo
         fsel[:] >= 0
-        f_prob = q.Field(q.ElemTypeRealD, geo, 1)
+        f_prob = q.Field(q.DataType.RealD, geo, 1)
         f_prob.set_zero()
         if get_f_weight is not None:
             fsel_rate = get_param(job_tag, "field_selection_fsel_rate")
             f_weight = get_f_weight()
-            f_prob @= f_weight
+            f_prob.assign(f_weight)
             f_prob *= fsel_rate * sub_sampling_rate
         else:
-            f_prob @= fsel_prob
+            f_prob.assign(fsel_prob)
             f_prob *= sub_sampling_rate
         sel_sub = f_prob[:].ravel() >= f_rand_01[:].ravel()
         assert np.all(sel_sub == sel_sub & (fsel[:] >= 0))
@@ -758,8 +756,8 @@ def run_fsel_prob_sub_sampling(
             -1,
             f"{fname}: sub_sampling_rate = {sub_sampling_rate} ; expect_num = {expect_num} ; actual_num = {actual_num}",
         )
-        fsel_prob_sub = q.SelectedField(q.ElemTypeRealD, fsel_sub, 1)
-        fsel_prob_sub @= f_prob
+        fsel_prob_sub = q.SelectedField(q.DataType.RealD, fsel_sub, 1)
+        fsel_prob_sub.assign(f_prob)
         return fsel_prob_sub
     #
     return get_fsel_prob_sub
@@ -805,21 +803,21 @@ def run_psel_prob_sub_sampling(
             expect_num = round(sub_sampling_rate * original_num)
             xg_arr_sub = psel.xg_arr[:actual_num]
             psel_sub = q.PointsSelection(total_site, xg_arr_sub)
-            psel_prob_sub = q.SelectedField(q.ElemTypeRealD, psel_sub, 1)
+            psel_prob_sub = q.SelectedField(q.DataType.RealD, psel_sub, 1)
             psel_prob_sub[:] = avg * (expect_num / original_num)
             return psel_prob_sub
         f_rand_01 = get_f_rand_01()
-        sp_rand_01 = q.SelectedPoints(q.ElemTypeRealD, psel, 1)
-        sp_rand_01 @= f_rand_01
-        sp_prob = q.SelectedPoints(q.ElemTypeRealD, psel, 1)
+        sp_rand_01 = q.SelectedPoints(q.DataType.RealD, psel, 1)
+        sp_rand_01.assign(f_rand_01)
+        sp_prob = q.SelectedPoints(q.DataType.RealD, psel, 1)
         sp_prob.set_zero()
         if get_f_weight is not None:
             psel_rate = get_param(job_tag, "field_selection_psel_rate")
             f_weight = get_f_weight()
-            sp_prob @= f_weight
+            sp_prob.assign(f_weight)
             sp_prob *= psel_rate * sub_sampling_rate
         else:
-            sp_prob @= psel_prob
+            sp_prob.assign(psel_prob)
             sp_prob *= sub_sampling_rate
         sel_sub = sp_prob[:].ravel() >= sp_rand_01[:].ravel()
         xg_arr = psel.xg_arr
@@ -831,8 +829,8 @@ def run_psel_prob_sub_sampling(
             -1,
             f"{fname}: sub_sampling_rate = {sub_sampling_rate} ; expect_num = {expect_num} ; actual_num = {actual_num}",
         )
-        psel_prob_sub = q.SelectedPoints(q.ElemTypeRealD, psel_sub, 1)
-        psel_prob_sub @= sp_prob
+        psel_prob_sub = q.SelectedPoints(q.DataType.RealD, psel_sub, 1)
+        psel_prob_sub.assign(sp_prob)
         return psel_prob_sub
     #
     return get_psel_prob_sub
@@ -975,12 +973,12 @@ def save_prop_wsrc_sparse(
     ps_prop = q.PselProp(psel)
     q.set_zero(s_prop)
     q.set_zero(ps_prop)
-    s_prop @= prop
-    ps_prop @= prop
+    s_prop.assign(prop)
+    ps_prop.assign(prop)
     ps_prop_ws = prop.glb_sum_tslice()
-    qar_sp.write(f"{tag}.lat", "", ps_prop.save_str(), skip_if_exist=True)
-    qar_sp.write(f"{tag} ; wsnk.lat", "", ps_prop_ws.save_str(), skip_if_exist=True)
-    s_prop.save_float_from_double(sfw, tag, skip_if_exist=True)
+    qar_sp.write(f"{tag}.lat", "", ps_prop.to_bytes(), skip_if_exist=True)
+    qar_sp.write(f"{tag} ; wsnk.lat", "", ps_prop_ws.to_bytes(), skip_if_exist=True)
+    s_prop.save(sfw, tag, skip_if_exists=True, precision="float")
     qar_sp.flush()
     sfw.flush()
 
@@ -1070,7 +1068,7 @@ def run_prop_wsrc_sparse(
             if sfr is not None:
                 if tag not in sfr:
                     raise Exception(f"{tag} not in {sfr.list()}")
-                prop.load_double(sfr, tag)
+                prop.load(sfr, tag)
             else:
                 prop = compute_prop_wsrc_1(
                     job_tag,
@@ -1167,7 +1165,7 @@ def calc_hvp_sum_tslice(chvp_16):
     assert ld_arr.dtype == np.complex128
     for t_dir in range(4):
         chvp_16_ts = chvp_16.glb_sum_tslice(t_dir=t_dir)
-        arr = chvp_16_ts.to_numpy()
+        arr = np.asarray(chvp_16_ts)
         t_size = arr.shape[0]
         ld_arr[t_dir, :t_size] = arr.reshape(t_size, 4, 4)
     return ld_hvp_ts
@@ -1177,7 +1175,7 @@ def compute_prop_psrc_hvp_contract(
     job_tag, traj, xg_src, inv_type, inv_acc, *, prop, tag, sfw_hvp, qar_hvp_ts
 ):
     """
-    # chvp_16.get_elem(x, mu * 4 + nu) is complex
+    # chvp_16[xg, mu * 4 + nu] is complex
     # (1) mu is the sink polarization and nu is the src polarization
     # (2) hvp field is simply the trace of the products of gamma matrix and propagators.
     #     It does not include the any minus sign (e.g. The minus sign due to the loop).
@@ -1191,7 +1189,7 @@ def compute_prop_psrc_hvp_contract(
         qar_hvp_ts.write(f"{tag}.lat", "", ld_hvp_ts.save_str(), skip_if_exist=True)
         qar_hvp_ts.flush()
     if sfw_hvp is not None:
-        chvp_16.save_float_from_double(sfw_hvp, tag, skip_if_exist=True)
+        chvp_16.save(sfw_hvp, tag, skip_if_exists=True, precision="float")
         sfw_hvp.flush()
 
 # -----------------------------------------------------------------------------
@@ -1212,12 +1210,12 @@ def compute_prop_2(
 ):
     sol = inv * src
     sp_sol = q.PselProp(psel)
-    sp_sol @= sol
-    qar_sp.write(f"{tag}.lat", "", sp_sol.save_str(), skip_if_exist=True)
+    sp_sol.assign(sol)
+    qar_sp.write(f"{tag}.lat", "", sp_sol.to_bytes(), skip_if_exist=True)
     sol_gt = gt * sol
     sol_ws = sol_gt.glb_sum_tslice()
-    qar_sp.write(f"{tag} ; wsnk.lat", "", sol_ws.save_str(), skip_if_exist=True)
-    sol_ps_sel_prob = q.qnorm_field(sol)
+    qar_sp.write(f"{tag} ; wsnk.lat", "", sol_ws.to_bytes(), skip_if_exist=True)
+    sol_ps_sel_prob = sol.qnorm_field()
     sol_ps_sel_prob *= 1.0 / fsel_psrc_prop_norm_threshold
     sol_ps_sel_prob[:] = np.minimum(1.0, sol_ps_sel_prob[:])
     ps_sel = f_rand_01[:, 0] <= sol_ps_sel_prob[:, 0]
@@ -1233,14 +1231,12 @@ def compute_prop_2(
         0,
         f"compute_prop_psrc: tag='{tag}' ; num_fsel={num_fsel} ; num_fsel_ps={num_fsel_ps} ; num_fsel_combine={num_fsel_combine}",
     )
-    s_sol_ps_sel_prob = q.SelectedField(q.ElemTypeRealD, fsel_ps)
-    s_sol_ps_sel_prob @= sol_ps_sel_prob
-    s_sol_ps_sel_prob.save_double(
-        sfw, f"{tag} ; fsel-prob-psrc-prop", skip_if_exist=True
-    )
+    s_sol_ps_sel_prob = q.SelectedField(q.DataType.RealD, fsel_ps, 1)
+    s_sol_ps_sel_prob.assign(sol_ps_sel_prob)
+    s_sol_ps_sel_prob.save(sfw, f"{tag} ; fsel-prob-psrc-prop", skip_if_exists=True)
     s_sol = q.SelProp(fsel_combine)
-    s_sol @= sol
-    s_sol.save_float_from_double(sfw, tag, skip_if_exist=True)
+    s_sol.assign(sol)
+    s_sol.save(sfw, tag, skip_if_exists=True, precision="float")
     qar_sp.flush()
     sfw.flush()
     return sol
@@ -1480,7 +1476,7 @@ def compute_hvp_average(job_tag, traj, *, inv_type, psel_prob, data_path, geo):
     q.get_fname()
     psel = psel_prob.psel
     psel_prob_arr = psel_prob[:].ravel()
-    hvp_average = q.Field(q.ElemTypeComplexD, geo, 16)
+    hvp_average = q.Field(q.DataType.ComplexD, geo, 16)
     hvp_average.set_zero()
     rel_acc_list = [
         0,
@@ -1501,8 +1497,8 @@ def compute_hvp_average(job_tag, traj, *, inv_type, psel_prob, data_path, geo):
             if tag not in tags:
                 val_list.append(None)
             else:
-                chvp_16 = q.Field(q.ElemTypeComplexD, geo, 16)
-                chvp_16.load_double_from_float(sfr, tag)
+                chvp_16 = q.Field(q.DataType.ComplexD, geo, 16)
+                chvp_16.load(sfr, tag, precision="float")
                 val_list.append(chvp_16)
         assert val_list[0] is not None
         ama_val = q.mk_ama_val(
@@ -1520,7 +1516,7 @@ def run_hvp_average(job_tag, traj, *, inv_type, get_psel_prob):
     """
     return get_hvp_average()
     save hvp_average.field in single precision.
-    hvp_average.get_elem(x, mu * 4 + nu) is complex
+    hvp_average[xg, mu * 4 + nu] is complex
     #
     (1) mu is the sink polarization and nu is the src polarization
     (2) hvp field is simply the trace of the products of gamma matrix and propagators.
@@ -1538,8 +1534,8 @@ def run_hvp_average(job_tag, traj, *, inv_type, get_psel_prob):
     #
     @q.lazy_call
     def load():
-        hvp_average = q.Field(q.ElemTypeComplexD, geo, 16)
-        hvp_average.load_double_from_float(get_load_path(fn))
+        hvp_average = q.Field(q.DataType.ComplexD, geo, 16)
+        hvp_average.load(get_load_path(fn), precision="float")
         return hvp_average
     #
     if get_load_path(fn) is not None:
@@ -1562,7 +1558,7 @@ def run_hvp_average(job_tag, traj, *, inv_type, get_psel_prob):
         geo=geo,
         data_path=data_path,
     )
-    hvp_average.save_float_from_double(get_save_path(fn))
+    hvp_average.save(get_save_path(fn), precision="float")
     q.displayln_info(
         f"{fname}: {job_tag} {traj} {inv_type} num_fields={len(psel_prob.psel)}"
     )
@@ -1579,10 +1575,10 @@ def run_field_rand_u1_dict(
     """
     return get_field_rand_u1_dict
     #
-    get_field_rand_u1_dict()["fsel-src"] => q.Field(q.ElemTypeComplexD)
-    get_field_rand_u1_dict()["fsel-src-dag"] => q.Field(q.ElemTypeComplexD)
-    get_field_rand_u1_dict()["psel-src"] => q.Field(q.ElemTypeComplexD)
-    get_field_rand_u1_dict()["psel-src-dag"] => q.Field(q.ElemTypeComplexD)
+    get_field_rand_u1_dict()["fsel-src"] => q.Field(q.DataType.ComplexD)
+    get_field_rand_u1_dict()["fsel-src-dag"] => q.Field(q.DataType.ComplexD)
+    get_field_rand_u1_dict()["psel-src"] => q.Field(q.DataType.ComplexD)
+    get_field_rand_u1_dict()["psel-src-dag"] => q.Field(q.DataType.ComplexD)
     """
     fname = q.get_fname()
     path = f"{job_tag}/field-rand-u1/traj-{traj}"
@@ -1596,10 +1592,10 @@ def run_field_rand_u1_dict(
             fn_dag = get_load_path(f"{path}/{psel_list_type}-src-dag.field")
             assert fn is not None
             assert fn_dag is not None
-            f = q.Field(q.ElemTypeComplexD)
-            f_dag = q.Field(q.ElemTypeComplexD)
-            f.load_double(fn)
-            f_dag.load_double(fn_dag)
+            f = q.Field(q.DataType.ComplexD)
+            f_dag = q.Field(q.DataType.ComplexD)
+            f.load(fn)
+            f_dag.load(fn_dag)
             d[f"{psel_list_type}-src"] = f
             d[f"{psel_list_type}-src-dag"] = f_dag
         return d
@@ -1615,10 +1611,10 @@ def run_field_rand_u1_dict(
     )
     for psel_list_type in ["fsel", "psel"]:
         fu1 = q.mk_rand_vol_u1(geo, 1, rs_rand_u1.split(f"{psel_list_type}"))
-        fu1_dag = q.Field(q.ElemTypeComplexD, geo, 1)
+        fu1_dag = q.Field(q.DataType.ComplexD, geo, 1)
         fu1_dag[:] = fu1[:].conj()
-        fu1.save_double(get_save_path(f"{path}/{psel_list_type}-src.field"))
-        fu1_dag.save_double(get_save_path(f"{path}/{psel_list_type}-src-dag.field"))
+        fu1.save(get_save_path(f"{path}/{psel_list_type}-src.field"))
+        fu1_dag.save(get_save_path(f"{path}/{psel_list_type}-src-dag.field"))
         if is_test():
             q.json_results_append(
                 f"{fname}: {psel_list_type} fu1",
@@ -1725,7 +1721,7 @@ def run_prop_sparse_rand_u1_src(
         ),
     )
     qar_sp = q.open_qar_info(get_save_path(path_sp + ".qar"), "a")
-    fu1_from_sp = q.Field(q.ElemTypeComplexD, geo, 1)
+    fu1_from_sp = q.Field(q.DataType.ComplexD, geo, 1)
     seed = get_job_seed(job_tag)
     rs_ama = q.RngState(f"seed {seed} {traj}").split("compute_prop_rand_u1(ama)")
     #
@@ -1757,25 +1753,25 @@ def run_prop_sparse_rand_u1_src(
         q.check_stop()
         q.check_time_limit()
         psel_rand_src = psel_list[idx_psel]
-        sp_fu1 = q.SelectedPoints(q.ElemTypeComplexD, psel_rand_src, 1)
+        sp_fu1 = q.SelectedPoints(q.DataType.ComplexD, psel_rand_src, 1)
         sp_fu1.set_zero()
         if is_dagger == 0:
-            sp_fu1 @= fu1
+            sp_fu1.assign(fu1)
         elif is_dagger == 1:
-            sp_fu1 @= fu1_dag
+            sp_fu1.assign(fu1_dag)
         else:
             assert False
         fu1_from_sp.set_zero()
-        fu1_from_sp @= sp_fu1
+        fu1_from_sp.assign(sp_fu1)
         prop_src = q.mk_rand_vol_u1_src(fu1_from_sp)
         inv = ru.get_inv(gf, job_tag, inv_type, inv_acc, gt=gt, eig=eig)
         prop_sol = inv * prop_src
         s_prop = q.SelProp(fsel)
         ps_prop = q.PselProp(psel)
         ps_prop_prs = q.PselProp(psel_rand_src)
-        s_prop @= prop_sol
-        ps_prop @= prop_sol
-        ps_prop_prs @= prop_sol
+        s_prop.assign(prop_sol)
+        ps_prop.assign(prop_sol)
+        ps_prop_prs.assign(prop_sol)
         qar_sp.write(
             f"{tag} ; psel_rand_src.lati",
             "",
@@ -1785,18 +1781,18 @@ def run_prop_sparse_rand_u1_src(
         qar_sp.write(
             f"{tag} ; psel_rand_src ; fu1.lat",
             "",
-            sp_fu1.save_str(),
+            sp_fu1.to_bytes(),
             skip_if_exist=True,
         )
         qar_sp.write(
             f"{tag} ; psel_rand_src ; prop.lat",
             "",
-            ps_prop_prs.save_str(),
+            ps_prop_prs.to_bytes(),
             skip_if_exist=True,
         )
-        qar_sp.write(f"{tag}.lat", "", ps_prop.save_str(), skip_if_exist=True)
+        qar_sp.write(f"{tag}.lat", "", ps_prop.to_bytes(), skip_if_exist=True)
         qar_sp.flush()
-        s_prop.save_float_from_double(sfw, tag, skip_if_exist=True)
+        s_prop.save(sfw, tag, skip_if_exists=True, precision="float")
         sfw.flush()
     #
     for idx_psel in range(len(psel_list)):
@@ -1829,7 +1825,7 @@ def run_prop_sparse_rand_u1_src(
         q.json_results_append(f"{fname} sfr.list()={sfr_list}")
         for tag in sfr_list:
             s_prop = q.SelProp()
-            s_prop.load_double_from_float(sfr, tag)
+            s_prop.load(sfr, tag, precision="float")
             q.json_results_append(
                 f"{fname} {tag}", q.get_data_sig_arr(s_prop, q.RngState(), 2), 1e-4
             )
@@ -1876,7 +1872,7 @@ def compute_prop_rand_u1_type_acc(
         .split(str(idx_rand_u1))
     )
     s_prop = q.mk_rand_u1_prop(inv, fsel, rs)
-    s_prop.save_float_from_double(sfw, tag, skip_if_exist=True)
+    s_prop.save(sfw, tag, skip_if_exists=True, precision="float")
     sfw.flush()
     return s_prop
 
@@ -1998,25 +1994,25 @@ def compute_prop_3(
 ):
     sol = inv * src_smear
     sp_sol = q.PselProp(psel)
-    sp_sol @= sol
-    qar_sp.write(f"{tag}.lat", "", sp_sol.save_str(), skip_if_exist=True)
+    sp_sol.assign(sol)
+    qar_sp.write(f"{tag}.lat", "", sp_sol.to_bytes(), skip_if_exist=True)
     sol_gt = gt * sol
     sol_ws = sol_gt.glb_sum_tslice()
-    qar_sp.write(f"{tag} ; wsnk.lat", "", sol_ws.save_str(), skip_if_exist=True)
+    qar_sp.write(f"{tag} ; wsnk.lat", "", sol_ws.to_bytes(), skip_if_exist=True)
     sol_smear = smear(sol)
     sol_smear_psel = q.PselProp(psel_smear)
-    sol_smear_psel @= sol_smear
+    sol_smear_psel.assign(sol_smear)
     qar_sp.write(
-        f"{tag} ; smear-snk.lat", "", sol_smear_psel.save_str(), skip_if_exist=True
+        f"{tag} ; smear-snk.lat", "", sol_smear_psel.to_bytes(), skip_if_exist=True
     )
     sm_sol = q.SelProp(fsel_smear_median)
-    sm_sol @= sol_smear
-    sm_sol.save_float_from_double(sfw_m, f"{tag} ; smear-snk", skip_if_exist=True)
+    sm_sol.assign(sol_smear)
+    sm_sol.save(sfw_m, f"{tag} ; smear-snk", skip_if_exists=True, precision="float")
     s_sol = q.SelProp(fsel)
-    s_sol @= sol
+    s_sol.assign(sol)
     qar_sp.flush()
     sfw_m.flush()
-    s_sol.save_float_from_double(sfw, tag, skip_if_exist=True)
+    s_sol.save(sfw, tag, skip_if_exists=True, precision="float")
     sfw.flush()
     return sol
 
@@ -2259,13 +2255,13 @@ def run_prop_smear(
 #     fn_spw = os.path.join(path_sp, f"{tag} ; wsnk.lat")
 #     sol = inv * src
 #     sp_sol = q.PselProp(psel)
-#     sp_sol @= sol
+#     sp_sol.assign(sol)
 #     sp_sol.save(get_save_path(fn_sp))
 #     sol_ws = sol.glb_sum_tslice()
-#     sol_ws.save(get_save_path(fn_spw))
+#     sol_ws.to_bytes()
 #     s_sol = q.SelProp(fsel)
-#     s_sol @= sol
-#     s_sol.save_float_from_double(sfw, tag)
+#     s_sol.assign(sol)
+#     s_sol.save(sfw, tag, precision="float")
 #     sfw.flush()
 #     return sol
 #

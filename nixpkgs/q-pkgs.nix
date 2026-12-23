@@ -337,6 +337,7 @@ in let
       examples-py-cps = "${git-src}/examples-py-cps";
       docs = "${git-src}/docs";
       qcore = "${git-src}/qcore";
+      repo-root = null;
     }
     else {
       qlat-utils = ../qlat-utils;
@@ -351,6 +352,7 @@ in let
       examples-py-cps = ../examples-py-cps;
       docs = ../docs;
       qcore = ../qcore;
+      repo-root = ../.;
     };
     #
     qlat_utils = py-call-pkg ./qlat_utils.nix {
@@ -442,6 +444,19 @@ in let
       example-test-timeout = example-test-timeout;
       version = qlat-version;
     };
+    qlat-repo-tests = py-call-pkg ./qlat-repo-tests.nix {
+      stdenv = qlat-stdenv;
+      qlat-src = qlat-src;
+      qlat = qlat;
+      qlat_utils = qlat_utils;
+      qlat_ref = qlat_ref;
+      qlat_cps = qlat_cps;
+      qlat_grid = qlat_grid;
+      cudaSupport = opts.use-cuda;
+      nvcc-arch = opts.nvcc-arch;
+      ngpu = opts.ngpu;
+      version = qlat-version;
+    };
     qlat_docs = py-call-pkg ./qlat_docs.nix {
       stdenv = qlat-stdenv;
       qlat-src = qlat-src;
@@ -485,7 +500,7 @@ in let
       # this set below).
       inherit (python3.pkgs) pytest pytest-xdist;
     };
-    qlat-tests-pkgs = if ! opts.use-grid-gpt && ! opts.use-cps then {
+    qlat-tests-pkgs = (if ! opts.use-grid-gpt && ! opts.use-cps then {
       inherit qlat-examples-cpp qlat-examples-py qlat_ref;
     } else if opts.use-grid-gpt && ! opts.use-cps then {
       inherit qlat-examples-cpp qlat-examples-cpp-grid qlat-examples-py qlat-examples-py-gpt qlat_ref;
@@ -493,6 +508,8 @@ in let
       inherit qlat-examples-cpp qlat-examples-py qlat-examples-py-cps qlat_ref;
     } else {
       inherit qlat-examples-cpp qlat-examples-cpp-grid qlat-examples-py qlat-examples-py-gpt qlat-examples-py-cps qlat_ref;
+    }) // lib.optionalAttrs (opts.use-grid-gpt && opts.use-cps && opts.use-pypi == null) {
+      inherit qlat-repo-tests;
     };
     #
     qlat-py = python3.withPackages (ps: builtins.attrValues qlat-py-pkgs);
@@ -839,6 +856,7 @@ in let
     inherit qlat-src qlat-version;
     inherit qlat_utils qlat qlat_grid qlat_cps qlat_ref;
     inherit qlat-examples-cpp qlat-examples-cpp-grid qlat-examples-py qlat-examples-py-gpt qlat-examples-py-cps;
+    inherit qlat-repo-tests;
     inherit qlat_docs qlat_pypipkgs;
     inherit qlat-py qlat-tests qlat-env qlat-sh qlat-fhs;
     inherit qlat-jhub-py qlat-jhub-env qlat-jhub-sh qlat-jhub-fhs;

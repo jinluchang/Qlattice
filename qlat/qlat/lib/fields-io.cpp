@@ -1,6 +1,4 @@
-#define QLAT_INSTANTIATE_FIELDS_IO
-
-#include <qlat/fields-io.h>
+#include <qlat/field-archive.h>
 
 namespace qlat
 {  //
@@ -274,24 +272,34 @@ std::string get_file_path(FieldsReader& fr)
   return "";
 }
 
+static void raw_convert_endian_words(void* ptr, const size_t size,
+                                     const size_t nmemb,
+                                     const bool is_little_endian)
+{
+  const size_t nbytes = size * nmemb;
+  if (size == 4) {
+    if (is_little_endian) {
+      to_from_little_endian<4>(ptr, nbytes, false);
+    } else {
+      to_from_big_endian<4>(ptr, nbytes, false);
+    }
+  } else if (size == 8) {
+    if (is_little_endian) {
+      to_from_little_endian<8>(ptr, nbytes, false);
+    } else {
+      to_from_big_endian<8>(ptr, nbytes, false);
+    }
+  } else {
+    Qassert(false);
+  }
+}
+
 Long qfwrite_convert_endian(void* ptr, const size_t size, const size_t nmemb,
                             QFile& qfile, const bool is_little_endian)
 {
-  if (size == 4) {
-    convert_endian(Vector<int32_t>((int32_t*)ptr, nmemb), is_little_endian);
-  } else if (size == 8) {
-    convert_endian(Vector<int64_t>((int64_t*)ptr, nmemb), is_little_endian);
-  } else {
-    Qassert(false);
-  }
+  raw_convert_endian_words(ptr, size, nmemb, is_little_endian);
   const Long ret = qfwrite(ptr, size, nmemb, qfile);
-  if (size == 4) {
-    convert_endian(Vector<int32_t>((int32_t*)ptr, nmemb), is_little_endian);
-  } else if (size == 8) {
-    convert_endian(Vector<int64_t>((int64_t*)ptr, nmemb), is_little_endian);
-  } else {
-    Qassert(false);
-  }
+  raw_convert_endian_words(ptr, size, nmemb, is_little_endian);
   return ret;
 }
 
@@ -385,13 +393,7 @@ Long qfread_convert_endian(void* ptr, const size_t size, const size_t nmemb,
     return 0;
   }
   const Long total_nmemb = qfread(ptr, size, nmemb, qfile);
-  if (size == 4) {
-    convert_endian(Vector<int32_t>((int32_t*)ptr, nmemb), is_little_endian);
-  } else if (size == 8) {
-    convert_endian(Vector<int64_t>((int64_t*)ptr, nmemb), is_little_endian);
-  } else {
-    Qassert(false);
-  }
+  raw_convert_endian_words(ptr, size, nmemb, is_little_endian);
   return total_nmemb;
 }
 

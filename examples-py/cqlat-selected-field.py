@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 
-# Tests for the cqlat SelectedField interface (qlat/qlat/field_base.pyx):
+# Tests for the cqlat SelectedField interface (qlat/qlat/field.py):
 #     set_add_sfield, set_mul_double_sfield, acc_field_sfield,
 #     glb_sum_tslice_long_sfield
 #
 # The three arithmetic exports are reached through the public Python
-# operators of ``SelectedFieldBase`` / ``FieldBase``:
+# operators of ``SelectedField`` / ``Field``:
 #     sf1 += sf2          -> set_add_sfield
 #     sf *= 2.0           -> set_mul_double_sfield
 #     field += sf         -> acc_field_sfield
-# and the time-slice global sum through a SelectedField of ``ElemTypeLong``:
+# and the time-slice global sum through a SelectedField of ``DataType.Long``:
 #     sf_long.glb_sum_tslice(t_dir=3)  -> glb_sum_tslice_long_sfield
 #
 # All results are checked against numpy on the local part of the selection
@@ -36,7 +36,7 @@ size_node_list = [
 def mk_field_real_d_from_global(geo, a_g):
     # pick up the local part of a *global* pattern, so that the two MPI ranks
     # hold different values (a bare RngState is rank independent)
-    f = q.Field(q.ElemTypeRealD, geo, 1)
+    f = q.Field(q.DataType.RealD, geo, 1)
     buf = np.asarray(f)
     for index in range(geo.local_volume):
         xg = geo.coordinate_g_from_l(geo.coordinate_from_index(index))
@@ -89,10 +89,10 @@ a1_g = rs_g.split("a1").u_rand_arr(latt_size)
 f_a = mk_field_real_d_from_global(geo, a0_g)
 f_b = mk_field_real_d_from_global(geo, a1_g)
 
-sf_a = q.SelectedField(q.ElemTypeRealD, fsel, 1)
-sf_a @= f_a
-sf_b = q.SelectedField(q.ElemTypeRealD, fsel, 1)
-sf_b @= f_b
+sf_a = q.SelectedField(q.DataType.RealD, fsel, 1)
+sf_a.assign(f_a)
+sf_b = q.SelectedField(q.DataType.RealD, fsel, 1)
+sf_b.assign(f_b)
 
 sel = (xg_arr[:, 0], xg_arr[:, 1], xg_arr[:, 2], xg_arr[:, 3])
 ref_a = a0_g[sel]
@@ -188,7 +188,7 @@ q.json_results_append(
 # --- acc_field_spfield: Field += / -= SelectedPoints
 #     (the cqlat function needs the geometry and the points selection, which
 #     Field.__iadd__ / __isub__ take from the SelectedPoints object)
-sp_a = q.SelectedPoints(q.ElemTypeRealD, psel_l, 1)
+sp_a = q.SelectedPoints(q.DataType.RealD, psel_l, 1)
 assert np.asarray(sp_a).shape == (n_elems, 1)
 np.asarray(sp_a)[:, 0] = ref_a
 
@@ -227,7 +227,7 @@ q.json_results_append(
 )
 
 # from an empty Field: acc_field_spfield initializes it
-f_g = q.Field(q.ElemTypeRealD)
+f_g = q.Field(q.DataType.RealD)
 f_g += sp_a
 exp_sp_empty_g = np.zeros(latt_size, dtype=np.float64)
 exp_sp_empty_g[sel] = ref_a
@@ -246,7 +246,7 @@ q.json_results_append(
 )
 
 # --- start from an empty Field: acc_field_sfield initializes it
-f_empty = q.Field(q.ElemTypeRealD)
+f_empty = q.Field(q.DataType.RealD)
 sf_d = sf_b.copy()
 sf_d *= 2.0
 f_empty += sf_d
@@ -261,8 +261,8 @@ q.json_results_append(
     check_eps,
 )
 
-# --- glb_sum_tslice_long_sfield: q.SelectedField(q.ElemTypeLong, ...).glb_sum_tslice
-sf_long = q.SelectedField(q.ElemTypeLong, fsel, 1)
+# --- glb_sum_tslice_long_sfield: q.SelectedField(q.DataType.Long, ...).glb_sum_tslice
+sf_long = q.SelectedField(q.DataType.Long, fsel, 1)
 v_g = np.floor(1000.0 * rs_g.split("v-long").u_rand_arr(latt_size)).astype(np.int64)
 arr_long = np.asarray(sf_long)
 assert arr_long.shape == (n_elems, 1)

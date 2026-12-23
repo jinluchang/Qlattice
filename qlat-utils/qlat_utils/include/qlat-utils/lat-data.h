@@ -42,7 +42,7 @@ struct API LatDataT {
   //
   static_assert(IsBasicLatDataType<T>::value,
                 "LatDataT<T> requires T to be ComplexD, RealD, ComplexF, "
-                "RealF, Long, or Int");
+                "RealF, Long, Int, or Char");
   //
   LatDataT();
   LatDataT(const LatDataT&) = default;
@@ -66,15 +66,16 @@ struct API LatDataT {
 };
 
 // ------------------------------------------
-// LatData: C++17 type-erased handle over the six element-tagged containers.
-// The handle carries the authoritative six-way dtype (DataType, defined in
+// LatData: C++17 type-erased handle over the seven element-tagged containers.
+// The handle carries the authoritative seven-way dtype (DataType, defined in
 // <qlat-utils/data-type.h>, included above) and the canonical element payload
 // (complex elements stored as ComplexD/ComplexF).  All file I/O goes through
 // this handle.
 
 using LatDataPayload =
     std::variant<LatDataT<ComplexD>, LatDataT<RealD>, LatDataT<ComplexF>,
-                 LatDataT<RealF>, LatDataT<Long>, LatDataT<Int>>;
+                 LatDataT<RealF>, LatDataT<Long>, LatDataT<Int>,
+                 LatDataT<Char>>;
 
 struct API LatData {
   LatDataPayload data;
@@ -102,9 +103,9 @@ struct API LatData {
   LatData& operator=(LatData&& other) noexcept;
   //
   // Bridge from an element-tagged container.  T is one of the whitelisted
-  // element types (ComplexD, RealD, ComplexF, RealF, Long, Int); it determines
-  // the dtype, so no dtype argument is needed.  Logical metadata and the
-  // shape/payload invariants are validated.
+  // element types (ComplexD, RealD, ComplexF, RealF, Long, Int, Char); it
+  // determines the dtype, so no dtype argument is needed.  Logical metadata and
+  // the shape/payload invariants are validated.
   template <typename T>
   static LatData from_typed(const LatDataT<T>& ld);
   //

@@ -1003,7 +1003,7 @@ old-pickle rejection policy, the element-tagged C++ `LatDataT<Element>`
 container, the type-erased
 `LatData` handle and the public-field `DataView`. The per-module references
 are `docs/qlat-utils/qlat_lat_data.md` (LatData / C++ LatData APIs),
-`docs/qlat-utils/qlat_types.md` (DataType and ElemType), `docs/qlat-utils/qlat_timer.md`
+`docs/qlat-utils/qlat_types.md` (DataType and Buffer), `docs/qlat-utils/qlat_timer.md`
 (`mpi_auto_error` and timer/MPI node helpers), `docs/qlat/qlat_mpi.md`
 (collectives and preflight) and `docs/contents/qlat-core.md` (Field/Selected
 `get_data`/`ConstVector` APIs).
@@ -1154,7 +1154,7 @@ Current consolidated contract (keep these docs in sync with code):
   definition; exactly 15 out-of-line member definitions (5 per class) use
   `QLAT_ENABLE_IF_ND(IsBasicFieldType<M>::value) B` and `Class<M, B>` with
   injected self names. The bare C++ `Field`/`SelectedField`/`SelectedPoints`
-  are non-template type-erased handles over a 15-member `std::variant` payload
+  are non-template type-erased handles over a 23-member `std::variant` payload
   (`FieldElemType = DataType`), with `from_typed<M>`/`as_typed<M>()` and
   minimal handle API; `FieldT`/`SelectedFieldT`/`SelectedPointsT` copy
   construction is cheap/shared, assignment deep, move cheap. Python top-level
@@ -1801,7 +1801,7 @@ Current consolidated contract (keep these docs in sync with code):
   overloads, keeps the box overload using `swap_geo_boxes`, and adds 2-arg
   and 3-arg (`const Geometry&` input) value-returning overloads; the input
   Geometry is never mutated. Cython's
-  `swap_sp_cast(self, SelectedPointsBase f1, Geometry geo=None)` (Char-dtype
+  `swap_sp_cast(self, SelectedPoints f1, Geometry geo=None)` (Char-dtype
   `SelectedPoints`) returns the
   resulting `Geometry` (the input `geo` is not modified); `field_selection.pyx`
   and `examples-py/selected-shuffle.py` rebind the returned value.

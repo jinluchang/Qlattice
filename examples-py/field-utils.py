@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 
+import numpy as np
+
 import qlat as q
 
 size_node_list = [
@@ -62,7 +64,7 @@ gf *= f_factor
 gf.show_info()
 
 q.displayln_info(
-    gf.get_elems_xg(
+    gf.get_xg(
         q.Coordinate(
             [
                 0,
@@ -74,7 +76,7 @@ q.displayln_info(
     )[:]
 )
 qnorm = q.qnorm(
-    gf.get_elems_xg(
+    gf.get_xg(
         q.Coordinate(
             [
                 0,
@@ -90,13 +92,13 @@ q.json_results_append("qnorm", qnorm, 1e-12)
 xg1 = rs.split("xg1").c_rand_gen(total_site)
 xg2 = rs.split("xg2").c_rand_gen(total_site)
 
-val1 = gf.get_elems_xg(xg1)[:]
+val1 = gf.get_xg(xg1)[:]
 q.displayln_info(f"gf xg={xg1} val1={val1}")
 sig1 = q.get_data_sig(val1, rs.split("sig1"))
 q.json_results_append("gf sig1", sig1, 1e-12)
 q.json_results_append(f"field-utils: xg1={xg1}")
 
-val12 = gf.get_elems_xg(
+val12 = gf.get_xg(
     [
         xg1,
         xg2,
@@ -108,13 +110,13 @@ q.json_results_append("gf sig12", sig12, 1e-12)
 q.json_results_append(f"field-utils: xg1={xg1} xg2={xg2}")
 
 m = 1
-val2 = gf.get_elem_xg(xg1, m)[:]
+val2 = gf.get_xg(xg1, m)[:]
 q.displayln_info(f"gf xg={xg1} val2={val2}")
 sig2 = q.get_data_sig(val2, rs.split("sig2"))
 q.json_results_append("gf sig2", sig2, 1e-12)
 q.json_results_append(f"field-utils: xg1={xg1} m={m}")
 
-val22 = gf.get_elem_xg(
+val22 = gf.get_xg(
     [
         xg1,
         xg2,
@@ -137,13 +139,13 @@ q.json_results_append("qnorm", qnorm, 1e-12)
 gf_sum_tslice = gf.glb_sum_tslice()
 
 for t in range(total_site[3]):
-    gf_sum -= gf_sum_tslice.get_elems(t)[:]
+    gf_sum -= np.asarray(gf_sum_tslice)[t]
 
 q.displayln_info(q.qnorm(gf_sum))
 
 assert q.qnorm(gf_sum) <= 1e-16
 
-qnorm = q.qnorm(gf_sum_tslice.to_numpy())
+qnorm = q.qnorm(np.asarray(gf_sum_tslice))
 q.json_results_append("t_dir=3 (default) qnorm(gf_sum_tslice)", qnorm, 1e-12)
 
 for t_dir in range(4):
@@ -151,44 +153,44 @@ for t_dir in range(4):
     n_points = gf_sum_tslice.n_points
     multiplicity = gf_sum_tslice.multiplicity
     psel_list = gf_sum_tslice.psel.xg_arr.tolist()
-    qnorm = q.qnorm(gf_sum_tslice.to_numpy())
+    qnorm = q.qnorm(np.asarray(gf_sum_tslice))
     q.json_results_append(f"t_dir={t_dir} qnorm(gf_sum_tslice)", qnorm, 1e-12)
     q.json_results_append(f"field-utils: t_dir={t_dir} n_points={n_points}")
     q.json_results_append(f"field-utils: t_dir={t_dir} multiplicity={multiplicity}")
     q.json_results_append(f"field-utils: t_dir={t_dir} psel_list={psel_list}")
     gf_sum = gf_sum_initial.copy()[:]
     for t in range(total_site[t_dir]):
-        gf_sum -= gf_sum_tslice.get_elems(t)[:]
+        gf_sum -= np.asarray(gf_sum_tslice)[t]
     q.displayln_info(f"t_dir={t_dir} qnorm diff", f"{q.qnorm(gf_sum):.14E}")
     assert q.qnorm(gf_sum) <= 1e-23 * q.qnorm(gf_sum_initial)
 
-f = gf.as_field(q.ElemTypeComplexD)
+f = gf.reinterpret(q.DataType.ComplexD)
 
 q.displayln_info(
-    f.get_elems(
+    f[
         [
             0,
             0,
             0,
             0,
         ]
-    )
+    ]
 )
 qnorm = q.qnorm(
-    f.get_elems(
+    f[
         [
             0,
             0,
             0,
             0,
         ]
-    )
+    ]
 )
 q.json_results_append("qnorm", qnorm, 1e-12)
 
 gf1 = q.GaugeField()
 
-gf1.from_field(f)
+gf1.assign(f.reinterpret(q.DataType.ColorMatrix))
 
 gf1 -= gf
 
@@ -201,9 +203,9 @@ fsel.set_rand(geo.total_site, n_per_tslice, rs.split("fsel"))
 prop = q.Prop(geo)
 prop.set_rand(rs.split("prop-1"))
 s_prop = q.SelProp(fsel)
-s_prop @= prop
+s_prop.assign(prop)
 prop.set_zero()
-prop @= s_prop
+prop.assign(s_prop)
 
 sum_tslice1 = prop.glb_sum_tslice()
 
@@ -230,17 +232,17 @@ gf_vec = [
 
 gf1 = q.GaugeField()
 
-gf1 @= q.mk_merged_fields_ms([(gf_vec[m], 0) for m in range(4)])
+gf1.assign(q.mk_merged_fields_ms([(gf_vec[m], 0) for m in range(4)]))
 
 gf1.show_info()
 
 gf2 = q.GaugeField()
 
-gf2 @= q.mk_merged_fields_ms([(gf, m) for m in range(4)])
+gf2.assign(q.mk_merged_fields_ms([(gf, m) for m in range(4)]))
 
 gf2.show_info()
 
-f = q.Field(q.ElemTypeRealD, geo, 2)
+f = q.Field(q.DataType.RealD, geo, 2)
 f.set_rand(q.RngState("seed-f-init"))
 
 sig = q.glb_sum(q.get_data_sig(f[:], q.RngState(f"seed-f-sig-{q.get_id_node()}")))
@@ -286,8 +288,8 @@ fsel[q.RngState("seed-fsel-init").u_rand_arr(fsel[:].shape) < 1 / 16] = 0
 fsel.update()
 q.json_results_append(f"q.glb_sum(fsel.n_elems) = {q.glb_sum(fsel.n_elems)}")
 
-sf = q.SelectedField(q.ElemTypeRealD, fsel, 2)
-sf @= f
+sf = q.SelectedField(q.DataType.RealD, fsel, 2)
+sf.assign(f)
 
 sig = q.glb_sum(q.get_data_sig(sf[:], q.RngState(f"seed-sf-sig-{q.get_id_node()}")))
 q.json_results_append("sf sig", sig, 1e-7)
@@ -296,7 +298,7 @@ sf1 = sf.shift()
 sig = q.glb_sum(q.get_data_sig(sf1[:], q.RngState(f"seed-sf1-sig-{q.get_id_node()}")))
 q.json_results_append("sf1 sig", sig, 1e-7)
 
-sf1 @= f1
+sf1.assign(f1)
 sig = q.glb_sum(q.get_data_sig(sf1[:], q.RngState(f"seed-sf1-sig-{q.get_id_node()}")))
 q.json_results_append("sf1 sig", sig, 1e-7)
 
@@ -313,7 +315,7 @@ sf2 = sf.shift(
 sig = q.glb_sum(q.get_data_sig(sf2[:], q.RngState(f"seed-sf2-sig-{q.get_id_node()}")))
 q.json_results_append("sf2 sig", sig, 1e-7)
 
-sf2 @= f2
+sf2.assign(f2)
 sig = q.glb_sum(q.get_data_sig(sf2[:], q.RngState(f"seed-sf2-sig-{q.get_id_node()}")))
 q.json_results_append("sf2 sig", sig, 1e-7)
 
@@ -331,7 +333,7 @@ sf3 = sf.shift(
 sig = q.glb_sum(q.get_data_sig(sf3[:], q.RngState(f"seed-sf3-sig-{q.get_id_node()}")))
 q.json_results_append("sf3 sig", sig, 1e-7)
 
-sf3 @= f3
+sf3.assign(f3)
 sig = q.glb_sum(q.get_data_sig(sf3[:], q.RngState(f"seed-sf3-sig-{q.get_id_node()}")))
 q.json_results_append("sf3 sig", sig, 1e-7)
 
@@ -339,7 +341,7 @@ sf4 = sf.shift(is_reflect=True)
 sig = q.glb_sum(q.get_data_sig(sf4[:], q.RngState(f"seed-sf4-sig-{q.get_id_node()}")))
 q.json_results_append("sf4 sig", sig, 1e-7)
 
-sf4 @= f4
+sf4.assign(f4)
 sig = q.glb_sum(q.get_data_sig(sf4[:], q.RngState(f"seed-sf4-sig-{q.get_id_node()}")))
 q.json_results_append("sf4 sig", sig, 1e-7)
 

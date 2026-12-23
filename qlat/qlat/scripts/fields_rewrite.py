@@ -47,7 +47,7 @@ if __name__ == "__main__":
                 q.displayln_info(-1, f"INFO: Read '{tag}' of '{sfr.path()}'.")
                 obj = sfr.read_as_char(tag)
                 q.displayln_info(-1, f"INFO: Write '{tag}' of '{sfw.path()}'.")
-                obj.save_direct(sfw, tag)
+                obj.save(sfw, tag)
             sfw.close()
         sfr.close()
         if do_rewrite:

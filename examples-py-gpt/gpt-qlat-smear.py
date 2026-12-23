@@ -69,7 +69,7 @@ sol = inv * src
 q.json_results_append("qnorm(sol)", q.qnorm(sol), 1e-6)
 
 sol_psel = q.PselProp(psel)
-sol_psel @= sol
+sol_psel.assign(sol)
 sol_psel.save(f"results/{tag} ; psnk.lat")
 
 q.json_results_append("qnorm(sol_psel)", q.qnorm(sol_psel), 1e-6)
@@ -88,11 +88,11 @@ sfw = q.open_fields(
 )
 
 sol_s = q.SelProp(fselc)
-sol_s @= sol
+sol_s.assign(sol)
 
 q.json_results_append("qnorm(sol_s)", q.qnorm(sol_s), 1e-6)
 
-sol_s.save_float_from_double(sfw, f"{tag}")
+sol_s.save(sfw, f"{tag}", precision="float")
 
 sfw.close()
 
@@ -110,7 +110,7 @@ sol_smear = q.prop_smear(sol, gf_ape, smear_coef, smear_step)
 q.json_results_append("qnorm(sol_smear)", q.qnorm(sol_smear), 1e-5)
 
 sol_smear_psel = q.PselProp(psel_smear)
-sol_smear_psel @= sol_smear
+sol_smear_psel.assign(sol_smear)
 sol_smear_psel.save(f"results/{tag} ; smear-snk.lat")
 
 q.json_results_append("qnorm(sol_smear_psel)", q.qnorm(sol_smear_psel), 1e-5)

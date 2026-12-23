@@ -28,8 +28,8 @@ Source: `qlat/qlat/hlbl_contract.pyx`
 > `qlat.SelectedPoints` handle (with the appropriate dtype). There are no
 > concrete per-element selected-points classes to import; construct arguments
 > with `q.SelectedPoints(dtype=..., psel=..., multiplicity=...)`. The dtype
-> tags used by this module are `ElemTypeRealD` for muon-line/probability fields
-> and `ElemTypeComplexD` for the local currents and HVP tensors.
+> tags used by this module are `DataType.RealD` for muon-line/probability fields
+> and `DataType.ComplexD` for the local currents and HVP tensors.
 
 
 `hlbl_contract` implements the hadronic light-by-light (HLbL) scattering
@@ -339,8 +339,8 @@ psel = q.PointsSelection(total_site, [[0, 0, 0, 0],
 psel_d = q.PointsSelection(total_site, [[0, 0, 0, 0]])
 
 # Probability weights (uniform for demonstration)
-psel_prob = q.SelectedPoints(dtype=q.ElemTypeRealD, psel=psel, multiplicity=1)
-psel_d_prob = q.SelectedPoints(dtype=q.ElemTypeRealD, psel=psel_d, multiplicity=1)
+psel_prob = q.SelectedPoints(dtype=q.DataType.RealD, psel=psel, multiplicity=1)
+psel_d_prob = q.SelectedPoints(dtype=q.DataType.RealD, psel=psel_d, multiplicity=1)
 psel_prob.set_zero()
 psel_d_prob.set_zero()
 
@@ -378,7 +378,7 @@ sprop1.set_zero()
 sprop2.set_zero()
 
 scf = q.hlbl_contract.mk_local_current_from_props(sprop1, sprop2)
-psel_d_prob = q.SelectedPoints(dtype=q.ElemTypeRealD, psel=psel_d, multiplicity=1)
+psel_d_prob = q.SelectedPoints(dtype=q.DataType.RealD, psel=psel_d, multiplicity=1)
 psel_d_prob.set_zero()
 
 cm = q.hlbl_contract.CurrentMoments(scf, psel_d_prob)

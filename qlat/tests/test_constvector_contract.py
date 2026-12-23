@@ -17,11 +17,19 @@ class TestConstVectorContract(unittest.TestCase):
         cls.core_path = os.path.join(package_root, "qlat", "include", "qlat", "core.h")
         with open(cls.core_path, "r", encoding="utf-8") as fp:
             cls.core_text = fp.read()
-        cls.field_dist_io_path = os.path.join(
-            package_root, "qlat", "include", "qlat", "field-dist-io.h"
-        )
-        with open(cls.field_dist_io_path, "r", encoding="utf-8") as fp:
-            cls.field_dist_io_text = fp.read()
+        # The erased field-I/O redesign removed the typed DistData I/O path.
+        # Scan every installed public qlat header directly (without relying on
+        # any forwarding/shim header) to pin that typed DistData accessors are
+        # not reintroduced.
+        cls.installed_header_texts = {}
+        include_root = os.path.join(package_root, "qlat", "include", "qlat")
+        for dirpath, _dirnames, filenames in os.walk(include_root):
+            for filename in filenames:
+                if not filename.endswith((".h", ".hpp")):
+                    continue
+                path = os.path.join(dirpath, filename)
+                with open(path, "r", encoding="utf-8") as fp:
+                    cls.installed_header_texts[path] = fp.read()
         cls.vector_gpu_path = os.path.join(
             package_root,
             "qlat",
@@ -115,34 +123,19 @@ class TestConstVectorContract(unittest.TestCase):
         )
 
     def test_get_data_const_dist_and_gpu_signatures(self):
-        self.assertEqual(
-            len(
-                re.findall(
-                    r"ConstVector<M>\s+get_data_const\s*\(\s*const\s+"
-                    r"DistData<M>&",
-                    self.field_dist_io_text,
+        # The typed DistData I/O path was removed by the erased-I/O redesign;
+        # no installed public qlat header may reintroduce typed
+        # ConstVector/Vector DistData accessors.
+        offenders = []
+        for path, text in sorted(self.installed_header_texts.items()):
+            if re.search(r"\bDistData\b", text):
+                offenders.append(
+                    os.path.relpath(
+                        path,
+                        os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                    )
                 )
-            ),
-            1,
-        )
-        self.assertEqual(
-            len(
-                re.findall(
-                    r"Vector<M>\s+get_data\s*\(\s*const\s+DistData<M>&",
-                    self.field_dist_io_text,
-                )
-            ),
-            1,
-        )
-        self.assertEqual(
-            len(
-                re.findall(
-                    r"(?<!Const)Vector<M>\s+get_data_const\s*\(",
-                    self.field_dist_io_text,
-                )
-            ),
-            0,
-        )
+        self.assertEqual(offenders, [])
         self.assertEqual(
             len(
                 re.findall(

@@ -329,46 +329,19 @@ std::string qgetline(QFile& qfile);
 
 std::vector<std::string> qgetlines(QFile& qfile);
 
-template <typename M>
-Long qwrite_data(const Vector<M>& v, QFile& qfile)
-{
-  return qwrite_data(get_data_char(v), qfile);
-}
-
 Long qwrite_data(const Vector<Char>& v, QFile& qfile);
+
+Long qwrite_data(const ConstVector<Char>& v, QFile& qfile);
 
 Long qwrite_data(const std::string& v, QFile& qfile);
 
 Long qwrite_data(const std::vector<std::string>& v, QFile& qfile);
 
-template <typename M>
-Long qread_data(const Vector<M>& v, QFile& qfile)
-// interface function
-{
-  return qread_data(get_data_char(v), qfile);
-}
-
 Long qread_data(const Vector<Char>& v, QFile& qfile);
 
-template <typename M>
-Long qread_data_all(std::vector<M>& v, QFile& qfile)
-// interface function
-// Read all the remaining data.
-// (Remaining size must be multiple of sizeof(M) otherwise will fail.)
-// return total bytes read.
-{
-  TIMER_FLOPS("qread_data_all(v,qfile)");
-  qassert(not qfile.null());
-  const Long data_size = qfile_remaining_size(qfile);
-  qassert(data_size >= 0);
-  const Long n = data_size / sizeof(M);
-  qassert(data_size == sizeof(M) * n);
-  v.resize(n);
-  const Long data_size_read = qread_data(get_data_char(v), qfile);
-  qassert(data_size_read == data_size);
-  timer.flops += data_size;
-  return data_size;
-}
+Long qwrite_data_bytes(const void* data, const Long nbytes, QFile& qfile);
+
+Long qread_data_bytes(void* data, const Long nbytes, QFile& qfile);
 
 std::string qcat(QFile& qfile);
 

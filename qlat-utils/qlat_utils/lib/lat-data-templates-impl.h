@@ -180,51 +180,6 @@ void lat_data_alloc(LatDataT<T>& ld)
 }
 
 template <typename T>
-Int glb_sum_in_place(LatDataT<T>& ld)
-{
-  return glb_sum_vec(get_data(ld.res));
-}
-
-template <typename T>
-Int bcast(LatDataT<T>& ld, const Int root)
-{
-  TIMER("bcast(ld,root)");
-  if (1 == get_num_node()) {
-    return 0;
-  }
-  Int ret = 0;
-  std::string info_str;
-  if (get_id_node() == root) {
-    info_str = show(ld.info);
-  }
-  ret = bcast_val(info_str, root);
-  if (ret != 0) {
-    return ret;
-  }
-  if (get_id_node() == root) {
-    Qassert((Long)ld.res.size() == lat_data_size(ld));
-  } else {
-    ld.info = read_lat_info(info_str);
-    lat_data_alloc(ld);
-  }
-  Long n = ld.res.size();
-  ret = bcast_val(n, root);
-  if (ret != 0) {
-    return ret;
-  }
-  if (get_id_node() == root) {
-    Qassert((Long)ld.res.size() == n);
-  } else {
-    ld.res.resize(n);
-  }
-  if (n > 0) {
-    Vector<Char> vec((Char*)ld.res.data(), n * (Long)sizeof(T));
-    ret = bcast_vec(vec, root);
-  }
-  return ret;
-}
-
-template <typename T>
 std::string show(const LatDataT<T>& ld)
 {
   std::ostringstream out;
@@ -444,7 +399,7 @@ LatDataT<T>& LatData::as_typed()
 {
   static_assert(IsBasicLatDataType<T>::value,
                 "LatData::as_typed<T> requires T to be ComplexD, RealD, "
-                "ComplexF, RealF, Long, or Int");
+                "ComplexF, RealF, Long, Int, or Char");
   LatDataT<T>* p = std::get_if<LatDataT<T>>(&data);
   if (nullptr == p) {
     detail::throw_runtime(
@@ -460,7 +415,7 @@ const LatDataT<T>& LatData::as_typed() const
 {
   static_assert(IsBasicLatDataType<T>::value,
                 "LatData::as_typed<T> requires T to be ComplexD, RealD, "
-                "ComplexF, RealF, Long, or Int");
+                "ComplexF, RealF, Long, Int, or Char");
   const LatDataT<T>* p = std::get_if<LatDataT<T>>(&data);
   if (nullptr == p) {
     detail::throw_runtime(
@@ -476,7 +431,7 @@ LatData LatData::from_typed(const LatDataT<T>& ld)
 {
   static_assert(IsBasicLatDataType<T>::value,
                 "LatData::from_typed<T> requires T to be ComplexD, RealD, "
-                "ComplexF, RealF, Long, or Int");
+                "ComplexF, RealF, Long, Int, or Char");
   if constexpr (IsBasicLatDataType<T>::value) {
     LatDataPayload payload(ld);
     return LatData(std::move(payload), IsBasicLatDataType<T>::dtype);

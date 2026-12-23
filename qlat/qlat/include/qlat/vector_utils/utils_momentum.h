@@ -7,9 +7,9 @@
 
 #pragma once
 
+#include <qlat/field-io-ops.h>
+
 #include <math.h>
-#include <qlat/fields-io.h>
-#include <qlat/selected-field-io.h>
 #include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
@@ -491,7 +491,9 @@ struct momentum_dat {
     std::string tag = ssprintf("%s.momcut%05d", tag_.c_str(), mom_cut);
     // qlat::write(sfw, tag, sf, sbs);
     ////default single precision files
-    qlat::write(sfw, tag, sbs, sf);
+    SelectedField sf_h = SelectedField::from_typed(sf);
+    qlat::field_save(sf_h, sfw, tag, FieldPrecision::Native,
+                     FieldEndian::Native);
     sfw.close();
   }
 
@@ -594,7 +596,13 @@ struct momentum_dat {
       qlat::end();
       abort();
     };
-    Long total_bytes = qlat::read(sfr, tag, sf, fsel);
+    SelectedField sf_h(DataType::ComplexF);
+    const Long total_bytes = qlat::field_load(
+        sf_h, sfr, tag, FieldPrecision::Native, FieldEndian::Native);
+    if (total_bytes > 0) {
+      sf = sf_h.as_typed<ComplexF>();
+      fsel = sf_h.get_fsel();
+    }
     sfr.close();
     if (total_bytes == 0) {
       srcF.resize(0);

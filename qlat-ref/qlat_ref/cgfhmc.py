@@ -137,21 +137,16 @@ import os
 import numpy as np
 
 from .base import Geometry
-
-from .field import GaugeField
-from .field import GaugeMomentum
-
+from .field import GaugeField, GaugeMomentum
 from .gauge_fixing import fix_landau_gauge
-
-from .hmc import _get_lattice
-from .hmc import _set_lattice
-from .hmc import gf_evolve
-from .hmc import gf_hamilton_node
-from .hmc import gm_hamilton_node
-
-from .hmc_utils import _displayln_info
-from .hmc_utils import gm_evolve_fg_pure_gauge
-from .hmc_utils import metropolis_accept
+from .hmc import (
+    _get_lattice,
+    _set_lattice,
+    gf_evolve,
+    gf_hamilton_node,
+    gm_hamilton_node,
+)
+from .hmc_utils import _displayln_info, gm_evolve_fg_pure_gauge, metropolis_accept
 
 ### -------------------------------------------------------------------
 
@@ -201,7 +196,6 @@ def _require_geometry(geo):
             f" {type(geo).__name__}.  Pass a Geometry so the momentum grid"
             " matches the gauge field exactly - 4-tuples/shapes are not accepted"
         )
-    #
     return geo
 
 def _get_total_site(geo):
@@ -222,7 +216,6 @@ def _get_folded_pmomenta(total_site):
         n = np.arange(length, dtype=np.float64)
         k = 2.0 * math.pi * np.where(n <= length / 2.0, n, n - length) / float(length)
         k_axes.append(k)
-    #
     return k_axes
 
 ### -------------------------------------------------------------------
@@ -251,7 +244,6 @@ def k_vectors(geo):
         broadcast = [1, 1, 1, 1]
         broadcast[i] = shape[i]
         k_vec[i] = k_axes[i].reshape(broadcast)
-    #
     return k_vec
 
 def k_squared(geo):
@@ -284,7 +276,6 @@ def _get_central_inversion_partner(c):
     partner = c
     for axis in range(4):
         partner = np.roll(np.flip(partner, axis=axis), 1, axis=axis)
-    #
     return 0.5 * (c + partner)
 
 def regularize_c_field(c, *, in_place=False, allow_nan="raise"):
@@ -304,9 +295,9 @@ def regularize_c_field(c, *, in_place=False, allow_nan="raise"):
     Parameters
     ----------
     c : array_like
-        Real 4-D array shaped like ``total_site``.  Complex input is rejected
-        (a complex coefficient has no meaning here) unless its imaginary part is
-        exactly zero.
+        RealD 4-D array (``float64``) shaped like ``total_site``.  ComplexD
+        input is rejected (a complex coefficient has no meaning here) unless its
+        imaginary part is exactly zero.
     in_place : bool
         Write into ``c`` when it is already a ``float64`` ndarray; otherwise a
         new array is returned.
@@ -332,13 +323,11 @@ def regularize_c_field(c, *, in_place=False, allow_nan="raise"):
                 " and tracelessness of the refreshed momentum"
             )
         arr = arr.real
-    #
     if arr.ndim != 4:
         raise ValueError(
             f"qlat_ref: the c(k) field must be 4-D shaped (Lx, Ly, Lz, Lt),"
             f" got shape {arr.shape}"
         )
-    #
     work = arr.astype(np.float64, copy=not in_place)
     nonfinite = ~np.isfinite(work)
     n_nonfinite = int(np.count_nonzero(nonfinite))
@@ -349,14 +338,11 @@ def regularize_c_field(c, *, in_place=False, allow_nan="raise"):
                 " (NaN/inf); fix the generator or pass allow_nan='zero' to map"
                 " them to 0.0 explicitly"
             )
-        #
         if allow_nan != "zero":
             raise ValueError(
                 f"qlat_ref: allow_nan must be 'raise' or 'zero', got {allow_nan!r}"
             )
-        #
         work[nonfinite] = 0.0
-    #
     n_clipped_low = int(np.count_nonzero(work < 0.0))
     n_clipped_high = int(np.count_nonzero(work > 1.0))
     np.clip(work, 0.0, 1.0, out=work)
@@ -365,7 +351,6 @@ def regularize_c_field(c, *, in_place=False, allow_nan="raise"):
         max_asymmetry_removed = float(np.max(np.abs(work - evened)))
     else:
         max_asymmetry_removed = 0.0
-    #
     work[...] = evened
     regularize_c_field.last_report = {
         "n_nonfinite_zeroed": n_nonfinite,
@@ -432,7 +417,6 @@ def generate_c_field(geo, func):
             f"qlat_ref: func must be callable, got {type(func).__name__}; use"
             " e.g. lambda kv: np.where(np.sum(kv**2, axis=0) <= tc**2, 0.6, 0.95)"
         )
-    #
     shape = _get_total_site(geo)
     raw = np.asarray(func(k_vectors(geo)))
     if np.iscomplexobj(raw):
@@ -440,9 +424,7 @@ def generate_c_field(geo, func):
             raise ValueError(
                 "qlat_ref: func returned a complex c(k) field; it must be real"
             )
-        #
         raw = raw.real
-    #
     raw = np.asarray(raw, dtype=np.float64)
     try:
         raw = np.array(np.broadcast_to(raw, shape), dtype=np.float64)
@@ -451,7 +433,6 @@ def generate_c_field(geo, func):
             f"qlat_ref: func returned shape {raw.shape}, which does not"
             f" broadcast to the lattice shape {shape}"
         ) from exc
-    #
     c = regularize_c_field(raw)
     # qlat records the geometry next to the regularization diagnostics, so the
     # report is self-contained; mirror that key for parity.
@@ -474,7 +455,6 @@ def c_field_from_file(path):
     """
     if not os.path.isfile(path):
         raise FileNotFoundError(f"c_field file not found: {path}")
-    #
     c = np.load(path)
     return regularize_c_field(c)
 
@@ -726,7 +706,7 @@ def _schedule_from_tk_banked(*, n_shells=None, n_step=None):
         steps = []
         n = 1
         while True:
-            t = int(math.floor(n * tk / TK_DT + 0.5))
+            t = math.floor(n * tk / TK_DT + 0.5)
             if t >= limit:
                 break
             steps.append(t)
@@ -1044,7 +1024,7 @@ SHELLS_FROZEN = (0, 1)
 #: MD steps, except that every shell in :data:`SHELLS_FROZEN` gets period ``0``
 #: (never refreshed).  This is the campaign comb.
 TK_PERIODS_DEFAULT = tuple(
-    0 if s in SHELLS_FROZEN else int(math.floor(v / 0.125 + 0.5))
+    0 if s in SHELLS_FROZEN else math.floor(v / 0.125 + 0.5)
     for s, v in enumerate(TK_MD_DEFAULT)
 )
 
@@ -1077,7 +1057,6 @@ def _get_components(gm):
     # (4, S..., 3, 3) x (8, 3, 3) -> (8, 4, S...)
     tr = np.einsum("m...ij,aji->am...", arr, _T_A, optimize=True)
     phi = -2.0j * tr
-    #
     if phi.size:
         residue = float(np.max(np.abs(phi.imag)))
         scale = float(np.max(np.abs(phi.real)))
@@ -1085,7 +1064,6 @@ def _get_components(gm):
             f"qlat_ref: the momentum is not anti-Hermitian (imaginary residue"
             f" {residue:.3e} against scale {scale:.3e})"
         )
-    #
     return np.ascontiguousarray(phi.real)
 
 def _set_components(gm, phi):
@@ -1128,7 +1106,7 @@ def partial_refresh_momentum_mode(gm, rng, c_field):
         taken** and ``gm`` is left bit-identical, so a frozen mode costs
         nothing and does not disturb the stream.
     c_field : array_like
-        Real 4-D ``float64`` array shaped like ``total_site``, in qlat's
+        RealD 4-D ``float64`` array shaped like ``total_site``, in qlat's
         ``(Lx, Ly, Lz, Lt)`` axis order.  It must already satisfy
         ``0 <= c <= 1`` and ``c(-k) = c(k)``; violations raise ``ValueError``
         rather than being repaired -- run :func:`regularize_c_field` first.\n
@@ -1161,9 +1139,7 @@ def partial_refresh_momentum_mode(gm, rng, c_field):
     if np.iscomplexobj(c):
         if np.max(np.abs(c.imag)) > 0.0:
             raise ValueError("qlat_ref: c_field must be real")
-        #
         c = c.real
-    #
     c = np.ascontiguousarray(c, dtype=np.float64)
     if c.size != int(np.prod(total_site)):
         raise ValueError(
@@ -1171,20 +1147,17 @@ def partial_refresh_momentum_mode(gm, rng, c_field):
             f" {int(np.prod(total_site))}; it must be shaped (Lx, Ly, Lz, Lt)"
             f" = {total_site}"
         )
-    #
     c = c.reshape(total_site)
     if not np.all(np.isfinite(c)):
         raise ValueError(
             "qlat_ref: c_field has non-finite entries; run regularize_c_field"
             " on it (with allow_nan='zero' if discarding them is intended)"
         )
-    #
     if float(c.min()) < 0.0 or float(c.max()) > 1.0:
         raise ValueError(
             f"qlat_ref: c_field must satisfy 0 <= c <= 1 (got"
             f" [{float(c.min())}, {float(c.max())}]); run regularize_c_field on it"
         )
-    #
     c_even = _get_central_inversion_partner(c)
     max_asymmetry = float(np.max(np.abs(c - c_even))) if c.size else 0.0
     if max_asymmetry > _EPS_EVEN:
@@ -1193,7 +1166,6 @@ def partial_refresh_momentum_mode(gm, rng, c_field):
             f" {max_asymmetry:.3e}); run regularize_c_field on it, which"
             " averages with c[(-n) % L]"
         )
-    #
     n_modes = int(c.size)
     info = {
         "c_min": float(c.min()) if c.size else 0.0,
@@ -1218,7 +1190,6 @@ def partial_refresh_momentum_mode(gm, rng, c_field):
         info["no_op"] = True
         info["path"] = "no-op (c == 0)"
         return False, 0.0, info
-    #
     info["no_op"] = False
     k_before = float(gm_hamilton_node(gm))
     if float(c.min()) == float(c.max()):
@@ -1241,7 +1212,6 @@ def partial_refresh_momentum_mode(gm, rng, c_field):
         mixed_k = keep * phi_k + c * xi_k
         phi_new = np.fft.ifftn(mixed_k, axes=(-4, -3, -2, -1), norm="ortho")
         _set_components(gm, np.ascontiguousarray(phi_new.real))
-    #
     k_after = float(gm_hamilton_node(gm))
     return True, k_after - k_before, info
 
@@ -1257,7 +1227,6 @@ def _get_fix_stats(fix_records):
             "fix_n_converged": 0,
             "fix_divergence_max": 0.0,
         }
-    #
     n_iter_list = [int(rec["n_iter"]) for rec in fix_records]
     divergence_list = [float(rec["divergence"]) for rec in fix_records]
     n_converged = sum(1 for rec in fix_records if rec["converged"])
@@ -1396,7 +1365,6 @@ def run_hmc_cgfhmc_pure_gauge(
             "CGFHMC applies a gauge-fixing projection each MD step and is not "
             "time-reversible; is_reverse_test is not supported"
         )
-    #
     if c_schedule is None and c_field is None:
         raise ValueError(
             "qlat_ref: run_hmc_cgfhmc_pure_gauge needs a refresh prescription:"
@@ -1405,7 +1373,6 @@ def run_hmc_cgfhmc_pure_gauge(
             " / schedule_from_steps / schedule_from_tk> for a step-dependent"
             " c(shell, t) (and an all-zero c_field for no refresh at all)"
         )
-    #
     if c_schedule is not None and c_field is not None:
         raise ValueError(
             "qlat_ref: c_field and c_schedule are mutually exclusive: the"
@@ -1413,7 +1380,6 @@ def run_hmc_cgfhmc_pure_gauge(
             " its own per-mode field), so passing both would silently ignore"
             " one of them"
         )
-    #
     if c_schedule is not None:
         c_schedule = validate_schedule(c_schedule)
         _n_step_hint = schedule_n_step_hint(c_schedule)
@@ -1423,11 +1389,10 @@ def run_hmc_cgfhmc_pure_gauge(
                 f" {_n_step_hint}, beyond n_step={int(n_step)}: no refresh would"
                 " be applied inside this trajectory"
             )
-    #
     rs = rs.split(f"{traj}")
     geo = gf.geo
     gf0 = GaugeField(geo)
-    gf0 @= gf
+    gf0.assign(gf)
     gm = GaugeMomentum(geo)
     gm.set_rand(rs.split("set_rand_gauge_momentum"), 1.0)
     refresh_rs = rs.split("partial_refresh_momentum_base")
@@ -1466,8 +1431,8 @@ def run_hmc_cgfhmc_pure_gauge(
             alpha=gauge_fix_alpha,
             check_every=gauge_fix_check_every,
         )
-        gf0 @= gt * gf0
-        gm @= gt * gm
+        gf0.assign(gt * gf0)
+        gm.assign(gt * gm)
         fix_records.append(fix_info)
         if c_schedule is None:
             c_i = c
@@ -1476,7 +1441,6 @@ def run_hmc_cgfhmc_pure_gauge(
             # (after the fixing: the schedule does not depend on the
             # configuration, so the order is irrelevant to the result).
             c_i = c_field_from_schedule(c_schedule, geo, i)
-        #
         applied, dk_step, _refresh_info = partial_refresh_momentum_mode(
             gm, refresh_rs.split(f"partial_refresh_momentum.{i}"), c_i
         )
@@ -1484,11 +1448,9 @@ def run_hmc_cgfhmc_pure_gauge(
             n_refresh_applied += 1
             dk_sum += dk_step
             steps_applied.append(i)
-        #
         n_modes_refreshed_per_step.append(
             int(_refresh_info["n_modes_refreshed"]) if applied else 0
         )
-    #
     gf0.unitarize()
     delta_h = gm_hamilton_node(gm) + gf_hamilton_node(gf0, ga) - energy
     # The refresh replaces momentum by design, so its kinetic change is not
@@ -1499,8 +1461,7 @@ def run_hmc_cgfhmc_pure_gauge(
     )
     if flag or is_always_accept:
         _displayln_info(f"run_hmc_cgfhmc_pure_gauge: update gf (traj={traj})")
-        gf @= gf0
-    #
+        gf.assign(gf0)
     if info_out is not None:
         info_out.update(
             {
@@ -1533,7 +1494,6 @@ def run_hmc_cgfhmc_pure_gauge(
                 ),
             }
         )
-    #
     _displayln_info(
         f"run_hmc_cgfhmc_pure_gauge: traj={traj}"
         f" delta_h={delta_h:.16f} delta_h_accept={delta_h_accept:.16f}"

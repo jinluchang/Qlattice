@@ -204,7 +204,9 @@ inline void test_hmc(const Coordinate& total_site)
   }
   //
   if (traj != 0) {
-    load_gauge_field(gf, get_config_fn(traj));
+    Field hgf(DataType::ColorMatrix);
+    load_gauge_field(hgf, get_config_fn(traj));
+    gf.init(hgf.as_typed<ColorMatrix>());
   }
   //
   for (int i = traj; i < traj_max; ++i) {
@@ -231,7 +233,10 @@ inline void test_hmc(const Coordinate& total_site)
     if (traj % traj_save_skip == 0) {
       save_gm_force_magnitudes_list(
           ssprintf("results/gm_force_info/traj=%d.lat", traj));
-      save_gauge_field(gf, get_config_fn(traj));
+      {
+        Field hgf = Field::from_typed(gf);
+        save_gauge_field(hgf, get_config_fn(traj));
+      }
       check_time_limit();
     }
     Timer::autodisplay();

@@ -230,7 +230,7 @@ class TestGaugeFieldOperations(unittest.TestCase):
         other.set_zero()
         self.assertEqual(other.qnorm(), 0.0)
         self.assertEqual(gf.qnorm(), 2.0**2 * 3 * 4 * np.prod(TOTAL_SITE))
-        fresh = gf.copy(is_copying_data=False)
+        fresh = gf.zeros_like()
         self.assertIs(type(fresh), type(gf))
         self.assertEqual(fresh.geo, gf.geo)
         self.assertEqual(fresh.multiplicity, gf.multiplicity)

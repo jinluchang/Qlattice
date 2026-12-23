@@ -1,4 +1,4 @@
-# `qlat.field_double` — Real-Double Field Operations
+# `qlat.field_double` — RealD Double Field Operations
 
 Source: `qlat/qlat/field_double.pyx`
 
@@ -17,7 +17,7 @@ Source: `qlat/qlat/field_double.pyx`
 ## Overview
 
 This module provides element-wise manipulation routines for fields whose
-element type is `ElemTypeRealD` (real double precision).  Each function
+element type is `DataType.RealD` (real double precision).  Each function
 delegates to the corresponding C++ implementation in `qlat.c` after
 verifying element-type compatibility via `assert` statements.
 
@@ -32,8 +32,8 @@ Store the real part of complex field `cf` into real-double field `field`.
 
 | Parameter | Type | Description |
 |---|---|---|
-| `field` | `FieldBase` | Destination, must be `ElemTypeRealD`. |
-| `cf` | `FieldBase` | Source, must be `ElemTypeComplexD`. |
+| `field` | `Field` | Destination, must be `DataType.RealD`. |
+| `cf` | `Field` | Source, must be `DataType.ComplexD`. |
 
 ---
 
@@ -44,8 +44,8 @@ part set to zero).
 
 | Parameter | Type | Description |
 |---|---|---|
-| `field` | `FieldBase` | Destination, must be `ElemTypeComplexD`. |
-| `sf` | `FieldBase` | Source, must be `ElemTypeRealD`. |
+| `field` | `Field` | Destination, must be `DataType.ComplexD`. |
+| `sf` | `Field` | Source, must be `DataType.RealD`. |
 
 ---
 
@@ -56,21 +56,21 @@ real-double field `field`.
 
 | Parameter | Type | Description |
 |---|---|---|
-| `field` | `FieldBase` | Destination, must be `ElemTypeRealD`. |
-| `cf` | `FieldBase` | Source, must be `ElemTypeComplexD`. |
+| `field` | `Field` | Destination, must be `DataType.RealD`. |
+| `cf` | `Field` | Source, must be `DataType.ComplexD`. |
 
 ---
 
 ### `set_ratio_double(field, sf1, sf2)`
 
 Compute the element-wise ratio `sf1 / sf2` and store the result in
-`field`.  All three fields must be `ElemTypeRealD`.
+`field`.  All three fields must be `DataType.RealD`.
 
 | Parameter | Type | Description |
 |---|---|---|
-| `field` | `FieldBase` | Destination. |
-| `sf1` | `FieldBase` | Numerator. |
-| `sf2` | `FieldBase` | Denominator. |
+| `field` | `Field` | Destination. |
+| `sf1` | `Field` | Numerator. |
+| `sf2` | `Field` | Denominator. |
 
 ---
 
@@ -78,13 +78,13 @@ Compute the element-wise ratio `sf1 / sf2` and store the result in
 
 For each element, set the corresponding entry in `mask` to 1.0 if
 `field[i] < sf2[i]`, otherwise 0.0.  All fields must be
-`ElemTypeRealD`.
+`DataType.RealD`.
 
 | Parameter | Type | Description |
 |---|---|---|
-| `field` | `FieldBase` | Left-hand side of comparison. |
-| `sf2` | `FieldBase` | Right-hand side of comparison. |
-| `mask` | `FieldBase` | Output mask field. |
+| `field` | `Field` | Left-hand side of comparison. |
+| `sf2` | `Field` | Right-hand side of comparison. |
+| `mask` | `Field` | Output mask field. |
 
 ---
 
@@ -92,19 +92,19 @@ For each element, set the corresponding entry in `mask` to 1.0 if
 
 Replace every element of `field` with its reciprocal `1 / element`.
 
-**Raises:** `AssertionError` if `field.ctype` is not `ElemTypeRealD`.
+**Raises:** `AssertionError` if `field.dtype` is not `DataType.RealD`.
 
 ---
 
 ### `multiply_double(field, factor)`
 
 Element-wise product `field[i] *= factor[i]`.  Both fields must be
-`ElemTypeRealD`.
+`DataType.RealD`.
 
 | Parameter | Type | Description |
 |---|---|---|
-| `field` | `FieldBase` | Field to be modified in-place. |
-| `factor` | `FieldBase` | Multiplicative factor field. |
+| `field` | `Field` | Field to be modified in-place. |
+| `factor` | `Field` | Multiplicative factor field. |
 
 ## Examples
 
@@ -115,8 +115,8 @@ import qlat_utils as qu
 q.begin_with_mpi([[1, 1, 1, 4]])
 
 geo = q.Geometry(q.Coordinate([4, 4, 4, 8]))
-f_real = q.Field(q.ElemTypeRealD, geo, 1)
-f_complex = q.Field(q.ElemTypeComplexD, geo, 1)
+f_real = q.Field(q.DataType.RealD, geo, 1)
+f_complex = q.Field(q.DataType.ComplexD, geo, 1)
 f_real.set_rand(q.RngState("seed"), 1.0, -1.0)
 f_complex.set_zero()
 
@@ -124,8 +124,8 @@ f_complex.set_zero()
 q.field_double.set_double_from_complex(f_real, f_complex)
 
 # Promote real field to complex
-f_complex2 = q.Field(q.ElemTypeComplexD, geo, 1)
-f_real2 = q.Field(q.ElemTypeRealD, geo, 1)
+f_complex2 = q.Field(q.DataType.ComplexD, geo, 1)
+f_real2 = q.Field(q.DataType.RealD, geo, 1)
 f_real2.set_rand(q.RngState("seed2"), 1.0, -1.0)
 q.field_double.set_complex_from_double(f_complex2, f_real2)
 

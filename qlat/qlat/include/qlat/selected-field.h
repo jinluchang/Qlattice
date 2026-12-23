@@ -523,7 +523,7 @@ void set_u_rand(SelectedFieldT<M>& sf, const FieldSelection& fsel,
     qassert(is_composed_of_real<M>());
     return;
   }
-  using Real = typename IsDataValueType<M>::ElementaryType;
+  using Elem = typename IsDataValueType<M>::ElementaryType;
   const Geometry& geo = sf.geo();
   qassert(geo.is_only_local);
   qassert(fsel.f_local_idx.geo().is_only_local);
@@ -535,7 +535,7 @@ void set_u_rand(SelectedFieldT<M>& sf, const FieldSelection& fsel,
     const Long gindex = geo.g_index_from_g_coordinate(xg);
     RngState rsi = rs.newtype(gindex);
     Vector<M> v = sf.get_elems(idx);
-    Vector<Real> dv((Real*)v.data(), v.data_size() / sizeof(Real));
+    Vector<Elem> dv((Elem*)v.data(), v.data_size() / sizeof(Elem));
     for (Int m = 0; m < dv.size(); ++m) {
       dv[m] = u_rand_gen(rsi, lower, upper);
     }
@@ -552,7 +552,7 @@ void set_g_rand(SelectedFieldT<M>& sf, const FieldSelection& fsel,
     qassert(is_composed_of_real<M>());
     return;
   }
-  using Real = typename IsDataValueType<M>::ElementaryType;
+  using Elem = typename IsDataValueType<M>::ElementaryType;
   const Geometry& geo = sf.geo();
   qassert(geo.is_only_local);
   qassert(fsel.f_local_idx.geo().is_only_local);
@@ -564,7 +564,7 @@ void set_g_rand(SelectedFieldT<M>& sf, const FieldSelection& fsel,
     const Long gindex = geo.g_index_from_g_coordinate(xg);
     RngState rsi = rs.newtype(gindex);
     Vector<M> v = sf.get_elems(idx);
-    Vector<Real> dv((Real*)v.data(), v.data_size() / sizeof(Real));
+    Vector<Elem> dv((Elem*)v.data(), v.data_size() / sizeof(Elem));
     for (Int m = 0; m < dv.size(); ++m) {
       dv[m] = g_rand_gen(rsi, center, sigma);
     }

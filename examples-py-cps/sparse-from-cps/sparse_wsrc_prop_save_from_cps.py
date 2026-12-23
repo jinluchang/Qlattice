@@ -120,7 +120,7 @@ def run_gauge_transform_from_cps(job_tag, traj):
         gt = q.GaugeTransform(geo)
         gt.load_cps(fn)
         gt.save_cps(get_save_path(tfn_cps))
-        gt.save_double(get_save_path(tfn))
+        gt.save(get_save_path(tfn))
         is_doing_something = True
         q.release_lock()
     return is_doing_something

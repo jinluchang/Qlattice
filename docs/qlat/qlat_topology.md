@@ -106,7 +106,7 @@ Return the spatially averaged spatial-plaquette action density as a scalar.
 gf_topology_field_clf(gf: GaugeField) -> Field
 ```
 
-Return a generic `Field` (dtype `ElemTypeRealD`, `multiplicity == 1`) containing the topological
+Return a generic `Field` (dtype `DataType.RealD`, `multiplicity == 1`) containing the topological
 charge density at each site using the basic clover-leaf discretization of
 the field strength tensor. This is **not** the improved definition.
 
@@ -129,7 +129,7 @@ gf_topology_field_clf(gf).glb_sum()[:].item()
 gf_topology_field(gf: GaugeField) -> Field
 ```
 
-Return a generic `Field` (dtype `ElemTypeRealD`, `multiplicity == 1`) containing the topological
+Return a generic `Field` (dtype `DataType.RealD`, `multiplicity == 1`) containing the topological
 charge density at each site using the 5-loop improved definition from
 [arXiv:hep-lat/9701012 equation (2-7)](https://arxiv.org/abs/hep-lat/9701012).
 This definition reduces discretization errors compared to the basic

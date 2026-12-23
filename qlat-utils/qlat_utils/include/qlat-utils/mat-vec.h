@@ -217,17 +217,17 @@ struct API AdjointColorMatrixT : MatrixT<8, T> {
   }
 };
 
-using ColorMatrix = ColorMatrixT<Real>;
+using ColorMatrix = ColorMatrixT<RealD>;
 
-using WilsonMatrix = WilsonMatrixT<Real>;
+using WilsonMatrix = WilsonMatrixT<RealD>;
 
-using SpinMatrix = SpinMatrixT<Real>;
+using SpinMatrix = SpinMatrixT<RealD>;
 
-using NonRelWilsonMatrix = NonRelWilsonMatrixT<Real>;
+using NonRelWilsonMatrix = NonRelWilsonMatrixT<RealD>;
 
-using IsospinMatrix = IsospinMatrixT<Real>;
+using IsospinMatrix = IsospinMatrixT<RealD>;
 
-using AdjointColorMatrix = AdjointColorMatrixT<Real>;
+using AdjointColorMatrix = AdjointColorMatrixT<RealD>;
 
 using ColorMatrixD = ColorMatrixT<RealD>;
 
@@ -337,9 +337,9 @@ struct API SpinVectorT : MvectorT<4, ComplexT<T>> {
   }
 };
 
-using WilsonVector = WilsonVectorT<Real>;
+using WilsonVector = WilsonVectorT<RealD>;
 
-using SpinVector = SpinVectorT<Real>;
+using SpinVector = SpinVectorT<RealD>;
 
 using WilsonVectorD = WilsonVectorT<RealD>;
 

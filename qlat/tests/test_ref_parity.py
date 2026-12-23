@@ -1093,7 +1093,7 @@ class TestFileFormatParity(unittest.TestCase):
     so the file is complete before it is read.  The reference array is then
     broadcast, so both ranks compare the same thing.\n
     The formats are not bit-exact (qlat stores the NERSC single-precision
-    ``Real`` and converts), so the comparison uses a tolerance.
+    input and converts), so the comparison uses a tolerance.
     """
 
     geo = None

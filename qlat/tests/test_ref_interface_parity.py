@@ -48,6 +48,12 @@ from .helpers import qr
 # Shared function names: qlat_ref's exported name -> qlat's name.  They are the
 # same string everywhere, and the mapping exists so a future rename is one line.
 SHARED_FUNCTIONS = {
+    "fields_build_index": "fields_build_index",
+    "fields_has_duplicates": "fields_has_duplicates",
+    "is_matching_fsel": "is_matching_fsel",
+    "list_fields": "list_fields",
+    "load_lat_data": "load_lat_data",
+    "open_fields": "open_fields",
     "c_field_from_file": "c_field_from_file",
     "c_field_from_schedule": "c_field_from_schedule",
     "schedule_from_periods": "schedule_from_periods",
@@ -230,19 +236,19 @@ TYPE_INTERFACES = {
         "methods": (
             "copy",
             "glb_sum",
-            "init_from_geo",
             "link_trace",
             "load",
+            "load_nersc",
             "plaq",
             "qnorm",
             "qnorm_field",
             "save",
+            "save_nersc",
             "set_rand",
             "set_rand_g",
             "set_unit",
             "set_zero",
             "su_projection",
-            "swap",
             "twist_boundary_at_boundary",
             "unitarize",
         ),
@@ -252,17 +258,13 @@ TYPE_INTERFACES = {
         "methods": (
             "copy",
             "glb_sum",
-            "init_from_geo",
             "inv",
-            "load",
             "qnorm",
             "qnorm_field",
-            "save",
             "set_rand",
             "set_rand_g",
             "set_unit",
             "set_zero",
-            "swap",
             "unitarize",
         ),
         "attributes": ("geo", "multiplicity"),
@@ -272,7 +274,6 @@ TYPE_INTERFACES = {
         "methods": (
             "copy",
             "glb_sum",
-            "init_from_geo",
             "qnorm",
             "qnorm_field",
             "set_rand",
@@ -280,7 +281,6 @@ TYPE_INTERFACES = {
             "set_rand_g",
             "set_unit",
             "set_zero",
-            "swap",
         ),
         "attributes": ("geo", "multiplicity"),
         "dunders": ("__rmul__",),
@@ -309,7 +309,6 @@ TYPE_INTERFACES = {
     },
 }
 
-# Public members a qlat_ref type has that qlat's does not, with the reason.
 TYPE_EXTRAS = {
     ("RngState", "newtype"): "C++ RngState::newtype is not exposed by qlat's binding",
     ("RngState", "reset"): "the C++ RngState::reset is not exposed by qlat's binding",

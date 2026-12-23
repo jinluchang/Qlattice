@@ -5,8 +5,6 @@ namespace qlat
 
 #define QLAT_LAT_DATA_INSTANTIATE(T)                                          \
   template void lat_data_alloc<T>(LatDataT<T>&);                              \
-  template Int glb_sum_in_place<T>(LatDataT<T>&);                             \
-  template Int bcast<T>(LatDataT<T>&, const Int);                             \
   template std::string show<T>(const LatDataT<T>&);                           \
   template void print<T>(const LatDataT<T>&);                                 \
   template RealD qnorm<T>(const LatDataT<T>&);                                \
@@ -27,6 +25,7 @@ QLAT_LAT_DATA_INSTANTIATE(ComplexF);
 QLAT_LAT_DATA_INSTANTIATE(RealF);
 QLAT_LAT_DATA_INSTANTIATE(Long);
 QLAT_LAT_DATA_INSTANTIATE(Int);
+QLAT_LAT_DATA_INSTANTIATE(Char);
 
 #undef QLAT_LAT_DATA_INSTANTIATE
 
@@ -64,6 +63,7 @@ QLAT_LAT_DATA_MOVED_INSTANTIATE(ComplexF);
 QLAT_LAT_DATA_MOVED_INSTANTIATE(RealF);
 QLAT_LAT_DATA_MOVED_INSTANTIATE(Long);
 QLAT_LAT_DATA_MOVED_INSTANTIATE(Int);
+QLAT_LAT_DATA_MOVED_INSTANTIATE(Char);
 
 #undef QLAT_LAT_DATA_MOVED_INSTANTIATE
 

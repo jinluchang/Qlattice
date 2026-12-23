@@ -1,6 +1,6 @@
 # `qlat.inverter` — Fermion-Matrix Inverter Framework
 
-Source: `qlat/qlat/inverter.pyx`
+Source: `qlat/qlat/inverter.py`
 
 > **Note:** Update this document when updating the source file.
 

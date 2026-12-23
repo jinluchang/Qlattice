@@ -30,7 +30,17 @@ inline LatDataT<ComplexD> contract_pion(const Propagator4d& prop,
     const Int tsep = mod(xg[3] - tslice_src, total_site[3]);
     ldv[tsep] += val;
   }
-  glb_sum_in_place(ld);
+  {
+    LatDataT<ComplexD> ret;
+    {
+      LatData any = LatData::from_typed(ld);
+      glb_sum_in_place(any);
+      ret = any.as_typed<ComplexD>();
+    }
+    ld = LatDataT<ComplexD>();
+    ld.res = ret.res;
+    ld.info = ret.info;
+  }
   return ld;
 }
 
@@ -72,7 +82,17 @@ inline LatDataT<ComplexD> contract_pion(const SelProp& prop,
     const Int tsep = mod(xg[3] - tslice_src, total_site[3]);
     ldv[tsep] += val;
   }
-  glb_sum_in_place(ld);
+  {
+    LatDataT<ComplexD> ret;
+    {
+      LatData any = LatData::from_typed(ld);
+      glb_sum_in_place(any);
+      ret = any.as_typed<ComplexD>();
+    }
+    ld = LatDataT<ComplexD>();
+    ld.res = ret.res;
+    ld.info = ret.info;
+  }
   ld *= 1.0 / get_fsel_prob(fsel);
   return ld;
 }
@@ -96,7 +116,17 @@ inline LatDataT<ComplexD> contract_kaon(const SelProp& prop1,
     const Int tsep = mod(xg[3] - tslice_src, total_site[3]);
     ldv[tsep] += val;
   }
-  glb_sum_in_place(ld);
+  {
+    LatDataT<ComplexD> ret;
+    {
+      LatData any = LatData::from_typed(ld);
+      glb_sum_in_place(any);
+      ret = any.as_typed<ComplexD>();
+    }
+    ld = LatDataT<ComplexD>();
+    ld.res = ret.res;
+    ld.info = ret.info;
+  }
   ld *= 1.0 / get_fsel_prob(fsel);
   return ld;
 }

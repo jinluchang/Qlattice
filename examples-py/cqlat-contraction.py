@@ -131,9 +131,9 @@ assert fsel_prob > 0.0
 q.json_results_append("cqlat-contraction: fsel prob", float(fsel_prob), check_eps)
 
 sp1 = q.SelProp(fsel)
-sp1 @= prop1
+sp1.assign(prop1)
 sp2 = q.SelProp(fsel)
-sp2 @= prop2
+sp2.assign(prop2)
 
 sp1_arr = np.asarray(sp1)[:, 0]
 sp2_arr = np.asarray(sp2)[:, 0]

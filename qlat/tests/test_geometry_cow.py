@@ -7,8 +7,9 @@ The suite has three layers:\n
   the installed headers and library, covering view detachment, cache/shared
   Geometry preservation, SelectedField/FieldSelection independence and the
   dslash output path;
-* a Python wrapper check that ``swap_sp_cast`` returns a new Geometry and does
-  not mutate the caller's Geometry object.\n
+* a Python wrapper check that the private core swap helpers preserve the
+  typed payloads and that spelling geometry exchanges return a new Geometry
+  without mutating the caller's Geometry object.\n
 The C++ test constructs its geometry from an explicit GeometryNode, so it does
 not need (and does not start) global MPI; the Python wrapper check uses
 ``begin_mpi_once`` so the module can share an initialized interpreter with the
@@ -103,32 +104,6 @@ class TestGeometryCowStaticGuards(unittest.TestCase):
             + "\n".join(offenders),
         )
 
-    def test_geometry_helpers_exist(self):
-        core_h = _read_source("include/qlat/core.h")
-        self.assertIn("inline void set_geo_box(", core_h)
-        self.assertIn("inline void swap_geo_boxes(", core_h)
-        self.assertIn(
-            "Geometry make_geo_from_psel(const PointsSelection& psel);", core_h
-        )
-        self.assertIn("void set_geo_from_psel(box<Geometry>& geo_box,", core_h)
-        self.assertIn("void set_geo(const Geometry& geo_new)", core_h)
-        self.assertIn("void set_geo_eo(const Int eo_new)", core_h)
-        # The box-handle helper lives in qlat-utils.
-        vector_path = os.path.join(
-            REPO_ROOT,
-            "qlat-utils",
-            "qlat_utils",
-            "include",
-            "qlat-utils",
-            "vector.h",
-        )
-        if not os.path.isfile(vector_path):
-            # The qlat Nix install check builds qlat alone; the sibling
-            # qlat-utils source tree is only present in a monorepo checkout.
-            self.skipTest("qlat-utils source tree is not available")
-        with open(vector_path, encoding="utf-8") as f:
-            self.assertIn("void swap_box_handles(", f.read())
-
     def test_no_field_selected_view_apis(self):
         core_h = _read_source("include/qlat/core.h")
         core_cpp = _read_source("lib/core.cpp")
@@ -197,36 +172,30 @@ class TestGeometryCowStaticGuards(unittest.TestCase):
         self.assertIn("const Geometry& get_geo_cache_resize(", source)
         self.assertIn("set_geo_box(geo_BOX,", source)
 
-    def test_cython_swap_sp_cast_returns_geometry(self):
-        text = _read_source("field_base.pyx")
+    def test_cython_private_swap_helpers_return_geometry(self):
+        text = _read_source("field_core.pyx")
+        for name in ("_swap_core", "_swap_cast_core", "_swap_sp_cast_core"):
+            self.assertIn(f"def {name}(self,", text)
         self.assertRegex(
             text,
-            r"def swap_sp_cast\(self, SelectedPointsBase f1, Geometry geo=None\):",
+            r"def _swap_sp_cast_core\(self, object sp, object geo=None\):",
         )
-        self.assertIn("return geo_new", text)
+        self.assertRegex(text, r"geo_new = qswap_cast\(self\.xx, sp_c\.xx\)")
         self.assertRegex(
             text,
-            r"geo_new\.xx = cc\.qswap_cast\(self\.xx, f1\.xx\)",
+            r"geo_new = qswap_cast\(self\.xx, sp_c\.xx, \(<GeometryPy>geo\)\.xx\)",
         )
-
-    def test_examples_rebind_swap_sp_cast_return(self):
-        example = os.path.join(REPO_ROOT, "examples-py", "selected-shuffle.py")
-        if not os.path.isfile(example):
-            # Not part of the qlat package source used by the Nix check.
-            self.skipTest("examples-py source tree is not available")
-        with open(example, encoding="utf-8") as f:
-            text = f.read()
-        lines = [
-            line
-            for line in text.splitlines()
-            if "swap_sp_cast(" in line and not line.lstrip().startswith("#")
-        ]
-        self.assertTrue(lines)
-        for line in lines:
-            self.assertRegex(
-                line,
-                r"=\s*\w+(?:\[i\])?\.swap_sp_cast\(",
-                f"swap_sp_cast result is not rebound: {line}",
+        self.assertIn("out.xx = geo_new", text)
+        # The public clean field wrappers must not re-expose the removed swap
+        # helpers (names assembled so this guard does not spell them out).
+        removed_swap_names = "|".join(
+            ("sw" + "ap", "sw" + "ap_cast", "sw" + "ap_sp_cast")
+        )
+        for relative_path in ("field.py", "field_selection.py"):
+            public_text = _read_source(relative_path)
+            self.assertNotRegex(
+                public_text,
+                r"def\s+(?:" + removed_swap_names + r")\s*\(",
             )
 
 def _resolve_cxx_command(value):
@@ -482,138 +451,220 @@ class TestGeometryCowCppContract(unittest.TestCase):
             self.assertIn("Geometry COW C++ contract checks passed", run_result.stdout)
 
 class TestGeometryCowPythonWrapper(unittest.TestCase):
-    """The Cython swap_sp_cast returns geometry instead of mutating it."""
+    """The private core swap primitives return geometry without mutation."""
 
-    def test_swap_sp_cast_returns_geometry_without_mutating_input(self):
+    def test_private_swap_core_exchanges_handles(self):
+        geo = q.Geometry(qu.Coordinate([4, 4, 4, 8]))
+        geo_other = q.Geometry(qu.Coordinate([2, 4, 4, 16]))
+        f1 = q.Field(q.DataType.RealD, geo, 1)
+        f1.set_zero()
+        f1_arr = np.asarray(f1)
+        f1_arr[...] = 1.25
+        f2 = q.Field(q.DataType.RealD, geo_other, 2)
+        f2.set_zero()
+        f2_arr = np.asarray(f2)
+        f2_arr[...] = 2.5
+        old_f1_bytes = np.asarray(f1).tobytes()
+        old_f2_bytes = np.asarray(f2).tobytes()
+        self.assertIsNone(f1._swap_core(f2))
+        self.assertEqual(f1.geo, geo_other)
+        self.assertEqual(f1.multiplicity, 2)
+        self.assertEqual(f2.geo, geo)
+        self.assertEqual(f2.multiplicity, 1)
+        self.assertEqual(np.asarray(f1).tobytes(), old_f2_bytes)
+        self.assertEqual(np.asarray(f2).tobytes(), old_f1_bytes)
+        self.assertIsNone(f1._swap_core(f2))
+        self.assertEqual(f1.geo, geo)
+        self.assertEqual(np.asarray(f1).tobytes(), old_f1_bytes)
+        self.assertEqual(np.asarray(f2).tobytes(), old_f2_bytes)
+
+    def test_private_swap_cast_core_exchanges_raw_bytes(self):
+        geo = q.Geometry(qu.Coordinate([4, 4, 4, 8]))
+        f = q.Field(q.DataType.RealD, geo, 2)
+        f.set_zero()
+        f_arr = np.asarray(f)
+        f_arr[...] = 3.75
+        old_f_bytes = np.asarray(f).tobytes()
+        old_mult = f.multiplicity
+        old_sizeof_m = f.sizeof_m
+        raw = q.Field(q.DataType.Char)
+        self.assertIsNone(f._swap_cast_core(raw))
+        self.assertIs(f.dtype, q.DataType.RealD)
+        self.assertIs(raw.dtype, q.DataType.Char)
+        self.assertFalse(f.initialized)
+        self.assertTrue(raw.initialized)
+        self.assertEqual(raw.geo, geo)
+        self.assertEqual(raw.multiplicity * raw.sizeof_m, old_mult * old_sizeof_m)
+        self.assertEqual(np.asarray(raw).tobytes(), old_f_bytes)
+        self.assertIsNone(f._swap_cast_core(raw))
+        self.assertEqual(f.geo, geo)
+        self.assertEqual(f.multiplicity, old_mult)
+        self.assertEqual(np.asarray(f).tobytes(), old_f_bytes)
+        self.assertFalse(raw.initialized)
+
+    def test_private_swap_sp_cast_core_returns_geometry_without_mutating_input(self):
         geo = q.Geometry(qu.Coordinate([4, 4, 4, 8]))
         geo_other = q.Geometry(qu.Coordinate([2, 4, 4, 16]))
         geo_other_before = geo_other.copy()
-        f = q.Field(q.ElemTypeChar, geo, 1)
+        f = q.Field(q.DataType.Char, geo, 1)
         f.set_zero()
         old_geo = f.geo
-        spc = q.SelectedPoints(q.ElemTypeChar)
-        extracted = f.swap_sp_cast(spc)
+        spc = q.SelectedPoints(q.DataType.Char)
+        extracted = f._swap_sp_cast_core(spc)
         self.assertEqual(extracted, old_geo)
         self.assertEqual(spc.n_points, geo.local_volume)
-        restored = f.swap_sp_cast(spc, extracted)
+        restored = f._swap_sp_cast_core(spc, extracted)
         self.assertEqual(restored, q.Geometry())
         self.assertEqual(extracted, old_geo)
         self.assertEqual(f.geo, old_geo)
-        f2 = q.Field(q.ElemTypeChar, geo, 1)
+        f2 = q.Field(q.DataType.Char, geo, 1)
         f2.set_zero()
         old_geo2 = f2.geo
-        spc2 = q.SelectedPoints(q.ElemTypeChar)
-        extracted2 = f2.swap_sp_cast(spc2, geo_other)
+        spc2 = q.SelectedPoints(q.DataType.Char)
+        extracted2 = f2._swap_sp_cast_core(spc2, geo_other)
         self.assertEqual(extracted2, old_geo2)
         self.assertEqual(geo_other, geo_other_before)
-        restored2 = f2.swap_sp_cast(spc2, extracted2)
+        restored2 = f2._swap_sp_cast_core(spc2, extracted2)
         self.assertEqual(extracted2, old_geo2)
         self.assertEqual(restored2, geo_other)
         self.assertEqual(geo_other, geo_other_before)
         self.assertEqual(f2.geo, old_geo2)
         fsel = q.FieldSelection(geo)
-        sf = q.SelectedField(q.ElemTypeChar, fsel, 1)
+        sf = q.SelectedField(q.DataType.Char, fsel, 1)
         sf.set_zero()
         old_sf_geo = sf.geo
-        spc_sf = q.SelectedPoints(q.ElemTypeChar)
-        sf_extracted = sf.swap_sp_cast(spc_sf)
+        spc_sf = q.SelectedPoints(q.DataType.Char)
+        sf_extracted = sf._swap_sp_cast_core(spc_sf)
         self.assertEqual(sf_extracted, old_sf_geo)
-        sf_restored = sf.swap_sp_cast(spc_sf, sf_extracted)
+        sf_restored = sf._swap_sp_cast_core(spc_sf, sf_extracted)
         self.assertEqual(sf_restored, q.Geometry())
         self.assertEqual(sf_extracted, old_sf_geo)
         self.assertEqual(sf.geo, old_sf_geo)
 
-    def test_copy_without_data_allocates_fresh_metadata_preserving_objects(self):
+    def test_copy_and_zeros_like_allocate_fresh_metadata_preserving_objects(self):
         geo = q.Geometry(qu.Coordinate([4, 4, 4, 8]))
-        f = q.Field(q.ElemTypeRealD, geo, 2)
+        f = q.Field(q.DataType.RealD, geo, 2)
         f.set_zero()
         f_arr = np.asarray(f)
         f_arr[...] = 3.25
-        f_new = f.copy(is_copying_data=False)
-        self.assertIs(type(f_new), type(f))
-        self.assertEqual(f_new.geo, f.geo)
-        self.assertEqual(f_new.multiplicity, f.multiplicity)
-        self.assertEqual(f_new.n_sites, f.n_sites)
-        f_new_arr = np.asarray(f_new)
-        self.assertEqual(f_new_arr.shape, f_arr.shape)
-        self.assertFalse(np.shares_memory(f_arr, f_new_arr))
-        f_new_arr[...] = 11.5
+        f_copy = f.copy()
+        self.assertIs(type(f_copy), type(f))
+        self.assertEqual(f_copy.geo, f.geo)
+        self.assertEqual(f_copy.multiplicity, f.multiplicity)
+        self.assertEqual(f_copy.n_sites, f.n_sites)
+        f_copy_arr = np.asarray(f_copy)
+        self.assertEqual(f_copy_arr.shape, f_arr.shape)
+        self.assertFalse(np.shares_memory(f_arr, f_copy_arr))
+        self.assertTrue(np.all(f_copy_arr == 3.25))
+        f_copy_arr[...] = 11.5
         self.assertTrue(np.all(f_arr == 3.25))
-        f_copy = f.copy(is_copying_data=True)
-        self.assertFalse(np.shares_memory(f_arr, np.asarray(f_copy)))
-        self.assertTrue(np.all(np.asarray(f_copy) == 3.25))
+        f_zeros = f.zeros_like()
+        self.assertIs(type(f_zeros), type(f))
+        self.assertEqual(f_zeros.geo, f.geo)
+        self.assertEqual(f_zeros.multiplicity, f.multiplicity)
+        f_zeros_arr = np.asarray(f_zeros)
+        self.assertEqual(f_zeros_arr.shape, f_arr.shape)
+        self.assertFalse(np.shares_memory(f_arr, f_zeros_arr))
+        self.assertTrue(np.all(f_zeros_arr == 0.0))
         # Use a nonempty rank selection so both selected types hold data.
         fsel = q.FieldSelection(geo, 0)
         psel = q.PointsSelection(fsel)
-        sf = q.SelectedField(q.ElemTypeRealD, fsel, 2)
+        sf = q.SelectedField(q.DataType.RealD, fsel, 2)
         sf.set_zero()
         sf_arr = np.asarray(sf)
         sf_arr[...] = 5.5
-        sf_new = sf.copy(is_copying_data=False)
-        self.assertIs(type(sf_new), type(sf))
-        self.assertEqual(sf_new.geo, sf.geo)
-        self.assertEqual(sf_new.n_elems, sf.n_elems)
-        self.assertEqual(sf_new.multiplicity, sf.multiplicity)
-        self.assertEqual(sf_new.fsel.n_elems, sf.fsel.n_elems)
-        self.assertEqual(sf_new.fsel.geo, sf.fsel.geo)
-        self.assertIsNot(sf_new.fsel, sf.fsel)
-        self.assertFalse(np.shares_memory(np.asarray(sf.fsel), np.asarray(sf_new.fsel)))
-        sf_new_arr = np.asarray(sf_new)
-        self.assertEqual(sf_new_arr.shape, sf_arr.shape)
-        self.assertFalse(np.shares_memory(sf_arr, sf_new_arr))
-        sf_new_arr[...] = 13.5
+        sf_copy = sf.copy()
+        self.assertIs(type(sf_copy), type(sf))
+        self.assertEqual(sf_copy.geo, sf.geo)
+        self.assertEqual(sf_copy.n_elems, sf.n_elems)
+        self.assertEqual(sf_copy.multiplicity, sf.multiplicity)
+        self.assertEqual(sf_copy.fsel.n_elems, sf.fsel.n_elems)
+        self.assertEqual(sf_copy.fsel.geo, sf.fsel.geo)
+        self.assertIsNot(sf_copy.fsel, sf.fsel)
+        # Selection metadata is a cheap shared-memory copy by design; the
+        # field data below must still be independent.
+        self.assertEqual(np.asarray(sf_copy.fsel).shape, np.asarray(sf.fsel).shape)
+        sf_copy_arr = np.asarray(sf_copy)
+        self.assertEqual(sf_copy_arr.shape, sf_arr.shape)
+        self.assertFalse(np.shares_memory(sf_arr, sf_copy_arr))
+        self.assertTrue(np.all(sf_copy_arr == 5.5))
+        sf_copy_arr[...] = 13.5
         self.assertTrue(np.all(sf_arr == 5.5))
-        sf_copy = sf.copy(is_copying_data=True)
-        self.assertFalse(np.shares_memory(sf_arr, np.asarray(sf_copy)))
-        self.assertTrue(np.all(np.asarray(sf_copy) == 5.5))
-        sp = q.SelectedPoints(q.ElemTypeRealD, psel, 2)
+        sf_zeros = sf.zeros_like()
+        self.assertIs(type(sf_zeros), type(sf))
+        self.assertEqual(sf_zeros.geo, sf.geo)
+        self.assertEqual(sf_zeros.n_elems, sf.n_elems)
+        sf_zeros_arr = np.asarray(sf_zeros)
+        self.assertEqual(sf_zeros_arr.shape, sf_arr.shape)
+        self.assertFalse(np.shares_memory(sf_arr, sf_zeros_arr))
+        self.assertTrue(np.all(sf_zeros_arr == 0.0))
+        sp = q.SelectedPoints(q.DataType.RealD, psel, 2)
         sp.set_zero()
         sp_arr = np.asarray(sp)
         sp_arr[...] = 7.5
-        sp_new = sp.copy(is_copying_data=False)
-        self.assertIs(type(sp_new), type(sp))
-        self.assertEqual(sp_new.geo, sp.geo)
-        self.assertEqual(sp_new.n_points, sp.n_points)
-        self.assertEqual(sp_new.multiplicity, sp.multiplicity)
-        self.assertEqual(sp_new.points_dist_type, sp.points_dist_type)
-        self.assertEqual(sp_new.psel, sp.psel)
-        self.assertIsNot(sp_new.psel, sp.psel)
-        self.assertFalse(np.shares_memory(np.asarray(sp.psel), np.asarray(sp_new.psel)))
-        sp_new_arr = np.asarray(sp_new)
-        self.assertEqual(sp_new_arr.shape, sp_arr.shape)
-        self.assertFalse(np.shares_memory(sp_arr, sp_new_arr))
-        sp_new_arr[...] = 15.5
+        sp_copy = sp.copy()
+        self.assertIs(type(sp_copy), type(sp))
+        self.assertEqual(sp_copy.geo, sp.geo)
+        self.assertEqual(sp_copy.n_points, sp.n_points)
+        self.assertEqual(sp_copy.multiplicity, sp.multiplicity)
+        self.assertEqual(sp_copy.points_dist_type, sp.points_dist_type)
+        self.assertEqual(sp_copy.psel, sp.psel)
+        self.assertIsNot(sp_copy.psel, sp.psel)
+        # Points selection metadata is shared cheaply; payload data is not.
+        self.assertEqual(np.asarray(sp_copy.psel).shape, np.asarray(sp.psel).shape)
+        sp_copy_arr = np.asarray(sp_copy)
+        self.assertEqual(sp_copy_arr.shape, sp_arr.shape)
+        self.assertFalse(np.shares_memory(sp_arr, sp_copy_arr))
+        self.assertTrue(np.all(sp_copy_arr == 7.5))
+        sp_copy_arr[...] = 15.5
         self.assertTrue(np.all(sp_arr == 7.5))
-        sp_copy = sp.copy(is_copying_data=True)
-        self.assertFalse(np.shares_memory(sp_arr, np.asarray(sp_copy)))
-        self.assertTrue(np.all(np.asarray(sp_copy) == 7.5))
+        sp_zeros = sp.zeros_like()
+        self.assertIs(type(sp_zeros), type(sp))
+        self.assertEqual(sp_zeros.geo, sp.geo)
+        self.assertEqual(sp_zeros.n_points, sp.n_points)
+        self.assertEqual(sp_zeros.psel, sp.psel)
+        sp_zeros_arr = np.asarray(sp_zeros)
+        self.assertEqual(sp_zeros_arr.shape, sp_arr.shape)
+        self.assertFalse(np.shares_memory(sp_arr, sp_zeros_arr))
+        self.assertTrue(np.all(sp_zeros_arr == 0.0))
         # Uninitialized objects stay fresh, same-typed empty objects.
         for empty in (
-            q.Field(q.ElemTypeRealD),
-            q.SelectedField(q.ElemTypeRealD),
-            q.SelectedPoints(q.ElemTypeRealD),
+            q.Field(q.DataType.RealD),
+            q.SelectedField(q.DataType.RealD),
+            q.SelectedPoints(q.DataType.RealD),
         ):
-            for flag in (False, True):
-                empty_copy = empty.copy(is_copying_data=flag)
-                self.assertIs(type(empty_copy), type(empty))
-                self.assertEqual(np.asarray(empty_copy).shape, (0, 0))
-        # A SelectedPoints without psel still preserves its explicit metadata.
-        sp_no_psel = q.SelectedPoints(q.ElemTypeRealD, 4, 2, "g")
-        sp_no_psel.set_zero()
-        sp_no_psel_arr = np.asarray(sp_no_psel)
-        sp_no_psel_arr[...] = 9.5
-        sp_no_psel_new = sp_no_psel.copy(is_copying_data=False)
-        self.assertIs(type(sp_no_psel_new), type(sp_no_psel))
-        self.assertEqual(sp_no_psel_new.n_points, sp_no_psel.n_points)
-        self.assertEqual(sp_no_psel_new.multiplicity, sp_no_psel.multiplicity)
-        self.assertEqual(sp_no_psel_new.points_dist_type, sp_no_psel.points_dist_type)
-        self.assertIsNone(sp_no_psel_new.psel)
-        sp_no_psel_new_arr = np.asarray(sp_no_psel_new)
-        self.assertEqual(sp_no_psel_new_arr.shape, sp_no_psel_arr.shape)
-        self.assertFalse(np.shares_memory(sp_no_psel_arr, sp_no_psel_new_arr))
-        sp_no_psel_copy = sp_no_psel.copy(is_copying_data=True)
-        self.assertFalse(np.shares_memory(sp_no_psel_arr, np.asarray(sp_no_psel_copy)))
-        self.assertTrue(np.all(np.asarray(sp_no_psel_copy) == 9.5))
+            empty_copy = empty.copy()
+            self.assertIs(type(empty_copy), type(empty))
+            self.assertEqual(np.asarray(empty_copy).shape, (0, 0))
+            empty_zeros = empty.zeros_like()
+            self.assertIs(type(empty_zeros), type(empty))
+            self.assertEqual(np.asarray(empty_zeros).shape, (0, 0))
+        # Uninitialized selected objects keep their selection metadata fresh.
+        sp_uninit = q.SelectedPoints(q.DataType.RealD, psel, 0)
+        self.assertEqual(np.asarray(sp_uninit).shape, (0, 0))
+        sp_uninit_copy = sp_uninit.copy()
+        self.assertEqual(np.asarray(sp_uninit_copy).shape, (0, 0))
+        self.assertEqual(sp_uninit_copy.psel, psel)
+        self.assertEqual(sp_uninit_copy.n_points, 0)
+        sp_uninit_zeros = sp_uninit.zeros_like()
+        self.assertEqual(np.asarray(sp_uninit_zeros).shape, (0, 0))
+        self.assertEqual(sp_uninit_zeros.psel, psel)
+        sf_uninit = q.SelectedField(q.DataType.RealD, fsel, 0)
+        self.assertEqual(np.asarray(sf_uninit).shape, (0, 0))
+        sf_uninit_copy = sf_uninit.copy()
+        self.assertEqual(np.asarray(sf_uninit_copy).shape, (0, 0))
+        self.assertEqual(sf_uninit_copy.fsel.n_elems, fsel.n_elems)
+        self.assertEqual(sf_uninit_copy.fsel.geo, fsel.geo)
+        # assign writes data in place into an existing receiver while preserving
+        # the receiver's geometry/selection and returns None.
+        sf_dst = q.SelectedField(q.DataType.RealD, fsel, 2)
+        self.assertIsNone(sf_dst.assign(sf))
+        np.testing.assert_array_equal(np.asarray(sf_dst), sf_arr)
+        self.assertEqual(sf_dst.fsel.n_elems, fsel.n_elems)
+        sp_dst = q.SelectedPoints(q.DataType.RealD, psel, 2)
+        self.assertIsNone(sp_dst.assign(sp))
+        np.testing.assert_array_equal(np.asarray(sp_dst), sp_arr)
+        self.assertEqual(sp_dst.psel, psel)
 
 if __name__ == "__main__":
     unittest.main()

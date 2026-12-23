@@ -12,27 +12,27 @@ namespace qlat
 {
 
 // Local multishift CG. Unlike the historical custom solver, every recurrence
-// scalar and reduction stays in Real, including DD low components. There is
+// scalar and reduction stays in Scalar, including DD low components. There is
 // no residual replacement, restart, correction, or implicit precision floor.
-template <typename Real>
+template <typename Scalar>
 struct TypedMultiShiftCGResult {
   Int iterations = 0, matrix_calls = 0;
   double vector_flops = 0;
   std::vector<Int> shift_iterations, last_poll;
   std::vector<char> shift_reason, retired;
   std::vector<double> iterative_residual;
-  std::vector<Real> source_norm2, residual_norm2, threshold2;
+  std::vector<Scalar> source_norm2, residual_norm2, threshold2;
 };
 
-template <typename Real>
+template <typename Scalar>
 struct TypedMultiShiftCG {
-  using C = ComplexT<Real>;
+  using C = ComplexT<Scalar>;
   Long length = 0;
   Int rhs = 0, shifts = 0;
   vector_gpu<C> xs, ps, r, next_r, ap, difference, trial_x, trial_p, invalid;
-  vector_gpu<Real> coefficients;
+  vector_gpu<Scalar> coefficients;
   vector_gpu<Int> enabled;
-  CGTypedBatchReduction<Real> reduction, validity_reduction;
+  CGTypedBatchReduction<Scalar> reduction, validity_reduction;
 
   void prepare(Long n, Int nrhs, Int nshift)
   {
@@ -57,12 +57,11 @@ struct TypedMultiShiftCG {
   C* solution_data() { return xs.data(); }
 
   template <typename Matrix>
-  TypedMultiShiftCGResult<Real> solve(Matrix& matrix, const C* source,
-                                      const std::vector<Real>& delta,
-                                      double target, double retirement_target,
-                                      Int cap, Int check_gap, bool quda_beta,
-                                      const std::vector<char>& original_nonzero,
-                                      bool epsilon_retirement = false)
+  TypedMultiShiftCGResult<Scalar> solve(
+      Matrix& matrix, const C* source, const std::vector<Scalar>& delta,
+      double target, double retirement_target, Int cap, Int check_gap,
+      bool quda_beta, const std::vector<char>& original_nonzero,
+      bool epsilon_retirement = false)
   {
     if (!source || length <= 0 || rhs <= 0 || shifts <= 0 ||
         delta.size() != size_t(shifts) ||
@@ -71,7 +70,7 @@ struct TypedMultiShiftCG {
         !std::isfinite(retirement_target) || retirement_target <= 0)
       throw std::invalid_argument("invalid typed multishift CG inputs");
     for (Int j = 0; j < shifts; ++j)
-      if (!cg_real_finite(delta[j]) || delta[j] < Real(0) ||
+      if (!cg_real_finite(delta[j]) || delta[j] < Scalar(0) ||
           (j == 0 && !cg_real_zero(delta[j])) || (j && delta[j] < delta[j - 1]))
         throw std::invalid_argument(
             "typed multishift CG requires ordered nonnegative relative shifts "
@@ -87,19 +86,20 @@ struct TypedMultiShiftCG {
     C* tx = trial_x.data();
     C* tp = trial_p.data();
     C* bad = invalid.data();
-    Real* c = coefficients.data();
+    Scalar* c = coefficients.data();
     Int* flags = enabled.data();
     qacc_for(i, N, { residual[i] = source[i]; });
     qacc_for(i, L * S, {
-      x[i] = C(Real(0), Real(0));
+      x[i] = C(Scalar(0), Scalar(0));
       p[i] = source[i % N];
     });
     auto rho = reduction.dot(residual, residual, L, rhs);
     const auto b2 = rho;
-    const Real tolerance = Real(target), retirement = Real(retirement_target);
-    const Real t2 = cg_real_mul(tolerance, tolerance),
-               rt2 = cg_real_mul(retirement, retirement);
-    TypedMultiShiftCGResult<Real> out;
+    const Scalar tolerance = Scalar(target),
+                 retirement = Scalar(retirement_target);
+    const Scalar t2 = cg_real_mul(tolerance, tolerance),
+                 rt2 = cg_real_mul(retirement, retirement);
+    TypedMultiShiftCGResult<Scalar> out;
     out.source_norm2 = b2;
     out.residual_norm2.resize(S);
     out.threshold2.resize(S);
@@ -110,9 +110,9 @@ struct TypedMultiShiftCG {
     out.iterative_residual.assign(S, 1);
     out.vector_flops = 4.0 * N + 2;
     std::vector<char> alive(rhs, 1), active(S, 1);
-    std::vector<Real> z(S, Real(1)), previous_z(S, Real(1)),
-        previous_alpha(rhs, Real(1)), previous_beta(rhs, Real(0));
-    std::vector<Real> host_coeff(3 * S + rhs, Real(0));
+    std::vector<Scalar> z(S, Scalar(1)), previous_z(S, Scalar(1)),
+        previous_alpha(rhs, Scalar(1)), previous_beta(rhs, Scalar(0));
+    std::vector<Scalar> host_coeff(3 * S + rhs, Scalar(0));
     std::vector<Int> host_flags(S + rhs, 0);
     auto finish_seed = [&](Int h, char reason, Int stopping_iteration = -1) {
       alive[h] = 0;
@@ -126,8 +126,8 @@ struct TypedMultiShiftCG {
         }
       }
     };
-    auto relative = [&](const Real& r2, const Real& norm) {
-      if (!cg_real_finite(r2) || r2 < Real(0) || !cg_real_positive(norm))
+    auto relative = [&](const Scalar& r2, const Scalar& norm) {
+      if (!cg_real_finite(r2) || r2 < Scalar(0) || !cg_real_positive(norm))
         return std::numeric_limits<double>::infinity();
       return std::sqrt(double(cg_real_div(r2, norm)));
     };
@@ -137,7 +137,7 @@ struct TypedMultiShiftCG {
         out.threshold2[v] = cg_real_mul(j ? rt2 : t2, b2[h]);
         out.residual_norm2[v] = b2[h];
       }
-      if (!cg_real_finite(b2[h]) || b2[h] < Real(0) || !cg_real_finite(t2) ||
+      if (!cg_real_finite(b2[h]) || b2[h] < Scalar(0) || !cg_real_finite(t2) ||
           !cg_real_finite(rt2) || !cg_real_finite(out.threshold2[h]) ||
           !cg_real_finite(out.threshold2[S - rhs + h])) {
         finish_seed(h, 'B');
@@ -153,7 +153,7 @@ struct TypedMultiShiftCG {
     }
     cpy_GPU(flags, host_flags.data(), S + rhs, 1, 0);
     qacc_for(i, N, {
-      if (!flags[S + i / L]) p[i] = C(Real(0), Real(0));
+      if (!flags[S + i / L]) p[i] = C(Scalar(0), Scalar(0));
     });
     for (Int k = 0; k < cap; ++k) {
       bool any = false;
@@ -165,7 +165,7 @@ struct TypedMultiShiftCG {
       auto curvature = reduction.dot(p, applied, L, rhs);
       out.vector_flops += 4.0 * N;
       for (Int h = 0; h < rhs; ++h) {
-        Real alpha = Real(0);
+        Scalar alpha = Scalar(0);
         if (alive[h]) {
           if (!cg_real_finite(curvature[h]) || !cg_real_positive(curvature[h]))
             finish_seed(h, 'B', k + 1);
@@ -186,23 +186,23 @@ struct TypedMultiShiftCG {
               residual[i], cg_complex_scale(c[3 * S + i / L], applied[i]));
           if (quda_beta) diff[i] = cg_complex_sub(nr[i], residual[i]);
         } else {
-          nr[i] = C(Real(0), Real(0));
+          nr[i] = C(Scalar(0), Scalar(0));
           diff[i] = nr[i];
         }
       });
       out.vector_flops += 4.0 * N;
       auto next_rho = reduction.dot(nr, nr, L, rhs);
       out.vector_flops += 4.0 * N;
-      std::vector<Real> beta_numerator;
+      std::vector<Scalar> beta_numerator;
       if (quda_beta) {
         beta_numerator = reduction.dot(nr, diff, L, rhs);
         out.vector_flops += 6.0 * N;
       }
       const bool poll = (k + 1) % check_gap == 0;
-      std::vector<Real> beta(rhs, Real(0)), new_z = z;
+      std::vector<Scalar> beta(rhs, Scalar(0)), new_z = z;
       for (Int h = 0; h < rhs; ++h)
         if (alive[h]) {
-          if (!cg_real_finite(next_rho[h]) || next_rho[h] < Real(0)) {
+          if (!cg_real_finite(next_rho[h]) || next_rho[h] < Scalar(0)) {
             finish_seed(h, 'B', k + 1);
             continue;
           }
@@ -213,18 +213,18 @@ struct TypedMultiShiftCG {
             finish_seed(h, 'B', k + 1);
             continue;
           }
-          const Real alpha = host_coeff[3 * S + h];
+          const Scalar alpha = host_coeff[3 * S + h];
           for (Int j = 0; j < shifts; ++j) {
             const Long v = Long(j) * rhs + h;
             if (!active[v]) continue;
-            Real zn = Real(1), ratio = Real(1);
+            Scalar zn = Scalar(1), ratio = Scalar(1);
             if (j) {
-              const Real den = cg_real_add(
+              const Scalar den = cg_real_add(
                   cg_real_mul(cg_real_mul(alpha, previous_beta[h]),
                               cg_real_sub(previous_z[v], z[v])),
                   cg_real_mul(
                       cg_real_mul(previous_z[v], previous_alpha[h]),
-                      cg_real_add(Real(1), cg_real_mul(delta[j], alpha))));
+                      cg_real_add(Scalar(1), cg_real_mul(delta[j], alpha))));
               if (!cg_real_finite(den) || cg_real_zero(den) ||
                   cg_real_zero(z[v])) {
                 active[v] = 0;
@@ -245,8 +245,8 @@ struct TypedMultiShiftCG {
               ratio = cg_real_div(zn, z[v]);
               out.vector_flops += 14;
             }
-            const Real as = cg_real_mul(alpha, ratio),
-                       bs = cg_real_mul(beta[h], cg_real_mul(ratio, ratio));
+            const Scalar as = cg_real_mul(alpha, ratio),
+                         bs = cg_real_mul(beta[h], cg_real_mul(ratio, ratio));
             if (!cg_real_finite(ratio) || !cg_real_finite(as) ||
                 !cg_real_finite(bs)) {
               active[v] = 0;
@@ -272,12 +272,12 @@ struct TypedMultiShiftCG {
           tx[i] = cg_complex_add(x[i], cg_complex_scale(c[S + v], p[i]));
           tp[i] = cg_complex_add(cg_complex_scale(c[v], nr[h * L + i % L]),
                                  cg_complex_scale(c[2 * S + v], p[i]));
-          bad[i] =
-              C(Real(cg_complex_finite(tx[i]) && cg_complex_finite(tp[i]) ? 0
+          bad[i] = C(
+              Scalar(cg_complex_finite(tx[i]) && cg_complex_finite(tp[i]) ? 0
                                                                           : 1),
-                Real(0));
+              Scalar(0));
         } else
-          bad[i] = C(Real(0), Real(0));
+          bad[i] = C(Scalar(0), Scalar(0));
       });
       const auto invalid_count = validity_reduction.dot(bad, bad, L, Int(S));
       out.vector_flops += 4.0 * L * S;
@@ -340,7 +340,7 @@ struct TypedMultiShiftCG {
       for (Int h = 0; h < rhs; ++h) host_flags[S + h] = alive[h];
       cpy_GPU(flags, host_flags.data(), S + rhs, 1, 0);
       qacc_for(i, N, {
-        if (!flags[S + i / L]) p[i] = C(Real(0), Real(0));
+        if (!flags[S + i / L]) p[i] = C(Scalar(0), Scalar(0));
       });
     }
     return out;

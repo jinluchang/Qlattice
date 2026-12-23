@@ -1,6 +1,6 @@
 # `qlat` field indexing and the NumPy bridge
 
-Source: `qlat/qlat/field_base.pyx`, `qlat/qlat/field_types.pyx`
+Source: `qlat/qlat/field.py`
 
 > **Note:** Update this document when updating the source files.
 
@@ -43,7 +43,7 @@ import qlat as q
 
 q.begin_with_mpi()
 geo = q.Geometry(q.Coordinate([4, 4, 4, 4]))
-f = q.Field(q.ElemTypeColorMatrix, geo, 1)
+f = q.Field(q.DataType.ColorMatrix, geo, 1)
 
 i = geo.index_from_coordinate(q.Coordinate([1, 2, 3, 0]))
 xl = geo.coordinate_from_index(i)          # Coordinate([1, 2, 3, 0])
@@ -66,15 +66,15 @@ are collective:
 
 | method | returns |
 |---|---|
-| `f.get_elem_xg(xg_arr, m)` | `SelectedPoints` with shape `(N, 1, *elem_shape)` |
-| `f.set_elem_xg(xg_arr, m, val)` | writes element `m` at the coordinates |
-| `f.get_elems_xg(xg_arr)` | `SelectedPoints` with all multiplicities |
-| `f.set_elems_xg(xg_arr, val)` | writes all multiplicities |
+| `f.get_xg(xg, m=None)` | `SelectedPoints` at the coordinates; with `m` it has shape `(N, 1, *elem_shape)`, with `m=None` it includes all multiplicities (`(N, multiplicity, *elem_shape)`) |
+| `f.set_xg(xg, value, m=None)` | writes `value` at the coordinates; `m` selects one component, `m=None` writes all multiplicities |
 
 ```python
-sp = f.get_elem_xg([[0, 0, 0, 0], [1, 2, 3, 0]], 0)
+sp = f.get_xg([[0, 0, 0, 0], [1, 2, 3, 0]], 0)
 sp.shape        # (2, 1, 3, 3)
 val = sp[:]     # (2, 1, 3, 3) NumPy array
+sp_all = f.get_xg([[0, 0, 0, 0], [1, 2, 3, 0]])
+# sp_all.shape is (2, multiplicity, *elem_shape), e.g. (2, 2, 3, 3) for multiplicity 2
 ```
 
 > **Collective:** `xg_arr` must be identical on all MPI processes. Passing
@@ -112,7 +112,7 @@ assert arr[tuple(xl.to_list()) + (0, 0, 0)] == f[geo.index_from_coordinate(xl), 
 The result is a view with axes `(Lx, Ly, Lz, Lt, multiplicity, *elem_shape)` —
 so `arr[x, y, z, t]` is the element at that local coordinate. To cross-check
 against the library, compare with
-`f.get_elem_xg([geo.coordinate_g_from_l(xl).to_list()], m)`, which takes
+`f.get_xg([geo.coordinate_g_from_l(xl).to_list()], m)`, which takes
 **global** coordinates.
 
 ### Writing back
@@ -164,6 +164,6 @@ Common traps:
 | API | index meaning | layout |
 |---|---|---|
 | `f[i]`, `f[i, m]`, `np.asarray(f)` | flat local site index | `(local_volume, multiplicity, *elem_shape)`, first coordinate fastest |
-| `f.get_elem_xg(xg, m)` | global coordinate | returns `SelectedPoints`, shape `(N, 1, *elem_shape)` |
+| `f.get_xg(xg, m=None)` | global coordinate | returns `SelectedPoints`; `m` gives shape `(N, 1, *elem_shape)`, `m=None` gives `(N, multiplicity, *elem_shape)` |
 | coordinate-ordered `arr` (section 3) | `[x, y, z, t]` | `(Lx, Ly, Lz, Lt, multiplicity, *elem_shape)` |
 | `SelectedField` / `SelectedPoints` buffer | selection index | `(n_elems, multiplicity, *elem_shape)` — axis 0 is a selection index, not a lattice coordinate |

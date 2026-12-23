@@ -790,7 +790,7 @@ static qacc array<ColorMatrix, 2> d_uc_mat_site_no_comm(
   }
 }
 
-void set_d_uc_mat_plaq_mask_mu_no_comm(FieldT<array<ColorMatrix, 2>>& ducf,
+void set_d_uc_mat_plaq_mask_mu_no_comm(FieldT<ColorMatrix>& ducf,
                                        const FieldM<ColorMatrix, 1>& cf,
                                        const GaugeField& gf_ext, const Int mask,
                                        const Int mu, const Int flow_size)
@@ -810,18 +810,22 @@ void set_d_uc_mat_plaq_mask_mu_no_comm(FieldT<array<ColorMatrix, 2>>& ducf,
   qassert(mask == 1 or mask == 2);
   qassert(0 <= mu and mu < 4);
   const Geometry geo = geo_resize(gf_ext.geo());
-  ducf.init(geo, multiplicity_flow_hmc_max(flow_size));
+  const Int multiplicity_max = multiplicity_flow_hmc_max(flow_size);
+  ducf.init(geo, 2 * multiplicity_max);
   qacc_for(index, geo.local_volume(), {
     const Coordinate yl = geo.coordinate_from_index(index);
     const Coordinate yg = geo.coordinate_g_from_l(yl);
     const Int mask_yl = mask_from_coordinate(yg, flow_size);
-    Vector<array<ColorMatrix, 2>> ducfv = ducf.get_elems(yl);
+    Vector<ColorMatrix> ducfv = ducf.get_elems(yl);
     for (Int m = 0; m < multiplicity_flow_hmc(mask_yl == mask, flow_size);
          ++m) {
       Coordinate xl;
       Int nu;
       set_xl_nu_from_mask_mu_yl_m(xl, nu, mask, mu, yl, m, geo, flow_size);
-      ducfv[m] = d_uc_mat_site_no_comm(cf, gf_ext, xl, mu, yl, nu, flow_size);
+      const array<ColorMatrix, 2> uc_mats =
+          d_uc_mat_site_no_comm(cf, gf_ext, xl, mu, yl, nu, flow_size);
+      ducfv[2 * m] = uc_mats[0];
+      ducfv[2 * m + 1] = uc_mats[1];
     }
   });
 }
@@ -846,27 +850,31 @@ static qacc AdjointColorMatrix n_mat_plaq_site_no_comm(
 }
 
 void set_n_mat_plaq_mask_mu_no_comm(FieldT<AdjointColorMatrix>& nf,
-                                    const FieldT<array<ColorMatrix, 2>>& ducf,
+                                    const FieldT<ColorMatrix>& ducf,
                                     const Int mask, const Int flow_size)
 // nf does NOT need to be initialized.
 // It will be initialized with ducf geometry.
 {
   TIMER("set_n_mat_plaq_mask_mu_no_comm");
   qassert(is_initialized(ducf));
-  qassert(ducf.multiplicity == multiplicity_flow_hmc_max(flow_size));
+  const Int multiplicity_max = multiplicity_flow_hmc_max(flow_size);
+  qassert(ducf.multiplicity == 2 * multiplicity_max);
   const Geometry& geo = ducf.geo();
-  nf.init(geo, multiplicity_flow_hmc_max(flow_size));
+  nf.init(geo, multiplicity_max);
   const boxGeneric<ColorMatrixConstants>& cmcs =
       ColorMatrixConstants::get_instance_box();
   qacc_for(index, geo.local_volume(), {
     const Coordinate yl = geo.coordinate_from_index(index);
     const Coordinate yg = geo.coordinate_g_from_l(yl);
     const Int mask_yl = mask_from_coordinate(yg, flow_size);
-    ConstVector<array<ColorMatrix, 2>> ducfv = ducf.get_elems_const(yl);
+    ConstVector<ColorMatrix> ducfv = ducf.get_elems_const(yl);
     Vector<AdjointColorMatrix> nfv = nf.get_elems(yl);
     for (Int m = 0; m < multiplicity_flow_hmc(mask_yl == mask, flow_size);
          ++m) {
-      nfv[m] = n_mat_plaq_site_no_comm(ducfv[m], cmcs());
+      array<ColorMatrix, 2> uc_mats;
+      uc_mats[0] = ducfv[2 * m];
+      uc_mats[1] = ducfv[2 * m + 1];
+      nfv[m] = n_mat_plaq_site_no_comm(uc_mats, cmcs());
     }
   });
 }
@@ -1114,7 +1122,7 @@ void set_gm_force_from_flow_no_comm(GaugeMomentum& gm_force,
 }
 
 void set_f_det_util_plaq_mask_mu(
-    FieldM<array<double, 8>, 1>& f_e2_dj_x_n_mp_inv,
+    FieldM<RealD, 8>& f_e2_dj_x_n_mp_inv,
     FieldM<AdjointColorMatrix, 1>& f_n_e_mp_inv_j_x,
     const FieldM<AdjointColorMatrix, 1>& mpf,
     const FieldT<AdjointColorMatrix>& nf, const FieldM<ColorMatrix, 1>& cf,
@@ -1150,7 +1158,7 @@ void set_f_det_util_plaq_mask_mu(
     const AdjointColorMatrix j_x_mat = make_diff_exp_map(x_mat, cmcs());
     const AdjointColorMatrix e2_n_mp_inv_mat =
         sqr(epsilon) * n_mat * mp_inv_mat;
-    array<double, 8>& basis = f_e2_dj_x_n_mp_inv.get_elem(xl);
+    Vector<RealD> basis = f_e2_dj_x_n_mp_inv.get_elems(xl);
     for (Int e = 0; e < 8; ++e) {
       basis[e] = matrix_trace(make_diff_exp_map_diff(x_mat, e, cmcs()),
                               e2_n_mp_inv_mat)
@@ -1161,12 +1169,10 @@ void set_f_det_util_plaq_mask_mu(
 }
 
 void set_gm_force_from_flow_det_no_comm(
-    GaugeMomentum& gm_force_det,
-    const FieldM<array<double, 8>, 1>& f_e2_dj_x_n_mp_inv_ext,
+    GaugeMomentum& gm_force_det, const FieldM<RealD, 8>& f_e2_dj_x_n_mp_inv_ext,
     const FieldM<AdjointColorMatrix, 1>& f_n_e_mp_inv_j_x_ext,
-    const FieldT<AdjointColorMatrix>& nf,
-    const FieldT<array<ColorMatrix, 2>>& ducf, const Int mask, const Int mu,
-    const Int flow_size)
+    const FieldT<AdjointColorMatrix>& nf, const FieldT<ColorMatrix>& ducf,
+    const Int mask, const Int mu, const Int flow_size)
 // See set_xl_nu_from_mask_mu_yl_m
 // mask: flow 1:odd / 2:even site
 // mu: flow link direction
@@ -1175,11 +1181,12 @@ void set_gm_force_from_flow_det_no_comm(
   const boxGeneric<ColorMatrixConstants>& cmcs =
       ColorMatrixConstants::get_instance_box();
   qassert(is_initialized(f_e2_dj_x_n_mp_inv_ext));
+  qassert(f_e2_dj_x_n_mp_inv_ext.multiplicity == 8);
   qassert(is_initialized(f_n_e_mp_inv_j_x_ext));
   qassert(is_initialized(nf));
   qassert(nf.multiplicity == multiplicity_flow_hmc_max(flow_size));
   qassert(is_initialized(ducf));
-  qassert(ducf.multiplicity == multiplicity_flow_hmc_max(flow_size));
+  qassert(ducf.multiplicity == 2 * multiplicity_flow_hmc_max(flow_size));
   qassert(mask == 1 or mask == 2);
   qassert(0 <= mu and mu < 4);
   const Geometry geo = geo_resize(nf.geo());
@@ -1191,7 +1198,7 @@ void set_gm_force_from_flow_det_no_comm(
     const Int mask_yl = mask_from_coordinate(yg, flow_size);
     const array<ColorMatrix, 8>& ts = cmcs().ts;
     ConstVector<AdjointColorMatrix> nfv = nf.get_elems_const(yl);
-    ConstVector<array<ColorMatrix, 2>> ducfv = ducf.get_elems_const(yl);
+    ConstVector<ColorMatrix> ducfv = ducf.get_elems_const(yl);
     Vector<ColorMatrix> gm_f_v = gm_force_det.get_elems(yl);
     set_zero(gm_f_v);
     for (Int m = 0; m < multiplicity_flow_hmc(mask == mask_yl, flow_size);
@@ -1199,14 +1206,13 @@ void set_gm_force_from_flow_det_no_comm(
       Coordinate xl;
       Int nu;
       set_xl_nu_from_mask_mu_yl_m(xl, nu, mask, mu, yl, m, geo, flow_size);
-      const array<double, 8>& e2_dj_x_n_mp_inv =
-          f_e2_dj_x_n_mp_inv_ext.get_elem(xl);
+      const ConstVector<RealD> e2_dj_x_n_mp_inv =
+          f_e2_dj_x_n_mp_inv_ext.get_elems_const(xl);
       const AdjointColorMatrix& n_e_mp_inv_j_x_mat =
           f_n_e_mp_inv_j_x_ext.get_elem(xl);
       const AdjointColorMatrix& n_mat = nfv[m];
-      const array<ColorMatrix, 2>& uc_mats = ducfv[m];
-      const ColorMatrix& uc_pre = uc_mats[0];
-      const ColorMatrix& uc_post = uc_mats[1];
+      const ColorMatrix& uc_pre = ducfv[2 * m];
+      const ColorMatrix& uc_post = ducfv[2 * m + 1];
       array<double, 8> f_det_basis;
       set_zero(f_det_basis);
       for (Int a = 0; a < 8; ++a) {
@@ -1344,7 +1350,7 @@ void set_gm_force_propagated_from_flow_step(GaugeMomentum& gm_force_propagated,
   // To propagate force
   FieldM<ColorMatrix, 1> cf;
   set_flow_staple_mask_mu_no_comm(cf, gf0_ext, fsi.mask, fsi.mu, fsi.flow_size);
-  FieldT<array<ColorMatrix, 2>> ducf;
+  FieldT<ColorMatrix> ducf;
   set_d_uc_mat_plaq_mask_mu_no_comm(ducf, cf, gf0_ext, fsi.mask, fsi.mu,
                                     fsi.flow_size);
   FieldT<AdjointColorMatrix> nf;
@@ -1391,7 +1397,7 @@ void set_gm_force_propagated_and_gm_force_det_from_flow_step(
   // To propagate force
   FieldM<ColorMatrix, 1> cf;
   set_flow_staple_mask_mu_no_comm(cf, gf0_ext, fsi.mask, fsi.mu, fsi.flow_size);
-  FieldT<array<ColorMatrix, 2>> ducf;
+  FieldT<ColorMatrix> ducf;
   set_d_uc_mat_plaq_mask_mu_no_comm(ducf, cf, gf0_ext, fsi.mask, fsi.mu,
                                     fsi.flow_size);
   FieldT<AdjointColorMatrix> nf;
@@ -1411,7 +1417,7 @@ void set_gm_force_propagated_and_gm_force_det_from_flow_step(
   FieldM<AdjointColorMatrix, 1> mpf;
   set_mp_mat_plaq_mask_mu_no_comm(mpf, nf, cf, gf0_ext, fsi.mask, fsi.mu,
                                   fsi.epsilon, fsi.flow_size);
-  FieldM<array<double, 8>, 1> f_e2_dj_x_n_mp_inv_ext;
+  FieldM<RealD, 8> f_e2_dj_x_n_mp_inv_ext;
   f_e2_dj_x_n_mp_inv_ext.init(geo_ext);
   FieldM<AdjointColorMatrix, 1> f_n_e_mp_inv_j_x_ext;
   f_n_e_mp_inv_j_x_ext.init(geo_ext);

@@ -395,9 +395,10 @@ void set_u_rand(Vector<M> v, const RngState& rs, const RealD lower = -1.0,
     qassert(is_composed_of_real<M>());
     return;
   }
-  using Real = typename IsDataValueType<M>::ElementaryType;
   RngState rsi = rs;
-  Vector<Real> dv((Real*)v.data(), v.data_size() / sizeof(Real));
+  Vector<typename IsDataValueType<M>::ElementaryType> dv(
+      (typename IsDataValueType<M>::ElementaryType*)v.data(),
+      v.data_size() / sizeof(typename IsDataValueType<M>::ElementaryType));
   for (Int m = 0; m < dv.size(); ++m) {
     dv[m] = u_rand_gen(rsi, lower, upper);
   }

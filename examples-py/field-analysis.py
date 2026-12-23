@@ -29,8 +29,8 @@ geo = q.Geometry(total_site)
 q.json_results_append(f"field-analysis: geo.show()={geo.show()}")
 rs = q.RngState("seed")
 
-f1 = q.Field(q.ElemTypeComplexD, geo, 3)
-f2 = q.Field(q.ElemTypeComplexD, geo, 5)
+f1 = q.Field(q.DataType.ComplexD, geo, 3)
+f2 = q.Field(q.DataType.ComplexD, geo, 5)
 f1.set_rand(rs.split("f1"))
 f2.set_rand(rs.split("f2"))
 
@@ -88,10 +88,10 @@ def check_convolution_4d(f1, f2, idx1, idx2, ff, xg_rel):
     for xg in psel:
         xg1 = xg
         xg2 = (xg + xg_rel) % total_site
-        v1 = f1.get_elems_xg(xg1)[0, idx1]
-        v2 = f2.get_elems_xg(xg2)[0, idx2]
+        v1 = f1.get_xg(xg1)[0, idx1]
+        v2 = f2.get_xg(xg2)[0, idx2]
         s += v1 * v2
-    s_ref = ff.get_elems_xg(xg_rel)[0]
+    s_ref = ff.get_xg(xg_rel)[0]
     diff = s - s_ref
     assert q.qnorm(diff) <= 1e-12 * q.qnorm(s)
     assert q.qnorm(diff) <= 1e-12 * q.qnorm(s_ref)
@@ -108,10 +108,10 @@ def check_convolution_3d(f1, f2, idx1, idx2, ff, xg_rel):
             continue
         xg1 = xg
         xg2 = (xg + xg_rel_3d) % total_site
-        v1 = f1.get_elems_xg(xg1)[0, idx1]
-        v2 = f2.get_elems_xg(xg2)[0, idx2]
+        v1 = f1.get_xg(xg1)[0, idx1]
+        v2 = f2.get_xg(xg2)[0, idx2]
         s += v1 * v2
-    s_ref = ff.get_elems_xg(xg_rel)[0]
+    s_ref = ff.get_xg(xg_rel)[0]
     diff = s - s_ref
     assert q.qnorm(diff) <= 1e-12 * q.qnorm(s)
     assert q.qnorm(diff) <= 1e-12 * q.qnorm(s_ref)
@@ -133,7 +133,7 @@ geo_rank_local = q.Geometry(
     q.Coordinate([1, 1, 1, 1]),
     q.Coordinate([4, 4, 4, 4]),
 )
-f_rank_local = q.Field(q.ElemTypeRealD, geo_rank_local, 1)
+f_rank_local = q.Field(q.DataType.RealD, geo_rank_local, 1)
 f_rank_local.set_rand(rs.split("f-rank-local"))
 smear_coef = 0.25
 f_step_local = q.field_smear_step_local(f_rank_local, smear_coef, num_step=1)

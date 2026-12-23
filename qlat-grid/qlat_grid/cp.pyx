@@ -1,6 +1,7 @@
 # cython: binding=True, embedsignature=True
 
-from qlat.all cimport *
+from qlat_utils.all cimport *
+from qlat.field_core cimport FieldCore
 from . cimport everything as cc
 
 import sys
@@ -13,7 +14,6 @@ class q:
         get_id_node,
         set_comm,
         clean_cache,
-        Prop,
     )
 
 def begin_with_grid(size_node_list = None):
@@ -52,25 +52,37 @@ def end_with_grid(is_preserving_cache = False):
     cc.end_with_grid(is_preserving_cache)
 
 def save_grid_prop_float(prop, path):
-    assert isinstance(prop, q.Prop)
     assert isinstance(path, str)
-    cdef FieldBase field = prop
-    cc.save_grid_prop_float(field.xx, as_bytes(path))
+    cdef FieldCore field
+    if isinstance(prop, FieldCore):
+        field = prop
+        cc.save_grid_prop_float(field.xx, as_bytes(path))
+    else:
+        raise TypeError(f"save_grid_prop_float: expected Prop, got {type(prop).__name__}")
 
 def save_grid_prop_double(prop, path):
-    assert isinstance(prop, q.Prop)
     assert isinstance(path, str)
-    cdef FieldBase field = prop
-    cc.save_grid_prop_double(field.xx, as_bytes(path))
+    cdef FieldCore field
+    if isinstance(prop, FieldCore):
+        field = prop
+        cc.save_grid_prop_double(field.xx, as_bytes(path))
+    else:
+        raise TypeError(f"save_grid_prop_double: expected Prop, got {type(prop).__name__}")
 
 def load_grid_prop_float(prop, path):
-    assert isinstance(prop, q.Prop)
     assert isinstance(path, str)
-    cdef FieldBase field = prop
-    cc.load_grid_prop_float(field.xx, as_bytes(path))
+    cdef FieldCore field
+    if isinstance(prop, FieldCore):
+        field = prop
+        cc.load_grid_prop_float(field.xx, as_bytes(path))
+    else:
+        raise TypeError(f"load_grid_prop_float: expected Prop, got {type(prop).__name__}")
 
 def load_grid_prop_double(prop, path):
-    assert isinstance(prop, q.Prop)
     assert isinstance(path, str)
-    cdef FieldBase field = prop
-    cc.load_grid_prop_double(field.xx, as_bytes(path))
+    cdef FieldCore field
+    if isinstance(prop, FieldCore):
+        field = prop
+        cc.load_grid_prop_double(field.xx, as_bytes(path))
+    else:
+        raise TypeError(f"load_grid_prop_double: expected Prop, got {type(prop).__name__}")

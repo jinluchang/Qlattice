@@ -49,18 +49,6 @@ typedef array<RealD, 3> MagneticMoment;
 
 typedef array<MagneticMoment, 4 * 4 * 4> ManyMagneticMoments;
 
-// Internal selected-points element type used by the HVP contraction code.
-// It is not a public field element/DataType; the trait entry only keeps the
-// SelectedPointsT<ManyMagneticMoments> container instantiation valid.
-template <>
-struct IsBasicFieldType<ManyMagneticMoments> {
-  static constexpr bool value = true;
-  static constexpr bool is_complex = false;
-  static constexpr DataType dtype = DataType::None;
-  using ElementaryType = RealD;
-  static std::string get_type_name() { return "ManyMagneticMoments"; }
-};
-
 qacc MagneticMoment operator*(const RealD x, const MagneticMoment& m)
 {
   MagneticMoment ret;
@@ -156,7 +144,7 @@ inline MagneticMoment computeProjection(const Int nu, const Int rho,
   }
   gammas[4] = gammas[3] + unit;
   SpinMatrix proj =
-      (Complex)0.5 * (unit + gammas[3]);  // proj = (1 + gamma_0) / 2
+      (ComplexD)0.5 * (unit + gammas[3]);  // proj = (1 + gamma_0) / 2
   SpinMatrix magMat;
   set_zero(magMat);
   for (Int i = 0; i < 5; ++i) {
@@ -311,7 +299,7 @@ inline void test_projection()
   const array<SpinMatrix, 4>& gammas = smc.gammas;
   const array<SpinMatrix, 3>& cap_sigmas = smc.cap_sigmas;
   SpinMatrix proj =
-      (Complex)0.5 * (unit + gammas[3]);  // proj = (1 + gamma_0) / 2
+      (ComplexD)0.5 * (unit + gammas[3]);  // proj = (1 + gamma_0) / 2
   displayln_info(
       shows(0.5 * matrix_trace(proj * cap_sigmas[1] * proj * cap_sigmas[1])));
   std::vector<RealD> integral(25);

@@ -870,7 +870,7 @@ void matrix_prod(qlat::ComplexT<RealF>* A, qlat::ComplexT<RealF>* B,
 // #define QLAT_EXTERN extern
 // #endif
 //
-// QLAT_EXTERN template void prop_smear_qlat_convension<Real, Real>(
+// QLAT_EXTERN template void prop_smear_qlat_convension<RealD, RealD>(
 //     Propagator4d&, const GaugeField&, const double, const int,
 //     const CoordinateD&, const bool, const int, const int, const int);
 //

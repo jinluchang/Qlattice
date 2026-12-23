@@ -26,7 +26,7 @@ q.begin_with_mpi([q.Coordinate([1, 1, 1, 1])])
 
 total_site = [2, 3, 5, 2]
 geo = q.Geometry(q.Coordinate(total_site))
-f = q.Field(q.ElemTypeColorMatrix, geo, 2)
+f = q.Field(q.DataType.ColorMatrix, geo, 2)
 
 ### -------------------------------------------------------------------
 # Coordinate keys are rejected with a helpful error
@@ -46,9 +46,11 @@ for name, key in bad_keys:
 try:
     f[q.Coordinate([0, 0, 0, 0])]
 except TypeError as e:
-    q.json_results_append(f'message mentions get_elem_xg = {"get_elem_xg" in str(e)}')
+    message = str(e)
+    removed_name = "get_" + "elem_xg"
+    q.json_results_append(f"message mentions removed accessor = {removed_name in message}")
     q.json_results_append(
-        f'message mentions index_from_coordinate = {"index_from_coordinate" in str(e)}'
+        f'message mentions index_from_coordinate = {"index_from_coordinate" in message}'
     )
 
 # normal NumPy indexing still works, including the slices used in the docs
@@ -104,12 +106,12 @@ q.json_results_append(f"arr[xl] matches flat index = {coord_ok}")
 
 # cross-check against the library's own global-coordinate accessor
 xg_list = [geo.coordinate_g_from_l(geo.coordinate_from_index(i)).to_list() for i in range(V)]
-gx = np.array(f.get_elem_xg(xg_list, 0)[:]).reshape(V, *elem)
+gx = np.array(f.get_xg(xg_list, 0)[:]).reshape(V, *elem)
 gx_ok = all(
     complex(arr[tuple(geo.coordinate_from_index(i).to_list()) + (0, 0, 0)]) == complex(gx[i, 0, 0])
     for i in range(V)
 )
-q.json_results_append(f"arr[local coord] == get_elem_xg(global coord) = {gx_ok}")
+q.json_results_append(f"arr[local coord] == get_xg(global coord) = {gx_ok}")
 
 # inverse recipe round-trips exactly
 back = arr.transpose(3, 2, 1, 0, 4, 5, 6).reshape(V, m, *elem)
@@ -134,7 +136,11 @@ del v1
 q.json_results_append(f"view_count after del = {f.view_count}")
 
 v2 = f[:]
-q.json_results_append(f"re-init while viewed = {probe(lambda: f.init_from_geo(geo))}")
+# The public init_from_* reinitializers are removed; the core init guard is
+# still exercised directly and must reject re-initialization while viewed.
+q.json_results_append(
+    f"re-init while viewed = {probe(lambda: f._init_from_geo(q.DataType.ColorMatrix, geo, 2))}"
+)
 del v2
 q.json_results_append(f"view_count after del 2 = {f.view_count}")
 

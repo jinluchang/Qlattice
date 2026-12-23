@@ -50,8 +50,13 @@ def gf_wilson_flow(
     epsilon = flow_time / steps
     energy_density_list = []
     for i in range(steps):
-        gf @= q.gf_wilson_flow_step(
-            gf, epsilon, c1=c1, wilson_flow_integrator_type=wilson_flow_integrator_type
+        gf.assign(
+            q.gf_wilson_flow_step(
+                gf,
+                epsilon,
+                c1=c1,
+                wilson_flow_integrator_type=wilson_flow_integrator_type,
+            )
         )
         t = (i + 1) * epsilon + existing_flow_time
         energy_density = q.gf_energy_density(gf)

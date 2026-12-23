@@ -70,25 +70,6 @@ __all__ += [
 
 __all__ += [
     "DataType",
-    "ElemType",
-    "ElemTypeChar",
-    "ElemTypeColorMatrix",
-    "ElemTypeComplexD",
-    "ElemTypeComplexF",
-    "ElemTypeCoordinate",
-    "ElemTypeCoordinateD",
-    "ElemTypeInt",
-    "ElemTypeInt8t",
-    "ElemTypeInt32t",
-    "ElemTypeInt64t",
-    "ElemTypeIsospinMatrix",
-    "ElemTypeLong",
-    "ElemTypeNonRelWilsonMatrix",
-    "ElemTypeRealD",
-    "ElemTypeRealF",
-    "ElemTypeSpinMatrix",
-    "ElemTypeWilsonMatrix",
-    "ElemTypeWilsonVector",
 ]
 
 __all__ += [
@@ -248,6 +229,6 @@ from .mat import *
 from .qar import *
 from .rng_state import *
 from .timer import *
-from .types import *
+from .types import DataType
 
 sys.setdlopenflags(flags)

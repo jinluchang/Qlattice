@@ -12,10 +12,11 @@ as ``qlat_utils`` (and re-exported by ``qlat``).  With nix it is the
 installed by ``./scripts/qlat-utils.sh``; its runtime dependencies are
 ``numpy``, ``psutil`` and ``cython``.
 
-``LatData`` is a single class with six scalar ``DataType`` storage values
+``LatData`` is a single class with seven base ``DataType`` storage values
 (``DataType.ComplexD`` default, ``DataType.RealD``, ``DataType.ComplexF``,
-``DataType.RealF``, ``DataType.Long``, ``DataType.Int``) and the
-``.lat`` file format; the C++ layer stores elements in element-tagged
+``DataType.RealF``, ``DataType.Long``, ``DataType.Int``, ``DataType.Char``)
+and the ``.lat`` file format (``.latc`` for ``Char``); the C++ layer stores
+elements in element-tagged
 ``LatDataT<T>`` containers and exposes the runtime-typed public-field
 ``DataView`` struct (eight public fields including ``format``; no accessors or
 mutators/kernels; host-accessible ``Cpu``/``Both``/``Uvm`` visibility, with
@@ -23,7 +24,7 @@ other memory types raising tagged ``ValueError: DataView: memory type must be
 Cpu, Both or Uvm; got ...``). ``DataType`` itself
 now has 15 valid members (plus the ``Int64t``/``Int32t``/``Int8t`` aliases);
 the extended members describe generic fields/selections and ``DataView``
-buffers, while ``LatData`` remains limited to the six scalar tags.
+buffers, while ``LatData`` remains limited to the seven base storage tags.
 The C++ raw-byte ``get_data(const DataView&)`` overload is declared in
 ``utils.h`` (which includes ``data-view.h``) and defined out-of-line in
 ``lib/utils.cpp`` next to ``get_data(const std::string&)``; it returns
@@ -35,9 +36,9 @@ arithmetic. See
 ``qlat-utils/qlat_lat_data.md`` for the API and
 ``contents/latdata-migration.md`` for the old typed-name/``is_complex=``/
 alias-string migration, removed Python shims and C++ concrete structs,
-the v1 4-tuple pickle state and old-pickle rejection and the ``ElemType*``
-scope boundary (``ElemType*``
-remain Field/Selected selectors, not ``DataType`` values).
+the v1 4-tuple pickle state and old-pickle rejection and the clean
+``DataType`` vocabulary (``DataType`` is the only element-type selector and
+``LatData`` accepts only the seven base storage dtypes).
 
 .. toctree::
    :maxdepth: 1
@@ -248,30 +249,25 @@ Matrix for QCD
    as_wilson_matrix
    as_wilson_matrix_g5_herm
 
-ElemType
+DataType
 --------
 
 .. autosummary::
    :toctree: generated
 
-   ElemType
-   ElemTypeInt8t
-   ElemTypeInt32t
-   ElemTypeInt64t
-   ElemTypeChar
-   ElemTypeInt
-   ElemTypeLong
-   ElemTypeRealD
-   ElemTypeRealF
-   ElemTypeComplexD
-   ElemTypeComplexF
+   DataType
 
-   ElemTypeSpinMatrix
-   ElemTypeWilsonMatrix
-   ElemTypeColorMatrix
-   ElemTypeIsospinMatrix
-   ElemTypeNonRelWilsonMatrix
-   ElemTypeWilsonVector
+``DataType`` is the canonical singleton element/data-type selector
+(``qlat_utils.DataType`` / ``qlat.DataType``).  Its 23 canonical names are
+``RealD``, ``RealF``, ``ComplexD``, ``ComplexF``, ``Long``, ``Int``, ``Char``,
+``CoordinateD``, ``Coordinate``, ``ColorMatrix``, ``ColorMatrixF``,
+``AdjointColorMatrix``, ``AdjointColorMatrixF``, ``WilsonMatrix``,
+``WilsonMatrixF``, ``NonRelWilsonMatrix``, ``NonRelWilsonMatrixF``,
+``IsospinMatrix``, ``IsospinMatrixF``, ``SpinMatrix``, ``SpinMatrixF``,
+``WilsonVector`` and ``WilsonVectorF``; ``Int64t``/``Int32t``/``Int8t`` are
+input aliases for ``Long``/``Int``/``Char``.  ``DataType`` is name/identity
+based (not a numeric enum), and ``SUPPORTED_DTYPES`` is the 7 base dtypes
+``(RealD, RealF, ComplexD, ComplexF, Long, Int, Char)``.
 
 Data analysis
 -------------

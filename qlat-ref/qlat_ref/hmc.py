@@ -50,16 +50,15 @@ Documentation: ``docs/qlat-ref/qlat_hmc.md``\n
 import numpy as np
 
 from .base import NC
-
 from .field import get_array_from_field
 from .field import gm_apply_gauge_transformation as _gm_apply_gauge_transformation
-
 from .gauge_action import get_gauge_action
-
-from .mat import get_matrix_adjoint
-from .mat import get_su3_exp
-from .mat import get_traceless_antihermitian_part
-from .mat import get_unitarized
+from .mat import (
+    get_matrix_adjoint,
+    get_su3_exp,
+    get_traceless_antihermitian_part,
+    get_unitarized,
+)
 
 ### -------------------------------------------------------------------
 ### Private array bridge between the field classes and the (4, ...) layout
@@ -77,12 +76,10 @@ def _get_lattice(f):
     """
     if f.geo is None:
         raise ValueError("qlat_ref: the field was created without a Geometry")
-    #
     if f.multiplicity != 4:
         raise ValueError(
             f"qlat_ref: expected a link field of multiplicity 4, got {f.multiplicity}"
         )
-    #
     return get_array_from_field(f)
 
 def _check_output_geo(f, geo):
@@ -100,16 +97,14 @@ def _check_output_geo(f, geo):
         raise ValueError(
             f"qlat_ref: expected a link field of multiplicity 4, got {f.multiplicity}"
         )
-    #
     if f.geo is None or f.geo != geo:
-        f.init_from_geo(geo, 4)
+        f._reinit_from_geo(geo, 4)
 
 def _set_lattice(f, arr):
     """Write a ``(4, ...)`` working array into ``f``, in place (helper)."""
     geo = f.geo
     if geo is None:
         raise ValueError("qlat_ref: the field was created without a Geometry")
-    #
     n = geo.local_volume
     mult = f.multiplicity
     f[:] = np.moveaxis(np.asarray(arr, dtype=np.complex128), 0, -3).reshape(
@@ -131,7 +126,6 @@ def _get_shifted(a, offset):
     for axis, n in enumerate(offset):
         if n != 0:
             ret = np.roll(ret, -n, axis=axis)
-    #
     return ret
 
 def _get_wilson_line(U, path):
@@ -152,7 +146,6 @@ def _get_wilson_line(U, path):
             k = -d - 1
             offset[k] -= 1
             ret = ret @ get_matrix_adjoint(_get_shifted(U[k], offset))
-    #
     return ret
 
 def _get_plaq_staple(U, mu):
@@ -167,9 +160,7 @@ def _get_plaq_staple(U, mu):
     for nu in range(-4, 4):
         if nu == mu or -nu - 1 == mu:
             continue
-        #
         acc = acc + _get_wilson_line(U, (nu, mu, -nu - 1))
-    #
     return acc
 
 def _get_rect_staple(U, mu):
@@ -183,11 +174,9 @@ def _get_rect_staple(U, mu):
     for nu in range(-4, 4):
         if nu == mu or -nu - 1 == mu:
             continue
-        #
         acc = acc + _get_wilson_line(U, (nu, nu, mu, -nu - 1, -nu - 1))
         acc = acc + _get_wilson_line(U, (nu, mu, mu, -nu - 1, -mu - 1))
         acc = acc + _get_wilson_line(U, (-mu - 1, nu, mu, mu, -nu - 1))
-    #
     return acc
 
 def _get_all_staple(U, ga, mu):
@@ -201,7 +190,6 @@ def _get_all_staple(U, ga, mu):
     acc = (1.0 - 8.0 * c1) * _get_plaq_staple(U, mu)
     if c1 != 0.0:
         acc = acc + c1 * _get_rect_staple(U, mu)
-    #
     return acc
 
 ### -------------------------------------------------------------------
@@ -291,7 +279,6 @@ def set_gm_force(gm_force, gf, ga):
         force[mu] = get_traceless_antihermitian_part(
             (-beta / 3.0) * (U[mu] @ ad_staple)
         )
-    #
     _set_lattice(gm_force, force)
 
 def set_gm_force_dual(gm_force_dual, gf, gm_force):
@@ -310,7 +297,6 @@ def set_gm_force_dual(gm_force_dual, gf, gm_force):
     dual = np.empty_like(U)
     for mu in range(4):
         dual[mu] = -get_matrix_adjoint(U[mu]) @ F[mu] @ U[mu]
-    #
     _set_lattice(gm_force_dual, dual)
 
 ### -------------------------------------------------------------------
@@ -332,7 +318,6 @@ def gf_evolve(gf, gm, step_size):
     evolved = np.empty_like(U)
     for mu in range(4):
         evolved[mu] = get_unitarized(get_su3_exp(step_size * P[mu]) @ U[mu])
-    #
     _set_lattice(gf, evolved)
 
 def gf_evolve_dual(gf, gm_dual, step_size):
@@ -348,7 +333,6 @@ def gf_evolve_dual(gf, gm_dual, step_size):
     evolved = np.empty_like(U)
     for mu in range(4):
         evolved[mu] = get_unitarized(U[mu] @ get_su3_exp(-step_size * P[mu]))
-    #
     _set_lattice(gf, evolved)
 
 ### -------------------------------------------------------------------

@@ -12,7 +12,6 @@
 #include <limits>
 #include <map>
 #include <set>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -85,11 +84,13 @@ struct API MemCache {
   MemType mem_type;
   Long mem_cache_max_size;
   Long mem_cache_size;
-  std::unordered_multimap<Long, void*> db;
-  // Conservative lower bound of the alignment of each cached block, so a
-  // block allocated for a weakly aligned type is never reused for an
-  // over-aligned element type.
-  std::unordered_map<void*, Long> db_alignment;
+  // Cached blocks keyed by (chunk-rounded size, conservative alignment lower
+  // bound).  Keeping alignment in the key makes del() select the smallest
+  // cached alignment that satisfies the request (best fit) instead of
+  // scanning one bucket and letting a weakly-aligned request consume an
+  // over-aligned block while a weakly-aligned block is available.  It also
+  // makes add() and del() logarithmic in the number of size/alignment buckets.
+  std::map<std::pair<Long, Long>, std::vector<void*>> db;
   //
   MemCache(const MemType mem_type_ = get_default_mem_type(),
            const Long mem_cache_max_size_ = -1)

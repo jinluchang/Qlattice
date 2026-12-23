@@ -12,6 +12,11 @@ import qlat as q
 
 from .jobs import *
 
+def _elem_wm(field, index):
+    wm = q.WilsonMatrix()
+    wm[:] = field[index, 0]
+    return wm
+
 # ----
 
 @q.timer
@@ -57,7 +62,7 @@ def run_get_inverter_checker(
 def compute_prop_1_checker(inv, src, *, tag, sfw, path_sp):
     fn_spw = os.path.join(path_sp, f"{tag} ; wsnk.lat")
     sol = inv * src
-    sol.save_float_from_double(sfw, tag)
+    sol.save(sfw, tag, precision="float")
     sfw.flush()
     sol_ws = sol.glb_sum_tslice()
     sol_ws.save(get_save_path(fn_spw))
@@ -170,7 +175,7 @@ def run_prop_wsrc_checker(job_tag, traj, *, inv_type, get_gf, get_eig, get_gt):
 @q.timer_verbose
 def compute_prop_2_checker(inv, src, *, tag, sfw):
     sol = inv * src
-    sol.save_float_from_double(sfw, tag)
+    sol.save(sfw, tag, precision="float")
     sfw.flush()
     return sol
 
@@ -302,9 +307,9 @@ def load_prop_psrc(job_tag, traj, inv_type):
         xg_str = f"({xg[0]},{xg[1]},{xg[2]},{xg[3]})"
         tag = f"xg={xg_str} ; type={inv_type} ; accuracy={inv_acc}"
         prop = q.Prop()
-        prop.load_double_from_float(sfr, tag)
+        prop.load(sfr, tag, precision="float")
         sp_prop = q.PselProp(psel)
-        sp_prop @= prop
+        sp_prop.assign(prop)
         prop_list.append(sp_prop)
     sfr.close()
     cache["psnk-psrc"] = prop_list
@@ -337,9 +342,9 @@ def load_prop_wsrc(job_tag, traj, inv_type):
     for tslice in tslice_list:
         tag = f"tslice={tslice} ; type={inv_type} ; accuracy={inv_acc}"
         prop = q.Prop()
-        prop.load_double_from_float(sfr, tag)
+        prop.load(sfr, tag, precision="float")
         sp_prop = q.PselProp(psel)
-        sp_prop @= prop
+        sp_prop.assign(prop)
         prop_list.append(sp_prop)
         fn_spw = os.path.join(path_sp, f"{tag} ; wsnk.lat")
         sp_prop2 = q.PselProp(psel_ts)
@@ -405,20 +410,20 @@ def run_get_prop_checker(job_tag, traj, *, get_gf, get_gt):
                     prop_list = cache["psnk-psrc"]
                     p_src_idx = p_src_xg.to_index(total_site)
                     p_snk_idx = p_snk_xg.to_index(total_site)
-                    return prop_list[p_src_idx].get_elem_wm(p_snk_idx)
+                    return _elem_wm(prop_list[p_src_idx], p_snk_idx)
                 elif p_snk_tag == "point" and p_src_tag == "wall":
                     prop_list = cache["psnk-wsrc"]
                     p_snk_idx = p_snk_xg.to_index(total_site)
-                    return prop_list[p_src_xg].get_elem_wm(p_snk_idx)
+                    return _elem_wm(prop_list[p_src_xg], p_snk_idx)
                 elif p_snk_tag == "wall" and p_src_tag == "point":
                     prop_list = cache["psnk-wsrc"]
                     p_src_idx = p_src_xg.to_index(total_site)
                     return q.wilson_matrix_g5_herm(
-                        prop_list[p_snk_xg].get_elem_wm(p_src_idx)
+                        _elem_wm(prop_list[p_snk_xg], p_src_idx)
                     )
                 elif p_snk_tag == "wall" and p_src_tag == "wall":
                     prop_list = cache["wsnk-wsrc"]
-                    return prop_list[p_src_xg].get_elem_wm(p_snk_xg)
+                    return _elem_wm(prop_list[p_src_xg], p_snk_xg)
                 else:
                     raise Exception(f"get_prop: f={flavor} snk={p_snk} src={p_src}")
         #

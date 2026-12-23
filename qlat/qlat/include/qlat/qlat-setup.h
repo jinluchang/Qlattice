@@ -305,7 +305,14 @@ inline Long load_configuration(GaugeField& gf, const std::string& job_tag,
     }
     file_size += geo.geon.num_node * get_data_size(gf);
   } else {
-    file_size += load_gauge_field(gf, get_config_fn(job_tag, traj));
+    Field hgf(DataType::ColorMatrix);
+    file_size += load_gauge_field(hgf, get_config_fn(job_tag, traj));
+    if (hgf.is_initialized()) {
+      gf.init(hgf.get_geo());
+      static_cast<FieldT<ColorMatrix>&>(gf) = hgf.as_typed<ColorMatrix>();
+    } else {
+      gf.init();
+    }
     if (job_tag == "24D-0.00107" or job_tag == "32D-0.00107" or
         job_tag == "48D-0.00107" or job_tag == "32Dfine-0.0001" or
         job_tag == "24D-0.0174" or job_tag == "16I-0.01" or

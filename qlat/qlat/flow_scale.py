@@ -21,7 +21,7 @@ class q:
     )
     from qlat_utils import (
         Coordinate,
-        ElemTypeRealD,
+        DataType,
         RngState,
         TimerFork,
         cache_call,
@@ -37,7 +37,7 @@ class q:
         timer_display,
     )
 
-    from .field_types import Field
+    from .field import Field
 
 ### --------------------------------------
 
@@ -60,7 +60,7 @@ def get_plaq_factor_for_gf_scale_flow(total_site, is_spatial, t_dir):
     """
     assert isinstance(total_site, tuple)
     geo = q.Geometry(q.Coordinate(total_site))
-    plaq_factor = q.Field(dtype=q.ElemTypeRealD, geo=geo, multiplicity=6)
+    plaq_factor = q.Field(q.DataType.RealD, geo, 6)
     if is_spatial:
         plaq_factor.set_zero()
         pfv = plaq_factor[:]

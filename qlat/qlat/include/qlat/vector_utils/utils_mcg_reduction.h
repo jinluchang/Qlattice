@@ -215,9 +215,9 @@ void mscg_source_norm_groups(const T* source, Acc* terms, Long length,
 
 // QUDA's axpyCGNorm uses the difference of the two rounded residuals,
 // not -alpha*Ap. Subtract in vector precision before promoting the products.
-template <typename Acc, typename T, typename Real>
-qacc void mscg_cg_residual_term(T& residual, const T& ap, Real alpha, Acc& norm,
-                                Acc& projection)
+template <typename Acc, typename T, typename Scalar>
+qacc void mscg_cg_residual_term(T& residual, const T& ap, Scalar alpha,
+                                Acc& norm, Acc& projection)
 {
   const T old = residual;
   const T next = old - alpha * ap;
@@ -250,7 +250,7 @@ struct MSCGNormTerm {
   }
 };
 
-template <typename T, class Real>
+template <typename T, typename Scalar>
 struct MSCGResidualTerm {
   T* residual;
   const T* ap;
@@ -259,12 +259,12 @@ struct MSCGResidualTerm {
   qacc void operator()(Long i, Int h, Acc& sum, Acc&) const
   {
     mscg_trace_rhs_work(MSCGRHSWork::residual, h);
-    residual[i] -= Real(alpha[h]) * ap[i];
+    residual[i] -= Scalar(alpha[h]) * ap[i];
     sum = mscg_acc_add(sum, mscg_norm_term<Acc>(residual[i]));
   }
 };
 
-template <typename T, class Real>
+template <typename T, typename Scalar>
 struct MSCGPairedTerm {
   T* residual;
   const T* ap;
@@ -274,13 +274,13 @@ struct MSCGPairedTerm {
   {
     Acc n, p;
     mscg_trace_rhs_work(MSCGRHSWork::paired, h);
-    mscg_cg_residual_term<Acc>(residual[i], ap[i], Real(alpha[h]), n, p);
+    mscg_cg_residual_term<Acc>(residual[i], ap[i], Scalar(alpha[h]), n, p);
     norm = mscg_acc_add(norm, n);
     projection = mscg_acc_add(projection, p);
   }
 };
 
-template <typename T, class Layout, class Term>
+template <typename T, typename Layout, typename Term>
 struct MSCGColorTerms {
   Layout layout;
   Term term;
@@ -305,7 +305,7 @@ struct MSCGColorTerms {
 };
 
 #ifdef QLAT_USE_ACC
-template <Int channels = 1, class Acc>
+template <Int channels = 1, typename Acc>
 __device__ void mscg_block_sum(Acc* sums, Acc value, Acc second = Acc(0.0))
 {
   sums[threadIdx.x] = value;
@@ -325,7 +325,7 @@ __device__ void mscg_block_sum(Acc* sums, Acc value, Acc second = Acc(0.0))
   }
 }
 
-template <Int channels, class Acc, class Term>
+template <Int channels, typename Acc, typename Term>
 __device__ void mscg_accumulate_blocks(Acc* partial, Acc* shared, Long length,
                                        Int rhs, const Int* ids, Term term)
 {
@@ -346,7 +346,7 @@ __device__ void mscg_accumulate_blocks(Acc* partial, Acc* shared, Long length,
 
 // Large blocks need a lower register budget. Dispatch the compiler's launch
 // bound independently of the exact width selected by Qlattice.
-template <Int usual_bound = 512, class Launch>
+template <Int usual_bound = 512, typename Launch>
 inline void mscg_launch_bound(Int threads, Launch launch)
 {
   if (threads > 512)
@@ -357,7 +357,7 @@ inline void mscg_launch_bound(Int threads, Launch launch)
     launch(std::integral_constant<Int, usual_bound>{});
 }
 
-template <Int channels, Int max_threads = 512, class Acc, class Term>
+template <Int channels, Int max_threads = 512, typename Acc, typename Term>
 __global__ void __launch_bounds__(max_threads)
     mscg_reduce_terms(Acc* partial, Long length, Int rhs, const Int* ids,
                       Term term)
@@ -368,7 +368,7 @@ __global__ void __launch_bounds__(max_threads)
                                    length, rhs, ids, term);
 }
 
-template <Int channels, class Acc, class Term>
+template <Int channels, typename Acc, typename Term>
 inline void mscg_launch_terms(Acc* partial, Long length, Int rhs, Long blocks,
                               Int threads, const MSCGActiveRHS& active,
                               Term term)
@@ -406,7 +406,7 @@ __global__ void mscg_sum_partial(const Acc* input, Acc* result, Long length,
                   length, h, h % rhs);
 }
 
-template <Int channels, class Acc>
+template <Int channels, typename Acc>
 inline void mscg_finish_block_terms(const Acc* partial, Acc* result,
                                     Long blocks, Int rhs,
                                     const MSCGActiveRHS& active, Int threads)
@@ -423,7 +423,7 @@ inline void mscg_finish_block_terms(const Acc* partial, Acc* result,
 }
 #endif
 
-template <Int channels, class Acc, class Term>
+template <Int channels, typename Acc, typename Term>
 inline void mscg_reduce_host(Acc* result, Long length, Int rhs,
                              const MSCGActiveRHS& active, Term term)
 {
@@ -542,7 +542,7 @@ struct MSCGTypedReduction {
     }
   }
 
-  template <Int channels, class Term>
+  template <Int channels, typename Term>
   void launch(Long length, Int rhs, const MSCGActiveRHS& active, Int threads,
               Term term)
   {
@@ -555,7 +555,7 @@ struct MSCGTypedReduction {
 #endif
   }
 
-  template <typename T, Int channels = 1, class Layout, class Term>
+  template <typename T, Int channels = 1, typename Layout, typename Term>
   const double* fused(Long length, Int rhs, bool color_sum,
                       const Layout& layout, bool public_vectors,
                       const MSCGActiveRHS& active, const char* phase, Term term)
@@ -575,7 +575,7 @@ struct MSCGTypedReduction {
     return finish<channels>(active, threads);
   }
 
-  template <typename T, class Layout>
+  template <typename T, typename Layout>
   const double* dot(const T* a, const T* b, Long length, Int rhs,
                     bool color_sum, const Layout& layout,
                     bool public_vectors = false,
@@ -585,20 +585,20 @@ struct MSCGTypedReduction {
                     "dot", MSCGDotTerm<T>{a, b});
   }
 
-  template <typename T, typename Real, typename Layout>
+  template <typename T, typename Scalar, typename Layout>
   const double* residual_norm(T* residual, const T* ap, const double* alpha,
                               Long length, Int rhs, bool color_sum,
                               const Layout& layout,
                               const MSCGActiveRHS& active = {})
   {
     return fused<T>(length, rhs, color_sum, layout, false, active, "residual",
-                    MSCGResidualTerm<T, Real>{residual, ap, alpha});
+                    MSCGResidualTerm<T, Scalar>{residual, ap, alpha});
   }
 };
 
 template <typename Acc>
 struct MSCGPairedReduction : MSCGTypedReduction<Acc> {
-  template <typename T, typename Real, typename Layout>
+  template <typename T, typename Scalar, typename Layout>
   const double* residual_cg_norm(T* residual, const T* ap, const double* alpha,
                                  Long length, Int rhs, bool color_sum,
                                  const Layout& layout,
@@ -606,7 +606,7 @@ struct MSCGPairedReduction : MSCGTypedReduction<Acc> {
   {
     return this->template fused<T, 2>(
         length, rhs, color_sum, layout, false, active, "paired",
-        MSCGPairedTerm<T, Real>{residual, ap, alpha});
+        MSCGPairedTerm<T, Scalar>{residual, ap, alpha});
   }
 };
 }  // namespace qlat

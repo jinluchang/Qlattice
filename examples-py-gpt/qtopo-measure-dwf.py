@@ -650,14 +650,15 @@ def measure_topo_dwf(
             prop_sol = q.Prop(geo)
             prop_sol.set_zero()
             for sp_prop_sol in sp_prop_sol_list:
-                prop_sol @= sp_prop_sol
+                prop_sol.assign(sp_prop_sol)
             q.json_results_append(
                 "prop_sol sig",
                 q.get_data_sig_arr(prop_sol, rs_sig, 3),
                 1e-7,
             )
-            prop_sol.save_float_from_double(
+            prop_sol.save(
                 f"{info_path}/field/rand_vol_u1_idx-{rand_vol_u1_idx}/prop_sol.field",
+                precision="float",
             )
             #
             def get_prop(flavor, p_snk, p_src):
@@ -693,7 +694,11 @@ def measure_topo_dwf(
                     f"get_prop: pos_snk={pos_snk} != pos_src={pos_src}"
                 )
                 index = geo.index_from_g_coordinate(pos_snk)
-                val = prop_sol.get_elem_wm(index)
+                val = q.WilsonMatrix()
+                arr = np.asarray(prop_sol[index])
+                if arr.ndim == 3 and arr.shape[0] == 1:
+                    arr = arr[0]
+                val[:] = arr
                 assert isinstance(val, q.WilsonMatrix), (
                     f"get_prop: type(val)={type(val)}"
                 )
@@ -747,16 +752,18 @@ def measure_topo_dwf(
                 return val_arr
             #
             val_arr_list = q.parallel_map(eval, range(len(chunk_list)))
-            f_tadpole_loop = q.Field(q.ElemTypeComplexD, geo, 2)
+            f_tadpole_loop = q.Field(q.DataType.ComplexD, geo, 2)
             f_tadpole_loop.set_zero()
             for idx, chunk in enumerate(chunk_list):
-                f_tadpole_loop.set_elems_xg(chunk, val_arr_list[idx])
+                for xg, val in zip(chunk, val_arr_list[idx]):
+                    xg = q.Coordinate([int(v) for v in xg])
+                    f_tadpole_loop[geo.index_from_g_coordinate(xg)] = val
             q.json_results_append(
                 "f_tadpole_loop sig",
                 q.get_data_sig_arr(f_tadpole_loop, rs_sig, 3),
                 1e-7,
             )
-            f_tadpole_loop.save_double(
+            f_tadpole_loop.save(
                 f"{info_path}/field/rand_vol_u1_idx-{rand_vol_u1_idx}/f_tadpole_loop.field",
             )
             f_tadpole_loop_sum = f_tadpole_loop.glb_sum_tslice()[:].copy()
@@ -765,7 +772,7 @@ def measure_topo_dwf(
                 q.get_data_sig_arr(f_tadpole_loop_sum, rs_sig, 3),
                 1e-7,
             )
-            f_tadpole_loop_imag_sqr = q.Field(q.ElemTypeRealD, geo, 2)
+            f_tadpole_loop_imag_sqr = q.Field(q.DataType.RealD, geo, 2)
             f_tadpole_loop_imag_sqr[:] = f_tadpole_loop[:].imag ** 2
             f_tadpole_loop_imag_sqr_sum = f_tadpole_loop_imag_sqr.glb_sum_tslice()[
                 :
@@ -1251,7 +1258,7 @@ def sparse_solve(idx, psel, fu1, inverter):
     """
     assert isinstance(idx, int), f"sparse_solve: idx type={type(idx)}"
     assert isinstance(psel, q.PointsSelection), f"sparse_solve: psel type={type(psel)}"
-    assert getattr(fu1, "ctype", None) is q.ElemTypeComplexD, (
+    assert getattr(fu1, "dtype", None) is q.DataType.ComplexD, (
         f"sparse_solve: fu1 type={type(fu1)}"
     )
     assert isinstance(inverter, qg.InverterGPT), (
@@ -1261,8 +1268,8 @@ def sparse_solve(idx, psel, fu1, inverter):
         f"sparse_solve: fu1.multiplicity={fu1.multiplicity} != 12"
     )
     geo = fu1.geo
-    sp_fu1 = q.SelectedPoints(q.ElemTypeComplexD, psel, fu1.multiplicity)
-    sp_fu1 @= fu1
+    sp_fu1 = q.SelectedPoints(q.DataType.ComplexD, psel, fu1.multiplicity)
+    sp_fu1.assign(fu1)
     sp_prop_src = q.PselProp(psel)
     sp_prop_src.set_zero()
     sp_prop_src[:, :, np.arange(12), np.arange(12)] = sp_fu1[:, None, np.arange(12)]
@@ -1272,10 +1279,10 @@ def sparse_solve(idx, psel, fu1, inverter):
         )
     sparse_grid_prop_src = q.Prop(geo)
     sparse_grid_prop_src.set_zero()
-    sparse_grid_prop_src @= sp_prop_src
+    sparse_grid_prop_src.assign(sp_prop_src)
     sparse_grid_prop_sol = inverter * sparse_grid_prop_src
     sp_prop_sol = q.PselProp(psel)
-    sp_prop_sol @= sparse_grid_prop_sol
+    sp_prop_sol.assign(sparse_grid_prop_sol)
     sp_prop_sol[:, :, :, :] *= sp_fu1[:, None, None, :].conj()
     if is_test():
         q.json_results_append(

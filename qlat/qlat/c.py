@@ -41,11 +41,8 @@ __all__ += [
 
 __all__ += [
     "Field",
-    "FieldBase",
     "SelectedField",
-    "SelectedFieldBase",
     "SelectedPoints",
-    "SelectedPointsBase",
 ]
 
 __all__ += [
@@ -60,12 +57,7 @@ __all__ += [
     "mk_xg_field",
 ]
 
-__all__ += [
-    "field_ctypes_complex",
-    "field_ctypes_double",
-    "field_ctypes_float",
-    "field_ctypes_long",
-]
+__all__ += []
 
 __all__ += [
     "merge_fields",
@@ -88,19 +80,15 @@ __all__ += [
     "CommPlan",
     "FastFourierTransform",
     "field_char_shift",
-    "field_expanded",
     "field_shift",
     "make_field_expand_comm_plan",
     "mk_fft",
     "mk_phase_field",
-    "qnorm_field",
-    "refresh_expanded",
-    "refresh_expanded_1",
+    "set_marks_field_all",
     "shuffle_field",
     "shuffle_field_back",
     "shuffle_field_char",
     "shuffle_field_char_back",
-    "sqrt_field",
 ]
 
 __all__ += [
@@ -275,6 +263,22 @@ __all__ += [
     "truncate_fields",
 ]
 
+__all__ += [
+    "LatDim",
+    "fields_has_duplicates",
+    "get_dtype",
+    "get_psel_single",
+    "lat_data_from_points_selection",
+    "lat_dim_number",
+    "list_fields",
+    "load_fields",
+    "load_points_selection",
+    "points_selection_from_lat_data",
+    "save_fields",
+    "save_lat_data",
+    "save_points_selection",
+]
+
 ### -------------------------------------------------------------------------
 
 import ctypes
@@ -298,24 +302,13 @@ ctypes.CDLL(lib_path, mode=ctypes.RTLD_GLOBAL)
 from .utils_io import *
 from .mpi import *
 from .geometry import *
-from .field_type_dict import *
+from .field_selection import SelectedShufflePlan
 
-from .field_base import *
-from .field_base_utils import *
-from .field_types import *
-from .field_selection import *
-from .selected_field_types import *
-from .selected_points_types import *
 from .field_utils import *
-from .field_utils_utils import *
-from .field_double import *
-from .qcd import *
 from .qcd_utils import *
-from .propagator import *
 from .propagator_utils import *
 from .vector_utils import *
 from .smear import *
-from .hmc import *
 from .hmc_utils import *
 from .gauge_action import *
 from .gauge_fixing import *
@@ -325,8 +318,6 @@ from .wilson_flow import *
 from .wilson_flow_utils import *
 from .muon_line import *
 from .hlbl_contract import *
-from .fields_io import *
-from .fields_io_utils import *
 from .qm_action import *
 from .fermion_action import *
 from .scalar_action import *
@@ -338,5 +329,12 @@ from .contract_field import *
 from .contract_hvp import *
 from .inverter import *
 from .inverter_utils import *
+
+from .field import *
+from .field_selection import *
+from .fields_io import *
+from .qcd import *
+from .propagator import *
+from .hmc import *
 
 sys.setdlopenflags(flags)

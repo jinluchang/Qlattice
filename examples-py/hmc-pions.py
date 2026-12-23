@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
 
 import argparse
-import numpy as np
-import pickle
 import datetime
-import glob
 import fnmatch
+import glob
+import os
+import pickle
+
+import numpy as np
 
 import qlat as q
 
 class Field_fft:
     def __init__(self, geo, mult=1):
-        self.field = q.Field(q.ElemTypeRealD, geo, mult)
-        self.field_ft = q.Field(q.ElemTypeComplexD, geo, mult)
+        self.field = q.Field(q.DataType.RealD, geo, mult)
+        self.field_ft = q.Field(q.DataType.ComplexD, geo, mult)
         self.updated = True
         self.updated_ft = True
         self.fft = q.mk_fft(True, is_normalizing=True)
@@ -30,15 +32,13 @@ class Field_fft:
 
     def get_field(self):
         if not self.updated:
-            q.field_double.set_double_from_complex(
-                self.field, self.ifft * self.field_ft
-            )
+            self.field.assign_real_part(self.ifft * self.field_ft)
             self.updated = True
         return self.field
 
     def get_field_ft(self):
         if not self.updated_ft:
-            q.field_double.set_complex_from_double(self.field_ft, self.field)
+            self.field_ft.assign_complex_from_real(self.field)
             self.field_ft = self.fft * self.field_ft
             self.updated_ft = True
         return self.field_ft
@@ -57,17 +57,17 @@ class Field_fft:
         action.hmc_set_rand_momentum(self.field_ft, masses, rng_state)
         # Performing the inverse Fourier transform this way projects
         # to real momenta
-        q.field_double.set_double_from_complex(self.field, self.ifft * self.field_ft)
+        self.field.assign_real_part(self.ifft * self.field_ft)
         self.updated_ft = False
         self.updated = True
 
     def set_field(self, f):
-        self.field @= f
+        self.field.assign(f)
         self.updated_ft = False
         self.updated = True
 
     def set_field_ft(self, f):
-        self.field_ft @= f
+        self.field_ft.assign(f)
         self.updated = False
         self.updated_ft = True
 
@@ -88,18 +88,16 @@ class Field_fft:
 
     def vacuum_subtract(self, vev):
         self.get_field_ft()
-        self.field_ft.set_elem_xg(
+        v0 = np.asarray(self.field_ft.get_xg(q.Coordinate([0, 0, 0, 0]), 0)).ravel()[0]
+        self.field_ft.set_xg(
             q.Coordinate([0, 0, 0, 0]),
+            np.array([v0 - vev * self.V**0.5], dtype="c16"),
             0,
-            np.array(
-                [self.field_ft.get_elem_xg([0, 0, 0, 0], 0) - vev * self.V**0.5],
-                dtype="c16",
-            ),
         )
         self.updated = False
 
     def load(self, path):
-        self.field.load_double(path)
+        self.field.load(path)
         self.updated_ft = False
         self.updated = True
 
@@ -137,25 +135,23 @@ class Field_fft:
                 [0, 0, total_site[2] - 1, 0],
                 [0, 0, 0, total_site[3] - 1],
             ]:
-                self.field_ft.set_elem_xg(
-                    q.Coordinate(x), m, np.array([0.0j], dtype="c16")
-                )
+                self.field_ft.set_xg(q.Coordinate(x), np.array([0.0j], dtype="c16"), m)
         self.updated = False
 
     def get_representatives_ft(self):
         field_ft = self.get_field_ft()
         return [
             [
-                field_ft.get_elem_xg(q.Coordinate([0, 0, 0, 0]), 0)[:].item(),
-                field_ft.get_elem_xg(q.Coordinate([1, 0, 0, 0]), 0)[:].item(),
-                field_ft.get_elem_xg(q.Coordinate([0, 2, 0, 0]), 0)[:].item(),
-                field_ft.get_elem_xg(q.Coordinate([3, 0, 0, 0]), 0)[:].item(),
+                field_ft.get_xg(q.Coordinate([0, 0, 0, 0]), 0)[:].item(),
+                field_ft.get_xg(q.Coordinate([1, 0, 0, 0]), 0)[:].item(),
+                field_ft.get_xg(q.Coordinate([0, 2, 0, 0]), 0)[:].item(),
+                field_ft.get_xg(q.Coordinate([3, 0, 0, 0]), 0)[:].item(),
             ],
             [
-                field_ft.get_elem_xg(q.Coordinate([0, 0, 0, 0]), 1)[:].item(),
-                field_ft.get_elem_xg(q.Coordinate([1, 0, 0, 0]), 1)[:].item(),
-                field_ft.get_elem_xg(q.Coordinate([0, 2, 0, 0]), 1)[:].item(),
-                field_ft.get_elem_xg(q.Coordinate([3, 0, 0, 0]), 1)[:].item(),
+                field_ft.get_xg(q.Coordinate([0, 0, 0, 0]), 1)[:].item(),
+                field_ft.get_xg(q.Coordinate([1, 0, 0, 0]), 1)[:].item(),
+                field_ft.get_xg(q.Coordinate([0, 2, 0, 0]), 1)[:].item(),
+                field_ft.get_xg(q.Coordinate([3, 0, 0, 0]), 1)[:].item(),
             ],
         ]
 
@@ -184,7 +180,6 @@ class HMC:
         self.Vx = total_site[0] * total_site[1] * total_site[2]
         self.V = self.Vx * total_site[3]
         self.total_site = total_site
-        #
         self.fileid = f"{self.total_site[0]}x{self.total_site[3]}_msq_{self.m_sq}_lmbd_{self.lmbd}_alph_{self.alpha}_{date}_{version}"
         self.fileidwc = f"{self.total_site[0]}x{self.total_site[3]}_msq_{self.m_sq}_lmbd_{self.lmbd}_alph_{self.alpha}_*_{version}"
         self.fileidwc_no_version = f"{self.total_site[0]}x{self.total_site[3]}_msq_{self.m_sq}_lmbd_{self.lmbd}_alph_{self.alpha}_*"
@@ -200,21 +195,17 @@ class HMC:
         self.vevs = [self.vev]
         self.vev_est = 0
         self.accept_prob = 0.0
-        #
         self.traj = 1
         self.estimate_masses = True
         self.safe_estimate_masses = True
         self.masses_loaded = False
         self.perform_metro = False
-        #
         self.action = q.ScalarAction(m_sq, lmbd, alpha)
         geo = q.Geometry(total_site)
         # Create a random number generator that can be split between
         # different portions of the lattice
         self.rs = q.RngState(
-            "test_hmc_pions-{}x{}x{}x{}".format(
-                total_site[0], total_site[1], total_site[2], total_site[3]
-            )
+            f"test_hmc_pions-{total_site[0]}x{total_site[1]}x{total_site[2]}x{total_site[3]}"
         )
         #
         # Create the scalar field and set all field values to 1
@@ -227,11 +218,10 @@ class HMC:
         self.field_predicted.set_unit()
         #
         # Create a field to store the masses used for Fourier acceleration
-        self.masses = q.Field(q.ElemTypeRealD, geo, mult)
+        self.masses = q.Field(q.DataType.RealD, geo, mult)
         # Create a field to store the estimated optimal Fourier accleration
         # masses before lower bounds are applied
-        self.masses_est = q.Field(q.ElemTypeRealD, geo, mult)
-        #
+        self.masses_est = q.Field(q.DataType.RealD, geo, mult)
         if fresh_start:
             self.masses.set_unit()
             self.field.set_unit()
@@ -247,22 +237,22 @@ class HMC:
         #
         # Fields to store everything we need to do linear regression to
         # determine what HMC masses to use for Fourier acceleration
-        self.field_av = q.Field(q.ElemTypeRealD, geo, mult)
-        self.force_av = q.Field(q.ElemTypeRealD, geo, mult)
-        self.field_sq_av = q.Field(q.ElemTypeRealD, geo, mult)
-        self.force_mod_av = q.Field(q.ElemTypeRealD, geo, mult)
-        self.field_mod_av = q.Field(q.ElemTypeRealD, geo, mult)
-        self.field_force_cor = q.Field(q.ElemTypeRealD, geo, mult)
+        self.field_av = q.Field(q.DataType.RealD, geo, mult)
+        self.force_av = q.Field(q.DataType.RealD, geo, mult)
+        self.field_sq_av = q.Field(q.DataType.RealD, geo, mult)
+        self.force_mod_av = q.Field(q.DataType.RealD, geo, mult)
+        self.field_mod_av = q.Field(q.DataType.RealD, geo, mult)
+        self.field_force_cor = q.Field(q.DataType.RealD, geo, mult)
         self.divisor = 0
-        self.mask = q.Field(q.ElemTypeRealD, geo, mult)
-        self.aux1 = q.Field(q.ElemTypeRealD, geo, mult)
-        self.aux2 = q.Field(q.ElemTypeRealD, geo, mult)
+        self.mask = q.Field(q.DataType.RealD, geo, mult)
+        self.aux1 = q.Field(q.DataType.RealD, geo, mult)
+        self.aux2 = q.Field(q.DataType.RealD, geo, mult)
         self.reset_fit_variables()
 
     @q.timer_verbose
     def run_traj(self):
         if not self.masses_loaded and self.traj < self.init_length:
-            self.run_hmc(self.rs.split("1hmc-{}".format(self.traj)))
+            self.run_hmc(self.rs.split(f"1hmc-{self.traj}"))
             self.update_masses_w_safe_fit()
         elif (
             not self.masses_loaded
@@ -280,7 +270,7 @@ class HMC:
                 self.traj - self.init_length
             ) % self.block_length < self.block_init_length:
                 self.estimate_masses = False
-                self.run_hmc(self.rs.split("2hmc-{}".format(self.traj)))
+                self.run_hmc(self.rs.split(f"2hmc-{self.traj}"))
             else:
                 self.run_hmc_w_mass_est()
         elif (
@@ -299,7 +289,7 @@ class HMC:
                 < self.block_init_length
             ):
                 self.estimate_masses = False
-                self.run_hmc(self.rs.split("3hmc-{}".format(self.traj)))
+                self.run_hmc(self.rs.split(f"3hmc-{self.traj}"))
             else:
                 self.run_hmc_w_mass_est()
         else:
@@ -315,11 +305,11 @@ class HMC:
             ):
                 self.update_masses_w_fit()
                 self.vev = np.mean(self.vevs)
-                self.masses.save_double(f"output_data/masses_{self.fileid}.field")
-                self.masses_est.save_double(
+                self.masses.save(f"output_data/masses_{self.fileid}.field")
+                self.masses_est.save(
                     f"output_data/masses_wo_lower_bound_{self.fileid}.field"
                 )
-            self.run_hmc(self.rs.split("4hmc-{}".format(self.traj)))
+            self.run_hmc(self.rs.split(f"4hmc-{self.traj}"))
         self.traj += 1
 
     def update_masses_w_fit(self):
@@ -331,13 +321,11 @@ class HMC:
         self.field_av *= self.field_av
         self.field_av *= 1 / self.divisor
         self.field_sq_av -= self.field_av
-        q.field_double.set_ratio_double(
-            self.masses, self.field_force_cor, self.field_sq_av
-        )
+        self.masses.assign_ratio(self.field_force_cor, self.field_sq_av)
         # After multiplying the ratio of force_mod_av/field_mod_av by
         # (pi/2)**(-2), we have our estimated masses
         self.masses *= 4 / np.pi**2
-        self.masses_est @= self.masses
+        self.masses_est.assign(self.masses)
         # A safer method for estimating the masses away from equilibrium
         self.force_mod_av *= 1.0 / self.divisor / self.mass_force_coef
         # Choose the larger of the two choices
@@ -345,15 +333,14 @@ class HMC:
         self.aux2.set_unit()
         self.aux2 *= 0.01
         self.choose_larger(self.masses, self.aux2)
-        #
         self.reset_fit_variables()
 
     def choose_larger(self, field1, field2):
         # TODO: Make a more efficient, safer way to do it
-        q.field_double.less_than_double(field1, field2, self.mask)
+        self.mask.assign_less_than(field1, field2)
         field2 *= self.mask
         self.aux1.set_unit()
-        q.field_double.less_than_double(self.mask, self.aux1, self.mask)
+        self.mask.assign_less_than(self.mask, self.aux1)
         field1 *= self.mask
         field1 += field2
 
@@ -372,8 +359,8 @@ class HMC:
 
     def load_masses(self):
         filename = self.find_latest_date(f"output_data/masses_{self.fileidwc}.field")
-        if not filename == "":
-            self.masses.load_double(filename)
+        if filename != "":
+            self.masses.load(filename)
             self.masses_loaded = True
         else:
             self.masses.set_unit()
@@ -387,7 +374,7 @@ class HMC:
                 f"output_data/fields/hmc_pions_traj_*_{self.fileidwc_no_version}.field"
             )
         self.init_length += self.traj - 1
-        if not filename == "":
+        if filename != "":
             self.field.load(filename)
             # If a field is loaded, avoid running any trajectories
             # without a metropolis accept/reject step
@@ -396,7 +383,7 @@ class HMC:
             self.field.set_unit()
 
     def save_field(self):
-        self.field.get_field().save_double(
+        self.field.get_field().save(
             f"output_data/fields/hmc_pions_traj_{self.traj}_{self.fileid}.field"
         )
 
@@ -458,14 +445,13 @@ class HMC:
         self.estimate_masses = True
         # Keep using the same estimated masses for every trajectory
         # in this block
-        self.run_hmc(self.rs.split("hmc-est-mass{}".format(self.traj)))
+        self.run_hmc(self.rs.split(f"hmc-est-mass{self.traj}"))
         self.vevs.append(self.field.glb_sum()[0, 0].item() / self.V)
 
     @q.timer_verbose
     def run_hmc(self, rs):
         # Create a copy of the scalar field
         self.f0.set_field(self.field.get_field())
-        #
         momentum = Field_fft(self.field.geo, self.mult)
         #
         # Create a random momentum field, distributed according to a
@@ -523,7 +509,6 @@ class HMC:
         # Sum over delta_h for every parallel node (each node handles part
         # of the lattice)
         delta_h = q.glb_sum(delta_h)
-        #
         return delta_h
 
     @q.timer_verbose
@@ -546,15 +531,15 @@ class HMC:
             else:
                 field.hmc_evolve(self.action, momentum, self.masses, lam * dt)
             if self.safe_estimate_masses:
-                q.field_double.set_abs_from_complex(self.aux1, force.get_field_ft())
+                self.aux1.assign_abs(force.get_field_ft())
                 self.force_mod_av += self.aux1
-                q.field_double.set_abs_from_complex(self.aux1, field.get_field_ft())
+                self.aux1.assign_abs(field.get_field_ft())
                 self.field_mod_av += self.aux1
                 self.divisor += 1
             if self.estimate_masses:
-                q.field_double.set_double_from_complex(self.aux1, field.get_field_ft())
+                self.aux1.assign_real_part(field.get_field_ft())
                 self.field_av += self.aux1
-                q.field_double.set_double_from_complex(self.aux2, force.get_field_ft())
+                self.aux2.assign_real_part(force.get_field_ft())
                 self.force_av += self.aux2
                 self.aux2 *= self.aux1
                 self.field_force_cor += self.aux2
@@ -566,17 +551,14 @@ class HMC:
     def sm_evolve(self, field_init, momentum, fg_dt, dt):
         # Evolve the momentum field according to the given action using the
         # force gradient algorithm
-        field = q.Field(q.ElemTypeRealD, field_init.geo, self.mult)
-        field @= field_init.get_field()
+        field = q.Field(q.DataType.RealD, field_init.geo, self.mult)
+        field.assign(field_init.get_field())
         force = Field_fft(field_init.geo, self.mult)
         force.hmc_set_force(self.action, field)
-        #
         force.multiply(fg_dt)
         field += force.get_field()
         force.multiply(1 / fg_dt)
-        #
         force.hmc_set_force(self.action, field)
-        #
         force.multiply(-dt)
         momentum.add(force.get_field())
         force.multiply(-1 / dt)
@@ -607,9 +589,7 @@ class HMC:
         # true if we decided to accept.
         flag = flag_d > 0.5
         q.displayln_info(
-            "metropolis_accept: flag={:d} with accept_prob={:.1f}% delta_h={:.16f} traj={:d}".format(
-                flag, accept_prob * 100.0, delta_h, traj
-            )
+            f"metropolis_accept: flag={flag:d} with accept_prob={accept_prob * 100.0:.1f}% delta_h={delta_h:.16f} traj={traj:d}"
         )
         return flag, accept_prob
 
@@ -617,16 +597,16 @@ class HMC:
         q.displayln_info(msg)
         q.displayln_info(
             [
-                masses.get_elem_xg(q.Coordinate([0, 0, 0, 0]), 0)[:].item(),
-                masses.get_elem_xg(q.Coordinate([1, 0, 0, 0]), 0)[:].item(),
-                masses.get_elem_xg(q.Coordinate([4, 0, 0, 0]), 0)[:].item(),
+                masses.get_xg(q.Coordinate([0, 0, 0, 0]), 0)[:].item(),
+                masses.get_xg(q.Coordinate([1, 0, 0, 0]), 0)[:].item(),
+                masses.get_xg(q.Coordinate([4, 0, 0, 0]), 0)[:].item(),
             ]
         )
         q.displayln_info(
             [
-                masses.get_elem_xg(q.Coordinate([0, 0, 0, 0]), 1)[:].item(),
-                masses.get_elem_xg(q.Coordinate([1, 0, 0, 0]), 1)[:].item(),
-                masses.get_elem_xg(q.Coordinate([4, 0, 0, 0]), 1)[:].item(),
+                masses.get_xg(q.Coordinate([0, 0, 0, 0]), 1)[:].item(),
+                masses.get_xg(q.Coordinate([1, 0, 0, 0]), 1)[:].item(),
+                masses.get_xg(q.Coordinate([4, 0, 0, 0]), 1)[:].item(),
             ]
         )
 
@@ -655,7 +635,6 @@ class Measurements:
         self.ax_cur_timeslices_pred = []
         # Stores the timeslice sums of the polar-coordinate fields
         self.polar_timeslices = []
-        #
         self.kinematic_ms = [
             [1, 0, 0, 0],
             [0, 1, 0, 0],
@@ -675,12 +654,10 @@ class Measurements:
             [0, 0, 3, 0],
         ]
         self.timeslices_m = []
-        #
         self.fields = []
         self.forces = []
         self.fields_pred = []
         self.momentums = []
-        #
         self.psq_dist_center = 0
         self.phi_dist_center = 0
         self.phi_sq_dist = [0.0] * 64
@@ -690,14 +667,14 @@ class Measurements:
         # Create fields to store only the high modes
         self.hm_field = Field_fft(field_geo, 4)
         # Create a field to store the "spherical" version of the field
-        self.polar_field = q.Field(q.ElemTypeRealD, field_geo, multiplicity)
+        self.polar_field = q.Field(q.DataType.RealD, field_geo, multiplicity)
         # Auxillary fields for use in calculations
-        self.auxc = q.Field(q.ElemTypeComplexD, field_geo, multiplicity)
-        self.auxd = q.Field(q.ElemTypeRealD, field_geo, multiplicity)
+        self.auxc = q.Field(q.DataType.ComplexD, field_geo, multiplicity)
+        self.auxd = q.Field(q.DataType.RealD, field_geo, multiplicity)
         # Create the geometry for the axial current field
         geo_cur = q.Geometry(total_site)
         # This field will store the calculated axial currents
-        self.axial_current = q.Field(q.ElemTypeRealD, geo_cur, 3)
+        self.axial_current = q.Field(q.DataType.RealD, geo_cur, 3)
         # Create fields to project out momentum states
         self.mom_factors = []
         geo_m = q.Geometry(total_site)
@@ -718,45 +695,39 @@ class Measurements:
         self.phi_list.append([field_sum[i] / hmc.field.V for i in range(hmc.mult)])
         field_sum = hmc.field_predicted.get_field().glb_sum()[0]
         self.phi_pred_list.append([field_sum[i] / hmc.field.V for i in range(hmc.mult)])
-        #
         self.momentums.append(hmc.init_momentum.get_representatives_ft())
         self.fields_pred.append(hmc.field_predicted.get_representatives_ft())
         self.fields.append(hmc.f0.get_representatives_ft())
-        #
-        self.timeslices.append(hmc.field.get_field().glb_sum_tslice().to_numpy())
+        self.timeslices.append(np.array(hmc.field.get_field().glb_sum_tslice()))
         self.timeslices_pred.append(
-            hmc.field_predicted.get_field().glb_sum_tslice().to_numpy()
+            np.array(hmc.field_predicted.get_field().glb_sum_tslice())
         )
-        #
         self.hm_field.set_field_ft(hmc.field.get_field_ft())
         self.hm_field.remove_low_modes()
-        self.hm_timeslices.append(self.hm_field.get_field().glb_sum_tslice().to_numpy())
-        #
+        self.hm_timeslices.append(np.array(self.hm_field.get_field().glb_sum_tslice()))
         self.hm_field.set_field_ft(hmc.field_predicted.get_field_ft())
         self.hm_field.remove_low_modes()
         self.hm_timeslices_pred.append(
-            self.hm_field.get_field().glb_sum_tslice().to_numpy()
+            np.array(self.hm_field.get_field().glb_sum_tslice())
         )
-        #
         hmc.action.get_polar_field(self.polar_field, hmc.field.get_field())
-        self.polar_timeslices.append(self.polar_field.glb_sum_tslice().to_numpy())
-        #
+        self.polar_timeslices.append(np.array(self.polar_field.glb_sum_tslice()))
         tslices_m = []
         for m in self.mom_factors:
-            q.field_double.set_complex_from_double(self.auxc, hmc.field.get_field())
+            self.auxc.assign_complex_from_real(hmc.field.get_field())
             self.auxc *= m
-            tslices_m.append(self.auxc.glb_sum_tslice().to_numpy())
+            tslices_m.append(np.array(self.auxc.glb_sum_tslice()))
         self.timeslices_m.append(tslices_m)
         #
         # Calculate the axial current of the current field configuration
         # and save it in axial_current
         hmc.action.axial_current_node(self.axial_current, hmc.field.get_field())
-        self.ax_cur_timeslices.append(self.axial_current.glb_sum_tslice().to_numpy())
+        self.ax_cur_timeslices.append(np.array(self.axial_current.glb_sum_tslice()))
         hmc.action.axial_current_node(
             self.axial_current, hmc.field_predicted.get_field()
         )
         self.ax_cur_timeslices_pred.append(
-            self.axial_current.glb_sum_tslice().to_numpy()
+            np.array(self.axial_current.glb_sum_tslice())
         )
         #
         # Update lists that give histograms of phi, phi^2, and theta distributions
@@ -769,8 +740,8 @@ class Measurements:
             field = hmc.field.get_field()
             if not self.psq_dist_center:
                 self.psq_dist_center = self.psq_list[-1]
-                q.field_double.set_complex_from_double(self.auxc, field)
-                q.field_double.set_abs_from_complex(self.auxd, self.auxc)
+                self.auxc.assign_complex_from_real(field)
+                self.auxd.assign_abs(self.auxc)
                 field_sum_abs = self.auxd.glb_sum()[0]
                 phi_abs = [field_sum_abs[i] / hmc.field.V for i in range(hmc.mult)]
                 self.phi_dist_center = (phi_abs[1] + phi_abs[2] + phi_abs[3]) / 3.0
@@ -778,7 +749,7 @@ class Measurements:
                 for y in range(hmc.total_site[1]):
                     for z in range(hmc.total_site[2]):
                         for t in range(hmc.total_site[3]):
-                            elems = field.get_elems_xg(q.Coordinate([x, y, z, t]))[0]
+                            elems = field.get_xg(q.Coordinate([x, y, z, t]))[0]
                             self.update_phi_sq_dist(elems, hmc.V)
                             self.update_phi_i_dist(np.abs(elems[1]), hmc.V)
                             self.update_phi_i_dist(np.abs(elems[2]), hmc.V)
@@ -885,7 +856,6 @@ class Measurements:
                 self.fields.extend(data["fields"])
                 self.momentums.extend(data["momentums"])
                 self.fields_pred.extend(data["field_pred"])
-                #
                 self.psq_dist_center = data["psq_dist_center"]
                 self.phi_dist_center = data["phi_dist_center"]
                 self.phi_sq_dist = [
@@ -1008,7 +978,7 @@ def parse_args():
 @q.timer_verbose
 def main():
     sys_args = parse_args()
-    #
+    os.makedirs("output_data/fields", exist_ok=True)
     total_site = sys_args.total_site
     mult = sys_args.mult
     m_sq = sys_args.m_sq
@@ -1024,10 +994,8 @@ def main():
     block_length = sys_args.block_length
     num_blocks = sys_args.num_blocks
     final_block_length = sys_args.final_block_length
-    #
     version = "3-1"
     date = datetime.datetime.now().date()
-    #
     hmc = HMC(
         m_sq,
         lmbd,
@@ -1052,7 +1020,6 @@ def main():
     # If observables have been saved from a previous calculation (on the
     # same day), then load that file first
     measurements.load()
-    #
     while hmc.traj <= n_traj:
         # Run the HMC algorithm to update the field configuration
         hmc.run_traj()
@@ -1060,7 +1027,6 @@ def main():
         q.displayln_info("vev: ")
         q.displayln_info(hmc.vev)
         measurements.measure(hmc)
-        #
         if hmc.traj % sys_args.save_frequency == 0:
             hmc.save_field()
             measurements.save()
@@ -1069,7 +1035,6 @@ def main():
     # started where this one left off
     hmc.save_field()
     measurements.save()
-    #
     phi0_vev = np.mean(measurements.phi_list[int(n_traj / 2) :], axis=0)[0]
     phi_sq_vev = np.mean(measurements.psq_list[int(n_traj / 2) :])
     q.json_results_append("vacuum expectation value of phi_0", phi0_vev, 1e-2)

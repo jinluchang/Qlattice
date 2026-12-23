@@ -50,8 +50,8 @@ All `run_*` functions follow a **lazy-evaluation** pattern: they return a callab
 | `eig` | Eigenvectors for deflation (from `run_eig`) |
 | `psel` | Point selection (`q.PointsSelection`) |
 | `fsel` | Field selection (`q.FieldSelection`) |
-| `psel_prob` | Point selection with probability weights (`q.SelectedPoints` with `ElemTypeRealD`) |
-| `fsel_prob` | Field selection with probability weights (`q.SelectedField` with `ElemTypeRealD`) |
+| `psel_prob` | Point selection with probability weights (`q.SelectedPoints` with `DataType.RealD`) |
+| `fsel_prob` | Field selection with probability weights (`q.SelectedField` with `DataType.RealD`) |
 | `wi` | Wall-source index list: list of `(idx, tslice, inv_type, inv_acc)` tuples |
 | `sfw` | Selected-field writer (`q.open_fields(..., "a")`) |
 | `qar_sp` | QAR archive for point-selected props (`q.open_qar_info(...)`) |
@@ -116,7 +116,7 @@ Generates sparse (sampled) wall-source propagators by loading full wsrc data or 
 
 ### `run_f_weight_from_wsrc_prop_full(job_tag, traj)`
 
-Computes importance-sampling weights from full wall-source propagator norms. Returns `get_f_weight` callable that yields a `q.Field(q.ElemTypeRealD, geo, 1)` with per-site weights averaged around 1.
+Computes importance-sampling weights from full wall-source propagator norms. Returns `get_f_weight` callable that yields a `q.Field(q.DataType.RealD, geo, 1)` with per-site weights averaged around 1.
 
 **Algorithm:**
 1. Loads `qnorm_field` from full wsrc data for both light and strange quarks
@@ -148,7 +148,7 @@ Generates a reproducible uniform random field in [0, 1) used for stochastic sele
 
 **Output:** `{job_tag}/field-selection-weight/traj-{traj}/f-rand-01.field`
 
-**Returns:** `get_f_rand_01` callable yielding `q.Field(q.ElemTypeRealD, geo, 1)`.
+**Returns:** `get_f_rand_01` callable yielding `q.Field(q.DataType.RealD, geo, 1)`.
 
 ### `run_fsel_prob(job_tag, traj, *, get_f_rand_01, get_f_weight)`
 
@@ -166,7 +166,7 @@ Creates the field selection (stochastic spatial sampling) with probability weigh
 - `{job_tag}/field-selection/traj-{traj}.field`
 - `{job_tag}/field-selection-weight/traj-{traj}/fsel-prob.sfield`
 
-**Returns:** `get_fsel_prob` callable yielding `q.SelectedField(q.ElemTypeRealD, fsel, 1)`.
+**Returns:** `get_fsel_prob` callable yielding `q.SelectedField(q.DataType.RealD, fsel, 1)`.
 
 ### `run_psel_prob(job_tag, traj, *, get_f_rand_01, get_f_weight, tag=None)`
 
@@ -181,7 +181,7 @@ Creates the point selection with probability weights. Same algorithm as `run_fse
 - `{job_tag}/psel_{tag}/traj-{traj}/psel.lati` (with tag)
 - `{job_tag}/psel_{tag}/traj-{traj}/psel-prob.lat` (with tag)
 
-**Returns:** `get_psel_prob` callable yielding `q.SelectedPoints(q.ElemTypeRealD, psel, 1)`.
+**Returns:** `get_psel_prob` callable yielding `q.SelectedPoints(q.DataType.RealD, psel, 1)`.
 
 ### `run_fsel_from_fsel_prob(get_fsel_prob)` / `run_psel_from_psel_prob(get_psel_prob)`
 
@@ -262,7 +262,7 @@ See [`qlat_lat_data`](../qlat-utils/qlat_lat_data.md) and the
 
 Computes the AMA-corrected average HVP field from point-source HVP data, incorporating probability weights and source-position shifting.
 
-**Returns:** `hvp_average` — `q.Field(q.ElemTypeComplexD, geo, 16)`.
+**Returns:** `hvp_average` — `q.Field(q.DataType.ComplexD, geo, 16)`.
 
 ### `run_hvp_average(job_tag, traj, *, inv_type, get_psel_prob)`
 
@@ -270,7 +270,7 @@ Wrapper that loads or computes the average HVP field.
 
 **Output:** `{job_tag}/hvp-average/traj-{traj}/hvp_average_{flavor}.field`
 
-**Returns:** `load` callable yielding `q.Field(q.ElemTypeComplexD, geo, 16)`.
+**Returns:** `load` callable yielding `q.Field(q.DataType.ComplexD, geo, 16)`.
 
 (random-u-1-volume-source-propagators)=
 ## Random U(1) Volume-Source Propagators
@@ -281,7 +281,7 @@ Generates reproducible random U(1) fields for both `fsel` and `psel` source type
 
 **Output:** `{job_tag}/field-rand-u1/traj-{traj}/`
 
-**Returns:** `get_field_rand_u1_dict` callable yielding a dict with keys `"fsel-src"`, `"fsel-src-dag"`, `"psel-src"`, `"psel-src-dag"`, each mapping to a `q.Field` with `ElemTypeComplexD`.
+**Returns:** `get_field_rand_u1_dict` callable yielding a dict with keys `"fsel-src"`, `"fsel-src-dag"`, `"psel-src"`, `"psel-src-dag"`, each mapping to a `q.Field` with `DataType.ComplexD`.
 
 ### `run_prop_sparse_rand_u1_src(job_tag, traj, *, inv_type, get_gf, get_psel, get_fsel, get_field_rand_u1_dict, get_psel_list=None, get_fsel_psel_list=None, get_eig=None)`
 

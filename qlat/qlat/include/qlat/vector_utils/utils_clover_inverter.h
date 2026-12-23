@@ -961,10 +961,10 @@ inline void quda_clover_inverter::setup_clover(const double kappa,
           72;  // real numbers per block-diagonal clover matrix
       ////size_t host_clover_data_type_size = (cpu_prec ==
       /// QUDA_DOUBLE_PRECISION) ? sizeof(double) : sizeof(float);
-      Int host_clover_data_type_size = sizeof(qudaC::Complex) / 2;
+      Int host_clover_data_type_size = sizeof(qudaC::ComplexD) / 2;
       ////size_t host_spinor_data_type_size = (cpu_prec ==
       /// QUDA_DOUBLE_PRECISION) ? sizeof(double) : sizeof(float);
-      Int host_spinor_data_type_size = sizeof(qudaC::Complex) / 2;
+      Int host_spinor_data_type_size = sizeof(qudaC::ComplexD) / 2;
       //
       QUDA_clover.resize(V * clover_site_size * host_clover_data_type_size);
       QUDA_clover_inv.resize(V * clover_site_size * host_spinor_data_type_size);
@@ -1150,7 +1150,7 @@ inline void quda_clover_inverter::do_inv(Ty* res, Ty* src, const double kappa,
   // ctmp0 = quda::ColorSpinorField::Create(cs_cpu);
   // ctmp1 = quda::ColorSpinorField::Create(cs_cpu);
   // qudaMemcpy((void*)ctmp0->data(), (void*)(*gsrc).data(), ctmp0->Volume() *
-  // spinor_site_size * sizeof(quda::Complex), qudaMemcpyDeviceToHost);
+  // spinor_site_size * sizeof(qudaC::ComplexD), qudaMemcpyDeviceToHost);
   //
   Qassert(fermion_type == 0);
   //
@@ -1167,8 +1167,8 @@ inline void quda_clover_inverter::do_inv(Ty* res, Ty* src, const double kappa,
   //*ctmp1 = *gresH;
   //
   // qudaMemcpy((void*)(*gres).data(), (void*)ctmp1->data(), ctmp0->Volume() *
-  // spinor_site_size * sizeof(quda::Complex), qudaMemcpyHostToDevice); for(Int
-  // si=0;si<(*gsrc).CompositeDim();si++)
+  // spinor_site_size * sizeof(qudaC::ComplexD), qudaMemcpyHostToDevice);
+  // for(Int si=0;si<(*gsrc).CompositeDim();si++)
   //{
   //   invertQuda((void*) (*gres).Component(si).data(), (void*)
   //   (*gsrc).Component(si).data(), &inv_param);

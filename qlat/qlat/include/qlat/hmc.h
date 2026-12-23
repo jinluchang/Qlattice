@@ -94,6 +94,154 @@ void set_anti_hermitian_matrix_from_basis(FieldT<ColorMatrix>& fc,
 void set_basis_from_anti_hermitian_matrix(FieldT<RealD>& basis,
                                           const FieldT<ColorMatrix>& fc);
 
+// Erased handle overloads.
+inline void set_rand_gauge_momentum(Field& gm, const RealD sigma,
+                                    const RngState& rs)
+{
+  set_rand_gauge_momentum(
+      reinterpret_cast<GaugeMomentum&>(gm.as_typed<ColorMatrix>()), sigma, rs);
+}
+
+inline void set_rand_gauge_momentum(Field& gm, const Field& mf,
+                                    const RngState& rs)
+{
+  set_rand_gauge_momentum(
+      reinterpret_cast<GaugeMomentum&>(gm.as_typed<ColorMatrix>()),
+      mf.as_typed<RealD>(), rs);
+}
+
+inline RealD gm_hamilton_node(const Field& gm)
+{
+  return gm_hamilton_node(
+      reinterpret_cast<const GaugeMomentum&>(gm.as_typed<ColorMatrix>()));
+}
+
+inline RealD gm_hamilton_node(const Field& gm, const Field& mf)
+{
+  return gm_hamilton_node(
+      reinterpret_cast<const GaugeMomentum&>(gm.as_typed<ColorMatrix>()),
+      mf.as_typed<RealD>());
+}
+
+inline RealD gf_hamilton_node(const Field& gf, const GaugeAction& ga)
+{
+  return gf_hamilton_node(
+      reinterpret_cast<const GaugeField&>(gf.as_typed<ColorMatrix>()), ga);
+}
+
+inline void gf_evolve(Field& gf, const Field& gm, const RealD step_size)
+{
+  gf_evolve(reinterpret_cast<GaugeField&>(gf.as_typed<ColorMatrix>()),
+            reinterpret_cast<const GaugeMomentum&>(gm.as_typed<ColorMatrix>()),
+            step_size);
+}
+
+inline void gf_evolve_dual(Field& gf, const Field& gm_dual,
+                           const RealD step_size)
+{
+  gf_evolve_dual(
+      reinterpret_cast<GaugeField&>(gf.as_typed<ColorMatrix>()),
+      reinterpret_cast<const GaugeMomentum&>(gm_dual.as_typed<ColorMatrix>()),
+      step_size);
+}
+
+inline void gf_evolve(Field& gf, const Field& gm, const Field& mf,
+                      const RealD step_size)
+{
+  gf_evolve(reinterpret_cast<GaugeField&>(gf.as_typed<ColorMatrix>()),
+            reinterpret_cast<const GaugeMomentum&>(gm.as_typed<ColorMatrix>()),
+            mf.as_typed<RealD>(), step_size);
+}
+
+inline void gf_evolve_dual(Field& gf, const Field& gm_dual,
+                           const Field& mf_dual, const RealD step_size)
+{
+  gf_evolve_dual(
+      reinterpret_cast<GaugeField&>(gf.as_typed<ColorMatrix>()),
+      reinterpret_cast<const GaugeMomentum&>(gm_dual.as_typed<ColorMatrix>()),
+      mf_dual.as_typed<RealD>(), step_size);
+}
+
+inline void field_color_matrix_exp(Field& fc, const Field& fc1,
+                                   const ComplexD coef)
+{
+  field_color_matrix_exp(fc.as_typed<ColorMatrix>(),
+                         fc1.as_typed<ColorMatrix>(), coef);
+}
+
+inline void field_color_matrix_mul(Field& fc, const Field& fc1,
+                                   const Field& fc2)
+{
+  field_color_matrix_mul(fc.as_typed<ColorMatrix>(),
+                         fc1.as_typed<ColorMatrix>(),
+                         fc2.as_typed<ColorMatrix>());
+}
+
+inline void set_gm_force(Field& gm_force, const Field& gf,
+                         const GaugeAction& ga)
+{
+  set_gm_force(
+      reinterpret_cast<GaugeMomentum&>(gm_force.as_typed<ColorMatrix>()),
+      reinterpret_cast<const GaugeField&>(gf.as_typed<ColorMatrix>()), ga);
+}
+
+inline void gm_apply_gauge_transformation(Field& gm, const Field& gm0,
+                                          const Field& gt, const bool is_dagger)
+{
+  gm_apply_gauge_transformation(
+      reinterpret_cast<GaugeMomentum&>(gm.as_typed<ColorMatrix>()),
+      reinterpret_cast<const GaugeMomentum&>(gm0.as_typed<ColorMatrix>()),
+      reinterpret_cast<const GaugeTransform&>(gt.as_typed<ColorMatrix>()),
+      is_dagger);
+}
+
+inline void set_gm_force_dual(Field& gm_force_dual, const Field& gf,
+                              const Field& gm_force)
+{
+  set_gm_force_dual(
+      reinterpret_cast<GaugeMomentum&>(gm_force_dual.as_typed<ColorMatrix>()),
+      reinterpret_cast<const GaugeField&>(gf.as_typed<ColorMatrix>()),
+      reinterpret_cast<const GaugeMomentum&>(gm_force.as_typed<ColorMatrix>()));
+}
+
+inline RealD project_gauge_transform(Field& gm, Field& gm_dual, const Field& mf,
+                                     const Field& mf_dual)
+{
+  return project_gauge_transform(
+      reinterpret_cast<GaugeMomentum&>(gm.as_typed<ColorMatrix>()),
+      reinterpret_cast<GaugeMomentum&>(gm_dual.as_typed<ColorMatrix>()),
+      mf.as_typed<RealD>(), mf_dual.as_typed<RealD>());
+}
+
+inline void set_gauge_transform_momentum(Field& gm, Field& gm_dual,
+                                         const Field& gtm)
+{
+  set_gauge_transform_momentum(
+      reinterpret_cast<GaugeMomentum&>(gm.as_typed<ColorMatrix>()),
+      reinterpret_cast<GaugeMomentum&>(gm_dual.as_typed<ColorMatrix>()),
+      gtm.as_typed<ColorMatrix>());
+}
+
+inline void dot_gauge_momentum(Field& f, const Field& gm1, const Field& gm2)
+{
+  dot_gauge_momentum(
+      f.as_typed<RealD>(),
+      reinterpret_cast<const GaugeMomentum&>(gm1.as_typed<ColorMatrix>()),
+      reinterpret_cast<const GaugeMomentum&>(gm2.as_typed<ColorMatrix>()));
+}
+
+inline void set_anti_hermitian_matrix_from_basis(Field& fc, const Field& basis)
+{
+  set_anti_hermitian_matrix_from_basis(fc.as_typed<ColorMatrix>(),
+                                       basis.as_typed<RealD>());
+}
+
+inline void set_basis_from_anti_hermitian_matrix(Field& basis, const Field& fc)
+{
+  set_basis_from_anti_hermitian_matrix(basis.as_typed<RealD>(),
+                                       fc.as_typed<ColorMatrix>());
+}
+
 // -------------------
 
 }  // namespace qlat

@@ -87,4 +87,44 @@ void set_gm_force_propagated_from_flow_step(GaugeMomentum& gm_force_propagated,
                                             const GaugeField& gf0_ext,
                                             const FlowStepInfo& fsi);
 
+// Erased handle overloads.
+inline void gf_flow(Field& gf, const Field& gf0, const FlowInfo& fi)
+{
+  gf_flow(reinterpret_cast<GaugeField&>(gf.as_typed<ColorMatrix>()),
+          reinterpret_cast<const GaugeField&>(gf0.as_typed<ColorMatrix>()), fi);
+}
+
+inline void gf_flow_inv(Field& gf, const Field& gf1, const FlowInfo& fi)
+{
+  gf_flow_inv(reinterpret_cast<GaugeField&>(gf.as_typed<ColorMatrix>()),
+              reinterpret_cast<const GaugeField&>(gf1.as_typed<ColorMatrix>()),
+              fi);
+}
+
+inline RealD gf_hamilton_flowed_node(const Field& gf0, const GaugeAction& ga,
+                                     const FlowInfo& fi)
+{
+  return gf_hamilton_flowed_node(
+      reinterpret_cast<const GaugeField&>(gf0.as_typed<ColorMatrix>()), ga, fi);
+}
+
+inline void set_gm_force_flowed(Field& gm_force, const Field& gf0,
+                                const GaugeAction& ga, const FlowInfo& fi)
+{
+  set_gm_force_flowed(
+      reinterpret_cast<GaugeMomentum&>(gm_force.as_typed<ColorMatrix>()),
+      reinterpret_cast<const GaugeField&>(gf0.as_typed<ColorMatrix>()), ga, fi);
+}
+
+inline void set_gm_force_flowed_no_det(Field& gm_force,
+                                       const Field& gm_force_pre,
+                                       const Field& gf0, const FlowInfo& fi)
+{
+  set_gm_force_flowed_no_det(
+      reinterpret_cast<GaugeMomentum&>(gm_force.as_typed<ColorMatrix>()),
+      reinterpret_cast<const GaugeMomentum&>(
+          gm_force_pre.as_typed<ColorMatrix>()),
+      reinterpret_cast<const GaugeField&>(gf0.as_typed<ColorMatrix>()), fi);
+}
+
 }  // namespace qlat

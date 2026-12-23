@@ -158,8 +158,6 @@ using ComplexD = ComplexT<RealD>;
 
 using ComplexF = ComplexT<RealF>;
 
-using Complex = ComplexT<Real>;
-
 template <typename M>
 qacc constexpr bool is_complex()
 {

@@ -70,15 +70,15 @@ Return the additional coupling parameter (alpha).
 
 ### Action and Energy Methods
 
-#### `action_node(sf: FieldBase) -> float`
+#### `action_node(sf: Field) -> float`
 
 Compute the scalar action contribution on the local MPI node for field `sf`.
 
-#### `sum_sq(sf: FieldBase) -> float`
+#### `sum_sq(sf: Field) -> float`
 
 Return the sum of squared field values on the local node.
 
-#### `hmc_m_hamilton_node(sf: FieldBase, masses: FieldBase) -> float`
+#### `hmc_m_hamilton_node(sf: Field, masses: Field) -> float`
 
 Compute the Hamiltonian contribution from the kinetic (momentum) term on the
 local node. `sf` is the momentum field and `masses` provides the
@@ -88,12 +88,12 @@ mode-dependent mass factors.
 
 ### HMC Molecular-Dynamics Methods
 
-#### `hmc_set_force(sm_force: FieldBase, sf: FieldBase)`
+#### `hmc_set_force(sm_force: Field, sf: Field)`
 
 Write the molecular-dynamics force derived from the action into `sm_force`,
 evaluated at field configuration `sf`.
 
-#### `hmc_field_evolve(sf_ft: FieldBase, sm_ft: FieldBase, masses: FieldBase, step_size: float)`
+#### `hmc_field_evolve(sf_ft: Field, sm_ft: Field, masses: Field, step_size: float)`
 
 Advance the field (in Fourier space) by one leapfrog step:
 
@@ -102,21 +102,21 @@ Advance the field (in Fourier space) by one leapfrog step:
 - `masses` — mode-dependent mass factors
 - `step_size` — integrator step size
 
-#### `hmc_estimate_mass(masses: FieldBase, field_ft: FieldBase, force_ft: FieldBase, phi0: float)`
+#### `hmc_estimate_mass(masses: Field, field_ft: Field, force_ft: Field, phi0: float)`
 
 Estimate an effective mass for the Fourier-accelerated integrator based on the
 current field and force.
 
-#### `hmc_set_rand_momentum(sm_complex: FieldBase, masses: FieldBase, rs: RngState)`
+#### `hmc_set_rand_momentum(sm_complex: Field, masses: Field, rs: RngState)`
 
 Fill `sm_complex` with Gaussian random momenta drawn from `rs`, scaled by
 `masses`.
 
-#### `hmc_predict_field(field_ft: FieldBase, momentum_ft: FieldBase, masses: FieldBase, vev_sigma: float)`
+#### `hmc_predict_field(field_ft: Field, momentum_ft: Field, masses: Field, vev_sigma: float)`
 
 Predict the evolved field from the current momentum and mass factors.
 
-#### `to_mass_factor(sin_domega: FieldBase) -> FieldBase`
+#### `to_mass_factor(sin_domega: Field) -> Field`
 
 Convert the `sin_domega` field into a mass-factor field used by the
 Fourier-accelerated integrator.
@@ -125,11 +125,11 @@ Fourier-accelerated integrator.
 
 ### Field Conversion Methods
 
-#### `set_complex_from_double(cf: FieldBase, sf: FieldBase)`
+#### `set_complex_from_double(cf: Field, sf: Field)`
 
 Convert a real-valued field `sf` into a complex-valued field `cf`.
 
-#### `set_double_from_complex(sf: FieldBase, cf: FieldBase)`
+#### `set_double_from_complex(sf: Field, cf: Field)`
 
 Convert a complex-valued field `cf` into a real-valued field `sf`.
 
@@ -137,12 +137,12 @@ Convert a complex-valued field `cf` into a real-valued field `sf`.
 
 ### Axial Current and Polar Field
 
-#### `axial_current_node(axial_current: FieldBase, sf: FieldBase)`
+#### `axial_current_node(axial_current: Field, sf: Field)`
 
 Compute the axial current on the local node from field `sf` and store the
 result in `axial_current`.
 
-#### `get_polar_field(polar_field: FieldBase, field: FieldBase)`
+#### `get_polar_field(polar_field: Field, field: Field)`
 
 Decompose `field` into radial and angular (polar) components, storing the
 result in `polar_field`.
@@ -175,7 +175,7 @@ q.begin_with_mpi([[1, 1, 1, 1]])
 total_site = q.Coordinate([4, 4, 4, 8])
 geo = q.Geometry(total_site)
 sa = q.ScalarAction(m_sq=0.1, lmbd=1.0, alpha=0.0)
-sf = q.Field(q.ElemTypeRealD, geo, 1)
+sf = q.Field(q.DataType.RealD, geo, 1)
 sf.set_zero()
 
 action = sa.action_node(sf)

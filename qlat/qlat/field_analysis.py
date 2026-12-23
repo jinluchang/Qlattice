@@ -12,8 +12,7 @@ import numpy as np
 class q:
     from qlat_utils import (
         Coordinate,
-        ElemTypeComplexD,
-        ElemTypeRealD,
+        DataType,
         cache_call,
         get_fname,
         set_zero,
@@ -25,8 +24,7 @@ class q:
         Geometry,
         mk_fft,
     )
-    from .field_base import FieldBase
-    from .field_types import Field
+    from .field import Field
 
 @q.timer
 def mk_shift_xg_idx_arr(total_site, xg_shift, geo=None):
@@ -185,7 +183,7 @@ def mk_field_smear_mom_kernel(total_site, radius):
     r"""
     return f
     ``radius`` is the smear radius in lattice unit.
-    ``f.ctype is q.ElemTypeRealD and isinstance(f, q.FieldBase)``
+    ``f.dtype is q.DataType.RealD and isinstance(f, q.Field)``
     ``isinstance(total_site, tuple)``
     ``f.total_site == q.Coordinate(total_site)``
     #
@@ -195,9 +193,9 @@ def mk_field_smear_mom_kernel(total_site, radius):
     assert isinstance(total_site, tuple)
     total_site = q.Coordinate(total_site)
     geo = q.Geometry(total_site)
-    f = q.Field(dtype=q.ElemTypeRealD, geo=geo, multiplicity=1)
+    f = q.Field(q.DataType.RealD, geo, 1)
     xg_arr = geo.xg_arr
-    q.set_zero(f)
+    f.set_zero()
     total_site_arr = total_site.to_numpy()
     xg_arr = geo.xg_arr()
     assert f[:, 0].shape == xg_arr[:, 0].shape
@@ -220,7 +218,7 @@ def mk_field_smear_mom_kernel_spatial(total_site, radius):
     r"""
     return f
     ``radius`` is the smear radius in lattice unit.
-    ``f.ctype is q.ElemTypeRealD and isinstance(f, q.FieldBase)``
+    ``f.dtype is q.DataType.RealD and isinstance(f, q.Field)``
     ``isinstance(total_site, tuple)``
     ``f.total_site == q.Coordinate(total_site)``
     #
@@ -238,8 +236,8 @@ def mk_field_smear_mom_kernel_spatial(total_site, radius):
     assert isinstance(total_site, tuple)
     total_site = q.Coordinate(total_site)
     geo = q.Geometry(total_site)
-    f = q.Field(dtype=q.ElemTypeRealD, geo=geo, multiplicity=1)
-    q.set_zero(f)
+    f = q.Field(q.DataType.RealD, geo, 1)
+    f.set_zero()
     total_site_arr = total_site.to_numpy()
     xg_arr = geo.xg_arr()
     if radius == np.inf:
@@ -261,7 +259,7 @@ def mk_sphere_sum_mom_kernel(total_site, radius, is_only_spatial):
     r"""
     return f
     ``radius`` is the smear radius in lattice unit.
-    ``f.ctype is q.ElemTypeRealD and isinstance(f, q.FieldBase)``
+    ``f.dtype is q.DataType.RealD and isinstance(f, q.Field)``
     ``isinstance(total_site, tuple)``
     ``f.total_site == q.Coordinate(total_site)``
     #
@@ -271,8 +269,8 @@ def mk_sphere_sum_mom_kernel(total_site, radius, is_only_spatial):
     assert isinstance(total_site, tuple)
     total_site = q.Coordinate(total_site)
     geo = q.Geometry(total_site)
-    f = q.Field(dtype=q.ElemTypeComplexD, geo=geo, multiplicity=1)
-    q.set_zero(f)
+    f = q.Field(q.DataType.ComplexD, geo, 1)
+    f.set_zero()
     total_site_arr = total_site.to_numpy()
     if radius == np.inf:
         f[:] = 1
@@ -300,7 +298,7 @@ def mk_sphere_sum_mom_kernel(total_site, radius, is_only_spatial):
         True, is_normalizing=False, is_only_spatial=is_only_spatial, mode_fft=mode_fft
     )
     f_f = fft_f * f
-    f = q.Field(dtype=q.ElemTypeRealD, geo=geo, multiplicity=1)
+    f = q.Field(q.DataType.RealD, geo, 1)
     f[:] = f_f[:].real
     return f
 
@@ -326,7 +324,7 @@ def sphere_sum_field(field, radius, *, is_only_spatial=False):
     ftmp = fft1 * field
     ftmp *= fk
     ftmp = fft2 * ftmp
-    summed_field @= ftmp
+    summed_field.assign(ftmp)
     return summed_field
 
 @q.timer
@@ -362,7 +360,7 @@ def field_smear(field, radius, num_step=1, *, spatial_only=False):
         ftmp = fft1 * smeared_field
         ftmp *= fk
         ftmp = fft2 * ftmp
-        smeared_field @= ftmp
+        smeared_field.assign(ftmp)
     return smeared_field
 
 @q.timer
@@ -372,14 +370,14 @@ def field_convolution(f1, f2, idx1=None, idx2=None, *, is_only_spatial=False):
     where
     ff[xg_rel] = \sum_{xg} f2[xg + xg_rel, idx2] * f1[xg, idx1]
     #
-    f1.ctype is q.ElemTypeComplexD
-    f1.ctype is q.ElemTypeComplexD
+    f1.dtype is q.DataType.ComplexD
+    f1.dtype is q.DataType.ComplexD
     len(idx1) == len(idx2)
     """
-    assert isinstance(f1, q.FieldBase)
-    assert isinstance(f2, q.FieldBase)
-    assert f1.ctype is q.ElemTypeComplexD
-    assert f2.ctype is q.ElemTypeComplexD
+    assert isinstance(f1, q.Field)
+    assert isinstance(f2, q.Field)
+    assert f1.dtype is q.DataType.ComplexD
+    assert f2.dtype is q.DataType.ComplexD
     geo = f1.geo
     assert geo.total_site == f2.geo.total_site
     if idx1 is None and idx2 is None:
@@ -398,7 +396,7 @@ def field_convolution(f1, f2, idx1=None, idx2=None, *, is_only_spatial=False):
     )
     f_f2 = fft_f * f2
     f_f1 = fft_b * f1
-    f_ff = q.Field(dtype=q.ElemTypeComplexD, geo=geo, multiplicity=len(idx1))
+    f_ff = q.Field(q.DataType.ComplexD, geo, len(idx1))
     f_ff[:] = f_f2[:, idx2] * f_f1[:, idx1]
     if is_only_spatial:
         f_ff *= geo.total_site[3] / geo.total_volume

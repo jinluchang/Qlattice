@@ -862,7 +862,7 @@ inline void probe_metadata()
                    "logical ndim exceeds 32",
                "reject logical ndim > 32");
     check_into(ok,
-               check_consistency(too_many, static_cast<DataType>(7)) ==
+               check_consistency(too_many, DataType::ColorMatrix) ==
                    "invalid dtype value",
                "reject invalid dtype before ndim");
     LatInfo overflow;
@@ -976,11 +976,10 @@ inline void probe_lat_parser()
                                   "TypeError"),
                "illegal target cast complex to float");
     std::string c5 = PROBE_GOLDEN_S;
-    check_into(
-        ok,
-        expect_invalid_tag([&] { a.load_str(c5, static_cast<DataType>(0)); },
-                           "ValueError"),
-        "invalid target dtype");
+    check_into(ok,
+               expect_invalid_tag([&] { a.load_str(c5, DataType::None); },
+                                  "ValueError"),
+               "invalid target dtype");
   }
   {
     LatData a;
@@ -1289,10 +1288,7 @@ inline void probe_mpi_load()
     LatData obj = make_const_any(DataType::Int, source_info, 0, 0, 17);
     const std::string before = obj.save_str();
     const bool threw = expect_runtime_tag(
-        [&] {
-          obj.load(path_valid,
-                   std::optional<DataType>(static_cast<DataType>(0)));
-        },
+        [&] { obj.load(path_valid, std::optional<DataType>(DataType::None)); },
         "ValueError");
     check_into(errors_ok, threw, "MPI load invalid target status 1");
     check_into(errors_ok, obj.save_str() == before,

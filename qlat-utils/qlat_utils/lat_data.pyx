@@ -26,6 +26,7 @@ __all__ = [
     "LatData",
     "DEFAULT_DTYPE",
     "SUPPORTED_DTYPES",
+    "LAT_DATA_EXTENSIONS",
     "mk_lat_data",
     "load_lat_data",
 ]
@@ -33,13 +34,25 @@ __all__ = [
 DEFAULT_DTYPE = DataType.ComplexD
 
 SUPPORTED_DTYPES = (
-    DataType.ComplexD,
     DataType.RealD,
-    DataType.ComplexF,
     DataType.RealF,
+    DataType.ComplexD,
+    DataType.ComplexF,
     DataType.Long,
     DataType.Int,
+    DataType.Char,
 )
+
+# Recommended file extensions for the `.lat` family; Char is additive `.latc`.
+LAT_DATA_EXTENSIONS = {
+    "RealD": ".lat",
+    "RealF": ".lat",
+    "ComplexD": ".lat",
+    "ComplexF": ".lat",
+    "Long": ".lat",
+    "Int": ".lat",
+    "Char": ".latc",
+}
 
 _DTYPE_MEMBER_NAMES = tuple(dt.to_str() for dt in SUPPORTED_DTYPES)
 
@@ -668,6 +681,9 @@ cdef class LatData:
         content = self.xx.save_str()
         return cc.as_bytes_std(content)
 
+    def to_bytes(self):
+        return self.save_str()
+
     def load(self, path, *, dtype=None):
         return _load_collective_impl(self, path, dtype, "load")
 
@@ -793,7 +809,9 @@ cdef class LatData:
         cdef Py_ssize_t a
         cdef bint is_complex = bool(self.xx.is_complex())
         cdef object dtype_name = _dtype_member_name_from_enum(self.xx.dtype)
-        cdef bint is_integer = (dtype_name == "Int" or dtype_name == "Long")
+        cdef bint is_integer = (
+            dtype_name == "Int" or dtype_name == "Long" or
+            dtype_name == "Char")
         cdef object header = "# "
         cdef object arr
         cdef object shape

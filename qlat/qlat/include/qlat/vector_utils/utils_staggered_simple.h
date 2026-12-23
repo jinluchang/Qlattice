@@ -61,20 +61,20 @@ struct StaggeredSimpleGeometry {
 // boundary factors and setup-time link scaling. Coordinate wrapping therefore
 // adds no phase. Internal vectors use [color][checkerboard site]; public native
 // QUDA vectors must enter/leave through import_public/export_public.
-template <typename Real>
+template <typename Scalar>
 struct StaggeredSimpleOperator {
-  using Complex = ComplexT<Real>;
   StaggeredSimpleGeometry geometry;
-  vector_gpu<Complex> links, odd, even;
-  vector_gpu<Complex> batch_odd, batch_even;
+  vector_gpu<ComplexT<Scalar>> links, odd, even;
+  vector_gpu<ComplexT<Scalar>> batch_odd, batch_even;
   Int batch_rhs = 0;
-  vector_gpu<Complex> cg_buffers;
-  Real shift = Real(0.0);
+  vector_gpu<ComplexT<Scalar>> cg_buffers;
+  Scalar shift = Scalar(0.0);
   double effective_shift = 0;
-  static_assert(std::is_same_v<Real, float> || std::is_same_v<Real, double> ||
-                    std::is_same_v<Real, RealDD>,
+  static_assert(std::is_same_v<Scalar, float> ||
+                    std::is_same_v<Scalar, double> ||
+                    std::is_same_v<Scalar, RealDD>,
                 "Unsupported solver precision");
-  using real_type = Real;
+  using real_type = Scalar;
 
   explicit StaggeredSimpleOperator(quda_inverter& qinv)
   {
@@ -134,9 +134,10 @@ struct StaggeredSimpleOperator {
     if (count != Long(links.size()))
       throw std::invalid_argument(
           "Standalone staggered gauge import has an incorrect element count");
-    Complex* dest = links.data();
+    ComplexT<Scalar>* dest = links.data();
     qacc_for(i, count, {
-      dest[i] = Complex(Real(source[i].real()), Real(source[i].imag()));
+      dest[i] =
+          ComplexT<Scalar>(Scalar(source[i].real()), Scalar(source[i].imag()));
     });
   }
   Long get_vsize() const { return geometry.sites * 3; }
@@ -149,9 +150,9 @@ struct StaggeredSimpleOperator {
           "nonnegative");
     const double mass = std::sqrt(offset / 4.0);
     effective_shift = 4.0 * mass * mass;
-    shift = Real(effective_shift);
+    shift = Scalar(effective_shift);
   }
-  void set_buf_pointers(vectorGeneric<Complex*>& buffers, Int mrh = 1)
+  void set_buf_pointers(vectorGeneric<ComplexT<Scalar>*>& buffers, Int mrh = 1)
   {
     if (mrh != 1)
       throw std::invalid_argument(
@@ -162,7 +163,7 @@ struct StaggeredSimpleOperator {
       buffers[i] = cg_buffers.data() + i * get_vsize();
   }
   template <typename Layout>
-  void import_public(Complex* out, const ComplexD* in,
+  void import_public(ComplexT<Scalar>* out, const ComplexD* in,
                      const Layout& layout) const
   {
     const Long sites = geometry.sites;
@@ -171,11 +172,11 @@ struct StaggeredSimpleOperator {
       const Long site = i % sites;
       const ComplexD value =
           in[layout.template public_index<ComplexD>(site, color, sites)];
-      out[i] = Complex(Real(value.real()), Real(value.imag()));
+      out[i] = ComplexT<Scalar>(Scalar(value.real()), Scalar(value.imag()));
     });
   }
   template <typename Layout>
-  void export_public(ComplexD* out, const Complex* in,
+  void export_public(ComplexD* out, const ComplexT<Scalar>* in,
                      const Layout& layout) const
   {
     const Long sites = geometry.sites;
@@ -189,7 +190,8 @@ struct StaggeredSimpleOperator {
   // output_parity identifies destination sites, source has opposite parity.
   // dslash itself requires disjoint buffers; multi() supports arbitrary
   // aliases.
-  void dslash(Complex* out, const Complex* in, Int output_parity) const
+  void dslash(ComplexT<Scalar>* out, const ComplexT<Scalar>* in,
+              Int output_parity) const
   {
     if (output_parity != 0 && output_parity != 1)
       throw std::invalid_argument(
@@ -199,21 +201,21 @@ struct StaggeredSimpleOperator {
           "Standalone parity Dslash requires disjoint input/output buffers");
     const auto g = geometry;
     const Long sites = g.sites;
-    const Complex* gauge = links.data();
+    const ComplexT<Scalar>* gauge = links.data();
     qacc_for(i, 3 * sites, {
       const Int row = Int(i / sites);
       const Long site = i % sites;
       const Long full = g.full_index(site, output_parity);
-      Complex sum(Real(0.0), Real(0.0));
+      ComplexT<Scalar> sum(Scalar(0.0), Scalar(0.0));
       for (Int mu = 0; mu < 4; ++mu) {
         const Long forward = g.neighbor(full, mu, 1),
                    backward = g.neighbor(full, mu, -1);
         const Long here = Long(output_parity) * sites + site;
         const Long back = Long(1 - output_parity) * sites + backward / 2;
         for (Int col = 0; col < 3; ++col) {
-          const Complex u = gauge[(here * 4 + mu) * 9 + row * 3 + col];
-          const Complex v = gauge[(back * 4 + mu) * 9 + col * 3 + row];
-          const Complex ud(v.real(), cg_real_neg(v.imag()));
+          const ComplexT<Scalar> u = gauge[(here * 4 + mu) * 9 + row * 3 + col];
+          const ComplexT<Scalar> v = gauge[(back * 4 + mu) * 9 + col * 3 + row];
+          const ComplexT<Scalar> ud(v.real(), cg_real_neg(v.imag()));
           sum = cg_complex_add(
               sum, cg_complex_mul(u, in[Long(col) * sites + forward / 2]));
           sum = cg_complex_sub(
@@ -223,12 +225,12 @@ struct StaggeredSimpleOperator {
       out[i] = sum;
     });
   }
-  void multi(Complex* out, const Complex* in)
+  void multi(ComplexT<Scalar>* out, const ComplexT<Scalar>* in)
   {
     dslash(odd.data(), in, 1);
     dslash(even.data(), odd.data(), 0);
-    const Complex* dd = even.data();
-    const Real mass_term = shift;
+    const ComplexT<Scalar>* dd = even.data();
+    const Scalar mass_term = shift;
     const Long count = get_vsize();
     qacc_for(i, count, {
       out[i] = cg_complex_sub(cg_complex_scale(mass_term, in[i]), dd[i]);
@@ -247,8 +249,8 @@ struct StaggeredSimpleOperator {
     batch_rhs = rhs;
   }
   // Vectors use [RHS][color][checkerboard site], while every RHS shares links.
-  void dslash_batch(Complex* out, const Complex* in, Int output_parity,
-                    Int rhs) const
+  void dslash_batch(ComplexT<Scalar>* out, const ComplexT<Scalar>* in,
+                    Int output_parity, Int rhs) const
   {
     if (output_parity != 0 && output_parity != 1)
       throw std::invalid_argument(
@@ -263,22 +265,22 @@ struct StaggeredSimpleOperator {
           "buffers");
     const auto g = geometry;
     const Long sites = g.sites, length = 3 * sites;
-    const Complex* gauge = links.data();
+    const ComplexT<Scalar>* gauge = links.data();
     qacc_for(i, Long(rhs) * length, {
       const Long base = (i / length) * length, index = i % length;
       const Int row = Int(index / sites);
       const Long site = index % sites;
       const Long full = g.full_index(site, output_parity);
-      Complex sum(Real(0.0), Real(0.0));
+      ComplexT<Scalar> sum(Scalar(0.0), Scalar(0.0));
       for (Int mu = 0; mu < 4; ++mu) {
         const Long forward = g.neighbor(full, mu, 1),
                    backward = g.neighbor(full, mu, -1);
         const Long here = Long(output_parity) * sites + site;
         const Long back = Long(1 - output_parity) * sites + backward / 2;
         for (Int col = 0; col < 3; ++col) {
-          const Complex u = gauge[(here * 4 + mu) * 9 + row * 3 + col];
-          const Complex v = gauge[(back * 4 + mu) * 9 + col * 3 + row];
-          const Complex ud(v.real(), cg_real_neg(v.imag()));
+          const ComplexT<Scalar> u = gauge[(here * 4 + mu) * 9 + row * 3 + col];
+          const ComplexT<Scalar> v = gauge[(back * 4 + mu) * 9 + col * 3 + row];
+          const ComplexT<Scalar> ud(v.real(), cg_real_neg(v.imag()));
           sum = cg_complex_add(
               sum,
               cg_complex_mul(u, in[base + Long(col) * sites + forward / 2]));
@@ -290,7 +292,7 @@ struct StaggeredSimpleOperator {
       out[i] = sum;
     });
   }
-  void multi_batch(Complex* out, const Complex* in, Int rhs)
+  void multi_batch(ComplexT<Scalar>* out, const ComplexT<Scalar>* in, Int rhs)
   {
     const Long count = Long(rhs) * get_vsize();
     if (rhs <= 0 || rhs > batch_rhs || batch_odd.size() < size_t(count) ||
@@ -299,9 +301,9 @@ struct StaggeredSimpleOperator {
           "Standalone staggered batch must be prepared before application");
     dslash_batch(batch_odd.data(), in, 1, rhs);
     dslash_batch(batch_even.data(), batch_odd.data(), 0, rhs);
-    Complex* result = batch_odd.data();
-    const Complex* dd = batch_even.data();
-    const Real mass_term = shift;
+    ComplexT<Scalar>* result = batch_odd.data();
+    const ComplexT<Scalar>* dd = batch_even.data();
+    const Scalar mass_term = shift;
     qacc_for(i, count, {
       result[i] = cg_complex_sub(cg_complex_scale(mass_term, in[i]), dd[i]);
     });

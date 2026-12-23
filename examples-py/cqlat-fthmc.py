@@ -82,7 +82,7 @@ q.json_results_append("cqlat-fthmc: gf0 avg plaq", q.gf_avg_plaq(gf0), check_eps
 
 # --- a random anti-Hermitian gauge momentum built from a global basis array
 basis_arr_g = rand_real_arr(rs, "basis", latt_size + (4 * 8,))
-basis = q.Field(q.ElemTypeRealD, geo, 4 * 8)
+basis = q.Field(q.DataType.RealD, geo, 4 * 8)
 fill_field_from_global(basis, geo, basis_arr_g)
 gm_pre = q.GaugeMomentum(geo)
 q.set_anti_hermitian_matrix_from_basis(gm_pre, basis)

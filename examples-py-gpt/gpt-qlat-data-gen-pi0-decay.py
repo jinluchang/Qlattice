@@ -1634,7 +1634,7 @@ def auto_contract_pi0_jjp(job_tag, traj, get_get_prop, get_psel_prob, get_fsel_p
         ),
     )
     threshold = get_param(job_tag, "pi0_jjp_threshold")
-    u_rand_prob = q.SelectedField(q.ElemTypeRealD, fsel, 1)
+    u_rand_prob = q.SelectedField(q.DataType.RealD, fsel, 1)
     u_rand_prob.set_rand(
         q.RngState(f"auto_contract_pi0_jjp,{get_job_seed(job_tag)},{traj}"), 1.0, 0.0
     )
@@ -2051,7 +2051,7 @@ def auto_contract_tadpole_current(
     psel_prob_arr = psel_prob[:].ravel()
     xg_fsel_arr = fsel.to_psel_local()[:]
     xg_psel_arr = psel[:]
-    sf_tadpole_current = q.SelectedField(q.ElemTypeComplexD, fsel, len(expr_names))
+    sf_tadpole_current = q.SelectedField(q.DataType.ComplexD, fsel, len(expr_names))
     q.set_zero(sf_tadpole_current)
     sf_tadpole_current_arr = sf_tadpole_current[:]
     #
@@ -2112,7 +2112,7 @@ def auto_contract_tadpole_current(
     q.displayln_info(f"{fname}: timer_display for parallel_map_sum")
     q.timer_display()
     q.timer_merge()
-    sf_tadpole_current.save_double(get_save_path(fn))
+    sf_tadpole_current.save(get_save_path(fn))
     q.json_results_append(
         f"{fname}: sf_tadpole_current sig",
         q.get_data_sig(sf_tadpole_current, q.RngState()),
@@ -2164,7 +2164,7 @@ def auto_contract_pi0_current(
     sf_pi0_current_list = []
     sf_pi0_current_arr_list = []
     for t_src in range(t_size):
-        sf = q.SelectedField(q.ElemTypeComplexD, fsel, len(expr_names))
+        sf = q.SelectedField(q.DataType.ComplexD, fsel, len(expr_names))
         q.set_zero(sf)
         sf_pi0_current_list.append(sf)
         sf_pi0_current_arr_list.append(sf[:])
@@ -2250,7 +2250,7 @@ def auto_contract_pi0_current(
     for t_src in range(t_size):
         sf = sf_pi0_current_list[t_src]
         tag = f"sf_pi0_current ; t_src={t_src}"
-        sf.save_double(sfw, tag)
+        sf.save(sfw, tag)
     sfw.close()
     q.qrename_info(get_save_path(fn + ".acc"), get_save_path(fn))
     sig_arr = np.zeros(
@@ -2326,15 +2326,15 @@ def auto_contract_pi0_gg_disc(
     total_volume = geo.total_volume
     r_list = get_r_list(job_tag)
     r_sq_interp_idx_coef_list = get_r_sq_interp_idx_coef_list(job_tag)
-    sf_tadpole_current = q.SelectedField(q.ElemTypeComplexD, fsel)
-    sf_tadpole_current.load_double(fn_tadpole_current)
+    sf_tadpole_current = q.SelectedField(q.DataType.ComplexD, fsel)
+    sf_tadpole_current.load(fn_tadpole_current)
     assert sf_tadpole_current.multiplicity == len(tadpole_current_expr_names)
     sfr = q.open_fields(fn_pi0_current, "r")
     sf_pi0_current_list = []
     for t_src in range(t_size):
-        sf = q.SelectedField(q.ElemTypeComplexD, fsel)
+        sf = q.SelectedField(q.DataType.ComplexD, fsel)
         tag = f"sf_pi0_current ; t_src={t_src}"
-        sf.load_double(sfr, tag)
+        sf.load(sfr, tag)
         sf_pi0_current_list.append(sf)
         assert sf.multiplicity == len(pi0_current_expr_names)
     sfr.close()
@@ -2361,7 +2361,7 @@ def auto_contract_pi0_gg_disc(
     # compute zero distance counts sum
     zero_dis_counts_sum_t_1_arr = np.zeros(t_size, dtype=np.float64)
     zero_dis_counts_sum_no_correction_t_1_arr = np.zeros(t_size, dtype=np.float64)
-    sf_count = q.SelectedField(q.ElemTypeRealD, fsel, 1)
+    sf_count = q.SelectedField(q.DataType.RealD, fsel, 1)
     for t_src in range(t_size):
         sf_count[:] = (
             fsel_prob_arr[:, None]
@@ -2378,24 +2378,24 @@ def auto_contract_pi0_gg_disc(
         zero_dis_counts_sum_no_correction_t_1_arr += np.roll(tslice_sum, -t_src)
     # Convert tadpole to field
     f_tadpole_current = q.Field(
-        q.ElemTypeComplexD, geo, sf_tadpole_current.multiplicity
+        q.DataType.ComplexD, geo, sf_tadpole_current.multiplicity
     )
     q.set_zero(f_tadpole_current)
-    f_tadpole_current @= sf_tadpole_current
+    f_tadpole_current.assign(sf_tadpole_current)
     # Convert pi0 current list to field list
     f_pi0_current_list = []
     for t_src in range(t_size):
         sf = sf_pi0_current_list[t_src]
-        f = q.Field(q.ElemTypeComplexD, geo, sf.multiplicity)
+        f = q.Field(q.DataType.ComplexD, geo, sf.multiplicity)
         q.set_zero(f)
-        f @= sf
+        f.assign(sf)
         f_pi0_current_list.append(f)
     # make new pi0 current field list based on pi0_current_sep (t_1)
     xg_arr = geo.xg_arr()
     t_arr = xg_arr[:, 3]
     f_pi0_current_sep_list = []
     for pi0_current_sep in range(t_size):
-        f = q.Field(q.ElemTypeComplexD, geo, sf.multiplicity)
+        f = q.Field(q.DataType.ComplexD, geo, sf.multiplicity)
         q.set_zero(f)
         for t_src in range(t_size):
             f_src = f_pi0_current_list[t_src]

@@ -134,11 +134,11 @@ def run_prop_rand_vol_u1_src(
         prop_sol = inv * prop_src
         s_prop = q.SelProp(fsel)
         ps_prop = q.PselProp(psel)
-        s_prop @= prop_sol
-        ps_prop @= prop_sol
-        qar_sp.write(f"{tag}.lat", "", ps_prop.save_str(), skip_if_exist=True)
-        fu1.save_float_from_double(sfw, f"{tag} ; fu1", skip_if_exist=True)
-        s_prop.save_float_from_double(sfw, tag, skip_if_exist=True)
+        s_prop.assign(prop_sol)
+        ps_prop.assign(prop_sol)
+        qar_sp.write(f"{tag}.lat", "", ps_prop.to_bytes(), skip_if_exist=True)
+        fu1.save(sfw, f"{tag} ; fu1", skip_if_exists=True, precision="float")
+        s_prop.save(sfw, tag, skip_if_exists=True, precision="float")
         qar_sp.flush()
         sfw.flush()
     #

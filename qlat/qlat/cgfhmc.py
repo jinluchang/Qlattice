@@ -13,8 +13,8 @@ trajectory with two extra ingredients:\n
    momentum, so the pair ``(gf, gm)`` stays a canonical pair and the kinetic
    energy is invariant under the fixing::\n
        (gt, info) = fix_landau_gauge(gf, ...)
-       gf @= gt * gf        # field
-       gm @= gt * gm        # momentum (same transform, adjoint action)\n
+       gf.assign(gt * gf        # field)
+       gm.assign(gt * gm        # momentum (same transform, adjoint action)\n)
 2. **Partial momentum refresh** after every complete MD step, with a
    mode-dependent Fourier coefficient ``c(k)``::\n
        P_k <- sqrt(1 - c(k)^2) * P_k + c(k) * xi_k\n
@@ -201,7 +201,7 @@ class q:
     from .gauge_fixing import (
         fix_landau_gauge,
     )
-    from .field_utils_utils import (
+    from .field_utils import (
         mk_fft,
     )
 
@@ -1014,7 +1014,8 @@ def partial_refresh_momentum_mode(gm, rng, c_field):
     rng : RngState
         RNG stream for this call.
     c_field : numpy.ndarray
-        Real array shaped like the lattice giving ``c(k)`` on the mode grid.
+        RealD (float64) array shaped like the lattice giving ``c(k)`` on the
+        mode grid.
         It is passed through :func:`regularize_c_field`, so the ``[0, 1]`` and
         ``c(-k) = c(k)`` preconditions are guaranteed rather than silently
         repaired elsewhere.\n
@@ -1081,7 +1082,7 @@ def partial_refresh_momentum_mode(gm, rng, c_field):
             keep.reshape((-1,) + (1,) * (p_k_arr.ndim - 1)) * p_k_arr
             + c_loc.reshape((-1,) + (1,) * (p_k_arr.ndim - 1)) * x_k_arr
         )
-        gm @= fft_b * p_k
+        gm.assign(fft_b * p_k)
     k_after = float(q.gm_hamilton_node(gm))
     dk = float(q.glb_sum_double(k_after - k_before))
     return True, dk, info
@@ -1160,9 +1161,9 @@ def _cgfhmc_evolve_pure_gauge(
         # fix_landau_gauge does NOT mutate gf: it returns (gt, info) with
         # gt * gf the fixed field, copied into the existing buffer so the
         # caller's proposal object sees the update.
-        gf @= gt * gf
+        gf.assign(gt * gf)
         # Canonical: rotate the momentum with the SAME gt (adjoint action).
-        gm @= gt * gm
+        gm.assign(gt * gm)
         if fix_records is not None:
             fix_records.append(
                 {
@@ -1241,7 +1242,7 @@ def run_hmc_cgfhmc_pure_gauge(
         Trajectory number (used to split the RNG).
     rs : RngState
     c_field : numpy.ndarray, optional
-        Real ``c(k)`` field shaped like the lattice (``total_site`` order),
+        RealD ``c(k)`` field shaped like the lattice (``total_site`` order),
         the fresh-noise weight of the partial momentum refresh, applied
         unchanged on **every** MD step.  Build it with
         :func:`generate_c_field` (or :func:`regularize_c_field`).  Exactly one
@@ -1337,7 +1338,7 @@ def run_hmc_cgfhmc_pure_gauge(
     rs = rs.split(f"{traj}")
     geo = gf.geo
     gf0 = type(gf)(geo)
-    gf0 @= gf
+    gf0.assign(gf)
     gm = q.GaugeMomentum(geo)
     gm.set_rand(rs.split("set_rand_gauge_momentum"), 1.0)
     fix_records = []
@@ -1371,7 +1372,7 @@ def run_hmc_cgfhmc_pure_gauge(
     )
     if flag or is_always_accept:
         q.displayln_info(f"{fname}: update gf (traj={traj})")
-        gf @= gf0
+        gf.assign(gf0)
     if info_out is not None:
         n_iters = [r["n_iter"] for r in fix_records]
         divs = [r["divergence"] for r in fix_records]

@@ -1,9 +1,12 @@
 #include <qlat/core.h>
 
+#include <cstddef>
 #include <stdexcept>
 #include <type_traits>
 #include <utility>
 #include <variant>
+
+#include "field-dispatch.h"
 
 namespace qlat
 {  //
@@ -11,220 +14,67 @@ namespace qlat
 namespace
 {  //
 
-template <typename Enum>
-void throw_invalid_field_elem_type(const Enum elem_type)
-{
-  throw std::invalid_argument(
-      "ValueError: Field: invalid field element type '" +
-      std::to_string(static_cast<std::uint32_t>(elem_type)) + "'");
-}
-
 FieldPayload make_field_payload(const FieldElemType elem_type)
 {
-  switch (elem_type) {
-    case FieldElemType::ColorMatrix:
-      return FieldPayload(std::in_place_type<FieldT<ColorMatrix>>);
-    case FieldElemType::WilsonMatrix:
-      return FieldPayload(std::in_place_type<FieldT<WilsonMatrix>>);
-    case FieldElemType::NonRelWilsonMatrix:
-      return FieldPayload(std::in_place_type<FieldT<NonRelWilsonMatrix>>);
-    case FieldElemType::IsospinMatrix:
-      return FieldPayload(std::in_place_type<FieldT<IsospinMatrix>>);
-    case FieldElemType::SpinMatrix:
-      return FieldPayload(std::in_place_type<FieldT<SpinMatrix>>);
-    case FieldElemType::WilsonVector:
-      return FieldPayload(std::in_place_type<FieldT<WilsonVector>>);
-    case FieldElemType::ComplexD:
-      return FieldPayload(std::in_place_type<FieldT<ComplexD>>);
-    case FieldElemType::ComplexF:
-      return FieldPayload(std::in_place_type<FieldT<ComplexF>>);
-    case FieldElemType::RealD:
-      return FieldPayload(std::in_place_type<FieldT<RealD>>);
-    case FieldElemType::RealF:
-      return FieldPayload(std::in_place_type<FieldT<RealF>>);
-    case FieldElemType::Long:
-      return FieldPayload(std::in_place_type<FieldT<Long>>);
-    case FieldElemType::Int:
-      return FieldPayload(std::in_place_type<FieldT<Int>>);
-    case FieldElemType::Char:
-      return FieldPayload(std::in_place_type<FieldT<Char>>);
-    case FieldElemType::Coordinate:
-      return FieldPayload(std::in_place_type<FieldT<Coordinate>>);
-    case FieldElemType::CoordinateD:
-      return FieldPayload(std::in_place_type<FieldT<CoordinateD>>);
-    case FieldElemType::None:
-      break;
+  if (!is_valid_field_elem_type(elem_type)) {
+    throw std::invalid_argument(
+        field_detail::invalid_field_elem_type_message(elem_type));
   }
-  throw_invalid_field_elem_type(elem_type);
-  return FieldPayload(std::in_place_type<FieldT<ComplexD>>);
+  return field_detail::visit_field_elem_type(
+      elem_type, [](auto tag) -> FieldPayload {
+        using M = typename decltype(tag)::type;
+        return FieldPayload(std::in_place_type<FieldT<M>>);
+      });
 }
 
 SelectedFieldPayload make_selected_field_payload(const FieldElemType elem_type)
 {
-  switch (elem_type) {
-    case FieldElemType::ColorMatrix:
-      return SelectedFieldPayload(
-          std::in_place_type<SelectedFieldT<ColorMatrix>>);
-    case FieldElemType::WilsonMatrix:
-      return SelectedFieldPayload(
-          std::in_place_type<SelectedFieldT<WilsonMatrix>>);
-    case FieldElemType::NonRelWilsonMatrix:
-      return SelectedFieldPayload(
-          std::in_place_type<SelectedFieldT<NonRelWilsonMatrix>>);
-    case FieldElemType::IsospinMatrix:
-      return SelectedFieldPayload(
-          std::in_place_type<SelectedFieldT<IsospinMatrix>>);
-    case FieldElemType::SpinMatrix:
-      return SelectedFieldPayload(
-          std::in_place_type<SelectedFieldT<SpinMatrix>>);
-    case FieldElemType::WilsonVector:
-      return SelectedFieldPayload(
-          std::in_place_type<SelectedFieldT<WilsonVector>>);
-    case FieldElemType::ComplexD:
-      return SelectedFieldPayload(std::in_place_type<SelectedFieldT<ComplexD>>);
-    case FieldElemType::ComplexF:
-      return SelectedFieldPayload(std::in_place_type<SelectedFieldT<ComplexF>>);
-    case FieldElemType::RealD:
-      return SelectedFieldPayload(std::in_place_type<SelectedFieldT<RealD>>);
-    case FieldElemType::RealF:
-      return SelectedFieldPayload(std::in_place_type<SelectedFieldT<RealF>>);
-    case FieldElemType::Long:
-      return SelectedFieldPayload(std::in_place_type<SelectedFieldT<Long>>);
-    case FieldElemType::Int:
-      return SelectedFieldPayload(std::in_place_type<SelectedFieldT<Int>>);
-    case FieldElemType::Char:
-      return SelectedFieldPayload(std::in_place_type<SelectedFieldT<Char>>);
-    case FieldElemType::Coordinate:
-      return SelectedFieldPayload(
-          std::in_place_type<SelectedFieldT<Coordinate>>);
-    case FieldElemType::CoordinateD:
-      return SelectedFieldPayload(
-          std::in_place_type<SelectedFieldT<CoordinateD>>);
-    case FieldElemType::None:
-      break;
+  if (!is_valid_field_elem_type(elem_type)) {
+    throw std::invalid_argument(
+        field_detail::invalid_field_elem_type_message(elem_type));
   }
-  throw_invalid_field_elem_type(elem_type);
-  return SelectedFieldPayload(std::in_place_type<SelectedFieldT<ComplexD>>);
+  return field_detail::visit_field_elem_type(
+      elem_type, [](auto tag) -> SelectedFieldPayload {
+        using M = typename decltype(tag)::type;
+        return SelectedFieldPayload(std::in_place_type<SelectedFieldT<M>>);
+      });
 }
 
 SelectedPointsPayload make_selected_points_payload(
     const FieldElemType elem_type)
 {
-  switch (elem_type) {
-    case FieldElemType::ColorMatrix:
-      return SelectedPointsPayload(
-          std::in_place_type<SelectedPointsT<ColorMatrix>>);
-    case FieldElemType::WilsonMatrix:
-      return SelectedPointsPayload(
-          std::in_place_type<SelectedPointsT<WilsonMatrix>>);
-    case FieldElemType::NonRelWilsonMatrix:
-      return SelectedPointsPayload(
-          std::in_place_type<SelectedPointsT<NonRelWilsonMatrix>>);
-    case FieldElemType::IsospinMatrix:
-      return SelectedPointsPayload(
-          std::in_place_type<SelectedPointsT<IsospinMatrix>>);
-    case FieldElemType::SpinMatrix:
-      return SelectedPointsPayload(
-          std::in_place_type<SelectedPointsT<SpinMatrix>>);
-    case FieldElemType::WilsonVector:
-      return SelectedPointsPayload(
-          std::in_place_type<SelectedPointsT<WilsonVector>>);
-    case FieldElemType::ComplexD:
-      return SelectedPointsPayload(
-          std::in_place_type<SelectedPointsT<ComplexD>>);
-    case FieldElemType::ComplexF:
-      return SelectedPointsPayload(
-          std::in_place_type<SelectedPointsT<ComplexF>>);
-    case FieldElemType::RealD:
-      return SelectedPointsPayload(std::in_place_type<SelectedPointsT<RealD>>);
-    case FieldElemType::RealF:
-      return SelectedPointsPayload(std::in_place_type<SelectedPointsT<RealF>>);
-    case FieldElemType::Long:
-      return SelectedPointsPayload(std::in_place_type<SelectedPointsT<Long>>);
-    case FieldElemType::Int:
-      return SelectedPointsPayload(std::in_place_type<SelectedPointsT<Int>>);
-    case FieldElemType::Char:
-      return SelectedPointsPayload(std::in_place_type<SelectedPointsT<Char>>);
-    case FieldElemType::Coordinate:
-      return SelectedPointsPayload(
-          std::in_place_type<SelectedPointsT<Coordinate>>);
-    case FieldElemType::CoordinateD:
-      return SelectedPointsPayload(
-          std::in_place_type<SelectedPointsT<CoordinateD>>);
-    case FieldElemType::None:
-      break;
+  if (!is_valid_field_elem_type(elem_type)) {
+    throw std::invalid_argument(
+        field_detail::invalid_field_elem_type_message(elem_type));
   }
-  throw_invalid_field_elem_type(elem_type);
-  return SelectedPointsPayload(std::in_place_type<SelectedPointsT<ComplexD>>);
+  return field_detail::visit_field_elem_type(
+      elem_type, [](auto tag) -> SelectedPointsPayload {
+        using M = typename decltype(tag)::type;
+        return SelectedPointsPayload(std::in_place_type<SelectedPointsT<M>>);
+      });
 }
 
 }  // namespace
-
-bool is_valid_field_elem_type(const FieldElemType elem_type) noexcept
-{
-  return is_valid_dtype(elem_type);
-}
-
-std::string field_elem_type_name(const FieldElemType elem_type)
-{
-  if (elem_type == FieldElemType::None) {
-    return "None";
-  }
-  return dtype_name(elem_type);
-}
-
-FieldElemType field_elem_type_from_name(
-    const std::string& elem_type_name) noexcept
-{
-  return dtype_from_name(elem_type_name);
-}
-
-DataType field_elem_type_data_type(const FieldElemType elem_type) noexcept
-{
-  switch (elem_type) {
-    case FieldElemType::ColorMatrix:
-    case FieldElemType::WilsonMatrix:
-    case FieldElemType::NonRelWilsonMatrix:
-    case FieldElemType::IsospinMatrix:
-    case FieldElemType::SpinMatrix:
-    case FieldElemType::WilsonVector:
-    case FieldElemType::ComplexD:
-      return DataType::ComplexD;
-    case FieldElemType::ComplexF:
-      return DataType::ComplexF;
-    case FieldElemType::RealD:
-      return DataType::RealD;
-    case FieldElemType::RealF:
-      return DataType::RealF;
-    case FieldElemType::Long:
-      return DataType::Long;
-    case FieldElemType::Int:
-      return DataType::Int;
-    case FieldElemType::Char:
-    case FieldElemType::Coordinate:
-    case FieldElemType::CoordinateD:
-    case FieldElemType::None:
-      return DataType::None;
-  }
-  return DataType::None;
-}
 
 Field::Field()
     : data(std::in_place_type<FieldT<ComplexD>>),
       elem_type(FieldElemType::ComplexD)
 {
+  (void)field_elem_type_info(elem_type);
 }
 
 Field::Field(const FieldElemType elem_type_arg)
     : data(make_field_payload(elem_type_arg)), elem_type(elem_type_arg)
 {
+  field_detail::check_handle_metadata(*this, "Field::Field");
 }
 
 Field::Field(const Geometry& geo, const Int multiplicity,
              const FieldElemType elem_type_arg)
     : Field(elem_type_arg)
 {
-  std::visit([&](auto& f) { f.init(geo, multiplicity); }, data);
+  field_detail::visit_payload(
+      data, [&](auto& f, auto) { f.init(geo, multiplicity); });
 }
 
 Field& Field::operator=(const Field& other)
@@ -232,6 +82,7 @@ Field& Field::operator=(const Field& other)
   if (this == &other) {
     return *this;
   }
+  field_detail::check_handle_metadata(other, "Field::operator=");
   std::visit(
       [&](const auto& src) {
         using T = std::decay_t<decltype(src)>;
@@ -265,18 +116,49 @@ Int Field::get_multiplicity() const
   return std::visit([](const auto& f) { return f.multiplicity; }, data);
 }
 
+Long Field::get_n_sites() const
+{
+  field_detail::check_handle_metadata(*this, "Field::get_n_sites");
+  return std::visit(
+      [](const auto& f) -> Long {
+        if (f.multiplicity > 0) {
+          return static_cast<Long>(f.field.size()) / f.multiplicity;
+        }
+        return 0;
+      },
+      data);
+}
+
+std::size_t Field::get_sizeof_m() const
+{
+  const DataType dtype =
+      field_detail::checked_handle_dtype(*this, "Field::get_sizeof_m");
+  return field_elem_type_info(dtype).sizeof_m;
+}
+
+Coordinate Field::get_total_site() const { return get_geo().total_site(); }
+
 Geometry Field::get_geo() const
 {
-  return std::visit([](const auto& f) { return f.get_geo(); }, data);
+  return std::visit(
+      [](const auto& f) {
+        if (!f.initialized || f.geo.null()) {
+          return Geometry();
+        }
+        return f.get_geo();
+      },
+      data);
 }
 
 DataView Field::view()
 {
+  field_detail::check_handle_metadata(*this, "Field::view");
   return std::visit([](auto& f) { return f.view(); }, data);
 }
 
 DataView Field::view() const
 {
+  field_detail::check_handle_metadata(*this, "Field::view");
   return std::visit([](const auto& f) { return f.view(); }, data);
 }
 
@@ -284,11 +166,13 @@ SelectedField::SelectedField()
     : data(std::in_place_type<SelectedFieldT<ComplexD>>),
       elem_type(FieldElemType::ComplexD)
 {
+  (void)field_elem_type_info(elem_type);
 }
 
 SelectedField::SelectedField(const FieldElemType elem_type_arg)
     : data(make_selected_field_payload(elem_type_arg)), elem_type(elem_type_arg)
 {
+  field_detail::check_handle_metadata(*this, "SelectedField::SelectedField");
 }
 
 SelectedField::SelectedField(const FieldSelection& fsel, const Int multiplicity,
@@ -296,9 +180,11 @@ SelectedField::SelectedField(const FieldSelection& fsel, const Int multiplicity,
     : SelectedField(elem_type_arg)
 {
   if (multiplicity > 0) {
-    std::visit([&](auto& sf) { sf.init(fsel, multiplicity); }, data);
+    field_detail::visit_payload(
+        data, [&](auto& sf, auto) { sf.init(fsel, multiplicity); });
   } else {
-    std::visit([&](auto& sf) { share_field_selection(sf.fsel, fsel); }, data);
+    field_detail::visit_payload(
+        data, [&](auto& sf, auto) { share_field_selection(sf.fsel, fsel); });
   }
 }
 
@@ -307,6 +193,7 @@ SelectedField& SelectedField::operator=(const SelectedField& other)
   if (this == &other) {
     return *this;
   }
+  field_detail::check_handle_metadata(other, "SelectedField::operator=");
   std::visit(
       [&](const auto& src) {
         using T = std::decay_t<decltype(src)>;
@@ -345,18 +232,41 @@ Long SelectedField::get_n_elems() const
   return std::visit([](const auto& sf) { return sf.n_elems; }, data);
 }
 
+Long SelectedField::get_n_sites() const { return get_n_elems(); }
+
+std::size_t SelectedField::get_sizeof_m() const
+{
+  const DataType dtype =
+      field_detail::checked_handle_dtype(*this, "SelectedField::get_sizeof_m");
+  return field_elem_type_info(dtype).sizeof_m;
+}
+
+Coordinate SelectedField::get_total_site() const
+{
+  return get_geo().total_site();
+}
+
 Geometry SelectedField::get_geo() const
 {
-  return std::visit([](const auto& sf) { return sf.get_geo(); }, data);
+  return std::visit(
+      [](const auto& sf) {
+        if (!sf.initialized || sf.geo.null()) {
+          return Geometry();
+        }
+        return sf.get_geo();
+      },
+      data);
 }
 
 DataView SelectedField::view()
 {
+  field_detail::check_handle_metadata(*this, "SelectedField::view");
   return std::visit([](auto& sf) { return sf.view(); }, data);
 }
 
 DataView SelectedField::view() const
 {
+  field_detail::check_handle_metadata(*this, "SelectedField::view");
   return std::visit([](const auto& sf) { return sf.view(); }, data);
 }
 
@@ -375,12 +285,14 @@ SelectedPoints::SelectedPoints()
     : data(std::in_place_type<SelectedPointsT<ComplexD>>),
       elem_type(FieldElemType::ComplexD)
 {
+  (void)field_elem_type_info(elem_type);
 }
 
 SelectedPoints::SelectedPoints(const FieldElemType elem_type_arg)
     : data(make_selected_points_payload(elem_type_arg)),
       elem_type(elem_type_arg)
 {
+  field_detail::check_handle_metadata(*this, "SelectedPoints::SelectedPoints");
 }
 
 SelectedPoints::SelectedPoints(const PointsSelection& psel,
@@ -389,9 +301,11 @@ SelectedPoints::SelectedPoints(const PointsSelection& psel,
     : SelectedPoints(elem_type_arg)
 {
   if (multiplicity > 0) {
-    std::visit([&](auto& sp) { sp.init(psel, multiplicity); }, data);
+    field_detail::visit_payload(
+        data, [&](auto& sp, auto) { sp.init(psel, multiplicity); });
   } else {
-    std::visit([&](auto& sp) { share_points_selection(sp.psel, psel); }, data);
+    field_detail::visit_payload(
+        data, [&](auto& sp, auto) { share_points_selection(sp.psel, psel); });
   }
 }
 
@@ -400,9 +314,9 @@ SelectedPoints::SelectedPoints(const Long n_points, const Int multiplicity,
                                const FieldElemType elem_type_arg)
     : SelectedPoints(elem_type_arg)
 {
-  std::visit(
-      [&](auto& sp) { sp.init(n_points, multiplicity, points_dist_type); },
-      data);
+  field_detail::visit_payload(data, [&](auto& sp, auto) {
+    sp.init(n_points, multiplicity, points_dist_type);
+  });
 }
 
 SelectedPoints& SelectedPoints::operator=(const SelectedPoints& other)
@@ -410,6 +324,7 @@ SelectedPoints& SelectedPoints::operator=(const SelectedPoints& other)
   if (this == &other) {
     return *this;
   }
+  field_detail::check_handle_metadata(other, "SelectedPoints::operator=");
   std::visit(
       [&](const auto& src) {
         using T = std::decay_t<decltype(src)>;
@@ -448,18 +363,48 @@ Long SelectedPoints::get_n_points() const
   return std::visit([](const auto& sp) { return sp.n_points; }, data);
 }
 
+Long SelectedPoints::get_n_sites() const { return get_n_points(); }
+
+std::size_t SelectedPoints::get_sizeof_m() const
+{
+  const DataType dtype =
+      field_detail::checked_handle_dtype(*this, "SelectedPoints::get_sizeof_m");
+  return field_elem_type_info(dtype).sizeof_m;
+}
+
+Coordinate SelectedPoints::get_total_site() const
+{
+  return get_psel().total_site;
+}
+
+Geometry SelectedPoints::get_geo() const
+{
+  const PointsSelection& psel = get_psel();
+  if (!psel.initialized || volume(psel.total_site) == 0) {
+    return Geometry();
+  }
+  return Geometry(psel.total_site);
+}
+
 PointsDistType SelectedPoints::get_points_dist_type() const
 {
   return std::visit([](const auto& sp) { return sp.points_dist_type; }, data);
 }
 
+void SelectedPoints::set_points_dist_type(const PointsDistType points_dist_type)
+{
+  std::visit([&](auto& sp) { sp.points_dist_type = points_dist_type; }, data);
+}
+
 DataView SelectedPoints::view()
 {
+  field_detail::check_handle_metadata(*this, "SelectedPoints::view");
   return std::visit([](auto& sp) { return sp.view(); }, data);
 }
 
 DataView SelectedPoints::view() const
 {
+  field_detail::check_handle_metadata(*this, "SelectedPoints::view");
   return std::visit([](const auto& sp) { return sp.view(); }, data);
 }
 

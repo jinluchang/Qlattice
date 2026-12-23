@@ -41,7 +41,7 @@ def gf_evolve(gf, gm, gm_dual, dt):
 def gm_evolve_fg(gm, gm_dual, gf_init, ga, fg_dt, dt):
     geo = gf_init.geo
     gf = GaugeField(geo)
-    gf @= gf_init
+    gf.assign(gf_init)
     gm_force = GaugeMomentum(geo)
     gm_force_dual = GaugeMomentum(geo)
     set_gm_force(gm_force, gf, ga)
@@ -96,7 +96,7 @@ def run_hmc_traj(
     rs = rs.split(f"{traj}")
     geo = gf.geo
     gf0 = GaugeField(geo)
-    gf0 @= gf
+    gf0.assign(gf)
     gm = GaugeMomentum(geo)
     gm.set_rand(rs.split("set_rand_gauge_momentum"), 1.0)
     gm_dual = GaugeMomentum(geo)
@@ -104,11 +104,11 @@ def run_hmc_traj(
     delta_h = run_hmc_evolve(gm, gm_dual, gf0, ga, rs, n_step, md_time)
     if is_reverse_test:
         gm_r = GaugeMomentum(geo)
-        gm_r @= gm
+        gm_r.assign(gm)
         gm_dual_r = GaugeMomentum(geo)
-        gm_dual_r @= gm_dual
+        gm_dual_r.assign(gm_dual)
         gf0_r = GaugeField(geo)
-        gf0_r @= gf0
+        gf0_r.assign(gf0)
         delta_h_rev = run_hmc_evolve(gm_r, gm_dual_r, gf0_r, ga, rs, n_step, -md_time)
         gf0_r -= gf
         q.displayln_info(
@@ -124,7 +124,7 @@ def run_hmc_traj(
     )
     if flag or is_always_accept:
         q.displayln_info(f"{fname}: update gf (traj={traj})")
-        gf @= gf0
+        gf.assign(gf0)
     return flag, delta_h
 
 @q.timer_verbose

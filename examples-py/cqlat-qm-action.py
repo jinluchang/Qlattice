@@ -157,7 +157,7 @@ def ref_V(x, t):
 def mk_field_from_global(geo, g0, g1):
     # pickle the local part of a *global* pattern, so that the two MPI ranks
     # hold different values (a bare RngState is rank independent)
-    f = q.Field(q.ElemTypeRealD, geo, 2)
+    f = q.Field(q.DataType.RealD, geo, 2)
     buf = np.asarray(f)
     for index in range(geo.local_volume):
         xg = geo.coordinate_g_from_l(geo.coordinate_from_index(index))
@@ -209,9 +209,9 @@ assert qma.t_FV_mid() == qm_args["t_FV_mid"]
 assert qma.t_FV() == 2 * qm_args["t_FV_out"] + qm_args["t_FV_mid"]
 assert qma.dt() == qm_args["dt"]
 
-# --- set_qm_action: qma2 @= qma copies all parameters
+# --- assign: qma2.assign(qma) copies all parameters
 qma2 = q.QMAction(1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 5, 5, 1.0, False, False)
-qma2 @= qma
+qma2.assign(qma)
 err_set = 0.0
 for f in ["alpha", "beta", "barrier_strength", "M", "L", "t_FV_out", "t_FV_mid", "dt"]:
     err_set = max(err_set, abs(float(getattr(qma2, f)()) - float(getattr(qma, f)())))
@@ -402,7 +402,7 @@ qma_tmp = q.QMAction(
     qm_args["measure_offset_L"],
     qm_args["measure_offset_M"],
 )
-qma_tmp @= qma
+qma_tmp.assign(qma)
 del qma_tmp
 gc.collect()
 q.json_results_append("cqlat-qm-action: free_qm_action (via __del__)")

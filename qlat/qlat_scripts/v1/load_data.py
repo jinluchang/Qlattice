@@ -16,6 +16,11 @@ from . import rbc_ukqcd_params as rup
 
 from .jobs import *
 
+def _elem_wm(field, index):
+    wm = q.WilsonMatrix()
+    wm[:] = field[index, 0]
+    return wm
+
 is_mira_data = False
 
 # Added due to 64I-pq2 where light and strange psrc prop were sampled with different AMA selection (same set of points, but different subset of exact solves). This is not desired.
@@ -153,7 +158,7 @@ def f_get_elem_wm(field, pos_snk):
     if isinstance(field, int):
         assert field == 0
         return 0
-    return field.get_elem_wm(pos_snk)
+    return _elem_wm(field, pos_snk)
 
 def mk_get_elem_wm(field, pos_dict=None):
     """
@@ -193,13 +198,13 @@ def f_get_elem_norm_sqrt(field_norm_sqrt, pos_snk):
     if isinstance(field_norm_sqrt, int):
         assert field_norm_sqrt == 0
         return 0
-    return field_norm_sqrt.get_elem(pos_snk).item()
+    return field_norm_sqrt[pos_snk, 0].item()
 
 def mk_field_norm_sqrt(field):
     if isinstance(field, int):
         assert field == 0
         return 0
-    return q.sqrt_field(q.qnorm_field(field))
+    return field.qnorm_field().sqrt()
 
 def mk_get_elem_norm(field, pos_dict=None):
     """
@@ -525,12 +530,10 @@ def load_prop_wsrc_psel(job_tag, traj, flavor, *, psel, fsel, gt):
             sp_prop = gt_inv * q.convert_selected_points_dist_type(
                 sp_loaded_list[i], "g"
             )
-            if sp_prop.psel == psel:
-                sp_prop.psel = psel
-            else:
+            if sp_prop.psel != psel:
                 sp_prop_old = sp_prop
                 sp_prop = q.PselProp(psel)
-                sp_prop @= sp_prop_old
+                sp_prop.assign(sp_prop_old)
             cache_psel[f"{tag} ; wsrc ; psel"] = sp_prop
     # Batch load wsnk props via distributed read + shuffle to local, then convert to global.
     if spw_path_list:
@@ -541,12 +544,10 @@ def load_prop_wsrc_psel(job_tag, traj, flavor, *, psel, fsel, gt):
         )
         for i, (tag, tslice) in enumerate(spw_tag_list):
             sp_prop = q.convert_selected_points_dist_type(spw_loaded_list[i], "g")
-            if sp_prop.psel == psel_ts:
-                sp_prop.psel = psel_ts
-            else:
+            if sp_prop.psel != psel_ts:
                 sp_prop_old = sp_prop
                 sp_prop = q.PselProp(psel_ts)
-                sp_prop @= sp_prop_old
+                sp_prop.assign(sp_prop_old)
             cache_psel_ts[f"{tag} ; wsrc_wsnk ; psel_ts"] = sp_prop
     # ADJUST ME
     if job_tag == "48I" and flavor == "s" and is_mira_data:
@@ -644,7 +645,7 @@ def load_prop_wsrc_fsel(job_tag, traj, flavor, *, psel, fsel, gt):
         )
         # load fsel psnk prop
         sc_prop = q.SelProp(fsel)
-        sc_prop.load_double_from_float(sfr, tag)
+        sc_prop.load(sfr, tag, precision="float")
         sc_prop = gt_inv * sc_prop
         cache_fsel[f"{tag} ; wsrc ; fsel"] = sc_prop
         # ADJUST ME
@@ -659,9 +660,9 @@ def load_prop_wsrc_fsel(job_tag, traj, flavor, *, psel, fsel, gt):
         if f"{tag} ; wsrc ; psel" in cache_psel:
             psel_common = psel.intersect(fsel)
             sp_prop_fsel = q.PselProp(psel_common)
-            sp_prop_fsel @= sc_prop
+            sp_prop_fsel.assign(sc_prop)
             sp_prop_psel = q.PselProp(psel_common)
-            sp_prop_psel @= cache_psel[f"{tag} ; wsrc ; psel"]
+            sp_prop_psel.assign(cache_psel[f"{tag} ; wsrc ; psel"])
             sp_prop_psel -= sp_prop_fsel
             assert sp_prop_psel.qnorm() <= 1e-14 * sp_prop_fsel.qnorm()
         # increase count
@@ -744,12 +745,10 @@ def load_prop_psrc_psel(job_tag, traj, flavor, *, psel, fsel):
         )
         for i, (tag, inv_acc) in enumerate(sp_tag_list):
             sp_prop = q.convert_selected_points_dist_type(sp_loaded_list[i], "g")
-            if sp_prop.psel == psel:
-                sp_prop.psel = psel
-            else:
+            if sp_prop.psel != psel:
                 sp_prop_old = sp_prop
                 sp_prop = q.PselProp(psel)
-                sp_prop @= sp_prop_old
+                sp_prop.assign(sp_prop_old)
             cache_psel[f"{tag} ; psrc ; psel"] = sp_prop
     # Batch load wsnk props via distributed read + shuffle to local, then convert to global.
     if spw_path_list:
@@ -760,12 +759,10 @@ def load_prop_psrc_psel(job_tag, traj, flavor, *, psel, fsel):
         )
         for i, tag in enumerate(spw_tag_list):
             sp_prop = q.convert_selected_points_dist_type(spw_loaded_list[i], "g")
-            if sp_prop.psel == psel_ts:
-                sp_prop.psel = psel_ts
-            else:
+            if sp_prop.psel != psel_ts:
                 sp_prop_old = sp_prop
                 sp_prop = q.PselProp(psel_ts)
-                sp_prop @= sp_prop_old
+                sp_prop.assign(sp_prop_old)
             cache_psel_ts[f"{tag} ; psrc_wsnk ; psel_ts"] = sp_prop
     count = {
         0: 0,
@@ -849,15 +846,15 @@ def load_prop_psrc_fsel(job_tag, traj, flavor, *, psel, fsel):
         idx += 1
         # load fsel psnk prop
         sc_prop = q.SelProp(fsel)
-        sc_prop.load_double_from_float(sfr, tag)
+        sc_prop.load(sfr, tag, precision="float")
         cache_fsel[f"{tag} ; psrc ; fsel"] = sc_prop
         # check psel psnk prop
         if f"{tag} ; psrc ; psel" in cache_psel:
             psel_common = psel.intersect(fsel)
             sp_prop_fsel = q.PselProp(psel_common)
-            sp_prop_fsel @= sc_prop
+            sp_prop_fsel.assign(sc_prop)
             sp_prop_psel = q.PselProp(psel_common)
-            sp_prop_psel @= cache_psel[f"{tag} ; psrc ; psel"]
+            sp_prop_psel.assign(cache_psel[f"{tag} ; psrc ; psel"])
             sp_prop_psel -= sp_prop_fsel
             assert sp_prop_psel.qnorm() <= 1e-14 * sp_prop_fsel.qnorm()
         count[inv_acc] += 1
@@ -932,7 +929,7 @@ def load_prop_rand_u1_fsel(job_tag, traj, flavor, *, psel, fsel):
         if tag not in tags:
             return None
         s_prop = q.SelProp(fsel)
-        total_bytes = s_prop.load_double_from_float(sfr, tag)
+        total_bytes = s_prop.load(sfr, tag, precision="float")
         assert total_bytes > 0
         return s_prop
     #
@@ -970,7 +967,7 @@ def load_gauge_hyp(job_tag, traj, *, gf_hyp):
     gauge_cache = q.mk_cache("prop_cache", f"{job_tag}", f"{traj}", "gauge")
     geo = q.geo_resize(gf.geo)
     gf_dagger = q.GaugeField(geo)
-    gf_dagger @= gf
+    gf_dagger.assign(gf)
     gf_dagger[:] = (
         gf_dagger[:]
         .transpose(
@@ -1000,9 +997,9 @@ def load_gauge_hyp(job_tag, traj, *, gf_hyp):
             1,
         ]
     )
-    gf_expand = q.field_expanded(gf, expansion_left, expansion_right)
+    gf_expand = gf.expanded(expansion_left, expansion_right)
     gf_expand.show_info()
-    gf_dagger_expand = q.field_expanded(gf_dagger, expansion_left, expansion_right)
+    gf_dagger_expand = gf_dagger.expanded(expansion_left, expansion_right)
     gf_dagger_expand.show_info()
     gauge_cache["gauge_hyp"] = gf_expand
     gauge_cache["gauge_hyp-dagger"] = gf_dagger_expand

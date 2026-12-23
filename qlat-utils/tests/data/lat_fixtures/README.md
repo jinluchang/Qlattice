@@ -151,7 +151,7 @@ outcomes rather than assuming old rejection:
   `is_lat_info_complex` (`RuntimeError`); the new loader rejects as
   `ValueError`. A new save must also reject a non-complex object whose last
   public dim is named `re-im`.
-- Complex Int/Long element-kind headers: the old Python type-specific readers
+- complex Int/Long element-kind headers: the old Python type-specific readers
   reject with `ValueError` after loading (the old raw C++ `LatDataT<Int/Long>::load`
   does not itself check complexness); r5 declares complex Int/Long invalid, and
   the new loader rejects as `ValueError`.

@@ -2,6 +2,7 @@
 
 #include <qlat/field-fft.h>
 #include <qlat/qcd.h>
+#include <qlat/qed.h>
 #include <qlat/selected-field.h>
 #include <qlat/selected-points.h>
 
@@ -449,6 +450,157 @@ void set_volume_src_propagator(Propagator4d& prop, const Inverter& inv,
     invert(sol, src, inv);
     set_propagator_col_from_fermion_field(prop, cs, sol);
   }
+}
+
+// Erased handle overloads.
+inline void set_wall_src(Field& prop, const Geometry& geo_input,
+                         const Int tslice, const CoordinateD& lmom)
+{
+  set_wall_src(reinterpret_cast<Prop&>(prop.as_typed<WilsonMatrix>()),
+               geo_input, tslice, lmom);
+}
+
+inline void set_point_src(Field& prop, const Geometry& geo_input,
+                          const Coordinate& xg, const ComplexD& value)
+{
+  set_point_src(reinterpret_cast<Prop&>(prop.as_typed<WilsonMatrix>()),
+                geo_input, xg, value);
+}
+
+inline void set_rand_vol_u1(Field& fu1, const Geometry& geo_input,
+                            const Int multiplicity, const RngState& rs)
+{
+  set_rand_vol_u1(fu1.as_typed<ComplexD>(), geo_input, multiplicity, rs);
+}
+
+inline void set_rand_vol_u1_src(Field& prop, const Field& fu1)
+{
+  set_rand_vol_u1_src(reinterpret_cast<Prop&>(prop.as_typed<WilsonMatrix>()),
+                      fu1.as_typed<ComplexD>());
+}
+
+inline void free_invert(Field& p_sol, const Field& p_src, const RealD mass,
+                        const RealD m5, const CoordinateD& momtwist)
+{
+  if (p_sol.elem_type == DataType::WilsonMatrix) {
+    free_invert(reinterpret_cast<Prop&>(p_sol.as_typed<WilsonMatrix>()),
+                reinterpret_cast<const Prop&>(p_src.as_typed<WilsonMatrix>()),
+                mass, m5, momtwist);
+    return;
+  }
+  if (p_sol.elem_type == DataType::SpinMatrix) {
+    free_invert(reinterpret_cast<SpinProp&>(p_sol.as_typed<SpinMatrix>()),
+                const_cast<SpinProp&>(reinterpret_cast<const SpinProp&>(
+                    p_src.as_typed<SpinMatrix>())),
+                mass, m5, momtwist);
+    return;
+  }
+  qerr("free_invert: unsupported element type");
+}
+
+inline void free_mom_invert(Field& p_sol, const Field& p_src, const RealD mass,
+                            const RealD m5, const CoordinateD& momtwist)
+{
+  if (p_sol.elem_type == DataType::WilsonMatrix) {
+    free_mom_invert(
+        reinterpret_cast<Prop&>(p_sol.as_typed<WilsonMatrix>()),
+        reinterpret_cast<const Prop&>(p_src.as_typed<WilsonMatrix>()), mass, m5,
+        momtwist);
+    return;
+  }
+  if (p_sol.elem_type == DataType::SpinMatrix) {
+    free_mom_invert(reinterpret_cast<SpinProp&>(p_sol.as_typed<SpinMatrix>()),
+                    const_cast<SpinProp&>(reinterpret_cast<const SpinProp&>(
+                        p_src.as_typed<SpinMatrix>())),
+                    mass, m5, momtwist);
+    return;
+  }
+  qerr("free_mom_invert: unsupported element type");
+}
+
+inline void convert_wm_from_mspincolor(Field& prop_wm, const Field& prop_msc)
+{
+  convert_wm_from_mspincolor(
+      reinterpret_cast<Prop&>(prop_wm.as_typed<WilsonMatrix>()),
+      reinterpret_cast<const Prop&>(prop_msc.as_typed<WilsonMatrix>()));
+}
+
+inline void convert_mspincolor_from_wm(Field& prop_msc, const Field& prop_wm)
+{
+  convert_mspincolor_from_wm(
+      reinterpret_cast<Prop&>(prop_msc.as_typed<WilsonMatrix>()),
+      reinterpret_cast<const Prop&>(prop_wm.as_typed<WilsonMatrix>()));
+}
+
+inline void convert_wm_from_mspincolor(SelectedField& prop_wm,
+                                       const SelectedField& prop_msc)
+{
+  convert_wm_from_mspincolor(prop_wm.as_typed<WilsonMatrix>(),
+                             prop_msc.as_typed<WilsonMatrix>());
+}
+
+inline void convert_mspincolor_from_wm(SelectedField& prop_msc,
+                                       const SelectedField& prop_wm)
+{
+  convert_mspincolor_from_wm(prop_msc.as_typed<WilsonMatrix>(),
+                             prop_wm.as_typed<WilsonMatrix>());
+}
+
+inline void convert_wm_from_mspincolor(SelectedPoints& prop_wm,
+                                       const SelectedPoints& prop_msc)
+{
+  convert_wm_from_mspincolor(prop_wm.as_typed<WilsonMatrix>(),
+                             prop_msc.as_typed<WilsonMatrix>());
+}
+
+inline void convert_mspincolor_from_wm(SelectedPoints& prop_msc,
+                                       const SelectedPoints& prop_wm)
+{
+  convert_mspincolor_from_wm(prop_msc.as_typed<WilsonMatrix>(),
+                             prop_wm.as_typed<WilsonMatrix>());
+}
+
+inline void flip_tpbc_with_tslice(SelectedPoints& ps_prop,
+                                  const PointsSelection& psel,
+                                  const Int tslice_flip_tpbc, const Int t_size)
+{
+  flip_tpbc_with_tslice(ps_prop.as_typed<WilsonMatrix>(), psel,
+                        tslice_flip_tpbc, t_size);
+}
+
+inline void flip_tpbc_with_tslice(SelectedField& s_prop,
+                                  const FieldSelection& fsel,
+                                  const Int tslice_flip_tpbc)
+{
+  flip_tpbc_with_tslice(s_prop.as_typed<WilsonMatrix>(), fsel,
+                        tslice_flip_tpbc);
+}
+
+inline void free_scalar_mom_invert(Field& f, const RealD mass,
+                                   const CoordinateD& momtwist)
+{
+  free_scalar_mom_invert(f.as_typed<ComplexD>(), mass, momtwist);
+}
+
+inline void free_scalar_deriv_mom(Field& f, const vector<Int>& deriv_order,
+                                  const CoordinateD& momtwist,
+                                  const bool is_even_deriv_central)
+{
+  free_scalar_deriv_mom(f.as_typed<ComplexD>(), deriv_order, momtwist,
+                        is_even_deriv_central);
+}
+
+inline void invert_qed(Field& sp_sol, const Field& sp_src, const Field& gf1,
+                       const RealD mass, const RealD m5, const Int ls,
+                       const vector<ComplexD>& t_wick_phase_factor_vec,
+                       const bool is_dagger, const RealD stop_rsd,
+                       const Long max_num_iter)
+{
+  invert_qed(reinterpret_cast<SpinProp&>(sp_sol.as_typed<SpinMatrix>()),
+             const_cast<SpinProp&>(reinterpret_cast<const SpinProp&>(
+                 sp_src.as_typed<SpinMatrix>())),
+             gf1.as_typed<ComplexD>(), mass, m5, ls, t_wick_phase_factor_vec,
+             is_dagger, stop_rsd, max_num_iter);
 }
 
 }  // namespace qlat

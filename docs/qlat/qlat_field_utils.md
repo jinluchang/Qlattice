@@ -50,7 +50,7 @@ cp = make_field_expand_comm_plan(comm_marks)
 
 | Class / Function | Description |
 |---|---|
-| `CommMarks` | A `Field(ElemTypeInt8t)` marking which sites need communication |
+| `CommMarks` | A `Field(DataType.Char)` marking which sites need communication |
 | `CommPlan` | A precomputed communication plan derived from `CommMarks` |
 | `make_field_expand_comm_plan(comm_marks)` | Build a `CommPlan` from a `CommMarks` field |
 
@@ -77,8 +77,8 @@ Parameters for `mk_fft`:
 - `is_normalizing` — If `True`, apply `1/sqrt(N)` normalization.
 - `mode_fft` — FFT implementation mode (0 or 1).
 
-When applied via `*`, `FastFourierTransform` accepts a single `FieldBase` or
-a list of `FieldBase` objects. Returns a list (or single field if one was given).
+When applied via `*`, `FastFourierTransform` accepts a single `Field` or
+a list of `Field` objects. Returns a list (or single field if one was given).
 
 ## Norm and Square Root
 
@@ -87,14 +87,14 @@ a list of `FieldBase` objects. Returns a list (or single field if one was given)
 | `qnorm_field(f)` | Per-site squared norm; returns the corresponding RealD generic `Field`/`SelectedField`/`SelectedPoints` (same family as the input) |
 | `sqrt_field(f)` | Element-wise square root; dispatches by field type |
 
-`sqrt_field` supports RealD generic `Field`, `SelectedField`, and `SelectedPoints` (`dtype is ElemTypeRealD`). The underlying type-specific helpers are
+`sqrt_field` supports RealD generic `Field`, `SelectedField`, and `SelectedPoints` (`dtype is DataType.RealD`). The underlying type-specific helpers are
 `sqrt_field_real_d`, `sqrt_selected_field_real_d`, and
 `sqrt_selected_points_real_d`.
 
 ## Coordinate Shifting
 
 ```python
-sf = field_shift(f, shift)        # shift any FieldBase
+sf = field_shift(f, shift)        # shift any Field
 sf = field_char_shift(f, shift)   # shift a Field directly
 ```
 
@@ -131,7 +131,7 @@ import qlat as q
 q.begin_with_mpi([[1, 1, 1, 4]])
 
 geo = q.Geometry(q.Coordinate([4, 4, 4, 8]))
-f = q.Field(q.ElemTypeRealD, geo, 1)
+f = q.Field(q.DataType.RealD, geo, 1)
 f.set_zero()
 
 # Expand the field halo by 1 site on each side
@@ -139,7 +139,7 @@ f_e = q.field_expanded(f, 1, 1)
 print(f"Expanded n_sites: {f_e.n_sites}")
 
 # FFT (forward, spatial only) — requires ComplexD field
-f_c = q.Field(q.ElemTypeComplexD, geo, 1)
+f_c = q.Field(q.DataType.ComplexD, geo, 1)
 f_c.set_zero()
 fft = q.mk_fft(True, is_only_spatial=True)
 f_fft = fft * f_c

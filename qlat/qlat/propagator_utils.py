@@ -16,7 +16,7 @@ class q:
         free_scalar_mom_invert,
         free_scalar_deriv_mom,
     )
-    from .field_utils_utils import (
+    from .field_utils import (
         mk_fft,
     )
 

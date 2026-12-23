@@ -1326,6 +1326,34 @@ static void test_alloc_alignment_and_low_level_api()
   }
 }
 
+static void test_mem_cache_alignment_reuse()
+// Regression: weakly-aligned and over-aligned allocations whose sizes round to
+// the same cache bucket must not steal each other's blocks.  In particular a
+// 16-byte align-4 request followed by a 32-byte align-8 request (both chunk to
+// 512 bytes by default) must reuse both freed blocks instead of taking the
+// align-8 block for the align-4 request and allocating an extra block every
+// cycle (which makes hmc-pions' get_xg grow memory and slow down over time).
+{
+  clear_mem_cache();
+  for (int cycle = 0; cycle < 8; ++cycle) {
+    void* p_weak = alloc_mem(16, MemType::Cpu, 4);
+    void* p_strong = alloc_mem(32, MemType::Cpu, 8);
+    CHECK(p_weak != NULL);
+    CHECK(p_strong != NULL);
+    CHECK(((std::uintptr_t)p_weak) % 4 == 0);
+    CHECK(((std::uintptr_t)p_strong) % 8 == 0);
+    free_mem(p_weak, 16, MemType::Cpu, 4);
+    free_mem(p_strong, 32, MemType::Cpu, 8);
+    void* q_weak = alloc_mem(16, MemType::Cpu, 4);
+    void* q_strong = alloc_mem(32, MemType::Cpu, 8);
+    CHECK(q_weak == p_weak);
+    CHECK(q_strong == p_strong);
+    free_mem(q_weak, 16, MemType::Cpu, 4);
+    free_mem(q_strong, 32, MemType::Cpu, 8);
+  }
+  clear_mem_cache();
+}
+
 static void test_external_memory()
 {
   alignas(64) unsigned char raw[64];
@@ -1631,6 +1659,7 @@ int main()
     test_sync_and_mutations();
     test_qacc_closures();
     test_alloc_alignment_and_low_level_api();
+    test_mem_cache_alignment_reuse();
     test_external_memory();
     test_memory_type_change_ownership_rules();
     test_non_plain_vector_shared_type_change();

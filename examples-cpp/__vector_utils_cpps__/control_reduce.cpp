@@ -4,7 +4,7 @@
 #include "reduce_V.h"
 
 ////#define Complexq qlat::ComplexF
-#define Complexq qlat::Complex
+#define Complexq qlat::ComplexD
 #define Cfield qlat::FieldM<qlat::MvectorT<3, Complexq>, 1>
 
 inline Complexq inv_self(const Complexq& lam, double m, double rho,

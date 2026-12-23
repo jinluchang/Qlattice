@@ -2,7 +2,7 @@
 Module ``qlat.inverter_utils``
 ===============================\n
 Pure-Python inverter classes that do not call C++ functions directly.
-``Inverter`` (the extension-type base) and ``InverterDomainWall`` live in
+``Inverter`` (the pure-Python base) and ``InverterDomainWall`` live in
 ``qlat.inverter``; this module holds ``InverterDwfFreeField``,
 ``InverterGaugeTransform`` and ``EigSystem``.\n
 """

@@ -88,7 +88,7 @@ def gm_evolve_fg_pure_gauge(gm, gf_init, ga, fg_dt, dt):
     """
     geo = gf_init.geo
     gf = q.GaugeField(geo)
-    gf @= gf_init
+    gf.assign(gf_init)
     gm_force = q.GaugeMomentum(geo)
     q.set_gm_force(gm_force, gf, ga)
     q.gf_evolve(gf, gm_force, fg_dt)
@@ -163,15 +163,15 @@ def run_hmc_pure_gauge(
     rs = rs.split(f"{traj}")
     geo = gf.geo
     gf0 = q.GaugeField(geo)
-    gf0 @= gf
+    gf0.assign(gf)
     gm = q.GaugeMomentum(geo)
     gm.set_rand(rs.split("set_rand_gauge_momentum"), 1.0)
     delta_h = run_hmc_evolve_pure_gauge(gm, gf0, ga, n_step, md_time)
     if is_reverse_test:
         gm_r = q.GaugeMomentum(geo)
-        gm_r @= gm
+        gm_r.assign(gm)
         gf0_r = q.GaugeField(geo)
-        gf0_r @= gf0
+        gf0_r.assign(gf0)
         delta_h_rev = run_hmc_evolve_pure_gauge(gm_r, gf0_r, ga, n_step, -md_time)
         gf0_r -= gf
         q.displayln_info(
@@ -184,5 +184,5 @@ def run_hmc_pure_gauge(
     flag, accept_prob = metropolis_accept(delta_h, traj, rs.split("metropolis_accept"))
     if flag or is_always_accept:
         q.displayln_info(f"{fname}: update gf (traj={traj})")
-        gf @= gf0
+        gf.assign(gf0)
     return flag, delta_h

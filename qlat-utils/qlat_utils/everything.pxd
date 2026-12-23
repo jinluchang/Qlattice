@@ -30,7 +30,7 @@ cdef extern from "qlat-utils/complex.h" namespace "qlat":
 ctypedef double complex PyComplexD
 ctypedef float complex PyComplexF
 
-# Python Complex Cast utilities
+# Python complex cast utilities
 
 cdef inline PyComplexD pycc_d(ComplexD x):
     return (<PyComplexD*>(&x))[0]
@@ -66,7 +66,6 @@ ctypedef double RealD
 
 ctypedef float RealF
 
-ctypedef RealD Real
 
 ctypedef Int64t Long
 
@@ -497,21 +496,29 @@ cdef extern from "qlat-utils/qar.h" namespace "qlat":
 cdef extern from "qlat-utils/data-type.h" namespace "qlat":
 
     cdef enum class DataType:
-        ComplexD
         RealD
-        ComplexF
         RealF
+        ComplexD
+        ComplexF
         Long
         Int
-        ColorMatrix
-        WilsonMatrix
-        NonRelWilsonMatrix
-        IsospinMatrix
-        SpinMatrix
-        WilsonVector
         Char
-        Coordinate
         CoordinateD
+        Coordinate
+        ColorMatrix
+        ColorMatrixF
+        AdjointColorMatrix
+        AdjointColorMatrixF
+        WilsonMatrix
+        WilsonMatrixF
+        NonRelWilsonMatrix
+        NonRelWilsonMatrixF
+        IsospinMatrix
+        IsospinMatrixF
+        SpinMatrix
+        SpinMatrixF
+        WilsonVector
+        WilsonVectorF
     bool is_valid_dtype(const DataType dtype)
     bool is_lat_data_dtype(const DataType dtype)
     bool dtype_is_complex(const DataType dtype)
@@ -694,7 +701,7 @@ cdef extern from "qlat-utils/memory.h" namespace "qlat":
 
 ### --------------------------------------------------------
 
-cdef fused ElemType:
+cdef fused FieldType:
     ColorMatrix
     WilsonMatrix
     NonRelWilsonMatrix

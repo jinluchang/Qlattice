@@ -69,11 +69,13 @@ def mk_field_truncated(field, *, t_start, t_end):
     node_site_trunc = geo_trunc.node_site
     coor_node = geo.coor_node
     current_field = field.copy()
-    current_xg_field = q.mk_xg_field(geo)
+    xg0_arr = np.asarray(q.mk_xg_field(geo)).reshape(-1, 4)
+    total_site_arr = np.asarray(total_site.to_numpy(), dtype=np.int32)
+    shift_arr = np.asarray(shift.to_numpy(), dtype=np.int32)
     field_trunc_arr = np.asarray(field_trunc)
     for i_shift in range(n_shift):
         current_field_arr = np.asarray(current_field)
-        xg_arr = current_xg_field[:]
+        xg_arr = (xg0_arr - i_shift * shift_arr) % total_site_arr
         for index in range(current_field.geo.local_volume):
             xg = xg_arr[index]
             t_orig = xg[3] % t_size
@@ -90,7 +92,6 @@ def mk_field_truncated(field, *, t_start, t_end):
             field_trunc_arr[index_trunc] = current_field_arr[index]
         if i_shift < n_shift - 1:
             current_field = current_field.shift(shift)
-            current_xg_field = current_xg_field.shift(shift)
     return field_trunc
 
 @q.timer
@@ -108,7 +109,7 @@ def mk_gf_truncated(gf, *, t_center, t_half, t_size_divisor=1):
     gf_trunc = mk_field_truncated(gf, t_start=t_start, t_end=t_end)
     geo_trunc = gf_trunc.geo
     gf_arr = np.asarray(gf_trunc)
-    xg_arr = q.mk_xg_field(geo_trunc)[:]
+    xg_arr = np.asarray(q.mk_xg_field(geo_trunc)).reshape(-1, 4)
     mask = np.zeros((geo_trunc.local_volume, 4), dtype=bool)
     mask[xg_arr[:, 3] >= 2 * t_half + 1, :] = True
     mask[xg_arr[:, 3] == 2 * t_half, 3] = True
@@ -204,7 +205,7 @@ def mk_gf_truncated_evolve(
     geo_trunc = gf_trunc.geo
     gf_arr = np.asarray(gf_trunc)
     assert gf_arr.shape == (geo_trunc.local_volume, 4, 3, 3)
-    xg_arr = q.mk_xg_field(geo_trunc)[:]
+    xg_arr = np.asarray(q.mk_xg_field(geo_trunc)).reshape(-1, 4)
     eye3 = np.eye(3, dtype=gf_arr.dtype)
     mask = np.zeros((geo_trunc.local_volume, 4), dtype=bool)
     mask[xg_arr[:, 3] >= t_size_trunc_valid, :] = True
@@ -232,8 +233,13 @@ def mk_selected_points_truncated(sp, *, idx_start, idx_end):
     total_site = sp.psel.total_site
     psel_sub = q.PointsSelection(total_site, n_keep)
     np.asarray(psel_sub)[:] = np.asarray(sp.psel)[idx_start:idx_end]
-    sp_trunc = type(sp)(psel_sub)
-    sp_trunc @= sp
+    from .field import SelectedPoints
+    from .propagator import PselProp
+    if isinstance(sp, PselProp):
+        sp_trunc = PselProp(psel_sub, sp.multiplicity)
+    else:
+        sp_trunc = SelectedPoints(sp.dtype, psel_sub, sp.multiplicity)
+    sp_trunc.assign(sp)
     return sp_trunc
 
 ### -------------------------------------------------------------------
@@ -247,7 +253,7 @@ def mk_selected_points_truncated(sp, *, idx_start, idx_end):
 def gf_evolve_masked(gf, gm, dt, mask):
     """Evolve gf by dt along gm, restore links where mask is False."""
     gf_saved = q.GaugeField(gf.geo)
-    gf_saved @= gf
+    gf_saved.assign(gf)
     q.gf_evolve(gf, gm, dt)
     gf_arr = np.asarray(gf)
     gf_saved_arr = np.asarray(gf_saved)
@@ -257,7 +263,7 @@ def gf_evolve_masked(gf, gm, dt, mask):
 def gf_unitarize_masked(gf, mask):
     """Unitarize gf, restore links where mask is False."""
     gf_saved = q.GaugeField(gf.geo)
-    gf_saved @= gf
+    gf_saved.assign(gf)
     gf.unitarize()
     gf_arr = np.asarray(gf)
     gf_saved_arr = np.asarray(gf_saved)
@@ -268,7 +274,7 @@ def gm_evolve_fg_pure_gauge_masked(gm, gf_init, ga, fg_dt, dt, mask):
     """Accumulate gauge force onto gm for links where mask is True."""
     geo = gf_init.geo
     gf = q.GaugeField(geo)
-    gf @= gf_init
+    gf.assign(gf_init)
     gm_force = q.GaugeMomentum(geo)
     q.set_gm_force(gm_force, gf, ga)
     gf_evolve_masked(gf, gm_force, fg_dt, mask)
@@ -316,9 +322,9 @@ def run_hmc_pure_gauge_masked(
     rs = rs.split(f"{traj}")
     geo = gf.geo
     gf_orig = q.GaugeField(geo)
-    gf_orig @= gf
+    gf_orig.assign(gf)
     gf0 = q.GaugeField(geo)
-    gf0 @= gf
+    gf0.assign(gf)
     gm = q.GaugeMomentum(geo)
     gm.set_rand(rs.split("set_rand_gauge_momentum"), 1.0)
     gm_arr = np.asarray(gm)
@@ -331,5 +337,5 @@ def run_hmc_pure_gauge_masked(
         "non-masked gf links should be unchanged"
     )
     q.displayln_info(f"{fname}: update gf (traj={traj})")
-    gf @= gf0
+    gf.assign(gf0)
     return delta_h

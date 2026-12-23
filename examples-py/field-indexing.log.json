@@ -18,7 +18,7 @@
   "setitem tuple with Coordinate = TypeError"
  ],
  [
-  "message mentions get_elem_xg = True"
+  "message mentions removed accessor = False"
  ],
  [
   "message mentions index_from_coordinate = True"
@@ -69,7 +69,7 @@
   "arr[xl] matches flat index = True"
  ],
  [
-  "arr[local coord] == get_elem_xg(global coord) = False"
+  "arr[local coord] == get_xg(global coord) = False"
  ],
  [
   "inverse recipe round-trips = True"
@@ -92,7 +92,7 @@
   "view_count after del = 1"
  ],
  [
-  "re-init while viewed = ValueError"
+  "re-init while viewed = BufferError"
  ],
  [
   "view_count after del 2 = 1"

@@ -52,7 +52,17 @@ inline LatDataT<ComplexD> contract_chvp3(const SelProp& prop1,
     Vector<ComplexD> ldv = lat_data_get(ld, make_array<int>(tsep));
     ldv += chvp_v;
   }
-  glb_sum_in_place(ld);
+  {
+    LatDataT<ComplexD> ret;
+    {
+      LatData any = LatData::from_typed(ld);
+      glb_sum_in_place(any);
+      ret = any.as_typed<ComplexD>();
+    }
+    ld = LatDataT<ComplexD>();
+    ld.res = ret.res;
+    ld.info = ret.info;
+  }
   ld *= 1.0 / get_fsel_prob(fsel);
   return ld;
 }

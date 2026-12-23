@@ -82,7 +82,7 @@ def load_gt_guess():
         gt.load_cps(p_guess)
     else:
         q.displayln_info("Assuming Qlat field format (double precision, big endian).")
-        gt.load_double(p_guess)
+        gt.load(p_guess)
     return gt
 
 def load_gt_output():
@@ -97,7 +97,7 @@ def load_gt_output():
         gt.load_cps(p_output)
     else:
         q.displayln_info("Assuming Qlat field format (double precision, big endian).")
-        gt.load_double(p_output)
+        gt.load(p_output)
     return gt
 
 def save_gt_output(gt):
@@ -109,7 +109,7 @@ def save_gt_output(gt):
         gt.save_cps(p_output)
     else:
         q.displayln_info("Assuming Qlat field format (double precision, big endian).")
-        gt.save_double(p_output)
+        gt.save(p_output)
     q.sync_node()
 
 gf = load_gf()

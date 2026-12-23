@@ -26,9 +26,9 @@ usage = f"""
 @q.timer
 def mk_psel(total_site, rate, rs):
     geo = q.Geometry(total_site)
-    f_weight = q.Field(q.ElemTypeRealD, geo, 1)
+    f_weight = q.Field(q.DataType.RealD, geo, 1)
     f_weight.set_unit()
-    f_rand_01 = q.Field(q.ElemTypeRealD, geo, 1)
+    f_rand_01 = q.Field(q.DataType.RealD, geo, 1)
     f_rand_01.set_rand(rs, 1.0, 0.0)
     psel = make_psel_from_weight(f_weight, f_rand_01, rate)
     return psel

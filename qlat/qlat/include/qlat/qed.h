@@ -10,15 +10,15 @@
 namespace qlat
 {  //
 
-template <typename T = Real>
+template <typename T = RealD>
 struct QedGaugeFieldT : FieldM<ComplexT<T>, DIMN> {
 };
 
-template <typename T = Real>
+template <typename T = RealD>
 struct ComplexScalerFieldT : FieldM<ComplexT<T>, 1> {
 };
 
-template <typename T = Real>
+template <typename T = RealD>
 struct SpinPropagator4dT : FieldM<SpinMatrixT<T>, 1> {
 };
 

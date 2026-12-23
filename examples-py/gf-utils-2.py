@@ -35,7 +35,7 @@ q.json_results_append("gf-init plaq", gf.plaq(), 1e-8)
 q.json_results_append("gf-init", q.get_data_sig_arr(gf, q.RngState(), 3), 1e-8)
 gf0 = gf.copy()
 
-gf @= gf0
+gf.assign(gf0)
 sig_before = q.get_data_sig_arr(gf, q.RngState(), 3)
 gf_bs = q.gf_stout_smear_block(gf, q.Coordinate(), 0.1)
 check_input_preserved(gf, sig_before)
@@ -44,7 +44,7 @@ q.json_results_append(
     "gf_block_stout_smear after", q.get_data_sig_arr(gf_bs, q.RngState(), 3), 1e-8
 )
 
-gf @= gf0
+gf.assign(gf0)
 gf_bs = q.gf_stout_smear_block(
     gf,
     q.Coordinate(
@@ -62,7 +62,7 @@ q.json_results_append(
     "gf_block_stout_smear after block", q.get_data_sig_arr(gf_bs, q.RngState(), 3), 1e-8
 )
 
-gf @= gf0
+gf.assign(gf0)
 gf_bs = q.gf_stout_smear_block(
     gf,
     q.Coordinate(
@@ -82,7 +82,7 @@ q.json_results_append(
     1e-8,
 )
 
-gf @= gf0
+gf.assign(gf0)
 sig_before = q.get_data_sig_arr(gf, q.RngState(), 3)
 gf_stout = q.gf_stout_smear(gf, 0.1, 3)
 check_input_preserved(gf, sig_before)
@@ -91,22 +91,21 @@ q.json_results_append(
     "gf_stout_smear", q.get_data_sig_arr(gf_stout, q.RngState(), 3), 1e-8
 )
 
-gf @= gf0
+gf.assign(gf0)
 gf_stout = q.gf_stout_smear(gf, 0.1, 5)
 q.json_results_append("gf_stout_smear steps=5 plaq", gf_stout.plaq(), 1e-8)
 q.json_results_append(
     "gf_stout_smear steps=5", q.get_data_sig_arr(gf_stout, q.RngState(), 3), 1e-8
 )
 
-gf @= gf0
+gf.assign(gf0)
 sig_before = q.get_data_sig_arr(gf, q.RngState(), 3)
 gf_hyp = q.gf_hyp_smear(gf, 0.75, 0.6, 0.3, num_step=2)
 check_input_preserved(gf, sig_before)
 q.json_results_append("gf_hyp_smear num_step=2 plaq", gf_hyp.plaq(), 1e-8)
 
-gf @= gf0
-gf = q.field_shift(
-    gf,
+gf.assign(gf0)
+gf = gf.shift(
     q.Coordinate(
         [
             1,
@@ -119,10 +118,9 @@ gf = q.field_shift(
 q.json_results_append("field_shift plaq", gf.plaq(), 1e-8)
 q.json_results_append("field_shift", q.get_data_sig_arr(gf, q.RngState(), 3), 1e-8)
 
-gf @= gf0
+gf.assign(gf0)
 gf_sig_before = q.get_data_sig_arr(gf, q.RngState(), 3)
-gf_shifted = q.field_shift(
-    gf,
+gf_shifted = gf.shift(
     q.Coordinate(
         [
             1,
@@ -144,7 +142,7 @@ q.json_results_append(
 )
 assert np.all(gf_sig_before == gf_sig_after)
 
-gf @= gf0
+gf.assign(gf0)
 sig_before = q.get_data_sig_arr(gf, q.RngState(), 3)
 gf_ls = q.gf_stout_smear_local(
     gf,
@@ -166,7 +164,7 @@ q.json_results_append(
     1e-8,
 )
 
-gf @= gf0
+gf.assign(gf0)
 gf_ls = q.gf_stout_smear_local(
     gf,
     q.Coordinate(
@@ -186,7 +184,7 @@ q.json_results_append(
     1e-8,
 )
 
-fc = q.Field(q.ElemTypeChar, geo, 1)
+fc = q.Field(q.DataType.Char, geo, 1)
 fc[:] = np.arange(len(fc[:]))[:, None]
 fc_init = fc[:].copy()
 fc_list = q.shuffle_field_char(
@@ -216,7 +214,7 @@ q.shuffle_field_char_back(
 )
 assert np.all(fc[:] == fc_init)
 
-gf @= gf0
+gf.assign(gf0)
 gf_list = q.shuffle_field(
     gf,
     q.Coordinate(
@@ -283,7 +281,7 @@ q.json_results_append("prop_gt", q.get_data_sig_arr(prop_gt, q.RngState(), 3), 1
 psel = q.PointsSelection()
 psel.set_rand(geo.total_site, 16, rs.split("psel"))
 sp_prop = q.PselProp(psel)
-sp_prop @= prop
+sp_prop.assign(prop)
 q.json_results_append("sp_prop", q.get_data_sig_arr(sp_prop, q.RngState(), 3), 1e-8)
 
 sp_prop_gt = gt * sp_prop
@@ -291,21 +289,21 @@ q.json_results_append(
     "sp_prop_gt", q.get_data_sig_arr(sp_prop_gt, q.RngState(), 3), 1e-8
 )
 sp_prop_gt.set_zero()
-sp_prop_gt @= prop_gt
+sp_prop_gt.assign(prop_gt)
 q.json_results_append(
     "sp_prop_gt 2", q.get_data_sig_arr(sp_prop_gt, q.RngState(), 3), 1e-8
 )
 
 fsel = q.FieldSelection(psel)
 s_prop = q.SelProp(fsel)
-s_prop @= prop
+s_prop.assign(prop)
 q.json_results_append("s_prop", q.get_data_sig_arr(s_prop, q.RngState(), 3), 1e-8)
 
 s_prop_gt = gt * s_prop
 q.json_results_append("s_prop_gt", q.get_data_sig_arr(s_prop_gt, q.RngState(), 3), 1e-8)
 
 s_prop_gt.set_zero()
-s_prop_gt @= prop_gt
+s_prop_gt.assign(prop_gt)
 q.json_results_append(
     "s_prop_gt 2", q.get_data_sig_arr(s_prop_gt, q.RngState(), 3), 1e-8
 )
@@ -317,7 +315,7 @@ q.json_results_append("ff4d", q.get_data_sig_arr(ff4d, q.RngState(), 3), 1e-8)
 ff4d_gt = gt * ff4d
 q.json_results_append("ff4d_gt", q.get_data_sig_arr(ff4d_gt, q.RngState(), 3), 1e-8)
 
-gf @= gf0
+gf.assign(gf0)
 gf_list = q.shuffle_field(
     gf,
     q.Coordinate(
@@ -400,14 +398,14 @@ q.shuffle_field_back(
 q.json_results_append("gt_inv", q.get_data_sig_arr(gt_inv, q.RngState(), 3), 1e-8)
 
 gt = gt_inv.inv()
-gf @= gt * gf
+gf.assign(gt * gf)
 q.json_results_append("gf_local_stout_smear gt plaq", gf.plaq(), 1e-8)
 q.json_results_append(
     "gf_local_stout_smear gt", q.get_data_sig_arr(gf, q.RngState(), 3), 1e-8
 )
 q.json_results_append("gf_local_stout_smear gt trace", gf.link_trace(), 1e-8)
 
-gf @= gf0
+gf.assign(gf0)
 f_dir_list = None
 gt_inv, f_dir_list = q.gt_block_tree_gauge(
     gf,
@@ -430,7 +428,7 @@ q.json_results_append(
 )
 q.json_results_append("gf", q.get_data_sig_arr(gf, q.RngState(), 3), 1e-8)
 
-gf @= gf0
+gf.assign(gf0)
 f_dir_list = None
 gt_inv, f_dir_list = q.gt_block_tree_gauge(
     gf,
@@ -462,7 +460,7 @@ q.json_results_append(
 q.json_results_append("gf", q.get_data_sig_arr(gf, q.RngState(), 3), 1e-8)
 
 gt = gt_inv.inv()
-gf @= gt * gf
+gf.assign(gt * gf)
 q.json_results_append("gf_local_stout_smear gt_block_tree_gauge plaq", gf.plaq(), 1e-8)
 q.json_results_append(
     "gf_local_stout_smear gt_block_tree_gauge",
@@ -473,7 +471,7 @@ q.json_results_append(
     "gf_local_stout_smear gt_block_tree_gauge trace", gf.link_trace(), 1e-8
 )
 
-gf @= gf0
+gf.assign(gf0)
 
 f_dir_list = None
 gt_inv, f_dir_list = q.gt_block_tree_gauge(
@@ -532,7 +530,7 @@ q.json_results_append(
 
 q.json_results_append("test gt_block_tree_gauge again with is_uniform=True")
 
-gf @= gf0
+gf.assign(gf0)
 
 f_dir_list = None
 gt_inv, f_dir_list = q.gt_block_tree_gauge(
@@ -597,7 +595,7 @@ gm = q.GaugeMomentum(geo)
 gm.set_rand(rs.split("gm-init"), 1.0)
 q.json_results_append("gm", q.get_data_sig_arr(gm, q.RngState(), 3), 1e-8)
 
-basis = q.Field(q.ElemTypeRealD)
+basis = q.Field(q.DataType.RealD)
 q.set_basis_from_anti_hermitian_matrix(basis, gm)
 q.json_results_append("basis", q.get_data_sig_arr(basis, q.RngState(), 3), 1e-8)
 

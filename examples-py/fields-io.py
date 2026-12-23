@@ -24,7 +24,7 @@ q.json_results_append("fields-io: prop qnorm", prop.qnorm(), 1e-10)
 q.json_results_append(f"fields-io: prop crc32 = {prop.crc32()}")
 
 s_prop = q.SelProp(fselc)
-s_prop @= prop
+s_prop.assign(prop)
 
 sfw = q.open_fields(
     "results/prop1.fields",
@@ -39,9 +39,9 @@ sfw = q.open_fields(
     ),
 )
 
-prop.save_float_from_double(sfw, "prop", skip_if_exist=True)
+prop.save(sfw, "prop", precision="float", endian="auto", skip_if_exists=True)
 
-s_prop.save_float_from_double(sfw, "s_prop", skip_if_exist=True)
+s_prop.save(sfw, "s_prop", precision="float", endian="auto", skip_if_exists=True)
 
 sfw.close()
 
@@ -52,10 +52,10 @@ s_prop_3 = q.SelProp(fselc)
 
 sfr = q.open_fields("results/prop1.fields", "r")
 
-prop_1.load_double_from_float(sfr, "prop")
-s_prop_1.load_double_from_float(sfr, "s_prop")
-s_prop_2.load_double_from_float(sfr, "s_prop")
-s_prop_3.load_double_from_float(sfr, "s_prop")
+prop_1.load(sfr, "prop", precision="float", endian="auto")
+s_prop_1.load(sfr, "s_prop", precision="float", endian="auto")
+s_prop_2.load(sfr, "s_prop", precision="float", endian="auto")
+s_prop_3.load(sfr, "s_prop", precision="float", endian="auto")
 
 sfr.close()
 
@@ -69,10 +69,10 @@ s_prop_1 -= s_prop
 s_prop_2 -= s_prop
 s_prop_3 -= s_prop
 
-assert q.qnorm(prop_1) < 1e-10
-assert q.qnorm(s_prop_1) < 1e-10
-assert q.qnorm(s_prop_2) < 1e-10
-assert q.qnorm(s_prop_3) < 1e-10
+assert prop_1.qnorm() < 1e-10
+assert s_prop_1.qnorm() < 1e-10
+assert s_prop_2.qnorm() < 1e-10
+assert s_prop_3.qnorm() < 1e-10
 
 sfw = q.open_fields(
     "results/prop.fields",
@@ -103,21 +103,21 @@ q.sync_node()
 
 q.json_results_append(f"fields-io: sfw.new_size_node()={sfw.new_size_node()}")
 
-prop.save_double(sfw, "prop.d")
+prop.save(sfw, "prop.d")
 
-prop.save_float_from_double(sfw, "prop")
+prop.save(sfw, "prop", precision="float")
 
 sfw.flush()
 
 s_prop = q.SelProp(fsel)
-s_prop @= prop
+s_prop.assign(prop)
 q.json_results_append("fields-io: s_prop qnorm", s_prop.qnorm(), 1e-10)
-s_prop.save_float_from_double(sfw, "s_prop")
+s_prop.save(sfw, "s_prop", precision="float")
 
 prop1 = q.SelProp(fselc)
-prop1 @= prop
+prop1.assign(prop)
 q.json_results_append("fields-io: prop1 qnorm", prop1.qnorm(), 1e-10)
-prop1.save_float_from_double(sfw, "prop1")
+prop1.save(sfw, "prop1", precision="float")
 
 sfw.close()
 
@@ -137,7 +137,7 @@ q.json_results_append(f"fields-io: sfr.list()={sfr.list()}")
 q.json_results_append(f"fields-io: sfr.new_size_node()={sfr.new_size_node()}")
 
 prop_d = q.Prop()
-prop_d.load_double(sfr, "prop.d")
+prop_d.load(sfr, "prop.d")
 q.json_results_append("fields-io: prop_d qnorm", prop_d.qnorm(), 1e-10)
 q.json_results_append(f"fields-io: prop_d crc32 = {prop_d.crc32()}")
 prop_d -= prop
@@ -145,7 +145,7 @@ q.json_results_append(f"fields-io: prop_d diff qnorm = {prop_d.qnorm() < 1e-10}"
 q.json_results_append(f"fields-io: prop_d diff crc32 = {prop_d.crc32()}")
 
 prop_f = q.Prop()
-prop_f.load_double_from_float(sfr, "prop")
+prop_f.load(sfr, "prop", precision="float")
 q.json_results_append("fields-io: prop_f qnorm", prop_f.qnorm(), 1e-10)
 q.json_results_append(f"fields-io: prop_f crc32 = {prop_f.crc32()}")
 prop_f -= prop
@@ -153,19 +153,19 @@ q.json_results_append(f"fields-io: prop_f diff qnorm = {prop_f.qnorm() < 1e-10}"
 q.json_results_append(f"fields-io: prop_f diff crc32 = {prop_f.crc32()}")
 
 s_prop_f = q.SelProp(fsel)
-s_prop_f.load_double_from_float(sfr, "s_prop")
+s_prop_f.load(sfr, "s_prop", precision="float")
 q.json_results_append("fields-io: s_prop_f qnorm", s_prop_f.qnorm(), 1e-10)
 s_prop_f -= s_prop
 q.json_results_append(f"fields-io: s_prop_f diff qnorm = {s_prop_f.qnorm() < 1e-10}")
 
 prop1_f = q.SelProp(fselc)
-prop1_f.load_double_from_float(sfr, "prop1")
+prop1_f.load(sfr, "prop1", precision="float")
 q.json_results_append("fields-io: prop1_f qnorm", prop1_f.qnorm(), 1e-10)
 prop1_f -= prop1
 q.json_results_append(f"fields-io: prop1_f diff qnorm = {prop1_f.qnorm() < 1e-10}")
 
 prop1_ff = q.SelProp(None)
-prop1_ff.load_double_from_float(sfr, "prop1")
+prop1_ff.load(sfr, "prop1", precision="float")
 q.json_results_append("fields-io: prop1_ff qnorm", prop1_ff.qnorm(), 1e-10)
 assert q.is_matching_fsel(prop1_ff.fsel, fselc)
 prop1_ff -= prop1
@@ -205,11 +205,11 @@ sfw = q.open_fields(
     ),
 )
 for tag in tags:
-    obj = sfr.read_as_char(tag)
+    obj = sfr.read_raw(tag)
     q.json_results_append(
         f"fields-io: read_as_char tag='{tag}' type='{type(obj).__name__}'"
     )
-    obj.save_direct(sfw, tag, skip_if_exist=True)
+    obj.save(sfw, field_name=tag, precision=None, endian="auto", skip_if_exists=True)
 tags_sfw = sfw.list()
 q.json_results_append(f"fields-io: tags_sfw={tags_sfw}")
 sfw.close()

@@ -279,15 +279,16 @@ qacc Long staggered_mcg_index(const Accessor& accessor, bool, Long site,
 
 template <typename T>
 struct staggered_mcg_layout {
-  using Real = std::conditional_t<sizeof(T) == sizeof(ComplexD), double, float>;
+  using Scalar =
+      std::conditional_t<sizeof(T) == sizeof(ComplexD), double, float>;
   quda::colorspinor::AccessorCB<double, 1, 3, 1, QUDA_NATIVE_FIELD_ORDER> d;
-  quda::colorspinor::AccessorCB<Real, 1, 3, 1, QUDA_NATIVE_FIELD_ORDER> t;
+  quda::colorspinor::AccessorCB<Scalar, 1, 3, 1, QUDA_NATIVE_FIELD_ORDER> t;
   bool generic = false;
   static constexpr bool krylov_arithmetic = true;
   static constexpr Int double_order =
       quda::colorspinor::get_vector_order<double>(6);
   static constexpr Int storage_order =
-      quda::colorspinor::get_vector_order<Real>(6);
+      quda::colorspinor::get_vector_order<Scalar>(6);
 
   qacc Long double_index(Long site, Int color, Long sites) const
   {
@@ -2146,14 +2147,15 @@ inline StaggeredType5Precision get_staggered_type5_precision()
 }
 
 // Each batch shares a lowest-mass Krylov stream across all shifts. Public
-// inputs/outputs remain double; all recurrence state stays in the chosen Real.
-template <typename Real>
+// inputs/outputs remain double; all recurrence state stays in the chosen
+// Scalar.
+template <typename Scalar>
 inline StaggeredMCGTypeStats run_staggered_mcg_type6_impl(
     quda_inverter& qinv, const std::vector<ComplexD*>& res,
     const std::vector<ComplexD*>& src, const std::vector<double>& offsets,
     double err, Int niter)
 {
-  using C = ComplexT<Real>;
+  using C = ComplexT<Scalar>;
   validate_staggered_mcg_type_input(qinv, res, src, offsets, err, niter, 6);
   const double effective = get_staggered_type5_error(err);
   const auto& config = get_staggered_mcg_algorithm_config();
@@ -2164,9 +2166,9 @@ inline StaggeredMCGTypeStats run_staggered_mcg_type6_impl(
        config.shift_stop == MSCGShiftStopPolicy::precision_epsilon);
   const Int rhs = Int(src.size()), J = Int(offsets.size()),
             batch = config.single_rhs ? 1 : rhs;
-  StaggeredSimpleOperator<Real> matrix(qinv);
+  StaggeredSimpleOperator<Scalar> matrix(qinv);
   const Long L = matrix.get_vsize(), N = L * rhs;
-  std::vector<Real> absolute(J), delta(J);
+  std::vector<Scalar> absolute(J), delta(J);
   for (Int j = 0; j < J; ++j) {
     matrix.set_shift(offsets[j]);
     absolute[j] = matrix.shift;
@@ -2189,7 +2191,7 @@ inline StaggeredMCGTypeStats run_staggered_mcg_type6_impl(
   CGTypedBatchReduction<double> public_reduction;
   public_reduction.prepare(L, rhs);
   const auto nonzero = public_reduction.dot(mask.data(), mask.data(), L, rhs);
-  TypedMultiShiftCG<Real> solver;
+  TypedMultiShiftCG<Scalar> solver;
   solver.prepare(L, batch, J);
   StaggeredMCGTypeStats stats;
   stats.type = 6;
@@ -2203,15 +2205,16 @@ inline StaggeredMCGTypeStats run_staggered_mcg_type6_impl(
   stats.shift_epsilon = epsilon;
   stats.retirement_target =
       epsilon ? (config.shift_stop == MSCGShiftStopPolicy::precision_epsilon
-                     ? double(std::numeric_limits<Real>::epsilon())
+                     ? double(std::numeric_limits<Scalar>::epsilon())
                      : std::numeric_limits<double>::epsilon())
               : effective;
   stats.io_precision = QUDA_DOUBLE_PRECISION;
-  stats.krylov_precision = std::is_same_v<Real, float> ? QUDA_SINGLE_PRECISION
-                                                       : QUDA_DOUBLE_PRECISION;
-  stats.internal_precision = std::is_same_v<Real, RealDD>   ? "DD"
-                             : std::is_same_v<Real, double> ? "D"
-                                                            : "F";
+  stats.krylov_precision = std::is_same_v<Scalar, float>
+                               ? QUDA_SINGLE_PRECISION
+                               : QUDA_DOUBLE_PRECISION;
+  stats.internal_precision = std::is_same_v<Scalar, RealDD>   ? "DD"
+                             : std::is_same_v<Scalar, double> ? "D"
+                                                              : "F";
   const size_t S = size_t(J) * rhs;
   stats.iterations.resize(S);
   stats.stop.resize(S);
@@ -2285,23 +2288,23 @@ inline StaggeredMCGTypeStats run_staggered_mcg_type6<ComplexD>(
   throw std::logic_error("invalid standalone precision");
 }
 
-template <typename Real>
+template <typename Scalar>
 inline StaggeredMCGTypeStats run_staggered_mcg_type5_impl(
     quda_inverter& qinv, const std::vector<ComplexD*>& res,
     const std::vector<ComplexD*>& src, const std::vector<double>& offsets,
     double err, Int niter)
 {
-  using C = ComplexT<Real>;
+  using C = ComplexT<Scalar>;
   const double effective_err = get_staggered_type5_error(err);
-  StaggeredSimpleOperator<Real> matrix(qinv);
+  StaggeredSimpleOperator<Scalar> matrix(qinv);
   const Long L = matrix.get_vsize();
   vector_gpu<C> b(L), x(L), r(L), p(L), ap(L);
   vector_gpu<ComplexD> public_nonzero_mask(L);
-  CGTypedReduction<Real> reduction;
+  CGTypedReduction<Scalar> reduction;
   reduction.prepare(L);
   CGTypedReduction<double> public_reduction;
   public_reduction.prepare(L);
-  cg_iter<StaggeredSimpleOperator<Real>> solver(&matrix, &matrix);
+  cg_iter<StaggeredSimpleOperator<Scalar>> solver(&matrix, &matrix);
   staggered_mcg_layout<ComplexD> layout;
   StaggeredMCGTypeStats stats;
   stats.type = 5;
@@ -2311,11 +2314,12 @@ inline StaggeredMCGTypeStats run_staggered_mcg_type5_impl(
   stats.steps = get_staggered_mcg_experiment_iterations(niter);
   stats.rho = std::numeric_limits<double>::quiet_NaN();
   stats.io_precision = QUDA_DOUBLE_PRECISION;
-  stats.krylov_precision = std::is_same_v<Real, float> ? QUDA_SINGLE_PRECISION
-                                                       : QUDA_DOUBLE_PRECISION;
-  stats.internal_precision = std::is_same_v<Real, RealDD>   ? "DD"
-                             : std::is_same_v<Real, double> ? "D"
-                                                            : "F";
+  stats.krylov_precision = std::is_same_v<Scalar, float>
+                               ? QUDA_SINGLE_PRECISION
+                               : QUDA_DOUBLE_PRECISION;
+  stats.internal_precision = std::is_same_v<Scalar, RealDD>   ? "DD"
+                             : std::is_same_v<Scalar, double> ? "D"
+                                                              : "F";
   const size_t total = offsets.size() * src.size();
   stats.iterations.assign(total, 0);
   stats.stop.assign(total, 'L');
@@ -2337,7 +2341,7 @@ inline StaggeredMCGTypeStats run_staggered_mcg_type5_impl(
       matrix.set_shift(offsets[j]);
       qacc_barrier(dummy);
       const auto start = std::chrono::steady_clock::now();
-      const auto one = solver.template solve_typed<Real>(
+      const auto one = solver.template solve_typed<Scalar>(
           x.data(), b.data(), r.data(), p.data(), ap.data(), L, stats.steps,
           effective_err, original_nonzero, &reduction);
       qacc_barrier(dummy);
@@ -2479,8 +2483,8 @@ inline StaggeredMCGTypeStats run_staggered_mcg_type_fixed_impl(
   stats.iterations.assign(total, steps);
   stats.stop.assign(total, 'F');
   stats.residual.assign(total, std::numeric_limits<double>::quiet_NaN());
-  using Real = typename staggered_mcg_layout<T>::Real;
-  const Real trho = Real(rho), tbeta = Real(0.5);
+  using Scalar = typename staggered_mcg_layout<T>::Scalar;
+  const Scalar trho = Scalar(rho), tbeta = Scalar(0.5);
   for (size_t j = 0; j < offsets.size(); ++j) {
     Qassert(std::isfinite(offsets[j]) && offsets[j] >= 0);
     qacc_barrier(dummy);

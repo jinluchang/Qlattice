@@ -1,6 +1,7 @@
 # cython: binding=True, embedsignature=True
 
-from qlat.all cimport *
+from qlat_utils.all cimport *
+from qlat.field_core cimport FieldCore
 from . cimport everything as cc
 
 import sys
@@ -8,7 +9,6 @@ import sys
 class q:
     from qlat import (
         clean_cache,
-        Prop,
     )
 
 def begin_with_cps(Coordinate total_site):
@@ -21,13 +21,19 @@ def end_with_cps(is_preserving_cache = False):
     cc.end_with_cps(is_preserving_cache)
 
 def save_cps_prop_double(prop, path):
-    assert isinstance(prop, q.Prop)
     assert isinstance(path, str)
-    cdef FieldBase field = prop
-    cc.save_cps_prop_double(field.xx, as_bytes(path))
+    cdef FieldCore field
+    if isinstance(prop, FieldCore):
+        field = prop
+        cc.save_cps_prop_double(field.xx, as_bytes(path))
+    else:
+        raise TypeError(f"save_cps_prop_double: expected Prop, got {type(prop).__name__}")
 
 def load_cps_prop_double(prop, path):
-    assert isinstance(prop, q.Prop)
     assert isinstance(path, str)
-    cdef FieldBase field = prop
-    cc.load_cps_prop_double(field.xx, as_bytes(path))
+    cdef FieldCore field
+    if isinstance(prop, FieldCore):
+        field = prop
+        cc.load_cps_prop_double(field.xx, as_bytes(path))
+    else:
+        raise TypeError(f"load_cps_prop_double: expected Prop, got {type(prop).__name__}")

@@ -6,8 +6,8 @@
 #include "utils_io_vec.h"
 #include "utils_shift_vecs.h"
 
-#define TyD qlat::Complex
-#define TyF qlat::Complex
+#define TyD qlat::ComplexD
+#define TyF qlat::ComplexD
 
 int main(int argc, char* argv[])
 {

@@ -112,14 +112,16 @@ LatData
 ^^^^^^^
 
 Multi-dimension array data structure for IO: a single ``LatData`` class with
-six ``DataType`` storage values (``DataType.ComplexD`` default,
+seven ``DataType`` storage values (``DataType.ComplexD`` default,
 ``DataType.RealD``, ``DataType.ComplexF``, ``DataType.RealF``,
-``DataType.Long``, ``DataType.Int``), named dimensions, optional string labels
+``DataType.Long``, ``DataType.Int``, ``DataType.Char``), named dimensions,
+optional string labels
 and a zero-copy NumPy buffer. ``dtype=`` arguments accept ``DataType`` values
 only (or ``None`` where optional); ``LatData.dtype`` is a ``DataType`` while
 ``to_numpy().dtype``/``np.asarray(ld).dtype`` remain ``np.dtype``. The old
-typed-name shims and dtype alias strings are removed. ``ElemType*`` remain
-Field/Selected type selectors, not ``DataType`` values. See
+typed-name shims and dtype alias strings are removed. ``DataType`` is the
+only element-type selector for fields and selections, and ``LatData`` accepts
+only the 7 base storage dtypes. See
 ``docs/qlat-utils/qlat_lat_data.md`` for the full API and
 ``docs/contents/latdata-migration.md`` for the old→new mapping, removed names,
 ``DataType`` conversion helpers and known limitations. Python ``LatData``
@@ -129,13 +131,14 @@ and the former ``qlat_utils.data`` wrapper class is removed while the module's
 helper functions remain.
 
 In C++ the in-memory storage is the element-tagged template ``LatDataT<T>``
-with element tags ``ComplexD``, ``RealD``, ``ComplexF``, ``RealF``, ``Long`` and
-``Int``; the old concrete ``LatData*`` structs are removed. The type-erased
+with element tags ``ComplexD``, ``RealD``, ``ComplexF``, ``RealF``, ``Long``,
+``Int`` and ``Char``; the old concrete ``LatData*`` structs are removed. The
+type-erased
 dtype-tagged C++ handle is ``LatData``, not a mixed real/complex storage
 container, and its ``view()`` returns the non-owning runtime-typed public-field
 ``DataView`` struct (``data-view.h``) with eight fields: ``dtype``, ``data``,
 ``data_mut``, ``element_count``, ``itemsize``, ``shape``, ``strides`` and
-``format``; it accepts all 15 valid non-``None`` ``DataType`` values, appends
+``format``; it accepts all 23 valid non-``None`` ``DataType`` values, appends
 the dtype component shape to the logical shape and derives leaf
 itemsize/format/byte strides, and its views accept host-accessible
 ``Cpu``/``Both``/``Uvm`` memory (other memory types raise tagged
@@ -191,11 +194,12 @@ tagged exceptions) and ``LatData glb_sum(const LatData&)`` while the Python
 ``void``; in-place ``glb_sum_in_place`` on ``LatDataT<T>``/scalar
 ``T&``/``Vector<M>`` returns ``Int``. The C++ enum is ``qlat::DataType``
 (``enum class DataType : std::uint32_t``) with ``None = 0`` (C++-only sentinel)
-and 15 valid members ``ComplexD`` through ``CoordinateD`` (plus Python
+and 23 valid members ``RealD`` through ``WilsonVectorF`` (plus Python
 ``Int64t``/``Int32t``/``Int8t`` aliases); ``LatData``/``.lat`` still store only
-the six scalar tags ``ComplexD``/``RealD``/``ComplexF``/``RealF``/``Long``/
-``Int`` (``is_lat_data_dtype``), while the extended tags are used by fields,
-selections and ``DataView``. Complex values are stored directly as
+the seven base scalar tags ``ComplexD``/``RealD``/``ComplexF``/``RealF``/
+``Long``/``Int``/``Char`` (``is_lat_data_dtype``), while the extended tags
+are used by fields,
+selections and ``DataView``. complex values are stored directly as
 ``ComplexD``/``ComplexF`` elements. The hidden trailing ``re-im`` dimension and re/im-splitting logic
 exist only in the ``.lat`` codec below, not in memory, ``info()``,
 NumPy buffers, pickle data or MPI payloads.
@@ -210,10 +214,10 @@ forward declaration, ``value=false``, ``is_complex=false``,
 ``dtype=DataType{}`` (0 = ``None``),
 ``ElementaryType = typename IsBasicDataType<M>::ElementaryType``,
 ``get_type_name()=="unknown_type"``; no ``data-type.h``/``complex.h``/
-``types.h`` include), and its six full specializations are in ``data-type.h``
+``types.h`` include), and its seven full specializations are in ``data-type.h``
 (``value=true``, matching ``dtype``, ``ElementaryType`` from the concrete
 ``IsBasicDataType<...>``, ``get_type_name()`` equal to
-``ComplexD``/``RealD``/``ComplexF``/``RealF``/``Long``/``Int``,
+``ComplexD``/``RealD``/``ComplexF``/``RealF``/``Long``/``Int``/``Char``,
 ``is_complex`` true only for ``ComplexD``/``ComplexF``). Unsupported types
 keep ``value=false``, ``dtype=DataType::None`` and
 ``ElementaryType=IsBasicDataType<M>::ElementaryType`` (so ``char`` maps to
@@ -300,11 +304,13 @@ Consists of the payload stored in little-endian sequential order as a
 standard C multidimensional array: ``float64``/``float32`` real, interleaved
 real/imaginary ``complex128``/``complex64``, and two's-complement
 ``int32``/``int64``.  ``crc32`` is CRC-32/ISO-HDLC of the payload bytes.
-Element-kind headers: ``#!/usr/bin/env lat-io-glimpse`` (RealD),
+Element-kind headers: ``#!/usr/bin/env lat-io-glimpse`` (RealD/ComplexD),
 ``#!/usr/bin/env lat-io-real-f-glimpse`` (RealF),
-``#!/usr/bin/env lat-io-int-glimpse`` (Int), and
-``#!/usr/bin/env lat-io-long-glimpse`` (Long); the extension is conventional
-only.  Scalar (``()``) and zero-size empty shapes are represented by ordinary
+``#!/usr/bin/env lat-io-int-glimpse`` (Int), ``#!/usr/bin/env lat-io-long-glimpse``
+(Long), and ``#!/usr/bin/env lat-io-char-glimpse`` (Char). The recommended
+extension is ``.lat`` for the base dtypes and the additive ``.latc`` for
+``Char``; the extension is conventional only, and the header identifies the
+family when reading.  Scalar (``()``) and zero-size empty shapes are represented by ordinary
 metadata/payload cases (``data_size`` 16/8/4 for a scalar, ``0`` for an empty
 shape; complex scalars append the hidden ``re-im`` dimension).
 
@@ -341,7 +347,8 @@ shape; complex scalars append the hidden ``re-im`` dimension).
 New code uses ``LatData(dtype=DataType.<member>)``,
 ``mk_lat_data(..., dtype=DataType.<member>)`` and
 ``load_lat_data(path)`` with the module constants ``DEFAULT_DTYPE``
-(``DataType.ComplexD``) and ``SUPPORTED_DTYPES`` (the six-value tuple). The old
+(``DataType.ComplexD``) and ``SUPPORTED_DTYPES`` (the seven-value tuple:
+``RealD``, ``RealF``, ``ComplexD``, ``ComplexF``, ``Long``, ``Int``, ``Char``). The old
 ``LatDataRealF``/``LatDataInt``/``LatDataLong`` shims and the typed
 factories/loaders are removed.
 
@@ -394,8 +401,8 @@ Gauge Transform
    GaugeTransform.save_cps
    GaugeTransform.load_cps
 
-FieldBase
-^^^^^^^^^
+Field
+^^^^^
 
 Support ``np.asarray(f)``.
 
@@ -404,19 +411,9 @@ Support ``np.asarray(f)``.
    :toctree: generated
 
    Field
-   FieldBase.save_direct
-   FieldBase.load_direct
-   FieldBase.save_64
-   FieldBase.load_64
-   FieldBase.save_double
-   FieldBase.load_double
-   FieldBase.save_float_from_double
-   FieldBase.load_double_from_float
-   FieldBase.float_from_double
-   FieldBase.double_from_float
-   FieldBase.to_from_endianness
-   FieldBase.as_field
-   FieldBase.from_field
+   Field.save
+   Field.load
+   Field.init_from_geo
 
 FieldSelection
 ^^^^^^^^^^^^^^
@@ -430,8 +427,8 @@ FieldSelection
    FieldSelection.to_psel
    FieldSelection.to_psel_local
 
-SelectedFieldBase
-^^^^^^^^^^^^^^^^^
+SelectedField
+^^^^^^^^^^^^^
 
 Support ``np.asarray(sf)``.
 
@@ -440,17 +437,9 @@ Support ``np.asarray(sf)``.
    :toctree: generated
 
    SelectedField
-   SelectedFieldBase.save_direct
-   SelectedFieldBase.load_direct
-   SelectedFieldBase.save_64
-   SelectedFieldBase.load_64
-   SelectedFieldBase.save_double
-   SelectedFieldBase.load_double
-   SelectedFieldBase.save_float_from_double
-   SelectedFieldBase.load_double_from_float
-   SelectedFieldBase.float_from_double
-   SelectedFieldBase.double_from_float
-   SelectedFieldBase.to_from_endianness
+   SelectedField.save
+   SelectedField.load
+   SelectedField.assign
 
 PointsSelection
 ^^^^^^^^^^^^^^^
@@ -465,8 +454,8 @@ Support ``np.asarray(psel)``.
    PointsSelection.load
    PointsSelection.xg_arr
 
-SelectedPointsBase
-^^^^^^^^^^^^^^^^^^
+SelectedPoints
+^^^^^^^^^^^^^^
 
 Support ``np.asarray(sp)``.
 
@@ -475,7 +464,7 @@ Support ``np.asarray(sp)``.
    :toctree: generated
 
    SelectedPoints
-   SelectedPointsBase.save_str
-   SelectedPointsBase.load_str
-   SelectedPointsBase.to_numpy
-   SelectedPointsBase.from_numpy
+   SelectedPoints.save
+   SelectedPoints.load
+   SelectedPoints.to_lat_data
+   SelectedPoints.from_lat_data

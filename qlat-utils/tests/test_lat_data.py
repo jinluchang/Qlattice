@@ -1,8 +1,8 @@
 """
 Single-class :class:`qlat_utils.LatData` core behaviour.\n
 This module is the dtype x shape matrix of the r5 single-class contract: the
-six DataType storage values (`ComplexD`, `RealD`, `ComplexF`, `RealF`, `Long`,
-`Int`) are run through the three shape categories (scalar `()`,
+seven DataType storage values (`ComplexD`, `RealD`, `ComplexF`, `RealF`, `Long`,
+`Int`, `Char`) are run through the three shape categories (scalar `()`,
 empty with a zero-size dim, and regular) wherever that is meaningful, with
 explicit negative tests for unsupported dtypes/conversions.\n
 The old four-class matrix (separate typed LatData classes) is deliberately
@@ -46,12 +46,13 @@ from tests.helpers import EPS, QlatUtilsTestCase
 ### -------------------------------------------------------------------
 
 CANONICAL_DTYPES = (
-    qu.DataType.ComplexD,
     qu.DataType.RealD,
-    qu.DataType.ComplexF,
     qu.DataType.RealF,
+    qu.DataType.ComplexD,
+    qu.DataType.ComplexF,
     qu.DataType.Long,
     qu.DataType.Int,
+    qu.DataType.Char,
 )
 
 #: Buffer ``format`` and ``itemsize`` per canonical dtype (r5 buffer table).
@@ -62,6 +63,7 @@ BUFFER_INFO = {
     qu.DataType.RealF: ("f", 4),
     qu.DataType.Int: ("i", 4),
     qu.DataType.Long: ("q", 8),
+    qu.DataType.Char: ("b", 1),
 }
 
 #: The two legal huge-empty shapes of the BUG-1 regression (zero-size leading
@@ -146,15 +148,16 @@ class TestDataTypeClass(QlatUtilsTestCase):
     """Python/Cython DataType singleton wrapper around qlat::DataType."""
 
     MEMBER_NUMPY = (
-        ("ComplexD", "complex128"),
         ("RealD", "float64"),
-        ("ComplexF", "complex64"),
         ("RealF", "float32"),
+        ("ComplexD", "complex128"),
+        ("ComplexF", "complex64"),
         ("Long", "int64"),
         ("Int", "int32"),
+        ("Char", "int8"),
     )
 
-    def test_six_singletons_and_public_constants(self):
+    def test_seven_singletons_and_public_constants(self):
         self.assertIs(qu.types.DataType, qu.DataType)
         for old_name in (
             "Complex128",
@@ -168,8 +171,11 @@ class TestDataTypeClass(QlatUtilsTestCase):
                 self.assertFalse(hasattr(qu.DataType, old_name))
         self.assertIs(qu.c.DataType, qu.DataType)
         values = tuple(getattr(qu.DataType, name) for name, _ in self.MEMBER_NUMPY)
-        self.assertEqual(len(values), 6)
-        self.assertEqual(len(set(values)), 6)
+        self.assertEqual(
+            tuple(dt.to_str() for dt in values),
+            ("RealD", "RealF", "ComplexD", "ComplexF", "Long", "Int", "Char"),
+        )
+        self.assertEqual(len(set(values)), len(values))
         self.assertEqual(qu.SUPPORTED_DTYPES, values)
         self.assertIs(qu.DEFAULT_DTYPE, qu.DataType.ComplexD)
         for name, numpy_name in self.MEMBER_NUMPY:
@@ -215,7 +221,7 @@ class TestDataTypeClass(QlatUtilsTestCase):
                     self.assertFalse(dt == other)
                     self.assertTrue(dt != other)
         hashes = {hash(dt) for dt in CANONICAL_DTYPES}
-        self.assertEqual(len(hashes), 6)
+        self.assertEqual(len(hashes), 7)
 
     def test_from_str_accepts_member_names_only(self):
         for name, _ in self.MEMBER_NUMPY:
@@ -283,7 +289,7 @@ class TestDataTypeClass(QlatUtilsTestCase):
                 self.assertIsInstance(npdt, np.dtype)
                 self.assertEqual(npdt, np.dtype(numpy_name))
                 self.assertEqual(npdt.name, numpy_name)
-                self.assertEqual(npdt.byteorder, "=")
+                self.assertEqual(npdt.byteorder, "|" if npdt.itemsize == 1 else "=")
                 self.assertIs(npdt, dt.to_numpy())
 
     def test_pickle_copy_and_repr_round_trip_preserve_identity(self):
@@ -369,7 +375,6 @@ class TestLatDataDtypeModel(QlatUtilsTestCase):
                 True,
                 object(),
                 ["complex128"],
-                qu.ElemTypeRealD,
             ]
         )
         for bad in bad_values:
@@ -433,7 +438,9 @@ class TestLatDataDtypeModel(QlatUtilsTestCase):
                     getattr(qu.DataType, alias),
                 )
 
-    def test_elemtype_classes_are_not_dtype_inputs(self):
+    def test_elemtype_selectors_are_removed_from_public_api(self):
+        # DataType is the only public element-type selector; the old ElemType*
+        # selector classes are no longer exported by qlat_utils.
         for name in (
             "ElemTypeRealD",
             "ElemTypeRealF",
@@ -442,13 +449,28 @@ class TestLatDataDtypeModel(QlatUtilsTestCase):
             "ElemTypeInt",
             "ElemTypeLong",
             "ElemTypeChar",
+            "ElemTypeColorMatrix",
+            "ElemTypeWilsonMatrix",
+            "ElemTypeNonRelWilsonMatrix",
+            "ElemTypeIsospinMatrix",
+            "ElemTypeSpinMatrix",
+            "ElemTypeWilsonVector",
+            "ElemTypeCoordinate",
+            "ElemTypeCoordinateD",
+            "ElemTypeInt64t",
+            "ElemTypeInt32t",
+            "ElemTypeInt8t",
+            "ElemTypeAdjointColorMatrix",
+            "ElemTypeColorMatrixF",
+            "ElemTypeWilsonMatrixF",
+            "ElemTypeNonRelWilsonMatrixF",
+            "ElemTypeIsospinMatrixF",
+            "ElemTypeSpinMatrixF",
+            "ElemTypeWilsonVectorF",
+            "ElemTypeAdjointColorMatrixF",
         ):
             with self.subTest(name=name):
-                elem_type = getattr(qu, name)
-                with self.assertRaises(TypeError):
-                    qu.LatData(dtype=elem_type)
-                with self.assertRaises(TypeError):
-                    qu.mk_lat_data([["t", 1]], dtype=elem_type)
+                self.assertFalse(hasattr(qu, name))
 
     def test_mk_lat_data_default_and_explicit_dtypes(self):
         default = qu.mk_lat_data([["t", 2]])
@@ -515,9 +537,16 @@ class TestExtendedDataTypeClass(QlatUtilsTestCase):
         ("IsospinMatrix", "complex128", "Zd", 16, (2, 2)),
         ("SpinMatrix", "complex128", "Zd", 16, (4, 4)),
         ("WilsonVector", "complex128", "Zd", 16, (12,)),
-        ("Char", "int8", "b", 1, ()),
         ("Coordinate", "int32", "i", 4, (4,)),
         ("CoordinateD", "float64", "d", 8, (4,)),
+        ("AdjointColorMatrix", "float64", "d", 8, (8, 8)),
+        ("ColorMatrixF", "complex64", "Zf", 8, (3, 3)),
+        ("WilsonMatrixF", "complex64", "Zf", 8, (12, 12)),
+        ("NonRelWilsonMatrixF", "complex64", "Zf", 8, (6, 6)),
+        ("IsospinMatrixF", "complex64", "Zf", 8, (2, 2)),
+        ("SpinMatrixF", "complex64", "Zf", 8, (4, 4)),
+        ("WilsonVectorF", "complex64", "Zf", 8, (12,)),
+        ("AdjointColorMatrixF", "float32", "f", 4, (8, 8)),
     )
 
     def test_extended_members_and_derived_metadata(self):
@@ -558,8 +587,32 @@ class TestExtendedDataTypeClass(QlatUtilsTestCase):
                 qu.LatData(dtype=getattr(qu.DataType, name))
         self.assertEqual(
             tuple(dt.to_str() for dt in qu.SUPPORTED_DTYPES),
-            ("ComplexD", "RealD", "ComplexF", "RealF", "Long", "Int"),
+            ("RealD", "RealF", "ComplexD", "ComplexF", "Long", "Int", "Char"),
         )
+
+    def test_extended_new_field_dtype_capabilities(self):
+        expected = (
+            ("AdjointColorMatrix", False),
+            ("ColorMatrixF", True),
+            ("WilsonMatrixF", True),
+            ("NonRelWilsonMatrixF", True),
+            ("IsospinMatrixF", True),
+            ("SpinMatrixF", True),
+            ("WilsonVectorF", True),
+            ("AdjointColorMatrixF", False),
+        )
+        for name, is_complex in expected:
+            dt = getattr(qu.DataType, name)
+            with self.subTest(name=name):
+                self.assertEqual(dt.is_complex, is_complex)
+                self.assertFalse(dt.is_lat_data_scalar)
+                self.assertTrue(dt.is_integer is False)
+                self.assertTrue(dt.supports_precision_io)
+                self.assertEqual(dt.leaf_numpy_dtype, dt.to_numpy())
+                self.assertEqual(
+                    dt.byte_size, dt.to_itemsize() * int(np.prod(dt.to_shape()))
+                )
+                self.assertNotIn(dt, qu.SUPPORTED_DTYPES)
 
 class TestLatDataShapeModel(QlatUtilsTestCase):
     """Scalar, empty and regular shapes are mutually exclusive and complete."""

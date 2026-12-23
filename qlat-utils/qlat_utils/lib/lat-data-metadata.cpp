@@ -28,6 +28,14 @@ bool is_valid_dtype(const DataType dtype) noexcept
     case DataType::Char:
     case DataType::Coordinate:
     case DataType::CoordinateD:
+    case DataType::AdjointColorMatrix:
+    case DataType::ColorMatrixF:
+    case DataType::WilsonMatrixF:
+    case DataType::NonRelWilsonMatrixF:
+    case DataType::IsospinMatrixF:
+    case DataType::SpinMatrixF:
+    case DataType::WilsonVectorF:
+    case DataType::AdjointColorMatrixF:
       return true;
     default:
       return false;
@@ -43,6 +51,7 @@ bool is_lat_data_dtype(const DataType dtype) noexcept
     case DataType::RealF:
     case DataType::Int:
     case DataType::Long:
+    case DataType::Char:
       return true;
     default:
       return false;
@@ -60,6 +69,12 @@ bool dtype_is_complex(const DataType dtype) noexcept
     case DataType::IsospinMatrix:
     case DataType::SpinMatrix:
     case DataType::WilsonVector:
+    case DataType::ColorMatrixF:
+    case DataType::WilsonMatrixF:
+    case DataType::NonRelWilsonMatrixF:
+    case DataType::IsospinMatrixF:
+    case DataType::SpinMatrixF:
+    case DataType::WilsonVectorF:
       return true;
     default:
       return false;
@@ -90,40 +105,18 @@ std::string dtype_name(const DataType dtype)
 
 DataType dtype_from_name(const std::string& name) noexcept
 {
-  if (name == "ComplexD") {
-    return DataType::ComplexD;
-  } else if (name == "RealD") {
-    return DataType::RealD;
-  } else if (name == "ComplexF") {
-    return DataType::ComplexF;
-  } else if (name == "RealF") {
-    return DataType::RealF;
-  } else if (name == "Long") {
-    return DataType::Long;
-  } else if (name == "Int") {
-    return DataType::Int;
-  } else if (name == "ColorMatrix") {
-    return DataType::ColorMatrix;
-  } else if (name == "WilsonMatrix") {
-    return DataType::WilsonMatrix;
-  } else if (name == "NonRelWilsonMatrix") {
-    return DataType::NonRelWilsonMatrix;
-  } else if (name == "IsospinMatrix") {
-    return DataType::IsospinMatrix;
-  } else if (name == "SpinMatrix") {
-    return DataType::SpinMatrix;
-  } else if (name == "WilsonVector") {
-    return DataType::WilsonVector;
-  } else if (name == "Char" or name == "Int8t") {
+#define QLAT_DTYPE_FROM_NAME(NAME) \
+  if (name == #NAME) {             \
+    return DataType::NAME;         \
+  }
+  QLAT_DATA_TYPE_TUPLE(QLAT_DTYPE_FROM_NAME, QLAT_DATA_TYPE_SEP_NONE)
+#undef QLAT_DTYPE_FROM_NAME
+  if (name == "Int8t") {
     return DataType::Char;
   } else if (name == "Int64t") {
     return DataType::Long;
   } else if (name == "Int32t") {
     return DataType::Int;
-  } else if (name == "Coordinate") {
-    return DataType::Coordinate;
-  } else if (name == "CoordinateD") {
-    return DataType::CoordinateD;
   }
   return DataType::None;
 }
@@ -140,11 +133,19 @@ std::size_t dtype_itemsize(const DataType dtype) noexcept
     case DataType::WilsonVector:
       return sizeof(ComplexD);
     case DataType::ComplexF:
+    case DataType::ColorMatrixF:
+    case DataType::WilsonMatrixF:
+    case DataType::NonRelWilsonMatrixF:
+    case DataType::IsospinMatrixF:
+    case DataType::SpinMatrixF:
+    case DataType::WilsonVectorF:
       return sizeof(ComplexF);
     case DataType::RealD:
     case DataType::CoordinateD:
+    case DataType::AdjointColorMatrix:
       return sizeof(RealD);
     case DataType::RealF:
+    case DataType::AdjointColorMatrixF:
       return sizeof(RealF);
     case DataType::Long:
       return sizeof(Long);
@@ -175,11 +176,19 @@ std::string dtype_format(const DataType dtype)
     case DataType::WilsonVector:
       return "Zd";
     case DataType::ComplexF:
+    case DataType::ColorMatrixF:
+    case DataType::WilsonMatrixF:
+    case DataType::NonRelWilsonMatrixF:
+    case DataType::IsospinMatrixF:
+    case DataType::SpinMatrixF:
+    case DataType::WilsonVectorF:
       return "Zf";
     case DataType::RealD:
     case DataType::CoordinateD:
+    case DataType::AdjointColorMatrix:
       return "d";
     case DataType::RealF:
+    case DataType::AdjointColorMatrixF:
       return "f";
     case DataType::Long:
       return "q";
@@ -214,6 +223,21 @@ std::vector<Long> dtype_shape(const DataType dtype)
       return {4, 4};
     case DataType::WilsonVector:
       return {12};
+    case DataType::AdjointColorMatrix:
+    case DataType::AdjointColorMatrixF:
+      return {8, 8};
+    case DataType::ColorMatrixF:
+      return {3, 3};
+    case DataType::WilsonMatrixF:
+      return {12, 12};
+    case DataType::NonRelWilsonMatrixF:
+      return {6, 6};
+    case DataType::IsospinMatrixF:
+      return {2, 2};
+    case DataType::SpinMatrixF:
+      return {4, 4};
+    case DataType::WilsonVectorF:
+      return {12};
     case DataType::Coordinate:
     case DataType::CoordinateD:
       return {4};
@@ -240,6 +264,21 @@ std::size_t dtype_byte_size(const DataType dtype) noexcept
     case DataType::SpinMatrix:
       return size * 16;
     case DataType::WilsonVector:
+      return size * 12;
+    case DataType::AdjointColorMatrix:
+    case DataType::AdjointColorMatrixF:
+      return size * 64;
+    case DataType::ColorMatrixF:
+      return size * 9;
+    case DataType::WilsonMatrixF:
+      return size * 144;
+    case DataType::NonRelWilsonMatrixF:
+      return size * 36;
+    case DataType::IsospinMatrixF:
+      return size * 4;
+    case DataType::SpinMatrixF:
+      return size * 16;
+    case DataType::WilsonVectorF:
       return size * 12;
     case DataType::Coordinate:
     case DataType::CoordinateD:

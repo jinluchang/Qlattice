@@ -20,7 +20,7 @@ struct SlTable {
   {
     s_limit = s;
     l_limit = l;
-    table = std::vector<Complex>(s * l, 0.0);
+    table = std::vector<ComplexD>(s * l, 0.0);
   }
   void init(const Coordinate& total_site)
   {
@@ -37,9 +37,9 @@ inline void acc_sl_table(SlTable& t)
 {
   TIMER("acc_sl_table");
   qassert((int)t.table.size() == t.s_limit * t.l_limit);
-  std::vector<Complex> l_table(t.l_limit, 0.0);
+  std::vector<ComplexD> l_table(t.l_limit, 0.0);
   for (Int i = 0; i < t.s_limit; ++i) {
-    Complex sum = 0.0;
+    ComplexD sum = 0.0;
     for (Int j = 0; j < t.l_limit; ++j) {
       sum += t.table[i * t.l_limit + j];
       l_table[j] = l_table[j] + sum;
@@ -67,7 +67,7 @@ inline std::string show_sl_table(const SlTable& t)
   return out.str();
 }
 
-inline void add_to_sl_table(SlTable& t, const Complex& val,
+inline void add_to_sl_table(SlTable& t, const ComplexD& val,
                             const Int dis_sq_min, const Int dis_sq_max)
 {
   const Int l_len =
@@ -78,9 +78,9 @@ inline void add_to_sl_table(SlTable& t, const Complex& val,
   t.table[s_len * t.l_limit + l_len] += val;
 }
 
-inline void add_to_sl_table(SlTable& t, const Complex& val, const Coordinate& x,
-                            const Coordinate& y, const Coordinate& z,
-                            const Coordinate& total_site)
+inline void add_to_sl_table(SlTable& t, const ComplexD& val,
+                            const Coordinate& x, const Coordinate& y,
+                            const Coordinate& z, const Coordinate& total_site)
 {
   const long dis_sq_xy = sqr(smod(x - y, total_site));
   const long dis_sq_xz = sqr(smod(x - z, total_site));
@@ -90,7 +90,7 @@ inline void add_to_sl_table(SlTable& t, const Complex& val, const Coordinate& x,
   add_to_sl_table(t, val, dis_sq_min, dis_sq_max);
 }
 
-inline const SlTable& operator*=(SlTable& t, const Complex& coef)
+inline const SlTable& operator*=(SlTable& t, const ComplexD& coef)
 {
   for (Int i = 0; i < (int)t.table.size(); ++i) {
     t.table[i] *= coef;

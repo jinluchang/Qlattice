@@ -1,5 +1,4 @@
-#define QLAT_INSTANTIATE_SELECTED_FIELD
-
+#include <qlat/field-io-ops.h>
 #include <qlat/selected-field-io.h>
 
 namespace qlat
@@ -685,16 +684,21 @@ PointsSelection psel_from_fsel_local(const FieldSelection& fsel)
 Long write_field_selection(const FieldSelection& fsel, const std::string& path)
 {
   TIMER_VERBOSE("write_field_selection");
-  return write_field_64(fsel.f_rank, path);
+  Field hf = Field::from_typed(fsel.f_rank);
+  return field_save(hf, path, FieldPrecision::Native, FieldEndian::Big,
+                    Coordinate());
 }
 
 Long read_field_selection(FieldSelection& fsel, const std::string& path)
 {
   TIMER_VERBOSE("read_field_selection");
   fsel.init();
-  FieldRank f_rank;
-  const Long total_bytes = read_field_64(f_rank, path);
+  Field hf(DataType::Long);
+  const Long total_bytes = field_load(hf, path, FieldPrecision::Native,
+                                      FieldEndian::Big, Coordinate());
   if (total_bytes > 0) {
+    FieldRank f_rank;
+    f_rank.init(hf.as_typed<Long>());
     set_field_selection(fsel, f_rank);
   }
   return total_bytes;

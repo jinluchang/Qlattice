@@ -24,9 +24,9 @@ t_size = total_site[3]
 
 rs = q.RngState("seed")
 
-gf_qed_phase = q.Field(q.ElemTypeRealD, geo, 4)
+gf_qed_phase = q.Field(q.DataType.RealD, geo, 4)
 gf_qed_phase.set_rand_g(rs.split("gf_qed_phase"), 0.0, 1.0)
-gf_qed = q.Field(q.ElemTypeComplexD, geo, 4)
+gf_qed = q.Field(q.DataType.ComplexD, geo, 4)
 gf_qed[:] = np.exp(1j * gf_qed_phase[:])
 gf1_qed = q.mk_left_expanded_field(gf_qed)
 q.json_results_append(f"gf1_qed.geo = {gf1_qed.geo}")
@@ -38,7 +38,7 @@ m5 = 1.0
 
 q.json_results_append("test 5d multiplication and inversion")
 
-f_in = q.Field(q.ElemTypeComplexD, geo, 4 * ls)
+f_in = q.Field(q.DataType.ComplexD, geo, 4 * ls)
 f_in.set_rand_g(rs.split("f_in"), 0.0, 1.0)
 q.json_results_append("f_in data sig", q.get_data_sig_arr(f_in, rs, 3), check_eps)
 
@@ -72,7 +72,7 @@ assert f_in3_diff.qnorm() / f_in.qnorm() < 1e-8
 
 q.json_results_append("test 4d inversion")
 
-f_in4d = q.Field(q.ElemTypeComplexD, geo, 4)
+f_in4d = q.Field(q.DataType.ComplexD, geo, 4)
 f_in4d.set_rand_g(rs.split("f_in4d"), 0.0, 1.0)
 q.json_results_append("f_in4d data sig", q.get_data_sig_arr(f_in4d, rs, 3), check_eps)
 
@@ -102,7 +102,7 @@ q.json_results_append("sp_out dagger data sig", q.get_data_sig_arr(sp_out, rs, 3
 
 q.json_results_append("test 4d propagator with free gauge field")
 
-gf_qed = q.Field(q.ElemTypeComplexD, geo, 4)
+gf_qed = q.Field(q.DataType.ComplexD, geo, 4)
 gf_qed.set_unit()
 gf1_qed = q.mk_left_expanded_field(gf_qed)
 q.json_results_append(f"gf1_qed.geo = {gf1_qed.geo}")
@@ -128,7 +128,7 @@ assert sp_out2_diff.qnorm() / sp_out2.qnorm() < 1e-8
 
 q.json_results_append("test 5d multiplication and inversion with complex gauge field")
 
-gf_qed = q.Field(q.ElemTypeComplexD, geo, 4)
+gf_qed = q.Field(q.DataType.ComplexD, geo, 4)
 gf_qed.set_rand_g(rs.split("gf_qed"), 0.0, 0.3)
 gf_qed[:] += 1.0
 gf1_qed = q.mk_left_expanded_field(gf_qed)
@@ -139,7 +139,7 @@ mass = 0.1
 ls = 16
 m5 = 1.0
 
-f_in = q.Field(q.ElemTypeComplexD, geo, 4 * ls)
+f_in = q.Field(q.DataType.ComplexD, geo, 4 * ls)
 f_in.set_rand_g(rs.split("f_in"), 0.0, 1.0)
 q.json_results_append("f_in data sig", q.get_data_sig_arr(f_in, rs, 3), check_eps)
 
@@ -185,7 +185,7 @@ q.json_results_append("sp_out dagger data sig", q.get_data_sig_arr(sp_out, rs, 3
 
 q.json_results_append("test 4d propagator with Minkowski time")
 
-gf_qed = q.Field(q.ElemTypeComplexD, geo, 4)
+gf_qed = q.Field(q.DataType.ComplexD, geo, 4)
 gf_qed.set_rand_g(rs.split("gf_qed"), 0.0, 0.1)
 gf_qed[:] += 1.0
 gf1_qed = q.mk_left_expanded_field(gf_qed)

@@ -436,15 +436,15 @@ def run_job_load_data_demo(job_tag, traj):
             f"{fname}: wsrc psel numpy shape = {arr.shape}, dtype = {arr.dtype}"
         )
         assert arr.shape[0] == psel_xg_arr.shape[0]
-        elem = sp_prop.get_elem_wm(0)
-        q.json_results_append(f"{fname}: wsrc psel sample norm", elem.qnorm(), 1e-8)
+        elem = sp_prop[0]
+        q.json_results_append(f"{fname}: wsrc psel sample norm", q.qnorm(elem), 1e-8)
     #
     # Load one wsrc fsel propagator and verify numpy view
     if wsrc_fsel_entries:
         tag = wsrc_fsel_entries[0]
         sfr = q.open_fields(get_load_path(path_s + "/geon-info.txt"), "r")
         sc_prop = q.SelProp(fsel)
-        sc_prop.load_double_from_float(sfr, tag)
+        sc_prop.load(sfr, tag, precision="float")
         sc_prop = gt_inv * sc_prop
         sfr.close()
         arr = np.asarray(sc_prop)
@@ -453,7 +453,7 @@ def run_job_load_data_demo(job_tag, traj):
         )
         assert arr.shape[0] == fsel_xg_arr.shape[0]
         sp_check = q.PselProp(psel)
-        sp_check @= sc_prop
+        sp_check.assign(sc_prop)
         q.json_results_append(f"{fname}: wsrc fsel sample norm", sp_check.qnorm(), 1e-8)
     #
     # Load one psrc psel propagator and verify numpy view
@@ -467,8 +467,8 @@ def run_job_load_data_demo(job_tag, traj):
             f"{fname}: psrc psel numpy shape = {arr.shape}, dtype = {arr.dtype}"
         )
         assert arr.shape[0] == psel_xg_arr.shape[0]
-        elem = sp_prop.get_elem_wm(0)
-        q.json_results_append(f"{fname}: psrc psel sample norm", elem.qnorm(), 1e-8)
+        elem = sp_prop[0]
+        q.json_results_append(f"{fname}: psrc psel sample norm", q.qnorm(elem), 1e-8)
     #
     # Load one psrc fsel propagator and verify numpy view
     # psrc fsel uses fsel_combine (original fsel + probabilistically selected sites)
@@ -476,7 +476,7 @@ def run_job_load_data_demo(job_tag, traj):
         tag = psrc_fsel_entries[0]
         sfr = q.open_fields(get_load_path(path_s_psrc + "/geon-info.txt"), "r")
         sc_prop = q.SelProp(fsel)
-        sc_prop.load_double_from_float(sfr, tag)
+        sc_prop.load(sfr, tag, precision="float")
         sfr.close()
         arr = np.asarray(sc_prop)
         q.json_results_append(
@@ -484,7 +484,7 @@ def run_job_load_data_demo(job_tag, traj):
         )
         assert arr.shape[0] == fsel_xg_arr.shape[0]
         sp_check = q.PselProp(psel)
-        sp_check @= sc_prop
+        sp_check.assign(sc_prop)
         q.json_results_append(f"{fname}: psrc fsel sample norm", sp_check.qnorm(), 1e-8)
     #
     q.clean_cache()

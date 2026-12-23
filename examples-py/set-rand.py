@@ -45,7 +45,7 @@ fselc = fsel.copy()
 fselc.add_psel(psel)
 
 sc_prop = q.SelProp(fselc)
-sc_prop @= prop
+sc_prop.assign(prop)
 q.json_results_append("sc_prop.qnorm()", sc_prop.qnorm())
 
 sc_prop1 = q.SelProp(fselc)
@@ -54,7 +54,7 @@ sc_prop1 -= sc_prop
 q.json_results_append("sc_prop1.qnorm()", sc_prop1.qnorm())
 
 s_prop = q.SelProp(fsel)
-s_prop @= prop
+s_prop.assign(prop)
 q.json_results_append("s_prop.qnorm()", s_prop.qnorm())
 
 s_prop1 = q.SelProp(fsel)
@@ -63,35 +63,35 @@ s_prop1 -= s_prop
 q.json_results_append("s_prop1.qnorm()", s_prop1.qnorm())
 
 s_prop2 = q.SelProp(fsel)
-s_prop2 @= sc_prop
+s_prop2.assign(sc_prop)
 s_prop2 -= s_prop
 q.json_results_append("s_prop2.qnorm()", s_prop2.qnorm())
 
 sp_prop = q.PselProp(psel)
-sp_prop @= prop
+sp_prop.assign(prop)
 q.json_results_append("sp_prop.qnorm()", sp_prop.qnorm())
 
 sp_prop1 = q.PselProp(psel)
-sp_prop1 @= sc_prop
+sp_prop1.assign(sc_prop)
 sp_prop1 -= sp_prop
 q.json_results_append("sp_prop1.qnorm()", sp_prop1.qnorm())
 
-prop_norm = q.sqrt_field(q.qnorm_field(prop))
+prop_norm = prop.qnorm_field().sqrt()
 q.json_results_append("prop_norm.qnorm()", prop_norm.qnorm())
 
-s_prop_norm = q.sqrt_field(q.qnorm_field(s_prop))
+s_prop_norm = s_prop.qnorm_field().sqrt()
 q.json_results_append("s_prop_norm.qnorm()", s_prop_norm.qnorm())
 
-s_prop_norm1 = q.SelectedField(q.ElemTypeRealD, fsel)
-s_prop_norm1 @= prop_norm
+s_prop_norm1 = q.SelectedField(q.DataType.RealD, fsel)
+s_prop_norm1.assign(prop_norm)
 s_prop_norm1 -= s_prop_norm
 q.json_results_append("s_prop_norm1.qnorm()", s_prop_norm1.qnorm())
 
-sp_prop_norm = q.sqrt_field(q.qnorm_field(sp_prop))
+sp_prop_norm = sp_prop.qnorm_field().sqrt()
 q.json_results_append("sp_prop_norm.qnorm()", sp_prop_norm.qnorm())
 
-sp_prop_norm1 = q.SelectedPoints(q.ElemTypeRealD, psel)
-sp_prop_norm1 @= prop_norm
+sp_prop_norm1 = q.SelectedPoints(q.DataType.RealD, psel)
+sp_prop_norm1.assign(prop_norm)
 sp_prop_norm1 -= sp_prop_norm
 q.json_results_append("sp_prop_norm1.qnorm()", sp_prop_norm1.qnorm())
 

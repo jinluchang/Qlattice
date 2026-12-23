@@ -28,8 +28,8 @@ def run_check_fsel_prob(get_fsel_prob):
     q.json_results_append(q.get_fname())
     fsel_prob = get_fsel_prob()
     psel = fsel_prob.fsel.to_psel()
-    psel_prob = q.SelectedPoints(q.ElemTypeRealD, psel, 1)
-    psel_prob @= fsel_prob
+    psel_prob = q.SelectedPoints(q.DataType.RealD, psel, 1)
+    psel_prob.assign(fsel_prob)
     sig = q.get_data_sig(psel_prob[:], q.RngState("seed-sig"))
     q.json_results_append("psel_prob from fsel_prob sig", sig, 1e-14)
 

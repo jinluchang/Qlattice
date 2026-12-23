@@ -133,10 +133,10 @@ cdef class Buffer:
 
 # ColorMatrix WilsonMatrix NonRelWilsonMatrix SpinMatrix WilsonVector ComplexD ComplexF RealD RealF Long Int Int64t Int32t Int8t Char
 
-cdef class ElemType:
+cdef class FieldType:
     name = ""
 
-cdef class ElemTypeColorMatrix(ElemType):
+cdef class FieldTypeColorMatrix(FieldType):
     name = "ColorMatrix"
     sizeof_m = sizeof(cc.ColorMatrix)
     @staticmethod
@@ -157,21 +157,21 @@ cdef class ElemTypeColorMatrix(ElemType):
         return sizeof(cc.ColorMatrix)
     @staticmethod
     def py_format():
-        return cc.as_str_c(ElemTypeColorMatrix.format())
+        return cc.as_str_c(FieldTypeColorMatrix.format())
     @staticmethod
     def py_itemsize():
-        return ElemTypeColorMatrix.itemsize()
+        return FieldTypeColorMatrix.itemsize()
     @staticmethod
     def py_ndim():
-        return ElemTypeColorMatrix.ndim()
+        return FieldTypeColorMatrix.ndim()
     @staticmethod
     def py_shape():
-        return tuple(ElemTypeColorMatrix.shape())
+        return tuple(FieldTypeColorMatrix.shape())
     @staticmethod
     def py_size():
-        return ElemTypeColorMatrix.size()
+        return FieldTypeColorMatrix.size()
 
-cdef class ElemTypeWilsonMatrix(ElemType):
+cdef class FieldTypeWilsonMatrix(FieldType):
     name = "WilsonMatrix"
     sizeof_m = sizeof(cc.WilsonMatrix)
     @staticmethod
@@ -192,21 +192,21 @@ cdef class ElemTypeWilsonMatrix(ElemType):
         return sizeof(cc.WilsonMatrix)
     @staticmethod
     def py_format():
-        return cc.as_str_c(ElemTypeWilsonMatrix.format())
+        return cc.as_str_c(FieldTypeWilsonMatrix.format())
     @staticmethod
     def py_itemsize():
-        return ElemTypeWilsonMatrix.itemsize()
+        return FieldTypeWilsonMatrix.itemsize()
     @staticmethod
     def py_ndim():
-        return ElemTypeWilsonMatrix.ndim()
+        return FieldTypeWilsonMatrix.ndim()
     @staticmethod
     def py_shape():
-        return tuple(ElemTypeWilsonMatrix.shape())
+        return tuple(FieldTypeWilsonMatrix.shape())
     @staticmethod
     def py_size():
-        return ElemTypeWilsonMatrix.size()
+        return FieldTypeWilsonMatrix.size()
 
-cdef class ElemTypeNonRelWilsonMatrix(ElemType):
+cdef class FieldTypeNonRelWilsonMatrix(FieldType):
     name = "NonRelWilsonMatrix"
     sizeof_m = sizeof(cc.NonRelWilsonMatrix)
     @staticmethod
@@ -227,21 +227,21 @@ cdef class ElemTypeNonRelWilsonMatrix(ElemType):
         return sizeof(cc.NonRelWilsonMatrix)
     @staticmethod
     def py_format():
-        return cc.as_str_c(ElemTypeNonRelWilsonMatrix.format())
+        return cc.as_str_c(FieldTypeNonRelWilsonMatrix.format())
     @staticmethod
     def py_itemsize():
-        return ElemTypeNonRelWilsonMatrix.itemsize()
+        return FieldTypeNonRelWilsonMatrix.itemsize()
     @staticmethod
     def py_ndim():
-        return ElemTypeNonRelWilsonMatrix.ndim()
+        return FieldTypeNonRelWilsonMatrix.ndim()
     @staticmethod
     def py_shape():
-        return tuple(ElemTypeNonRelWilsonMatrix.shape())
+        return tuple(FieldTypeNonRelWilsonMatrix.shape())
     @staticmethod
     def py_size():
-        return ElemTypeNonRelWilsonMatrix.size()
+        return FieldTypeNonRelWilsonMatrix.size()
 
-cdef class ElemTypeIsospinMatrix(ElemType):
+cdef class FieldTypeIsospinMatrix(FieldType):
     name = "IsospinMatrix"
     sizeof_m = sizeof(cc.IsospinMatrix)
     @staticmethod
@@ -262,21 +262,21 @@ cdef class ElemTypeIsospinMatrix(ElemType):
         return sizeof(cc.IsospinMatrix)
     @staticmethod
     def py_format():
-        return cc.as_str_c(ElemTypeIsospinMatrix.format())
+        return cc.as_str_c(FieldTypeIsospinMatrix.format())
     @staticmethod
     def py_itemsize():
-        return ElemTypeIsospinMatrix.itemsize()
+        return FieldTypeIsospinMatrix.itemsize()
     @staticmethod
     def py_ndim():
-        return ElemTypeIsospinMatrix.ndim()
+        return FieldTypeIsospinMatrix.ndim()
     @staticmethod
     def py_shape():
-        return tuple(ElemTypeIsospinMatrix.shape())
+        return tuple(FieldTypeIsospinMatrix.shape())
     @staticmethod
     def py_size():
-        return ElemTypeIsospinMatrix.size()
+        return FieldTypeIsospinMatrix.size()
 
-cdef class ElemTypeSpinMatrix(ElemType):
+cdef class FieldTypeSpinMatrix(FieldType):
     name = "SpinMatrix"
     sizeof_m = sizeof(cc.SpinMatrix)
     @staticmethod
@@ -297,21 +297,21 @@ cdef class ElemTypeSpinMatrix(ElemType):
         return sizeof(cc.SpinMatrix)
     @staticmethod
     def py_format():
-        return cc.as_str_c(ElemTypeSpinMatrix.format())
+        return cc.as_str_c(FieldTypeSpinMatrix.format())
     @staticmethod
     def py_itemsize():
-        return ElemTypeSpinMatrix.itemsize()
+        return FieldTypeSpinMatrix.itemsize()
     @staticmethod
     def py_ndim():
-        return ElemTypeSpinMatrix.ndim()
+        return FieldTypeSpinMatrix.ndim()
     @staticmethod
     def py_shape():
-        return tuple(ElemTypeSpinMatrix.shape())
+        return tuple(FieldTypeSpinMatrix.shape())
     @staticmethod
     def py_size():
-        return ElemTypeSpinMatrix.size()
+        return FieldTypeSpinMatrix.size()
 
-cdef class ElemTypeWilsonVector(ElemType):
+cdef class FieldTypeWilsonVector(FieldType):
     name = "WilsonVector"
     sizeof_m = sizeof(cc.WilsonVector)
     @staticmethod
@@ -332,21 +332,21 @@ cdef class ElemTypeWilsonVector(ElemType):
         return sizeof(cc.WilsonVector)
     @staticmethod
     def py_format():
-        return cc.as_str_c(ElemTypeWilsonVector.format())
+        return cc.as_str_c(FieldTypeWilsonVector.format())
     @staticmethod
     def py_itemsize():
-        return ElemTypeWilsonVector.itemsize()
+        return FieldTypeWilsonVector.itemsize()
     @staticmethod
     def py_ndim():
-        return ElemTypeWilsonVector.ndim()
+        return FieldTypeWilsonVector.ndim()
     @staticmethod
     def py_shape():
-        return tuple(ElemTypeWilsonVector.shape())
+        return tuple(FieldTypeWilsonVector.shape())
     @staticmethod
     def py_size():
-        return ElemTypeWilsonVector.size()
+        return FieldTypeWilsonVector.size()
 
-cdef class ElemTypeComplexD(ElemType):
+cdef class FieldTypeComplexD(FieldType):
     name = "ComplexD"
     sizeof_m = sizeof(cc.ComplexD)
     @staticmethod
@@ -367,21 +367,21 @@ cdef class ElemTypeComplexD(ElemType):
         return sizeof(cc.ComplexD)
     @staticmethod
     def py_format():
-        return cc.as_str_c(ElemTypeComplexD.format())
+        return cc.as_str_c(FieldTypeComplexD.format())
     @staticmethod
     def py_itemsize():
-        return ElemTypeComplexD.itemsize()
+        return FieldTypeComplexD.itemsize()
     @staticmethod
     def py_ndim():
-        return ElemTypeComplexD.ndim()
+        return FieldTypeComplexD.ndim()
     @staticmethod
     def py_shape():
-        return tuple(ElemTypeComplexD.shape())
+        return tuple(FieldTypeComplexD.shape())
     @staticmethod
     def py_size():
-        return ElemTypeComplexD.size()
+        return FieldTypeComplexD.size()
 
-cdef class ElemTypeComplexF(ElemType):
+cdef class FieldTypeComplexF(FieldType):
     name = "ComplexF"
     sizeof_m = sizeof(cc.ComplexF)
     @staticmethod
@@ -402,21 +402,21 @@ cdef class ElemTypeComplexF(ElemType):
         return sizeof(cc.ComplexF)
     @staticmethod
     def py_format():
-        return cc.as_str_c(ElemTypeComplexF.format())
+        return cc.as_str_c(FieldTypeComplexF.format())
     @staticmethod
     def py_itemsize():
-        return ElemTypeComplexF.itemsize()
+        return FieldTypeComplexF.itemsize()
     @staticmethod
     def py_ndim():
-        return ElemTypeComplexF.ndim()
+        return FieldTypeComplexF.ndim()
     @staticmethod
     def py_shape():
-        return tuple(ElemTypeComplexF.shape())
+        return tuple(FieldTypeComplexF.shape())
     @staticmethod
     def py_size():
-        return ElemTypeComplexF.size()
+        return FieldTypeComplexF.size()
 
-cdef class ElemTypeRealD(ElemType):
+cdef class FieldTypeRealD(FieldType):
     name = "RealD"
     sizeof_m = sizeof(cc.RealD)
     @staticmethod
@@ -437,21 +437,21 @@ cdef class ElemTypeRealD(ElemType):
         return sizeof(cc.RealD)
     @staticmethod
     def py_format():
-        return cc.as_str_c(ElemTypeRealD.format())
+        return cc.as_str_c(FieldTypeRealD.format())
     @staticmethod
     def py_itemsize():
-        return ElemTypeRealD.itemsize()
+        return FieldTypeRealD.itemsize()
     @staticmethod
     def py_ndim():
-        return ElemTypeRealD.ndim()
+        return FieldTypeRealD.ndim()
     @staticmethod
     def py_shape():
-        return tuple(ElemTypeRealD.shape())
+        return tuple(FieldTypeRealD.shape())
     @staticmethod
     def py_size():
-        return ElemTypeRealD.size()
+        return FieldTypeRealD.size()
 
-cdef class ElemTypeRealF(ElemType):
+cdef class FieldTypeRealF(FieldType):
     name = "RealF"
     sizeof_m = sizeof(cc.RealF)
     @staticmethod
@@ -472,21 +472,21 @@ cdef class ElemTypeRealF(ElemType):
         return sizeof(cc.RealF)
     @staticmethod
     def py_format():
-        return cc.as_str_c(ElemTypeRealF.format())
+        return cc.as_str_c(FieldTypeRealF.format())
     @staticmethod
     def py_itemsize():
-        return ElemTypeRealF.itemsize()
+        return FieldTypeRealF.itemsize()
     @staticmethod
     def py_ndim():
-        return ElemTypeRealF.ndim()
+        return FieldTypeRealF.ndim()
     @staticmethod
     def py_shape():
-        return tuple(ElemTypeRealF.shape())
+        return tuple(FieldTypeRealF.shape())
     @staticmethod
     def py_size():
-        return ElemTypeRealF.size()
+        return FieldTypeRealF.size()
 
-cdef class ElemTypeLong(ElemType):
+cdef class FieldTypeLong(FieldType):
     name = "Long"
     sizeof_m = sizeof(cc.Long)
     @staticmethod
@@ -507,21 +507,21 @@ cdef class ElemTypeLong(ElemType):
         return sizeof(cc.Long)
     @staticmethod
     def py_format():
-        return cc.as_str_c(ElemTypeLong.format())
+        return cc.as_str_c(FieldTypeLong.format())
     @staticmethod
     def py_itemsize():
-        return ElemTypeLong.itemsize()
+        return FieldTypeLong.itemsize()
     @staticmethod
     def py_ndim():
-        return ElemTypeLong.ndim()
+        return FieldTypeLong.ndim()
     @staticmethod
     def py_shape():
-        return tuple(ElemTypeLong.shape())
+        return tuple(FieldTypeLong.shape())
     @staticmethod
     def py_size():
-        return ElemTypeLong.size()
+        return FieldTypeLong.size()
 
-cdef class ElemTypeInt(ElemType):
+cdef class FieldTypeInt(FieldType):
     name = "Int"
     sizeof_m = sizeof(cc.Int)
     @staticmethod
@@ -542,21 +542,21 @@ cdef class ElemTypeInt(ElemType):
         return sizeof(cc.Int)
     @staticmethod
     def py_format():
-        return cc.as_str_c(ElemTypeInt.format())
+        return cc.as_str_c(FieldTypeInt.format())
     @staticmethod
     def py_itemsize():
-        return ElemTypeInt.itemsize()
+        return FieldTypeInt.itemsize()
     @staticmethod
     def py_ndim():
-        return ElemTypeInt.ndim()
+        return FieldTypeInt.ndim()
     @staticmethod
     def py_shape():
-        return tuple(ElemTypeInt.shape())
+        return tuple(FieldTypeInt.shape())
     @staticmethod
     def py_size():
-        return ElemTypeInt.size()
+        return FieldTypeInt.size()
 
-cdef class ElemTypeChar(ElemType):
+cdef class FieldTypeChar(FieldType):
     name = "Char"
     sizeof_m = sizeof(cc.Char)
     @staticmethod
@@ -577,21 +577,21 @@ cdef class ElemTypeChar(ElemType):
         return sizeof(cc.Char)
     @staticmethod
     def py_format():
-        return cc.as_str_c(ElemTypeChar.format())
+        return cc.as_str_c(FieldTypeChar.format())
     @staticmethod
     def py_itemsize():
-        return ElemTypeChar.itemsize()
+        return FieldTypeChar.itemsize()
     @staticmethod
     def py_ndim():
-        return ElemTypeChar.ndim()
+        return FieldTypeChar.ndim()
     @staticmethod
     def py_shape():
-        return tuple(ElemTypeChar.shape())
+        return tuple(FieldTypeChar.shape())
     @staticmethod
     def py_size():
-        return ElemTypeChar.size()
+        return FieldTypeChar.size()
 
-cdef class ElemTypeCoordinate(ElemType):
+cdef class FieldTypeCoordinate(FieldType):
     name = "Coordinate"
     sizeof_m = sizeof(cc.Coordinate)
     @staticmethod
@@ -612,21 +612,21 @@ cdef class ElemTypeCoordinate(ElemType):
         return sizeof(cc.Coordinate)
     @staticmethod
     def py_format():
-        return cc.as_str_c(ElemTypeCoordinate.format())
+        return cc.as_str_c(FieldTypeCoordinate.format())
     @staticmethod
     def py_itemsize():
-        return ElemTypeCoordinate.itemsize()
+        return FieldTypeCoordinate.itemsize()
     @staticmethod
     def py_ndim():
-        return ElemTypeCoordinate.ndim()
+        return FieldTypeCoordinate.ndim()
     @staticmethod
     def py_shape():
-        return tuple(ElemTypeCoordinate.shape())
+        return tuple(FieldTypeCoordinate.shape())
     @staticmethod
     def py_size():
-        return ElemTypeCoordinate.size()
+        return FieldTypeCoordinate.size()
 
-cdef class ElemTypeCoordinateD(ElemType):
+cdef class FieldTypeCoordinateD(FieldType):
     name = "CoordinateD"
     sizeof_m = sizeof(cc.CoordinateD)
     @staticmethod
@@ -647,21 +647,21 @@ cdef class ElemTypeCoordinateD(ElemType):
         return sizeof(cc.CoordinateD)
     @staticmethod
     def py_format():
-        return cc.as_str_c(ElemTypeCoordinateD.format())
+        return cc.as_str_c(FieldTypeCoordinateD.format())
     @staticmethod
     def py_itemsize():
-        return ElemTypeCoordinateD.itemsize()
+        return FieldTypeCoordinateD.itemsize()
     @staticmethod
     def py_ndim():
-        return ElemTypeCoordinateD.ndim()
+        return FieldTypeCoordinateD.ndim()
     @staticmethod
     def py_shape():
-        return tuple(ElemTypeCoordinateD.shape())
+        return tuple(FieldTypeCoordinateD.shape())
     @staticmethod
     def py_size():
-        return ElemTypeCoordinateD.size()
+        return FieldTypeCoordinateD.size()
 
-cdef class ElemTypeInt64t(ElemType):
+cdef class FieldTypeInt64t(FieldType):
     name = "Int64t"
     sizeof_m = sizeof(cc.Int64t)
     @staticmethod
@@ -682,21 +682,21 @@ cdef class ElemTypeInt64t(ElemType):
         return sizeof(cc.Int64t)
     @staticmethod
     def py_format():
-        return cc.as_str_c(ElemTypeInt64t.format())
+        return cc.as_str_c(FieldTypeInt64t.format())
     @staticmethod
     def py_itemsize():
-        return ElemTypeInt64t.itemsize()
+        return FieldTypeInt64t.itemsize()
     @staticmethod
     def py_ndim():
-        return ElemTypeInt64t.ndim()
+        return FieldTypeInt64t.ndim()
     @staticmethod
     def py_shape():
-        return tuple(ElemTypeInt64t.shape())
+        return tuple(FieldTypeInt64t.shape())
     @staticmethod
     def py_size():
-        return ElemTypeInt64t.size()
+        return FieldTypeInt64t.size()
 
-cdef class ElemTypeInt32t(ElemType):
+cdef class FieldTypeInt32t(FieldType):
     name = "Int32t"
     sizeof_m = sizeof(cc.Int32t)
     @staticmethod
@@ -717,21 +717,21 @@ cdef class ElemTypeInt32t(ElemType):
         return sizeof(cc.Int32t)
     @staticmethod
     def py_format():
-        return cc.as_str_c(ElemTypeInt32t.format())
+        return cc.as_str_c(FieldTypeInt32t.format())
     @staticmethod
     def py_itemsize():
-        return ElemTypeInt32t.itemsize()
+        return FieldTypeInt32t.itemsize()
     @staticmethod
     def py_ndim():
-        return ElemTypeInt32t.ndim()
+        return FieldTypeInt32t.ndim()
     @staticmethod
     def py_shape():
-        return tuple(ElemTypeInt32t.shape())
+        return tuple(FieldTypeInt32t.shape())
     @staticmethod
     def py_size():
-        return ElemTypeInt32t.size()
+        return FieldTypeInt32t.size()
 
-cdef class ElemTypeInt8t(ElemType):
+cdef class FieldTypeInt8t(FieldType):
     name = "Int8t"
     sizeof_m = sizeof(cc.Int8t)
     @staticmethod
@@ -752,19 +752,19 @@ cdef class ElemTypeInt8t(ElemType):
         return sizeof(cc.Int8t)
     @staticmethod
     def py_format():
-        return cc.as_str_c(ElemTypeInt8t.format())
+        return cc.as_str_c(FieldTypeInt8t.format())
     @staticmethod
     def py_itemsize():
-        return ElemTypeInt8t.itemsize()
+        return FieldTypeInt8t.itemsize()
     @staticmethod
     def py_ndim():
-        return ElemTypeInt8t.ndim()
+        return FieldTypeInt8t.ndim()
     @staticmethod
     def py_shape():
-        return tuple(ElemTypeInt8t.shape())
+        return tuple(FieldTypeInt8t.shape())
     @staticmethod
     def py_size():
-        return ElemTypeInt8t.size()
+        return FieldTypeInt8t.size()
 
 ### -------------------------------------------------------------------
 
@@ -775,41 +775,7 @@ cdef class ElemTypeInt8t(ElemType):
 # from_enum()/to_enum() bridge (or data_type_from_enum/data_type_to_enum).
 
 cdef object _DTYPE_CTOR_TOKEN = object()
-
-cdef object _DATA_TYPE_SINGLETONS = None
-
-cdef int _data_type_enum_int(cqlat_utils.DataType value):
-    if value == cqlat_utils.DataType.ComplexD:
-        return 1
-    elif value == cqlat_utils.DataType.RealD:
-        return 2
-    elif value == cqlat_utils.DataType.ComplexF:
-        return 3
-    elif value == cqlat_utils.DataType.RealF:
-        return 4
-    elif value == cqlat_utils.DataType.Long:
-        return 5
-    elif value == cqlat_utils.DataType.Int:
-        return 6
-    elif value == cqlat_utils.DataType.ColorMatrix:
-        return 7
-    elif value == cqlat_utils.DataType.WilsonMatrix:
-        return 8
-    elif value == cqlat_utils.DataType.NonRelWilsonMatrix:
-        return 9
-    elif value == cqlat_utils.DataType.IsospinMatrix:
-        return 10
-    elif value == cqlat_utils.DataType.SpinMatrix:
-        return 11
-    elif value == cqlat_utils.DataType.WilsonVector:
-        return 12
-    elif value == cqlat_utils.DataType.Char:
-        return 13
-    elif value == cqlat_utils.DataType.Coordinate:
-        return 14
-    elif value == cqlat_utils.DataType.CoordinateD:
-        return 15
-    raise ValueError("DataType: invalid C++ enum value")
+cdef object _DATA_TYPE_BY_NAME = None
 
 class _DataTypeMember:
     """Descriptor exposing a DataType singleton as a class attribute.\n
@@ -829,31 +795,42 @@ def _unpickle_data_type(name):
 
 cdef class DataType:
     """Singleton element/data type selector mirroring ``qlat::DataType``.\n
-    Values: ``ComplexD``, ``RealD``, ``ComplexF``, ``RealF``, ``Long``,
-    ``Int``, ``ColorMatrix``, ``WilsonMatrix``, ``NonRelWilsonMatrix``,
-    ``IsospinMatrix``, ``SpinMatrix``, ``WilsonVector``, ``Char``,
-    ``Coordinate``, ``CoordinateD`` (plus the ``Int64t``/``Int32t``/
+    Values follow the canonical field-type order: ``RealD``, ``RealF``,
+    ``ComplexD``, ``ComplexF``, ``Long``, ``Int``, ``Char``, ``CoordinateD``,
+    ``Coordinate``, ``ColorMatrix``, ``ColorMatrixF``,
+    ``AdjointColorMatrix``, ``AdjointColorMatrixF``, ``WilsonMatrix``,
+    ``WilsonMatrixF``, ``NonRelWilsonMatrix``, ``NonRelWilsonMatrixF``,
+    ``IsospinMatrix``, ``IsospinMatrixF``, ``SpinMatrix``, ``SpinMatrixF``,
+    ``WilsonVector``, ``WilsonVectorF`` (plus the ``Int64t``/``Int32t``/
     ``Int8t`` aliases of ``Long``/``Int``/``Char``).  ``to_str()``/
     ``from_str()`` use these member names; ``to_numpy()``/``from_numpy()``
     bridge the leaf NumPy dtypes; ``to_format()``/``to_itemsize()``/
     ``to_shape()`` expose the leaf buffer metadata.
     """
 
-    ComplexD = _DataTypeMember("ComplexD")
     RealD = _DataTypeMember("RealD")
-    ComplexF = _DataTypeMember("ComplexF")
     RealF = _DataTypeMember("RealF")
+    ComplexD = _DataTypeMember("ComplexD")
+    ComplexF = _DataTypeMember("ComplexF")
     Long = _DataTypeMember("Long")
     Int = _DataTypeMember("Int")
-    ColorMatrix = _DataTypeMember("ColorMatrix")
-    WilsonMatrix = _DataTypeMember("WilsonMatrix")
-    NonRelWilsonMatrix = _DataTypeMember("NonRelWilsonMatrix")
-    IsospinMatrix = _DataTypeMember("IsospinMatrix")
-    SpinMatrix = _DataTypeMember("SpinMatrix")
-    WilsonVector = _DataTypeMember("WilsonVector")
     Char = _DataTypeMember("Char")
-    Coordinate = _DataTypeMember("Coordinate")
     CoordinateD = _DataTypeMember("CoordinateD")
+    Coordinate = _DataTypeMember("Coordinate")
+    ColorMatrix = _DataTypeMember("ColorMatrix")
+    ColorMatrixF = _DataTypeMember("ColorMatrixF")
+    AdjointColorMatrix = _DataTypeMember("AdjointColorMatrix")
+    AdjointColorMatrixF = _DataTypeMember("AdjointColorMatrixF")
+    WilsonMatrix = _DataTypeMember("WilsonMatrix")
+    WilsonMatrixF = _DataTypeMember("WilsonMatrixF")
+    NonRelWilsonMatrix = _DataTypeMember("NonRelWilsonMatrix")
+    NonRelWilsonMatrixF = _DataTypeMember("NonRelWilsonMatrixF")
+    IsospinMatrix = _DataTypeMember("IsospinMatrix")
+    IsospinMatrixF = _DataTypeMember("IsospinMatrixF")
+    SpinMatrix = _DataTypeMember("SpinMatrix")
+    SpinMatrixF = _DataTypeMember("SpinMatrixF")
+    WilsonVector = _DataTypeMember("WilsonVector")
+    WilsonVectorF = _DataTypeMember("WilsonVectorF")
     Int64t = _DataTypeMember("Int64t")
     Int32t = _DataTypeMember("Int32t")
     Int8t = _DataTypeMember("Int8t")
@@ -863,7 +840,7 @@ cdef class DataType:
             raise TypeError(
                 "DataType values are singletons; use a DataType class "
                 "attribute such as DataType.ComplexD or DataType.Char")
-        self.value = cqlat_utils.DataType.ComplexD
+        self.value = cqlat_utils.DataType.RealD
 
     def __init__(self, token=None):
         pass
@@ -872,13 +849,14 @@ cdef class DataType:
     cdef DataType from_enum(cqlat_utils.DataType value):
         cdef DataType dt
         cdef object found
-        if _DATA_TYPE_SINGLETONS is not None:
-            try:
-                found = _DATA_TYPE_SINGLETONS[_data_type_enum_int(value)]
-            except KeyError:
-                raise ValueError(
-                    "DataType.from_enum: invalid C++ enum value") from None
-            return <DataType>found
+        cdef object name
+        if _DATA_TYPE_BY_NAME is not None:
+            for name in _DATA_TYPE_BY_NAME:
+                found = _DATA_TYPE_BY_NAME[name]
+                if (<DataType>found).value == value:
+                    return <DataType>found
+            raise ValueError(
+                "DataType.from_enum: invalid C++ enum value")
         dt = DataType(_DTYPE_CTOR_TOKEN)
         dt.value = value
         return dt
@@ -929,36 +907,9 @@ cdef class DataType:
             ) from None
 
     def to_str(self):
-        if self.value == cqlat_utils.DataType.ComplexD:
-            return "ComplexD"
-        elif self.value == cqlat_utils.DataType.RealD:
-            return "RealD"
-        elif self.value == cqlat_utils.DataType.ComplexF:
-            return "ComplexF"
-        elif self.value == cqlat_utils.DataType.RealF:
-            return "RealF"
-        elif self.value == cqlat_utils.DataType.Int:
-            return "Int"
-        elif self.value == cqlat_utils.DataType.Long:
-            return "Long"
-        elif self.value == cqlat_utils.DataType.ColorMatrix:
-            return "ColorMatrix"
-        elif self.value == cqlat_utils.DataType.WilsonMatrix:
-            return "WilsonMatrix"
-        elif self.value == cqlat_utils.DataType.NonRelWilsonMatrix:
-            return "NonRelWilsonMatrix"
-        elif self.value == cqlat_utils.DataType.IsospinMatrix:
-            return "IsospinMatrix"
-        elif self.value == cqlat_utils.DataType.SpinMatrix:
-            return "SpinMatrix"
-        elif self.value == cqlat_utils.DataType.WilsonVector:
-            return "WilsonVector"
-        elif self.value == cqlat_utils.DataType.Char:
-            return "Char"
-        elif self.value == cqlat_utils.DataType.Coordinate:
-            return "Coordinate"
-        elif self.value == cqlat_utils.DataType.CoordinateD:
-            return "CoordinateD"
+        for name in _DATA_TYPE_BY_NAME:
+            if _DATA_TYPE_BY_NAME[name] is self:
+                return name
         raise RuntimeError("DataType: invalid internal enum value")
 
     def to_numpy(self):
@@ -977,6 +928,84 @@ cdef class DataType:
 
     def to_shape(self):
         return tuple(cqlat_utils.dtype_shape(self.value))
+
+    @property
+    def name(self):
+        return self.to_str()
+
+    @property
+    def leaf_numpy_dtype(self):
+        return self.to_numpy()
+
+    @property
+    def element_shape(self):
+        return self.to_shape()
+
+    @property
+    def byte_size(self):
+        out = int(self.to_itemsize())
+        for s in self.to_shape():
+            out *= int(s)
+        return out
+
+    @property
+    def storage_word_size(self):
+        if self.value in (cqlat_utils.DataType.ComplexD,
+                          cqlat_utils.DataType.RealD,
+                          cqlat_utils.DataType.Long,
+                          cqlat_utils.DataType.ColorMatrix,
+                          cqlat_utils.DataType.WilsonMatrix,
+                          cqlat_utils.DataType.NonRelWilsonMatrix,
+                          cqlat_utils.DataType.IsospinMatrix,
+                          cqlat_utils.DataType.SpinMatrix,
+                          cqlat_utils.DataType.WilsonVector,
+                          cqlat_utils.DataType.AdjointColorMatrix,
+                          cqlat_utils.DataType.CoordinateD):
+            return 8
+        if self.value == cqlat_utils.DataType.Char:
+            return 1
+        return 4
+
+    @property
+    def is_complex(self):
+        return self.value in (cqlat_utils.DataType.ComplexD,
+                              cqlat_utils.DataType.ComplexF,
+                              cqlat_utils.DataType.ColorMatrix,
+                              cqlat_utils.DataType.WilsonMatrix,
+                              cqlat_utils.DataType.NonRelWilsonMatrix,
+                              cqlat_utils.DataType.IsospinMatrix,
+                              cqlat_utils.DataType.SpinMatrix,
+                              cqlat_utils.DataType.WilsonVector,
+                              cqlat_utils.DataType.ColorMatrixF,
+                              cqlat_utils.DataType.WilsonMatrixF,
+                              cqlat_utils.DataType.NonRelWilsonMatrixF,
+                              cqlat_utils.DataType.IsospinMatrixF,
+                              cqlat_utils.DataType.SpinMatrixF,
+                              cqlat_utils.DataType.WilsonVectorF)
+
+    @property
+    def is_integer(self):
+        return self.value in (cqlat_utils.DataType.Long,
+                              cqlat_utils.DataType.Int,
+                              cqlat_utils.DataType.Char,
+                              cqlat_utils.DataType.Coordinate)
+
+    @property
+    def supports_precision_io(self):
+        return self.value not in (cqlat_utils.DataType.Long,
+                                  cqlat_utils.DataType.Int,
+                                  cqlat_utils.DataType.Char,
+                                  cqlat_utils.DataType.Coordinate)
+
+    @property
+    def is_lat_data_scalar(self):
+        return self.value in (cqlat_utils.DataType.ComplexD,
+                              cqlat_utils.DataType.RealD,
+                              cqlat_utils.DataType.ComplexF,
+                              cqlat_utils.DataType.RealF,
+                              cqlat_utils.DataType.Long,
+                              cqlat_utils.DataType.Int,
+                              cqlat_utils.DataType.Char)
 
     def __repr__(self):
         return "DataType." + self.to_str()
@@ -1009,44 +1038,33 @@ cdef class DataType:
 
 # Canonical singleton values (the alias names resolve to the same singletons).
 _DATA_TYPE_BY_NAME = {
-    "ComplexD": DataType.from_enum(cqlat_utils.DataType.ComplexD),
     "RealD": DataType.from_enum(cqlat_utils.DataType.RealD),
-    "ComplexF": DataType.from_enum(cqlat_utils.DataType.ComplexF),
     "RealF": DataType.from_enum(cqlat_utils.DataType.RealF),
+    "ComplexD": DataType.from_enum(cqlat_utils.DataType.ComplexD),
+    "ComplexF": DataType.from_enum(cqlat_utils.DataType.ComplexF),
     "Long": DataType.from_enum(cqlat_utils.DataType.Long),
     "Int": DataType.from_enum(cqlat_utils.DataType.Int),
-    "ColorMatrix": DataType.from_enum(cqlat_utils.DataType.ColorMatrix),
-    "WilsonMatrix": DataType.from_enum(cqlat_utils.DataType.WilsonMatrix),
-    "NonRelWilsonMatrix": DataType.from_enum(
-        cqlat_utils.DataType.NonRelWilsonMatrix),
-    "IsospinMatrix": DataType.from_enum(cqlat_utils.DataType.IsospinMatrix),
-    "SpinMatrix": DataType.from_enum(cqlat_utils.DataType.SpinMatrix),
-    "WilsonVector": DataType.from_enum(cqlat_utils.DataType.WilsonVector),
     "Char": DataType.from_enum(cqlat_utils.DataType.Char),
-    "Coordinate": DataType.from_enum(cqlat_utils.DataType.Coordinate),
     "CoordinateD": DataType.from_enum(cqlat_utils.DataType.CoordinateD),
+    "Coordinate": DataType.from_enum(cqlat_utils.DataType.Coordinate),
+    "ColorMatrix": DataType.from_enum(cqlat_utils.DataType.ColorMatrix),
+    "ColorMatrixF": DataType.from_enum(cqlat_utils.DataType.ColorMatrixF),
+    "AdjointColorMatrix": DataType.from_enum(cqlat_utils.DataType.AdjointColorMatrix),
+    "AdjointColorMatrixF": DataType.from_enum(cqlat_utils.DataType.AdjointColorMatrixF),
+    "WilsonMatrix": DataType.from_enum(cqlat_utils.DataType.WilsonMatrix),
+    "WilsonMatrixF": DataType.from_enum(cqlat_utils.DataType.WilsonMatrixF),
+    "NonRelWilsonMatrix": DataType.from_enum(cqlat_utils.DataType.NonRelWilsonMatrix),
+    "NonRelWilsonMatrixF": DataType.from_enum(cqlat_utils.DataType.NonRelWilsonMatrixF),
+    "IsospinMatrix": DataType.from_enum(cqlat_utils.DataType.IsospinMatrix),
+    "IsospinMatrixF": DataType.from_enum(cqlat_utils.DataType.IsospinMatrixF),
+    "SpinMatrix": DataType.from_enum(cqlat_utils.DataType.SpinMatrix),
+    "SpinMatrixF": DataType.from_enum(cqlat_utils.DataType.SpinMatrixF),
+    "WilsonVector": DataType.from_enum(cqlat_utils.DataType.WilsonVector),
+    "WilsonVectorF": DataType.from_enum(cqlat_utils.DataType.WilsonVectorF),
 }
 for _alias_name, _canonical_name in (
         ("Int64t", "Long"), ("Int32t", "Int"), ("Int8t", "Char")):
     _DATA_TYPE_BY_NAME[_alias_name] = _DATA_TYPE_BY_NAME[_canonical_name]
-
-_DATA_TYPE_SINGLETONS = {
-    1: _DATA_TYPE_BY_NAME["ComplexD"],
-    2: _DATA_TYPE_BY_NAME["RealD"],
-    3: _DATA_TYPE_BY_NAME["ComplexF"],
-    4: _DATA_TYPE_BY_NAME["RealF"],
-    5: _DATA_TYPE_BY_NAME["Long"],
-    6: _DATA_TYPE_BY_NAME["Int"],
-    7: _DATA_TYPE_BY_NAME["ColorMatrix"],
-    8: _DATA_TYPE_BY_NAME["WilsonMatrix"],
-    9: _DATA_TYPE_BY_NAME["NonRelWilsonMatrix"],
-    10: _DATA_TYPE_BY_NAME["IsospinMatrix"],
-    11: _DATA_TYPE_BY_NAME["SpinMatrix"],
-    12: _DATA_TYPE_BY_NAME["WilsonVector"],
-    13: _DATA_TYPE_BY_NAME["Char"],
-    14: _DATA_TYPE_BY_NAME["Coordinate"],
-    15: _DATA_TYPE_BY_NAME["CoordinateD"],
-}
 
 _DATA_TYPE_BY_NUMPY_NAME = {
     "complex128": _DATA_TYPE_BY_NAME["ComplexD"],
@@ -1059,19 +1077,27 @@ _DATA_TYPE_BY_NUMPY_NAME = {
 }
 
 _DATA_TYPE_TO_NUMPY = {
-    _DATA_TYPE_BY_NAME["ComplexD"]: np.dtype("complex128"),
     _DATA_TYPE_BY_NAME["RealD"]: np.dtype("float64"),
-    _DATA_TYPE_BY_NAME["ComplexF"]: np.dtype("complex64"),
     _DATA_TYPE_BY_NAME["RealF"]: np.dtype("float32"),
+    _DATA_TYPE_BY_NAME["ComplexD"]: np.dtype("complex128"),
+    _DATA_TYPE_BY_NAME["ComplexF"]: np.dtype("complex64"),
     _DATA_TYPE_BY_NAME["Long"]: np.dtype("int64"),
     _DATA_TYPE_BY_NAME["Int"]: np.dtype("int32"),
-    _DATA_TYPE_BY_NAME["ColorMatrix"]: np.dtype("complex128"),
-    _DATA_TYPE_BY_NAME["WilsonMatrix"]: np.dtype("complex128"),
-    _DATA_TYPE_BY_NAME["NonRelWilsonMatrix"]: np.dtype("complex128"),
-    _DATA_TYPE_BY_NAME["IsospinMatrix"]: np.dtype("complex128"),
-    _DATA_TYPE_BY_NAME["SpinMatrix"]: np.dtype("complex128"),
-    _DATA_TYPE_BY_NAME["WilsonVector"]: np.dtype("complex128"),
     _DATA_TYPE_BY_NAME["Char"]: np.dtype("int8"),
-    _DATA_TYPE_BY_NAME["Coordinate"]: np.dtype("int32"),
     _DATA_TYPE_BY_NAME["CoordinateD"]: np.dtype("float64"),
+    _DATA_TYPE_BY_NAME["Coordinate"]: np.dtype("int32"),
+    _DATA_TYPE_BY_NAME["ColorMatrix"]: np.dtype("complex128"),
+    _DATA_TYPE_BY_NAME["ColorMatrixF"]: np.dtype("complex64"),
+    _DATA_TYPE_BY_NAME["AdjointColorMatrix"]: np.dtype("float64"),
+    _DATA_TYPE_BY_NAME["AdjointColorMatrixF"]: np.dtype("float32"),
+    _DATA_TYPE_BY_NAME["WilsonMatrix"]: np.dtype("complex128"),
+    _DATA_TYPE_BY_NAME["WilsonMatrixF"]: np.dtype("complex64"),
+    _DATA_TYPE_BY_NAME["NonRelWilsonMatrix"]: np.dtype("complex128"),
+    _DATA_TYPE_BY_NAME["NonRelWilsonMatrixF"]: np.dtype("complex64"),
+    _DATA_TYPE_BY_NAME["IsospinMatrix"]: np.dtype("complex128"),
+    _DATA_TYPE_BY_NAME["IsospinMatrixF"]: np.dtype("complex64"),
+    _DATA_TYPE_BY_NAME["SpinMatrix"]: np.dtype("complex128"),
+    _DATA_TYPE_BY_NAME["SpinMatrixF"]: np.dtype("complex64"),
+    _DATA_TYPE_BY_NAME["WilsonVector"]: np.dtype("complex128"),
+    _DATA_TYPE_BY_NAME["WilsonVectorF"]: np.dtype("complex64"),
 }

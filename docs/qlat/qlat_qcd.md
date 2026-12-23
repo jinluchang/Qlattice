@@ -571,7 +571,7 @@ total_site = q.Coordinate([4, 4, 4, 8])
 geo = q.Geometry(total_site)
 
 # QED gauge field: generic Field (ColorMatrix dtype), not GaugeField
-gf_qed = q.Field(q.ElemTypeComplexD, geo, 4)
+gf_qed = q.Field(q.DataType.ComplexD, geo, 4)
 gf_qed.set_unit()
 
 gf1 = q.mk_left_expanded_field(gf_qed)
@@ -581,7 +581,7 @@ m5 = 1.8
 ls = 12
 
 # 4d source field: multiplicity 4 (spin components)
-f_in = q.Field(q.ElemTypeComplexD, geo, 4)
+f_in = q.Field(q.DataType.ComplexD, geo, 4)
 f_in.set_rand(q.RngState("source"))
 
 f_out = q.qcd.invert_dwf_qed(f_in, gf1, mass, m5, ls, stop_rsd=1e-8)

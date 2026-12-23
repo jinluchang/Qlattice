@@ -55,7 +55,7 @@ def ref_hmc_estimate_mass(fld, frc, orig_loc, phi0):
     return 4.0 / np.pi**2 * np.sqrt(np.abs(frc) ** 2 / den)
 
 def mk_complex_field_from_global(geo, g_re, g_im):
-    f = q.Field(q.ElemTypeComplexD, geo, g_re.shape[-1])
+    f = q.Field(q.DataType.ComplexD, geo, g_re.shape[-1])
     buf = np.asarray(f)
     for index in range(geo.local_volume):
         xg = geo.coordinate_g_from_l(geo.coordinate_from_index(index))
@@ -95,9 +95,9 @@ q.json_results_append(
     "cqlat-action-params: get_alpha_scalar_action", sa.alpha(), check_eps
 )
 
-# --- set_scalar_action: sa2 @= sa
+# --- assign: sa2.assign(sa) copies the parameters
 sa2 = q.ScalarAction(1.0, 2.0, 0.5)
-sa2 @= sa
+sa2.assign(sa)
 assert sa2.m_sq() == sa.m_sq()
 assert sa2.lmbd() == sa.lmbd()
 assert sa2.alpha() == sa.alpha()
@@ -114,7 +114,7 @@ gc.collect()
 
 # --- to_mass_factor_scalar_action: v -> (1 + 2 asin(v) / pi)^2, in place
 rs = q.RngState("cqlat-action-params")
-sin_domega = q.Field(q.ElemTypeRealD, geo, 2)
+sin_domega = q.Field(q.DataType.RealD, geo, 2)
 sd_arr = 2.0 * rs.split("sd").u_rand_arr((geo.local_volume, 2)) - 1.0  # in [-1, 1)
 np.asarray(sin_domega)[:] = sd_arr
 sa.to_mass_factor(sin_domega)
@@ -148,7 +148,7 @@ g_im = rs_m.split("gi").u_rand_arr(latt_size + (2,))
 f_re[0, 0, 0, 0, 0] += 1.0
 field_ft = mk_complex_field_from_global(geo, f_re, f_im)
 force_ft = mk_complex_field_from_global(geo, g_re, g_im)
-masses = q.Field(q.ElemTypeRealD, geo, 2)
+masses = q.Field(q.DataType.RealD, geo, 2)
 np.asarray(masses)[:] = -1.0
 phi0 = 0.3
 sa.hmc_estimate_mass(masses, field_ft, force_ft, phi0)
@@ -172,7 +172,7 @@ q.json_results_append(
     1e-10,
 )
 # the same through the raw cqlat export must agree with the Python wrapper
-masses_direct = q.Field(q.ElemTypeRealD, geo, 2)
+masses_direct = q.Field(q.DataType.RealD, geo, 2)
 np.asarray(masses_direct)[:] = -1.0
 qc.hmc_estimate_mass_scalar_action(sa, masses_direct, field_ft, force_ft, phi0)
 err_hem_direct = float(np.max(np.abs(np.asarray(masses_direct) - np.asarray(masses))))
@@ -183,13 +183,13 @@ q.json_results_append(
 )
 
 # --- set_complex_from_double / set_double_from_complex
-#     (ScalarAction methods that delegate to qlat.field_double; they used to
+#     (ScalarAction methods that delegate to qlat.field; they used to
 #     call the non-existent cqlat functions set_*_from_*_scalar_action and
 #     raised AttributeError)
-sf_real = q.Field(q.ElemTypeRealD, geo, 2)
+sf_real = q.Field(q.DataType.RealD, geo, 2)
 sf_real_arr = rs.split("scfd").u_rand_arr((geo.local_volume, 2))
 np.asarray(sf_real)[:] = sf_real_arr
-cf_conv = q.Field(q.ElemTypeComplexD, geo, 2)
+cf_conv = q.Field(q.DataType.ComplexD, geo, 2)
 np.asarray(cf_conv)[:] = 0.0
 sa.set_complex_from_double(cf_conv, sf_real)
 err_cfd = float(np.max(np.abs(np.asarray(cf_conv) - sf_real_arr)))
@@ -203,10 +203,10 @@ q.json_results_append(
     1e-10,
 )
 # a genuinely complex source: only the real part may be written back
-cf_conv2 = q.Field(q.ElemTypeComplexD, geo, 2)
+cf_conv2 = q.Field(q.DataType.ComplexD, geo, 2)
 cf_conv2_arr = sf_real_arr + 1j * rs.split("scfd-im").u_rand_arr((geo.local_volume, 2))
 np.asarray(cf_conv2)[:] = cf_conv2_arr
-sf_back = q.Field(q.ElemTypeRealD, geo, 2)
+sf_back = q.Field(q.DataType.RealD, geo, 2)
 np.asarray(sf_back)[:] = -1.0
 sa.set_double_from_complex(sf_back, cf_conv2)
 err_dfc = float(np.max(np.abs(np.asarray(sf_back) - cf_conv2_arr.real)))
@@ -250,7 +250,7 @@ assert fa.omega() is None
 q.json_results_append("cqlat-action-params: get_omega_fermion_action (mobius) is None")
 
 fa2 = q.FermionAction(mass=0.5, ls=4, m5=1.0)
-fa2 @= fa
+fa2.assign(fa)
 assert fa2.mass() == fa.mass()
 assert fa2.ls() == fa.ls()
 assert fa2.m5() == fa.m5()

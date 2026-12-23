@@ -46,6 +46,37 @@ import qlat_ref as qr
 # Shared function names: qlat_ref's exported name -> qlat's name.  They are the
 # same string everywhere, and the mapping exists so a future rename is one line.
 SHARED_FUNCTIONS = {
+    "DataType": "DataType",
+    "Field": "Field",
+    "FieldSelection": "FieldSelection",
+    "LatData": "LatData",
+    "PointsSelection": "PointsSelection",
+    "SelectedField": "SelectedField",
+    "SelectedPoints": "SelectedPoints",
+    "ShuffledFieldsReader": "ShuffledFieldsReader",
+    "ShuffledFieldsWriter": "ShuffledFieldsWriter",
+    "fields_build_index": "fields_build_index",
+    "fields_has_duplicates": "fields_has_duplicates",
+    "is_matching_fsel": "is_matching_fsel",
+    "CommMarks": "CommMarks",
+    "CommPlan": "CommPlan",
+    "FastFourierTransform": "FastFourierTransform",
+    "field_char_shift": "field_char_shift",
+    "field_shift": "field_shift",
+    "get_psel_single": "get_psel_single",
+    "get_psel_tslice": "get_psel_tslice",
+    "make_field_expand_comm_plan": "make_field_expand_comm_plan",
+    "mk_fft": "mk_fft",
+    "mk_left_expanded_field": "mk_left_expanded_field",
+    "mk_phase_field": "mk_phase_field",
+    "set_marks_field_all": "set_marks_field_all",
+    "shuffle_field": "shuffle_field",
+    "shuffle_field_back": "shuffle_field_back",
+    "shuffle_field_char": "shuffle_field_char",
+    "shuffle_field_char_back": "shuffle_field_char_back",
+    "list_fields": "list_fields",
+    "load_lat_data": "load_lat_data",
+    "open_fields": "open_fields",
     "c_field_from_file": "c_field_from_file",
     "c_field_from_schedule": "c_field_from_schedule",
     "schedule_from_periods": "schedule_from_periods",
@@ -100,6 +131,22 @@ SHARED_FUNCTIONS = {
 # reference implementation), so exporting them is an addition, not an invented
 # alias for something qlat already has.
 EXTRAS = {
+    "LatDim": "the per-dimension LatData metadata record (qlat keeps it C++-side)",
+    "get_dtype": "dtype lookup helper (dtype-str / numpy dtype -> DataType)",
+    "lat_dim_number": "LatData dimension-count utility",
+    "save_lat_data": "write a LatData file (qlat exposes only LatData.save/load_lat_data)",
+    "load_fields": "load several named fields from an archive directory",
+    "save_fields": "save several named fields to an archive directory",
+    "load_points_selection": "load a PointsSelection from .lati",
+    "save_points_selection": "save a PointsSelection to .lati",
+    "lat_data_from_points_selection": "PointsSelection <-> LatData bridge",
+    "points_selection_from_lat_data": "PointsSelection <-> LatData bridge",
+    "save_cps_prop_double": "CPS QIO propagator writer (qlat-cps API)",
+    "load_cps_prop_double": "CPS QIO propagator reader (qlat-cps API)",
+    "save_grid_prop_float": "Grid SciDAC propagator writer (qlat-grid API)",
+    "load_grid_prop_float": "Grid SciDAC propagator reader (qlat-grid API)",
+    "save_grid_prop_double": "Grid SciDAC propagator writer (qlat-grid API)",
+    "load_grid_prop_double": "Grid SciDAC propagator reader (qlat-grid API)",
     "NC": "the colour dimension, a module constant of the reference",
     "_fix_gauge": "internal fixing core that also returns the iterated field",
     "apply_gauge_transform": "array bridge: apply gt to a plain link array",
@@ -133,8 +180,12 @@ EXTRAS = {
 # top level (``qlat.hmc`` and ``qlat.mat`` do, ``qlat.rng`` does not), so the
 # modules are classified separately from the function extras.
 TOPIC_MODULES = {
+    "data_type": "topic split of the reference package",
+    "field_io": "generic Field/SelectedField/PointsSelection/archive I/O",
+    "lat_data": "LatData .lat codec and bridge",
     "base": "topic split of the reference package",
     "cgfhmc": "mirrors qlat.cgfhmc",
+    "field_utils": "clean qlat field utility helpers",
     "field": "topic split of the reference package",
     "gauge": "backward-compatible facade (kept permanently, see AGENTS.md)",
     "gauge_action": "mirrors qlat.gauge_action",
@@ -502,6 +553,23 @@ class TestPublicSurface(unittest.TestCase):
             "public names must be registered in SHARED_FUNCTIONS or EXTRAS:"
             f" {undeclared}",
         )
+
+    def test_no_bare_precision_alias_names(self):
+        # Precision names are always explicit (RealD/RealF/ComplexD/ComplexF);
+        # the forbidden short alias tokens are assembled at run time so this
+        # test's own source stays free of them.
+        alias_names = ("Re" + "al", "Com" + "plex")
+        modules = [qr] + [getattr(qr, name) for name in sorted(TOPIC_MODULES)]
+        for module in modules:
+            for alias in alias_names:
+                with self.subTest(module=getattr(module, "__name__", "?"), alias=alias):
+                    self.assertFalse(
+                        hasattr(module, alias),
+                        f"{module.__name__} defines the bare alias {alias}",
+                    )
+                    self.assertNotIn(alias, getattr(module, "__all__", ()))
+        for name in list(SHARED_FUNCTIONS) + list(EXTRAS):
+            self.assertNotIn(name, alias_names)
 
     def test_every_topic_module_imports(self):
         for name in sorted(TOPIC_MODULES):

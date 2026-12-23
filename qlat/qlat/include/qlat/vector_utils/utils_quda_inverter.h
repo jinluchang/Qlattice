@@ -88,7 +88,7 @@ struct quda_inverter {
   Int restart_cg;
   Int restart_cg_iter;
   //
-  // std::vector<std::vector<quda::Complex > > evecs;
+  // std::vector<std::vector<qudaC::ComplexD > > evecs;
   //
   // quda::EigenSolver *eig_solveK;
   // quda::EigenSolver *eig_solveF;
@@ -121,20 +121,20 @@ struct quda_inverter {
   // quda::Dirac *dPre;
   // quda::Dirac *dEig;
   //
-  // std::vector<quda::Complex > evals_ZERO;
+  // std::vector<qudaC::ComplexD > evals_ZERO;
   // std::vector<double        > evals_ERR ;
   //
   // std::vector<quda::ColorSpinorField > kSpace;
   // std::vector<quda::ColorSpinorField > fSpace;
   //////std::vector<quda::ColorSpinorField > kSpace_cpu;
-  // std::vector<quda::Complex > evalsK;
-  // std::vector<quda::Complex > evalsF;
+  // std::vector<qudaC::ComplexD > evalsK;
+  // std::vector<qudaC::ComplexD > evalsF;
   //
   std::vector<quda::ColorSpinorField> out_multishift_gpu;
   std::vector<quda::ColorSpinorField> src_multishift_gpu;
   //
   std::vector<quda::ColorSpinorField> ZSpace;
-  std::vector<qudaC::Complex> evalsZ;
+  std::vector<qudaC::ComplexD> evalsZ;
   /// std::vector<quda::ColorSpinorField *> evecs_;
   Int spinor_site_size;
   Int max_src_qinv;
@@ -477,12 +477,12 @@ struct quda_inverter {
   // 1e-10, const Int niter = 10000 , const Int prec_type = 0); inline void
   // deflate(quda::ColorSpinorField &sol, const quda::ColorSpinorField& src,
   //    std::vector<quda::ColorSpinorField> &evecs, const
-  //    std::vector<quda::Complex > &evals, bool accumulate = false);
+  //    std::vector<qudaC::ComplexD > &evals, bool accumulate = false);
   //
   // inline void deflate(std::vector<quda::ColorSpinorField* > &sol, const
   // std::vector<quda::ColorSpinorField* > &src,
   //    std::vector<quda::ColorSpinorField> &evecs, const
-  //    std::vector<quda::Complex > &evals, bool accumulate = false);
+  //    std::vector<qudaC::ComplexD > &evals, bool accumulate = false);
   //
   inline void callMultiSrcQuda(qlat::vectorGeneric<void*>& res,
                                qlat::vectorGeneric<void*>& src,
@@ -1440,10 +1440,10 @@ inline void quda_inverter::alloc_csfield_initial()
 //   if(read == true){
 //     load_txt_eigenvalues(values, errors, filename1.c_str());Qassert(n0 <=
 //     values.size()); evals_ZERO.resize(n0);evals_ERR.resize(n0);
-//     /////for(Int n=  0;n<n0;n++){evals_ZERO[n] = quda::Complex(values[n*2+0],
-//     values[n*2+1]);} for(Int n=  0;n<n0;n++){evals_ZERO[n] =
-//     quda::Complex(values[n*2+0] - 4.0*mre*mre, values[n*2+1]);} for(Int n=
-//     0;n<n0;n++){evals_ERR[ n] = errors[n];}
+//     /////for(Int n=  0;n<n0;n++){evals_ZERO[n] =
+//     qudaC::ComplexD(values[n*2+0], values[n*2+1]);} for(Int n=
+//     0;n<n0;n++){evals_ZERO[n] = qudaC::ComplexD(values[n*2+0] - 4.0*mre*mre,
+//     values[n*2+1]);} for(Int n= 0;n<n0;n++){evals_ERR[ n] = errors[n];}
 //
 //     evalsZ.resize(n0);evalsK.resize(n0, 0.0);evalsF.resize(0, 0.0);
 //     update_eigen_mass(0.0, true);
@@ -1659,7 +1659,8 @@ inline void quda_inverter::alloc_csfield_initial()
 //     values.size()/2);
 //
 //     evals_ZERO.resize(ns0+ns1);evals_ERR.resize(ns0+ns1);
-//     for(Int n=  0;n<ns0+ns1;n++){evals_ZERO[n] = quda::Complex(values[n*2+0]
+//     for(Int n=  0;n<ns0+ns1;n++){evals_ZERO[n] =
+//     qudaC::ComplexD(values[n*2+0]
 //     - 4.0*mre*mre, values[n*2+1]);}
 //
 //     for(Int n=  0;n<ns0+ns1;n++){evals_ERR[ n] = errors[n];}
@@ -2525,8 +2526,9 @@ inline void quda_inverter::setup_mat_mass(const double mass,
 //     ///evalsZ.resize(nvec);
 //     for(Int ni=0;ni<nvec;ni++)
 //     {
-//       quda::Complex tmp = quda::Complex(evals_ZERO[ni].real() + 4.0 * mass *
-//       mass, 0.0); if(ni <  n0){evalsK[ni     ] = tmp;} if(ni >= n0){evalsF[ni
+//       qudaC::ComplexD tmp = qudaC::ComplexD(evals_ZERO[ni].real() + 4.0 *
+//       mass * mass, 0.0); if(ni <  n0){evalsK[ni     ] = tmp;} if(ni >=
+//       n0){evalsF[ni
 //       - n0] = tmp;}
 //       ///evalsZ[ni] = tmp;
 //     }
@@ -2549,7 +2551,7 @@ inline void quda_inverter::random_src(const Int seed)
   //{
   //   Long vi = Long(quda::comm_drand()*totalN);
   //   double ri = quda::comm_drand()*totalN;
-  //   tmp[vi] = ri * quda::Complex(quda::comm_drand(), quda::comm_drand());
+  //   tmp[vi] = ri * qudaC::ComplexD(quda::comm_drand(), quda::comm_drand());
   // }
 }
 
@@ -2557,7 +2559,7 @@ inline void quda_inverter::random_src(const Int seed)
 // inline void quda_inverter::reconstruct_full(const double mass)
 //{
 //   TIMER("reconstruct_full");
-//   std::vector<quda::Complex  >& vals = evalsZ;
+//   std::vector<qudaC::ComplexD  >& vals = evalsZ;
 //   if(use_eigen_pc == 0 or nvec <= 0){
 //     ////for (Int i = 0; i < ZSpace.size(); i++){delete ZSpace[i];}
 //     ZSpace.resize(0); evalsZ.resize(0);
@@ -2565,7 +2567,7 @@ inline void quda_inverter::random_src(const Int seed)
 //   }
 //   Qassert(kSpace.size() + fSpace.size() == nvec);
 //   const Int off = kSpace.size();
-//   quda::Complex Im = quda::Complex(0.0, 1.0);
+//   qudaC::ComplexD Im = qudaC::ComplexD(0.0, 1.0);
 //   setup_mat_mass(mass, true);
 //   update_eigen_mass(mass, true);
 //   double m = mass;
@@ -2580,7 +2582,7 @@ inline void quda_inverter::random_src(const Int seed)
 //   vals.resize(2 * nvec);
 //
 //   quda::ColorSpinorField* src = NULL;
-//   quda::Complex           lab = quda::Complex(0.0, 0.0);
+//   qudaC::ComplexD           lab = qudaC::ComplexD(0.0, 0.0);
 //   quda::ColorSpinorField* Czero;
 //   quda::ColorSpinorParam cs0 = quda::ColorSpinorParam(cs_gpu);
 //   quda::ColorSpinorParam csD = quda::ColorSpinorParam(cs_gpuD);
@@ -2653,8 +2655,8 @@ inline void quda_inverter::random_src(const Int seed)
 // inline void quda_inverter::check_residualF()
 //{
 //   TIMER("check_residualF");
-//   std::vector<quda::Complex  >& vals = evalsZ;
-//   quda::Complex n_unit(-1.0, 0.0);
+//   std::vector<qudaC::ComplexD  >& vals = evalsZ;
+//   qudaC::ComplexD n_unit(-1.0, 0.0);
 //   /////qmessage("mass check %.8e \n", mass_mat);
 //
 //   for(Int n=0;n<nvec*2;n++)
@@ -2669,29 +2671,29 @@ inline void quda_inverter::random_src(const Int seed)
 //     //(*mat)(*gtmp1, *gres, *gtmp0, *gtmp2);
 //     (*mat)( g1, gr );
 //
-//     quda::Complex srcn = quda::blas::norm2( gs );
-//     quda::Complex resn = quda::blas::norm2( g1 );
-//     quda::Complex evals  = quda::blas::cDotProduct( gs, g1 ) /
+//     qudaC::ComplexD srcn = quda::blas::norm2( gs );
+//     qudaC::ComplexD resn = quda::blas::norm2( g1 );
+//     qudaC::ComplexD evals  = quda::blas::cDotProduct( gs, g1 ) /
 //     quda::blas::norm2(gs);
-//     /////quda::Complex factor = sqrt(quda::blas::norm2( g1 )) /
+//     /////qudaC::ComplexD factor = sqrt(quda::blas::norm2( g1 )) /
 //     sqrt(quda::blas::norm2( gs)); quda::blas::caxpby(evals, gs , n_unit, g1
-//     ); ///tmp = ev*src + n * gtmp quda::Complex residual =
+//     ); ///tmp = ev*src + n * gtmp qudaC::ComplexD residual =
 //     sqrt(quda::blas::norm2( g1 ) / srcn);
 //
 //     quda::blas::zero( g1 );
 //     //(*mat)(*gtmp1, *gres, *gtmp0, *gtmp2);
 //     (*mat)( g1, gr );
-//     quda::Complex even_v  = quda::blas::cDotProduct(gs.Even(), g1.Even()) /
+//     qudaC::ComplexD even_v  = quda::blas::cDotProduct(gs.Even(), g1.Even()) /
 //     quda::blas::norm2(gs.Even()); quda::blas::caxpby(even_v, gs.Even() ,
-//     n_unit, g1.Even() ); quda::Complex res_e =
+//     n_unit, g1.Even() ); qudaC::ComplexD res_e =
 //     sqrt(quda::blas::norm2(g1.Even())/ quda::blas::norm2(gs.Even()));
 //
 //     quda::blas::zero(g1);
 //     //(*mat)(*gtmp1, *gres, *gtmp0, *gtmp2);
 //     (*mat)( g1, gr );
-//     quda::Complex odd_v  = quda::blas::cDotProduct(gs.Odd(), g1.Odd()) /
+//     qudaC::ComplexD odd_v  = quda::blas::cDotProduct(gs.Odd(), g1.Odd()) /
 //     quda::blas::norm2(gs.Odd()); quda::blas::caxpby(odd_v, gs.Odd() , n_unit,
-//     g1.Odd() ); quda::Complex res_o = sqrt(quda::blas::norm2(g1.Odd())/
+//     g1.Odd() ); qudaC::ComplexD res_o = sqrt(quda::blas::norm2(g1.Odd())/
 //     quda::blas::norm2(gs.Odd()));
 //
 //     if(quda::comm_rank_global()== 0){
@@ -2758,7 +2760,7 @@ inline void quda_inverter::prepare_low_prop()
 //   dirac0    = quda::Dirac::create(diracParam);
 //   ////qmessage("mass %.8e \n", m);
 //
-//   quda::Complex n_unit(1.0, 0.0);
+//   qudaC::ComplexD n_unit(1.0, 0.0);
 //   if(mode == 0){
 //     ////mode 0 write
 //     Int n_defl = 0;
@@ -2789,8 +2791,8 @@ inline void quda_inverter::prepare_low_prop()
 //         i=0;i<n_defl;i++){eig_vecs[i]=fSpace[i].create_alias();}}
 //
 //         if(n_defl == 0){continue ;}
-//         std::vector<quda::Complex> A(n_defl);
-//         std::vector<quda::Complex> B(n_defl);
+//         std::vector<qudaC::ComplexD> A(n_defl);
+//         std::vector<qudaC::ComplexD> B(n_defl);
 //
 //         // 1. Take block inner product: (V_i)^dag * vec = A_i
 //         std::vector<quda::ColorSpinorField *> buf;
@@ -2805,14 +2807,14 @@ inline void quda_inverter::prepare_low_prop()
 //         ////src_[0] = &(gtmp1->Odd());
 //         *buf[0] = gtmp1->Component(di).Odd();
 //         quda::blas::block::cDotProduct(B, eig_vecs, buf_);
-//         quda::Complex ev;
+//         qudaC::ComplexD ev;
 //         for (Int i = 0; i < n_defl; i++) {
 //           if(kf==0){ev = evalsK[i];}
 //           if(kf==1){ev = evalsF[i];}
-//           quda::Complex l = std::sqrt(ev.real()/1.0 - 4.0*m*m);
-//           //quda::Complex l = std::sqrt(evals_ZERO[i].real());
-//           quda::Complex ai = A[i];
-//           quda::Complex bi = B[i];
+//           qudaC::ComplexD l = std::sqrt(ev.real()/1.0 - 4.0*m*m);
+//           //qudaC::ComplexD l = std::sqrt(evals_ZERO[i].real());
+//           qudaC::ComplexD ai = A[i];
+//           qudaC::ComplexD bi = B[i];
 //           A[i] = ( 2*m * ai - bi ) / (4*m*m + l*l);
 //           //B[i] = (-1.0 * ai - (2.0 * m * bi)/(l*l) ) / (4.0*m*m + l*l);
 //           B[i] = (-1.0 * ai - (2.0 * m * bi)/(l*l) ) / (4.0*m*m + l*l);
@@ -2848,21 +2850,21 @@ inline void quda_inverter::prepare_low_prop()
 //     }
 //
 //     ////////===check sections uncomment for test
-//     //quda::Complex s0_e = quda::blas::norm2(gsrc->Even());
-//     //quda::Complex s0_o = quda::blas::norm2(gsrc->Odd());
-//     //quda::Complex n0_e = quda::blas::norm2(gtmp2->Even());
-//     //quda::Complex n0_o = quda::blas::norm2(gtmp2->Odd());
-//     //quda::Complex n1_e = quda::blas::norm2(gres->Even());
-//     //quda::Complex n1_o = quda::blas::norm2(gres->Odd());
+//     //qudaC::ComplexD s0_e = quda::blas::norm2(gsrc->Even());
+//     //qudaC::ComplexD s0_o = quda::blas::norm2(gsrc->Odd());
+//     //qudaC::ComplexD n0_e = quda::blas::norm2(gtmp2->Even());
+//     //qudaC::ComplexD n0_o = quda::blas::norm2(gtmp2->Odd());
+//     //qudaC::ComplexD n1_e = quda::blas::norm2(gres->Even());
+//     //qudaC::ComplexD n1_o = quda::blas::norm2(gres->Odd());
 //
-//     //quda::Complex m_unit( 1.0, 0.0);
-//     //quda::Complex n_unit(-1.0, 0.0);
+//     //qudaC::ComplexD m_unit( 1.0, 0.0);
+//     //qudaC::ComplexD n_unit(-1.0, 0.0);
 //     //(*gtmp0) =(*gtmp2);
 //     //quda::blas::caxpby(m_unit, (*gres).Even() , n_unit, (*gtmp0).Even());
-//     //quda::Complex res_e = quda::blas::norm2((*gtmp0).Even());
+//     //qudaC::ComplexD res_e = quda::blas::norm2((*gtmp0).Even());
 //     //(*gtmp0) =(*gtmp2);
 //     //quda::blas::caxpby(m_unit, (*gres).Odd() , n_unit, (*gtmp0).Odd());
-//     //quda::Complex res_o = quda::blas::norm2((*gtmp0).Odd() );
+//     //qudaC::ComplexD res_o = quda::blas::norm2((*gtmp0).Odd() );
 //
 //     //if(quda::comm_rank_global()== 0)printf("===Even %.3e, Odd %.3e , s %.1e
 //     %.1e , n %.1e %.1e %.1e %.1e \n", res_e.real(), res_o.real(),
@@ -2888,7 +2890,7 @@ inline void quda_inverter::prepare_low_prop()
 //     //for (Int i = 0; i < n_defl; i++) eig_vecs.push_back(&ZSpace[i]);
 //
 //     // 1. Take block inner product: (V_i)^dag * vec = A_i
-//     std::vector<quda::Complex> s(n_defl * 1);
+//     std::vector<qudaC::ComplexD> s(n_defl * 1);
 //     std::vector<quda::ColorSpinorField > src;src.resize(1);
 //     src[0] = gs.create_alias();
 //     //std::vector<quda::ColorSpinorField *> src_;src_.push_back(&gs);
@@ -2921,7 +2923,7 @@ inline void quda_inverter::prepare_low_prop()
 
 // inline void quda_inverter::deflate(quda::ColorSpinorField &sol, const
 // quda::ColorSpinorField &src, std::vector<quda::ColorSpinorField> &evecs,
-// const std::vector<quda::Complex> &evals, bool accumulate)
+// const std::vector<qudaC::ComplexD> &evals, bool accumulate)
 //{
 //   // FIXME add support for mixed-precison dot product to avoid this copy
 //   //if (src.Precision() != evecs[0]->Precision() && !tmp1) {
@@ -3230,7 +3232,7 @@ inline void quda_inverter::get_low_prop(qlat::vectorGeneric<Ty*>& res,
 // inline void quda_inverter::deflate(std::vector<quda::ColorSpinorField* >
 // &sol, const std::vector<quda::ColorSpinorField* > &src,
 //                             std::vector<quda::ColorSpinorField> &evecs, const
-//                             std::vector<quda::Complex> &evals, bool
+//                             std::vector<qudaC::ComplexD> &evals, bool
 //                             accumulate)
 //{
 //   TIMER("quda deflate");
@@ -3264,7 +3266,7 @@ inline void quda_inverter::get_low_prop(qlat::vectorGeneric<Ty*>& res,
 //   //for (Int i = 0; i < n_defl; i++) eig_vecs.push_back(&evecs[i]);
 //
 //   // 1. Take block inner product: (V_i)^dag * vec = A_i
-//   std::vector<quda::Complex> s(n_defl * src_.size());
+//   std::vector<qudaC::ComplexD> s(n_defl * src_.size());
 //   //std::vector<quda::ColorSpinorField *> src_ = const_cast<decltype(src)
 //   &>(src);
 //   //quda::blas::cDotProduct(s, evecs, src);
@@ -3672,7 +3674,7 @@ inline void quda_inverter::invertQuda_COPY_single(
 //   //setup_CG();
 //
 //   //if((void*)csrc->data() != src)qudaMemcpy((void*)csrc->data(), src,
-//   csrc->Volume() * spinor_site_size * sizeof(quda::Complex),
+//   csrc->Volume() * spinor_site_size * sizeof(qudaC::ComplexD),
 //   qudaMemcpyHostToHost); Qassert((void*) (*gsrc).data() != (void*) src);
 //   qlat_cf_to_quda_cf((*gsrc), src, geo, map_index);
 //   quda::blas::zero(*gres);
@@ -3695,7 +3697,7 @@ inline void quda_inverter::invertQuda_COPY_single(
 //   //      //if((void*)cres->data() != res){qudaMemcpy(res,
 //   (void*)cres->data(),
 //   //      //        cres->Volume() * spinor_site_size *
-//   sizeof(quda::Complex), qudaMemcpyHostToHost);}
+//   sizeof(qudaC::ComplexD), qudaMemcpyHostToHost);}
 //   //      gettimeofday(&tm1, NULL);double time0 = tm1.tv_sec -
 //   tm0.tv_sec;time0 += (tm1.tv_usec - tm0.tv_usec)/1000000.0;
 //   //      if(quda::comm_rank_global() == 0)printfQuda("prepare low Done: %.6f
@@ -3720,7 +3722,7 @@ inline void quda_inverter::invertQuda_COPY_single(
 //   //      if(fSpace.size()!=0){deflate((sol1), (srcP), fSpace, evalsF,
 //   false);}
 //
-//   //      quda::Complex lambda  = quda::Complex(1.0, 0.0);
+//   //      qudaC::ComplexD lambda  = qudaC::ComplexD(1.0, 0.0);
 //   //      if(kSpace.size()!=0){lambda  = lambda -
 //   quda::blas::cDotProduct(sol0, sol1) / quda::blas::norm2(sol0);}
 //   //      quda::blas::caxpy(lambda, sol0, sol1);
@@ -3821,7 +3823,7 @@ inline void quda_inverter::invertQuda_COPY_single(
 //       //quda::ColorSpinorField cres(cs_cpu1);
 //
 //       //const size_t Nd = (*gsrcH).Component(0).Volume() * spinor_site_size *
-//       sizeof(quda::Complex);
+//       sizeof(qudaC::ComplexD);
 //       //qudaMemcpy((void*)cres.data(), (*gresH).Component(0).data(), Nd,
 //       qudaMemcpyDeviceToHost);
 //       //qudaMemcpy((void*)csrc.data(), (*gsrcH).Component(0).data(), Nd,
@@ -3859,7 +3861,7 @@ inline void quda_inverter::invertQuda_COPY_single(
 //   {
 //     /////TODO not working for multi GPU
 //     /////===check residue
-//     quda::Complex n_unit(-1.0, 0.0);
+//     qudaC::ComplexD n_unit(-1.0, 0.0);
 //
 //     quda::ColorSpinorParam cs_gpu1 = quda::ColorSpinorParam(*gres);
 //     cs_gpu1.is_composite  = false;
@@ -3874,27 +3876,27 @@ inline void quda_inverter::invertQuda_COPY_single(
 //       (*mat)((buf), res);
 //       qacc_barrier(dummy);
 //
-//       quda::Complex temp = quda::blas::norm2(res);
+//       qudaC::ComplexD temp = quda::blas::norm2(res);
 //       ////if(quda::comm_rank_global()== 0)printf("===result %.8e \n",
 //       temp.real());
 //
 //       if(fermion_type == 0){quda::blas::ax(1.0/(2.0*inv_param.kappa), buf);}
 //
-//       quda::Complex evals  = quda::blas::cDotProduct(src, buf) /
-//       quda::blas::norm2(src); quda::Complex factor =
+//       qudaC::ComplexD evals  = quda::blas::cDotProduct(src, buf) /
+//       quda::blas::norm2(src); qudaC::ComplexD factor =
 //       sqrt(quda::blas::norm2(buf)) / sqrt(quda::blas::norm2(src));
 //       quda::blas::caxpby(evals, src , n_unit, buf);
 //       //if(fermion_type == 1){
 //       //}
-//       quda::Complex residual = sqrt(quda::blas::norm2(buf)/
-//       quda::blas::norm2(src)); quda::Complex nor_e1 = sqrt(
-//       quda::blas::norm2((res).Even())); quda::Complex nor_o1 = sqrt(
+//       qudaC::ComplexD residual = sqrt(quda::blas::norm2(buf)/
+//       quda::blas::norm2(src)); qudaC::ComplexD nor_e1 = sqrt(
+//       quda::blas::norm2((res).Even())); qudaC::ComplexD nor_o1 = sqrt(
 //       quda::blas::norm2((res).Odd() ));
 //
-//       quda::Complex nor_e = sqrt( quda::blas::norm2((src).Even()));
-//       quda::Complex nor_o = sqrt( quda::blas::norm2((src).Odd() ));
-//       quda::Complex res_e = sqrt(quda::blas::norm2((buf).Even())/
-//       quda::blas::norm2((src))); quda::Complex res_o =
+//       qudaC::ComplexD nor_e = sqrt( quda::blas::norm2((src).Even()));
+//       qudaC::ComplexD nor_o = sqrt( quda::blas::norm2((src).Odd() ));
+//       qudaC::ComplexD res_e = sqrt(quda::blas::norm2((buf).Even())/
+//       quda::blas::norm2((src))); qudaC::ComplexD res_o =
 //       sqrt(quda::blas::norm2((buf).Odd())/ quda::blas::norm2((src)));
 //
 //       if(quda::comm_rank_global()== 0)printf("===solution residual %.3e,
@@ -3911,21 +3913,21 @@ inline void quda_inverter::invertQuda_COPY_single(
 //
 //     //qacc_barrier(dummy);
 //     //fflush_MPI();
-//     ////std::vector<quda::Complex> sump(3);
+//     ////std::vector<qudaC::ComplexD> sump(3);
 //     ////quda::comm_allreduce_sum(sump);
 //     /////===check residue
 //   }
 //   //if((void*)cres->data() != res){qudaMemcpy(res, (void*)cres->data(),
-//   cres->Volume() * spinor_site_size * sizeof(quda::Complex),
+//   cres->Volume() * spinor_site_size * sizeof(qudaC::ComplexD),
 //   qudaMemcpyHostToHost);} Qassert((void*) (*gres).data() != (void*) res);
 //   //*ctmp0 = *gres;
 //   //const size_t Nd = (*gsrc).Component(0).Volume() * spinor_site_size *
-//   sizeof(quda::Complex);
-//   //qlat::vector<qlat::ComplexD > buf;buf.resize(Nd/sizeof(quda::Complex));
+//   sizeof(qudaC::ComplexD);
+//   //qlat::vector<qlat::ComplexD > buf;buf.resize(Nd/sizeof(qudaC::ComplexD));
 //   //for(Int di=0;di<num_src_inv;di++){
 //   //  quda_cf_to_qlat_cf((qlat::ComplexD*) buf.data(), (qlat::ComplexD*)
 //   ctmp0->Component(di).data(), geo, 3);
-//   //  qudaMemcpy(&res[di*Nd/sizeof(quda::Complex)], (void*) buf.data(), Nd,
+//   //  qudaMemcpy(&res[di*Nd/sizeof(qudaC::ComplexD)], (void*) buf.data(), Nd,
 //   qudaMemcpyDeviceToDevice);
 //   //}
 //   quda_cf_to_qlat_cf(res, (*gres), geo, map_index);
@@ -4546,7 +4548,7 @@ void get_staggered_prop_group(quda_inverter& qinv,
         //
         quda::Dirac& xpay = *dirac_pc;
         double mass2 = 4 * xpay.Mass() * xpay.Mass();
-        qudaC::Complex One = qudaC::Complex(1.0, 0.0);
+        qudaC::ComplexD One = qudaC::ComplexD(1.0, 0.0);
         Int iter_total = 0;
         Int count_diverge = 0;
         //
@@ -4821,8 +4823,8 @@ void get_staggered_prop(quda_inverter& qinv, Ty* src, Ty* prop,
   //  (*qinv.gsrc) = (*qinv.gtmp0);
   //  qinv.prepare_low_prop();
   //
-  //  quda::Complex n_unit(+1.0, 0.0);
-  //  quda::Complex p_unit(-1.0, 0.0);
+  //  qudaC::ComplexD n_unit(+1.0, 0.0);
+  //  qudaC::ComplexD p_unit(-1.0, 0.0);
   //  quda::blas::caxpby(n_unit, *qinv.gadd  , p_unit, *qinv.gres);
   //  //(*qinv.cres) = (*qinv.gres);
   //  quda_cf_to_qlat_cf(prop, (*qinv.gres), qinv.geo(), qinv.map_index);

@@ -1306,7 +1306,7 @@ void set_field_selected(FieldT<M>& f, const SelectedFieldT<M>& sf,
                         const bool is_keeping_data = false);
 
 template <typename M>
-void acc_field(FieldT<M>& f, const Complex& coef, const SelectedFieldT<M>& sf,
+void acc_field(FieldT<M>& f, const ComplexD& coef, const SelectedFieldT<M>& sf,
                const FieldSelection& fsel);
 // f can be empty
 
@@ -1541,7 +1541,7 @@ T py_convert_data(PyObject* in)
 // py_convert_data<int>(in)
 // py_convert_data<long>(in)
 // py_convert_data<double>(in)
-// py_convert_data<Complex>(in)
+// py_convert_data<ComplexD>(in)
 // py_convert_data<bool>(in)
 // py_convert_data<std::string>(in)
 // py_convert_data<Coordinate>(in)

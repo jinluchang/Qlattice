@@ -234,7 +234,7 @@ Use ``xg_y`` as point source location, contraction for all available ``xg_x``.
 Proper factor is compensated so it can be treated as if ``xg_x`` is contracted for all lattice sites.
 
 ```cpp
-inline void contract_psel_fsel_distribution_acc(FieldM<Complex, 1>& pos,
+inline void contract_psel_fsel_distribution_acc(FieldM<ComplexD, 1>& pos,
                                                 const Coordinate& xg_y,
                                                 const FieldSelection& fsel,
                                                 const ShiftShufflePlan& ssp);
@@ -242,7 +242,7 @@ inline void contract_psel_fsel_distribution_acc(FieldM<Complex, 1>& pos,
 
 template <typename M>
 void rescale_field_with_psel_fsel_distribution(FieldT<M>& f,
-                                               const FieldM<Complex, 1>& pfdist);
+                                               const FieldM<ComplexD, 1>& pfdist);
 ```
 
 $$
@@ -265,7 +265,7 @@ H(x) \to H(-x)
 $$
 
 ```cpp
-inline void field_permute_mu_nu(FieldM<Complex, 8 * 8>& f);
+inline void field_permute_mu_nu(FieldM<ComplexD, 8 * 8>& f);
 ```
 
 $$
@@ -274,7 +274,7 @@ H(x)[8\mu+\nu] = H(x)[8\nu+\mu]
 $$
 
 ```cpp
-inline void field_conjugate_mu_nu(FieldM<Complex, 8 * 8>& f);
+inline void field_conjugate_mu_nu(FieldM<ComplexD, 8 * 8>& f);
 ```
 
 $$
@@ -283,7 +283,7 @@ H(x)[8\mu+\nu] = \theta_\mu \theta_\nu H(x)[8\mu+\nu]
 $$
 
 ```cpp
-inline void field_complex_conjugate(FieldT<Complex>& f);
+inline void field_complex_conjugate(FieldT<ComplexD>& f);
 ```
 
 $$
@@ -299,7 +299,7 @@ Proper factor is compensated so it can be treated as if ``xg_x`` is contracted f
 
 ```cpp
 inline void contract_meson_vv_acc(
-    FieldM<Complex, 8 * 8>& decay, FieldM<Complex, 8 * 8>& fission,
+    FieldM<ComplexD, 8 * 8>& decay, FieldM<ComplexD, 8 * 8>& fission,
     const WallSrcProps& wsp1, const WallSrcProps& wsp2,
     const SelProp& prop3_x_y, const Coordinate& xg_y, const long xg_y_psel_idx,
     const int tsep, const PointSelection& psel, const FieldSelection& fsel,
@@ -351,7 +351,7 @@ decay *= 0.5;
 and
 
 ```cpp
-FieldM<Complex, 8 * 8> avg;
+FieldM<ComplexD, 8 * 8> avg;
 avg = decay_2_1_3;
 reflect_field(avg);
 field_permute_mu_nu(avg);
@@ -369,7 +369,7 @@ Proper factor is compensated so it can be treated as if ``xg_x`` is contracted f
 
 ```cpp
 inline void contract_meson_vv_meson_acc(
-    FieldM<Complex, 8 * 8>& forward, FieldM<Complex, 8 * 8>& backward,
+    FieldM<ComplexD, 8 * 8>& forward, FieldM<ComplexD, 8 * 8>& backward,
     const WallSrcProps& wsp1, const WallSrcProps& wsp2,
     const WallSrcProps& wsp3, const SelProp& prop4_x_y, const Coordinate& xg_y,
     const long xg_y_psel_idx, const int tsep, const PointSelection& psel,
@@ -421,7 +421,7 @@ forward *= 0.5;
 and
 
 ```cpp
-FieldM<Complex, 8 * 8> tmp;
+FieldM<ComplexD, 8 * 8> tmp;
 tmp = forward_2_1_3_4;
 field_permute_mu_nu(tmp);
 field_conjugate_mu_nu(tmp);
@@ -457,7 +457,7 @@ Proper factor is compensated so it can be treated as if ``xg_x`` is contracted f
 
 
 ```cpp
-inline void contract_chvp(SelectedFieldT<Complex>& chvp,
+inline void contract_chvp(SelectedFieldT<ComplexD>& chvp,
                           const SelProp& prop1_x_y, const SelProp& prop2_x_y,
                           const FieldSelection& fsel);
 ```
@@ -482,7 +482,7 @@ $$
 Possible post processing:
 
 ```cpp
-FieldM<Complex, 8 * 8> tmp;
+FieldM<ComplexD, 8 * 8> tmp;
 tmp = chvp;
 reflect_field(tmp);
 field_permute_mu_nu(tmp);
@@ -500,9 +500,9 @@ Proper factor is compensated so it can be treated as if ``xg_x`` is contracted f
 
 
 ```cpp
-inline void contract_meson_chvp_acc(FieldM<Complex, 8 * 8>& mchvp,
+inline void contract_meson_chvp_acc(FieldM<ComplexD, 8 * 8>& mchvp,
                                     const LatDataT<ComplexD>& ld_meson_snk_src_1_2,
-                                    const FieldM<Complex, 8 * 8>& chvp_3_4,
+                                    const FieldM<ComplexD, 8 * 8>& chvp_3_4,
                                     const int tsep);
 // ld_meson_snk_src_1_2 should already shifted to origin (t_y -> 0)
 // chvp_3_4 should already shifted to origin (xg_y -> 0)
@@ -539,7 +539,7 @@ $$
 Possible post processing:
 
 ```cpp
-FieldM<Complex, 8 * 8> tmp;
+FieldM<ComplexD, 8 * 8> tmp;
 tmp = mchvp_2_1_3_4;
 reflect_field(tmp);
 tmp += mchvp_1_2_3_4;
@@ -562,7 +562,7 @@ Proper factor is compensated so it can treated as if ``xg_x`` is contracted for 
 
 ```cpp
 inline void contract_meson_v_v_meson_acc(
-    FieldM<Complex, 8 * 8>& mf_v_v,
+    FieldM<ComplexD, 8 * 8>& mf_v_v,
     const WallSrcProps& wsp1, const WallSrcProps& wsp2,
     const WallSrcProps& wsp3, const SelProp& prop4_x_y, const Coordinate& xg_y,
     const long xg_y_psel_idx, const int tsep, const PointSelection& psel,

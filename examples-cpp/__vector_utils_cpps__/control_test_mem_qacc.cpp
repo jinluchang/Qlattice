@@ -2,7 +2,7 @@
 #include <sys/sysinfo.h>
 #include <unistd.h>
 
-#define Cy qlat::Complex
+#define Cy qlat::ComplexD
 
 int main(int argc, char* argv[])
 {

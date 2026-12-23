@@ -55,7 +55,7 @@ def test_single(total_site, multiplicity, seed):
     # Create random psel and sp
     psel = q.PointsSelection()
     psel.set_rand(total_site, n_points, rs.split("psel"))
-    sp = q.SelectedPoints(q.ElemTypeRealD, psel, multiplicity)
+    sp = q.SelectedPoints(q.DataType.RealD, psel, multiplicity)
     sp.set_rand(rs.split("sp"), 1.0, -1.0)
     q.json_results_append("sp.qnorm()", sp.qnorm())
     # Save
@@ -68,7 +68,7 @@ def test_single(total_site, multiplicity, seed):
     psel_load.load(path_psel, is_sync_node=False)
     # Load and shuffle to local
     sp_list = q.load_selected_points_list(
-        q.SelectedPoints, [psel_load], [path_sp], ctype=q.ElemTypeRealD
+        q.SelectedPoints, [psel_load], [path_sp], dtype=q.DataType.RealD
     )
     assert len(sp_list) == 1
     sp_local = sp_list[0]
@@ -91,7 +91,7 @@ def test_batch(total_site, multiplicity, seed):
         n_points = total_site.volume() // (16 * (k + 1))
         psel = q.PointsSelection()
         psel.set_rand(total_site, n_points, rs.split(f"psel-{k}"))
-        sp = q.SelectedPoints(q.ElemTypeRealD, psel, multiplicity)
+        sp = q.SelectedPoints(q.DataType.RealD, psel, multiplicity)
         sp.set_rand(rs.split(f"sp-{k}"), 1.0, -1.0)
         path_psel = f"results/test-batch-{multiplicity}-{seed}-psel-{k}.lati"
         path_sp = f"results/test-batch-{multiplicity}-{seed}-sp-{k}.lat"
@@ -109,7 +109,7 @@ def test_batch(total_site, multiplicity, seed):
         psel_load_list.append(psel_load)
     # Load and shuffle to local
     sp_local_list = q.load_selected_points_list(
-        q.SelectedPoints, psel_load_list, path_sp_list, ctype=q.ElemTypeRealD
+        q.SelectedPoints, psel_load_list, path_sp_list, dtype=q.DataType.RealD
     )
     assert len(sp_local_list) == n_files
     # Verify each

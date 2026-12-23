@@ -114,7 +114,7 @@ Int glb_sum_val(RealF& x);
 
 // -------------------
 
-// Complex element reductions are two independent real components.  They use
+// complex element reductions are two independent real components.  They use
 // the RealD/RealF byte reductions so the complex element types are complete
 // without a separate complex MPI datatype.
 Int glb_sum_vec(Vector<ComplexD> vec);

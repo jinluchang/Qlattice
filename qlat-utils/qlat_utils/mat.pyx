@@ -53,12 +53,12 @@ cdef class WilsonMatrix:
         cc.set_zero(self.xx[0])
 
     def __getbuffer__(self, Py_buffer *buffer, int flags):
-        cdef int ndim = ElemTypeWilsonMatrix.ndim()
+        cdef int ndim = FieldTypeWilsonMatrix.ndim()
         cdef Buffer buf = Buffer(self, ndim)
-        buf.format = ElemTypeWilsonMatrix.format()
-        buf.itemsize = ElemTypeWilsonMatrix.itemsize()
+        buf.format = FieldTypeWilsonMatrix.format()
+        buf.itemsize = FieldTypeWilsonMatrix.itemsize()
         buf.buf = <char*>(self.xx[0].data())
-        cdef cc.std_vector[Py_ssize_t] vec = ElemTypeWilsonMatrix.shape()
+        cdef cc.std_vector[Py_ssize_t] vec = FieldTypeWilsonMatrix.shape()
         cdef int dim
         for dim in range(ndim):
             buf.set_dim_size(dim, vec[dim])
@@ -179,12 +179,12 @@ cdef class SpinMatrix:
         cc.set_zero(self.xx[0])
 
     def __getbuffer__(self, Py_buffer *buffer, int flags):
-        cdef int ndim = ElemTypeSpinMatrix.ndim()
+        cdef int ndim = FieldTypeSpinMatrix.ndim()
         cdef Buffer buf = Buffer(self, ndim)
-        buf.format = ElemTypeSpinMatrix.format()
-        buf.itemsize = ElemTypeSpinMatrix.itemsize()
+        buf.format = FieldTypeSpinMatrix.format()
+        buf.itemsize = FieldTypeSpinMatrix.itemsize()
         buf.buf = <char*>(self.xx[0].data())
-        cdef cc.std_vector[Py_ssize_t] vec = ElemTypeSpinMatrix.shape()
+        cdef cc.std_vector[Py_ssize_t] vec = FieldTypeSpinMatrix.shape()
         cdef int dim
         for dim in range(ndim):
             buf.set_dim_size(dim, vec[dim])
@@ -288,12 +288,12 @@ cdef class ColorMatrix:
         cc.set_zero(self.xx)
 
     def __getbuffer__(self, Py_buffer *buffer, int flags):
-        cdef int ndim = ElemTypeColorMatrix.ndim()
+        cdef int ndim = FieldTypeColorMatrix.ndim()
         cdef Buffer buf = Buffer(self, ndim)
-        buf.format = ElemTypeColorMatrix.format()
-        buf.itemsize = ElemTypeColorMatrix.itemsize()
+        buf.format = FieldTypeColorMatrix.format()
+        buf.itemsize = FieldTypeColorMatrix.itemsize()
         buf.buf = <char*>(self.xx.data())
-        cdef cc.std_vector[Py_ssize_t] vec = ElemTypeColorMatrix.shape()
+        cdef cc.std_vector[Py_ssize_t] vec = FieldTypeColorMatrix.shape()
         cdef int dim
         for dim in range(ndim):
             buf.set_dim_size(dim, vec[dim])

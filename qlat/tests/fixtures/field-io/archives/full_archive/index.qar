@@ -1,0 +1,162 @@
+#!/usr/bin/env qar-glimpse
+
+QAR-FILE 1 0 35
+0
+
+19
+field_real_d_direct
+dense
+0
+584
+
+
+QAR-FILE 1 0 38
+1
+
+19
+field_real_d_double
+dense
+584
+1168
+
+
+QAR-FILE 1 0 38
+2
+
+18
+field_real_d_float
+dense
+1168
+1495
+
+
+QAR-FILE 1 0 39
+3
+
+19
+field_real_f_direct
+dense
+1495
+1695
+
+
+QAR-FILE 1 0 39
+4
+
+19
+field_real_f_double
+dense
+1695
+1895
+
+
+QAR-FILE 1 0 30
+5
+
+10
+char_dense
+dense
+1895
+1990
+
+
+QAR-FILE 1 0 43
+6
+
+22
+sf_wilsonmatrix_direct
+sparse
+1990
+8981
+
+
+QAR-FILE 1 0 44
+7
+
+22
+sf_wilsonmatrix_double
+sparse
+8981
+15972
+
+
+QAR-FILE 1 0 44
+8
+
+21
+sf_wilsonmatrix_float
+sparse
+15972
+19506
+
+
+QAR-FILE 1 0 38
+9
+
+15
+sf_reald_direct
+sparse
+19506
+19626
+
+
+QAR-FILE 2 0 38
+10
+
+15
+sf_reald_double
+sparse
+19626
+19746
+
+
+QAR-FILE 2 0 37
+11
+
+14
+sf_reald_float
+sparse
+19746
+19841
+
+
+QAR-FILE 2 0 37
+12
+
+14
+sf_char_direct
+sparse
+19841
+19915
+
+
+QAR-FILE 2 0 37
+13
+
+14
+sf_char_double
+sparse
+19915
+19989
+
+
+QAR-FILE 2 0 32
+14
+
+10
+skip_field
+dense
+19989
+20564
+
+
+QAR-FILE 2 0 34
+15
+
+11
+skip_sfield
+sparse
+20564
+20680
+
+

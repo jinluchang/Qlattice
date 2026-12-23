@@ -61,7 +61,7 @@ q.read_datatable(lines)
 ```
 
 Parse a string or list of strings into a list of lists of numbers
-(float or complex).  Complex numbers are represented as `real imagi`
+(float or complex).  complex numbers are represented as `real imagi`
 (e.g. `1.5 2.0i`).
 
 ### `load_datatable`

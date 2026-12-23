@@ -246,7 +246,7 @@ def run_gt(job_tag, traj, get_gf):
             #
             gt = qg.gauge_fix_coulomb(gf)
             gt.save_cps(get_save_path(f"{job_tag}/gauge-transform/traj-{traj}.gfix"))
-            gt.save_double(get_save_path(tfn))
+            gt.save(get_save_path(tfn))
             q.release_lock()
         else:
             return None
@@ -257,7 +257,7 @@ def run_gt(job_tag, traj, get_gf):
         path_gt = get_load_path(tfn)
         assert path_gt is not None
         gt = q.GaugeTransform()
-        gt.load_double(path_gt)
+        gt.load(path_gt)
         # ADJUST ME
         # import qlat_gpt as qg
         # qg.check_gauge_fix_coulomb(get_gf(), gt)

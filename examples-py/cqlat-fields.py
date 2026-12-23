@@ -1,15 +1,12 @@
 #!/usr/bin/env python3
 
-# Tests for the field helpers that the qlat Python API still relies on
-# through ``qlat.c``, covering:
-#   qlat/qlat/field_utils.pyx:
+# Tests for the field helpers that the qlat Python API relies on,
+# covering:
+#   qlat/qlat/field_utils.py:
 #       make_field_expand_comm_plan, set_marks_field_all,
-#       refresh_expanded_field, refresh_expanded_1_field,
-#       merge_fields_ms_field
-#   qlat/qlat/field_double.pyx:
-#       multiply_double_field, invert_double_field
-#   qlat/qlat/field_base.pyx:
-#       get_mview_field
+#       refresh_expanded, refresh_expanded_1
+#   qlat/qlat/field.py:
+#       merge_fields_ms, multiply, reciprocal, sqrt, qnorm, buffer views
 #
 # The checks use real content wherever possible:
 #   * the expanded halo is filled with a *global* periodic pattern, so the two
@@ -35,7 +32,6 @@ import gc
 import os
 
 import numpy as np
-import qlat.c as qc
 
 import qlat as q
 
@@ -53,9 +49,9 @@ def mk_field_from_global(geo, g, mult, is_complex=False):
     (a bare RngState gives identical values on all ranks).
     """
     if is_complex:
-        f = q.Field(q.ElemTypeComplexD, geo, mult)
+        f = q.Field(q.DataType.ComplexD, geo, mult)
     else:
-        f = q.Field(q.ElemTypeRealD, geo, mult)
+        f = q.Field(q.DataType.RealD, geo, mult)
     buf = np.asarray(f)
     for index in range(geo.local_volume):
         xg = geo.coordinate_g_from_l(geo.coordinate_from_index(index))
@@ -130,9 +126,9 @@ n_halo = int(geo_e.local_volume_expanded) - int(geo_e.local_volume)
 
 sentinel = -1.2345e30
 
-f_e = q.field_expanded(f_expand, expansion_left, expansion_right)
+f_e = f_expand.expanded(expansion_left, expansion_right)
 np.asarray(f_e)[:] = sentinel
-f_e @= f_expand
+f_e.assign(f_expand)
 arr_e = np.asarray(f_e)
 is_halo = arr_e[:, 0] < sentinel * 0.5
 assert int(is_halo.sum()) == n_halo, (int(is_halo.sum()), n_halo)
@@ -140,7 +136,7 @@ assert np.array_equal(arr_e[~is_halo], g_expand_e[~is_halo])
 q.json_results_append(f"cqlat-fields: field_expanded n_halo = {n_halo}")
 
 cm = q.CommMarks(geo_e, 2)
-qc.set_marks_field_all(cm, geo_e, 2, "cqlat-fields")
+q.set_marks_field_all(cm, geo_e, 2, "cqlat-fields")
 marks = np.asarray(cm)
 assert marks.shape == (int(geo_e.local_volume_expanded), 2), marks.shape
 assert marks.dtype == np.int8, marks.dtype
@@ -152,7 +148,7 @@ q.json_results_append(
 )
 
 cp = q.make_field_expand_comm_plan(cm)
-q.refresh_expanded(f_e, cp)
+f_e.refresh_expanded(cp)
 assert np.array_equal(np.asarray(f_e), g_expand_e)
 q.json_results_append("cqlat-fields: refresh_expanded_field(f, comm_plan) max err")
 q.json_results_append(
@@ -161,13 +157,13 @@ q.json_results_append(
     1e-12,
 )
 
-f_e2 = q.field_expanded(f_expand, expansion_left, expansion_right)
-q.refresh_expanded(f_e2)
+f_e2 = f_expand.expanded(expansion_left, expansion_right)
+f_e2.refresh_expanded()
 assert np.array_equal(np.asarray(f_e2), g_expand_e)
 q.json_results_append("cqlat-fields: refresh_expanded_field(f) max err")
 
-f_e3 = q.field_expanded(f_expand, expansion_left, expansion_right)
-q.refresh_expanded_1(f_e3)
+f_e3 = f_expand.expanded(expansion_left, expansion_right)
+f_e3.refresh_expanded_1()
 assert np.array_equal(np.asarray(f_e3), g_expand_e)
 assert np.array_equal(np.asarray(f_e3), np.asarray(f_e))
 q.json_results_append("cqlat-fields: refresh_expanded_1_field(f) max err")
@@ -196,7 +192,7 @@ q.json_results_append("cqlat-fields: reflect_field twice is identity")
 q.json_results_append("cqlat-fields: reflect_field qnorm", f_refl.qnorm(), 1e-12)
 
 # --- merge_fields_ms_field -------------------------------------------------
-# f.get_elem(x, m) == fms[m][0].get_elem(x, fms[m][1])
+# f[xl, m] == fms[m][0][xl, fms[m][1]]
 
 g_merge0 = rs.split("merge-0").u_rand_arr(latt_size)
 g_merge1 = rs.split("merge-1").u_rand_arr(latt_size)
@@ -204,7 +200,7 @@ g_merge2 = rs.split("merge-2").u_rand_arr(latt_size)
 f_merge0 = mk_field_from_global(geo, np.stack([g_merge0, g_merge1], axis=-1), 2)
 f_merge1 = mk_field_from_global(geo, g_merge2[..., None], 1)
 
-f_merge = q.Field(q.ElemTypeRealD, geo, 4)
+f_merge = q.Field(q.DataType.RealD, geo, 4)
 q.merge_fields_ms(f_merge, [(f_merge0, 1), (f_merge1, 0), (f_merge0, 0), (f_merge1, 0)])
 exp_merge = np.stack(
     [
@@ -232,7 +228,7 @@ g_sqrt0 = 0.25 + rs.split("sqrt-0").u_rand_arr(latt_size)
 g_sqrt1 = 0.50 + rs.split("sqrt-1").u_rand_arr(latt_size)
 f_sqrt_in = mk_field_from_global(geo, np.stack([g_sqrt0, g_sqrt1], axis=-1), 2)
 
-f_sqrt = q.sqrt_field(f_sqrt_in)
+f_sqrt = f_sqrt_in.sqrt()
 assert np.asarray(f_sqrt).shape == np.asarray(f_sqrt_in).shape
 assert f_sqrt.multiplicity == f_sqrt_in.multiplicity
 err_sqrt = float(np.max(np.abs(np.asarray(f_sqrt) - np.sqrt(np.asarray(f_sqrt_in)))))
@@ -264,7 +260,7 @@ f_mul_a = mk_field_from_global(geo, g_mul_a, 2)
 f_mul_b = mk_field_from_global(geo, g_mul_b, 2)
 arr_mul_a = np.asarray(f_mul_a).copy()
 arr_mul_b = np.asarray(f_mul_b).copy()
-q.field_double.multiply_double(f_mul_a, f_mul_b)
+f_mul_a.multiply(f_mul_b)
 err_mul = float(np.max(np.abs(np.asarray(f_mul_a) - arr_mul_a * arr_mul_b)))
 assert err_mul == 0.0, err_mul
 q.json_results_append(
@@ -280,10 +276,10 @@ q.json_results_append(
 
 f_inv = mk_field_from_global(geo, g_mul_a + 1.0, 2)
 arr_inv = np.asarray(f_inv).copy()
-q.field_double.invert_double(f_inv)
+f_inv.reciprocal()
 err_inv = float(np.max(np.abs(np.asarray(f_inv) - 1.0 / arr_inv)))
 assert err_inv == 0.0, err_inv
-q.field_double.invert_double(f_inv)
+f_inv.reciprocal()
 err_inv2 = float(np.max(np.abs(np.asarray(f_inv) - arr_inv)))
 assert err_inv2 < 1e-12, err_inv2
 q.json_results_append(f"cqlat-fields: invert_double_field max err = {err_inv < 1e-12}")
@@ -346,7 +342,7 @@ g_mview = np.stack(
 f_mview = mk_field_from_global(geo, g_mview, 2)
 target_mview = 3.0 + np.asarray(f_mview).copy()
 
-mv = f_mview.mview()
+mv = memoryview(np.asarray(f_mview).reshape(-1))
 raw_mv = np.asarray(mv)
 assert mv.readonly is False
 assert raw_mv.flags["WRITEABLE"]
@@ -377,10 +373,10 @@ n_bytes_expected = float(int(geo.total_volume) * 2 * 8)
 path_plain = os.path.join(".", "cqlat-fields-save.field")
 if os.path.isfile(path_plain):
     os.remove(path_plain)
-n_bytes = f_save.write_direct(path_plain)
+n_bytes = f_save.save(path_plain, endian="native")
 assert float(n_bytes) == n_bytes_expected, (n_bytes, n_bytes_expected)
-f_load = q.Field(q.ElemTypeRealD)
-n_read = f_load.read_direct(path_plain)
+f_load = q.Field(q.DataType.RealD)
+n_read = f_load.load(path_plain, endian="native")
 assert float(n_read) == n_bytes_expected, (n_read, n_bytes_expected)
 assert f_load.geo == f_save.geo
 assert f_load.multiplicity == f_save.multiplicity
@@ -394,10 +390,12 @@ q.json_results_append(
 
 # a non-trivial new_size_node repartitions the field on disk and must load back
 path_nsn = os.path.join(".", "cqlat-fields-save-nsn.field")
-n_bytes_nsn = f_save.write_direct(path_nsn, q.Coordinate([1, 1, 1, 8]))
+n_bytes_nsn = f_save.save(
+    path_nsn, endian="native", new_size_node=q.Coordinate([1, 1, 1, 8])
+)
 assert float(n_bytes_nsn) == n_bytes_expected, (n_bytes_nsn, n_bytes_expected)
-f_load_nsn = q.Field(q.ElemTypeRealD)
-n_read_nsn = f_load_nsn.read_direct(path_nsn)
+f_load_nsn = q.Field(q.DataType.RealD)
+n_read_nsn = f_load_nsn.load(path_nsn, endian="native")
 assert float(n_read_nsn) == n_bytes_expected, (n_read_nsn, n_bytes_expected)
 assert f_load_nsn.geo == f_save.geo
 err_load_nsn = float(np.max(np.abs(np.asarray(f_load_nsn) - arr_save)))

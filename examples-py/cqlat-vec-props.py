@@ -9,8 +9,8 @@
 #
 # None of these functions has a Python wrapper, so they are called through the
 # ``qlat.c`` re-export module: ``import qlat.c as qc`` then ``qc.<name>(...)``.  ``q.Prop``
-# (a WilsonMatrix field), ``q.GaugeField``, ``q.Field(q.ElemTypeRealD)`` and
-# ``q.Field(q.ElemTypeComplexD)`` are passed as the corresponding C++ arguments.
+# (a WilsonMatrix field), ``q.GaugeField``, ``q.Field(q.DataType.RealD)`` and
+# ``q.Field(q.DataType.ComplexD)`` are passed as the corresponding C++ arguments.
 #
 # The checks are:
 #   * diff_gauge / diff_prop (which only print a comparison) are called on
@@ -322,7 +322,7 @@ q.json_results_append(f"cqlat-vec-props: random_point_src site = {coord}")
 # --- make_point_prop --------------------------------------------------------
 sp = [1, 2, 3, 4]
 p_pt = q.Prop(geo)
-qc.make_point_prop(p_pt, sp)
+qc.make_point_prop(p_pt, q.Coordinate(sp))
 pt_g = prop_global(p_pt, idx_l, n_site)
 nz = int(np.count_nonzero(np.abs(pt_g) > 1e-12))
 assert nz == 12, nz
@@ -464,7 +464,16 @@ for rotate in [0, 1]:
 # --- meson_corr -------------------------------------------------------------
 meson_path = "vec-props-tmp-meson.corr"
 qc.meson_corr(
-    p_a, p_seq, meson_path, 0, 0, 0, 1, "cqlat-vec-props meson info", 1, [0, 0, 0, 0]
+    p_a,
+    p_seq,
+    meson_path,
+    0,
+    0,
+    0,
+    1,
+    "cqlat-vec-props meson info",
+    1,
+    q.Coordinate([0, 0, 0, 0]),
 )
 q.sync_node()
 size_meson = q.glb_sum(

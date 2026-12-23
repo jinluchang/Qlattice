@@ -1,0 +1,45 @@
+{
+  "description": "Old-code QAR format frozen fixture (deterministic). Never regenerate with new code.",
+  "fixtures": [
+    {
+      "id": "qar_basic",
+      "list": [
+        "fn-a",
+        "fn-b",
+        "fn-skip"
+      ],
+      "new_api": "same public QAR API; internal serialization must be raw-byte/runtime-erased, QAR format unchanged",
+      "old_api": "qlat_utils.open_qar(path,\"w\"); qar.write(fn,info,[data]); qar.write(fn,info,[other],skip_if_exist=True); close",
+      "path": "qar_basic.qar",
+      "records": [
+        {
+          "data": "first-record-payload",
+          "fn": "fn-a",
+          "info": "info-a"
+        },
+        {
+          "data": "second",
+          "fn": "fn-b",
+          "info": "info-b"
+        },
+        {
+          "data": "skip-payload",
+          "fn": "fn-skip",
+          "info": "info-skip",
+          "skip_note": "second write with skip_if_exist=True returns 0 and keeps this data"
+        }
+      ],
+      "sha256": "5481fad6190fd8712bf56780f2b899ae4da2688c07e6036dc84ea4462f56ff28",
+      "size": 161,
+      "skip_if_exist_skipped_bytes": 0
+    }
+  ],
+  "frozen": true,
+  "latdata_existing_corpus": "qlat-utils/tests/data/lat_fixtures (frozen; hash unchanged)",
+  "old_commit": "6c185ae3c8d79294c8f77205e23e750abb388821",
+  "old_env": "/nix/store/y7div4410rlbwlhxcx8fj1jlqyx4jj31-qlat-jhub-env",
+  "schema": "qlat-utils-qar-format-fixtures-v1",
+  "tests": [
+    "qlat-utils/tests/test_io_format_freeze.py"
+  ]
+}

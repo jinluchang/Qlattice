@@ -135,11 +135,19 @@ inline void load_configuration(GaugeField& gf, const ConfigurationInfo& ci)
   geo.init(ci.csi().total_site, 4);
   gf.init(geo);
   if (ci.conf_format == "milc") {
-    load_gauge_field_milc(gf, ci.path);
+    Field hgf = Field::from_typed(gf);
+    load_gauge_field_milc(hgf, ci.path);
+    gf.init(hgf.as_typed<ColorMatrix>());
   } else if (ci.conf_format == "cps") {
-    load_gauge_field(gf, ci.path);
+    Field hgf = Field::from_typed(gf);
+    load_gauge_field(hgf, ci.path);
+    if (hgf.is_initialized()) {
+      gf.init(hgf.as_typed<ColorMatrix>());
+    }
   } else if (ci.conf_format == "cps3x3") {
-    load_gauge_field_cps3x3(gf, ci.path);
+    Field hgf = Field::from_typed(gf);
+    load_gauge_field_cps3x3(hgf, ci.path);
+    gf.init(hgf.as_typed<ColorMatrix>());
   } else if (ci.conf_format == "artificial") {
     load_gauge_field_artificial(gf, ci.path);
   } else if (ci.conf_format == "free") {

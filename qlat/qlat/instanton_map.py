@@ -59,11 +59,9 @@ class q:
         gf_topology_terms,
         gf_wilson_flow_step,
     )
-    from .field_types import Field
     from qlat_utils import (
         Coordinate,
-        ElemTypeComplexD,
-        ElemTypeRealD,
+        DataType,
         RngState,
         displayln_info,
         filter_np_results,
@@ -79,6 +77,7 @@ class q:
         timer,
     )
 
+    from .field import Field
     from .field_analysis import (
         field_smear,
         sphere_sum_field,
@@ -144,11 +143,13 @@ def gf_flow_topo(
         ),
     ):
         c1 = flow_type
-        gf @= q.gf_wilson_flow_step(
-            gf,
-            step_size,
-            c1=c1,
-            wilson_flow_integrator_type=wilson_flow_integrator_type,
+        gf.assign(
+            q.gf_wilson_flow_step(
+                gf,
+                step_size,
+                c1=c1,
+                wilson_flow_integrator_type=wilson_flow_integrator_type,
+            )
         )
     elif flow_type in [
         "Wilson",
@@ -163,14 +164,16 @@ def gf_flow_topo(
             c1 = -1.4008
         else:
             raise Exception(f"{fname}: {flow_type=}")
-        gf @= q.gf_wilson_flow_step(
-            gf,
-            step_size,
-            c1=c1,
-            wilson_flow_integrator_type=wilson_flow_integrator_type,
+        gf.assign(
+            q.gf_wilson_flow_step(
+                gf,
+                step_size,
+                c1=c1,
+                wilson_flow_integrator_type=wilson_flow_integrator_type,
+            )
         )
     else:
-        plaq_factor = q.Field(dtype=q.ElemTypeRealD, geo=geo, multiplicity=6)
+        plaq_factor = q.Field(q.DataType.RealD, geo, 6)
         f_plaq = q.gf_plaq_field(gf)
         plaq_min = np.min(f_plaq.glb_min()[:]).item()
         plaq_max = np.max(f_plaq.glb_max()[:]).item()
@@ -226,7 +229,7 @@ def gf_energy_derivative_density_field_topo(
     gf1 = gf.copy()
     gf_flow_topo(gf1, epsilon, flow_typw, wilson_flow_integrator_type)
     fd1 = q.gf_energy_density_field(gf1)
-    gf1 @= gf
+    gf1.assign(gf)
     gf_flow_topo(gf1, -epsilon, flow_typw, wilson_flow_integrator_type)
     fd2 = q.gf_energy_density_field(gf1)
     fd1 -= fd2
@@ -888,8 +891,8 @@ class InstantonMap:
             assert isinstance(self.topo_sphere_sum_radius_list, list)
             geo = f_topo.geo
             f_topo.glb_sum()[:].item()
-            f_topo_c = q.Field(dtype=q.ElemTypeComplexD, geo=geo, multiplicity=1)
-            f_s_topo = q.Field(dtype=q.ElemTypeRealD, geo=geo, multiplicity=1)
+            f_topo_c = q.Field(q.DataType.ComplexD, geo, 1)
+            f_s_topo = q.Field(q.DataType.RealD, geo, 1)
             f_topo_c[:] = f_topo[:]
             num_radius = len(self.topo_sphere_sum_radius_list)
             s_topo_arr = np.zeros(
@@ -902,7 +905,7 @@ class InstantonMap:
             for idx_radius, radius in enumerate(self.topo_sphere_sum_radius_list):
                 f_s_topo_c = q.sphere_sum_field(f_topo_c, radius)
                 f_s_topo[:] = f_s_topo_c[:].real
-                sp_s_topo = f_s_topo.get_elems_xg(xg_arr)
+                sp_s_topo = f_s_topo.get_xg(xg_arr)
                 s_topo_arr[:, idx_radius] = sp_s_topo[:, 0]
             assert s_topo_arr.shape == (
                 num_group,
@@ -1517,13 +1520,13 @@ def smear_measure_topo(
             topo_terms_str = ",\n  ".join([str(x) for x in topo_terms])
             q.displayln_info(0, f"[ {topo_terms_str},\n]")
         if density_field_path is not None:
-            energy_density_field.save_double(
+            energy_density_field.save(
                 f"{density_field_path}/smear-step-{len(topo_list)}/energy_density.field"
             )
-            topo_field.save_double(
+            topo_field.save(
                 f"{density_field_path}/smear-step-{len(topo_list)}/topo.field"
             )
-            energy_deriv_density_field.save_double(
+            energy_deriv_density_field.save(
                 f"{density_field_path}/smear-step-{len(topo_list)}/energy_deriv_density_field.field"
             )
         topo_list.append(

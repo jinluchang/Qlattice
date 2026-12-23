@@ -1,5 +1,5 @@
-from . cimport everything as cqlat
+from .geometry_ops cimport Geometry as CppGeometry
 
 cdef class Geometry:
 
-    cdef cqlat.Geometry xx
+    cdef CppGeometry xx

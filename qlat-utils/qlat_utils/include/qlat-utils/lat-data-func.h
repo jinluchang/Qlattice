@@ -155,12 +155,6 @@ ConstVector<T> lat_data_get_const(const LatDataT<T>& ld, const VecS& idx)
   return ret;
 }
 
-template <typename T>
-Int glb_sum_in_place(LatDataT<T>& ld);
-
-template <typename T>
-Int bcast(LatDataT<T>& ld, const Int root);
-
 // ------------------------------------------
 // Element-typed display, norm and arithmetic.
 

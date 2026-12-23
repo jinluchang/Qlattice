@@ -22,8 +22,11 @@ cdef class GaugeAction:
         self.xx.beta = beta
         self.xx.c1 = c1
 
-    def __imatmul__(self, GaugeAction v1):
+    def assign(self, GaugeAction v1):
         cc.assign_direct(self.xx, v1.xx)
+
+    def __imatmul__(self, GaugeAction v1):
+        self.assign(v1)
         return self
 
     def beta(self):

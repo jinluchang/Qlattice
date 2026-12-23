@@ -14,7 +14,7 @@ Source: `qlat/qlat_gpt.py`
    - [Gauge Transforms](#gauge-transforms)
    - [Propagators](#propagators)
    - [Fermion Fields](#fermion-fields)
-   - [Complex Fields](#complex-fields)
+   - [ComplexD Fields](#complexd-fields)
 4. [Copy Plans](#copy-plans)
 5. [Type Predicates](#type-predicates)
 6. [Inverter and Eigensystem](#inverter-and-eigensystem)
@@ -149,7 +149,7 @@ Convert a GPT `vspincolor` field to a Qlattice `FermionField4d`.
 
 Convert a Qlattice `FermionField4d` to a GPT `vspincolor`.
 
-### Complex Fields
+### ComplexD Fields
 
 #### `qlat_from_gpt_complex(gpt_fcs) → Field`
 
@@ -170,12 +170,12 @@ multi-multiplicity) into individual GPT `complex` fields.
 The conversion functions all use GPT's `g.copy_plan` mechanism for efficient
 data transfer. Plans are created once and cached.
 
-### `mk_qlat_gpt_copy_plan_key(ctype, total_site, multiplicity, tag) → str`
+### `mk_qlat_gpt_copy_plan_key(dtype, total_site, multiplicity, tag) → str`
 
 Build a cache key string from element type name, total site, multiplicity, and
 direction tag (`"qlat_from_gpt"` or `"gpt_from_qlat"`).
 
-### `mk_qlat_gpt_copy_plan(ctype, total_site, multiplicity, tag) → copy_plan`
+### `mk_qlat_gpt_copy_plan(dtype, total_site, multiplicity, tag) → copy_plan`
 
 Create a GPT `copy_plan` that maps between a GPT lattice field (in
 lexicographic order) and a Qlattice `memoryview` buffer. The plan is built by:
@@ -186,20 +186,20 @@ lexicographic order) and a Qlattice `memoryview` buffer. The plan is built by:
 4. Associating source/destination views.
 5. Finalizing with `local_only=True`.
 
-### `get_qlat_gpt_copy_plan(ctype, total_site, multiplicity, tag) → copy_plan`
+### `get_qlat_gpt_copy_plan(dtype, total_site, multiplicity, tag) → copy_plan`
 
 Retrieve a cached plan or create and cache a new one.
 
-### `mk_gpt_field(ctype, geo) → lattice`
+### `mk_gpt_field(dtype, geo) → lattice`
 
 Create a GPT lattice field matching the given Qlattice element type:
 
-| `ctype` | GPT type |
+| `dtype` | GPT type |
 |---|---|
-| `ElemTypeColorMatrix` | `g.mcolor(grid)` |
-| `ElemTypeWilsonMatrix` | `g.mspincolor(grid)` |
-| `ElemTypeWilsonVector` | `g.vspincolor(grid)` |
-| `ElemTypeComplexD` | `g.complex(grid)` |
+| `DataType.ColorMatrix` | `g.mcolor(grid)` |
+| `DataType.WilsonMatrix` | `g.mspincolor(grid)` |
+| `DataType.WilsonVector` | `g.vspincolor(grid)` |
+| `DataType.ComplexD` | `g.complex(grid)` |
 
 ---
 

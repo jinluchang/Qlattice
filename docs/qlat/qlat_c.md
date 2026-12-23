@@ -90,7 +90,7 @@ from these internal submodules:
 | `selected_field_types` | Selected field classes |
 | `selected_points_types` | Selected points classes |
 | `field_utils` | Field utility operations |
-| `field_double` | Real-double field operations |
+| `field_double` | RealD double field operations |
 | `qcd` | QCD-specific operations |
 | `propagator` | Propagator types and operations |
 | `vector_utils` | Legacy vector utilities (gwu/qlat I/O, sources, corr) |

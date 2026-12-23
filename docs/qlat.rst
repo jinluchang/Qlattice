@@ -110,13 +110,10 @@ in the ``./scripts`` flow it is installed by ``./scripts/qlat.sh``.
    FieldSelection
    PointsSelection
 
-   FieldBase
    Field
 
-   SelectedFieldBase
    SelectedField
 
-   SelectedPointsBase
    SelectedPoints
 
 Utilities

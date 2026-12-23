@@ -368,7 +368,7 @@ void vbflush(VBFile& fp)
   }
   fp.buffer.resize(fp.entry_total_size);
   if (fp.mode == "r") {
-    qread_data(get_data(fp.buffer), fp.fp);
+    qread_data(get_data_char(fp.buffer), fp.fp);
     Long pos = 0;
     for (Long i = 0; i < (Long)fp.entries.size(); ++i) {
       Vector<uint8_t> d = fp.entries[i];
@@ -382,7 +382,7 @@ void vbflush(VBFile& fp)
       memcpy(&fp.buffer[pos], d.data(), d.size());
       pos += d.size();
     }
-    qwrite_data(get_data(fp.buffer), fp.fp);
+    qwrite_data(get_data_char(fp.buffer), fp.fp);
   } else {
     Qassert(false);
   }
@@ -404,7 +404,7 @@ void vbread_data(const Vector<uint8_t>& v, VBFile& fp)
     vbflush(fp);
   }
   if (v.size() >= fp.buffer_limit) {
-    qread_data(v, fp.fp);
+    qread_data(get_data_char(v), fp.fp);
   } else {
     fp.entry_total_size += v.size();
     fp.entries.push_back(v);
@@ -418,7 +418,7 @@ void vbwrite_data(const Vector<uint8_t>& v, VBFile& fp)
     vbflush(fp);
   }
   if (v.size() >= fp.buffer_limit) {
-    qwrite_data(v, fp.fp);
+    qwrite_data(get_data_char(v), fp.fp);
   } else {
     fp.entry_total_size += v.size();
     fp.entries.push_back(v);
@@ -1090,7 +1090,7 @@ crc32_t save_half_vectors(const std::vector<HalfVector>& hvs,
     }
     to_from_big_endian(get_data(buffer));  // always save data in big endianness
     crc = crc32_par(crc, get_data_const(buffer));
-    qwrite_data(get_data(buffer), fp);
+    qwrite_data(get_data_char(buffer), fp);
   }
   qfclose(fp);
   if (is_saving_crc) {
@@ -1126,7 +1126,7 @@ Long decompress_eigen_vectors_node(const std::string& old_path,
   to_from_big_endian(get_data(crcs));
   QFile fp = qfopen(new_fn + ".orig-crc32", "w");
   Qassert(not fp.null());
-  qwrite_data(get_data(crcs), fp);
+  qwrite_data(get_data_char(crcs), fp);
   qfclose(fp);
   std::vector<BlockedHalfVector> bhvs;
   decompress_eigen_system(bhvs, cesb, cesc);
@@ -1175,7 +1175,7 @@ void combine_crc32(const std::string& path, const Int idx_size,
         QFile fp = qfopen(
             path + ssprintf("/%02d/%010d.orig-crc32", dir_idx, idx), "r");
         if (not fp.null()) {
-          qread_data(get_data(crcs), fp);
+          qread_data(get_data_char(crcs), fp);
           to_from_big_endian(get_data(crcs));
           qfclose(fp);
         } else {

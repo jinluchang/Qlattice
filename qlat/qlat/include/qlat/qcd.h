@@ -2,9 +2,9 @@
 
 #include <qlat-utils/matrix-hmc.h>
 #include <qlat-utils/matrix.h>
+#include <qlat/field-archive.h>
 #include <qlat/field-expand.h>
-#include <qlat/field-io.h>
-#include <qlat/fields-io.h>
+#include <qlat/field-io-ops.h>
 
 #include <cmath>
 #include <sstream>
@@ -75,6 +75,16 @@ struct API GaugeFieldInfo {
     crc32 = 0;
   }
 };
+
+API Long save_gauge_field(const Field& gf, const std::string& path,
+                          const GaugeFieldInfo& gfi_ = GaugeFieldInfo());
+
+API Long load_gauge_field(Field& gf, const std::string& path);
+
+API Long load_gauge_field_cps3x3(Field& gf, const std::string& path);
+
+API Long load_gauge_field_milc(Field& gf, const std::string& path,
+                               const bool par_read = false);
 
 inline std::string make_gauge_field_header(
     const GaugeFieldInfo& gfi = GaugeFieldInfo())
@@ -153,201 +163,6 @@ inline void read_gauge_field_header(GaugeFieldInfo& gfi,
 }
 
 template <typename T>
-Long save_gauge_field(const GaugeFieldT<T>& gf, const std::string& path,
-                      const GaugeFieldInfo& gfi_ = GaugeFieldInfo())
-{
-  TIMER_VERBOSE_FLOPS("save_gauge_field");
-  qassert(is_initialized(gf));
-  const Geometry& geo = gf.geo();
-  const Int multiplicity = gf.multiplicity;
-  FieldM<ComplexD, 4 * 6> gft;
-  gft.init(geo);
-#pragma omp parallel for
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    const Coordinate xl = geo.coordinate_from_index(index);
-    const ConstVector<ColorMatrixT<T>> v = gf.get_elems_const(xl);
-    Vector<ComplexD> vt = gft.get_elems(xl);
-    for (Int m = 0; m < multiplicity; ++m) {
-      vt[6 * m + 0] = v[m](0, 0);
-      vt[6 * m + 1] = v[m](0, 1);
-      vt[6 * m + 2] = v[m](0, 2);
-      vt[6 * m + 3] = v[m](1, 0);
-      vt[6 * m + 4] = v[m](1, 1);
-      vt[6 * m + 5] = v[m](1, 2);
-    }
-  }
-  GaugeFieldInfo gfi = gfi_;
-  gfi.simple_checksum =
-      field_simple_checksum(gft);  // before to_from_big_endian_64
-  to_from_big_endian(get_data(gft));
-  gfi.plaq = gf_avg_plaq(gf);
-  gfi.trace = gf_avg_link_trace(gf);
-  gfi.crc32 = field_crc32(gft);
-  gfi.total_site = gf.geo().total_site();
-  qtouch_info(path + ".partial", make_gauge_field_header(gfi));
-  const Long file_size = serial_write_field(gft, path + ".partial");
-  qrename_info(path + ".partial", path);
-  timer.flops += file_size;
-  return file_size;
-}
-
-template <typename T = Real>
-Long load_gauge_field(GaugeFieldT<T>& gf, const std::string& path)
-{
-  TIMER_VERBOSE_FLOPS("load_gauge_field");
-  displayln_info(fname + ssprintf(": '%s'.", path.c_str()));
-  gf.init();
-  GaugeFieldInfo gfi;
-  read_gauge_field_header(gfi, path);
-  const bool is_two_row = gfi.datatype == "4D_SU3_GAUGE";
-  const bool is_three_row = gfi.datatype == "4D_SU3_GAUGE_3x3";
-  const Int n_complex_su3 = is_two_row ? 6 : (is_three_row ? 9 : 0);
-  if (n_complex_su3 == 0) {
-    displayln(fname + ssprintf(": gfi.datatype '%s' id_node=%d.",
-                               gfi.datatype.c_str(), get_id_node()));
-    qassert(false);
-  }
-  Geometry geo;
-  geo.init(gfi.total_site);
-  const Int multiplicity = 4;
-  FieldT<ComplexD> gft;
-  gft.init(geo, multiplicity * n_complex_su3);
-  const Long file_size = serial_read_field_par(
-      gft, path, -get_data_size(gft) * get_num_node(), SEEK_END);
-  if (0 == file_size) {
-    return 0;
-  }
-  crc32_t crc32 = field_crc32(gft);
-  if (crc32 != gfi.crc32) {
-    if (get_id_node() == 0) {
-      qwarn(fname + ssprintf(": WARNING: fn='%s' CHECKSUM= %08X (calc) %08X "
-                             "(read) possibly missing CRC32HASH field",
-                             path.c_str(), crc32, gfi.crc32));
-    }
-  }
-  if (gfi.floating_point == "IEEE64BIG") {
-    to_from_big_endian(get_data(gft));
-  } else if (gfi.floating_point == "IEEE64LITTLE") {
-    to_from_little_endian(get_data(gft));
-  } else {
-    qassert(false);
-  }
-  crc32_t simple_checksum =
-      field_simple_checksum(gft);  // after endianness conversion
-  if (simple_checksum != gfi.simple_checksum) {
-    if (get_id_node() == 0) {
-      qwarn(fname +
-            ssprintf(": WARNING: fn='%s' CHECKSUM= %08X (calc) %08X (read)",
-                     path.c_str(), simple_checksum, gfi.simple_checksum));
-    }
-  }
-  gf.init(geo);
-  qacc_for(index, geo.local_volume(), {
-    const Geometry& geo = gf.geo();
-    const Coordinate xl = geo.coordinate_from_index(index);
-    Vector<ComplexD> vt = gft.get_elems(xl);
-    Vector<ColorMatrixT<T>> v = gf.get_elems(xl);
-    for (Int m = 0; m < multiplicity; ++m) {
-      v[m](0, 0) = vt[m * n_complex_su3 + 0];
-      v[m](0, 1) = vt[m * n_complex_su3 + 1];
-      v[m](0, 2) = vt[m * n_complex_su3 + 2];
-      v[m](1, 0) = vt[m * n_complex_su3 + 3];
-      v[m](1, 1) = vt[m * n_complex_su3 + 4];
-      v[m](1, 2) = vt[m * n_complex_su3 + 5];
-      if (is_three_row) {
-        v[m](2, 0) = vt[m * n_complex_su3 + 6];
-        v[m](2, 1) = vt[m * n_complex_su3 + 7];
-        v[m](2, 2) = vt[m * n_complex_su3 + 8];
-      }
-    }
-  });
-  if (not is_three_row) {
-    // Rebuild the third row with the shared library-compiled unitarize() (the
-    // same symbol the callers use); the per-site inline copy from
-    // matrix-hmc.h must not be used here because FMA contraction can make the
-    // two compilations differ in the last bits and break the bit-exact 2-row
-    // CPS round-trip (see examples-cpp/dist-io).
-    unitarize(gf);
-  }
-  timer.flops += file_size;
-  return file_size;
-}
-
-template <typename T = Real>
-inline Long load_gauge_field_cps3x3(GaugeFieldT<T>& gf, const std::string& path)
-// assuming gf already initialized and have correct size;
-{
-  TIMER_VERBOSE_FLOPS("load_gauge_field_cps3x3");
-  displayln_info(fname + ssprintf(": '%s'.", path.c_str()));
-  qassert(is_initialized(gf));
-  const Geometry& geo = gf.geo();
-  FieldM<ComplexD, 4 * 9> gft;
-  gft.init(geo);
-  const Long file_size = serial_read_field_par(
-      gft, path, -get_data_size(gft) * get_num_node(), SEEK_END);
-  if (file_size == 0) {
-    return 0;
-  }
-#pragma omp parallel for
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    const Coordinate xl = geo.coordinate_from_index(index);
-    Vector<ComplexD> vt = gft.get_elems(xl);
-    to_from_big_endian(vt);
-    Vector<ColorMatrixT<T>> v = gf.get_elems(xl);
-    for (Int m = 0; m < gf.multiplicity; ++m) {
-      assign_truncate(v[m], vt[m]);
-    }
-  }
-  timer.flops += file_size;
-  return file_size;
-}
-
-template <typename T = Real>
-inline Long load_gauge_field_milc(GaugeFieldT<T>& gf, const std::string& path,
-                                  const bool par_read = false)
-// assuming gf already initialized and have correct size;
-{
-  TIMER_VERBOSE_FLOPS("load_gauge_field_milc");
-  displayln_info(fname + ssprintf(": '%s'.", path.c_str()));
-  qassert(is_initialized(gf));
-  const Geometry& geo = gf.geo();
-  FieldM<ComplexF, 4 * 9> gft;
-  gft.init(geo);
-  // ADJUST ME
-  Long file_size = 0;
-  if (par_read) {
-    file_size = serial_read_field_par(gft, path, 0x730, SEEK_SET);
-  } else {
-    file_size = serial_read_field(gft, path, 0x730, SEEK_SET);
-  }
-  if (0 == file_size) {
-    return 0;
-  }
-#pragma omp parallel for
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    Coordinate xl = geo.coordinate_from_index(index);
-    Vector<ComplexF> vt = gft.get_elems(xl);
-    to_from_big_endian(vt);
-    Vector<ColorMatrixT<T>> v = gf.get_elems(xl);
-    for (Int m = 0; m < gf.multiplicity; ++m) {
-      // assign_truncate(v[m], vt[m]);
-      v[m](0, 0) = vt[9 * m + 0 * 3 + 0];
-      v[m](0, 1) = vt[9 * m + 0 * 3 + 1];
-      v[m](0, 2) = vt[9 * m + 0 * 3 + 2];
-      v[m](1, 0) = vt[9 * m + 1 * 3 + 0];
-      v[m](1, 1) = vt[9 * m + 1 * 3 + 1];
-      v[m](1, 2) = vt[9 * m + 1 * 3 + 2];
-      v[m](2, 0) = vt[9 * m + 2 * 3 + 0];
-      v[m](2, 1) = vt[9 * m + 2 * 3 + 1];
-      v[m](2, 2) = vt[9 * m + 2 * 3 + 2];
-      unitarize(v[m]);
-    }
-  }
-  timer.flops += file_size;
-  return file_size;
-}
-
-template <typename T>
 void twist_boundary_at_boundary(GaugeFieldT<T>& gf, double lmom, Int mu)
 {
   TIMER_VERBOSE_FLOPS("twist_boundary_at_boundary");
@@ -390,6 +205,12 @@ struct API GaugeTransformInfo {
     gf_accuracy = 1e-14;
   }
 };
+
+API Long save_gauge_transform_cps(
+    const Field& gt, const std::string& path,
+    const GaugeTransformInfo& info_ = GaugeTransformInfo());
+
+API Long load_gauge_transform_cps(Field& gt, const std::string& path);
 
 inline std::string make_gauge_transform_header(
     const GaugeTransformInfo& info = GaugeTransformInfo())
@@ -459,66 +280,6 @@ inline void read_gauge_transform_header(GaugeTransformInfo& info,
   bcast(info.data_per_site);
   bcast(info.gf_type);
   bcast(info.gf_accuracy);
-}
-
-inline Long save_gauge_transform_cps(
-    const GaugeTransform& gt, const std::string& path,
-    const GaugeTransformInfo& info_ = GaugeTransformInfo())
-{
-  TIMER_VERBOSE_FLOPS("save_gauge_transform_cps");
-  qassert(is_initialized(gt));
-  GaugeTransform gt1;
-  gt1 = gt;
-  const Geometry& geo = gt1.geo();
-  GaugeTransformInfo info = info_;
-  info.total_site = geo.total_site();
-  info.simple_checksum =
-      field_simple_checksum(gt1);  // before to_from_big_endian_64
-  to_from_big_endian(get_data(gt1));
-  qtouch_info(path + ".partial", make_gauge_transform_header(info));
-  const Long file_size = serial_write_field(gt1, path + ".partial");
-  qrename_info(path + ".partial", path);
-  timer.flops += file_size;
-  return file_size;
-}
-
-inline Long load_gauge_transform_cps(GaugeTransform& gt,
-                                     const std::string& path)
-// USE: read_field_double(gt, path) for qlat format GaugeTransform
-{
-  TIMER_VERBOSE_FLOPS("load_gauge_transform_cps");
-  displayln_info(fname + ssprintf(": '%s'.", path.c_str()));
-  gt.init();
-  GaugeTransformInfo info;
-  read_gauge_transform_header(info, path);
-  qassert(info.data_per_site == 18);
-  const Geometry geo(info.total_site);
-  gt.init(geo, 1);
-  const Long file_size = serial_read_field_par(
-      gt, path, -get_data_size(gt) * get_num_node(), SEEK_END);
-  if (0 == file_size) {
-    displayln_info(fname + ssprintf(": failed to read any content."));
-    gt.init();
-    return 0;
-  }
-  if (info.floating_point == "IEEE64BIG") {
-    to_from_big_endian(get_data(gt));
-  } else if (info.floating_point == "IEEE64LITTLE") {
-    to_from_little_endian(get_data(gt));
-  } else {
-    qassert(false);
-  }
-  crc32_t simple_checksum =
-      field_simple_checksum(gt);  // after endianness conversion
-  if (simple_checksum != info.simple_checksum) {
-    if (get_id_node() == 0) {
-      qwarn(fname +
-            ssprintf(": WARNING: fn='%s' CHECKSUM= %08X (calc) %08X (read)",
-                     path.c_str(), simple_checksum, info.simple_checksum));
-    }
-  }
-  timer.flops += file_size;
-  return file_size;
 }
 
 }  // namespace qlat

@@ -7,6 +7,137 @@
 using namespace qlat;
 using namespace std;
 
+namespace qlat
+{  //
+
+template <typename M>
+crc32_t field_crc32(const FieldT<M>& f)
+{
+  return qlat::field_crc32(Field::from_typed(f));
+}
+
+template <typename M>
+crc32_t field_dist_crc32(const FieldT<M>& f)
+{
+  std::vector<crc32_t> crcs(get_num_node(), 0);
+  const Int id_node = f.geo().geon.id_node;
+  qassert(0 <= id_node && id_node < (Int)crcs.size());
+  crcs[id_node] = crc32_par(get_data_const(f));
+  glb_sum_in_place(get_data_char(crcs));
+  return dist_crc32(crcs);
+}
+
+template <typename M>
+Long write_field(const FieldT<M>& f, const std::string& path,
+                 const Coordinate& new_size_node = Coordinate())
+{
+  return qlat::field_save(Field::from_typed(f), path, FieldPrecision::Native,
+                          FieldEndian::Native, new_size_node);
+}
+
+template <typename M>
+Long read_field(FieldT<M>& f, const std::string& path,
+                const Coordinate& new_size_node = Coordinate())
+{
+  Field h(FieldElemTypeOf<M>::elem_type);
+  const Long n = qlat::field_load(h, path, FieldPrecision::Native,
+                                  FieldEndian::Native, new_size_node);
+  if (n > 0) {
+    f.init(h.as_typed<M>());
+  }
+  return n;
+}
+
+template <typename M>
+Long dist_write_field(const FieldT<M>& f, const std::string& path)
+{
+  return qlat::field_save(Field::from_typed(f), path, FieldPrecision::Native,
+                          FieldEndian::Native, f.geo().geon.size_node);
+}
+
+template <typename M>
+Long dist_write_field(const FieldT<M>& f, const Coordinate& new_size_node,
+                      const std::string& path)
+{
+  return qlat::field_save(Field::from_typed(f), path, FieldPrecision::Native,
+                          FieldEndian::Native, new_size_node);
+}
+
+template <typename M>
+Long dist_read_field(FieldT<M>& f, const std::string& path)
+{
+  Field h(FieldElemTypeOf<M>::elem_type);
+  const Long n = qlat::field_load(h, path, FieldPrecision::Native,
+                                  FieldEndian::Native, Coordinate());
+  if (n > 0) {
+    f.init(h.as_typed<M>());
+  }
+  return n;
+}
+
+template <typename M>
+Long dist_write_field_float_from_double(const FieldT<M>& f,
+                                        const std::string& path)
+{
+  return qlat::field_save(Field::from_typed(f), path, FieldPrecision::Float,
+                          FieldEndian::Big, f.geo().geon.size_node);
+}
+
+template <typename M>
+Long dist_write_field_float_from_double(const FieldT<M>& f,
+                                        const Coordinate& new_size_node,
+                                        const std::string& path)
+{
+  return qlat::field_save(Field::from_typed(f), path, FieldPrecision::Float,
+                          FieldEndian::Big, new_size_node);
+}
+
+template <typename M>
+Long dist_read_field_double_from_float(FieldT<M>& f, const std::string& path)
+{
+  Field h(FieldElemTypeOf<M>::elem_type);
+  const Long n = qlat::field_load(h, path, FieldPrecision::Float,
+                                  FieldEndian::Big, Coordinate());
+  if (n > 0) {
+    f.init(h.as_typed<M>());
+  }
+  return n;
+}
+
+template <typename M, typename N>
+void convert_field_float_from_double(FieldT<N>& ff, const FieldT<M>& f)
+{
+  Field h(FieldElemTypeOf<N>::elem_type);
+  qlat::convert_field_float_from_double(h, Field::from_typed(f));
+  ff.init(h.as_typed<N>());
+}
+
+template <typename M, typename N>
+void convert_field_double_from_float(FieldT<N>& ff, const FieldT<M>& f)
+{
+  Field h(FieldElemTypeOf<N>::elem_type);
+  qlat::convert_field_double_from_float(h, Field::from_typed(f));
+  ff.init(h.as_typed<N>());
+}
+
+inline Long save_gauge_field(const FieldT<ColorMatrix>& gf,
+                             const std::string& path)
+{
+  return qlat::save_gauge_field(Field::from_typed(gf), path);
+}
+
+inline Long load_gauge_field(FieldT<ColorMatrix>& gf, const std::string& path)
+{
+  Field h(DataType::ColorMatrix);
+  const Long n = qlat::load_gauge_field(h, path);
+  if (n > 0) {
+    gf.init(h.as_typed<ColorMatrix>());
+  }
+  return n;
+}
+
+}  // namespace qlat
+
 inline std::vector<Coordinate> get_new_size_node_list()
 {
   std::vector<Coordinate> new_size_nodes;

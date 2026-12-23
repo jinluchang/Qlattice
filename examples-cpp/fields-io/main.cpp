@@ -5,8 +5,12 @@ using namespace qlat;
 inline void test_read(const std::string& path, const std::string& fn)
 {
   TIMER_VERBOSE("test_read");
-  FieldT<ComplexD> f;
-  read_field_double_from_float(f, path, fn);
+  Field f(DataType::ComplexD);
+  {
+    ShuffledFieldsReader sfr(path);
+    field_load(f, sfr, fn, FieldPrecision::Float, FieldEndian::Little);
+    sfr.close();
+  }
   const crc32_t crc = field_crc32(f);
   displayln_info(fname +
                  ssprintf(": compute crc32=%08X for fn='%s' from path '%s'.",
@@ -17,17 +21,25 @@ inline void test_read_sbs(const std::string& path, const std::string& fn,
                           const ShuffledBitSet& sbs)
 {
   TIMER_VERBOSE("test_read_sbs");
-  FieldT<ComplexD> f;
-  read_field_double_from_float(f, path, fn);
+  Field f(DataType::ComplexD);
+  {
+    ShuffledFieldsReader sfr(path);
+    field_load(f, sfr, fn, FieldPrecision::Float, FieldEndian::Little);
+    sfr.close();
+  }
   const crc32_t crc = field_crc32(f);
   displayln_info(fname +
                  ssprintf(": compute crc32=%08X for fn='%s' from path '%s'.",
                           crc, fn.c_str(), path.c_str()));
-  SelectedFieldT<ComplexD> sf;
-  read_field_double_from_float(sf, path, fn, sbs);
-  f.init();
-  set_field_selected(f, sf, sbs.fsel);
-  const crc32_t crc_1 = field_crc32(f);
+  SelectedField sf(DataType::ComplexD);
+  {
+    ShuffledFieldsReader sfr(path);
+    field_load(sf, sfr, fn, FieldPrecision::Float, FieldEndian::Little);
+    sfr.close();
+  }
+  FieldT<ComplexD> f2;
+  set_field_selected(f2, sf.as_typed<ComplexD>(), sbs.fsel);
+  const crc32_t crc_1 = field_crc32(Field::from_typed(f2));
   displayln_info(
       fname +
       ssprintf(": compute crc32=%08X for fn='%s' from path '%s' with sbs.",
@@ -75,18 +87,19 @@ inline void demo(const std::string& tag, const Coordinate& total_site,
   read_field_selection(fsel, "huge-data/" + tag + "/fsel.field");
   //
   displayln_info(fname + ssprintf(": init field 'f'"));
-  FieldT<ComplexD> f, fsf, rf;
+  FieldT<ComplexD> f, fsf;
   SelectedFieldT<ComplexD> sf;
+  Field rf;
   f.init(geo, 2);
   set_zero(f);
   //
-  const crc32_t crc_1 = field_crc32(f);
+  const crc32_t crc_1 = field_crc32(Field::from_typed(f));
   displayln_info(fname + ssprintf(": compute crc32=%08X.", crc_1));
   //
   displayln_info(fname + ssprintf(": fill with random numbers"));
   set_u_rand(f, rs.split("f-init"));
   //
-  const crc32_t crc_2 = field_crc32(f);
+  const crc32_t crc_2 = field_crc32(Field::from_typed(f));
   displayln_info(fname + ssprintf(": compute crc32=%08X.", crc_2));
   //
   displayln_info(
@@ -98,7 +111,7 @@ inline void demo(const std::string& tag, const Coordinate& total_site,
   only_keep_selected_points(fsf, fsel);
   set_selected_field(sf, f, fsel);
   //
-  const crc32_t crc_3 = field_crc32(fsf);
+  const crc32_t crc_3 = field_crc32(Field::from_typed(fsf));
   displayln_info(fname + ssprintf(": compute crc32=%08X.", crc_3));
   //
   {
@@ -107,16 +120,24 @@ inline void demo(const std::string& tag, const Coordinate& total_site,
     const ShuffledBitSet sbs = mk_shuffled_bitset(fsel, new_size_node);
     //
     displayln_info(fname + ssprintf(": save to disk"));
-    write(sfw, "f.field", f);
-    write(sfw, "f.sfield", sbs, sf);
-    write_float_from_double(sfw, "f.float.field", f);
-    write_float_from_double(sfw, "f.float.sfield", sbs, sf);
+    field_save(Field::from_typed(f), sfw, "f.field", FieldPrecision::Native,
+               FieldEndian::Native);
+    field_save(SelectedField::from_typed(sf), sfw, "f.sfield",
+               FieldPrecision::Native, FieldEndian::Native);
+    field_save(Field::from_typed(f), sfw, "f.float.field",
+               FieldPrecision::Float, FieldEndian::Little);
+    field_save(SelectedField::from_typed(sf), sfw, "f.float.sfield",
+               FieldPrecision::Float, FieldEndian::Little);
     //
     displayln_info(fname + ssprintf(": save sf to disk"));
-    write(sfw, "sf.field", fsf);
-    write(sfw, "sf.sfield", sbs, sf);
-    write_float_from_double(sfw, "sf.float.field", fsf);
-    write_float_from_double(sfw, "sf.float.sfield", sbs, sf);
+    field_save(Field::from_typed(fsf), sfw, "sf.field", FieldPrecision::Native,
+               FieldEndian::Native);
+    field_save(SelectedField::from_typed(sf), sfw, "sf.sfield",
+               FieldPrecision::Native, FieldEndian::Native);
+    field_save(Field::from_typed(fsf), sfw, "sf.float.field",
+               FieldPrecision::Float, FieldEndian::Little);
+    field_save(SelectedField::from_typed(sf), sfw, "sf.float.sfield",
+               FieldPrecision::Float, FieldEndian::Little);
     sfw.close();
   }
   {
@@ -126,16 +147,24 @@ inline void demo(const std::string& tag, const Coordinate& total_site,
     const ShuffledBitSet sbs = mk_shuffled_bitset(fsel, new_size_node);
     //
     displayln_info(fname + ssprintf(": save to disk append"));
-    write(sfw, "fa.field", f);
-    write(sfw, "fa.sfield", sbs, sf);
-    write_float_from_double(sfw, "fa.float.field", f);
-    write_float_from_double(sfw, "fa.float.sfield", sbs, sf);
+    field_save(Field::from_typed(f), sfw, "fa.field", FieldPrecision::Native,
+               FieldEndian::Native);
+    field_save(SelectedField::from_typed(sf), sfw, "fa.sfield",
+               FieldPrecision::Native, FieldEndian::Native);
+    field_save(Field::from_typed(f), sfw, "fa.float.field",
+               FieldPrecision::Float, FieldEndian::Little);
+    field_save(SelectedField::from_typed(sf), sfw, "fa.float.sfield",
+               FieldPrecision::Float, FieldEndian::Little);
     //
     displayln_info(fname + ssprintf(": save sf to disk append"));
-    write(sfw, "sfa.field", fsf);
-    write(sfw, "sfa.sfield", sbs, sf);
-    write_float_from_double(sfw, "sfa.float.field", fsf);
-    write_float_from_double(sfw, "sfa.float.sfield", sbs, sf);
+    field_save(Field::from_typed(fsf), sfw, "sfa.field", FieldPrecision::Native,
+               FieldEndian::Native);
+    field_save(SelectedField::from_typed(sf), sfw, "sfa.sfield",
+               FieldPrecision::Native, FieldEndian::Native);
+    field_save(Field::from_typed(fsf), sfw, "sfa.float.field",
+               FieldPrecision::Float, FieldEndian::Little);
+    field_save(SelectedField::from_typed(sf), sfw, "sfa.float.sfield",
+               FieldPrecision::Float, FieldEndian::Little);
     sfw.close();
   }
   //
@@ -165,52 +194,60 @@ inline void demo(const std::string& tag, const Coordinate& total_site,
     for (int i = 0; i < 4; ++i) {
       displayln_info(fname + ssprintf(": read from disk 'f.field'"));
       //
-      rf.init();
-      read(sfr, "f.field", rf);
+      rf = Field(DataType::ComplexD);
+      field_load(rf, sfr, "f.field", FieldPrecision::Native,
+                 FieldEndian::Native);
       const crc32_t crc_4 = field_crc32(rf);
       displayln_info(fname + ssprintf(": compute crc32=%08X.", crc_4));
       qassert(crc_4 == crc_2);
       //
       displayln_info(fname + ssprintf(": read from disk 'sf.field'"));
       //
-      rf.init();
-      read(sfr, "sf.field", rf);
+      rf = Field(DataType::ComplexD);
+      field_load(rf, sfr, "sf.field", FieldPrecision::Native,
+                 FieldEndian::Native);
       const crc32_t crc_5 = field_crc32(rf);
       displayln_info(fname + ssprintf(": compute crc32=%08X.", crc_5));
       qassert(crc_5 == crc_3);
       //
-      rf.init();
-      read(sfr, "f.sfield", rf);
+      rf = Field(DataType::ComplexD);
+      field_load(rf, sfr, "f.sfield", FieldPrecision::Native,
+                 FieldEndian::Native);
       const crc32_t crc_6 = field_crc32(rf);
       displayln_info(fname + ssprintf(": compute crc32=%08X.", crc_6));
       qassert(crc_6 == crc_3);
       //
-      rf.init();
-      read(sfr, "sf.sfield", rf);
+      rf = Field(DataType::ComplexD);
+      field_load(rf, sfr, "sf.sfield", FieldPrecision::Native,
+                 FieldEndian::Native);
       const crc32_t crc_7 = field_crc32(rf);
       displayln_info(fname + ssprintf(": compute crc32=%08X.", crc_7));
       qassert(crc_7 == crc_3);
       //
-      rf.init();
-      read(sfr, "fa.field", rf);
+      rf = Field(DataType::ComplexD);
+      field_load(rf, sfr, "fa.field", FieldPrecision::Native,
+                 FieldEndian::Native);
       const crc32_t crc_8 = field_crc32(rf);
       displayln_info(fname + ssprintf(": compute crc32=%08X.", crc_4));
       qassert(crc_8 == crc_2);
       //
-      rf.init();
-      read(sfr, "sfa.field", rf);
+      rf = Field(DataType::ComplexD);
+      field_load(rf, sfr, "sfa.field", FieldPrecision::Native,
+                 FieldEndian::Native);
       const crc32_t crc_9 = field_crc32(rf);
       displayln_info(fname + ssprintf(": compute crc32=%08X.", crc_5));
       qassert(crc_9 == crc_3);
       //
-      rf.init();
-      read(sfr, "fa.sfield", rf);
+      rf = Field(DataType::ComplexD);
+      field_load(rf, sfr, "fa.sfield", FieldPrecision::Native,
+                 FieldEndian::Native);
       const crc32_t crc_10 = field_crc32(rf);
       displayln_info(fname + ssprintf(": compute crc32=%08X.", crc_6));
       qassert(crc_10 == crc_3);
       //
-      rf.init();
-      read(sfr, "sfa.sfield", rf);
+      rf = Field(DataType::ComplexD);
+      field_load(rf, sfr, "sfa.sfield", FieldPrecision::Native,
+                 FieldEndian::Native);
       const crc32_t crc_11 = field_crc32(rf);
       displayln_info(fname + ssprintf(": compute crc32=%08X.", crc_7));
       qassert(crc_11 == crc_3);

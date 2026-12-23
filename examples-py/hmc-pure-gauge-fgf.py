@@ -185,7 +185,7 @@ def mk_gm_v_from_gm(job_tag, geo, mass_inv_matrix):
         if mass_inv_matrix is None:
             gm_v = gm.copy()
             return gm_v
-        f_basis = q.Field(q.ElemTypeRealD)
+        f_basis = q.Field(q.DataType.RealD)
         q.set_basis_from_anti_hermitian_matrix(f_basis, gm)
         f_basis_list = q.shuffle_field(f_basis, new_size_node)
         for f_basis_local in f_basis_list:
@@ -237,7 +237,7 @@ def mk_gm_set_rand(job_tag, geo, sqrt_mass_matrix):
         gm.set_rand(rs, 1.0)
         if sqrt_mass_matrix is None:
             return
-        f_basis = q.Field(q.ElemTypeRealD)
+        f_basis = q.Field(q.DataType.RealD)
         q.set_basis_from_anti_hermitian_matrix(f_basis, gm)
         f_basis_list = q.shuffle_field(f_basis, new_size_node)
         for f_basis_local in f_basis_list:
@@ -268,8 +268,8 @@ def gm_gm_v_hamilton_node(gm, gm_v):
     assert gm_v.geo == geo
     assert gm.multiplicity == 4
     assert gm_v.multiplicity == 4
-    f_basis = q.Field(q.ElemTypeRealD)
-    f_basis_v = q.Field(q.ElemTypeRealD)
+    f_basis = q.Field(q.DataType.RealD)
+    f_basis_v = q.Field(q.DataType.RealD)
     q.set_basis_from_anti_hermitian_matrix(f_basis, gm)
     q.set_basis_from_anti_hermitian_matrix(f_basis_v, gm_v)
     energy = np.sum(f_basis[:] * f_basis_v[:]).item()
@@ -293,8 +293,8 @@ def gm_blocked_correlation(gm1, gm2, block_site):
     mat_dim = block_site.volume() * 4
     new_size_node = total_site // block_site
     num_block = new_size_node.volume()
-    f1_basis = q.Field(q.ElemTypeRealD)
-    f2_basis = q.Field(q.ElemTypeRealD)
+    f1_basis = q.Field(q.DataType.RealD)
+    f2_basis = q.Field(q.DataType.RealD)
     q.set_basis_from_anti_hermitian_matrix(f1_basis, gm1)
     q.set_basis_from_anti_hermitian_matrix(f2_basis, gm2)
     f1_basis_list = q.shuffle_field(f1_basis, new_size_node)
@@ -534,7 +534,7 @@ def mk_fgf_gf_evolve(job_tag, geo, fgf, fgf_g):
             gt = q.GaugeTransform(geo)
             gt.set_unit()
             for i in range(implicity_integrator_max_iter):
-                gf.swap(q.field_color_matrix_mul(egm_p, gt * gf0))
+                gf.assign(q.field_color_matrix_mul(egm_p, gt * gf0))
                 gt_new = fgf(gf)
                 gt = gt_new.inv() * gt
                 gt.unitarize()
@@ -549,7 +549,7 @@ def mk_fgf_gf_evolve(job_tag, geo, fgf, fgf_g):
             )
             #
             # Evolve a step
-            gf.swap(q.field_color_matrix_mul(egm_p, gt * gf0))
+            gf.assign(q.field_color_matrix_mul(egm_p, gt * gf0))
             gf = fgf(gf).inv() * gf
             gf.unitarize()
             gf_fixed = gf
@@ -570,7 +570,7 @@ def mk_fgf_gf_evolve(job_tag, geo, fgf, fgf_g):
             gf = q.GaugeField()
             #
             # Evolve a step
-            gf.swap(q.field_color_matrix_mul(egm_p, gf_fixed))
+            gf.assign(q.field_color_matrix_mul(egm_p, gf_fixed))
             gf = fgf(gf).inv() * gf
             gf.unitarize()
             af_fixed = af.copy()
@@ -600,7 +600,7 @@ def mk_fgf_gf_evolve(job_tag, geo, fgf, fgf_g):
                 egm_p_dt = dt_step
             gf0 = gf
             gf = q.GaugeField()
-            gf.swap(q.field_color_matrix_mul(egm_p, gf0))
+            gf.assign(q.field_color_matrix_mul(egm_p, gf0))
             gf = fgf(gf).inv() * gf
             gf.unitarize()
             dg = fgf_g(gf0, af)
@@ -667,9 +667,9 @@ def mk_fgf_gf_evolve(job_tag, geo, fgf, fgf_g):
         #
         # Update input object
         #
-        gf_init.swap(gf)
+        gf_init.assign(gf)
         if af_init is not None:
-            af_init.swap(af)
+            af_init.assign(af)
     #
     return gf_evolve
 
@@ -793,7 +793,7 @@ def mk_fgf_gm_evolve_fg(job_tag, get_gm_force, gf_evolve, gm_v_from_gm):
             gm_force = get_gm_force(gf_g, af_g)
         gm_force *= dt
         gm += gm_force
-        gm_v.swap(gm_v_from_gm(gm))
+        gm_v.assign(gm_v_from_gm(gm))
     #
     return gm_evolve_fg
 
@@ -867,7 +867,7 @@ def run_hmc_evolve_pure_gauge(
         + gm_gm_v_hamilton_node(af, af_v_from_af(af))
         + q.gf_hamilton_node(gf, ga)
     )
-    gf @= fgf(gf).inv() * gf
+    gf.assign(fgf(gf).inv() * gf)
     gf.unitarize()
     dt = md_time / n_step
     time = 0.0
@@ -925,7 +925,7 @@ def run_hmc_pure_gauge(job_tag, gf, traj, rs):
     gm = q.GaugeMomentum(geo)
     gm_set_rand(gm, rs.split("set_rand_gauge_momentum"))
     gm_v = q.GaugeMomentum()
-    gm_v.swap(gm_v_from_gm(gm))
+    gm_v.assign(gm_v_from_gm(gm))
     if is_no_af:
         af = None
     else:
@@ -989,7 +989,7 @@ def run_hmc_pure_gauge(job_tag, gf, traj, rs):
     )
     if flag or is_always_accept:
         q.displayln_info(f"{fname}: update gf (traj={traj})")
-        gf_in @= gf
+        gf_in.assign(gf)
     return flag, delta_h
 
 @q.timer(is_timer_fork=True)

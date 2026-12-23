@@ -37,14 +37,14 @@ QLAT_LAT_DATA_INTERNAL_HIDDEN extern const std::string lat_data_long_header;
 // Recommended file extension ".latl"
 QLAT_LAT_DATA_INTERNAL_HIDDEN extern const std::string lat_data_real_f_header;
 // Recommended file extension ".latf"
+QLAT_LAT_DATA_INTERNAL_HIDDEN extern const std::string lat_data_char_header;
+// Recommended file extension ".latc"
 #undef QLAT_LAT_DATA_INTERNAL_HIDDEN
 
 // Explicit-instantiation control for the private LatData template
 // implementation.
 #define QLAT_LAT_DATA_EXTERN_TEMPLATE(T)                                      \
   extern template void lat_data_alloc<T>(LatDataT<T>&);                       \
-  extern template Int glb_sum_in_place<T>(LatDataT<T>&);                      \
-  extern template Int bcast<T>(LatDataT<T>&, const Int);                      \
   extern template std::string show<T>(const LatDataT<T>&);                    \
   extern template void print<T>(const LatDataT<T>&);                          \
   extern template RealD qnorm<T>(const LatDataT<T>&);                         \
@@ -68,6 +68,7 @@ QLAT_LAT_DATA_EXTERN_TEMPLATE(ComplexF);
 QLAT_LAT_DATA_EXTERN_TEMPLATE(RealF);
 QLAT_LAT_DATA_EXTERN_TEMPLATE(Long);
 QLAT_LAT_DATA_EXTERN_TEMPLATE(Int);
+QLAT_LAT_DATA_EXTERN_TEMPLATE(Char);
 
 #undef QLAT_LAT_DATA_EXTERN_TEMPLATE
 
@@ -92,6 +93,7 @@ QLAT_LAT_DATA_MOVED_EXTERN_TEMPLATE(ComplexF);
 QLAT_LAT_DATA_MOVED_EXTERN_TEMPLATE(RealF);
 QLAT_LAT_DATA_MOVED_EXTERN_TEMPLATE(Long);
 QLAT_LAT_DATA_MOVED_EXTERN_TEMPLATE(Int);
+QLAT_LAT_DATA_MOVED_EXTERN_TEMPLATE(Char);
 
 #undef QLAT_LAT_DATA_MOVED_EXTERN_TEMPLATE
 

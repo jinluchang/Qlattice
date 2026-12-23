@@ -213,7 +213,7 @@ struct ScopedQaccNumThreads {
 };
 
 #ifdef QLAT_USE_ACC
-template <Int channels, class Term>
+template <Int channels, typename Term>
 inline void mscg_launch_thread_terms(double* partial, Long length, Long stride,
                                      Int threads, Int rhs,
                                      const MSCGActiveRHS& active, Term term)
@@ -264,7 +264,7 @@ __global__ void mscg_dot_partial(const T* a, const T* b, double* partial,
                             MSCGDotTerm<T>{a, b});
 }
 
-template <typename T, typename Real>
+template <typename T, typename Scalar>
 __global__ void mscg_residual_norm_partial(T* residual, const T* ap,
                                            const double* alpha, double* partial,
                                            Long length,
@@ -272,7 +272,7 @@ __global__ void mscg_residual_norm_partial(T* residual, const T* ap,
 {
   __shared__ double sums[256];
   mscg_accumulate_blocks<1>(partial, sums, length, 0, ids,
-                            MSCGResidualTerm<T, Real>{residual, ap, alpha});
+                            MSCGResidualTerm<T, Scalar>{residual, ap, alpha});
 }
 
 static __global__ void mscg_dot_finish(const double* partial, double* result,
@@ -363,7 +363,7 @@ struct MSCGReduction {
 #endif
   }
 
-  template <typename T, bool Residual = false, Int channels = 1, class Term>
+  template <typename T, bool Residual = false, Int channels = 1, typename Term>
   const double* fused(Long length, Int rhs, const MSCGActiveRHS& active,
                       Term term)
   {
@@ -401,22 +401,22 @@ struct MSCGReduction {
     return fused<T>(length, rhs, active, MSCGDotTerm<T>{a, b});
   }
 
-  template <typename T, typename Real>
+  template <typename T, typename Scalar>
   const double* residual_norm(T* residual, const T* ap, const double* alpha,
                               Long length, Int rhs,
                               const MSCGActiveRHS& active = {})
   {
     return fused<T, true>(length, rhs, active,
-                          MSCGResidualTerm<T, Real>{residual, ap, alpha});
+                          MSCGResidualTerm<T, Scalar>{residual, ap, alpha});
   }
 
-  template <typename T, class Real>
+  template <typename T, typename Scalar>
   const double* residual_cg_norm(T* residual, const T* ap, const double* alpha,
                                  Long length, Int rhs,
                                  const MSCGActiveRHS& active = {})
   {
     return fused<T, true, 2>(length, rhs, active,
-                             MSCGPairedTerm<T, Real>{residual, ap, alpha});
+                             MSCGPairedTerm<T, Scalar>{residual, ap, alpha});
   }
 };
 
@@ -572,8 +572,8 @@ template <typename T, typename U, typename Layout, typename Scalar>
 qacc auto mscg_search_update_impl(T residual, T old, Scalar z, Scalar beta, int)
     -> decltype(Layout::krylov_arithmetic, T{})
 {
-  using Real = decltype(T{}.real());
-  return Real(z) * residual + Real(beta) * old;
+  using Scalar = decltype(T{}.real());
+  return Scalar(z) * residual + Scalar(beta) * old;
 }
 template <typename T, typename U, typename Layout, typename Scalar>
 qacc T mscg_search_update_impl(T residual, T old, Scalar z, Scalar beta, long)
@@ -636,7 +636,7 @@ inline void mscg_upload_rows(MCGBuffer<void*>& pointers,
 #endif
 }
 
-template <typename U, class V>
+template <typename U, typename V>
 inline std::vector<MSCGRow<U>> mscg_bind_rows(MCGBuffer<void*>& pointers,
                                               const std::vector<V*>& rows,
                                               Int segments, size_t bytes)
@@ -660,11 +660,11 @@ qacc MSCGRow<U> mscg_solution_row(const MSCGRow<U>* rows, Int shift, Int rhs,
   return Borrowed ? rows[Long(shift) * mrh + rhs]
                   : rows[shift].offset(Long(rhs) * length);
 }
-template <typename T, class Real>
+template <typename T, typename Scalar>
 struct MSCGShiftedDotTerm {
   const T* p;
   T* ap;
-  Real sigma;
+  Scalar sigma;
   template <typename Acc>
   qacc void operator()(Long i, Int h, Acc& sum, Acc&) const
   {
@@ -675,12 +675,12 @@ struct MSCGShiftedDotTerm {
   }
 };
 
-template <typename B, class T, class Real>
+template <typename B, typename T, typename Scalar>
 struct MSCGTrueResidualTerm {
   const B* b;
   const T* ap;
   T *p, *r;
-  Real sigma;
+  Scalar sigma;
   template <typename Acc>
   qacc void operator()(Long i, Int h, Acc& sum, Acc&) const
   {
@@ -714,7 +714,7 @@ struct MSCGExportedRows {
   }
 };
 
-template <typename T, class Real, class Rows>
+template <typename T, typename Scalar, typename Rows>
 struct MSCGCorrectionTerm {
   Rows rows;
   const T *p, *ap;
@@ -723,7 +723,7 @@ struct MSCGCorrectionTerm {
   Long length;
   qacc void update(Long i, Int h) const
   {
-    const Real a = Real(alpha[h]);
+    const Scalar a = Scalar(alpha[h]);
     mscg_trace_rhs_work(MSCGRHSWork::correction, h);
     rows(h)[i % length] += a * p[i];
     r[i] -= a * ap[i];
@@ -921,8 +921,8 @@ __device__ inline void mscg_stage_shared_coefficients(
 }
 // Window 0 consumes the runtime step count; 4/8/16 retain bounded
 // specializations.
-template <int Window, int Batch, class T, class U, bool Borrowed = false,
-          bool Linear = false, Int max_threads = 512, class Layout>
+template <int Window, int Batch, typename T, typename U, bool Borrowed = false,
+          bool Linear = false, Int max_threads = 512, typename Layout>
 __global__ void __launch_bounds__(max_threads) mscg_shift_vectors_temporal(
     const MSCGRow<U>* solutions, const MSCGRow<T>* searches,
     const T* residual_history,
@@ -999,8 +999,9 @@ __global__ void __launch_bounds__(max_threads) mscg_shift_vectors_temporal(
 // coefficients before reading history: unused RHS slots are deliberately not
 // copied. In particular, a retired lane never loads/stores its vectors again
 // once its last pending update has been applied.
-template <bool Temporal, int Batch, class T, class U, bool Borrowed = false,
-          bool Linear = false, Int max_threads = 256, class Layout>
+template <bool Temporal, int Batch, typename T, typename U,
+          bool Borrowed = false, bool Linear = false, Int max_threads = 256,
+          typename Layout>
 __global__ void __launch_bounds__(max_threads)
     mscg_shift_vectors_pending(const MSCGRow<U>* solutions,
                                const MSCGRow<T>* searches, const T* residuals,
@@ -1420,8 +1421,8 @@ struct multi_shift_cg {
   MSCGStoppingDiagnostics stopping;
   using T = typename std::remove_pointer<
       decltype(std::declval<M>().buf[0].data())>::type;
-  using Real = typename std::conditional<sizeof(T) == sizeof(ComplexD), double,
-                                         float>::type;
+  using Scalar = typename std::conditional<sizeof(T) == sizeof(ComplexD),
+                                           double, float>::type;
   explicit multi_shift_cg(M& m) : mat(&m) {}
 
   // Raw outputs are the solution storage, including independently allocated RHS
@@ -1940,7 +1941,7 @@ struct multi_shift_cg {
   }
   // A named reduction callable keeps CUDA extended lambdas out of template
   // arguments of functions that launch device work.
-  template <typename U, class Layout>
+  template <typename U, typename Layout>
   struct DotVectors {
     multi_shift_cg& solver;
     mscg_workspace<T, U>& workspace;
@@ -1948,7 +1949,7 @@ struct multi_shift_cg {
     Layout layout;
     Long length;
     Int rhs;
-    template <typename V, class Term>
+    template <typename V, typename Term>
     std::vector<double> fused(Term term, bool public_vectors,
                               const MSCGActiveRHS& active)
     {
@@ -1971,7 +1972,7 @@ struct multi_shift_cg {
       return std::vector<double>(out, out + rhs);
     }
 
-    template <typename A, class B>
+    template <typename A, typename B>
     std::vector<double> operator()(A* a, B* b, bool public_vectors = false,
                                    const MSCGActiveRHS& active = {},
                                    bool source_norm = false)
@@ -1988,7 +1989,7 @@ struct multi_shift_cg {
     }
   };
 
-  template <typename V, class Real, class Dot, class Rows>
+  template <typename V, typename Scalar, typename Dot, typename Rows>
   std::vector<double> refine_step(Dot& dot, Rows rows, const V* p, const V* ap,
                                   V* r, double* alpha, Long length, Int rhs,
                                   const MSCGActiveRHS& active,
@@ -2000,9 +2001,10 @@ struct multi_shift_cg {
     for (; count < active.size(rhs); ++count) {
       const Int h = active.host[count];
       if (!(pap[h] > 0 && std::isfinite(pap[h]))) break;
-      alpha[h] = Real(rr[h] / pap[h]);
+      alpha[h] = Scalar(rr[h] / pap[h]);
     }
-    const MSCGCorrectionTerm<V, Real, Rows> term{rows, p, ap, r, alpha, length};
+    const MSCGCorrectionTerm<V, Scalar, Rows> term{rows, p,     ap,
+                                                   r,    alpha, length};
     modeled_vector_flops += 8.0 * length * count;
     if (count == active.size(rhs))
       return dot.template fused<V>(term, public_vectors, active);
@@ -2032,7 +2034,7 @@ struct multi_shift_cg {
     });
   }
 
-  template <typename Real, class V>
+  template <typename Scalar, typename V>
   bool refine_search(V* p, const V* r, double* coeff, Long length, Int rhs,
                      double target, const MSCGActiveRHS& active,
                      const std::vector<double>& b2,
@@ -2043,7 +2045,7 @@ struct multi_shift_cg {
     const Int n = active.size(rhs);
     for (Int row = 0; row < n; ++row) {
       const Int h = active.host[row];
-      coeff[h] = Real(next[h] / previous[h]);
+      coeff[h] = Scalar(next[h] / previous[h]);
       done[h] = next[h] <= target * target * b2[h];
       coeff[rhs + h] = done[h] ? 0 : 1;
       finished = finished && done[h];
@@ -2053,13 +2055,14 @@ struct multi_shift_cg {
     qGPU_for(i, length * n, 1, {
       const Int h = ids ? ids[i / length] : i / length;
       const Long index = Long(h) * length + i % length;
-      p[index] = Real(coeff[rhs + h]) * (r[index] + Real(coeff[h]) * p[index]);
+      p[index] =
+          Scalar(coeff[rhs + h]) * (r[index] + Scalar(coeff[h]) * p[index]);
     });
     modeled_vector_flops += 6.0 * length * n;
     return finished;
   }
 
-  template <bool Borrowed = false, bool PackedFloat = false, class U>
+  template <bool Borrowed = false, bool PackedFloat = false, typename U>
   void solve(mscg_workspace<T, U>& w, const std::vector<double>& shifts,
              double tolerance, Int maxiter, Int mrh, const MSCGOptions& opt,
              const std::vector<double>& targets = {})
@@ -2095,7 +2098,7 @@ struct multi_shift_cg {
     retirement_epsilon =
         !epsilon_retirement ? 0
         : opt.shift_stop == MSCGShiftStopPolicy::precision_epsilon
-            ? std::numeric_limits<Real>::epsilon()
+            ? std::numeric_limits<Scalar>::epsilon()
             : std::numeric_limits<double>::epsilon();
     const bool quda_beta = opt.beta == MSCGBetaPolicy::quda;
     const auto layout = mscg_vector_layout(mat, opt.generic_vector_layout, 0);
@@ -2398,7 +2401,7 @@ struct multi_shift_cg {
         pap = dot.template fused<T>(MSCGDotTerm<T>{p, ap}, false, selected);
       } else {
         pap = dot.template fused<T>(
-            MSCGShiftedDotTerm<T, Real>{p, ap, Real(shifts[0])}, false,
+            MSCGShiftedDotTerm<T, Scalar>{p, ap, Scalar(shifts[0])}, false,
             selected);
       }
       Int effective_nonseed = 0;
@@ -2423,14 +2426,14 @@ struct multi_shift_cg {
           TIMERB("mcg residual update cg norm");
           const double* values;
           if (reduction_config.precision == 1)
-            values = w.cg_dd_reduction.template residual_cg_norm<T, Real>(
+            values = w.cg_dd_reduction.template residual_cg_norm<T, Scalar>(
                 r, ap, c, L, mrh, reduction_config.color_sum, layout, selected);
           else if (reduction_config.color_sum)
-            values = w.cg_reduction.template residual_cg_norm<T, Real>(
+            values = w.cg_reduction.template residual_cg_norm<T, Scalar>(
                 r, ap, c, L, mrh, true, layout, selected);
           else {
             const Long before = w.reduction.allocations;
-            values = w.reduction.template residual_cg_norm<T, Real>(
+            values = w.reduction.template residual_cg_norm<T, Scalar>(
                 r, ap, c, L, mrh, selected);
             w.resize_changes += w.reduction.allocations - before;
           }
@@ -2448,14 +2451,14 @@ struct multi_shift_cg {
           TIMERB("mcg residual update norm");
           const double* values = nullptr;
           if (reduction_config.precision == 1)
-            values = w.dd_reduction.template residual_norm<T, Real>(
+            values = w.dd_reduction.template residual_norm<T, Scalar>(
                 r, ap, c, L, mrh, reduction_config.color_sum, layout, selected);
           else if (reduction_config.color_sum)
-            values = w.color_reduction.template residual_norm<T, Real>(
+            values = w.color_reduction.template residual_norm<T, Scalar>(
                 r, ap, c, L, mrh, true, layout, selected);
           else
-            values = w.reduction.template residual_norm<T, Real>(r, ap, c, L,
-                                                                 mrh, selected);
+            values = w.reduction.template residual_norm<T, Scalar>(
+                r, ap, c, L, mrh, selected);
           {
             rn.assign(values, values + mrh);
           }
@@ -2471,7 +2474,7 @@ struct multi_shift_cg {
             const Long h = selected_ids ? selected_ids[i / L] : i / L,
                        index = h * L + i % L;
             mscg_trace_rhs_work(MSCGRHSWork::residual, h);
-            r[index] -= Real(c[h]) * ap[index];
+            r[index] -= Scalar(c[h]) * ap[index];
           });
         }
         modeled_vector_flops += 4.0 * L * selected.count;

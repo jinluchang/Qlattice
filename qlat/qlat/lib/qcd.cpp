@@ -1,8 +1,10 @@
+#include <qlat/field-ops.h>
 #include <qlat/qcd-acc.h>
 #include <qlat/qcd-gauge-transformation.h>
 #include <qlat/qcd-topology.h>
 #include <qlat/qcd.h>
 
+#include "field-raw-io.h"
 #include "qlat-utils/coordinate.h"
 
 namespace qlat
@@ -346,7 +348,7 @@ static void gf_plaq_field(FieldT<RealD>& f_plaq, const GaugeFieldT<T>& gf)
 
 void gf_plaq_field(FieldT<RealD>& f_plaq, const GaugeField& gf)
 {
-  gf_plaq_field<Real>(f_plaq, gf);
+  gf_plaq_field<RealD>(f_plaq, gf);
 }
 
 // ------------------------------------
@@ -359,14 +361,34 @@ template <typename T>
 void unitarize(FieldT<ColorMatrixT<T>>& gf)
 {
   TIMER("unitarize(gf)");
-  qacc_for(index, gf.geo().local_volume(), {
-    const Geometry& geo = gf.geo();
+  // Run the deterministic host scalar unitarization for every memory type so
+  // that load_gauge_field and every caller of this shared function produce
+  // bit-identical results on CPU and CUDA builds.  GPU per-element math can
+  // contract the FP operations differently in the last bits; the frozen NERSC
+  // and CPS round-trip hashes require the host result.
+  const MemType mem_type = gf.get_mem_type();
+  const bool is_acc_only = get_eff_mem_type(mem_type) == MemType::Acc and
+                           not is_both_dual_mem_type(mem_type);
+  if (is_acc_only) {
+    gf.set_mem_type(MemType::Cpu);
+  } else {
+    gf.sync_to_cpu();
+  }
+  const Geometry& geo = gf.geo();
+  const Long n_sites = geo.local_volume();
+  const Int multiplicity = gf.multiplicity;
+  for (Long index = 0; index < n_sites; ++index) {
     const Coordinate xl = geo.coordinate_from_index(index);
     Vector<ColorMatrixT<T>> v = gf.get_elems(xl);
-    for (Int m = 0; m < gf.multiplicity; ++m) {
+    for (Int m = 0; m < multiplicity; ++m) {
       unitarize(v[m]);
     }
-  });
+  }
+  if (is_acc_only) {
+    gf.set_mem_type(mem_type);
+  } else {
+    gf.sync_to_acc();
+  }
 }
 
 void unitarize(FieldT<ColorMatrix>& gf) { unitarize<RealD>(gf); }
@@ -920,6 +942,297 @@ void make_tree_gauge_transformation(GaugeTransform& gt, const GaugeField& gf,
     gf_apply_gauge_transformation(gft, gft, gt_dir);
     gt_apply_gauge_transformation(gt, gt_dir);
   }
+}
+
+// -------------------- handle NERSC gauge-field I/O --------------------
+
+Long save_gauge_field(const Field& gf, const std::string& path,
+                      const GaugeFieldInfo& gfi_)
+{
+  TIMER_VERBOSE_FLOPS("save_gauge_field");
+  qassert(gf.is_initialized());
+  qassert(gf.elem_type == DataType::ColorMatrix);
+  qassert(gf.get_multiplicity() == 4);
+  const Geometry geo = gf.get_geo();
+  Field src_c = field_copy(gf);
+  src_c.set_mem_type(MemType::Cpu);
+  const DataView sv = src_c.view();
+  GaugeField gf_typed;
+  gf_typed.init(geo);
+  {
+    const Long nbytes = (Long)sv.element_count * (Long)sv.itemsize;
+    qassert(nbytes == get_data(gf_typed).data_size());
+    if (nbytes > 0) {
+      std::memcpy(get_data(gf_typed).data(), sv.data, nbytes);
+    }
+  }
+  Field gft(geo, 4 * 6, DataType::ComplexD);
+  gft.set_mem_type(MemType::Cpu);
+  {
+    DataView dv = gft.view();
+    const char* sp = (const char*)sv.data;
+    char* dp = (char*)dv.data_mut;
+    const Long n_sites = geo.local_volume();
+    const Long src_site_bytes = 4 * (Long)sizeof(ColorMatrixD);
+    const Long dst_site_bytes = 24 * (Long)sizeof(ComplexD);
+    for (Long i = 0; i < n_sites; ++i) {
+      for (Int m = 0; m < 4; ++m) {
+        std::memcpy(dp + i * dst_site_bytes + m * 6 * sizeof(ComplexD),
+                    sp + i * src_site_bytes + m * sizeof(ColorMatrixD),
+                    6 * sizeof(ComplexD));
+      }
+    }
+  }
+  GaugeFieldInfo gfi = gfi_;
+  gfi.simple_checksum = raw_field_simple_checksum(gft);
+  raw_field_swap_endian(gft, 8, true, true);
+  gfi.plaq = gf_avg_plaq(gf_typed);
+  gfi.trace = gf_avg_link_trace(gf_typed);
+  gfi.crc32 = raw_field_crc32(gft);
+  gfi.total_site = geo.total_site();
+  qtouch_info(path + ".partial", make_gauge_field_header(gfi));
+  const Long file_size = raw_field_serial_write(gft, path + ".partial");
+  qrename_info(path + ".partial", path);
+  timer.flops += file_size;
+  return file_size;
+}
+
+Long load_gauge_field(Field& gf, const std::string& path)
+{
+  TIMER_VERBOSE_FLOPS("load_gauge_field");
+  displayln_info(fname + ssprintf(": '%s'.", path.c_str()));
+  const MemType gf_mem_type = gf.get_mem_type();
+  gf = Field(DataType::ColorMatrix);
+  GaugeFieldInfo gfi;
+  read_gauge_field_header(gfi, path);
+  const bool is_two_row = gfi.datatype == "4D_SU3_GAUGE";
+  const bool is_three_row = gfi.datatype == "4D_SU3_GAUGE_3x3";
+  const Int n_complex_su3 = is_two_row ? 6 : (is_three_row ? 9 : 0);
+  if (n_complex_su3 == 0) {
+    displayln_info(fname + ssprintf(": gfi.datatype '%s' id_node=%d.",
+                                    gfi.datatype.c_str(), get_id_node()));
+    qassert(false);
+  }
+  Geometry geo;
+  geo.init(gfi.total_site);
+  const Int multiplicity = 4;
+  Field gft(geo, multiplicity * n_complex_su3, DataType::ComplexD);
+  gft.set_mem_type(MemType::Cpu);
+  const Long local_bytes = (Long)geo.local_volume() * multiplicity *
+                           n_complex_su3 * (Long)sizeof(ComplexD);
+  const Long global_bytes = local_bytes * (Long)get_num_node();
+  const Long file_size =
+      raw_field_serial_read(gft, path, Coordinate(), -global_bytes, SEEK_END);
+  if (0 == file_size) {
+    gf.set_mem_type(gf_mem_type);
+    return 0;
+  }
+  crc32_t crc32 = raw_field_crc32(gft);
+  if (crc32 != gfi.crc32) {
+    if (get_id_node() == 0) {
+      qwarn(fname + ssprintf(": WARNING: fn='%s' CHECKSUM= %08X (calc) %08X "
+                             "(read) possibly missing CRC32HASH field",
+                             path.c_str(), crc32, gfi.crc32));
+    }
+  }
+  if (gfi.floating_point == "IEEE64BIG") {
+    raw_field_swap_endian(gft, 8, true, true);
+  } else if (gfi.floating_point == "IEEE64LITTLE") {
+    raw_field_swap_endian(gft, 8, false, true);
+  } else {
+    qassert(false);
+  }
+  crc32_t simple_checksum = raw_field_simple_checksum(gft);
+  if (simple_checksum != gfi.simple_checksum) {
+    if (get_id_node() == 0) {
+      qwarn(fname +
+            ssprintf(": WARNING: fn='%s' CHECKSUM= %08X (calc) %08X (read)",
+                     path.c_str(), simple_checksum, gfi.simple_checksum));
+    }
+  }
+  gf = Field(geo, multiplicity, DataType::ColorMatrix);
+  gf.set_mem_type(MemType::Cpu);
+  DataView gv = gf.view();
+  std::memset(gv.data_mut, 0, (size_t)(gv.element_count * gv.itemsize));
+  const DataView tv = gft.view();
+  {
+    const char* sp = (const char*)tv.data;
+    char* dp = (char*)gv.data_mut;
+    const Long n_sites = geo.local_volume();
+    const Long src_site_bytes =
+        4 * (Long)n_complex_su3 * (Long)sizeof(ComplexD);
+    const Long dst_site_bytes = 4 * (Long)sizeof(ColorMatrixD);
+    const Long row_bytes = (Long)n_complex_su3 * (Long)sizeof(ComplexD);
+    for (Long i = 0; i < n_sites; ++i) {
+      for (Int m = 0; m < 4; ++m) {
+        std::memcpy(dp + i * dst_site_bytes + m * sizeof(ColorMatrixD),
+                    sp + i * src_site_bytes + m * row_bytes, row_bytes);
+      }
+    }
+  }
+  if (not is_three_row) {
+    // Use the same library-compiled unitarization function as every other
+    // caller (see qcd.h); `gf` is CPU-resident here, so this preserves the
+    // frozen NERSC old-byte hash and the CPS 2-row round-trip exactly.
+    unitarize(gf.as_typed<ColorMatrix>());
+  }
+  gf.set_mem_type(gf_mem_type);
+  timer.flops += file_size;
+  return file_size;
+}
+
+Long load_gauge_field_cps3x3(Field& gf, const std::string& path)
+// assuming gf already initialized and have correct size;
+{
+  TIMER_VERBOSE_FLOPS("load_gauge_field_cps3x3");
+  displayln_info(fname + ssprintf(": '%s'.", path.c_str()));
+  qassert(gf.is_initialized());
+  qassert(gf.elem_type == DataType::ColorMatrix);
+  qassert(gf.get_multiplicity() == 4);
+  const MemType gf_mem_type = gf.get_mem_type();
+  const Geometry geo = gf.get_geo();
+  Field gft(geo, 4 * 9, DataType::ComplexD);
+  gft.set_mem_type(MemType::Cpu);
+  const DataView gft_view0 = gft.view();
+  const Long local_bytes =
+      (Long)gft_view0.element_count * (Long)gft_view0.itemsize;
+  const Long global_bytes = local_bytes * (Long)get_num_node();
+  const Long file_size =
+      raw_field_serial_read(gft, path, Coordinate(), -global_bytes, SEEK_END);
+  if (file_size == 0) {
+    return 0;
+  }
+  raw_field_swap_endian(gft, 8, true, true);
+  Field out(geo, 4, DataType::ColorMatrix);
+  out.set_mem_type(MemType::Cpu);
+  DataView gv = out.view();
+  const DataView tv = gft.view();
+  const char* sp = (const char*)tv.data;
+  char* dp = (char*)gv.data_mut;
+  const Long n_sites = geo.local_volume();
+  const Long src_site_bytes = 4 * 9 * (Long)sizeof(ComplexD);
+  const Long dst_site_bytes = 4 * (Long)sizeof(ColorMatrixD);
+  for (Long i = 0; i < n_sites; ++i) {
+    for (Int m = 0; m < 4; ++m) {
+      std::memcpy(dp + i * dst_site_bytes + m * (Long)sizeof(ColorMatrixD),
+                  sp + i * src_site_bytes + m * 9 * (Long)sizeof(ComplexD),
+                  9 * (Long)sizeof(ComplexD));
+    }
+  }
+  out.set_mem_type(gf_mem_type);
+  gf = out;
+  return file_size;
+}
+
+Long load_gauge_field_milc(Field& gf, const std::string& path,
+                           const bool par_read)
+// assuming gf already initialized and have correct size;
+{
+  TIMER_VERBOSE_FLOPS("load_gauge_field_milc");
+  displayln_info(fname + ssprintf(": '%s'.", path.c_str()));
+  (void)par_read;
+  qassert(gf.is_initialized());
+  qassert(gf.elem_type == DataType::ColorMatrix);
+  qassert(gf.get_multiplicity() == 4);
+  const MemType gf_mem_type = gf.get_mem_type();
+  const Geometry geo = gf.get_geo();
+  Field gft(geo, 4 * 9, DataType::ComplexF);
+  gft.set_mem_type(MemType::Cpu);
+  const Long file_size =
+      raw_field_serial_read(gft, path, Coordinate(), 0x730, SEEK_SET);
+  if (0 == file_size) {
+    return 0;
+  }
+  raw_field_swap_endian(gft, 4, true, true);
+  Field out(geo, 4, DataType::ColorMatrix);
+  out.set_mem_type(MemType::Cpu);
+  DataView gv = out.view();
+  const DataView tv = gft.view();
+  const char* sp = (const char*)tv.data;
+  char* dp = (char*)gv.data_mut;
+  const Long n_sites = geo.local_volume();
+  const Long src_site_bytes = 4 * 9 * (Long)sizeof(ComplexF);
+  const Long dst_site_bytes = 4 * (Long)sizeof(ColorMatrixD);
+  for (Long i = 0; i < n_sites; ++i) {
+    for (Int m = 0; m < 4; ++m) {
+      const ComplexF* vt = (const ComplexF*)(sp + i * src_site_bytes +
+                                             m * 9 * (Long)sizeof(ComplexF));
+      ColorMatrix cm;
+      for (Int r = 0; r < 3; ++r) {
+        for (Int c = 0; c < 3; ++c) {
+          const ComplexF& z = vt[r * 3 + c];
+          cm(r, c) = ComplexD((RealD)z.real(), (RealD)z.imag());
+        }
+      }
+      unitarize(cm);
+      std::memcpy(dp + i * dst_site_bytes + m * (Long)sizeof(ColorMatrixD),
+                  (const void*)&cm, (Long)sizeof(ColorMatrixD));
+    }
+  }
+  out.set_mem_type(gf_mem_type);
+  gf = out;
+  return file_size;
+}
+
+Long save_gauge_transform_cps(const Field& gt, const std::string& path,
+                              const GaugeTransformInfo& info_)
+{
+  TIMER_VERBOSE_FLOPS("save_gauge_transform_cps");
+  qassert(gt.is_initialized());
+  qassert(gt.elem_type == DataType::ColorMatrix);
+  qassert(gt.get_multiplicity() == 1);
+  Field gt1 = field_copy(gt);
+  gt1.set_mem_type(MemType::Cpu);
+  const Geometry& geo = gt1.get_geo();
+  GaugeTransformInfo info = info_;
+  info.total_site = geo.total_site();
+  info.simple_checksum = raw_field_simple_checksum(gt1);
+  raw_field_swap_endian(gt1, 8, true, true);
+  qtouch_info(path + ".partial", make_gauge_transform_header(info));
+  const Long file_size = raw_field_serial_write(gt1, path + ".partial");
+  qrename_info(path + ".partial", path);
+  timer.flops += file_size;
+  return file_size;
+}
+
+Long load_gauge_transform_cps(Field& gt, const std::string& path)
+{
+  TIMER_VERBOSE_FLOPS("load_gauge_transform_cps");
+  displayln_info(fname + ssprintf(": '%s'.", path.c_str()));
+  const MemType gt_mem_type = gt.get_mem_type();
+  GaugeTransformInfo info;
+  read_gauge_transform_header(info, path);
+  qassert(info.data_per_site == 18);
+  const Geometry geo(info.total_site);
+  Field tmp(geo, 1, DataType::ColorMatrix);
+  const DataView tv = tmp.view();
+  const Long nbytes = (Long)tv.element_count * (Long)tv.itemsize;
+  const Long file_size = raw_field_serial_read(
+      tmp, path, Coordinate(), -nbytes * get_num_node(), SEEK_END);
+  if (0 == file_size) {
+    displayln_info(fname + ssprintf(": failed to read any content."));
+    gt = Field();
+    return 0;
+  }
+  if (info.floating_point == "IEEE64BIG") {
+    raw_field_swap_endian(tmp, 8, true, true);
+  } else if (info.floating_point == "IEEE64LITTLE") {
+    raw_field_swap_endian(tmp, 8, false, true);
+  } else {
+    qassert(false);
+  }
+  const crc32_t simple_checksum = raw_field_simple_checksum(tmp);
+  if (simple_checksum != info.simple_checksum) {
+    if (get_id_node() == 0) {
+      qwarn(fname +
+            ssprintf(": WARNING: fn='%s' CHECKSUM= %08X (calc) %08X (read)",
+                     path.c_str(), simple_checksum, info.simple_checksum));
+    }
+  }
+  tmp.set_mem_type(gt_mem_type);
+  gt = tmp;
+  timer.flops += file_size;
+  return file_size;
 }
 
 }  // namespace qlat

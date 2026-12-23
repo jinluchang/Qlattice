@@ -59,7 +59,7 @@ qacc char& operator*=(char& x, const ComplexD& factor)
 
 template <typename M>
 Int get_type_precision()
-// 0: Complex
+// 0: ComplexD
 // 1: RealD
 // 2: ComplexF
 // 3: float

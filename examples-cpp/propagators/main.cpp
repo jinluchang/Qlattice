@@ -7,6 +7,35 @@ namespace qlat
 
 typedef InverterDomainWall Inverter;
 
+template <typename M>
+inline Long write_field_float_from_double(
+    const FieldT<M>& f, const std::string& path,
+    const Coordinate& new_size_node = Coordinate())
+{
+  return field_save(Field::from_typed(f), path, FieldPrecision::Float,
+                    FieldEndian::Big, new_size_node);
+}
+
+template <typename M>
+inline Long dist_write_field_float_from_double(const FieldT<M>& f,
+                                               const Coordinate& new_size_node,
+                                               const std::string& path)
+{
+  return field_save(Field::from_typed(f), path, FieldPrecision::Float,
+                    FieldEndian::Big, new_size_node);
+}
+
+template <typename M>
+inline Long write_selected_field_float_from_double(
+    const FieldT<M>& f, const std::string& path, const FieldSelection& fsel,
+    const Coordinate& new_size_node = Coordinate())
+{
+  SelectedFieldT<M> sf;
+  set_selected_field(sf, f, fsel);
+  return field_save(SelectedField::from_typed(sf), path, FieldPrecision::Float,
+                    FieldEndian::Big, new_size_node);
+}
+
 // -----------------------------------------------------------------------------------
 
 inline void set_sparse_parameters(FieldSelection& fsel,

@@ -124,9 +124,9 @@ q.json_results_append(
 )
 
 s_src_f = q.SelProp(fsel)
-s_src_f @= prop_src_f
-s_fu1_f = q.SelectedField(q.ElemTypeComplexD, fsel, 1)
-s_fu1_f @= fu1_f
+s_src_f.assign(prop_src_f)
+s_fu1_f = q.SelectedField(q.DataType.ComplexD, fsel, 1)
+s_fu1_f.assign(fu1_f)
 src_f = np.asarray(s_src_f)
 fu1_sel_f = np.asarray(s_fu1_f)
 assert src_f.shape == (n_elems, 1, 12, 12)
@@ -181,9 +181,9 @@ q.json_results_append(
 )
 
 sp_src_p = q.PselProp(psel)
-sp_src_p @= prop_src_p
-sp_fu1_p = q.SelectedPoints(q.ElemTypeComplexD, psel, 1)
-sp_fu1_p @= fu1_p
+sp_src_p.assign(prop_src_p)
+sp_fu1_p = q.SelectedPoints(q.DataType.ComplexD, psel, 1)
+sp_fu1_p.assign(fu1_p)
 src_p = np.asarray(sp_src_p)
 fu1_sel_p = np.asarray(sp_fu1_p)
 assert src_p.shape == (n_points, 1, 12, 12)
@@ -218,13 +218,13 @@ q.json_results_append(
 
 # --- flip_tpbc_with_tslice_s_prop (SelProp)
 s_prop = q.SelProp(fsel)
-s_prop @= prop_src_f
+s_prop.assign(prop_src_f)
 s_flip0 = np.asarray(s_prop).copy()
 check_flip_prop(s_prop, xg_f[:, 3], s_flip0, "cqlat-propagator: s_prop")
 
 # --- flip_tpbc_with_tslice_sp_prop (PselProp)
 sp_prop = q.PselProp(psel)
-sp_prop @= prop_src_p
+sp_prop.assign(prop_src_p)
 sp_flip0 = np.asarray(sp_prop).copy()
 check_flip_prop(sp_prop, xg_p[:, 3], sp_flip0, "cqlat-propagator: sp_prop")
 

@@ -11,6 +11,7 @@
 #include <qlat-utils/utils-vec.h>
 #include <qlat/config.h>
 #include <qlat/env.h>
+#include <qlat/field-meta.h>
 
 #include <cstdint>
 #include <string>
@@ -1265,7 +1266,11 @@ struct API FieldM : FieldT<M> {
   FieldM() { init(); }
   FieldM(const FieldM<M, multiplicity>&) = default;
   FieldM(FieldM<M, multiplicity>&&) noexcept = default;
-  void init() { FieldT<M>::init(); }
+  void init()
+  {
+    FieldT<M>::init();
+    this->multiplicity = multiplicity;
+  }
   void init(const Geometry& geo_) { FieldT<M>::init(geo_, multiplicity); }
   void init(const Geometry& geo_, const Int multiplicity_)
   {
@@ -1566,23 +1571,23 @@ void set_field_m(FieldT<M>& f, const FieldT<M>& f1, const Int m, const Int m1)
 
 // --------------------
 
-template <typename T = Real>
+template <typename T = RealD>
 struct API GaugeFieldT : FieldM<ColorMatrixT<T>, 4> {
 };
 
-template <typename T = Real>
+template <typename T = RealD>
 struct API GaugeTransformT : FieldM<ColorMatrixT<T>, 1> {
 };
 
-template <typename T = Real>
+template <typename T = RealD>
 struct API Propagator4dT : FieldM<WilsonMatrixT<T>, 1> {
 };
 
-template <typename T = Real>
+template <typename T = RealD>
 struct API FermionField4dT : FieldM<WilsonVectorT<T>, 1> {
 };
 
-template <typename T = Real>
+template <typename T = RealD>
 struct API FermionField5dT : FieldT<WilsonVectorT<T>> {
 };
 
@@ -2182,7 +2187,7 @@ void set_u_rand(FieldT<M>& f, const RngState& rs, const RealD lower = -1.0,
                 const RealD upper = 1.0)
 {
   TIMER("set_u_rand(f,rs,lower,upper)");
-  using Real = typename IsDataValueType<M>::ElementaryType;
+  using Elem = typename IsDataValueType<M>::ElementaryType;
   qthread_for(index, f.geo().local_volume(), {
     const Geometry& geo = f.geo();
     const Coordinate xl = geo.coordinate_from_index(index);
@@ -2190,7 +2195,7 @@ void set_u_rand(FieldT<M>& f, const RngState& rs, const RealD lower = -1.0,
     const Long gindex = geo.g_index_from_g_coordinate(xg);
     RngState rsi = rs.newtype(gindex);
     Vector<M> v = f.get_elems(xl);
-    Vector<Real> dv((Real*)v.data(), v.data_size() / sizeof(Real));
+    Vector<Elem> dv((Elem*)v.data(), v.data_size() / sizeof(Elem));
     for (Int m = 0; m < dv.size(); ++m) {
       dv[m] = u_rand_gen(rsi, lower, upper);
     }
@@ -2219,7 +2224,7 @@ void set_g_rand(FieldT<M>& f, const RngState& rs, const RealD center = 0.0,
     Qassert(is_composed_of_real<M>());
     return;
   }
-  using Real = typename IsDataValueType<M>::ElementaryType;
+  using Elem = typename IsDataValueType<M>::ElementaryType;
   const Geometry& geo = f.geo();
   qthread_for(index, geo.local_volume(), {
     const Coordinate xl = geo.coordinate_from_index(index);
@@ -2227,7 +2232,7 @@ void set_g_rand(FieldT<M>& f, const RngState& rs, const RealD center = 0.0,
     const Long gindex = geo.g_index_from_g_coordinate(xg);
     RngState rsi = rs.newtype(gindex);
     Vector<M> v = f.get_elems(xl);
-    Vector<Real> dv((Real*)v.data(), v.data_size() / sizeof(Real));
+    Vector<Elem> dv((Elem*)v.data(), v.data_size() / sizeof(Elem));
     for (Int m = 0; m < dv.size(); ++m) {
       dv[m] = g_rand_gen(rsi, center, sigma);
     }
@@ -2252,51 +2257,24 @@ void set_g_rand(FieldT<M>& f, const RngState& rs, const RealD center = 0.0,
 // Field / SelectedField / SelectedPoints generic handles and DataView.
 using FieldElemType = DataType;
 
-API bool is_valid_field_elem_type(const DataType elem_type) noexcept;
-
-API std::string field_elem_type_name(const DataType elem_type);
-
-API DataType
-field_elem_type_from_name(const std::string& elem_type_name) noexcept;
-
-// Scalar LatData dtype for a field element type.  Matrix element types map to
-// their scalar complex dtype; Char and Coordinate/CoordinateD have no LatData
-// scalar dtype and map to DataType::None.
-API DataType field_elem_type_data_type(const DataType elem_type) noexcept;
-
 template <typename M>
 struct FieldElemTypeOf {
   static constexpr bool value = IsBasicFieldType<M>::value;
   static constexpr DataType elem_type = IsBasicFieldType<M>::dtype;
 };
 
-using FieldPayload =
-    std::variant<FieldT<ColorMatrix>, FieldT<WilsonMatrix>,
-                 FieldT<NonRelWilsonMatrix>, FieldT<IsospinMatrix>,
-                 FieldT<SpinMatrix>, FieldT<WilsonVector>, FieldT<ComplexD>,
-                 FieldT<ComplexF>, FieldT<RealD>, FieldT<RealF>, FieldT<Long>,
-                 FieldT<Int>, FieldT<Char>, FieldT<Coordinate>,
-                 FieldT<CoordinateD>>;
-
-using SelectedFieldPayload =
-    std::variant<SelectedFieldT<ColorMatrix>, SelectedFieldT<WilsonMatrix>,
-                 SelectedFieldT<NonRelWilsonMatrix>,
-                 SelectedFieldT<IsospinMatrix>, SelectedFieldT<SpinMatrix>,
-                 SelectedFieldT<WilsonVector>, SelectedFieldT<ComplexD>,
-                 SelectedFieldT<ComplexF>, SelectedFieldT<RealD>,
-                 SelectedFieldT<RealF>, SelectedFieldT<Long>,
-                 SelectedFieldT<Int>, SelectedFieldT<Char>,
-                 SelectedFieldT<Coordinate>, SelectedFieldT<CoordinateD>>;
-
-using SelectedPointsPayload =
-    std::variant<SelectedPointsT<ColorMatrix>, SelectedPointsT<WilsonMatrix>,
-                 SelectedPointsT<NonRelWilsonMatrix>,
-                 SelectedPointsT<IsospinMatrix>, SelectedPointsT<SpinMatrix>,
-                 SelectedPointsT<WilsonVector>, SelectedPointsT<ComplexD>,
-                 SelectedPointsT<ComplexF>, SelectedPointsT<RealD>,
-                 SelectedPointsT<RealF>, SelectedPointsT<Long>,
-                 SelectedPointsT<Int>, SelectedPointsT<Char>,
-                 SelectedPointsT<Coordinate>, SelectedPointsT<CoordinateD>>;
+#define QLAT_FIELD_PAYLOAD_ITEM(NAME) FieldT<NAME>
+#define QLAT_SELECTED_FIELD_PAYLOAD_ITEM(NAME) SelectedFieldT<NAME>
+#define QLAT_SELECTED_POINTS_PAYLOAD_ITEM(NAME) SelectedPointsT<NAME>
+using FieldPayload = std::variant<QLAT_FIELD_ELEM_TYPE_TUPLE(
+    QLAT_FIELD_PAYLOAD_ITEM, QLAT_FIELD_TUPLE_SEP_COMMA)>;
+using SelectedFieldPayload = std::variant<QLAT_FIELD_ELEM_TYPE_TUPLE(
+    QLAT_SELECTED_FIELD_PAYLOAD_ITEM, QLAT_FIELD_TUPLE_SEP_COMMA)>;
+using SelectedPointsPayload = std::variant<QLAT_FIELD_ELEM_TYPE_TUPLE(
+    QLAT_SELECTED_POINTS_PAYLOAD_ITEM, QLAT_FIELD_TUPLE_SEP_COMMA)>;
+#undef QLAT_SELECTED_POINTS_PAYLOAD_ITEM
+#undef QLAT_SELECTED_FIELD_PAYLOAD_ITEM
+#undef QLAT_FIELD_PAYLOAD_ITEM
 
 struct API Field {
   FieldPayload data;
@@ -2326,6 +2304,9 @@ struct API Field {
   //
   bool is_initialized() const;
   Int get_multiplicity() const;
+  Long get_n_sites() const;
+  std::size_t get_sizeof_m() const;
+  Coordinate get_total_site() const;
   Geometry get_geo() const;
   DataView view();
   DataView view() const;
@@ -2360,6 +2341,9 @@ struct API SelectedField {
   bool is_initialized() const;
   Int get_multiplicity() const;
   Long get_n_elems() const;
+  Long get_n_sites() const;
+  std::size_t get_sizeof_m() const;
+  Coordinate get_total_site() const;
   Geometry get_geo() const;
   DataView view();
   DataView view() const;
@@ -2399,7 +2383,12 @@ struct API SelectedPoints {
   bool is_initialized() const;
   Int get_multiplicity() const;
   Long get_n_points() const;
+  Long get_n_sites() const;
+  std::size_t get_sizeof_m() const;
+  Coordinate get_total_site() const;
+  Geometry get_geo() const;
   PointsDistType get_points_dist_type() const;
+  void set_points_dist_type(const PointsDistType points_dist_type);
   DataView view();
   DataView view() const;
   PointsSelection& get_psel();

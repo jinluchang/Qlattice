@@ -4,6 +4,7 @@
 #include <qlat-utils/types.h>
 #include <qlat-utils/utils.h>
 
+#include <array>
 #include <cstdint>
 #include <iostream>
 #include <limits>
@@ -14,17 +15,6 @@
 #include <vector>
 
 using namespace qlat;
-
-static_assert(
-    std::is_same_v<std::underlying_type<DataType>::type, std::uint32_t>,
-    "DataType must use std::uint32_t as its underlying type.");
-static_assert(static_cast<std::uint32_t>(DataType::ComplexD) == 1 &&
-                  static_cast<std::uint32_t>(DataType::RealD) == 2 &&
-                  static_cast<std::uint32_t>(DataType::ComplexF) == 3 &&
-                  static_cast<std::uint32_t>(DataType::RealF) == 4 &&
-                  static_cast<std::uint32_t>(DataType::Long) == 5 &&
-                  static_cast<std::uint32_t>(DataType::Int) == 6,
-              "DataType member values must stay stable.");
 
 static_assert(
     IsBasicLatDataType<ComplexD>::value &&
@@ -108,18 +98,6 @@ static_assert(
                    Vector<Char>>,
     "get_data(DataView) must return a raw byte Vector.");
 
-static_assert(static_cast<std::uint32_t>(DataType::ColorMatrix) == 7 &&
-                  static_cast<std::uint32_t>(DataType::WilsonMatrix) == 8 &&
-                  static_cast<std::uint32_t>(DataType::NonRelWilsonMatrix) ==
-                      9 &&
-                  static_cast<std::uint32_t>(DataType::IsospinMatrix) == 10 &&
-                  static_cast<std::uint32_t>(DataType::SpinMatrix) == 11 &&
-                  static_cast<std::uint32_t>(DataType::WilsonVector) == 12 &&
-                  static_cast<std::uint32_t>(DataType::Char) == 13 &&
-                  static_cast<std::uint32_t>(DataType::Coordinate) == 14 &&
-                  static_cast<std::uint32_t>(DataType::CoordinateD) == 15,
-              "Extended DataType member values must be stable.");
-
 static_assert(
     IsBasicFieldType<ColorMatrix>::value &&
         IsBasicFieldType<ColorMatrix>::dtype == DataType::ColorMatrix &&
@@ -142,9 +120,39 @@ static_assert(
         IsBasicFieldType<CoordinateD>::dtype == DataType::CoordinateD &&
         IsBasicFieldType<ComplexD>::value &&
         IsBasicFieldType<ComplexD>::is_complex &&
+        IsBasicFieldType<AdjointColorMatrix>::value &&
+        IsBasicFieldType<AdjointColorMatrix>::dtype ==
+            DataType::AdjointColorMatrix &&
+        !IsBasicFieldType<AdjointColorMatrix>::is_complex &&
+        IsBasicFieldType<ColorMatrixF>::value &&
+        IsBasicFieldType<ColorMatrixF>::dtype == DataType::ColorMatrixF &&
+        IsBasicFieldType<ColorMatrixF>::is_complex &&
+        IsBasicFieldType<WilsonMatrixF>::value &&
+        IsBasicFieldType<WilsonMatrixF>::dtype == DataType::WilsonMatrixF &&
+        IsBasicFieldType<NonRelWilsonMatrixF>::value &&
+        IsBasicFieldType<NonRelWilsonMatrixF>::dtype ==
+            DataType::NonRelWilsonMatrixF &&
+        IsBasicFieldType<IsospinMatrixF>::value &&
+        IsBasicFieldType<IsospinMatrixF>::dtype == DataType::IsospinMatrixF &&
+        IsBasicFieldType<SpinMatrixF>::value &&
+        IsBasicFieldType<SpinMatrixF>::dtype == DataType::SpinMatrixF &&
+        IsBasicFieldType<WilsonVectorF>::value &&
+        IsBasicFieldType<WilsonVectorF>::dtype == DataType::WilsonVectorF &&
+        IsBasicFieldType<AdjointColorMatrixF>::value &&
+        IsBasicFieldType<AdjointColorMatrixF>::dtype ==
+            DataType::AdjointColorMatrixF &&
+        !IsBasicFieldType<AdjointColorMatrixF>::is_complex &&
         !IsBasicFieldType<Coordinate>::is_complex &&
         !IsBasicFieldType<Char>::is_complex,
     "IsBasicFieldType must cover all public field element types.");
+
+static_assert(
+    !IsBasicFieldType<std::array<RealD, 8>>::value &&
+        IsBasicFieldType<std::array<RealD, 8>>::dtype == DataType::None,
+    "std::array is no longer an IsBasicFieldType specialization; array "
+    "fields use FieldM<M, N> instead.");
+static_assert(!IsBasicFieldType<std::array<ColorMatrix, 2>>::value,
+              "std::array<ColorMatrix, N> must not be an IsBasicFieldType.");
 
 static_assert(
     !IsBasicFieldType<RealDD>::value &&
@@ -203,7 +211,7 @@ void test_constructor_validation()
   expect_throw<std::invalid_argument>(
       "invalid dtype const",
       [&] {
-        const DataView view(const_data, static_cast<DataType>(0), shape);
+        const DataView view(const_data, DataType::None, shape);
         (void)view;
       },
       "ValueError: DataView: invalid dtype");
@@ -379,7 +387,7 @@ void test_get_data_errors()
   const std::vector<Long> shape = {2};
   {
     DataView view(static_cast<void*>(storage), DataType::Int, shape);
-    view.dtype = static_cast<DataType>(0);
+    view.dtype = DataType::None;
     expect_throw<std::invalid_argument>("raw invalid dtype",
                                         [&] { (void)get_data(view); });
     view.dtype = DataType::Int;
@@ -412,7 +420,7 @@ void test_get_data_errors()
   }
   {
     DataView invalid_empty;
-    invalid_empty.dtype = static_cast<DataType>(0);
+    invalid_empty.dtype = DataType::None;
     expect_throw<std::invalid_argument>("raw invalid dtype empty",
                                         [&] { (void)get_data(invalid_empty); });
   }
@@ -471,6 +479,72 @@ void test_extended_dtype_helpers()
   expect("char format", dtype_format(DataType::Char) == "b");
   expect("coordinate format", dtype_format(DataType::Coordinate) == "i");
   expect("coordinateD format", dtype_format(DataType::CoordinateD) == "d");
+  expect(
+      "adjoint color matrix shape",
+      dtype_shape(DataType::AdjointColorMatrix) == std::vector<Long>({8, 8}));
+  expect("adjoint color matrix format",
+         dtype_format(DataType::AdjointColorMatrix) == "d");
+  expect("adjoint color matrix itemsize",
+         dtype_itemsize(DataType::AdjointColorMatrix) == sizeof(RealD));
+  expect("adjoint color matrix byte size",
+         dtype_byte_size(DataType::AdjointColorMatrix) ==
+             sizeof(AdjointColorMatrix));
+  expect("adjoint color matrix not complex",
+         !dtype_is_complex(DataType::AdjointColorMatrix));
+  expect("color matrix F shape",
+         dtype_shape(DataType::ColorMatrixF) == std::vector<Long>({3, 3}));
+  expect("color matrix F format", dtype_format(DataType::ColorMatrixF) == "Zf");
+  expect("color matrix F itemsize",
+         dtype_itemsize(DataType::ColorMatrixF) == sizeof(ComplexF));
+  expect("color matrix F complex", dtype_is_complex(DataType::ColorMatrixF));
+  expect("color matrix F byte size",
+         dtype_byte_size(DataType::ColorMatrixF) == sizeof(ColorMatrixF));
+  expect("wilson matrix F shape",
+         dtype_shape(DataType::WilsonMatrixF) == std::vector<Long>({12, 12}));
+  expect("nonrel matrix F shape", dtype_shape(DataType::NonRelWilsonMatrixF) ==
+                                      std::vector<Long>({6, 6}));
+  expect("isospin matrix F shape",
+         dtype_shape(DataType::IsospinMatrixF) == std::vector<Long>({2, 2}));
+  expect("spin matrix F shape",
+         dtype_shape(DataType::SpinMatrixF) == std::vector<Long>({4, 4}));
+  expect("wilson vector F shape",
+         dtype_shape(DataType::WilsonVectorF) == std::vector<Long>({12}));
+  expect(
+      "adjoint color matrix F shape",
+      dtype_shape(DataType::AdjointColorMatrixF) == std::vector<Long>({8, 8}));
+  expect("adjoint color matrix F format",
+         dtype_format(DataType::AdjointColorMatrixF) == "f");
+  expect("adjoint color matrix F not complex",
+         !dtype_is_complex(DataType::AdjointColorMatrixF));
+  expect("adjoint color matrix F byte size",
+         dtype_byte_size(DataType::AdjointColorMatrixF) ==
+             sizeof(AdjointColorMatrixF));
+  expect(
+      "new field names",
+      dtype_name(DataType::AdjointColorMatrix) == "AdjointColorMatrix" &&
+          dtype_name(DataType::ColorMatrixF) == "ColorMatrixF" &&
+          dtype_name(DataType::WilsonMatrixF) == "WilsonMatrixF" &&
+          dtype_name(DataType::NonRelWilsonMatrixF) == "NonRelWilsonMatrixF" &&
+          dtype_name(DataType::IsospinMatrixF) == "IsospinMatrixF" &&
+          dtype_name(DataType::SpinMatrixF) == "SpinMatrixF" &&
+          dtype_name(DataType::WilsonVectorF) == "WilsonVectorF" &&
+          dtype_name(DataType::AdjointColorMatrixF) == "AdjointColorMatrixF");
+  expect(
+      "new field from_name roundtrip",
+      dtype_from_name("AdjointColorMatrix") == DataType::AdjointColorMatrix &&
+          dtype_from_name("ColorMatrixF") == DataType::ColorMatrixF &&
+          dtype_from_name("WilsonMatrixF") == DataType::WilsonMatrixF &&
+          dtype_from_name("NonRelWilsonMatrixF") ==
+              DataType::NonRelWilsonMatrixF &&
+          dtype_from_name("IsospinMatrixF") == DataType::IsospinMatrixF &&
+          dtype_from_name("SpinMatrixF") == DataType::SpinMatrixF &&
+          dtype_from_name("WilsonVectorF") == DataType::WilsonVectorF &&
+          dtype_from_name("AdjointColorMatrixF") ==
+              DataType::AdjointColorMatrixF);
+  expect("new field dtypes are not LatData payloads",
+         !is_lat_data_dtype(DataType::AdjointColorMatrix) &&
+             !is_lat_data_dtype(DataType::ColorMatrixF) &&
+             !is_lat_data_dtype(DataType::AdjointColorMatrixF));
   expect("color matrix byte size",
          dtype_byte_size(DataType::ColorMatrix) == sizeof(ColorMatrix));
   expect("wilson matrix byte size",
@@ -497,7 +571,7 @@ void test_extended_dtype_helpers()
   expect("scalar lat data dtype", is_lat_data_dtype(DataType::ComplexD));
   expect("matrix not lat data dtype",
          !is_lat_data_dtype(DataType::ColorMatrix));
-  expect("char not lat data dtype", !is_lat_data_dtype(DataType::Char));
+  expect("char is lat data dtype", is_lat_data_dtype(DataType::Char));
   expect("coordinate not lat data dtype",
          !is_lat_data_dtype(DataType::Coordinate));
   expect("int8 alias", dtype_from_name("Int8t") == DataType::Char);

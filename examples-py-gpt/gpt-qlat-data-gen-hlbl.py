@@ -580,8 +580,8 @@ def run_job_global_hvp_average(job_tag, *, inv_type):
             int(x) for x in q.qcat_sync_node(get_load_path(fn_traj_list)).splitlines()
         ]
         assert len(traj_list) > 0
-        hvp_average = q.Field(q.ElemTypeComplexD, geo, 16)
-        total_bytes = hvp_average.load_double_from_float(get_load_path(fn))
+        hvp_average = q.Field(q.DataType.ComplexD, geo, 16)
+        total_bytes = hvp_average.load(get_load_path(fn), precision="float")
         assert total_bytes > 0
         return traj_list, hvp_average
     #
@@ -625,7 +625,7 @@ def run_job_global_hvp_average(job_tag, *, inv_type):
             f"{fname}: {job_tag} {traj} {inv_type_name} num_traj_list={len(traj_list_hvp_avg)} start.",
         )
         assert len(traj_list_hvp_avg) > 0
-        hvp_average = q.Field(q.ElemTypeComplexD, geo, 16)
+        hvp_average = q.Field(q.DataType.ComplexD, geo, 16)
         hvp_average.set_zero()
         for traj in traj_list_hvp_avg:
             run_wi(job_tag, traj)
@@ -645,7 +645,7 @@ def run_job_global_hvp_average(job_tag, *, inv_type):
         q.qtouch_info(
             get_save_path(fn_traj_list), [f"{traj}\n" for traj in traj_list_hvp_avg]
         )
-        hvp_average.save_float_from_double(get_save_path(fn))
+        hvp_average.save(get_save_path(fn), precision="float")
         q.displayln_info(
             -1,
             f"{fname}: {job_tag} {inv_type_name} num_traj_list={len(traj_list_hvp_avg)} finished.",
@@ -679,8 +679,8 @@ def run_job_global_hvp_average_for_subtract(
     @q.lazy_call
     @q.timer_verbose
     def get_glb_hvp_avg_for_sub():
-        glb_hvp_avg_for_sub = q.Field(q.ElemTypeComplexD, geo, 16)
-        glb_hvp_avg_for_sub.load_double_from_float(get_load_path(fn))
+        glb_hvp_avg_for_sub = q.Field(q.DataType.ComplexD, geo, 16)
+        glb_hvp_avg_for_sub.load(get_load_path(fn), precision="float")
         return glb_hvp_avg_for_sub
     #
     ret = get_glb_hvp_avg_for_sub
@@ -713,7 +713,7 @@ def run_job_global_hvp_average_for_subtract(
             glb_hvp_avg_for_sub *= num_traj_list
             glb_hvp_avg_for_sub -= hvp_average
             glb_hvp_avg_for_sub *= 1.0 / (num_traj_list - 1.0)
-    glb_hvp_avg_for_sub.save_float_from_double(get_save_path(fn))
+    glb_hvp_avg_for_sub.save(get_save_path(fn), precision="float")
     q.release_lock()
     return ret
 
@@ -763,7 +763,7 @@ def get_psrc_prop(job_tag, traj, xg, inv_type, inv_acc, *, sfr, fsel):
     if tag not in sfr:
         return None
     s_prop = q.SelProp(fsel)
-    s_prop.load_double_from_float(sfr, tag)
+    s_prop.load(sfr, tag, precision="float")
     return s_prop
 
 # ----
@@ -958,7 +958,7 @@ def get_total_prob(total_site, get_prob):
     get_prob(xg) = prob
     """
     geo = q.Geometry(total_site)
-    f_prob = q.Field(q.ElemTypeRealD, geo)
+    f_prob = q.Field(q.DataType.RealD, geo)
     f_prob_v = f_prob[:]
     local_volume = geo.local_volume()
     xg_arr = geo.xg_arr()
@@ -1194,7 +1194,7 @@ def run_hlbl_four_chunk(
         fsel.geo,
         q.RngState(f"{seed}-{traj}-hlbl-four-fsel-permute"),
     )
-    psel_d_prob = q.SelectedPoints(q.ElemTypeRealD, fsel_prob, ssp)
+    psel_d_prob = ssp.shuffle_sp(q.SelectedPoints, fsel_prob)
     point_pairs = get_point_pairs()
     all_point_pairs_chunk_list = q.get_chunk_list(point_pairs, chunk_number=num_chunk)
     point_pairs_chunk_list = []
@@ -1231,7 +1231,7 @@ def run_hlbl_four_chunk(
             if sprop is None:
                 psprop = None
             else:
-                psprop = q.PselProp(sprop, ssp)
+                psprop = ssp.shuffle_sp(q.PselProp, sprop)
             prop_cache[key] = psprop
         return prop_cache[key]
     #
@@ -1319,11 +1319,11 @@ def run_hlbl_four_chunk(
             ama_sprop_y = get_prop(xg_y)
             ama_sc_xy = mk_ama_current(ama_sprop_y, ama_sprop_x)
             ama_cm_xy = mk_ama_cm(ama_sc_xy, psel_d_prob_xy)
-            sp_norm = q.qnorm_field(q.ama_extract(ama_sc_xy, is_sloppy=False))
+            sp_norm = (q.ama_extract(ama_sc_xy, is_sloppy=False)).qnorm_field()
             ama_sc_yx = mk_ama_current(ama_sprop_x, ama_sprop_y)
             ama_cm_yx = mk_ama_cm(ama_sc_yx, psel_d_prob_xy)
-            sp_norm += q.qnorm_field(q.ama_extract(ama_sc_yx, is_sloppy=False))
-            sp_norm = q.sqrt_field(sp_norm)
+            sp_norm += (q.ama_extract(ama_sc_yx, is_sloppy=False)).qnorm_field()
+            sp_norm = (sp_norm).sqrt()
             int_results = {}
             int_results["prob_pair"] = prob_pair
             int_results["psel_d_prob_xy"] = psel_d_prob_xy
@@ -1366,7 +1366,7 @@ def run_hlbl_four_chunk(
             #
             @q.timer_verbose
             def hlbl_four_contract_sparse():
-                sf_pair_f_rand_01 = q.SelectedField(q.ElemTypeRealD, fsel, 1)
+                sf_pair_f_rand_01 = q.SelectedField(q.DataType.RealD, fsel, 1)
                 sf_pair_f_rand_01.set_rand(
                     q.RngState(
                         f"{seed} {traj} {inv_type} {xg_x.to_tuple()} {xg_y.to_tuple()}"
@@ -1374,15 +1374,13 @@ def run_hlbl_four_chunk(
                     1.0,
                     0.0,
                 )
-                sp_pair_f_rand_01 = q.SelectedPoints(
-                    q.ElemTypeRealD, sf_pair_f_rand_01, ssp
-                )
-                assert len(sp_pair_f_rand_01) == len(psel_d_prob_xy)
+                sp_pair_f_rand_01 = ssp.shuffle_sp(q.SelectedPoints, sf_pair_f_rand_01)
+                assert sp_pair_f_rand_01.n_points == psel_d_prob_xy.n_points
                 psel_d = psel_d_prob_xy.psel
                 sp_norm = int_results["sp_norm"].copy()
                 sp_norm *= weight_pair / prob_pair
                 sp_norm[:] = sp_norm[:] / psel_d_prob_xy[:]
-                glb_avg = q.glb_sum(sp_norm[:].sum()) / q.glb_sum(len(sp_norm))
+                glb_avg = q.glb_sum(sp_norm[:].sum()) / q.glb_sum(sp_norm.n_points)
                 q.displayln_info(
                     f"{fname}: {inv_type_name} ; r={r} ; weight_pair={weight_pair} ; prob_pair={prob_pair} ; sp_norm_avg={glb_avg}"
                 )
@@ -1395,8 +1393,8 @@ def run_hlbl_four_chunk(
                     psel_d.total_site, psel_d[selection, :], psel_d.points_dist_type
                 )
                 assert psel_d_sel.points_dist_type == psel_d.points_dist_type
-                psel_d_sel_prob_xy = q.SelectedPoints(q.ElemTypeRealD, psel_d_sel, 1)
-                psel_d_sel_prob_xy @= psel_d_prob_xy
+                psel_d_sel_prob_xy = q.SelectedPoints(q.DataType.RealD, psel_d_sel, 1)
+                psel_d_sel_prob_xy.assign(psel_d_prob_xy)
                 psel_d_sel_prob_xy[:] *= sp_norm[selection, :]
                 n_avail = q.glb_sum(len(psel_d))
                 n_sel = q.glb_sum(len(psel_d_sel))
@@ -1409,9 +1407,9 @@ def run_hlbl_four_chunk(
                     multiplicity = sc.multiplicity
                     assert multiplicity == 4
                     sc_sel = q.SelectedPoints(
-                        q.ElemTypeWilsonMatrix, psel_d_sel, multiplicity
+                        q.DataType.WilsonMatrix, psel_d_sel, multiplicity
                     )
-                    sc_sel @= sc
+                    sc_sel.assign(sc)
                     return sc_sel
                 #
                 ama_sel_sc_xy = q.ama_apply1(sel_sc, ama_sc_xy)
@@ -1817,7 +1815,7 @@ def run_edl(job_tag, traj, *, inv_type, get_psel, get_hvp_sum_tslice):
     """
     edl stand for external (photon) disconnected loop
     return hvp_edl
-    isinstance(hvp_edl, q.SelectedPoints) and hvp_edl.ctype is q.ElemTypeComplexD
+    isinstance(hvp_edl, q.SelectedPoints) and hvp_edl.dtype is q.DataType.ComplexD
     where hvp_edl[idx, k * 4 + nu] is complex
     hvp_edl[:].shape == (len(psel), 3 * 4,)
     #
@@ -1838,7 +1836,7 @@ def run_edl(job_tag, traj, *, inv_type, get_psel, get_hvp_sum_tslice):
     @q.timer_verbose
     def get_edl():
         psel = get_psel()
-        hvp_edl = q.SelectedPoints(q.ElemTypeComplexD, psel)
+        hvp_edl = q.SelectedPoints(q.DataType.ComplexD, psel)
         hvp_edl.load(get_load_path(fn))
         return hvp_edl
     #
@@ -1861,7 +1859,7 @@ def run_edl(job_tag, traj, *, inv_type, get_psel, get_hvp_sum_tslice):
         1.0 / 5.0,
     ]
     hvp_type_charge_factor = hvp_type_charge_factor_list[inv_type]
-    hvp_edl = q.SelectedPoints(q.ElemTypeComplexD, psel, 3 * 4)
+    hvp_edl = q.SelectedPoints(q.DataType.ComplexD, psel, 3 * 4)
     hvp_edl.set_zero()
     hvp_edl_view = hvp_edl[:].reshape(len(psel), 3, 4)
     for idx, xg in enumerate(psel):
@@ -2017,7 +2015,7 @@ def run_hlbl_sub_hvp_sfield(
     psel_prob = get_psel_prob()
     psel = psel_prob.psel
     #
-    # q.Field(q.ElemTypeRealD, geo, 1) with uniform [0, 1] random number used to sample points.
+    # q.Field(q.DataType.RealD, geo, 1) with uniform [0, 1] random number used to sample points.
     f_rand_01 = get_f_rand_01()
     glb_hvp_avg = get_glb_hvp_avg_for_sub()
     hvp_type_charge_factor_list = [
@@ -2048,8 +2046,8 @@ def run_hlbl_sub_hvp_sfield(
             if tag not in tags:
                 val_list.append(None)
             else:
-                chvp_16 = q.Field(q.ElemTypeComplexD, geo, 16)
-                chvp_16.load_double_from_float(sfr, tag)
+                chvp_16 = q.Field(q.DataType.ComplexD, geo, 16)
+                chvp_16.load(sfr, tag, precision="float")
                 val_list.append(chvp_16)
         assert val_list[0] is not None
         ama_val = q.mk_ama_val(
@@ -2058,7 +2056,7 @@ def run_hlbl_sub_hvp_sfield(
         hvp = q.ama_extract(ama_val)
         hvp_avg = glb_hvp_avg.copy().shift(xg)
         hvp -= hvp_avg
-        hvp_sel_prob = q.sqrt_field(q.qnorm_field(hvp))
+        hvp_sel_prob = ((hvp).qnorm_field()).sqrt()
         hvp_sel_prob *= 1.0 / hvp_sel_threshold
         hvp_sel_prob[:] = np.minimum(1.0, hvp_sel_prob[:])
         ps_sel = f_rand_01[:, 0] <= hvp_sel_prob[:, 0]
@@ -2072,12 +2070,12 @@ def run_hlbl_sub_hvp_sfield(
             f"{fname}: {tag} ; num_fsel_ps={num_fsel_ps} ratio={num_fsel_ps / total_volume}",
         )
         assert num_fsel_ps > 0
-        fsel_ps_prob = q.SelectedField(q.ElemTypeRealD, fsel_ps, 1)
-        fsel_ps_prob @= hvp_sel_prob
-        fsel_ps_prob.save_double(sfw, f"{tag} ; fsel-prob", skip_if_exist=True)
-        s_hvp = q.SelectedField(q.ElemTypeComplexD, fsel_ps, 16)
-        s_hvp @= hvp
-        s_hvp.save_float_from_double(sfw, tag, skip_if_exist=True)
+        fsel_ps_prob = q.SelectedField(q.DataType.RealD, fsel_ps, 1)
+        fsel_ps_prob.assign(hvp_sel_prob)
+        fsel_ps_prob.save(sfw, f"{tag} ; fsel-prob", skip_if_exists=True)
+        s_hvp = q.SelectedField(q.DataType.ComplexD, fsel_ps, 16)
+        s_hvp.assign(hvp)
+        s_hvp.save(sfw, tag, skip_if_exists=True, precision="float")
         sfw.flush()
     sfw.close()
     sfr.close()
@@ -2134,7 +2132,7 @@ def run_hlbl_two_plus_two_chunk(
     else:
         assert False
     #
-    # q.Field(q.ElemTypeRealD, geo, 1) with uniform [0, 1] random number used to sample points.
+    # q.Field(q.DataType.RealD, geo, 1) with uniform [0, 1] random number used to sample points.
     get_f_rand_01()
     if inv_type == 0:
         get_glb_hvp_avg_for_sub_light()
@@ -2170,19 +2168,19 @@ def run_hlbl_two_plus_two_chunk(
             raise Exception(f"{fname}: idx_xg_x={idx_xg_x} '{tag}' {tags}")
         if f"{tag} ; fsel-prob" not in tags:
             raise Exception(f"{fname}: idx_xg_x={idx_xg_x} '{tag} ; fsel-prob' {tags}")
-        fsel_ps_prob = q.SelectedField(q.ElemTypeRealD, None)
-        fsel_ps_prob.load_double(sfr, f"{tag} ; fsel-prob")
+        fsel_ps_prob = q.SelectedField(q.DataType.RealD, None)
+        fsel_ps_prob.load(sfr, f"{tag} ; fsel-prob")
         fsel_ps = fsel_ps_prob.fsel
-        s_hvp = q.SelectedField(q.ElemTypeComplexD, fsel_ps, 16)
-        s_hvp.load_double_from_float(sfr, tag)
+        s_hvp = q.SelectedField(q.DataType.ComplexD, fsel_ps, 16)
+        s_hvp.load(sfr, tag, precision="float")
         ssp = q.SelectedShufflePlan(
             "r_from_l",
             q.PointsSelection(fsel_ps),
             fsel_ps.geo,
             q.RngState(f"psel_ps-permute-{idx_xg_x}"),
         )
-        psel_lps_prob = q.SelectedPoints(q.ElemTypeRealD, fsel_ps_prob, ssp)
-        lps_hvp = q.SelectedPoints(q.ElemTypeComplexD, s_hvp, ssp)
+        psel_lps_prob = ssp.shuffle_sp(q.SelectedPoints, fsel_ps_prob)
+        lps_hvp = ssp.shuffle_sp(q.SelectedPoints, s_hvp)
         lps_hvp *= hvp_type_charge_factor
         num = len(psel_lps_prob.psel)
         tot_num = q.glb_sum(num)

@@ -8,32 +8,35 @@ inline void demo()
   const Coordinate new_size_node = Coordinate(2, 2, 2, 4);
   const bool is_append = false;
   const bool is_removing_old = true;
-  get_shuffled_fields_writer(path, new_size_node, is_append, is_removing_old);
+  ShuffledFieldsWriter sfw(path, new_size_node, is_append, is_removing_old);
   const Coordinate total_site = Coordinate(4, 4, 4, 8);
   const Geometry geo(total_site);
   const RngState rs = RngState("seed");
   //
-  FieldT<Complex> f1;
+  FieldT<ComplexD> f1;
   f1.init(geo, 2);
   set_zero(f1);
   set_u_rand(f1, rs.split("f1"));
-  const crc32_t crc_f1 = field_crc32(f1);
+  const crc32_t crc_f1 = field_crc32(Field::from_typed(f1));
   FieldT<ComplexF> f2;
   f2.init(geo, 3);
   set_zero(f2);
   set_u_rand(f2, rs.split("f2"));
-  const crc32_t crc_f2 = field_crc32(f2);
+  const crc32_t crc_f2 = field_crc32(Field::from_typed(f2));
   //
-  write_field(f1, path, "f1");
-  write_field(f2, path, "f2");
-  close_shuffled_fields_writer(path);
+  field_save(Field::from_typed(f1), sfw, "f1", FieldPrecision::Native,
+             FieldEndian::Native);
+  field_save(Field::from_typed(f2), sfw, "f2", FieldPrecision::Native,
+             FieldEndian::Native);
+  sfw.close();
   //
-  FieldT<Complex> f1r;
-  FieldT<ComplexF> f2r;
+  Field f1r(DataType::ComplexD);
+  Field f2r(DataType::ComplexF);
   //
-  read_field(f1r, path, "f1");
-  read_field(f2r, path, "f2");
-  close_shuffled_fields_reader(path);
+  ShuffledFieldsReader sfr(path);
+  field_load(f1r, sfr, "f1", FieldPrecision::Native, FieldEndian::Native);
+  field_load(f2r, sfr, "f2", FieldPrecision::Native, FieldEndian::Native);
+  sfr.close();
   //
   const crc32_t crc_f1r = field_crc32(f1r);
   qassert(crc_f1 == crc_f1r);

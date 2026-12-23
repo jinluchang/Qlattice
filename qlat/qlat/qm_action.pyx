@@ -12,9 +12,18 @@ Documentation: ``docs/qlat/qlat_qm_action.md``\n
 """
 
 from qlat_utils.all cimport *
-from .field_base cimport FieldBase
-from .field_types cimport Field
+from .field_core cimport Field, FieldCore
+from qlat_utils.everything cimport qlat_latdata_handler
+
 from . cimport everything as cc
+
+cdef extern from "qlat/field-ops.h" namespace "qlat":
+    cc.RealD _qma_action_node "qm_action_action_node" (cc.QMAction& a, Field& f) except +qlat_latdata_handler
+    cc.RealD _qma_hmc_m_hamilton_node "qm_action_hmc_m_hamilton_node" (cc.QMAction& a, const Field& mf) except +qlat_latdata_handler
+    cc.RealD _qma_sum_sq "qm_action_sum_sq" (cc.QMAction& a, const Field& f) except +qlat_latdata_handler
+    void _qma_hmc_set_force "qm_action_hmc_set_force" (cc.QMAction& a, Field& force, Field& f) except +qlat_latdata_handler
+    void _qma_hmc_field_evolve "qm_action_hmc_field_evolve" (cc.QMAction& a, Field& f, const Field& mf, const cc.RealD step_size) except +qlat_latdata_handler
+    void _qma_hmc_set_rand_momentum "qm_action_hmc_set_rand_momentum" (cc.QMAction& a, Field& mf, const cc.RngState& rs) except +qlat_latdata_handler
 
 cdef class QMAction:
 
@@ -57,9 +66,8 @@ cdef class QMAction:
             measure_offset_M,
         )
 
-    def __imatmul__(self, QMAction v1):
+    def assign(self, QMAction v1):
         self.xx = v1.xx
-        return self
 
     def alpha(self):
         return self.xx.alpha
@@ -95,31 +103,31 @@ cdef class QMAction:
         return dV_qm_action(self, x[0], x[1], t, 0)
 
     def action_node(self, f):
-        assert isinstance(f, FieldBase)
-        return cc.qm_action_action_node(self.xx, (<Field>f).xx)
+        assert isinstance(f, FieldCore)
+        return _qma_action_node(self.xx, (<FieldCore>f).xx)
 
     def hmc_m_hamilton_node(self, m):
-        assert isinstance(m, FieldBase)
-        return cc.qm_action_hmc_m_hamilton_node(self.xx, (<Field>m).xx)
+        assert isinstance(m, FieldCore)
+        return _qma_hmc_m_hamilton_node(self.xx, (<FieldCore>m).xx)
 
     def sum_sq(self, f):
-        assert isinstance(f, FieldBase)
-        return cc.qm_action_sum_sq(self.xx, (<Field>f).xx)
+        assert isinstance(f, FieldCore)
+        return _qma_sum_sq(self.xx, (<FieldCore>f).xx)
 
     def hmc_set_force(self, force, f):
-        assert isinstance(force, FieldBase)
-        assert isinstance(f, FieldBase)
-        cc.qm_action_hmc_set_force(self.xx, (<Field>force).xx, (<Field>f).xx)
+        assert isinstance(force, FieldCore)
+        assert isinstance(f, FieldCore)
+        _qma_hmc_set_force(self.xx, (<FieldCore>force).xx, (<FieldCore>f).xx)
 
     def hmc_field_evolve(self, f, m, step_size):
-        assert isinstance(f, FieldBase)
-        assert isinstance(m, FieldBase)
-        cc.qm_action_hmc_field_evolve(
-            self.xx, (<Field>f).xx, (<Field>m).xx, step_size)
+        assert isinstance(f, FieldCore)
+        assert isinstance(m, FieldCore)
+        _qma_hmc_field_evolve(
+            self.xx, (<FieldCore>f).xx, (<FieldCore>m).xx, step_size)
 
     def hmc_set_rand_momentum(self, m, RngState rs):
-        assert isinstance(m, FieldBase)
-        cc.qm_action_hmc_set_rand_momentum(self.xx, (<Field>m).xx, rs.xx)
+        assert isinstance(m, FieldCore)
+        _qma_hmc_set_rand_momentum(self.xx, (<FieldCore>m).xx, rs.xx)
 
 ### -------------------------------------------------------------------
 ### cqlat-compatible entry points

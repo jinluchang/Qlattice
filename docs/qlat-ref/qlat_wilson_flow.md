@@ -192,8 +192,8 @@ fastest, same as the colour-matrix fields) and default multiplicity 1.
 `set_unit(coef=1.0)`, `qnorm()`, `glb_sum()` and `@=` assignment.
 
 `glb_sum()` returns a plain `(multiplicity,)` NumPy array (the sum over sites,
-single process).  qlat's generic `Field(dtype=ElemTypeRealD).glb_sum()` returns
-a one-point generic `qlat.SelectedPoints` with `ElemTypeRealD` instead; the
+single process).  qlat's generic `Field(dtype=DataType.RealD).glb_sum()` returns
+a one-point generic `qlat.SelectedPoints` with `DataType.RealD` instead; the
 reference has no selected-points types.  This is a declared deviation.
 Reference field `copy(is_copying_data=False)` allocates a fresh independent
 zeroed array with the same geometry/multiplicity (no shared memory).
@@ -245,7 +245,7 @@ and `qlat/tests/test_ref_interface_parity.py`):
    `qlat_ref.hmc_utils._VERBOSE`; the values and the in-place mutation are the
    same.
 3. **`FieldRealD.glb_sum` type.**  It returns the `(multiplicity,)` NumPy sum;
-   qlat returns a one-point generic `qlat.SelectedPoints` with `ElemTypeRealD`
+   qlat returns a one-point generic `qlat.SelectedPoints` with `DataType.RealD`
    (no generated concrete selected-points class).  The buffer layout and
    `np.asarray` bridge are the same.
 4. **Single process.**  There is no MPI; energy sums and the flow are computed

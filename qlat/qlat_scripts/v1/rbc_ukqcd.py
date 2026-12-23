@@ -214,7 +214,7 @@ def mk_ceig(job_tag, gf, inv_type, inv_acc=0, *, parity=None, pc_ne=None):
     smoothed_evals = []
     tmpf = g.lattice(basis[0])
     for i, cv in enumerate(cevec):
-        tmpf @= smoother * b.promote * cv
+        g.eval(tmpf, smoother * b.promote * cv)
         evals = g.algorithms.eigen.evals(w.Mpc, [tmpf], calculate_eps2=False, real=True)
         smoothed_evals = smoothed_evals + evals
     #
@@ -255,7 +255,7 @@ def get_smoothed_evals(
     smoothed_evals = []
     tmpf = g.lattice(basis[0])
     for i, cv in enumerate(cevec):
-        tmpf @= smoother * b.promote * cv
+        g.eval(tmpf, smoother * b.promote * cv)
         evals = g.algorithms.eigen.evals(w.Mpc, [tmpf], calculate_eps2=False, real=True)
         smoothed_evals = smoothed_evals + evals
     return smoothed_evals

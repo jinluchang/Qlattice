@@ -168,7 +168,7 @@ q.json_results_append(
 
 q.json_results_append("calc_hvp_sum_tslice")
 
-chvp_16 = q.Field(q.ElemTypeComplexD, geo, 16)
+chvp_16 = q.Field(q.DataType.ComplexD, geo, 16)
 chvp_16.set_zero()
 chvp_16[:, 0] = 1.0 + 0.5j
 ld_hvp_ts = calc_hvp_sum_tslice(chvp_16)

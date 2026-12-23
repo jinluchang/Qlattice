@@ -25,6 +25,9 @@ const std::string lat_data_real_f_header =
     "#!/usr/bin/env lat-io-real-f-glimpse\n";
 // Recommended file extension ".latf"
 
+const std::string lat_data_char_header = "#!/usr/bin/env lat-io-char-glimpse\n";
+// Recommended file extension ".latc"
+
 namespace detail
 {  //
 
@@ -52,6 +55,7 @@ enum class LatHeaderKind {
   RealF,
   Int,
   Long,
+  Char,
 };
 
 void set_error(std::string* error_message, const std::string& msg)
@@ -235,6 +239,8 @@ LatHeaderKind header_kind_from_header(const std::string& header)
     return LatHeaderKind::Int;
   } else if (header == lat_data_long_header) {
     return LatHeaderKind::Long;
+  } else if (header == lat_data_char_header) {
+    return LatHeaderKind::Char;
   } else {
     throw_content("empty or unknown element-kind header");
   }
@@ -342,6 +348,8 @@ ParsedHeader read_lat_header(QFile& qfile)
       parsed.dtype = DataType::RealF;
     } else if (kind == LatHeaderKind::Int) {
       parsed.dtype = DataType::Int;
+    } else if (kind == LatHeaderKind::Char) {
+      parsed.dtype = DataType::Char;
     } else {
       parsed.dtype = DataType::Long;
     }
@@ -451,6 +459,8 @@ LatFileContent build_lat_content(const LatData& ld)
     element_header = lat_data_real_f_header;
   } else if (dtype == DataType::Int) {
     element_header = lat_data_int_header;
+  } else if (dtype == DataType::Char) {
+    element_header = lat_data_char_header;
   } else {
     element_header = lat_data_long_header;
   }

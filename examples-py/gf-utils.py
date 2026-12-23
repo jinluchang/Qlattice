@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 
-import qlat as q
 import numpy as np
+
+import qlat as q
 
 size_node_list = [
     [1, 1, 1, 1],
@@ -21,7 +22,7 @@ is_load_config = True
 if is_load_config and q.does_file_exist_sync_node(path):
     gf = q.GaugeField()
     gf.load(path)
-    geo = q.geo_reform(gf.geo)
+    geo = q.geo_resize(gf.geo)
     total_site = geo.total_site
 else:
     total_site = q.Coordinate(
@@ -99,7 +100,7 @@ def measure():
         str(
             (
                 t,
-                t_sum.get_elem(t).item(),
+                np.asarray(t_sum)[t].item(),
             )
         )
         for t in range(t_sum.n_points)

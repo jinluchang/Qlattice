@@ -1487,6 +1487,26 @@ Long qread_data(const Vector<Char>& v, QFile& qfile)
   return qfile.read_data(v);
 }
 
+Long qwrite_data(const ConstVector<Char>& v, QFile& qfile)
+// interface function
+{
+  return qfile.write_data(Vector<Char>((Char*)v.p, v.n));
+}
+
+Long qwrite_data_bytes(const void* data, const Long nbytes, QFile& qfile)
+// interface function
+{
+  const Vector<Char> v((Char*)data, nbytes);
+  return qwrite_data(v, qfile);
+}
+
+Long qread_data_bytes(void* data, const Long nbytes, QFile& qfile)
+// interface function
+{
+  const Vector<Char> v((Char*)data, nbytes);
+  return qread_data(v, qfile);
+}
+
 std::string qcat(QFile& qfile) { return qfile.cat(); }
 
 Int qappend(QFile& qfile, const std::string& content)

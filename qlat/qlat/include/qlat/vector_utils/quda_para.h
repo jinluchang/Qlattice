@@ -33,9 +33,9 @@ using ComplexD = quda::complex_t;
 
 #else
 
-static_assert(
-    std::is_same_v<quda::Complex, std::complex<double>>,
-    "This application requires legacy QUDA Complex == std::complex<double>");
+static_assert(std::is_same_v<quda::Complex, std::complex<double>>,
+              "This application requires legacy QUDA complex type == "
+              "std::complex<double>");
 
 using RealD = double;
 using ComplexD = quda::Complex;
@@ -47,9 +47,6 @@ static_assert(std::is_same_v<RealD, double>,
 static_assert(
     std::is_same_v<ComplexD, std::complex<double>>,
     "This application requires a host std::complex<double> QUDA type");
-
-using Real = RealD;
-using Complex = ComplexD;
 
 }  // namespace qudaC
 
@@ -63,28 +60,28 @@ namespace quda
 // not inherit them, so declare the accessor here.
 MPI_Comm get_mpi_handle();
 
-// quda::Complex& operator+=(const thrust::complex<double>& rhs){
+// qudaC::ComplexD& operator+=(const thrust::complex<double>& rhs){
 //   double a = real + rhs.real();
 //   double b = imag + rhs.imag();
-//   *this = quda::Complex(a, b);
+//   *this = qudaC::ComplexD(a, b);
 //   //real() += rhs.real();
 //   //imag() += rhs.imag();
 //   return *this;
 // }
-// quda::Complex& operator+=(const thrust::complex<float>& rhs){
+// qudaC::ComplexD& operator+=(const thrust::complex<float>& rhs){
 //   real() += rhs.real();
 //   imag() += rhs.imag();
 //   return *this;
 // }
-// inline qlat::ComplexT<double> operator+(const quda::Complex &a, const
+// inline qlat::ComplexT<double> operator+(const qudaC::ComplexD &a, const
 // qlat::ComplexT<double> &b) {
 //     return qlat::ComplexT<double>(a.real() + b.real(), a.imag() + b.imag());
 // }
-// inline quda::Complex operator+(const quda::Complex &a, const
+// inline qudaC::ComplexD operator+(const qudaC::ComplexD &a, const
 // qlat::ComplexT<double> &b) {
-//     return quda::Complex<double>(a.real() + b.real(), a.imag() + b.imag());
+//     return qudaC::ComplexD<double>(a.real() + b.real(), a.imag() + b.imag());
 // }
-// inline qlat::ComplexT<double> operator*(const quda::Complex &a, const
+// inline qlat::ComplexT<double> operator*(const qudaC::ComplexD &a, const
 // qlat::ComplexT<double> &b) {
 //     return qlat::ComplexT<double>(a.real() + b.real(), a.imag() + b.imag());
 // }

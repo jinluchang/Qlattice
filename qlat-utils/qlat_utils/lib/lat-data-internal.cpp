@@ -56,36 +56,12 @@ const char* error_tag_for_kind(const LatDataErrorKind kind) noexcept
 std::string dtype_name_internal(const DataType dtype)
 {
   switch (dtype) {
-    case DataType::ComplexD:
-      return "ComplexD";
-    case DataType::RealD:
-      return "RealD";
-    case DataType::ComplexF:
-      return "ComplexF";
-    case DataType::RealF:
-      return "RealF";
-    case DataType::Long:
-      return "Long";
-    case DataType::Int:
-      return "Int";
-    case DataType::ColorMatrix:
-      return "ColorMatrix";
-    case DataType::WilsonMatrix:
-      return "WilsonMatrix";
-    case DataType::NonRelWilsonMatrix:
-      return "NonRelWilsonMatrix";
-    case DataType::IsospinMatrix:
-      return "IsospinMatrix";
-    case DataType::SpinMatrix:
-      return "SpinMatrix";
-    case DataType::WilsonVector:
-      return "WilsonVector";
-    case DataType::Char:
-      return "Char";
-    case DataType::Coordinate:
-      return "Coordinate";
-    case DataType::CoordinateD:
-      return "CoordinateD";
+#define QLAT_DTYPE_NAME_CASE(NAME) \
+  case DataType::NAME:             \
+    return #NAME;
+    QLAT_DATA_TYPE_TUPLE(QLAT_DTYPE_NAME_CASE, QLAT_DATA_TYPE_SEP_NONE)
+#undef QLAT_DTYPE_NAME_CASE
+    case DataType::None:
     default:
       return "invalid";
   }
@@ -106,6 +82,8 @@ uint64_t element_byte_size(const DataType dtype)
       return (uint64_t)sizeof(Int);
     case DataType::Long:
       return (uint64_t)sizeof(Long);
+    case DataType::Char:
+      return (uint64_t)sizeof(Char);
     default:
       throw_invalid(LatDataErrorKind::InvalidDtype,
                     "LatData: invalid dtype value.");

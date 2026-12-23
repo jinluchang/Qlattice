@@ -12,7 +12,7 @@ from qlat import metropolis_accept
 def gm_evolve_fg(gm, gf_init, ga, fi, fg_dt, dt):
     geo = gf_init.geo
     gf = q.GaugeField(geo)
-    gf @= gf_init
+    gf.assign(gf_init)
     #
     gm_force = q.GaugeMomentum(geo)
     #
@@ -89,9 +89,9 @@ def run_hmc(gf, ga, traj, rs):
     #
     if is_reverse_test:
         gm_r = q.GaugeMomentum(geo)
-        gm_r @= gm
+        gm_r.assign(gm)
         gf0_r = q.GaugeField(geo)
-        gf0_r @= gf0
+        gf0_r.assign(gf0)
         delta_h_rev = run_hmc_evolve_flowed(gm_r, gf0_r, ga, fi, rs, steps, -md_time)
         gf0_r -= gf
         q.displayln_info(

@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include <qlat/field-io-ops.h>
+
 #include "utils_FFT_GPU.h"
 #include "utils_construction.h"
 #include "utils_eigen_ov.h"
@@ -431,7 +433,7 @@ void Save_sparse_prop(std::vector<qlat::vector_gpu<Ty>>& src,
       // std::string tag_ = ssprintf("%s.mass%02d", tag.c_str(), mi);
       const std::string tag_ = srcI.sf_tag.substr(0, srcI.sf_tag.size() - 1);
       //  default single precision files
-      qlat::write(sfw, tag_, srcI.sbs, srcI.sfL[mi]);
+      qlat::field_save(srcI.sfL[mi], sfw, tag_);
       sfw.close();
     }
     srcI.sf_tag = "";

@@ -36,20 +36,20 @@ q.json_results_append(
 )
 q.json_results_append(f"fsel.n_elems = {fsel.n_elems}")
 
-f1 = q.Field(q.ElemTypeComplexD, geo, multiplicity)
-f2 = q.Field(q.ElemTypeComplexF, geo, multiplicity)
-f3 = q.Field(q.ElemTypeRealD, geo, multiplicity)
-f4 = q.Field(q.ElemTypeRealF, geo, multiplicity)
+f1 = q.Field(q.DataType.ComplexD, geo, multiplicity)
+f2 = q.Field(q.DataType.ComplexF, geo, multiplicity)
+f3 = q.Field(q.DataType.RealD, geo, multiplicity)
+f4 = q.Field(q.DataType.RealF, geo, multiplicity)
 
-sf1 = q.SelectedField(q.ElemTypeComplexD, fsel, multiplicity)
-sf2 = q.SelectedField(q.ElemTypeComplexF, fsel, multiplicity)
-sf3 = q.SelectedField(q.ElemTypeRealD, fsel, multiplicity)
-sf4 = q.SelectedField(q.ElemTypeRealF, fsel, multiplicity)
+sf1 = q.SelectedField(q.DataType.ComplexD, fsel, multiplicity)
+sf2 = q.SelectedField(q.DataType.ComplexF, fsel, multiplicity)
+sf3 = q.SelectedField(q.DataType.RealD, fsel, multiplicity)
+sf4 = q.SelectedField(q.DataType.RealF, fsel, multiplicity)
 
-sp1 = q.SelectedPoints(q.ElemTypeComplexD, psel, multiplicity)
-sp2 = q.SelectedPoints(q.ElemTypeComplexF, psel, multiplicity)
-sp3 = q.SelectedPoints(q.ElemTypeRealD, psel, multiplicity)
-sp4 = q.SelectedPoints(q.ElemTypeRealF, psel, multiplicity)
+sp1 = q.SelectedPoints(q.DataType.ComplexD, psel, multiplicity)
+sp2 = q.SelectedPoints(q.DataType.ComplexF, psel, multiplicity)
+sp3 = q.SelectedPoints(q.DataType.RealD, psel, multiplicity)
+sp4 = q.SelectedPoints(q.DataType.RealF, psel, multiplicity)
 
 f1.set_zero()
 f2.set_zero()
@@ -240,68 +240,68 @@ q.json_results_append(f"sp3[:].dtype={sp3[:].dtype}")
 q.json_results_append(f"sp4[:].shape={sp4[:].shape}")
 q.json_results_append(f"sp4[:].dtype={sp4[:].dtype}")
 
-f1.save_double("results/f1.field")
-f1r = q.Field(q.ElemTypeComplexD)
-f1r.load_double("results/f1.field")
+f1.save("results/f1.field")
+f1r = q.Field(q.DataType.ComplexD)
+f1r.load("results/f1.field")
 f1r -= f1
 q.json_results_append("f1r.qnorm()", f1r.qnorm(), check_eps)
 
-f3.save_double("results/f3.field")
-f3r = q.Field(q.ElemTypeRealD)
-f3r.load_double("results/f3.field")
+f3.save("results/f3.field")
+f3r = q.Field(q.DataType.RealD)
+f3r.load("results/f3.field")
 f3r -= f3
 q.json_results_append("f3r.qnorm()", f3r.qnorm(), check_eps)
 
-sf1.save_double("results/sf1.sfield")
-sf1r = q.SelectedField(q.ElemTypeComplexD, fsel)
-sf1r.load_double("results/sf1.sfield")
+sf1.save("results/sf1.sfield")
+sf1r = q.SelectedField(q.DataType.ComplexD, fsel)
+sf1r.load("results/sf1.sfield")
 sf1r -= sf1
 q.json_results_append("sf1r.qnorm()", sf1r.qnorm(), check_eps)
 
-sf3.save_double("results/sf3.sfield")
-sf3r = q.SelectedField(q.ElemTypeRealD, fsel)
-sf3r.load_double("results/sf3.sfield")
+sf3.save("results/sf3.sfield")
+sf3r = q.SelectedField(q.DataType.RealD, fsel)
+sf3r.load("results/sf3.sfield")
 sf3r -= sf3
 q.json_results_append("sf3r.qnorm()", sf3r.qnorm(), check_eps)
 
 sp1.save("results/sp1.lat")
-sp1r = q.SelectedPoints(q.ElemTypeComplexD, psel)
+sp1r = q.SelectedPoints(q.DataType.ComplexD, psel)
 sp1r.load("results/sp1.lat")
 sp1r -= sp1
 q.json_results_append("sp1r.qnorm()", sp1r.qnorm(), check_eps)
 
 sp2.save("results/sp2.latf")
-sp2r = q.SelectedPoints(q.ElemTypeComplexF, psel)
+sp2r = q.SelectedPoints(q.DataType.ComplexF, psel)
 sp2r.load("results/sp2.latf")
 sp2r -= sp2
 q.json_results_append("sp2r.qnorm()", sp2r.qnorm(), check_eps)
 
 sp3.save("results/sp3.lat")
-sp3r = q.SelectedPoints(q.ElemTypeRealD, psel)
+sp3r = q.SelectedPoints(q.DataType.RealD, psel)
 sp3r.load("results/sp3.lat")
 sp3r -= sp3
 q.json_results_append("sp3r.qnorm()", sp3r.qnorm(), check_eps)
 
 sp4.save("results/sp4.latf")
-sp4r = q.SelectedPoints(q.ElemTypeRealF, psel)
+sp4r = q.SelectedPoints(q.DataType.RealF, psel)
 sp4r.load("results/sp4.latf")
 sp4r -= sp4
 q.json_results_append("sp4r.qnorm()", sp4r.qnorm(), check_eps)
 
-sf1 @= f1
-sf2 @= f2
-sf3 @= f3
-sf4 @= f4
+sf1.assign(f1)
+sf2.assign(f2)
+sf3.assign(f3)
+sf4.assign(f4)
 
 q.json_results_append("q.get_data_sig(sf1, rs)", q.get_data_sig(sf1, rs), check_eps)
 q.json_results_append("q.get_data_sig(sf2, rs)", q.get_data_sig(sf2, rs), check_eps)
 q.json_results_append("q.get_data_sig(sf3, rs)", q.get_data_sig(sf3, rs), check_eps)
 q.json_results_append("q.get_data_sig(sf4, rs)", q.get_data_sig(sf4, rs), check_eps)
 
-sp1 @= f1
-sp2 @= f2
-sp3 @= f3
-sp4 @= f4
+sp1.assign(f1)
+sp2.assign(f2)
+sp3.assign(f3)
+sp4.assign(f4)
 
 q.json_results_append("q.get_data_sig(sp1, rs)", q.get_data_sig(sp1, rs), check_eps)
 q.json_results_append("q.get_data_sig(sp2, rs)", q.get_data_sig(sp2, rs), check_eps)
@@ -318,10 +318,10 @@ q.json_results_append("q.get_data_sig(sp2, rs)", q.get_data_sig(sp2, rs), check_
 q.json_results_append("q.get_data_sig(sp3, rs)", q.get_data_sig(sp3, rs), check_eps)
 q.json_results_append("q.get_data_sig(sp4, rs)", q.get_data_sig(sp4, rs), check_eps)
 
-sp1 @= sf1
-sp2 @= sf2
-sp3 @= sf3
-sp4 @= sf4
+sp1.assign(sf1)
+sp2.assign(sf2)
+sp3.assign(sf3)
+sp4.assign(sf4)
 
 q.json_results_append("q.get_data_sig(sp1, rs)", q.get_data_sig(sp1, rs), check_eps)
 q.json_results_append("q.get_data_sig(sp2, rs)", q.get_data_sig(sp2, rs), check_eps)
@@ -330,10 +330,10 @@ q.json_results_append("q.get_data_sig(sp4, rs)", q.get_data_sig(sp4, rs), check_
 
 # Keep other values in field unchanged
 
-f1 @= sf1
-f2 @= sf2
-f3 @= sf3
-f4 @= sf4
+f1.assign(sf1)
+f2.assign(sf2)
+f3.assign(sf3)
+f4.assign(sf4)
 
 q.json_results_append("q.get_data_sig(f1, rs)", q.get_data_sig(f1, rs), check_eps)
 q.json_results_append("q.get_data_sig(f2, rs)", q.get_data_sig(f2, rs), check_eps)
@@ -342,10 +342,10 @@ q.json_results_append("q.get_data_sig(f4, rs)", q.get_data_sig(f4, rs), check_ep
 
 # Keep other values in field unchanged
 
-f1 @= sp1
-f2 @= sp2
-f3 @= sp3
-f4 @= sp4
+f1.assign(sp1)
+f2.assign(sp2)
+f3.assign(sp3)
+f4.assign(sp4)
 
 q.json_results_append("q.get_data_sig(f1, rs)", q.get_data_sig(f1, rs), check_eps)
 q.json_results_append("q.get_data_sig(f2, rs)", q.get_data_sig(f2, rs), check_eps)
@@ -354,10 +354,10 @@ q.json_results_append("q.get_data_sig(f4, rs)", q.get_data_sig(f4, rs), check_ep
 
 # Keep other values in selected field unchanged
 
-sf1 @= sp1
-sf2 @= sp2
-sf3 @= sp3
-sf4 @= sp4
+sf1.assign(sp1)
+sf2.assign(sp2)
+sf3.assign(sp3)
+sf4.assign(sp4)
 
 q.json_results_append("q.get_data_sig(sf1, rs)", q.get_data_sig(sf1, rs), check_eps)
 q.json_results_append("q.get_data_sig(sf2, rs)", q.get_data_sig(sf2, rs), check_eps)
@@ -374,10 +374,10 @@ q.json_results_append("q.get_data_sig(f2, rs)", q.get_data_sig(f2, rs), check_ep
 q.json_results_append("q.get_data_sig(f3, rs)", q.get_data_sig(f3, rs), check_eps)
 q.json_results_append("q.get_data_sig(f4, rs)", q.get_data_sig(f4, rs), check_eps)
 
-f1 @= sf1
-f2 @= sf2
-f3 @= sf3
-f4 @= sf4
+f1.assign(sf1)
+f2.assign(sf2)
+f3.assign(sf3)
+f4.assign(sf4)
 
 q.json_results_append("q.get_data_sig(f1, rs)", q.get_data_sig(f1, rs), check_eps)
 q.json_results_append("q.get_data_sig(f2, rs)", q.get_data_sig(f2, rs), check_eps)
@@ -394,10 +394,10 @@ q.json_results_append("q.get_data_sig(f2, rs)", q.get_data_sig(f2, rs), check_ep
 q.json_results_append("q.get_data_sig(f3, rs)", q.get_data_sig(f3, rs), check_eps)
 q.json_results_append("q.get_data_sig(f4, rs)", q.get_data_sig(f4, rs), check_eps)
 
-f1 @= sp1
-f2 @= sp2
-f3 @= sp3
-f4 @= sp4
+f1.assign(sp1)
+f2.assign(sp2)
+f3.assign(sp3)
+f4.assign(sp4)
 
 q.json_results_append("q.get_data_sig(f1, rs)", q.get_data_sig(f1, rs), check_eps)
 q.json_results_append("q.get_data_sig(f2, rs)", q.get_data_sig(f2, rs), check_eps)
@@ -414,10 +414,10 @@ q.json_results_append("q.get_data_sig(sf2, rs)", q.get_data_sig(sf2, rs), check_
 q.json_results_append("q.get_data_sig(sf3, rs)", q.get_data_sig(sf3, rs), check_eps)
 q.json_results_append("q.get_data_sig(sf4, rs)", q.get_data_sig(sf4, rs), check_eps)
 
-sf1 @= sp1
-sf2 @= sp2
-sf3 @= sp3
-sf4 @= sp4
+sf1.assign(sp1)
+sf2.assign(sp2)
+sf3.assign(sp3)
+sf4.assign(sp4)
 
 q.json_results_append("q.get_data_sig(sf1, rs)", q.get_data_sig(sf1, rs), check_eps)
 q.json_results_append("q.get_data_sig(sf2, rs)", q.get_data_sig(sf2, rs), check_eps)

@@ -11,7 +11,7 @@ Documentation: ``docs/qlat/qlat_geometry.md``\n
 """
 
 from qlat_utils.all cimport *
-from . cimport everything as cc
+from . cimport geometry_ops as cc
 from cpython cimport Py_buffer
 from cpython.buffer cimport PyBUF_FORMAT
 
@@ -246,11 +246,13 @@ cdef class Geometry:
         return xg for all local sites
         shape = (geo.local_volume, 4,)
         """
-        from .field_selection import mk_xg_field
-        f_xg = mk_xg_field(self)
-        xg_arr = np.asarray(f_xg, dtype=np.int32)
         cdef cc.Long local_volume = self.local_volume
-        return xg_arr.reshape((local_volume, 4,))
+        cdef cc.Long li
+        xg_arr = np.empty((local_volume, 4), dtype=np.int32)
+        for li in range(local_volume):
+            xg = self.g_coordinate_from_index(li)
+            xg_arr[li, :] = xg.to_list()
+        return xg_arr
 
     def __getstate__(self):
         """

@@ -160,8 +160,8 @@ void test_fft()
                  ssprintf(": qnorm(f) = %24.17E ; qnorm(diff) = %24.17E",
                           qnorm(f), qnorm(ff)));
   fft_complex_field(f, true);
-  displayln_info(fname +
-                 ssprintf(": crc32 of fft(f) = %06X.", field_dist_crc32(f)));
+  displayln_info(fname + ssprintf(": crc32 of fft(f) = %06X.",
+                                  qlat::field_crc32(Field::from_typed(f))));
   fft_complex_field(f, false);
 }
 

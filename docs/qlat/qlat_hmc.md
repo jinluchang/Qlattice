@@ -453,8 +453,8 @@ q.begin_with_mpi(size_node_list)
 total_site = q.Coordinate([4, 4, 4, 8])
 geo = q.Geometry(total_site)
 
-fc = q.Field(q.ElemTypeColorMatrix, geo, 4)
-basis = q.Field(q.ElemTypeRealD, geo, 4 * 8)
+fc = q.Field(q.DataType.ColorMatrix, geo, 4)
+basis = q.Field(q.DataType.RealD, geo, 4 * 8)
 
 # Convert anti-Hermitian matrices to basis and back
 q.set_basis_from_anti_hermitian_matrix(basis, fc)

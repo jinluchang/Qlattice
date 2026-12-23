@@ -579,4 +579,12 @@ double find_max_eigen_value_hermop_sym2(const InverterDomainWall& inv,
                                         const RngState& rs,
                                         const Long max_iter = 100);
 
+// Erased handle overload.
+inline void setup_inverter(InverterDomainWall& inv, const Field& gf,
+                           const FermionAction& fa)
+{
+  setup_inverter(
+      inv, reinterpret_cast<const GaugeField&>(gf.as_typed<ColorMatrix>()), fa);
+}
+
 }  // namespace qlat

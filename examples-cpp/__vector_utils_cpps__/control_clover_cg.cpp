@@ -56,7 +56,7 @@ int main(int argc, char* argv[])
   quda_begin(mpi_layout);
   //
   long V = geo.local_volume();
-  qlat::vector<qlat::Complex> quda_gf;
+  qlat::vector<qlat::ComplexD> quda_gf;
   quda_gf.resize(V * 4 * 3 * 3);
   //
   quda_convert_gauge(quda_gf, gf);
@@ -346,10 +346,10 @@ int main(int argc, char* argv[])
     int clover_site_size = 72;  // real numbers per block-diagonal clover matrix
     ////size_t host_clover_data_type_size = (cpu_prec == QUDA_DOUBLE_PRECISION)
     ///? sizeof(double) : sizeof(float);
-    int host_clover_data_type_size = sizeof(qlat::Complex) / 2;
+    int host_clover_data_type_size = sizeof(qlat::ComplexD) / 2;
     ////size_t host_spinor_data_type_size = (cpu_prec == QUDA_DOUBLE_PRECISION)
     ///? sizeof(double) : sizeof(float);
-    int host_spinor_data_type_size = sizeof(qlat::Complex) / 2;
+    int host_spinor_data_type_size = sizeof(qlat::ComplexD) / 2;
     qlat::vector<char> quda_clover;
     quda_clover.resize(V * clover_site_size * host_clover_data_type_size);
     qlat::vector<char> quda_clover_inv;
@@ -411,7 +411,7 @@ int main(int argc, char* argv[])
         // quda_in[i]->Source(QUDA_RANDOM_SOURCE);
         //
         //////set point src at zero
-        qlat::Complex* src = (qlat::Complex*)(quda_in[i]->data());
+        qlat::ComplexD* src = (qlat::ComplexD*)(quda_in[i]->data());
         // long Vh = V / 2;
         random_Ty(src, V * 12, 0);
         // #pragma omp parallel for
@@ -424,10 +424,10 @@ int main(int argc, char* argv[])
         //  for(int dc=0;dc<12;dc++){
         //  if(xg[0] == sp[0] and xg[1] == sp[1] and xg[2] == sp[2] and xg[3] ==
         //  sp[3] and dc == i){
-        //    res[quda_idx*12 + dc] = qlat::Complex(1.0, 0.0);
+        //    res[quda_idx*12 + dc] = qlat::ComplexD(1.0, 0.0);
         //  }
         //  else{
-        //    res[quda_idx*12 + dc] = qlat::Complex(0.0, 0.0);
+        //    res[quda_idx*12 + dc] = qlat::ComplexD(0.0, 0.0);
         //  }
         //  }
         //}
@@ -446,7 +446,7 @@ int main(int argc, char* argv[])
         // printfQuda("Done: %i iter / %g secs = %g Gflops\n\n", inv_param.iter,
         // inv_param.secs,
         //            inv_param.gflops / inv_param.secs);
-        // quda_ff_to_Ffield4d(qlat_ff[i], (qlat::Complex*)
+        // quda_ff_to_Ffield4d(qlat_ff[i], (qlat::ComplexD*)
         // quda_out[i]->data());
       }
       //

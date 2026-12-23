@@ -84,7 +84,7 @@ assert t_size_trunc == 12  # 3 + 4 + 1 + 4
 t_size_trunc_valid = t_left + t_right + 1  # 8
 geo_trunc = gf_trunc.geo
 gf_arr = np.asarray(gf_trunc)
-xg_arr = q.mk_xg_field(geo_trunc)[:]
+xg_arr = np.asarray(q.mk_xg_field(geo_trunc)).reshape(-1, 4)
 eye3 = np.eye(3, dtype=gf_arr.dtype)
 n_pad_ok = 0
 n_pad_total = 0
@@ -158,7 +158,7 @@ assert t_size_trunc == 8  # 3 + 2 + 1 + 2, already divisible by 2
 t_size_trunc_valid = t_left + t_right + 1  # 6
 geo_trunc = gf_trunc.geo
 gf_arr = np.asarray(gf_trunc)
-xg_arr = q.mk_xg_field(geo_trunc)[:]
+xg_arr = np.asarray(q.mk_xg_field(geo_trunc)).reshape(-1, 4)
 eye3 = np.eye(3, dtype=gf_arr.dtype)
 n_pad_ok = 0
 n_pad_total = 0
@@ -211,7 +211,7 @@ assert t_size_trunc == 8  # ceil(7 / 4) * 4
 # Test 9: mk_gf_truncated padding slices have zero links, boundary has zero temporal link
 geo_trunc = gf_trunc.geo
 gf_arr = np.asarray(gf_trunc)
-xg_arr = q.mk_xg_field(geo_trunc)[:]
+xg_arr = np.asarray(q.mk_xg_field(geo_trunc)).reshape(-1, 4)
 zero3 = np.zeros((3, 3), dtype=gf_arr.dtype)
 n_pad_ok = 0
 n_pad_total = 0
@@ -254,8 +254,8 @@ assert gt_trunc.geo.total_site[3] == t_size_trunc
 # Test 11: mk_gt_truncated data matches original for valid region
 gt_trunc_arr = np.asarray(gt_trunc)
 gt_arr = np.asarray(gt)
-xg_trunc_arr = q.mk_xg_field(gt_trunc.geo)[:]
-xg_full_arr = q.mk_xg_field(geo)[:]
+xg_trunc_arr = np.asarray(q.mk_xg_field(gt_trunc.geo)).reshape(-1, 4)
+xg_full_arr = np.asarray(q.mk_xg_field(geo)).reshape(-1, 4)
 n_match = 0
 n_total = 0
 for index in range(gt_trunc.geo.local_volume):
@@ -279,12 +279,12 @@ prop = q.Prop(geo)
 prop.set_rand(rs.split("prop-init"))
 ps = prop.glb_sum_tslice()
 q.json_results_append("test12 ps qnorm", ps.qnorm(), 1e-8)
-n_total_ps = len(ps)
+n_total_ps = ps.n_points
 ps_trunc = q.mk_selected_points_truncated(ps, idx_start=2, idx_end=6)
 q.json_results_append("test12 ps_trunc qnorm", ps_trunc.qnorm(), 1e-8)
-assert len(ps_trunc) == 4
+assert ps_trunc.n_points == 4
 q.json_results_append(f"test12 n_total={n_total_ps}")
-q.json_results_append(f"test12 n_trunc={len(ps_trunc)}")
+q.json_results_append(f"test12 n_trunc={ps_trunc.n_points}")
 
 ### ------
 
@@ -293,11 +293,11 @@ rs13 = rs.split("test13")
 gm13 = q.GaugeMomentum(geo)
 gm13.set_rand(rs13.split("set_rand_gauge_momentum"), 1.0)
 gf13 = q.GaugeField(geo)
-gf13 @= gf
+gf13.assign(gf)
 mask13 = np.ones((geo.local_volume, 4), dtype=bool)
 mask13[:, 3] = False  # freeze temporal links
 gf13_copy = q.GaugeField(geo)
-gf13_copy @= gf13
+gf13_copy.assign(gf13)
 q.gf_evolve_masked(gf13, gm13, 0.1, mask13)
 gf13_arr = np.asarray(gf13)
 gf13_copy_arr = np.asarray(gf13_copy)
@@ -312,13 +312,13 @@ q.json_results_append(f"test13 gf_evolve_masked={1}")
 # Test 14: run_hmc_evolve_pure_gauge_masked — freeze temporal links
 rs14 = rs.split("test14")
 gf14 = q.GaugeField(geo)
-gf14 @= gf
+gf14.assign(gf)
 gm14 = q.GaugeMomentum(geo)
 gm14.set_rand(rs14.split("set_rand_gauge_momentum"), 1.0)
 mask14 = np.ones((geo.local_volume, 4), dtype=bool)
 mask14[:, 3] = False
 gf14_copy = q.GaugeField(geo)
-gf14_copy @= gf14
+gf14_copy.assign(gf14)
 delta_h14 = q.run_hmc_evolve_pure_gauge_masked(gm14, gf14, ga, n_step=6, mask=mask14)
 q.json_results_append("test14 delta_h", delta_h14, 1e-8)
 gf14_arr = np.asarray(gf14)
@@ -333,7 +333,7 @@ rs15 = rs.split("test15")
 gm15 = q.GaugeMomentum(geo)
 gm15.set_rand(rs15.split("set_rand_gauge_momentum"), 1.0)
 gf15 = q.GaugeField(geo)
-gf15 @= gf
+gf15.assign(gf)
 mask15 = np.ones((geo.local_volume, 4), dtype=bool)
 delta_h15 = q.run_hmc_evolve_pure_gauge_masked(gm15, gf15, ga, n_step=6, mask=mask15)
 q.json_results_append("test15 delta_h", delta_h15, 1e-8)
@@ -344,9 +344,9 @@ rs16 = rs.split("test16")
 gm16 = q.GaugeMomentum(geo)
 gm16.set_rand(rs16.split("set_rand_gauge_momentum"), 1.0)
 gf16 = q.GaugeField(geo)
-gf16 @= gf
+gf16.assign(gf)
 gf16_copy = q.GaugeField(geo)
-gf16_copy @= gf16
+gf16_copy.assign(gf16)
 mask16 = np.zeros((geo.local_volume, 4), dtype=bool)
 delta_h16 = q.run_hmc_evolve_pure_gauge_masked(gm16, gf16, ga, n_step=6, mask=mask16)
 q.json_results_append("test16 delta_h", delta_h16, 1e-8)
@@ -378,7 +378,7 @@ gf_trunc17, t_start, t_size_trunc = q.mk_gf_truncated_evolve(
 geo_trunc17 = gf_trunc17.geo
 t_size_trunc_valid17 = t_left + t_right + 1
 gf_arr17 = np.asarray(gf_trunc17)
-xg_arr17 = q.mk_xg_field(geo_trunc17)[:]
+xg_arr17 = np.asarray(q.mk_xg_field(geo_trunc17)).reshape(-1, 4)
 eye3 = np.eye(3, dtype=gf_arr17.dtype)
 n_pad_ok = 0
 n_pad_total = 0
@@ -400,11 +400,11 @@ assert n_pad_ok == 0, (
 # Test 18: run_hmc_pure_gauge_masked — freeze temporal links
 rs18 = rs.split("test18")
 gf18 = q.GaugeField(geo)
-gf18 @= gf
+gf18.assign(gf)
 mask18 = np.ones((geo.local_volume, 4), dtype=bool)
 mask18[:, 3] = False  # freeze temporal links
 gf18_copy = q.GaugeField(geo)
-gf18_copy @= gf18
+gf18_copy.assign(gf18)
 delta_h18 = q.run_hmc_pure_gauge_masked(gf18, ga, 18, rs18, mask18, n_step=6)
 q.json_results_append("test18 delta_h", delta_h18, 1e-8)
 gf18_arr = np.asarray(gf18)
@@ -417,10 +417,10 @@ assert abs(delta_h18) > 1e-8, "delta_h should be non-zero"
 # Test 19: run_hmc_pure_gauge_masked — mask all-False
 rs19 = rs.split("test19")
 gf19 = q.GaugeField(geo)
-gf19 @= gf
+gf19.assign(gf)
 mask19 = np.zeros((geo.local_volume, 4), dtype=bool)
 gf19_copy = q.GaugeField(geo)
-gf19_copy @= gf19
+gf19_copy.assign(gf19)
 delta_h19 = q.run_hmc_pure_gauge_masked(gf19, ga, 19, rs19, mask19, n_step=6)
 q.json_results_append("test19 delta_h", delta_h19, 1e-8)
 assert abs(delta_h19) < 1e-8, f"all-False mask should give zero delta_h: {delta_h19}"
@@ -433,7 +433,7 @@ assert np.allclose(gf19_arr, gf19_copy_arr), (
 # Test 20: run_hmc_pure_gauge_masked — mask all-True
 rs20 = rs.split("test20")
 gf20 = q.GaugeField(geo)
-gf20 @= gf
+gf20.assign(gf)
 mask20 = np.ones((geo.local_volume, 4), dtype=bool)
 delta_h20 = q.run_hmc_pure_gauge_masked(gf20, ga, 20, rs20, mask20, n_step=6)
 q.json_results_append("test20 delta_h", delta_h20, 1e-8)
@@ -443,9 +443,9 @@ assert abs(delta_h20) > 1e-8, "all-True mask should give non-zero delta_h"
 rs21 = rs.split("test21")
 mask21 = np.ones((geo.local_volume, 4), dtype=bool)
 gf21_low = q.GaugeField(geo)
-gf21_low @= gf
+gf21_low.assign(gf)
 gf21_high = q.GaugeField(geo)
-gf21_high @= gf
+gf21_high.assign(gf)
 dh21_low = q.run_hmc_pure_gauge_masked(gf21_low, ga, 21, rs21, mask21, n_step=6)
 dh21_high = q.run_hmc_pure_gauge_masked(gf21_high, ga, 21, rs21, mask21, n_step=24)
 q.json_results_append("test21 dh_low_n6", dh21_low, 1e-8)

@@ -321,6 +321,14 @@ def mk_get_prop(prop_dict):
     #
     return get_prop
 
+def _elem_wm(field, index):
+    wm = q.WilsonMatrix()
+    arr = np.asarray(field[index])
+    if arr.ndim == 3 and arr.shape[0] == 1:
+        arr = arr[0]
+    wm[:] = arr
+    return wm
+
 def mk_get_prop_point_snk(prop_ps, geo):
     def get(p_snk):
         type_snk, pos_snk = p_snk
@@ -328,7 +336,7 @@ def mk_get_prop_point_snk(prop_ps, geo):
         assert isinstance(pos_snk, tuple)
         pos_snk = q.Coordinate(pos_snk)
         index = geo.index_from_g_coordinate(pos_snk)
-        return prop_ps.get_elem_wm(index)
+        return _elem_wm(prop_ps, index)
     #
     return get
 
@@ -337,7 +345,7 @@ def mk_get_prop_wall_snk(ps_prop_ws):
         type_snk, pos_snk = p_snk
         assert type_snk == "wall"
         assert isinstance(pos_snk, int)
-        return ps_prop_ws.get_elem_wm(pos_snk)
+        return _elem_wm(ps_prop_ws, pos_snk)
     #
     return get
 

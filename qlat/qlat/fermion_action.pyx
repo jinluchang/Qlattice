@@ -44,6 +44,9 @@ cdef class FermionAction:
         self.xx = v1.xx
         return self
 
+    def assign(self, FermionAction v1):
+        self.xx = v1.xx
+
     def mass(self):
         return self.xx.mass
 

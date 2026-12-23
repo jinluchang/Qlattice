@@ -37,13 +37,18 @@ void set_m_z_field_tag(SelectedPointsT<RealD>& smf_d,
   Qassert(multiplicity * (int)sizeof(RealD) ==
           (int)sizeof(ManyMagneticMoments));
   smf_d.init(psel_d, multiplicity);
-  SelectedPointsT<ManyMagneticMoments> smf;
-  smf = smf_d.as_type<ManyMagneticMoments>();
   const Coordinate total_site = geo.total_site();
   qthread_for(idx, psel_d.size(), {
     const Coordinate xg_z = psel_d[idx];  // z location
-    ManyMagneticMoments& mmm = smf.get_elem(idx);
-    mmm = get_muon_line_m_extra_lat(xg_x, xg_y, xg_z, total_site, a, tag);
+    const ManyMagneticMoments mmm =
+        get_muon_line_m_extra_lat(xg_x, xg_y, xg_z, total_site, a, tag);
+    Vector<RealD> v = smf_d.get_elems(idx);
+    Qassert((Long)v.size() == (Long)multiplicity);
+    for (Int i = 0; i < 4 * 4 * 4; ++i) {
+      for (Int j = 0; j < 3; ++j) {
+        v[3 * i + j] = mmm[i][j];
+      }
+    }
   });
 }
 
@@ -189,8 +194,8 @@ Int glb_sum_in_place(CurrentMoments<WilsonMatrix>& cm)
   return glb_sum_in_place(cm.d);
 }
 
-void contract_four_loop(SelectedPointsT<Complex>& f_loop_i_rho_sigma_lambda,
-                        const Complex& coef, const Coordinate& xg_x,
+void contract_four_loop(SelectedPointsT<ComplexD>& f_loop_i_rho_sigma_lambda,
+                        const ComplexD& coef, const Coordinate& xg_x,
                         const Coordinate& xg_y,
                         const SelectedPointsT<WilsonMatrix>& c_xy,
                         const SelectedPointsT<WilsonMatrix>& c_yx,
@@ -228,7 +233,7 @@ void contract_four_loop(SelectedPointsT<Complex>& f_loop_i_rho_sigma_lambda,
           cm_xy, xgref, total_site, c_xy, psel_d, psel_d_prob_xy, idx);
       const ConstVector<WilsonMatrix> vc_xy = c_xy.get_elems_const(idx);
       const ConstVector<WilsonMatrix> vc_yx = c_yx.get_elems_const(idx);
-      Vector<Complex> v_loop = f_loop_i_rho_sigma_lambda.get_elems(idx);
+      Vector<ComplexD> v_loop = f_loop_i_rho_sigma_lambda.get_elems(idx);
       // matrix_trace(sm_yx[i] * gammas[rho], vc_xy[lambda] * gammas[sigma])
       // matrix_trace(sm_xy[i] * gammas[sigma], vc_yx[lambda] * gammas[rho])
       Vector<WilsonMatrix> sm_yx_g = f_sm_yx_g.get_elems(idx);
@@ -269,37 +274,44 @@ void contract_four_loop(SelectedPointsT<Complex>& f_loop_i_rho_sigma_lambda,
 }
 
 void contract_four_combine(
-    SlTable& t, SlTable& t_pi, const Complex& coef, const Geometry& geo,
+    SlTable& t, SlTable& t_pi, const ComplexD& coef, const Geometry& geo,
     const Coordinate& xg_x, const Coordinate& xg_y,
-    const SelectedPointsT<Complex>& f_loop_i_rho_sigma_lambda,
-    const SelectedPointsT<ManyMagneticMoments>& smf,
-    const PointsSelection& psel_d, const Long r_sq_limit)
+    const SelectedPointsT<ComplexD>& f_loop_i_rho_sigma_lambda,
+    const SelectedPointsT<RealD>& smf, const PointsSelection& psel_d,
+    const Long r_sq_limit)
 // x and y are global coordinates
 {
   TIMER("contract_four_combine");
   Qassert(f_loop_i_rho_sigma_lambda.multiplicity == 3 * 4 * 4 * 4);
+  Qassert(smf.multiplicity == 4 * 4 * 4 * 3);
   const Coordinate total_site = geo.total_site();
-  SelectedPointsT<Complex> fsum;
+  SelectedPointsT<ComplexD> fsum;
   fsum.init(psel_d, 2);
   set_zero(fsum);
   qacc_for(idx, psel_d.size(), {
     const Coordinate xg_z = psel_d[idx];
     if (sqr(smod(xg_z - xg_x, total_site)) <= r_sq_limit and
         sqr(smod(xg_z - xg_y, total_site)) <= r_sq_limit) {
-      const ConstVector<Complex> v_loop =
+      const ConstVector<ComplexD> v_loop =
           f_loop_i_rho_sigma_lambda.get_elems_const(idx);
-      const ManyMagneticMoments& mmm = smf.get_elem(idx);
+      const ConstVector<RealD> mmm_v = smf.get_elems_const(idx);
+      ManyMagneticMoments mmm;
+      for (Int i = 0; i < 4 * 4 * 4; ++i) {
+        for (Int j = 0; j < 3; ++j) {
+          mmm[i][j] = mmm_v[3 * i + j];
+        }
+      }
       const ManyMagneticMoments pion_proj =
           pion_projection(xg_x, xg_y, xg_z, total_site, true);
-      Vector<Complex> sums = fsum.get_elems(idx);
-      Complex sum = 0;
-      Complex pi_sum = 0;
-      Complex pi_proj_sum = 0;
+      Vector<ComplexD> sums = fsum.get_elems(idx);
+      ComplexD sum = 0;
+      ComplexD pi_sum = 0;
+      ComplexD pi_proj_sum = 0;
       for (Int i = 0; i < 3; ++i) {
         for (Int rho = 0; rho < 4; ++rho) {
           for (Int sigma = 0; sigma < 4; ++sigma) {
             for (Int lambda = 0; lambda < 4; ++lambda) {
-              const Complex val =
+              const ComplexD val =
                   coef * v_loop[64 * i + 16 * rho + 4 * sigma + lambda];
               sum += val * get_m_comp(mmm, i, rho, sigma, lambda);
               pi_sum += get_m_comp(pion_proj, i, rho, sigma, lambda) *
@@ -318,9 +330,9 @@ void contract_four_combine(
   t_pi.init(total_site);
   qfor(idx, psel_d.size(), {
     const Coordinate xg_z = psel_d[idx];
-    const ConstVector<Complex> sums = fsum.get_elems_const(idx);
-    const Complex& sum = sums[0];
-    const Complex& sum_pi = sums[1];
+    const ConstVector<ComplexD> sums = fsum.get_elems_const(idx);
+    const ComplexD& sum = sums[0];
+    const ComplexD& sum_pi = sums[1];
     add_to_sl_table(t, sum, xg_x, xg_y, xg_z, total_site);
     add_to_sl_table(t_pi, sum_pi, xg_x, xg_y, xg_z, total_site);
   });
@@ -357,27 +369,25 @@ std::vector<SlTable> contract_four_pair_no_glb_sum(
                           show(xg_x).c_str(), show(xg_y).c_str(),
                           show(total_site).c_str(), (long)r_sq_limit));
   }
-  SelectedPointsT<ManyMagneticMoments> smf;
-  smf = smf_d.as_type<ManyMagneticMoments>();
   Qassert(psel_d.size() == psel_d_prob_xy.n_points);
   Qassert(psel_d.size() == sc_xy.n_points);
   Qassert(psel_d.size() == sc_yx.n_points);
   const RealD alpha_inv = 137.035999139;
   const RealD e_charge = std::sqrt(4 * qlat::PI / alpha_inv);
-  const Complex coef0 = 1.0E10 * 2.0 * muon_mass * std::pow(e_charge, 6);
-  const Complex coef1 =
+  const ComplexD coef0 = 1.0E10 * 2.0 * muon_mass * std::pow(e_charge, 6);
+  const ComplexD coef1 =
       (inv_type == 0 ? 16.0 + 1.0 : 1.0) / 81.0 * (-3.0) * std::pow(z_v, 4);
-  const Complex coef_all = coef * coef0 * coef1 / 3.0 / (RealD)total_volume;
+  const ComplexD coef_all = coef * coef0 * coef1 / 3.0 / (RealD)total_volume;
   std::vector<SlTable> ts;
   for (Int i = 0; i < (int)tags.size(); ++i) {
-    SelectedPointsT<Complex> f_loop_i_rho_sigma_lambda;
+    SelectedPointsT<ComplexD> f_loop_i_rho_sigma_lambda;
     contract_four_loop(f_loop_i_rho_sigma_lambda, 1.0, xg_x, xg_y, sc_xy, sc_yx,
                        cm_xy, cm_yx, psel_d, psel_d_prob_xy, geo, r_sq_limit,
                        tags[i]);
     SlTable t, t_pi;
     // no glb sum performed
     contract_four_combine(t, t_pi, coef_all, geo, xg_x, xg_y,
-                          f_loop_i_rho_sigma_lambda, smf, psel_d, r_sq_limit);
+                          f_loop_i_rho_sigma_lambda, smf_d, psel_d, r_sq_limit);
     ts.push_back(t);
     ts.push_back(t_pi);
   }
@@ -423,9 +433,9 @@ std::vector<SlTable> contract_two_plus_two_pair_no_glb_sum(
   const Coordinate total_site = geo.total_site();
   const double alpha_inv = 137.035999139;
   const double e_charge = std::sqrt(4 * qlat::PI / alpha_inv);
-  const Complex coef0 = 1.0E10 * 2.0 * muon_mass * std::pow(e_charge, 6);
-  const Complex coef1 = 25.0 / 81.0 * 3.0 * std::pow(z_v, 4);
-  const Complex coef2 = coef * coef0 * coef1 / 3.0 / (RealD)total_volume;
+  const ComplexD coef0 = 1.0E10 * 2.0 * muon_mass * std::pow(e_charge, 6);
+  const ComplexD coef1 = 25.0 / 81.0 * 3.0 * std::pow(z_v, 4);
+  const ComplexD coef2 = coef * coef0 * coef1 / 3.0 / (RealD)total_volume;
   const Int sub_tag = 0;  // use subtracted muon line weighting function
   const long n_labels = 8;
   const long n_points = psel.size();
@@ -450,14 +460,14 @@ std::vector<SlTable> contract_two_plus_two_pair_no_glb_sum(
     ts[i].init(total_site);
   }
   // original
-  vector<Complex> sums_sub(n_points);
-  vector<Complex> sums_dsub(n_points);
+  vector<ComplexD> sums_sub(n_points);
+  vector<ComplexD> sums_dsub(n_points);
   // pion projection based on location same as connected diagram
-  vector<Complex> sums_sub_pi(n_points);
-  vector<Complex> sums_dsub_pi(n_points);
+  vector<ComplexD> sums_sub_pi(n_points);
+  vector<ComplexD> sums_dsub_pi(n_points);
   // pion projection based on loop
-  vector<Complex> sums_sub_pi_pisl(n_points);
-  vector<Complex> sums_dsub_pi_pisl(n_points);
+  vector<ComplexD> sums_sub_pi_pisl(n_points);
+  vector<ComplexD> sums_dsub_pi_pisl(n_points);
   //
   set_zero(sums_sub);
   set_zero(sums_dsub);
@@ -473,7 +483,7 @@ std::vector<SlTable> contract_two_plus_two_pair_no_glb_sum(
       continue;
     }
     n_points_computed += 1;
-    const ConstVector<Complex> vhvp = lps_hvp_x.get_elems_const(idx);
+    const ConstVector<ComplexD> vhvp = lps_hvp_x.get_elems_const(idx);
     qassert(vhvp.size() == 16);
     const RealD prob_xg_y = psel_lps_prob.get_elem(idx);
     qassert(prob_xg_y > 0.0 and 1.0 >= prob_xg_y);
@@ -486,7 +496,7 @@ std::vector<SlTable> contract_two_plus_two_pair_no_glb_sum(
     qthread_for(k, n_points, {
       const Coordinate& xg_z = psel[k];
       const RealD prob_xg_z = psel_prob.get_elem(k);
-      const ConstVector<Complex> edl = edl_list_c.get_elems_const(k);
+      const ConstVector<ComplexD> edl = edl_list_c.get_elems_const(k);
       qassert(edl.size() == 3 * 4);
       if (sqr(smod(xg_z - xg_x, total_site)) > r_sq_limit or
           sqr(smod(xg_z - xg_y, total_site)) > r_sq_limit) {
@@ -509,7 +519,7 @@ std::vector<SlTable> contract_two_plus_two_pair_no_glb_sum(
           prob = prob_xg_x * prob_xg_y * prob_xg_z;
         }
       }
-      const Complex coef_all = coef2 / prob;
+      const ComplexD coef_all = coef2 / prob;
       const ManyMagneticMoments mmm = get_muon_line_m_extra_lat(
           xg_x, xg_y, xg_z, total_site, muon_mass, sub_tag);
       const ManyMagneticMoments mmm_dsub = mmm - mmm_0_list[k];
@@ -517,19 +527,19 @@ std::vector<SlTable> contract_two_plus_two_pair_no_glb_sum(
           pion_projection(xg_x, xg_y, xg_z, total_site, true);
       const ManyMagneticMoments pion_proj_pisl = permute_rho_sigma_nu(
           pion_projection(xg_z, xg_x, xg_y, total_site, false), 1, 2, 0);
-      Complex sub_sum = 0;
-      Complex dsub_sum = 0;
-      Complex sub_pi_sum = 0;
-      Complex dsub_pi_sum = 0;
-      Complex pi_proj_sum = 0;
-      Complex sub_pi_pisl_sum = 0;
-      Complex dsub_pi_pisl_sum = 0;
-      Complex pi_proj_pisl_sum = 0;
+      ComplexD sub_sum = 0;
+      ComplexD dsub_sum = 0;
+      ComplexD sub_pi_sum = 0;
+      ComplexD dsub_pi_sum = 0;
+      ComplexD pi_proj_sum = 0;
+      ComplexD sub_pi_pisl_sum = 0;
+      ComplexD dsub_pi_pisl_sum = 0;
+      ComplexD pi_proj_pisl_sum = 0;
       for (Int i = 0; i < 3; ++i) {
         for (Int rho = 0; rho < 4; ++rho) {
           for (Int sigma = 0; sigma < 4; ++sigma) {
             for (Int lambda = 0; lambda < 4; ++lambda) {
-              const Complex val =
+              const ComplexD val =
                   coef_all * edl[i * 4 + lambda] * (-vhvp[sigma * 4 + rho]);
               sub_sum += val * get_m_comp(mmm, i, rho, sigma, lambda);
               dsub_sum += val * get_m_comp(mmm_dsub, i, rho, sigma, lambda);

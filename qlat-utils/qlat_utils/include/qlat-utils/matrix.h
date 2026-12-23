@@ -449,7 +449,7 @@ qacc T matrix_determinant(const MatrixT<DIMN, T>& x)
   return d;
 }
 
-template <typename T = Real>
+template <typename T = RealD>
 struct API SpinMatrixConstantsT {
   SpinMatrixT<T> unit;
   array<SpinMatrixT<T>, 4>

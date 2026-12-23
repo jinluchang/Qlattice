@@ -1,0 +1,5038 @@
+{
+  "archives": [
+    {
+      "entries": [
+        {
+          "dtype": "RealD",
+          "field_name": "field_real_d_direct",
+          "multiplicity": 2,
+          "n_bytes": 512,
+          "new_load": {
+            "endian": "native",
+            "field_name": "field_real_d_direct",
+            "precision": null,
+            "target": "shuffled_archive"
+          },
+          "new_save": {
+            "endian": "native",
+            "field_name": "field_real_d_direct",
+            "precision": null,
+            "target": "shuffled_archive"
+          },
+          "old_api": "Field.save_direct(sfw, fn)",
+          "values": {
+            "numpy_dtype": "<f8",
+            "offset": 1800,
+            "raw_sha256": "86fefd992bbb905410b4309b3bd9a3afbd4f40a7778703f5e207275e2bb96be5",
+            "shape": [
+              32,
+              2
+            ]
+          }
+        },
+        {
+          "dtype": "RealD",
+          "field_name": "field_real_d_double",
+          "multiplicity": 2,
+          "n_bytes": 512,
+          "new_load": {
+            "endian": "auto",
+            "field_name": "field_real_d_double",
+            "precision": null,
+            "target": "shuffled_archive"
+          },
+          "new_save": {
+            "endian": "auto",
+            "field_name": "field_real_d_double",
+            "precision": null,
+            "target": "shuffled_archive"
+          },
+          "old_api": "Field.save_double(sfw, fn)",
+          "values": {
+            "numpy_dtype": "<f8",
+            "offset": 1800,
+            "raw_sha256": "86fefd992bbb905410b4309b3bd9a3afbd4f40a7778703f5e207275e2bb96be5",
+            "shape": [
+              32,
+              2
+            ]
+          }
+        },
+        {
+          "dtype": "RealD",
+          "field_name": "field_real_d_float",
+          "multiplicity": 2,
+          "n_bytes": 256,
+          "new_load": {
+            "endian": "auto",
+            "field_name": "field_real_d_float",
+            "precision": "float",
+            "target": "shuffled_archive"
+          },
+          "new_save": {
+            "endian": "auto",
+            "field_name": "field_real_d_float",
+            "precision": "float",
+            "target": "shuffled_archive"
+          },
+          "old_api": "Field.save_float_from_double(sfw, fn)",
+          "values": {
+            "numpy_dtype": "<f8",
+            "offset": 1800,
+            "raw_sha256": "86fefd992bbb905410b4309b3bd9a3afbd4f40a7778703f5e207275e2bb96be5",
+            "shape": [
+              32,
+              2
+            ]
+          }
+        },
+        {
+          "dtype": "RealF",
+          "field_name": "field_real_f_direct",
+          "multiplicity": 1,
+          "n_bytes": 128,
+          "new_load": {
+            "endian": "native",
+            "field_name": "field_real_f_direct",
+            "precision": null,
+            "target": "shuffled_archive"
+          },
+          "new_save": {
+            "endian": "native",
+            "field_name": "field_real_f_direct",
+            "precision": null,
+            "target": "shuffled_archive"
+          },
+          "old_api": "Field.save_direct(sfw, fn)",
+          "values": {
+            "numpy_dtype": "<f4",
+            "offset": 1900,
+            "raw_sha256": "30ebfc2a290869271ee30d73ce445c4656b448ed43b84ca2138022edb6155333",
+            "shape": [
+              32,
+              1
+            ]
+          }
+        },
+        {
+          "dtype": "RealF",
+          "field_name": "field_real_f_double",
+          "multiplicity": 1,
+          "n_bytes": 128,
+          "new_load": {
+            "endian": "auto",
+            "field_name": "field_real_f_double",
+            "precision": null,
+            "target": "shuffled_archive"
+          },
+          "new_save": {
+            "endian": "auto",
+            "field_name": "field_real_f_double",
+            "precision": null,
+            "target": "shuffled_archive"
+          },
+          "old_api": "Field.save_double(sfw, fn)",
+          "values": {
+            "numpy_dtype": "<f4",
+            "offset": 1900,
+            "raw_sha256": "30ebfc2a290869271ee30d73ce445c4656b448ed43b84ca2138022edb6155333",
+            "shape": [
+              32,
+              1
+            ]
+          }
+        },
+        {
+          "dtype": "Char",
+          "field_name": "char_dense",
+          "multiplicity": 1,
+          "n_bytes": 32,
+          "new_load": {
+            "endian": "native",
+            "field_name": "char_dense",
+            "precision": null,
+            "target": "shuffled_archive"
+          },
+          "new_save": {
+            "endian": "native",
+            "field_name": "char_dense",
+            "precision": null,
+            "target": "shuffled_archive"
+          },
+          "old_api": "Field.save_direct(sfw, fn)",
+          "values": {
+            "numpy_dtype": "|i1",
+            "offset": 2200,
+            "raw_sha256": "50f10857fca2cac48372c812010a9773ea900c3339e173dd9c1bf42de43d509f",
+            "shape": [
+              32,
+              1
+            ]
+          }
+        },
+        {
+          "dtype": "WilsonMatrix",
+          "field_name": "sf_wilsonmatrix_direct",
+          "multiplicity": 1,
+          "n_bytes": 6916,
+          "new_load": {
+            "endian": "native",
+            "field_name": "sf_wilsonmatrix_direct",
+            "precision": null,
+            "target": "shuffled_archive"
+          },
+          "new_save": {
+            "endian": "native",
+            "field_name": "sf_wilsonmatrix_direct",
+            "precision": null,
+            "target": "shuffled_archive"
+          },
+          "notes": "selected-field archive includes selection bitset; load with receiver fsel None recovers it",
+          "old_api": "SelectedField.save_direct(sfw, fn)",
+          "selection": "selections/fsel.field",
+          "values": {
+            "numpy_dtype": "<c16",
+            "offset": 7000,
+            "raw_sha256": "f77d72ddcf63d7e069841c8d1ecfad5a73c8a54a690882a6dd8b5b175f6d07bf",
+            "shape": [
+              3,
+              1,
+              12,
+              12
+            ]
+          }
+        },
+        {
+          "dtype": "WilsonMatrix",
+          "field_name": "sf_wilsonmatrix_double",
+          "multiplicity": 1,
+          "n_bytes": 6916,
+          "new_load": {
+            "endian": "auto",
+            "field_name": "sf_wilsonmatrix_double",
+            "precision": null,
+            "target": "shuffled_archive"
+          },
+          "new_save": {
+            "endian": "auto",
+            "field_name": "sf_wilsonmatrix_double",
+            "precision": null,
+            "target": "shuffled_archive"
+          },
+          "notes": "selected-field archive includes selection bitset; load with receiver fsel None recovers it",
+          "old_api": "SelectedField.save_double(sfw, fn)",
+          "selection": "selections/fsel.field",
+          "values": {
+            "numpy_dtype": "<c16",
+            "offset": 7000,
+            "raw_sha256": "f77d72ddcf63d7e069841c8d1ecfad5a73c8a54a690882a6dd8b5b175f6d07bf",
+            "shape": [
+              3,
+              1,
+              12,
+              12
+            ]
+          }
+        },
+        {
+          "dtype": "WilsonMatrix",
+          "field_name": "sf_wilsonmatrix_float",
+          "multiplicity": 1,
+          "n_bytes": 3460,
+          "new_load": {
+            "endian": "auto",
+            "field_name": "sf_wilsonmatrix_float",
+            "precision": "float",
+            "target": "shuffled_archive"
+          },
+          "new_save": {
+            "endian": "auto",
+            "field_name": "sf_wilsonmatrix_float",
+            "precision": "float",
+            "target": "shuffled_archive"
+          },
+          "old_api": "SelectedField.save_float_from_double(sfw, fn)",
+          "selection": "selections/fsel.field",
+          "values": {
+            "numpy_dtype": "<c16",
+            "offset": 7000,
+            "raw_sha256": "f77d72ddcf63d7e069841c8d1ecfad5a73c8a54a690882a6dd8b5b175f6d07bf",
+            "shape": [
+              3,
+              1,
+              12,
+              12
+            ]
+          }
+        },
+        {
+          "dtype": "RealD",
+          "field_name": "sf_reald_direct",
+          "multiplicity": 2,
+          "n_bytes": 52,
+          "new_load": {
+            "endian": "native",
+            "field_name": "sf_reald_direct",
+            "precision": null,
+            "target": "shuffled_archive"
+          },
+          "new_save": {
+            "endian": "native",
+            "field_name": "sf_reald_direct",
+            "precision": null,
+            "target": "shuffled_archive"
+          },
+          "notes": "selected-field archive includes selection bitset; load with receiver fsel None recovers it",
+          "old_api": "SelectedField.save_direct(sfw, fn)",
+          "selection": "selections/fsel.field",
+          "values": {
+            "numpy_dtype": "<f8",
+            "offset": 7100,
+            "raw_sha256": "c3c03b3315db2bcd34ce88be5b3018b26395fcbcea97fb9679fcd3f6f9ae9c9c",
+            "shape": [
+              3,
+              2
+            ]
+          }
+        },
+        {
+          "dtype": "RealD",
+          "field_name": "sf_reald_double",
+          "multiplicity": 2,
+          "n_bytes": 52,
+          "new_load": {
+            "endian": "auto",
+            "field_name": "sf_reald_double",
+            "precision": null,
+            "target": "shuffled_archive"
+          },
+          "new_save": {
+            "endian": "auto",
+            "field_name": "sf_reald_double",
+            "precision": null,
+            "target": "shuffled_archive"
+          },
+          "notes": "selected-field archive includes selection bitset; load with receiver fsel None recovers it",
+          "old_api": "SelectedField.save_double(sfw, fn)",
+          "selection": "selections/fsel.field",
+          "values": {
+            "numpy_dtype": "<f8",
+            "offset": 7100,
+            "raw_sha256": "c3c03b3315db2bcd34ce88be5b3018b26395fcbcea97fb9679fcd3f6f9ae9c9c",
+            "shape": [
+              3,
+              2
+            ]
+          }
+        },
+        {
+          "dtype": "RealD",
+          "field_name": "sf_reald_float",
+          "multiplicity": 2,
+          "n_bytes": 28,
+          "new_load": {
+            "endian": "auto",
+            "field_name": "sf_reald_float",
+            "precision": "float",
+            "target": "shuffled_archive"
+          },
+          "new_save": {
+            "endian": "auto",
+            "field_name": "sf_reald_float",
+            "precision": "float",
+            "target": "shuffled_archive"
+          },
+          "old_api": "SelectedField.save_float_from_double(sfw, fn)",
+          "selection": "selections/fsel.field",
+          "values": {
+            "numpy_dtype": "<f8",
+            "offset": 7100,
+            "raw_sha256": "c3c03b3315db2bcd34ce88be5b3018b26395fcbcea97fb9679fcd3f6f9ae9c9c",
+            "shape": [
+              3,
+              2
+            ]
+          }
+        },
+        {
+          "dtype": "Char",
+          "field_name": "sf_char_direct",
+          "multiplicity": 1,
+          "n_bytes": 7,
+          "new_load": {
+            "endian": "native",
+            "field_name": "sf_char_direct",
+            "precision": null,
+            "target": "shuffled_archive"
+          },
+          "new_save": {
+            "endian": "native",
+            "field_name": "sf_char_direct",
+            "precision": null,
+            "target": "shuffled_archive"
+          },
+          "notes": "selected-field archive includes selection bitset; load with receiver fsel None recovers it",
+          "old_api": "SelectedField.save_direct(sfw, fn)",
+          "selection": "selections/fsel.field",
+          "values": {
+            "numpy_dtype": "|i1",
+            "offset": 7200,
+            "raw_sha256": "b8c6002cb7ee3049e1d6413f98e9f075a763f1918016fbfa3469570b1dbeba7c",
+            "shape": [
+              3,
+              1
+            ]
+          }
+        },
+        {
+          "dtype": "Char",
+          "field_name": "sf_char_double",
+          "multiplicity": 1,
+          "n_bytes": 7,
+          "new_load": {
+            "endian": "auto",
+            "field_name": "sf_char_double",
+            "precision": null,
+            "target": "shuffled_archive"
+          },
+          "new_save": {
+            "endian": "auto",
+            "field_name": "sf_char_double",
+            "precision": null,
+            "target": "shuffled_archive"
+          },
+          "notes": "selected-field archive includes selection bitset; load with receiver fsel None recovers it",
+          "old_api": "SelectedField.save_double(sfw, fn)",
+          "selection": "selections/fsel.field",
+          "values": {
+            "numpy_dtype": "|i1",
+            "offset": 7200,
+            "raw_sha256": "b8c6002cb7ee3049e1d6413f98e9f075a763f1918016fbfa3469570b1dbeba7c",
+            "shape": [
+              3,
+              1
+            ]
+          }
+        },
+        {
+          "dtype": "RealD",
+          "field_name": "skip_field",
+          "multiplicity": 2,
+          "n_bytes_first": 512,
+          "n_bytes_skipped": 0,
+          "new_load": {
+            "endian": "auto",
+            "field_name": "skip_field",
+            "precision": null,
+            "target": "shuffled_archive"
+          },
+          "new_save": {
+            "endian": "auto",
+            "field_name": "skip_field",
+            "precision": "float",
+            "skip_if_exists": true,
+            "target": "shuffled_archive"
+          },
+          "notes": "existing entry must win; skipped write returns 0",
+          "old_api": "Field.save_float_from_double(sfw, fn, skip_if_exist=True) after save_double",
+          "skipped_overwrite_values": {
+            "numpy_dtype": "<f8",
+            "offset": 7400,
+            "raw_sha256": "1ac6a3886ceec7cd5839da082429b61e9f6805a2a41b3be340c4b10bc18c13ce",
+            "shape": [
+              32,
+              2
+            ]
+          },
+          "values": {
+            "numpy_dtype": "<f8",
+            "offset": 7300,
+            "raw_sha256": "f4faacb29447632cbff9a1defc2d59410f40210c4e99c9c1c340891f2d142378",
+            "shape": [
+              32,
+              2
+            ]
+          }
+        },
+        {
+          "dtype": "RealD",
+          "field_name": "skip_sfield",
+          "multiplicity": 2,
+          "n_bytes_first": 52,
+          "n_bytes_skipped": 0,
+          "new_load": {
+            "endian": "auto",
+            "field_name": "skip_sfield",
+            "precision": null,
+            "target": "shuffled_archive"
+          },
+          "new_save": {
+            "endian": "auto",
+            "field_name": "skip_sfield",
+            "precision": "float",
+            "skip_if_exists": true,
+            "target": "shuffled_archive"
+          },
+          "notes": "selected-field archive skip; existing entry wins",
+          "old_api": "SelectedField.save_float_from_double(sfw, fn, skip_if_exist=True) after save_double",
+          "selection": "selections/fsel.field",
+          "skipped_overwrite_values": {
+            "numpy_dtype": "<f8",
+            "offset": 7600,
+            "raw_sha256": "b73810d69dbaf9da94918f1da29649a3ed3fcbfbdfb326d7a06d5e8814420094",
+            "shape": [
+              3,
+              2
+            ]
+          },
+          "values": {
+            "numpy_dtype": "<f8",
+            "offset": 7500,
+            "raw_sha256": "1cca21549bde4808f337dac7252dc8608f8432b0feefbc49b04da310028e5c66",
+            "shape": [
+              3,
+              2
+            ]
+          }
+        }
+      ],
+      "files": [
+        {
+          "path": "archives/full_archive/00/0000000000",
+          "sha256": "148ce595f8da00eaed99335275bddcf3cce9210b25d6a379a2ffd41f0b63f639",
+          "size": 20680
+        },
+        {
+          "path": "archives/full_archive/geon-info.txt",
+          "sha256": "fdfd0a6a76c0c43213be4f44f372d78b70f73e2c257c7559de5081069a5912c3",
+          "size": 106
+        },
+        {
+          "path": "archives/full_archive/index.qar",
+          "sha256": "03359441e4667aefe1b472e020c2f282636ef0ee39ca816e350aaf644e5b5394",
+          "size": 973
+        },
+        {
+          "path": "archives/full_archive/index.qar.idx",
+          "sha256": "f9c8b8b6c962cec8f92583afd2c8bfea3678ca35cd47b729219a464e95399360",
+          "size": 822
+        }
+      ],
+      "id": "full_archive",
+      "list": [
+        "field_real_d_direct",
+        "field_real_d_double",
+        "field_real_d_float",
+        "field_real_f_direct",
+        "field_real_f_double",
+        "char_dense",
+        "sf_wilsonmatrix_direct",
+        "sf_wilsonmatrix_double",
+        "sf_wilsonmatrix_float",
+        "sf_reald_direct",
+        "sf_reald_double",
+        "sf_reald_float",
+        "sf_char_direct",
+        "sf_char_double",
+        "skip_field",
+        "skip_sfield"
+      ],
+      "new_size_node": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "notes": "mixed Field/SelectedField archive, sparse/dense, skip_if_exist",
+      "path": "archives/full_archive",
+      "read_as_char_expected": {
+        "char_dense": {
+          "class": "Field",
+          "ctype": "<class 'qlat_utils.types.ElemTypeChar'>",
+          "data_sha256": "50f10857fca2cac48372c812010a9773ea900c3339e173dd9c1bf42de43d509f",
+          "is_sparse": false,
+          "numpy_dtype": "|i1",
+          "shape": [
+            32,
+            1
+          ]
+        },
+        "sf_char_direct": {
+          "class": "SelectedField",
+          "ctype": "<class 'qlat_utils.types.ElemTypeChar'>",
+          "data_sha256": "b8c6002cb7ee3049e1d6413f98e9f075a763f1918016fbfa3469570b1dbeba7c",
+          "is_sparse": true,
+          "numpy_dtype": "|i1",
+          "shape": [
+            3,
+            1
+          ]
+        },
+        "sf_char_double": {
+          "class": "SelectedField",
+          "ctype": "<class 'qlat_utils.types.ElemTypeChar'>",
+          "data_sha256": "b8c6002cb7ee3049e1d6413f98e9f075a763f1918016fbfa3469570b1dbeba7c",
+          "is_sparse": true,
+          "numpy_dtype": "|i1",
+          "shape": [
+            3,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "entries": [
+        {
+          "dtype": "RealD",
+          "field_name": "field_real_d_direct",
+          "multiplicity": 2,
+          "n_bytes": 512,
+          "new_load": {
+            "endian": "native",
+            "field_name": "field_real_d_direct",
+            "precision": null,
+            "target": "shuffled_archive"
+          },
+          "new_save": {
+            "endian": "native",
+            "field_name": "field_real_d_direct",
+            "precision": null,
+            "target": "shuffled_archive"
+          },
+          "old_api": "Field.save_direct(sfw, fn)",
+          "values": {
+            "numpy_dtype": "<f8",
+            "offset": 1800,
+            "raw_sha256": "86fefd992bbb905410b4309b3bd9a3afbd4f40a7778703f5e207275e2bb96be5",
+            "shape": [
+              32,
+              2
+            ]
+          }
+        },
+        {
+          "dtype": "RealD",
+          "field_name": "nsn_sf_real_d_direct",
+          "multiplicity": 2,
+          "n_bytes": 52,
+          "new_load": {
+            "endian": "native",
+            "field_name": "nsn_sf_real_d_direct",
+            "precision": null,
+            "target": "shuffled_archive"
+          },
+          "new_save": {
+            "endian": "native",
+            "field_name": "nsn_sf_real_d_direct",
+            "precision": null,
+            "target": "shuffled_archive"
+          },
+          "old_api": "SelectedField.save_direct(sfw, fn)",
+          "selection": "selections/fsel.field",
+          "values": {
+            "numpy_dtype": "<f8",
+            "offset": 7700,
+            "raw_sha256": "42ad02a13dda5ab72865e50d56f9619c13cc791c67cfd1697dd14f31d8b36431",
+            "shape": [
+              3,
+              2
+            ]
+          }
+        },
+        {
+          "dtype": "RealD",
+          "field_name": "nsn_sf_real_d_double",
+          "multiplicity": 2,
+          "n_bytes": 52,
+          "new_load": {
+            "endian": "auto",
+            "field_name": "nsn_sf_real_d_double",
+            "precision": null,
+            "target": "shuffled_archive"
+          },
+          "new_save": {
+            "endian": "auto",
+            "field_name": "nsn_sf_real_d_double",
+            "precision": null,
+            "target": "shuffled_archive"
+          },
+          "old_api": "SelectedField.save_double(sfw, fn)",
+          "selection": "selections/fsel.field",
+          "values": {
+            "numpy_dtype": "<f8",
+            "offset": 7700,
+            "raw_sha256": "42ad02a13dda5ab72865e50d56f9619c13cc791c67cfd1697dd14f31d8b36431",
+            "shape": [
+              3,
+              2
+            ]
+          }
+        },
+        {
+          "dtype": "RealD",
+          "field_name": "nsn_sf_real_d_float",
+          "multiplicity": 2,
+          "n_bytes": 28,
+          "new_load": {
+            "endian": "auto",
+            "field_name": "nsn_sf_real_d_float",
+            "precision": "float",
+            "target": "shuffled_archive"
+          },
+          "new_save": {
+            "endian": "auto",
+            "field_name": "nsn_sf_real_d_float",
+            "precision": "float",
+            "target": "shuffled_archive"
+          },
+          "old_api": "SelectedField.save_float_from_double(sfw, fn)",
+          "selection": "selections/fsel.field",
+          "values": {
+            "numpy_dtype": "<f8",
+            "offset": 7700,
+            "raw_sha256": "42ad02a13dda5ab72865e50d56f9619c13cc791c67cfd1697dd14f31d8b36431",
+            "shape": [
+              3,
+              2
+            ]
+          }
+        }
+      ],
+      "files": [
+        {
+          "path": "archives/nsn_archive/00/0000000000",
+          "sha256": "e76ce4b3ddbff44e6eb4dc6d3a8516697049e9cf28ca4ce1b320dd4d3c9f99ce",
+          "size": 501
+        },
+        {
+          "path": "archives/nsn_archive/01/0000000001",
+          "sha256": "2c0841640d61e08890ad81d30bafb4a0a4977e7481b0eb0085e6a5c795d3e278",
+          "size": 461
+        },
+        {
+          "path": "archives/nsn_archive/02/0000000002",
+          "sha256": "6ebd6c6132397e43a208363030b27cf074a2b54d0e3a6422c109373ad76af72f",
+          "size": 421
+        },
+        {
+          "path": "archives/nsn_archive/03/0000000003",
+          "sha256": "cf4588ce132c1b17fe3419e78b5161bc87e9319f834fe7dffac7178f6a489f50",
+          "size": 421
+        },
+        {
+          "path": "archives/nsn_archive/geon-info.txt",
+          "sha256": "0e810333ce064bd176a28c8c3e4e05d35ffb361332903b621a19949d40618058",
+          "size": 106
+        },
+        {
+          "path": "archives/nsn_archive/index.qar",
+          "sha256": "cea03b3ab9e68944818441e1aa9b8712e5cfc6e3fa2ad2a3b4b1f2302f9e3b57",
+          "size": 353
+        },
+        {
+          "path": "archives/nsn_archive/index.qar.idx",
+          "sha256": "3966a511514eebd295dfc4d141788804e979bfe5516610ad971428f8e5e7e8b1",
+          "size": 224
+        }
+      ],
+      "id": "nsn_archive",
+      "list": [
+        "field_real_d_direct",
+        "nsn_sf_real_d_direct",
+        "nsn_sf_real_d_double",
+        "nsn_sf_real_d_float"
+      ],
+      "new_size_node": [
+        1,
+        1,
+        2,
+        2
+      ],
+      "notes": "archive reader/writer new_size_node=[1,1,2,2]; caller-level new_size_node must be rejected",
+      "path": "archives/nsn_archive",
+      "read_as_char_expected": {}
+    }
+  ],
+  "cpp_oracle": {
+    "compile": "old clean env mpicxx -std=c++17 -O0 -fno-strict-aliasing -I qlat/include -I qlat_utils/include -L qlat/lib -L qlat_utils/lib -lqlat -lqlat-utils",
+    "old_commit": "6c185ae3c8d79294c8f77205e23e750abb388821",
+    "old_read_probes": {
+      "4448": [
+        "4448_default_default",
+        "4448_default_explicit_nsn",
+        "4448_nsn_nsn",
+        "4448_nsn_default"
+      ],
+      "note": "all old C++ reads succeeded with maxerr=0 on single rank; explicit Coordinate(1,1,1,8) read of default-written file mirrors examples-cpp/selected-field/main.cpp",
+      "plain": [
+        "default_default",
+        "nsn_nsn",
+        "default_nsn",
+        "nsn_default"
+      ]
+    },
+    "probe_log": "tmp/field-io-baseline/selected_field_cpp/gen.log",
+    "run": "mpiexec -n 1 --oversubscribe --bind-to none ./selected_field_cpp/gen.x",
+    "source": "tmp/field-io-baseline/selected_field_cpp/gen.cpp"
+  },
+  "description": "Small representative old-code field I/O baseline fixtures for format-compatibility tests. Never regenerate with new code. Full corpus and generator live under tmp/field-io-baseline; the full manifest SHA256 is recorded below.",
+  "existing_lat_fixtures": {
+    "manifest_sha256": "af333f86cb12d8aef5f1a27be932a48935d5e563670ed17969663aa1fa18488b",
+    "note": "existing frozen corpus; do not regenerate",
+    "path": "qlat-utils/tests/data/lat_fixtures"
+  },
+  "final_signatures": {
+    "Field.load": "load(source, field_name=None, *, precision=None, endian='auto', new_size_node=None) -> int",
+    "Field.save": "save(target, field_name=None, *, precision=None, endian='auto', new_size_node=None, skip_if_exists=False) -> int",
+    "SelectedField.save": "no new_size_node; unique skip_if_exists archive-only? (SelectedField selected-format)",
+    "notes": "new_size_node local Field only, archive target/source rejects call-level; skip_if_exists archive-target only; old kw spelling was skip_if_exist"
+  },
+  "fixture_status": {
+    "archives": 2,
+    "coordinate_coordinate_d": "no old I/O baseline (old writers reject); new generic I/O uses existing layout per lead ruling, verified by qlat-ref round-trip/structural tests",
+    "full_entries": 112,
+    "old_reader_oracle": "old clean pre-redesign env only; never used by committed format tests",
+    "persistent_subset": "qlat/tests/fixtures/field-io/manifest.json",
+    "selected_points_capability": "all 23 field dtypes (final ruling); generic LatData mapping m=multiplicity, v=sizeof(M)/itemsize(base dtype), with Coordinate->Int v=4 and CoordinateD->RealD v=4; Char via LatData Char; new-API roundtrip tests, old non-coordinate bytes frozen, no old Coordinate/CoordinateD baseline",
+    "tests": [
+      "qlat/tests/test_field_io_format.py",
+      "qlat/tests/test_field_io_cps_grid.py",
+      "qlat-utils/tests/test_io_format_freeze.py"
+    ]
+  },
+  "fixtures": [
+    {
+      "category": "selected_field_cpp_nsn",
+      "dtype": "RealD",
+      "files": [
+        {
+          "path": "files/sf_RealD_cpp_4448_direct_default.sfield",
+          "sha256": "e8794eb36d9038aca8828d01ae269954877828df2999dc2406454c0c6f6620ed",
+          "size": 267
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          4,
+          4,
+          4,
+          8
+        ]
+      },
+      "id": "cpp_sf_4448_direct_default",
+      "multiplicity": 1,
+      "new_load": {
+        "api": "SelectedField.load(path, precision=..., endian=..., new_size_node=...)",
+        "endian": "native",
+        "new_size_node": null,
+        "precision": null,
+        "target": "local_path"
+      },
+      "new_save": {
+        "api": "SelectedField.save(path, precision=..., endian=..., new_size_node=...)",
+        "endian": "native",
+        "new_size_node": null,
+        "precision": null,
+        "target": "local_path"
+      },
+      "notes": "old C++ selected-field oracle; single-rank new_size_node files may be byte-identical to default; old C++ read probes in selected_field_cpp/gen.log",
+      "old_api": "C++ write_selected_field(SelectedFieldT<RealD>, path, fsel, new_size_node=None)",
+      "old_call": "old-cpp selected_field_cpp/gen.cpp total_site=[4, 4, 4, 8] points=[[0, 1, 0, 0], [1, 1, 2, 1], [2, 1, 0, 2], [3, 1, 2, 3], [0, 1, 0, 4], [1, 1, 2, 5], [2, 1, 0, 6], [3, 1, 2, 7]] mult=1 mode=direct new_size_node=None",
+      "oracle": "old-cpp-4448",
+      "selection": {
+        "fsel_file": null,
+        "note": "construct FieldSelection from the listed points",
+        "points": [
+          [
+            0,
+            1,
+            0,
+            0
+          ],
+          [
+            1,
+            1,
+            2,
+            1
+          ],
+          [
+            2,
+            1,
+            0,
+            2
+          ],
+          [
+            3,
+            1,
+            2,
+            3
+          ],
+          [
+            0,
+            1,
+            0,
+            4
+          ],
+          [
+            1,
+            1,
+            2,
+            5
+          ],
+          [
+            2,
+            1,
+            0,
+            6
+          ],
+          [
+            3,
+            1,
+            2,
+            7
+          ]
+        ]
+      },
+      "values": {
+        "numpy_dtype": "<f8",
+        "offset": 0,
+        "raw_sha256": "01f9a5a2a16fa6c936678241959de88a69fcfef90a2d59d1f17adce984875777",
+        "shape": [
+          8,
+          1
+        ]
+      }
+    },
+    {
+      "category": "selected_field_cpp_nsn",
+      "dtype": "RealD",
+      "files": [
+        {
+          "path": "files/sf_RealD_cpp_4448_direct_nsn.sfield",
+          "sha256": "e8794eb36d9038aca8828d01ae269954877828df2999dc2406454c0c6f6620ed",
+          "size": 267
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          4,
+          4,
+          4,
+          8
+        ]
+      },
+      "id": "cpp_sf_4448_direct_nsn",
+      "multiplicity": 1,
+      "new_load": {
+        "api": "SelectedField.load(path, precision=..., endian=..., new_size_node=...)",
+        "endian": "native",
+        "new_size_node": [
+          1,
+          1,
+          1,
+          8
+        ],
+        "precision": null,
+        "target": "local_path"
+      },
+      "new_save": {
+        "api": "SelectedField.save(path, precision=..., endian=..., new_size_node=...)",
+        "endian": "native",
+        "new_size_node": [
+          1,
+          1,
+          1,
+          8
+        ],
+        "precision": null,
+        "target": "local_path"
+      },
+      "notes": "old C++ selected-field oracle; single-rank new_size_node files may be byte-identical to default; old C++ read probes in selected_field_cpp/gen.log",
+      "old_api": "C++ write_selected_field(SelectedFieldT<RealD>, path, fsel, new_size_node=[1, 1, 1, 8])",
+      "old_call": "old-cpp selected_field_cpp/gen.cpp total_site=[4, 4, 4, 8] points=[[0, 1, 0, 0], [1, 1, 2, 1], [2, 1, 0, 2], [3, 1, 2, 3], [0, 1, 0, 4], [1, 1, 2, 5], [2, 1, 0, 6], [3, 1, 2, 7]] mult=1 mode=direct new_size_node=[1, 1, 1, 8]",
+      "oracle": "old-cpp-4448",
+      "selection": {
+        "fsel_file": null,
+        "note": "construct FieldSelection from the listed points",
+        "points": [
+          [
+            0,
+            1,
+            0,
+            0
+          ],
+          [
+            1,
+            1,
+            2,
+            1
+          ],
+          [
+            2,
+            1,
+            0,
+            2
+          ],
+          [
+            3,
+            1,
+            2,
+            3
+          ],
+          [
+            0,
+            1,
+            0,
+            4
+          ],
+          [
+            1,
+            1,
+            2,
+            5
+          ],
+          [
+            2,
+            1,
+            0,
+            6
+          ],
+          [
+            3,
+            1,
+            2,
+            7
+          ]
+        ]
+      },
+      "values": {
+        "numpy_dtype": "<f8",
+        "offset": 0,
+        "raw_sha256": "01f9a5a2a16fa6c936678241959de88a69fcfef90a2d59d1f17adce984875777",
+        "shape": [
+          8,
+          1
+        ]
+      }
+    },
+    {
+      "category": "selected_field_cpp_nsn",
+      "dtype": "RealD",
+      "files": [
+        {
+          "path": "files/sf_RealD_cpp_4448_double_default.sfield",
+          "sha256": "d44c9ab8cdf0f06c9702a6854c6744aa46be2fbca89080a465b013912881d9fa",
+          "size": 267
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          4,
+          4,
+          4,
+          8
+        ]
+      },
+      "id": "cpp_sf_4448_double_default",
+      "multiplicity": 1,
+      "new_load": {
+        "api": "SelectedField.load(path, precision=..., endian=..., new_size_node=...)",
+        "endian": "auto",
+        "new_size_node": null,
+        "precision": null,
+        "target": "local_path"
+      },
+      "new_save": {
+        "api": "SelectedField.save(path, precision=..., endian=..., new_size_node=...)",
+        "endian": "auto",
+        "new_size_node": null,
+        "precision": null,
+        "target": "local_path"
+      },
+      "notes": "old C++ selected-field oracle; single-rank new_size_node files may be byte-identical to default; old C++ read probes in selected_field_cpp/gen.log",
+      "old_api": "C++ write_selected_field_double(SelectedFieldT<RealD>, path, fsel, new_size_node=None)",
+      "old_call": "old-cpp selected_field_cpp/gen.cpp total_site=[4, 4, 4, 8] points=[[0, 1, 0, 0], [1, 1, 2, 1], [2, 1, 0, 2], [3, 1, 2, 3], [0, 1, 0, 4], [1, 1, 2, 5], [2, 1, 0, 6], [3, 1, 2, 7]] mult=1 mode=double new_size_node=None",
+      "oracle": "old-cpp-4448",
+      "selection": {
+        "fsel_file": null,
+        "note": "construct FieldSelection from the listed points",
+        "points": [
+          [
+            0,
+            1,
+            0,
+            0
+          ],
+          [
+            1,
+            1,
+            2,
+            1
+          ],
+          [
+            2,
+            1,
+            0,
+            2
+          ],
+          [
+            3,
+            1,
+            2,
+            3
+          ],
+          [
+            0,
+            1,
+            0,
+            4
+          ],
+          [
+            1,
+            1,
+            2,
+            5
+          ],
+          [
+            2,
+            1,
+            0,
+            6
+          ],
+          [
+            3,
+            1,
+            2,
+            7
+          ]
+        ]
+      },
+      "values": {
+        "numpy_dtype": "<f8",
+        "offset": 0,
+        "raw_sha256": "01f9a5a2a16fa6c936678241959de88a69fcfef90a2d59d1f17adce984875777",
+        "shape": [
+          8,
+          1
+        ]
+      }
+    },
+    {
+      "category": "selected_field_cpp_nsn",
+      "dtype": "RealD",
+      "files": [
+        {
+          "path": "files/sf_RealD_cpp_4448_double_nsn.sfield",
+          "sha256": "d44c9ab8cdf0f06c9702a6854c6744aa46be2fbca89080a465b013912881d9fa",
+          "size": 267
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          4,
+          4,
+          4,
+          8
+        ]
+      },
+      "id": "cpp_sf_4448_double_nsn",
+      "multiplicity": 1,
+      "new_load": {
+        "api": "SelectedField.load(path, precision=..., endian=..., new_size_node=...)",
+        "endian": "auto",
+        "new_size_node": [
+          1,
+          1,
+          1,
+          8
+        ],
+        "precision": null,
+        "target": "local_path"
+      },
+      "new_save": {
+        "api": "SelectedField.save(path, precision=..., endian=..., new_size_node=...)",
+        "endian": "auto",
+        "new_size_node": [
+          1,
+          1,
+          1,
+          8
+        ],
+        "precision": null,
+        "target": "local_path"
+      },
+      "notes": "old C++ selected-field oracle; single-rank new_size_node files may be byte-identical to default; old C++ read probes in selected_field_cpp/gen.log",
+      "old_api": "C++ write_selected_field_double(SelectedFieldT<RealD>, path, fsel, new_size_node=[1, 1, 1, 8])",
+      "old_call": "old-cpp selected_field_cpp/gen.cpp total_site=[4, 4, 4, 8] points=[[0, 1, 0, 0], [1, 1, 2, 1], [2, 1, 0, 2], [3, 1, 2, 3], [0, 1, 0, 4], [1, 1, 2, 5], [2, 1, 0, 6], [3, 1, 2, 7]] mult=1 mode=double new_size_node=[1, 1, 1, 8]",
+      "oracle": "old-cpp-4448",
+      "selection": {
+        "fsel_file": null,
+        "note": "construct FieldSelection from the listed points",
+        "points": [
+          [
+            0,
+            1,
+            0,
+            0
+          ],
+          [
+            1,
+            1,
+            2,
+            1
+          ],
+          [
+            2,
+            1,
+            0,
+            2
+          ],
+          [
+            3,
+            1,
+            2,
+            3
+          ],
+          [
+            0,
+            1,
+            0,
+            4
+          ],
+          [
+            1,
+            1,
+            2,
+            5
+          ],
+          [
+            2,
+            1,
+            0,
+            6
+          ],
+          [
+            3,
+            1,
+            2,
+            7
+          ]
+        ]
+      },
+      "values": {
+        "numpy_dtype": "<f8",
+        "offset": 0,
+        "raw_sha256": "01f9a5a2a16fa6c936678241959de88a69fcfef90a2d59d1f17adce984875777",
+        "shape": [
+          8,
+          1
+        ]
+      }
+    },
+    {
+      "category": "selected_field_cpp_nsn",
+      "dtype": "RealD",
+      "files": [
+        {
+          "path": "files/sf_RealD_cpp_4448_float_default.sfield",
+          "sha256": "8366e01a7f5a6b69658f95d81bb02e9ab6811e8320f95e32b21cc419244aa075",
+          "size": 235
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          4,
+          4,
+          4,
+          8
+        ]
+      },
+      "id": "cpp_sf_4448_float_default",
+      "multiplicity": 1,
+      "new_load": {
+        "api": "SelectedField.load(path, precision=..., endian=..., new_size_node=...)",
+        "endian": "auto",
+        "new_size_node": null,
+        "precision": "float",
+        "target": "local_path"
+      },
+      "new_save": {
+        "api": "SelectedField.save(path, precision=..., endian=..., new_size_node=...)",
+        "endian": "auto",
+        "new_size_node": null,
+        "precision": "float",
+        "target": "local_path"
+      },
+      "notes": "old C++ selected-field oracle; single-rank new_size_node files may be byte-identical to default; old C++ read probes in selected_field_cpp/gen.log",
+      "old_api": "C++ write_selected_field_float_from_double(SelectedFieldT<RealD>, path, fsel, new_size_node=None)",
+      "old_call": "old-cpp selected_field_cpp/gen.cpp total_site=[4, 4, 4, 8] points=[[0, 1, 0, 0], [1, 1, 2, 1], [2, 1, 0, 2], [3, 1, 2, 3], [0, 1, 0, 4], [1, 1, 2, 5], [2, 1, 0, 6], [3, 1, 2, 7]] mult=1 mode=float new_size_node=None",
+      "oracle": "old-cpp-4448",
+      "selection": {
+        "fsel_file": null,
+        "note": "construct FieldSelection from the listed points",
+        "points": [
+          [
+            0,
+            1,
+            0,
+            0
+          ],
+          [
+            1,
+            1,
+            2,
+            1
+          ],
+          [
+            2,
+            1,
+            0,
+            2
+          ],
+          [
+            3,
+            1,
+            2,
+            3
+          ],
+          [
+            0,
+            1,
+            0,
+            4
+          ],
+          [
+            1,
+            1,
+            2,
+            5
+          ],
+          [
+            2,
+            1,
+            0,
+            6
+          ],
+          [
+            3,
+            1,
+            2,
+            7
+          ]
+        ]
+      },
+      "values": {
+        "numpy_dtype": "<f8",
+        "offset": 0,
+        "raw_sha256": "01f9a5a2a16fa6c936678241959de88a69fcfef90a2d59d1f17adce984875777",
+        "shape": [
+          8,
+          1
+        ]
+      }
+    },
+    {
+      "category": "selected_field_cpp_nsn",
+      "dtype": "RealD",
+      "files": [
+        {
+          "path": "files/sf_RealD_cpp_4448_float_nsn.sfield",
+          "sha256": "8366e01a7f5a6b69658f95d81bb02e9ab6811e8320f95e32b21cc419244aa075",
+          "size": 235
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          4,
+          4,
+          4,
+          8
+        ]
+      },
+      "id": "cpp_sf_4448_float_nsn",
+      "multiplicity": 1,
+      "new_load": {
+        "api": "SelectedField.load(path, precision=..., endian=..., new_size_node=...)",
+        "endian": "auto",
+        "new_size_node": [
+          1,
+          1,
+          1,
+          8
+        ],
+        "precision": "float",
+        "target": "local_path"
+      },
+      "new_save": {
+        "api": "SelectedField.save(path, precision=..., endian=..., new_size_node=...)",
+        "endian": "auto",
+        "new_size_node": [
+          1,
+          1,
+          1,
+          8
+        ],
+        "precision": "float",
+        "target": "local_path"
+      },
+      "notes": "old C++ selected-field oracle; single-rank new_size_node files may be byte-identical to default; old C++ read probes in selected_field_cpp/gen.log",
+      "old_api": "C++ write_selected_field_float_from_double(SelectedFieldT<RealD>, path, fsel, new_size_node=[1, 1, 1, 8])",
+      "old_call": "old-cpp selected_field_cpp/gen.cpp total_site=[4, 4, 4, 8] points=[[0, 1, 0, 0], [1, 1, 2, 1], [2, 1, 0, 2], [3, 1, 2, 3], [0, 1, 0, 4], [1, 1, 2, 5], [2, 1, 0, 6], [3, 1, 2, 7]] mult=1 mode=float new_size_node=[1, 1, 1, 8]",
+      "oracle": "old-cpp-4448",
+      "selection": {
+        "fsel_file": null,
+        "note": "construct FieldSelection from the listed points",
+        "points": [
+          [
+            0,
+            1,
+            0,
+            0
+          ],
+          [
+            1,
+            1,
+            2,
+            1
+          ],
+          [
+            2,
+            1,
+            0,
+            2
+          ],
+          [
+            3,
+            1,
+            2,
+            3
+          ],
+          [
+            0,
+            1,
+            0,
+            4
+          ],
+          [
+            1,
+            1,
+            2,
+            5
+          ],
+          [
+            2,
+            1,
+            0,
+            6
+          ],
+          [
+            3,
+            1,
+            2,
+            7
+          ]
+        ]
+      },
+      "values": {
+        "numpy_dtype": "<f8",
+        "offset": 0,
+        "raw_sha256": "01f9a5a2a16fa6c936678241959de88a69fcfef90a2d59d1f17adce984875777",
+        "shape": [
+          8,
+          1
+        ]
+      }
+    },
+    {
+      "category": "selected_field_cpp_nsn",
+      "dtype": "RealD",
+      "files": [
+        {
+          "path": "files/sf_RealD_cpp_direct_default.sfield",
+          "sha256": "03080f6d3fe1c6edd1e3bc46af81c7bffc33f49cbf08872106f64579e4583d29",
+          "size": 251
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "cpp_sf_plain_direct_default",
+      "multiplicity": 2,
+      "new_load": {
+        "api": "SelectedField.load(path, precision=..., endian=..., new_size_node=...)",
+        "endian": "native",
+        "new_size_node": null,
+        "precision": null,
+        "target": "local_path"
+      },
+      "new_save": {
+        "api": "SelectedField.save(path, precision=..., endian=..., new_size_node=...)",
+        "endian": "native",
+        "new_size_node": null,
+        "precision": null,
+        "target": "local_path"
+      },
+      "notes": "old C++ selected-field oracle; single-rank new_size_node files may be byte-identical to default; old C++ read probes in selected_field_cpp/gen.log",
+      "old_api": "C++ write_selected_field(SelectedFieldT<RealD>, path, fsel, new_size_node=None)",
+      "old_call": "old-cpp selected_field_cpp/gen.cpp total_site=[2, 2, 2, 4] points=[[0, 0, 0, 0], [1, 0, 1, 1], [1, 1, 2, 0]] mult=2 mode=direct new_size_node=None",
+      "oracle": "old-cpp-4448",
+      "selection": {
+        "fsel_file": "selections/fsel.field",
+        "note": "construct FieldSelection from the listed points",
+        "points": [
+          [
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            1,
+            0,
+            1,
+            1
+          ],
+          [
+            1,
+            1,
+            2,
+            0
+          ]
+        ]
+      },
+      "values": {
+        "numpy_dtype": "<f8",
+        "offset": 0,
+        "raw_sha256": "1c754207aece0a0aec12ed5e278ce0debc40f655b5c90b3968a50dcc46838453",
+        "shape": [
+          3,
+          2
+        ]
+      }
+    },
+    {
+      "category": "selected_field_cpp_nsn",
+      "dtype": "RealD",
+      "files": [
+        {
+          "path": "files/sf_RealD_cpp_direct_nsn.sfield",
+          "sha256": "03080f6d3fe1c6edd1e3bc46af81c7bffc33f49cbf08872106f64579e4583d29",
+          "size": 251
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "cpp_sf_plain_direct_nsn",
+      "multiplicity": 2,
+      "new_load": {
+        "api": "SelectedField.load(path, precision=..., endian=..., new_size_node=...)",
+        "endian": "native",
+        "new_size_node": null,
+        "precision": null,
+        "target": "local_path"
+      },
+      "new_save": {
+        "api": "SelectedField.save(path, precision=..., endian=..., new_size_node=...)",
+        "endian": "native",
+        "new_size_node": null,
+        "precision": null,
+        "target": "local_path"
+      },
+      "notes": "old C++ selected-field oracle; single-rank new_size_node files may be byte-identical to default; old C++ read probes in selected_field_cpp/gen.log",
+      "old_api": "C++ write_selected_field(SelectedFieldT<RealD>, path, fsel, new_size_node=None)",
+      "old_call": "old-cpp selected_field_cpp/gen.cpp total_site=[2, 2, 2, 4] points=[[0, 0, 0, 0], [1, 0, 1, 1], [1, 1, 2, 0]] mult=2 mode=direct new_size_node=None",
+      "oracle": "old-cpp-4448",
+      "selection": {
+        "fsel_file": "selections/fsel.field",
+        "note": "construct FieldSelection from the listed points",
+        "points": [
+          [
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            1,
+            0,
+            1,
+            1
+          ],
+          [
+            1,
+            1,
+            2,
+            0
+          ]
+        ]
+      },
+      "values": {
+        "numpy_dtype": "<f8",
+        "offset": 0,
+        "raw_sha256": "1c754207aece0a0aec12ed5e278ce0debc40f655b5c90b3968a50dcc46838453",
+        "shape": [
+          3,
+          2
+        ]
+      }
+    },
+    {
+      "category": "selected_field_cpp_nsn",
+      "dtype": "RealD",
+      "files": [
+        {
+          "path": "files/sf_RealD_cpp_double_default.sfield",
+          "sha256": "7664b11e6e6fdf62d9062b28935a6022221fb49f5f6ca12fe30799e9f1460df8",
+          "size": 251
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "cpp_sf_plain_double_default",
+      "multiplicity": 2,
+      "new_load": {
+        "api": "SelectedField.load(path, precision=..., endian=..., new_size_node=...)",
+        "endian": "auto",
+        "new_size_node": null,
+        "precision": null,
+        "target": "local_path"
+      },
+      "new_save": {
+        "api": "SelectedField.save(path, precision=..., endian=..., new_size_node=...)",
+        "endian": "auto",
+        "new_size_node": null,
+        "precision": null,
+        "target": "local_path"
+      },
+      "notes": "old C++ selected-field oracle; single-rank new_size_node files may be byte-identical to default; old C++ read probes in selected_field_cpp/gen.log",
+      "old_api": "C++ write_selected_field_double(SelectedFieldT<RealD>, path, fsel, new_size_node=None)",
+      "old_call": "old-cpp selected_field_cpp/gen.cpp total_site=[2, 2, 2, 4] points=[[0, 0, 0, 0], [1, 0, 1, 1], [1, 1, 2, 0]] mult=2 mode=double new_size_node=None",
+      "oracle": "old-cpp-4448",
+      "selection": {
+        "fsel_file": "selections/fsel.field",
+        "note": "construct FieldSelection from the listed points",
+        "points": [
+          [
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            1,
+            0,
+            1,
+            1
+          ],
+          [
+            1,
+            1,
+            2,
+            0
+          ]
+        ]
+      },
+      "values": {
+        "numpy_dtype": "<f8",
+        "offset": 0,
+        "raw_sha256": "1c754207aece0a0aec12ed5e278ce0debc40f655b5c90b3968a50dcc46838453",
+        "shape": [
+          3,
+          2
+        ]
+      }
+    },
+    {
+      "category": "selected_field_cpp_nsn",
+      "dtype": "RealD",
+      "files": [
+        {
+          "path": "files/sf_RealD_cpp_double_nsn.sfield",
+          "sha256": "7664b11e6e6fdf62d9062b28935a6022221fb49f5f6ca12fe30799e9f1460df8",
+          "size": 251
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "cpp_sf_plain_double_nsn",
+      "multiplicity": 2,
+      "new_load": {
+        "api": "SelectedField.load(path, precision=..., endian=..., new_size_node=...)",
+        "endian": "auto",
+        "new_size_node": null,
+        "precision": null,
+        "target": "local_path"
+      },
+      "new_save": {
+        "api": "SelectedField.save(path, precision=..., endian=..., new_size_node=...)",
+        "endian": "auto",
+        "new_size_node": null,
+        "precision": null,
+        "target": "local_path"
+      },
+      "notes": "old C++ selected-field oracle; single-rank new_size_node files may be byte-identical to default; old C++ read probes in selected_field_cpp/gen.log",
+      "old_api": "C++ write_selected_field_double(SelectedFieldT<RealD>, path, fsel, new_size_node=None)",
+      "old_call": "old-cpp selected_field_cpp/gen.cpp total_site=[2, 2, 2, 4] points=[[0, 0, 0, 0], [1, 0, 1, 1], [1, 1, 2, 0]] mult=2 mode=double new_size_node=None",
+      "oracle": "old-cpp-4448",
+      "selection": {
+        "fsel_file": "selections/fsel.field",
+        "note": "construct FieldSelection from the listed points",
+        "points": [
+          [
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            1,
+            0,
+            1,
+            1
+          ],
+          [
+            1,
+            1,
+            2,
+            0
+          ]
+        ]
+      },
+      "values": {
+        "numpy_dtype": "<f8",
+        "offset": 0,
+        "raw_sha256": "1c754207aece0a0aec12ed5e278ce0debc40f655b5c90b3968a50dcc46838453",
+        "shape": [
+          3,
+          2
+        ]
+      }
+    },
+    {
+      "category": "selected_field_cpp_nsn",
+      "dtype": "RealD",
+      "files": [
+        {
+          "path": "files/sf_RealD_cpp_float_default.sfield",
+          "sha256": "4acee7a76217d9b2515f94c68a672a279146fcfb0c66b26087e67271458298a0",
+          "size": 227
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "cpp_sf_plain_float_default",
+      "multiplicity": 2,
+      "new_load": {
+        "api": "SelectedField.load(path, precision=..., endian=..., new_size_node=...)",
+        "endian": "auto",
+        "new_size_node": null,
+        "precision": "float",
+        "target": "local_path"
+      },
+      "new_save": {
+        "api": "SelectedField.save(path, precision=..., endian=..., new_size_node=...)",
+        "endian": "auto",
+        "new_size_node": null,
+        "precision": "float",
+        "target": "local_path"
+      },
+      "notes": "old C++ selected-field oracle; single-rank new_size_node files may be byte-identical to default; old C++ read probes in selected_field_cpp/gen.log",
+      "old_api": "C++ write_selected_field_float_from_double(SelectedFieldT<RealD>, path, fsel, new_size_node=None)",
+      "old_call": "old-cpp selected_field_cpp/gen.cpp total_site=[2, 2, 2, 4] points=[[0, 0, 0, 0], [1, 0, 1, 1], [1, 1, 2, 0]] mult=2 mode=float new_size_node=None",
+      "oracle": "old-cpp-4448",
+      "selection": {
+        "fsel_file": "selections/fsel.field",
+        "note": "construct FieldSelection from the listed points",
+        "points": [
+          [
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            1,
+            0,
+            1,
+            1
+          ],
+          [
+            1,
+            1,
+            2,
+            0
+          ]
+        ]
+      },
+      "values": {
+        "numpy_dtype": "<f8",
+        "offset": 0,
+        "raw_sha256": "1c754207aece0a0aec12ed5e278ce0debc40f655b5c90b3968a50dcc46838453",
+        "shape": [
+          3,
+          2
+        ]
+      }
+    },
+    {
+      "category": "selected_field_cpp_nsn",
+      "dtype": "RealD",
+      "files": [
+        {
+          "path": "files/sf_RealD_cpp_float_nsn.sfield",
+          "sha256": "4acee7a76217d9b2515f94c68a672a279146fcfb0c66b26087e67271458298a0",
+          "size": 227
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "cpp_sf_plain_float_nsn",
+      "multiplicity": 2,
+      "new_load": {
+        "api": "SelectedField.load(path, precision=..., endian=..., new_size_node=...)",
+        "endian": "auto",
+        "new_size_node": null,
+        "precision": "float",
+        "target": "local_path"
+      },
+      "new_save": {
+        "api": "SelectedField.save(path, precision=..., endian=..., new_size_node=...)",
+        "endian": "auto",
+        "new_size_node": null,
+        "precision": "float",
+        "target": "local_path"
+      },
+      "notes": "old C++ selected-field oracle; single-rank new_size_node files may be byte-identical to default; old C++ read probes in selected_field_cpp/gen.log",
+      "old_api": "C++ write_selected_field_float_from_double(SelectedFieldT<RealD>, path, fsel, new_size_node=None)",
+      "old_call": "old-cpp selected_field_cpp/gen.cpp total_site=[2, 2, 2, 4] points=[[0, 0, 0, 0], [1, 0, 1, 1], [1, 1, 2, 0]] mult=2 mode=float new_size_node=None",
+      "oracle": "old-cpp-4448",
+      "selection": {
+        "fsel_file": "selections/fsel.field",
+        "note": "construct FieldSelection from the listed points",
+        "points": [
+          [
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            1,
+            0,
+            1,
+            1
+          ],
+          [
+            1,
+            1,
+            2,
+            0
+          ]
+        ]
+      },
+      "values": {
+        "numpy_dtype": "<f8",
+        "offset": 0,
+        "raw_sha256": "1c754207aece0a0aec12ed5e278ce0debc40f655b5c90b3968a50dcc46838453",
+        "shape": [
+          3,
+          2
+        ]
+      }
+    },
+    {
+      "category": "cps_prop",
+      "dtype": "WilsonMatrix",
+      "files": [
+        {
+          "path": "files/cps_prop_double.cps.field",
+          "sha256": "e7e3ddfd8d145e17a458a7ab0a5dacfa41166c48b058fd61667f60fa6917c633",
+          "size": 178936
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "cps_prop_double",
+      "multiplicity": 1,
+      "new_load": {
+        "api": "qlat_cps.load_cps_prop_double(prop, path)",
+        "target": "local_path"
+      },
+      "new_save": {
+        "api": "qlat_cps.save_cps_prop_double(prop, path)",
+        "target": "local_path"
+      },
+      "notes": "old CPS QIO propagator format; old env began with -qmp-geom 1 1 1 1",
+      "old_api": "qlat_cps.save_cps_prop_double(prop, path) [old typed FieldT<WilsonMatrix>]",
+      "old_call": "Prop(geo).save_cps_prop_double -> files/cps_prop_double.cps.field",
+      "old_load_maxdiff": 0.0,
+      "values": {
+        "numpy_dtype": "<c16",
+        "offset": 0,
+        "raw_sha256": "0cb5e31bd26934f4d17892b04b41f7426d8b44e20a4ea2cbd840371b3a1ad3f5",
+        "shape": [
+          32,
+          1,
+          12,
+          12
+        ]
+      }
+    },
+    {
+      "category": "field_local",
+      "dtype": "Char",
+      "files": [
+        {
+          "path": "files/field_Char_direct.field",
+          "sha256": "19d0df0060f8c62085fbbb16fd66c424cbe79097613ed04898c9db19af152e36",
+          "size": 208
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "field_Char_direct",
+      "multiplicity": 1,
+      "new_load": {
+        "endian": "native",
+        "precision": null,
+        "target": "local_path"
+      },
+      "new_save": {
+        "endian": "native",
+        "precision": null,
+        "target": "local_path"
+      },
+      "notes": "",
+      "old_api": "Field.save_direct(path)",
+      "old_call": "Field(Char, geo, 1).save_direct(path) -> 32",
+      "values": {
+        "numpy_dtype": "|i1",
+        "offset": 2200,
+        "raw_sha256": "50f10857fca2cac48372c812010a9773ea900c3339e173dd9c1bf42de43d509f",
+        "shape": [
+          32,
+          1
+        ]
+      }
+    },
+    {
+      "category": "field_local",
+      "dtype": "Char",
+      "files": [
+        {
+          "path": "files/field_Char_double.field",
+          "sha256": "19d0df0060f8c62085fbbb16fd66c424cbe79097613ed04898c9db19af152e36",
+          "size": 208
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "field_Char_double",
+      "multiplicity": 1,
+      "new_load": {
+        "endian": "auto",
+        "precision": null,
+        "target": "local_path"
+      },
+      "new_save": {
+        "endian": "auto",
+        "precision": null,
+        "target": "local_path"
+      },
+      "notes": "native storage precision; old save_64 uses big_64 tag",
+      "old_api": "Field.save_double(path) (alias save_64)",
+      "old_call": "Field(Char, geo, 1).save_double(path) -> 32",
+      "values": {
+        "numpy_dtype": "|i1",
+        "offset": 2200,
+        "raw_sha256": "50f10857fca2cac48372c812010a9773ea900c3339e173dd9c1bf42de43d509f",
+        "shape": [
+          32,
+          1
+        ]
+      }
+    },
+    {
+      "category": "field_local",
+      "dtype": "ColorMatrix",
+      "files": [
+        {
+          "path": "files/field_ColorMatrix_direct.field",
+          "sha256": "99cda313d4c655a9adac49fd8ad9850c246d76c363a2326380d557f68b56dfec",
+          "size": 4786
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "field_ColorMatrix_direct",
+      "multiplicity": 1,
+      "new_load": {
+        "endian": "native",
+        "precision": null,
+        "target": "local_path"
+      },
+      "new_save": {
+        "endian": "native",
+        "precision": null,
+        "target": "local_path"
+      },
+      "notes": "",
+      "old_api": "Field.save_direct(path)",
+      "old_call": "Field(ColorMatrix, geo, 1).save_direct(path) -> 4608",
+      "values": {
+        "numpy_dtype": "<c16",
+        "offset": 1000,
+        "raw_sha256": "c6b0a0d9b1c8f934773039d1dcdb8a2c1449957886972175ac25281692992f75",
+        "shape": [
+          32,
+          1,
+          3,
+          3
+        ]
+      }
+    },
+    {
+      "category": "field_local",
+      "dtype": "ColorMatrix",
+      "files": [
+        {
+          "path": "files/field_ColorMatrix_double.field",
+          "sha256": "c86866fea56c4918d7cfd05f3e3e4c2fff40d9b5bdb64d2434edfd6b13b5a128",
+          "size": 4786
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "field_ColorMatrix_double",
+      "multiplicity": 1,
+      "new_load": {
+        "endian": "auto",
+        "precision": null,
+        "target": "local_path"
+      },
+      "new_save": {
+        "endian": "auto",
+        "precision": null,
+        "target": "local_path"
+      },
+      "notes": "native storage precision; old save_64 uses big_64 tag",
+      "old_api": "Field.save_double(path) (alias save_64)",
+      "old_call": "Field(ColorMatrix, geo, 1).save_double(path) -> 4608",
+      "values": {
+        "numpy_dtype": "<c16",
+        "offset": 1000,
+        "raw_sha256": "c6b0a0d9b1c8f934773039d1dcdb8a2c1449957886972175ac25281692992f75",
+        "shape": [
+          32,
+          1,
+          3,
+          3
+        ]
+      }
+    },
+    {
+      "category": "field_local",
+      "dtype": "ComplexD",
+      "files": [
+        {
+          "path": "files/field_ComplexD_big.field",
+          "sha256": "181534c4c196a5ff0cdc15be7d5d79546ea5bb6f99eb57958c542621986854c2",
+          "size": 689
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "field_ComplexD_big",
+      "multiplicity": 1,
+      "new_load": {
+        "endian": "big",
+        "precision": null,
+        "target": "local_path"
+      },
+      "new_save": {
+        "endian": "big",
+        "precision": null,
+        "target": "local_path"
+      },
+      "notes": "old explicit endian tag big_64",
+      "old_api": "Field.copy().to_from_endianness('big_64')+save_direct",
+      "old_call": "Field(ComplexD, geo, 1).copy()... -> 512",
+      "values": {
+        "numpy_dtype": "<c16",
+        "offset": 1600,
+        "raw_sha256": "12147b35c5a2fedcadd48842b0479ff2838a6acf1c00cc85b593c51a77e19452",
+        "shape": [
+          32,
+          1
+        ]
+      }
+    },
+    {
+      "category": "field_local",
+      "dtype": "ComplexD",
+      "files": [
+        {
+          "path": "files/field_ComplexD_direct.field",
+          "sha256": "a326a901a71fa581d7200060bd8d63bf780fb3add62b4e799b73e851ad74d3cb",
+          "size": 689
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "field_ComplexD_direct",
+      "multiplicity": 1,
+      "new_load": {
+        "endian": "native",
+        "precision": null,
+        "target": "local_path"
+      },
+      "new_save": {
+        "endian": "native",
+        "precision": null,
+        "target": "local_path"
+      },
+      "notes": "",
+      "old_api": "Field.save_direct(path)",
+      "old_call": "Field(ComplexD, geo, 1).save_direct(path) -> 512",
+      "values": {
+        "numpy_dtype": "<c16",
+        "offset": 1600,
+        "raw_sha256": "12147b35c5a2fedcadd48842b0479ff2838a6acf1c00cc85b593c51a77e19452",
+        "shape": [
+          32,
+          1
+        ]
+      }
+    },
+    {
+      "category": "field_local",
+      "dtype": "ComplexD",
+      "files": [
+        {
+          "path": "files/field_ComplexD_double.field",
+          "sha256": "181534c4c196a5ff0cdc15be7d5d79546ea5bb6f99eb57958c542621986854c2",
+          "size": 689
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "field_ComplexD_double",
+      "multiplicity": 1,
+      "new_load": {
+        "endian": "auto",
+        "precision": null,
+        "target": "local_path"
+      },
+      "new_save": {
+        "endian": "auto",
+        "precision": null,
+        "target": "local_path"
+      },
+      "notes": "native storage precision; old save_64 uses big_64 tag",
+      "old_api": "Field.save_double(path) (alias save_64)",
+      "old_call": "Field(ComplexD, geo, 1).save_double(path) -> 512",
+      "values": {
+        "numpy_dtype": "<c16",
+        "offset": 1600,
+        "raw_sha256": "12147b35c5a2fedcadd48842b0479ff2838a6acf1c00cc85b593c51a77e19452",
+        "shape": [
+          32,
+          1
+        ]
+      }
+    },
+    {
+      "category": "field_local",
+      "dtype": "ComplexD",
+      "files": [
+        {
+          "path": "files/field_ComplexD_float.field",
+          "sha256": "bef2a63c7f5a7dc1b12fa206b2ad288b9f656d9b64cd52de61aca17f79fc9ccc",
+          "size": 432
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "field_ComplexD_float",
+      "multiplicity": 1,
+      "new_load": {
+        "endian": "auto",
+        "precision": "float",
+        "target": "local_path"
+      },
+      "new_save": {
+        "endian": "auto",
+        "precision": "float",
+        "target": "local_path"
+      },
+      "notes": "raw float-word conversion; multiplicity rescaled in stored file",
+      "old_api": "Field.save_float_from_double(path)",
+      "old_call": "Field(ComplexD, geo, 1).save_float_from_double(path) -> 256",
+      "values": {
+        "numpy_dtype": "<c16",
+        "offset": 1600,
+        "raw_sha256": "12147b35c5a2fedcadd48842b0479ff2838a6acf1c00cc85b593c51a77e19452",
+        "shape": [
+          32,
+          1
+        ]
+      }
+    },
+    {
+      "category": "field_local",
+      "dtype": "ComplexD",
+      "files": [
+        {
+          "path": "files/field_ComplexD_little.field",
+          "sha256": "a326a901a71fa581d7200060bd8d63bf780fb3add62b4e799b73e851ad74d3cb",
+          "size": 689
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "field_ComplexD_little",
+      "multiplicity": 1,
+      "new_load": {
+        "endian": "little",
+        "precision": null,
+        "target": "local_path"
+      },
+      "new_save": {
+        "endian": "little",
+        "precision": null,
+        "target": "local_path"
+      },
+      "notes": "old explicit endian tag little_64",
+      "old_api": "Field.copy().to_from_endianness('little_64')+save_direct",
+      "old_call": "Field(ComplexD, geo, 1).copy()... -> 512",
+      "values": {
+        "numpy_dtype": "<c16",
+        "offset": 1600,
+        "raw_sha256": "12147b35c5a2fedcadd48842b0479ff2838a6acf1c00cc85b593c51a77e19452",
+        "shape": [
+          32,
+          1
+        ]
+      }
+    },
+    {
+      "category": "field_local",
+      "dtype": "ComplexF",
+      "files": [
+        {
+          "path": "files/field_ComplexF_direct.field",
+          "sha256": "68c32575ec741398434c162baee15d5554e5e9ba3b93f5454dfff5e8414816af",
+          "size": 432
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "field_ComplexF_direct",
+      "multiplicity": 1,
+      "new_load": {
+        "endian": "native",
+        "precision": null,
+        "target": "local_path"
+      },
+      "new_save": {
+        "endian": "native",
+        "precision": null,
+        "target": "local_path"
+      },
+      "notes": "",
+      "old_api": "Field.save_direct(path)",
+      "old_call": "Field(ComplexF, geo, 1).save_direct(path) -> 256",
+      "values": {
+        "numpy_dtype": "<c8",
+        "offset": 1700,
+        "raw_sha256": "a277ee48bc3bfdff1b00e2514d9abcea72dd176a2bc2038b7ad0b9de7b2c1f29",
+        "shape": [
+          32,
+          1
+        ]
+      }
+    },
+    {
+      "category": "field_local",
+      "dtype": "ComplexF",
+      "files": [
+        {
+          "path": "files/field_ComplexF_double.field",
+          "sha256": "716fa278124376f8439ce57591100e46930cb806ad7db6530cf901c59e2c9326",
+          "size": 432
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "field_ComplexF_double",
+      "multiplicity": 1,
+      "new_load": {
+        "endian": "auto",
+        "precision": null,
+        "target": "local_path"
+      },
+      "new_save": {
+        "endian": "auto",
+        "precision": null,
+        "target": "local_path"
+      },
+      "notes": "native storage precision; old save_64 uses big_64 tag",
+      "old_api": "Field.save_double(path) (alias save_64)",
+      "old_call": "Field(ComplexF, geo, 1).save_double(path) -> 256",
+      "values": {
+        "numpy_dtype": "<c8",
+        "offset": 1700,
+        "raw_sha256": "a277ee48bc3bfdff1b00e2514d9abcea72dd176a2bc2038b7ad0b9de7b2c1f29",
+        "shape": [
+          32,
+          1
+        ]
+      }
+    },
+    {
+      "category": "field_local",
+      "dtype": "Int",
+      "files": [
+        {
+          "path": "files/field_Int_direct.field",
+          "sha256": "074ac41acad593ae564b7a4e651829464c800025bf1f8b3ed2a398bbafe17702",
+          "size": 304
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "field_Int_direct",
+      "multiplicity": 1,
+      "new_load": {
+        "endian": "native",
+        "precision": null,
+        "target": "local_path"
+      },
+      "new_save": {
+        "endian": "native",
+        "precision": null,
+        "target": "local_path"
+      },
+      "notes": "",
+      "old_api": "Field.save_direct(path)",
+      "old_call": "Field(Int, geo, 1).save_direct(path) -> 128",
+      "values": {
+        "numpy_dtype": "<i4",
+        "offset": 2100,
+        "raw_sha256": "d1f5224d36cf9cae9b002b71c2d2bc8dee4ef5c5c1d5fd46f03c28c2fadbdee6",
+        "shape": [
+          32,
+          1
+        ]
+      }
+    },
+    {
+      "category": "field_local",
+      "dtype": "Int",
+      "files": [
+        {
+          "path": "files/field_Int_double.field",
+          "sha256": "d8ea52bd4eea4f22a51be9c197de4b555c65193e33e63c5e993752086e663651",
+          "size": 304
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "field_Int_double",
+      "multiplicity": 1,
+      "new_load": {
+        "endian": "auto",
+        "precision": null,
+        "target": "local_path"
+      },
+      "new_save": {
+        "endian": "auto",
+        "precision": null,
+        "target": "local_path"
+      },
+      "notes": "native storage precision; old save_64 uses big_64 tag",
+      "old_api": "Field.save_double(path) (alias save_64)",
+      "old_call": "Field(Int, geo, 1).save_double(path) -> 128",
+      "values": {
+        "numpy_dtype": "<i4",
+        "offset": 2100,
+        "raw_sha256": "d1f5224d36cf9cae9b002b71c2d2bc8dee4ef5c5c1d5fd46f03c28c2fadbdee6",
+        "shape": [
+          32,
+          1
+        ]
+      }
+    },
+    {
+      "category": "field_local",
+      "dtype": "Long",
+      "files": [
+        {
+          "path": "files/field_Long_direct.field",
+          "sha256": "421f30e4c5244bb72efd8acbb215a4dbaca17d67ebf2bc2c6f6c2b7343f4db9e",
+          "size": 432
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "field_Long_direct",
+      "multiplicity": 1,
+      "new_load": {
+        "endian": "native",
+        "precision": null,
+        "target": "local_path"
+      },
+      "new_save": {
+        "endian": "native",
+        "precision": null,
+        "target": "local_path"
+      },
+      "notes": "",
+      "old_api": "Field.save_direct(path)",
+      "old_call": "Field(Long, geo, 1).save_direct(path) -> 256",
+      "values": {
+        "numpy_dtype": "<i8",
+        "offset": 2000,
+        "raw_sha256": "2ba651a102f5774eafe2532e67dd31810051d869a4075ae90773cc08cf5c5797",
+        "shape": [
+          32,
+          1
+        ]
+      }
+    },
+    {
+      "category": "field_local",
+      "dtype": "Long",
+      "files": [
+        {
+          "path": "files/field_Long_double.field",
+          "sha256": "0cbbea155d2cd4f4e7923e3e11a77abfc7f4325c3bac500dcc822f0044a8ee68",
+          "size": 432
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "field_Long_double",
+      "multiplicity": 1,
+      "new_load": {
+        "endian": "auto",
+        "precision": null,
+        "target": "local_path"
+      },
+      "new_save": {
+        "endian": "auto",
+        "precision": null,
+        "target": "local_path"
+      },
+      "notes": "native storage precision; old save_64 uses big_64 tag",
+      "old_api": "Field.save_double(path) (alias save_64)",
+      "old_call": "Field(Long, geo, 1).save_double(path) -> 256",
+      "values": {
+        "numpy_dtype": "<i8",
+        "offset": 2000,
+        "raw_sha256": "2ba651a102f5774eafe2532e67dd31810051d869a4075ae90773cc08cf5c5797",
+        "shape": [
+          32,
+          1
+        ]
+      }
+    },
+    {
+      "category": "field_local",
+      "dtype": "RealD",
+      "files": [
+        {
+          "path": "files/field_RealD_big.field",
+          "sha256": "7fe86f3ad499fc0efea71a146d5c91b2fd3f0f9f9795b768e8f082ae3ad69a7c",
+          "size": 688
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "field_RealD_big",
+      "multiplicity": 2,
+      "new_load": {
+        "endian": "big",
+        "precision": null,
+        "target": "local_path"
+      },
+      "new_save": {
+        "endian": "big",
+        "precision": null,
+        "target": "local_path"
+      },
+      "notes": "old explicit endian tag big_64",
+      "old_api": "Field.copy().to_from_endianness('big_64')+save_direct",
+      "old_call": "Field(RealD, geo, 2).copy()... -> 512",
+      "values": {
+        "numpy_dtype": "<f8",
+        "offset": 1800,
+        "raw_sha256": "86fefd992bbb905410b4309b3bd9a3afbd4f40a7778703f5e207275e2bb96be5",
+        "shape": [
+          32,
+          2
+        ]
+      }
+    },
+    {
+      "category": "field_local",
+      "dtype": "RealD",
+      "files": [
+        {
+          "path": "files/field_RealD_direct.field",
+          "sha256": "cfc9d7d7f86eaa7ddb7a748fad46192f9bc53fe7d1f7e7f9cc84b31a79d9206b",
+          "size": 688
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "field_RealD_direct",
+      "multiplicity": 2,
+      "new_load": {
+        "endian": "native",
+        "precision": null,
+        "target": "local_path"
+      },
+      "new_save": {
+        "endian": "native",
+        "precision": null,
+        "target": "local_path"
+      },
+      "notes": "",
+      "old_api": "Field.save_direct(path)",
+      "old_call": "Field(RealD, geo, 2).save_direct(path) -> 512",
+      "values": {
+        "numpy_dtype": "<f8",
+        "offset": 1800,
+        "raw_sha256": "86fefd992bbb905410b4309b3bd9a3afbd4f40a7778703f5e207275e2bb96be5",
+        "shape": [
+          32,
+          2
+        ]
+      }
+    },
+    {
+      "category": "field_local_nsn",
+      "dtype": "RealD",
+      "files": [
+        {
+          "path": "files/field_RealD_direct_nsn/00/0000000000",
+          "sha256": "057f2b819293364705e1006566c8c150a48f9b00116b00d3e69359fa1544e8e4",
+          "size": 256
+        },
+        {
+          "path": "files/field_RealD_direct_nsn/01/0000000001",
+          "sha256": "d93414410b53025e5f8e8ec733d46458b3e56873a53106dbb76665c4f3bebf1b",
+          "size": 256
+        },
+        {
+          "path": "files/field_RealD_direct_nsn/checkpoint",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "size": 0
+        },
+        {
+          "path": "files/field_RealD_direct_nsn/checksums.txt",
+          "sha256": "cfd1e5f6a4c50122d8f2192cce2b0c7414a69245301ac148014283f3dc3cf3c7",
+          "size": 28
+        },
+        {
+          "path": "files/field_RealD_direct_nsn/geo-info.txt",
+          "sha256": "32cbbef9bf8bef330c381f9402b962141421657ef86408b626efc2ee5a1bb049",
+          "size": 371
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "field_RealD_direct_nsn",
+      "multiplicity": 2,
+      "new_load": {
+        "endian": "native",
+        "new_size_node": null,
+        "note": "auto-detect",
+        "precision": null,
+        "target": "local_path"
+      },
+      "new_save": {
+        "endian": "native",
+        "new_size_node": [
+          1,
+          1,
+          1,
+          2
+        ],
+        "precision": null,
+        "target": "local_path"
+      },
+      "notes": "distributed/QAR directory layout; new_size_node is local Field-only; load auto-detects",
+      "old_api": "Field.write_direct(path, new_size_node) [dist_write_field]",
+      "old_call": "Field(RealD, geo, 2).write_direct(path, Coordinate([1,1,1,2])) -> 512",
+      "values": {
+        "numpy_dtype": "<f8",
+        "offset": 1800,
+        "raw_sha256": "86fefd992bbb905410b4309b3bd9a3afbd4f40a7778703f5e207275e2bb96be5",
+        "shape": [
+          32,
+          2
+        ]
+      }
+    },
+    {
+      "category": "field_local",
+      "dtype": "RealD",
+      "files": [
+        {
+          "path": "files/field_RealD_double.field",
+          "sha256": "7fe86f3ad499fc0efea71a146d5c91b2fd3f0f9f9795b768e8f082ae3ad69a7c",
+          "size": 688
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "field_RealD_double",
+      "multiplicity": 2,
+      "new_load": {
+        "endian": "auto",
+        "precision": null,
+        "target": "local_path"
+      },
+      "new_save": {
+        "endian": "auto",
+        "precision": null,
+        "target": "local_path"
+      },
+      "notes": "native storage precision; old save_64 uses big_64 tag",
+      "old_api": "Field.save_double(path) (alias save_64)",
+      "old_call": "Field(RealD, geo, 2).save_double(path) -> 512",
+      "values": {
+        "numpy_dtype": "<f8",
+        "offset": 1800,
+        "raw_sha256": "86fefd992bbb905410b4309b3bd9a3afbd4f40a7778703f5e207275e2bb96be5",
+        "shape": [
+          32,
+          2
+        ]
+      }
+    },
+    {
+      "category": "field_local",
+      "dtype": "RealD",
+      "files": [
+        {
+          "path": "files/field_RealD_float.field",
+          "sha256": "0fabba4d643e171cd8ff8a8df1bc793f1e1e498bce0267481c46c272802b017b",
+          "size": 432
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "field_RealD_float",
+      "multiplicity": 2,
+      "new_load": {
+        "endian": "auto",
+        "precision": "float",
+        "target": "local_path"
+      },
+      "new_save": {
+        "endian": "auto",
+        "precision": "float",
+        "target": "local_path"
+      },
+      "notes": "raw float-word conversion; multiplicity rescaled in stored file",
+      "old_api": "Field.save_float_from_double(path)",
+      "old_call": "Field(RealD, geo, 2).save_float_from_double(path) -> 256",
+      "values": {
+        "numpy_dtype": "<f8",
+        "offset": 1800,
+        "raw_sha256": "86fefd992bbb905410b4309b3bd9a3afbd4f40a7778703f5e207275e2bb96be5",
+        "shape": [
+          32,
+          2
+        ]
+      }
+    },
+    {
+      "category": "field_local",
+      "dtype": "RealD",
+      "files": [
+        {
+          "path": "files/field_RealD_float_little.field",
+          "sha256": "c7d1d806b16f6c12e08ed2a80bed8d0deb2bdfe3a8a71c35e9ca983d5769452b",
+          "size": 432
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "field_RealD_float_little",
+      "multiplicity": 2,
+      "new_load": {
+        "endian": "little",
+        "precision": "float",
+        "target": "local_path"
+      },
+      "new_save": {
+        "endian": "little",
+        "precision": "float",
+        "target": "local_path"
+      },
+      "notes": "explicit float-precision endian",
+      "old_api": "RealF.float_from_double(f).to_from_endianness('little_32')+save_direct",
+      "old_call": "float_from_double(RealD) + little_32 -> 256",
+      "values": {
+        "numpy_dtype": "<f8",
+        "offset": 1800,
+        "raw_sha256": "86fefd992bbb905410b4309b3bd9a3afbd4f40a7778703f5e207275e2bb96be5",
+        "shape": [
+          32,
+          2
+        ]
+      }
+    },
+    {
+      "category": "field_local",
+      "dtype": "RealD",
+      "files": [
+        {
+          "path": "files/field_RealD_little.field",
+          "sha256": "cfc9d7d7f86eaa7ddb7a748fad46192f9bc53fe7d1f7e7f9cc84b31a79d9206b",
+          "size": 688
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "field_RealD_little",
+      "multiplicity": 2,
+      "new_load": {
+        "endian": "little",
+        "precision": null,
+        "target": "local_path"
+      },
+      "new_save": {
+        "endian": "little",
+        "precision": null,
+        "target": "local_path"
+      },
+      "notes": "old explicit endian tag little_64",
+      "old_api": "Field.copy().to_from_endianness('little_64')+save_direct",
+      "old_call": "Field(RealD, geo, 2).copy()... -> 512",
+      "values": {
+        "numpy_dtype": "<f8",
+        "offset": 1800,
+        "raw_sha256": "86fefd992bbb905410b4309b3bd9a3afbd4f40a7778703f5e207275e2bb96be5",
+        "shape": [
+          32,
+          2
+        ]
+      }
+    },
+    {
+      "category": "field_local",
+      "dtype": "RealF",
+      "files": [
+        {
+          "path": "files/field_RealF_big.field",
+          "sha256": "17024166e8e1583797f86763a49619e56af0715edb114b80cf24c785a9c86e5b",
+          "size": 304
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "field_RealF_big",
+      "multiplicity": 1,
+      "new_load": {
+        "endian": "big",
+        "precision": null,
+        "target": "local_path"
+      },
+      "new_save": {
+        "endian": "big",
+        "precision": null,
+        "target": "local_path"
+      },
+      "notes": "old explicit endian tag big_32",
+      "old_api": "Field.copy().to_from_endianness('big_32')+save_direct",
+      "old_call": "Field(RealF, geo, 1).copy()... -> 128",
+      "values": {
+        "numpy_dtype": "<f4",
+        "offset": 1900,
+        "raw_sha256": "30ebfc2a290869271ee30d73ce445c4656b448ed43b84ca2138022edb6155333",
+        "shape": [
+          32,
+          1
+        ]
+      }
+    },
+    {
+      "category": "field_local",
+      "dtype": "RealF",
+      "files": [
+        {
+          "path": "files/field_RealF_direct.field",
+          "sha256": "94495bc37c31b127eb02144dbca06aa7f15b8204443b8f91a6b70aaf8381a0f6",
+          "size": 304
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "field_RealF_direct",
+      "multiplicity": 1,
+      "new_load": {
+        "endian": "native",
+        "precision": null,
+        "target": "local_path"
+      },
+      "new_save": {
+        "endian": "native",
+        "precision": null,
+        "target": "local_path"
+      },
+      "notes": "",
+      "old_api": "Field.save_direct(path)",
+      "old_call": "Field(RealF, geo, 1).save_direct(path) -> 128",
+      "values": {
+        "numpy_dtype": "<f4",
+        "offset": 1900,
+        "raw_sha256": "30ebfc2a290869271ee30d73ce445c4656b448ed43b84ca2138022edb6155333",
+        "shape": [
+          32,
+          1
+        ]
+      }
+    },
+    {
+      "category": "field_local",
+      "dtype": "RealF",
+      "files": [
+        {
+          "path": "files/field_RealF_double.field",
+          "sha256": "17024166e8e1583797f86763a49619e56af0715edb114b80cf24c785a9c86e5b",
+          "size": 304
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "field_RealF_double",
+      "multiplicity": 1,
+      "new_load": {
+        "endian": "auto",
+        "precision": null,
+        "target": "local_path"
+      },
+      "new_save": {
+        "endian": "auto",
+        "precision": null,
+        "target": "local_path"
+      },
+      "notes": "native storage precision; old save_64 uses big_64 tag",
+      "old_api": "Field.save_double(path) (alias save_64)",
+      "old_call": "Field(RealF, geo, 1).save_double(path) -> 128",
+      "values": {
+        "numpy_dtype": "<f4",
+        "offset": 1900,
+        "raw_sha256": "30ebfc2a290869271ee30d73ce445c4656b448ed43b84ca2138022edb6155333",
+        "shape": [
+          32,
+          1
+        ]
+      }
+    },
+    {
+      "category": "field_local",
+      "dtype": "RealF",
+      "files": [
+        {
+          "path": "files/field_RealF_little.field",
+          "sha256": "94495bc37c31b127eb02144dbca06aa7f15b8204443b8f91a6b70aaf8381a0f6",
+          "size": 304
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "field_RealF_little",
+      "multiplicity": 1,
+      "new_load": {
+        "endian": "little",
+        "precision": null,
+        "target": "local_path"
+      },
+      "new_save": {
+        "endian": "little",
+        "precision": null,
+        "target": "local_path"
+      },
+      "notes": "old explicit endian tag little_32",
+      "old_api": "Field.copy().to_from_endianness('little_32')+save_direct",
+      "old_call": "Field(RealF, geo, 1).copy()... -> 128",
+      "values": {
+        "numpy_dtype": "<f4",
+        "offset": 1900,
+        "raw_sha256": "30ebfc2a290869271ee30d73ce445c4656b448ed43b84ca2138022edb6155333",
+        "shape": [
+          32,
+          1
+        ]
+      }
+    },
+    {
+      "category": "field_local",
+      "dtype": "WilsonMatrix",
+      "files": [
+        {
+          "path": "files/field_WilsonMatrix_direct.field",
+          "sha256": "3674e656ec75c490522caa7fe8855b18d138bea50cf2e98a937f7cb7949ea16c",
+          "size": 73907
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "field_WilsonMatrix_direct",
+      "multiplicity": 1,
+      "new_load": {
+        "endian": "native",
+        "precision": null,
+        "target": "local_path"
+      },
+      "new_save": {
+        "endian": "native",
+        "precision": null,
+        "target": "local_path"
+      },
+      "notes": "",
+      "old_api": "Field.save_direct(path)",
+      "old_call": "Field(WilsonMatrix, geo, 1).save_direct(path) -> 73728",
+      "values": {
+        "numpy_dtype": "<c16",
+        "offset": 1100,
+        "raw_sha256": "3095b5b7def28e8e1bed6c98f31bfc76ed287a3775651fa36e1daf386295cd98",
+        "shape": [
+          32,
+          1,
+          12,
+          12
+        ]
+      }
+    },
+    {
+      "category": "field_local",
+      "dtype": "WilsonMatrix",
+      "files": [
+        {
+          "path": "files/field_WilsonMatrix_double.field",
+          "sha256": "b09c2f79debb43ff71a5273be0ecbf9de79f763611f7702c7ba5fc6ff47a55a2",
+          "size": 73907
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "field_WilsonMatrix_double",
+      "multiplicity": 1,
+      "new_load": {
+        "endian": "auto",
+        "precision": null,
+        "target": "local_path"
+      },
+      "new_save": {
+        "endian": "auto",
+        "precision": null,
+        "target": "local_path"
+      },
+      "notes": "native storage precision; old save_64 uses big_64 tag",
+      "old_api": "Field.save_double(path) (alias save_64)",
+      "old_call": "Field(WilsonMatrix, geo, 1).save_double(path) -> 73728",
+      "values": {
+        "numpy_dtype": "<c16",
+        "offset": 1100,
+        "raw_sha256": "3095b5b7def28e8e1bed6c98f31bfc76ed287a3775651fa36e1daf386295cd98",
+        "shape": [
+          32,
+          1,
+          12,
+          12
+        ]
+      }
+    },
+    {
+      "category": "field_local",
+      "dtype": "WilsonMatrix",
+      "files": [
+        {
+          "path": "files/field_WilsonMatrix_float.field",
+          "sha256": "64908ea3461b46f6d4569a832c2cefe20901ccf6b3f725319e87279fc2df4401",
+          "size": 37042
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "field_WilsonMatrix_float",
+      "multiplicity": 1,
+      "new_load": {
+        "endian": "auto",
+        "precision": "float",
+        "target": "local_path"
+      },
+      "new_save": {
+        "endian": "auto",
+        "precision": "float",
+        "target": "local_path"
+      },
+      "notes": "raw float-word conversion; multiplicity rescaled in stored file",
+      "old_api": "Field.save_float_from_double(path)",
+      "old_call": "Field(WilsonMatrix, geo, 1).save_float_from_double(path) -> 36864",
+      "values": {
+        "numpy_dtype": "<c16",
+        "offset": 1100,
+        "raw_sha256": "3095b5b7def28e8e1bed6c98f31bfc76ed287a3775651fa36e1daf386295cd98",
+        "shape": [
+          32,
+          1,
+          12,
+          12
+        ]
+      }
+    },
+    {
+      "archive_date_note": "NERSC ARCHIVE_DATE is a wall-clock timestamp; byte comparisons canonicalize only the ARCHIVE_DATE line; all other bytes must be identical.",
+      "category": "nersc_gauge_field",
+      "dtype": "ColorMatrix",
+      "files": [
+        {
+          "canonical_sha256_ignoring_archive_date": "b9e2254082eb88e5e403ce7eb5560cbf998d8c328928bb6a3c2813d36b9992ce",
+          "path": "files/gauge_field_nersc",
+          "sha256": "4706067dab76445a2bc174fe27583c2f40e562ddbdfc94e9d7dadd7f14bb33b8",
+          "size": 12690
+        },
+        {
+          "canonical_sha256_ignoring_archive_date": "7383556077a70a1f30b0a8cf84840051640e765f51b851035ae10b09f36b7f29",
+          "path": "files/gauge_field_nersc_loaded",
+          "sha256": "8f5400b43d260a449d57ded7c1d5dc03e1e19bd71d119de1ebd7a28fd6109985",
+          "size": 12690
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "gauge_field_nersc",
+      "multiplicity": 4,
+      "new_load": {
+        "api": "GaugeField.load_nersc(path)",
+        "target": "local_path"
+      },
+      "new_save": {
+        "api": "GaugeField.save_nersc(path)",
+        "target": "local_path"
+      },
+      "notes": "NERSC gauge format; no precision/endian API change. Old load unitarizes (2-row format) so load->save differs from save(synthetic); old load semantics preserved. ARCHIVE_DATE ignored in canonical hash.",
+      "old_api": "GaugeField.save(path) [NERSC]",
+      "old_call": "GaugeField(geo).save(path) -> 12288",
+      "old_load_save_file": {
+        "canonical_sha256_ignoring_archive_date": "7383556077a70a1f30b0a8cf84840051640e765f51b851035ae10b09f36b7f29",
+        "note": "old load(fixture)->save output; not byte-identical to fixture because old load unitarizes; date ignored for canonical compare",
+        "path": "files/gauge_field_nersc_loaded",
+        "sha256": "8f5400b43d260a449d57ded7c1d5dc03e1e19bd71d119de1ebd7a28fd6109985",
+        "size": 12690
+      },
+      "old_loaded_values": {
+        "note": "old load_gauge_field unitarizes 4D_SU3_GAUGE 2-row data; loaded values differ from raw synthetic save values",
+        "numpy_dtype": "<c16",
+        "raw_sha256": "3cf1bc9a200a5cf3e43a282ae901843340052f17966fe1fc9196fda32189ab99",
+        "shape": [
+          32,
+          4,
+          3,
+          3
+        ]
+      },
+      "values": {
+        "numpy_dtype": "<c16",
+        "offset": 6000,
+        "raw_sha256": "be48b9f86bf537ceae50ea002507980f60705aa10325724a61dba2c782d85fce",
+        "shape": [
+          32,
+          4,
+          3,
+          3
+        ]
+      }
+    },
+    {
+      "category": "cps_gauge_transform",
+      "dtype": "ColorMatrix",
+      "files": [
+        {
+          "path": "files/gauge_transform_cps",
+          "sha256": "3109a6fafc31a2a615976872f9d7f9b93291d763bd70912f9c5e309e786bf351",
+          "size": 4841
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "gauge_transform_cps",
+      "multiplicity": 1,
+      "new_load": {
+        "api": "GaugeTransform.load_cps(path)",
+        "target": "local_path"
+      },
+      "new_save": {
+        "api": "GaugeTransform.save_cps(path)",
+        "target": "local_path"
+      },
+      "notes": "CPS sparse gauge-transform format",
+      "old_api": "GaugeTransform.save_cps(path)",
+      "old_call": "GaugeTransform(geo).save_cps(path) -> 4608",
+      "values": {
+        "numpy_dtype": "<c16",
+        "offset": 6100,
+        "raw_sha256": "f2aba6e29b36a82654557fa18d9058a9d0bdc4674c6ce878657ac5e25c7a0644",
+        "shape": [
+          32,
+          1,
+          3,
+          3
+        ]
+      }
+    },
+    {
+      "category": "gauge_transform_generic",
+      "dtype": "ColorMatrix",
+      "files": [
+        {
+          "path": "files/gauge_transform_double.field",
+          "sha256": "fe0f5776a1170dcde4c5fe77c622342518eb42f3952f6900fe4b75ee5d4f42e9",
+          "size": 4786
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "gauge_transform_double",
+      "multiplicity": 1,
+      "new_load": {
+        "api": "GaugeTransform.load(path)",
+        "endian": "auto",
+        "precision": null,
+        "target": "local_path"
+      },
+      "new_save": {
+        "api": "GaugeTransform.save(path)",
+        "endian": "auto",
+        "precision": null,
+        "target": "local_path"
+      },
+      "notes": "generic field format on GaugeTransform",
+      "old_api": "GaugeTransform.save_double(path) (generic field format)",
+      "old_call": "GaugeTransform(geo).save_double(path) -> 4608",
+      "values": {
+        "numpy_dtype": "<c16",
+        "offset": 6100,
+        "raw_sha256": "f2aba6e29b36a82654557fa18d9058a9d0bdc4674c6ce878657ac5e25c7a0644",
+        "shape": [
+          32,
+          1,
+          3,
+          3
+        ]
+      }
+    },
+    {
+      "category": "grid_prop",
+      "dtype": "WilsonMatrix",
+      "files": [
+        {
+          "path": "files/grid_prop_double.grid.field",
+          "sha256": "e2398003856424667f8db6ca15f21b20d3e9dc520560a26f7725a2b5201f133a",
+          "size": 76208
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "grid_prop_double",
+      "multiplicity": 1,
+      "new_load": {
+        "api": "qlat_grid.load_grid_prop_double(prop, path)",
+        "target": "local_path"
+      },
+      "new_save": {
+        "api": "qlat_grid.save_grid_prop_double(prop, path)",
+        "target": "local_path"
+      },
+      "notes": "old Grid SciDAC propagator format; new erased Grid save/load must reproduce bytes",
+      "old_api": "qlat_grid.save_grid_prop_double(prop, path) [old typed FieldT<WilsonMatrix>]",
+      "old_call": "Prop(geo).save_grid_prop_double -> files/grid_prop_double.grid.field",
+      "old_load_maxdiff": 0.0,
+      "values": {
+        "numpy_dtype": "<c16",
+        "offset": 0,
+        "raw_sha256": "0cb5e31bd26934f4d17892b04b41f7426d8b44e20a4ea2cbd840371b3a1ad3f5",
+        "shape": [
+          32,
+          1,
+          12,
+          12
+        ]
+      }
+    },
+    {
+      "category": "grid_prop",
+      "dtype": "WilsonMatrix",
+      "files": [
+        {
+          "path": "files/grid_prop_float.grid.field",
+          "sha256": "0e6d771178af612fe2dd8f96c8f87a0844f8cd79bc7aaf39142312e0c8288c55",
+          "size": 39344
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "grid_prop_float",
+      "multiplicity": 1,
+      "new_load": {
+        "api": "qlat_grid.load_grid_prop_float(prop, path)",
+        "target": "local_path"
+      },
+      "new_save": {
+        "api": "qlat_grid.save_grid_prop_float(prop, path)",
+        "target": "local_path"
+      },
+      "notes": "old Grid SciDAC propagator format; new erased Grid save/load must reproduce bytes",
+      "old_api": "qlat_grid.save_grid_prop_float(prop, path) [old typed FieldT<WilsonMatrix>]",
+      "old_call": "Prop(geo).save_grid_prop_float -> files/grid_prop_float.grid.field",
+      "old_load_maxdiff": 0.0,
+      "values": {
+        "numpy_dtype": "<c16",
+        "offset": 0,
+        "raw_sha256": "0cb5e31bd26934f4d17892b04b41f7426d8b44e20a4ea2cbd840371b3a1ad3f5",
+        "shape": [
+          32,
+          1,
+          12,
+          12
+        ]
+      }
+    },
+    {
+      "category": "latdata_selected_points",
+      "dtype": "ColorMatrix",
+      "files": [
+        {
+          "path": "files/latdata_ColorMatrix.lat",
+          "sha256": "2161ff87910a20e8c43f98cf884a296ef180a269c635f199daec7ef425c16a38",
+          "size": 559
+        },
+        {
+          "path": "files/latdata_ColorMatrix.latstr",
+          "sha256": "2161ff87910a20e8c43f98cf884a296ef180a269c635f199daec7ef425c16a38",
+          "size": 559
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "latdata_ColorMatrix",
+      "latdata_array": {
+        "numpy_dtype": "<c16",
+        "raw_sha256": "cc112ede2d359b487a62a6faf8f2e1bc7ad1f8dd0cec8079a93b013319d0081f",
+        "shape": [
+          3,
+          1,
+          9
+        ]
+      },
+      "multiplicity": 1,
+      "new_load": {
+        "api": "SelectedPoints.from_lat_data(load_lat_data(path))",
+        "latdata_dtype": "ComplexD"
+      },
+      "new_save": {
+        "api": "SelectedPoints.to_lat_data().save(path)",
+        "dim_names": [
+          "idx",
+          "m",
+          "v"
+        ],
+        "dim_sizes": [
+          3,
+          1,
+          9
+        ],
+        "latdata_dtype": "ComplexD"
+      },
+      "notes": "LatData 12-type policy; raw LatData encoder bytes frozen",
+      "old_api": "SelectedPoints.to_lat_data().save(path)/save_str()",
+      "old_call": "SelectedPoints(ColorMatrix, psel, 1).to_lat_data().save(path) -> None",
+      "values": {
+        "numpy_dtype": "<c16",
+        "offset": 5000,
+        "raw_sha256": "cc112ede2d359b487a62a6faf8f2e1bc7ad1f8dd0cec8079a93b013319d0081f",
+        "shape": [
+          3,
+          1,
+          3,
+          3
+        ]
+      }
+    },
+    {
+      "category": "latdata_selected_points",
+      "dtype": "ComplexD",
+      "files": [
+        {
+          "path": "files/latdata_ComplexD.lat",
+          "sha256": "e54f2e745f911f087f53bf5f770ddc0c02defc64ec2011e39dc8fe6a6ed256e1",
+          "size": 174
+        },
+        {
+          "path": "files/latdata_ComplexD.latstr",
+          "sha256": "e54f2e745f911f087f53bf5f770ddc0c02defc64ec2011e39dc8fe6a6ed256e1",
+          "size": 174
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "latdata_ComplexD",
+      "latdata_array": {
+        "numpy_dtype": "<c16",
+        "raw_sha256": "a22347abe83af9cce1c9cc07af3cf9f994bdd5aaae05402fbf99af361a88bd6d",
+        "shape": [
+          3,
+          1,
+          1
+        ]
+      },
+      "multiplicity": 1,
+      "new_load": {
+        "api": "SelectedPoints.from_lat_data(load_lat_data(path))",
+        "latdata_dtype": "ComplexD"
+      },
+      "new_save": {
+        "api": "SelectedPoints.to_lat_data().save(path)",
+        "dim_names": [
+          "idx",
+          "m",
+          "v"
+        ],
+        "dim_sizes": [
+          3,
+          1,
+          1
+        ],
+        "latdata_dtype": "ComplexD"
+      },
+      "notes": "LatData 12-type policy; raw LatData encoder bytes frozen",
+      "old_api": "SelectedPoints.to_lat_data().save(path)/save_str()",
+      "old_call": "SelectedPoints(ComplexD, psel, 1).to_lat_data().save(path) -> None",
+      "values": {
+        "numpy_dtype": "<c16",
+        "offset": 5600,
+        "raw_sha256": "a22347abe83af9cce1c9cc07af3cf9f994bdd5aaae05402fbf99af361a88bd6d",
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "category": "latdata_selected_points",
+      "dtype": "ComplexF",
+      "files": [
+        {
+          "path": "files/latdata_ComplexF.lat",
+          "sha256": "df57448bd7d37df67e3024a2ea6df6122f43bfb02111353bec0a99240299b89e",
+          "size": 157
+        },
+        {
+          "path": "files/latdata_ComplexF.latstr",
+          "sha256": "df57448bd7d37df67e3024a2ea6df6122f43bfb02111353bec0a99240299b89e",
+          "size": 157
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "latdata_ComplexF",
+      "latdata_array": {
+        "numpy_dtype": "<c8",
+        "raw_sha256": "4f4ffc6e4ff065545abc65bc8548a77877cc2d239ccf0e467b007e335b4a07cd",
+        "shape": [
+          3,
+          1,
+          1
+        ]
+      },
+      "multiplicity": 1,
+      "new_load": {
+        "api": "SelectedPoints.from_lat_data(load_lat_data(path))",
+        "latdata_dtype": "ComplexF"
+      },
+      "new_save": {
+        "api": "SelectedPoints.to_lat_data().save(path)",
+        "dim_names": [
+          "idx",
+          "m",
+          "v"
+        ],
+        "dim_sizes": [
+          3,
+          1,
+          1
+        ],
+        "latdata_dtype": "ComplexF"
+      },
+      "notes": "LatData 12-type policy; raw LatData encoder bytes frozen",
+      "old_api": "SelectedPoints.to_lat_data().save(path)/save_str()",
+      "old_call": "SelectedPoints(ComplexF, psel, 1).to_lat_data().save(path) -> None",
+      "values": {
+        "numpy_dtype": "<c8",
+        "offset": 5700,
+        "raw_sha256": "4f4ffc6e4ff065545abc65bc8548a77877cc2d239ccf0e467b007e335b4a07cd",
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "category": "latdata_selected_points",
+      "dtype": "Int",
+      "files": [
+        {
+          "path": "files/latdata_Int.lat",
+          "sha256": "e0275a246d9f531c0767147ee5f0b22bbaa436ca32545e7530e15e257cec5c5f",
+          "size": 120
+        },
+        {
+          "path": "files/latdata_Int.latstr",
+          "sha256": "e0275a246d9f531c0767147ee5f0b22bbaa436ca32545e7530e15e257cec5c5f",
+          "size": 120
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "latdata_Int",
+      "latdata_array": {
+        "numpy_dtype": "<i4",
+        "raw_sha256": "b2b6fa1f4bf32fa68bac1610ec41b55baced17841d54506ec7f2667ca09ce74e",
+        "shape": [
+          3,
+          1,
+          1
+        ]
+      },
+      "multiplicity": 1,
+      "new_load": {
+        "api": "SelectedPoints.from_lat_data(load_lat_data(path))",
+        "latdata_dtype": "Int"
+      },
+      "new_save": {
+        "api": "SelectedPoints.to_lat_data().save(path)",
+        "dim_names": [
+          "idx",
+          "m",
+          "v"
+        ],
+        "dim_sizes": [
+          3,
+          1,
+          1
+        ],
+        "latdata_dtype": "Int"
+      },
+      "notes": "LatData 12-type policy; raw LatData encoder bytes frozen",
+      "old_api": "SelectedPoints.to_lat_data().save(path)/save_str()",
+      "old_call": "SelectedPoints(Int, psel, 1).to_lat_data().save(path) -> None",
+      "values": {
+        "numpy_dtype": "<i4",
+        "offset": 6100,
+        "raw_sha256": "b2b6fa1f4bf32fa68bac1610ec41b55baced17841d54506ec7f2667ca09ce74e",
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "category": "latdata_selected_points",
+      "dtype": "IsospinMatrix",
+      "files": [
+        {
+          "path": "files/latdata_IsospinMatrix.lat",
+          "sha256": "733437e445fd26845158f1839e894b990328bddeb866d6c0086dbb7b1242652f",
+          "size": 319
+        },
+        {
+          "path": "files/latdata_IsospinMatrix.latstr",
+          "sha256": "733437e445fd26845158f1839e894b990328bddeb866d6c0086dbb7b1242652f",
+          "size": 319
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "latdata_IsospinMatrix",
+      "latdata_array": {
+        "numpy_dtype": "<c16",
+        "raw_sha256": "8521da57b2bb1c4c82e753a63b6f56bf631994cae4ab445189d116af933493cb",
+        "shape": [
+          3,
+          1,
+          4
+        ]
+      },
+      "multiplicity": 1,
+      "new_load": {
+        "api": "SelectedPoints.from_lat_data(load_lat_data(path))",
+        "latdata_dtype": "ComplexD"
+      },
+      "new_save": {
+        "api": "SelectedPoints.to_lat_data().save(path)",
+        "dim_names": [
+          "idx",
+          "m",
+          "v"
+        ],
+        "dim_sizes": [
+          3,
+          1,
+          4
+        ],
+        "latdata_dtype": "ComplexD"
+      },
+      "notes": "LatData 12-type policy; raw LatData encoder bytes frozen",
+      "old_api": "SelectedPoints.to_lat_data().save(path)/save_str()",
+      "old_call": "SelectedPoints(IsospinMatrix, psel, 1).to_lat_data().save(path) -> None",
+      "values": {
+        "numpy_dtype": "<c16",
+        "offset": 5300,
+        "raw_sha256": "8521da57b2bb1c4c82e753a63b6f56bf631994cae4ab445189d116af933493cb",
+        "shape": [
+          3,
+          1,
+          2,
+          2
+        ]
+      }
+    },
+    {
+      "category": "latdata_selected_points",
+      "dtype": "Long",
+      "files": [
+        {
+          "path": "files/latdata_Long.lat",
+          "sha256": "fe09be3e231d1ef74e4c1fe76208f6c61b57e81a04e4c842cc1d647840cd0da3",
+          "size": 133
+        },
+        {
+          "path": "files/latdata_Long.latstr",
+          "sha256": "fe09be3e231d1ef74e4c1fe76208f6c61b57e81a04e4c842cc1d647840cd0da3",
+          "size": 133
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "latdata_Long",
+      "latdata_array": {
+        "numpy_dtype": "<i8",
+        "raw_sha256": "a1b79404e35234e3cb565a6527543b1428952fa3af9545623475f70159e4fc23",
+        "shape": [
+          3,
+          1,
+          1
+        ]
+      },
+      "multiplicity": 1,
+      "new_load": {
+        "api": "SelectedPoints.from_lat_data(load_lat_data(path))",
+        "latdata_dtype": "Long"
+      },
+      "new_save": {
+        "api": "SelectedPoints.to_lat_data().save(path)",
+        "dim_names": [
+          "idx",
+          "m",
+          "v"
+        ],
+        "dim_sizes": [
+          3,
+          1,
+          1
+        ],
+        "latdata_dtype": "Long"
+      },
+      "notes": "LatData 12-type policy; raw LatData encoder bytes frozen",
+      "old_api": "SelectedPoints.to_lat_data().save(path)/save_str()",
+      "old_call": "SelectedPoints(Long, psel, 1).to_lat_data().save(path) -> None",
+      "values": {
+        "numpy_dtype": "<i8",
+        "offset": 6000,
+        "raw_sha256": "a1b79404e35234e3cb565a6527543b1428952fa3af9545623475f70159e4fc23",
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "category": "latdata_selected_points",
+      "dtype": "NonRelWilsonMatrix",
+      "files": [
+        {
+          "path": "files/latdata_NonRelWilsonMatrix.lat",
+          "sha256": "2de203191540ac8e6070779f3488cbb8339af12309e7d8b7bec204b6f8ff1397",
+          "size": 1857
+        },
+        {
+          "path": "files/latdata_NonRelWilsonMatrix.latstr",
+          "sha256": "2de203191540ac8e6070779f3488cbb8339af12309e7d8b7bec204b6f8ff1397",
+          "size": 1857
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "latdata_NonRelWilsonMatrix",
+      "latdata_array": {
+        "numpy_dtype": "<c16",
+        "raw_sha256": "ce5ad269e5d2549e716f4d0b99da8531c5e819265807c282fc5e7dbed0e79fa0",
+        "shape": [
+          3,
+          1,
+          36
+        ]
+      },
+      "multiplicity": 1,
+      "new_load": {
+        "api": "SelectedPoints.from_lat_data(load_lat_data(path))",
+        "latdata_dtype": "ComplexD"
+      },
+      "new_save": {
+        "api": "SelectedPoints.to_lat_data().save(path)",
+        "dim_names": [
+          "idx",
+          "m",
+          "v"
+        ],
+        "dim_sizes": [
+          3,
+          1,
+          36
+        ],
+        "latdata_dtype": "ComplexD"
+      },
+      "notes": "LatData 12-type policy; raw LatData encoder bytes frozen",
+      "old_api": "SelectedPoints.to_lat_data().save(path)/save_str()",
+      "old_call": "SelectedPoints(NonRelWilsonMatrix, psel, 1).to_lat_data().save(path) -> None",
+      "values": {
+        "numpy_dtype": "<c16",
+        "offset": 5200,
+        "raw_sha256": "ce5ad269e5d2549e716f4d0b99da8531c5e819265807c282fc5e7dbed0e79fa0",
+        "shape": [
+          3,
+          1,
+          6,
+          6
+        ]
+      }
+    },
+    {
+      "category": "latdata_selected_points",
+      "dtype": "RealD",
+      "files": [
+        {
+          "path": "files/latdata_RealD.lat",
+          "sha256": "e91afcfb0415ffa82cb45e24e4a997f105e7504f572271db1da92e2bdadade7f",
+          "size": 128
+        },
+        {
+          "path": "files/latdata_RealD.latstr",
+          "sha256": "e91afcfb0415ffa82cb45e24e4a997f105e7504f572271db1da92e2bdadade7f",
+          "size": 128
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "latdata_RealD",
+      "latdata_array": {
+        "numpy_dtype": "<f8",
+        "raw_sha256": "0a9bcb31e526a38b77b57f2316f7678ade84c6139bad468d012f192c728d6436",
+        "shape": [
+          3,
+          1,
+          1
+        ]
+      },
+      "multiplicity": 1,
+      "new_load": {
+        "api": "SelectedPoints.from_lat_data(load_lat_data(path))",
+        "latdata_dtype": "RealD"
+      },
+      "new_save": {
+        "api": "SelectedPoints.to_lat_data().save(path)",
+        "dim_names": [
+          "idx",
+          "m",
+          "v"
+        ],
+        "dim_sizes": [
+          3,
+          1,
+          1
+        ],
+        "latdata_dtype": "RealD"
+      },
+      "notes": "LatData 12-type policy; raw LatData encoder bytes frozen",
+      "old_api": "SelectedPoints.to_lat_data().save(path)/save_str()",
+      "old_call": "SelectedPoints(RealD, psel, 1).to_lat_data().save(path) -> None",
+      "values": {
+        "numpy_dtype": "<f8",
+        "offset": 5800,
+        "raw_sha256": "0a9bcb31e526a38b77b57f2316f7678ade84c6139bad468d012f192c728d6436",
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "category": "latdata_selected_points",
+      "dtype": "RealF",
+      "files": [
+        {
+          "path": "files/latdata_RealF.lat",
+          "sha256": "ea61705116c4146fd385f9282f12490146623b87eaafeb7da4aa2dbf3589bcf4",
+          "size": 123
+        },
+        {
+          "path": "files/latdata_RealF.latstr",
+          "sha256": "ea61705116c4146fd385f9282f12490146623b87eaafeb7da4aa2dbf3589bcf4",
+          "size": 123
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "latdata_RealF",
+      "latdata_array": {
+        "numpy_dtype": "<f4",
+        "raw_sha256": "1e6f2f4ef8f90554e92adf04db6d557ea91c22805cf440b6666ce3cb5b6e520e",
+        "shape": [
+          3,
+          1,
+          1
+        ]
+      },
+      "multiplicity": 1,
+      "new_load": {
+        "api": "SelectedPoints.from_lat_data(load_lat_data(path))",
+        "latdata_dtype": "RealF"
+      },
+      "new_save": {
+        "api": "SelectedPoints.to_lat_data().save(path)",
+        "dim_names": [
+          "idx",
+          "m",
+          "v"
+        ],
+        "dim_sizes": [
+          3,
+          1,
+          1
+        ],
+        "latdata_dtype": "RealF"
+      },
+      "notes": "LatData 12-type policy; raw LatData encoder bytes frozen",
+      "old_api": "SelectedPoints.to_lat_data().save(path)/save_str()",
+      "old_call": "SelectedPoints(RealF, psel, 1).to_lat_data().save(path) -> None",
+      "values": {
+        "numpy_dtype": "<f4",
+        "offset": 5900,
+        "raw_sha256": "1e6f2f4ef8f90554e92adf04db6d557ea91c22805cf440b6666ce3cb5b6e520e",
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "category": "latdata_selected_points",
+      "dtype": "SpinMatrix",
+      "files": [
+        {
+          "path": "files/latdata_SpinMatrix.lat",
+          "sha256": "d2199904756cdafbf8732b77d036843d84525501155f699c6d8c54a2a3adaae7",
+          "size": 896
+        },
+        {
+          "path": "files/latdata_SpinMatrix.latstr",
+          "sha256": "d2199904756cdafbf8732b77d036843d84525501155f699c6d8c54a2a3adaae7",
+          "size": 896
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "latdata_SpinMatrix",
+      "latdata_array": {
+        "numpy_dtype": "<c16",
+        "raw_sha256": "a4d13bd8699074a63123b4269d4af37a06c3607555e1674bde36de64c8ed4115",
+        "shape": [
+          3,
+          1,
+          16
+        ]
+      },
+      "multiplicity": 1,
+      "new_load": {
+        "api": "SelectedPoints.from_lat_data(load_lat_data(path))",
+        "latdata_dtype": "ComplexD"
+      },
+      "new_save": {
+        "api": "SelectedPoints.to_lat_data().save(path)",
+        "dim_names": [
+          "idx",
+          "m",
+          "v"
+        ],
+        "dim_sizes": [
+          3,
+          1,
+          16
+        ],
+        "latdata_dtype": "ComplexD"
+      },
+      "notes": "LatData 12-type policy; raw LatData encoder bytes frozen",
+      "old_api": "SelectedPoints.to_lat_data().save(path)/save_str()",
+      "old_call": "SelectedPoints(SpinMatrix, psel, 1).to_lat_data().save(path) -> None",
+      "values": {
+        "numpy_dtype": "<c16",
+        "offset": 5400,
+        "raw_sha256": "a4d13bd8699074a63123b4269d4af37a06c3607555e1674bde36de64c8ed4115",
+        "shape": [
+          3,
+          1,
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "category": "latdata_selected_points",
+      "dtype": "WilsonMatrix",
+      "files": [
+        {
+          "path": "files/latdata_WilsonMatrix.lat",
+          "sha256": "29be53b7a2bdf666b30627043bf8bddcf54a6aaf27e3c7f12b2b950b4dd57a39",
+          "size": 7042
+        },
+        {
+          "path": "files/latdata_WilsonMatrix.latstr",
+          "sha256": "29be53b7a2bdf666b30627043bf8bddcf54a6aaf27e3c7f12b2b950b4dd57a39",
+          "size": 7042
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "latdata_WilsonMatrix",
+      "latdata_array": {
+        "numpy_dtype": "<c16",
+        "raw_sha256": "49528c6f448c22df8d7de66af97fa21c97e130bef21fec8e72504c70b4251a72",
+        "shape": [
+          3,
+          1,
+          144
+        ]
+      },
+      "multiplicity": 1,
+      "new_load": {
+        "api": "SelectedPoints.from_lat_data(load_lat_data(path))",
+        "latdata_dtype": "ComplexD"
+      },
+      "new_save": {
+        "api": "SelectedPoints.to_lat_data().save(path)",
+        "dim_names": [
+          "idx",
+          "m",
+          "v"
+        ],
+        "dim_sizes": [
+          3,
+          1,
+          144
+        ],
+        "latdata_dtype": "ComplexD"
+      },
+      "notes": "LatData 12-type policy; raw LatData encoder bytes frozen",
+      "old_api": "SelectedPoints.to_lat_data().save(path)/save_str()",
+      "old_call": "SelectedPoints(WilsonMatrix, psel, 1).to_lat_data().save(path) -> None",
+      "values": {
+        "numpy_dtype": "<c16",
+        "offset": 5100,
+        "raw_sha256": "49528c6f448c22df8d7de66af97fa21c97e130bef21fec8e72504c70b4251a72",
+        "shape": [
+          3,
+          1,
+          12,
+          12
+        ]
+      }
+    },
+    {
+      "category": "latdata_selected_points",
+      "dtype": "WilsonVector",
+      "files": [
+        {
+          "path": "files/latdata_WilsonVector.lat",
+          "sha256": "13c6695541fed4fe05fd40127531cd223c47a9b69f787afdef7a86a4ea9adad5",
+          "size": 704
+        },
+        {
+          "path": "files/latdata_WilsonVector.latstr",
+          "sha256": "13c6695541fed4fe05fd40127531cd223c47a9b69f787afdef7a86a4ea9adad5",
+          "size": 704
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "latdata_WilsonVector",
+      "latdata_array": {
+        "numpy_dtype": "<c16",
+        "raw_sha256": "0a7c90bd2caed7b98361f3a5e5c2a7f7a916c5cb85d317b635017e262ae33e70",
+        "shape": [
+          3,
+          1,
+          12
+        ]
+      },
+      "multiplicity": 1,
+      "new_load": {
+        "api": "SelectedPoints.from_lat_data(load_lat_data(path))",
+        "latdata_dtype": "ComplexD"
+      },
+      "new_save": {
+        "api": "SelectedPoints.to_lat_data().save(path)",
+        "dim_names": [
+          "idx",
+          "m",
+          "v"
+        ],
+        "dim_sizes": [
+          3,
+          1,
+          12
+        ],
+        "latdata_dtype": "ComplexD"
+      },
+      "notes": "LatData 12-type policy; raw LatData encoder bytes frozen",
+      "old_api": "SelectedPoints.to_lat_data().save(path)/save_str()",
+      "old_call": "SelectedPoints(WilsonVector, psel, 1).to_lat_data().save(path) -> None",
+      "values": {
+        "numpy_dtype": "<c16",
+        "offset": 5500,
+        "raw_sha256": "0a7c90bd2caed7b98361f3a5e5c2a7f7a916c5cb85d317b635017e262ae33e70",
+        "shape": [
+          3,
+          1,
+          12
+        ]
+      }
+    },
+    {
+      "category": "selected_field_local",
+      "dtype": "ComplexD",
+      "files": [
+        {
+          "path": "files/selected_field_ComplexD_direct.sfield",
+          "sha256": "67bfe9a28ffa16a48d808e97aff4c4f3c1d413379a3a728d93c17a8f7f1f205a",
+          "size": 252
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "selected_field_ComplexD_direct",
+      "multiplicity": 1,
+      "new_load": {
+        "endian": "native",
+        "precision": null,
+        "target": "local_path"
+      },
+      "new_save": {
+        "endian": "native",
+        "precision": null,
+        "target": "local_path"
+      },
+      "notes": "selection fixture in selections/fsel.field; local SelectedField load requires receiver fsel",
+      "old_api": "SelectedField.save_direct(path)",
+      "old_call": "SelectedField(ComplexD, fsel, 1).save_direct(path) -> 48",
+      "values": {
+        "numpy_dtype": "<c16",
+        "offset": 3200,
+        "raw_sha256": "930fea4788c17c8cc514243338f571da6112c5a49ac8b2a09870c477bedd8cb4",
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "category": "selected_field_local",
+      "dtype": "ComplexD",
+      "files": [
+        {
+          "path": "files/selected_field_ComplexD_double.sfield",
+          "sha256": "0cad98cd643b5b08db7608425f82c26a7e99afb569b2f4fbbce479511d3065ec",
+          "size": 252
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "selected_field_ComplexD_double",
+      "multiplicity": 1,
+      "new_load": {
+        "endian": "auto",
+        "precision": null,
+        "target": "local_path"
+      },
+      "new_save": {
+        "endian": "auto",
+        "precision": null,
+        "target": "local_path"
+      },
+      "notes": "selection fixture in selections/fsel.field; local SelectedField load requires receiver fsel",
+      "old_api": "SelectedField.save_double(path)",
+      "old_call": "SelectedField(ComplexD, fsel, 1).save_double(path) -> 48",
+      "values": {
+        "numpy_dtype": "<c16",
+        "offset": 3200,
+        "raw_sha256": "930fea4788c17c8cc514243338f571da6112c5a49ac8b2a09870c477bedd8cb4",
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "category": "selected_field_local",
+      "dtype": "RealD",
+      "files": [
+        {
+          "path": "files/selected_field_RealD_direct.sfield",
+          "sha256": "0edd47ffbf9a547a353ecb4fe4debabc6a402b37371d68955294874090fed860",
+          "size": 251
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "selected_field_RealD_direct",
+      "multiplicity": 2,
+      "new_load": {
+        "endian": "native",
+        "precision": null,
+        "target": "local_path"
+      },
+      "new_save": {
+        "endian": "native",
+        "precision": null,
+        "target": "local_path"
+      },
+      "notes": "selection fixture in selections/fsel.field; local SelectedField load requires receiver fsel",
+      "old_api": "SelectedField.save_direct(path)",
+      "old_call": "SelectedField(RealD, fsel, 2).save_direct(path) -> 48",
+      "values": {
+        "numpy_dtype": "<f8",
+        "offset": 3100,
+        "raw_sha256": "6bed97256079266600c595df570e5d3c472f975c002af61312b570a0e2e0f4d9",
+        "shape": [
+          3,
+          2
+        ]
+      }
+    },
+    {
+      "category": "selected_field_local",
+      "dtype": "RealD",
+      "files": [
+        {
+          "path": "files/selected_field_RealD_double.sfield",
+          "sha256": "d7c3b54ea9294cbf6b66c74c1715cb3627cd012b78134330042b994e6c6f8c26",
+          "size": 251
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "selected_field_RealD_double",
+      "multiplicity": 2,
+      "new_load": {
+        "endian": "auto",
+        "precision": null,
+        "target": "local_path"
+      },
+      "new_save": {
+        "endian": "auto",
+        "precision": null,
+        "target": "local_path"
+      },
+      "notes": "selection fixture in selections/fsel.field; local SelectedField load requires receiver fsel",
+      "old_api": "SelectedField.save_double(path)",
+      "old_call": "SelectedField(RealD, fsel, 2).save_double(path) -> 48",
+      "values": {
+        "numpy_dtype": "<f8",
+        "offset": 3100,
+        "raw_sha256": "6bed97256079266600c595df570e5d3c472f975c002af61312b570a0e2e0f4d9",
+        "shape": [
+          3,
+          2
+        ]
+      }
+    },
+    {
+      "category": "selected_field_local",
+      "dtype": "RealD",
+      "files": [
+        {
+          "path": "files/selected_field_RealD_float.sfield",
+          "sha256": "e35f2b7d8667dcfa7b874afb59fdd9dccd515918f065ec6b2c036c5a1cef9162",
+          "size": 227
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "selected_field_RealD_float",
+      "multiplicity": 2,
+      "new_load": {
+        "endian": "auto",
+        "precision": "float",
+        "target": "local_path"
+      },
+      "new_save": {
+        "endian": "auto",
+        "precision": "float",
+        "target": "local_path"
+      },
+      "notes": "",
+      "old_api": "SelectedField.save_float_from_double(path)",
+      "old_call": "SelectedField(RealD, fsel, 2).save_float_from_double(path) -> 24",
+      "values": {
+        "numpy_dtype": "<f8",
+        "offset": 3100,
+        "raw_sha256": "6bed97256079266600c595df570e5d3c472f975c002af61312b570a0e2e0f4d9",
+        "shape": [
+          3,
+          2
+        ]
+      }
+    },
+    {
+      "category": "selected_field_local",
+      "dtype": "WilsonMatrix",
+      "files": [
+        {
+          "path": "files/selected_field_WilsonMatrix_big.sfield",
+          "sha256": "98a2abc1fa523ce49043caeffd93120c0b3a431adce05ec02ad5c37785b7dabd",
+          "size": 7118
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "selected_field_WilsonMatrix_big",
+      "multiplicity": 1,
+      "new_load": {
+        "endian": "big",
+        "precision": null,
+        "target": "local_path"
+      },
+      "new_save": {
+        "endian": "big",
+        "precision": null,
+        "target": "local_path"
+      },
+      "notes": "old explicit endian tag big_64",
+      "old_api": "SelectedField.copy().to_from_endianness('big_64')+save_direct",
+      "old_call": "SelectedField(WilsonMatrix, fsel, 1) explicit big -> 6912",
+      "values": {
+        "numpy_dtype": "<c16",
+        "offset": 3000,
+        "raw_sha256": "92c1df8efd1d414863d784dffbbaaf5f4ba23a2cfde00bc69cbe77b90cb7f8a7",
+        "shape": [
+          3,
+          1,
+          12,
+          12
+        ]
+      }
+    },
+    {
+      "category": "selected_field_local",
+      "dtype": "WilsonMatrix",
+      "files": [
+        {
+          "path": "files/selected_field_WilsonMatrix_direct.sfield",
+          "sha256": "5668324bde848a1128696ffb330ee46758dc30a844a05e9691e390f960dcb112",
+          "size": 7118
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "selected_field_WilsonMatrix_direct",
+      "multiplicity": 1,
+      "new_load": {
+        "endian": "native",
+        "precision": null,
+        "target": "local_path"
+      },
+      "new_save": {
+        "endian": "native",
+        "precision": null,
+        "target": "local_path"
+      },
+      "notes": "selection fixture in selections/fsel.field; local SelectedField load requires receiver fsel",
+      "old_api": "SelectedField.save_direct(path)",
+      "old_call": "SelectedField(WilsonMatrix, fsel, 1).save_direct(path) -> 6912",
+      "values": {
+        "numpy_dtype": "<c16",
+        "offset": 3000,
+        "raw_sha256": "92c1df8efd1d414863d784dffbbaaf5f4ba23a2cfde00bc69cbe77b90cb7f8a7",
+        "shape": [
+          3,
+          1,
+          12,
+          12
+        ]
+      }
+    },
+    {
+      "category": "selected_field_local",
+      "dtype": "WilsonMatrix",
+      "files": [
+        {
+          "path": "files/selected_field_WilsonMatrix_double.sfield",
+          "sha256": "98a2abc1fa523ce49043caeffd93120c0b3a431adce05ec02ad5c37785b7dabd",
+          "size": 7118
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "selected_field_WilsonMatrix_double",
+      "multiplicity": 1,
+      "new_load": {
+        "endian": "auto",
+        "precision": null,
+        "target": "local_path"
+      },
+      "new_save": {
+        "endian": "auto",
+        "precision": null,
+        "target": "local_path"
+      },
+      "notes": "selection fixture in selections/fsel.field; local SelectedField load requires receiver fsel",
+      "old_api": "SelectedField.save_double(path)",
+      "old_call": "SelectedField(WilsonMatrix, fsel, 1).save_double(path) -> 6912",
+      "values": {
+        "numpy_dtype": "<c16",
+        "offset": 3000,
+        "raw_sha256": "92c1df8efd1d414863d784dffbbaaf5f4ba23a2cfde00bc69cbe77b90cb7f8a7",
+        "shape": [
+          3,
+          1,
+          12,
+          12
+        ]
+      }
+    },
+    {
+      "category": "selected_field_local",
+      "dtype": "WilsonMatrix",
+      "files": [
+        {
+          "path": "files/selected_field_WilsonMatrix_float.sfield",
+          "sha256": "cb1aa7dd3c7d05b19b1b70f06554cf5cbfddf63cfa5fe06107f44afb4bd1ad45",
+          "size": 3661
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "selected_field_WilsonMatrix_float",
+      "multiplicity": 1,
+      "new_load": {
+        "endian": "auto",
+        "precision": "float",
+        "target": "local_path"
+      },
+      "new_save": {
+        "endian": "auto",
+        "precision": "float",
+        "target": "local_path"
+      },
+      "notes": "",
+      "old_api": "SelectedField.save_float_from_double(path)",
+      "old_call": "SelectedField(WilsonMatrix, fsel, 1).save_float_from_double(path) -> 3456",
+      "values": {
+        "numpy_dtype": "<c16",
+        "offset": 3000,
+        "raw_sha256": "92c1df8efd1d414863d784dffbbaaf5f4ba23a2cfde00bc69cbe77b90cb7f8a7",
+        "shape": [
+          3,
+          1,
+          12,
+          12
+        ]
+      }
+    },
+    {
+      "category": "selected_points_own",
+      "dtype": "ComplexD",
+      "files": [
+        {
+          "path": "files/selected_points_ComplexD.lat",
+          "sha256": "1aad2fecd7b0daf734238538df93cdd3230c2109a451a3a886136514c666a72e",
+          "size": 174
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "selected_points_ComplexD",
+      "multiplicity": 1,
+      "new_load": {
+        "endian": null,
+        "precision": null,
+        "selector": "own_format",
+        "target": "local_path"
+      },
+      "new_save": {
+        "endian": null,
+        "precision": null,
+        "selector": "own_format",
+        "target": "local_path"
+      },
+      "notes": "own SelectedPoints format; no precision/endian selector",
+      "old_api": "SelectedPoints.save(path)",
+      "old_call": "SelectedPoints(ComplexD, psel, 1).save(path) -> None",
+      "values": {
+        "numpy_dtype": "<c16",
+        "offset": 4100,
+        "raw_sha256": "e1159bdff6f5865b2901f08b703853577960c8fce3af8a9e4666c72e93184d80",
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "category": "selected_points_own_bytes",
+      "dtype": "ComplexD",
+      "files": [
+        {
+          "path": "files/selected_points_ComplexD.spstr",
+          "sha256": "1aad2fecd7b0daf734238538df93cdd3230c2109a451a3a886136514c666a72e",
+          "size": 174
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "selected_points_ComplexD_save_str",
+      "multiplicity": 1,
+      "new_load": {
+        "api": "SelectedPoints.from_bytes(bytes)"
+      },
+      "new_save": {
+        "api": "SelectedPoints.to_bytes()",
+        "bytes_len": 174
+      },
+      "notes": "old save_str/load_str bytes; no precision/endian",
+      "old_api": "SelectedPoints.save_str()",
+      "old_call": "SelectedPoints(ComplexD, psel, 1).save_str() -> 174 bytes",
+      "values": {
+        "numpy_dtype": "<c16",
+        "offset": 4100,
+        "raw_sha256": "e1159bdff6f5865b2901f08b703853577960c8fce3af8a9e4666c72e93184d80",
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "category": "selected_points_own",
+      "dtype": "Int",
+      "files": [
+        {
+          "path": "files/selected_points_Int.lat",
+          "sha256": "d93c5798cace83efe8ceecef06181753c4fcebb7904023b4b238e0cbd94e2d38",
+          "size": 120
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "selected_points_Int",
+      "multiplicity": 1,
+      "new_load": {
+        "endian": null,
+        "precision": null,
+        "selector": "own_format",
+        "target": "local_path"
+      },
+      "new_save": {
+        "endian": null,
+        "precision": null,
+        "selector": "own_format",
+        "target": "local_path"
+      },
+      "notes": "own SelectedPoints format; no precision/endian selector",
+      "old_api": "SelectedPoints.save(path)",
+      "old_call": "SelectedPoints(Int, psel, 1).save(path) -> None",
+      "values": {
+        "numpy_dtype": "<i4",
+        "offset": 4300,
+        "raw_sha256": "4680a432fd6602c48fd43c708657b6ca37b21a7aff49c1500a3fd1f626a96b61",
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "category": "selected_points_own_bytes",
+      "dtype": "Int",
+      "files": [
+        {
+          "path": "files/selected_points_Int.spstr",
+          "sha256": "d93c5798cace83efe8ceecef06181753c4fcebb7904023b4b238e0cbd94e2d38",
+          "size": 120
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "selected_points_Int_save_str",
+      "multiplicity": 1,
+      "new_load": {
+        "api": "SelectedPoints.from_bytes(bytes)"
+      },
+      "new_save": {
+        "api": "SelectedPoints.to_bytes()",
+        "bytes_len": 120
+      },
+      "notes": "old save_str/load_str bytes; no precision/endian",
+      "old_api": "SelectedPoints.save_str()",
+      "old_call": "SelectedPoints(Int, psel, 1).save_str() -> 120 bytes",
+      "values": {
+        "numpy_dtype": "<i4",
+        "offset": 4300,
+        "raw_sha256": "4680a432fd6602c48fd43c708657b6ca37b21a7aff49c1500a3fd1f626a96b61",
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "category": "selected_points_own",
+      "dtype": "RealD",
+      "files": [
+        {
+          "path": "files/selected_points_RealD.lat",
+          "sha256": "46606a151c46884da8a0d71f26561a65dccad873207a3b76135e3c5a86a657c8",
+          "size": 152
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "selected_points_RealD",
+      "multiplicity": 2,
+      "new_load": {
+        "endian": null,
+        "precision": null,
+        "selector": "own_format",
+        "target": "local_path"
+      },
+      "new_save": {
+        "endian": null,
+        "precision": null,
+        "selector": "own_format",
+        "target": "local_path"
+      },
+      "notes": "own SelectedPoints format; no precision/endian selector",
+      "old_api": "SelectedPoints.save(path)",
+      "old_call": "SelectedPoints(RealD, psel, 2).save(path) -> None",
+      "values": {
+        "numpy_dtype": "<f8",
+        "offset": 4000,
+        "raw_sha256": "42ad02a13dda5ab72865e50d56f9619c13cc791c67cfd1697dd14f31d8b36431",
+        "shape": [
+          3,
+          2
+        ]
+      }
+    },
+    {
+      "category": "selected_points_own_bytes",
+      "dtype": "RealD",
+      "files": [
+        {
+          "path": "files/selected_points_RealD.spstr",
+          "sha256": "46606a151c46884da8a0d71f26561a65dccad873207a3b76135e3c5a86a657c8",
+          "size": 152
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "selected_points_RealD_save_str",
+      "multiplicity": 2,
+      "new_load": {
+        "api": "SelectedPoints.from_bytes(bytes)"
+      },
+      "new_save": {
+        "api": "SelectedPoints.to_bytes()",
+        "bytes_len": 152
+      },
+      "notes": "old save_str/load_str bytes; no precision/endian",
+      "old_api": "SelectedPoints.save_str()",
+      "old_call": "SelectedPoints(RealD, psel, 2).save_str() -> 152 bytes",
+      "values": {
+        "numpy_dtype": "<f8",
+        "offset": 4000,
+        "raw_sha256": "42ad02a13dda5ab72865e50d56f9619c13cc791c67cfd1697dd14f31d8b36431",
+        "shape": [
+          3,
+          2
+        ]
+      }
+    },
+    {
+      "category": "selected_points_own",
+      "dtype": "WilsonMatrix",
+      "files": [
+        {
+          "path": "files/selected_points_WilsonMatrix.lat",
+          "sha256": "57e843ef29591259dac870693b32ad60da04021b6f2ae32a87d424068b7d9950",
+          "size": 7042
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "selected_points_WilsonMatrix",
+      "multiplicity": 1,
+      "new_load": {
+        "endian": null,
+        "precision": null,
+        "selector": "own_format",
+        "target": "local_path"
+      },
+      "new_save": {
+        "endian": null,
+        "precision": null,
+        "selector": "own_format",
+        "target": "local_path"
+      },
+      "notes": "own SelectedPoints format; no precision/endian selector",
+      "old_api": "SelectedPoints.save(path)",
+      "old_call": "SelectedPoints(WilsonMatrix, psel, 1).save(path) -> None",
+      "values": {
+        "numpy_dtype": "<c16",
+        "offset": 4200,
+        "raw_sha256": "1652de46ae05e941dcbf711618e93ec23709d2281c4a6fa2c5d843859cc96d8f",
+        "shape": [
+          3,
+          1,
+          12,
+          12
+        ]
+      }
+    },
+    {
+      "category": "selected_points_own_bytes",
+      "dtype": "WilsonMatrix",
+      "files": [
+        {
+          "path": "files/selected_points_WilsonMatrix.spstr",
+          "sha256": "57e843ef29591259dac870693b32ad60da04021b6f2ae32a87d424068b7d9950",
+          "size": 7042
+        }
+      ],
+      "geometry": {
+        "total_site": [
+          2,
+          2,
+          2,
+          4
+        ]
+      },
+      "id": "selected_points_WilsonMatrix_save_str",
+      "multiplicity": 1,
+      "new_load": {
+        "api": "SelectedPoints.from_bytes(bytes)"
+      },
+      "new_save": {
+        "api": "SelectedPoints.to_bytes()",
+        "bytes_len": 7042
+      },
+      "notes": "old save_str/load_str bytes; no precision/endian",
+      "old_api": "SelectedPoints.save_str()",
+      "old_call": "SelectedPoints(WilsonMatrix, psel, 1).save_str() -> 7042 bytes",
+      "values": {
+        "numpy_dtype": "<c16",
+        "offset": 4200,
+        "raw_sha256": "1652de46ae05e941dcbf711618e93ec23709d2281c4a6fa2c5d843859cc96d8f",
+        "shape": [
+          3,
+          1,
+          12,
+          12
+        ]
+      }
+    }
+  ],
+  "frozen": true,
+  "full_corpus_note": "full corpus not required by tests; only these files are copied",
+  "full_manifest_path": "tmp/field-io-baseline/manifest.json",
+  "full_manifest_sha256": "32860173e124ccc17dd2b49b48a653ba5f17c5b7fe9fd91ddc880f9f0b4275b6",
+  "new_size_node": [
+    1,
+    1,
+    1,
+    1
+  ],
+  "old_commit": "6c185ae3c8d79294c8f77205e23e750abb388821",
+  "old_env": "/nix/store/y7div4410rlbwlhxcx8fj1jlqyx4jj31-qlat-jhub-env",
+  "old_numpy": "2.5.4",
+  "old_python": "3.14.10",
+  "old_qlat_file": "/nix/store/mvp8cn7wqfbzgjdda08m6galylrac550-python3-3.14.10-env/lib/python3.14/site-packages/qlat/__init__.py",
+  "pending": [
+    "old write_field does not support Coordinate direct/double I/O (field-any.h switch rejects Coordinate/CoordinateD); no old baseline file",
+    "old write_field does not support CoordinateD direct/double I/O (field-any.h switch rejects Coordinate/CoordinateD); no old baseline file",
+    "CoordinateD save_float_from_double: ValueError: is_initialized(f)",
+    "CoordinateD float big: ValueError: is_initialized(f)",
+    "CoordinateD float little: ValueError: is_initialized(f)",
+    "Old code field write/read switches support 13 dtypes only (not Coordinate/CoordinateD); old converters also reject them, so no old-format baseline files exist for those two dtypes.",
+    "C++ selected-field default/nsn files are byte-identical on a single rank for the chosen deterministic points; non-default sharding parameters are still recorded and old C++ read probes (including explicit Coordinate(1,1,1,8)) succeed with maxerr=0.",
+    "Lead ruling (final): new generic I/O and SelectedPoints support all 23 field dtypes incl Coordinate/CoordinateD using existing layout/header/encoding with generic mapping m=multiplicity, v=sizeof(M)/itemsize(base dtype) (Coordinate->Int v=4, CoordinateD->RealD v=4); old writers rejected them, so no old-byte fixture; verify by qlat-ref round-trip and structural/expected-byte tests.",
+    "Final ruling (supersedes SelectedPoints 12-type limit): LatData Char support; SelectedPoints own format/LatData conversion supports ALL 23 field dtypes using generic m=multiplicity, v=sizeof(M)/itemsize(base dtype); Coordinate is Int v=4 and CoordinateD is RealD v=4 (no m x4/v=1 special case); all 23 field types support LatData at field level; old non-coordinate fixtures/formats stay byte-identical; new coordinate shape is additive; no version bump."
+  ],
+  "schema": "qlat-field-io-fixtures-v1",
+  "selection_files": [
+    {
+      "new_api": "PointsSelection.save(path)",
+      "old_api": "PointsSelection.save(path)",
+      "path": "selections/psel.lati",
+      "sha256": "f7996a9d7be3262f78aef9c9e7b5d1627db10afa52936efd5400e8d7388b4da2",
+      "size": 178
+    },
+    {
+      "new_api": "FieldSelection.save(path)",
+      "old_api": "FieldSelection.save(path)",
+      "old_bytes_returned": 256,
+      "path": "selections/fsel.field",
+      "sha256": "799bb350e8848cfe932d77a9cb4f5ebef27bbadc92b58d635dfe51f1b8a729ef",
+      "size": 432
+    }
+  ],
+  "selection_recipe": "PointsSelection(total_site, [[0,0,0,0],[1,0,1,1],[1,1,2,0]]); FieldSelection(psel); selection files in selections/",
+  "total_site": [
+    2,
+    2,
+    2,
+    4
+  ],
+  "values_recipe": "fill_values(obj, offset): flat idx=arange(size)+offset; complex: (0.25*(idx%17)-1) + 1j*(0.125*(idx%13)-0.5); float: 0.125*(idx%37)-2; int: (idx*7-11)%97-48; cast to object dtype"
+}

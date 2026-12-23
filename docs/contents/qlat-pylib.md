@@ -2,6 +2,8 @@
 
 # Qlat python bindings
 
+> **Historical design sketch:** the pseudocode on this page records the earlier binding design. The current clean public API is `DataType`-only with generic `Field`/`SelectedField`/`SelectedPoints` classes; see `docs/qlat/qlat_field_types.md` and `docs/qlat/qlat_field_base.md`. Old element-descriptor names below are retained only as historical design notes.
+
 [TOC]
 
 ## Geometry
@@ -300,9 +302,9 @@ def is_matching_fsel(fsel1, fsel2):
 
 ```python
 class Field:
-	# self.ctype
+	# self.dtype
     # self.cdata
-    def __init__(self, ctype, geo = None, multiplicity = None):
+    def __init__(self, dtype, geo = None, multiplicity = None):
     def __imatmul__(self, f1):
         # f1 can be Field, SelectedField, SelectedPoints
         # field geo does not change if already initialized
@@ -317,7 +319,7 @@ class Field:
     def __isub__(self, f1):
         # f1 can be Field, SelectedField, SelectedPoints
     def __imul__(self, factor):
-		# factor can be float, complex, FieldM<Complex,1>
+		# factor can be float, complex, FieldM<ComplexD,1>
     def set_zero(self):
     def set_unit(self, coef = 1.0):
     def set_rand(self, rng, upper = 1.0, lower = 0.0):
@@ -333,7 +335,7 @@ class Field:
     def load_double(self, path, *args):
     def load_double_from_float(self, path, *args):
     def as_complex_field(self):
-		# return new Field("Complex") with the same content
+		# return new Field("ComplexD") with the same content
     def from_complex_field(self, f):
     def __getitem__(self, i):
         # i can be (xg, m,) or xg
@@ -347,7 +349,7 @@ class Field:
         # reflect the field, return None
     def glb_sum(self):
     def glb_sum_tslice(self, *, t_dir = 3):
-        # return SelectedPoints(self.ctype, get_psel_tslice(self.total_site(), t_dir = t_dir))
+        # return SelectedPoints(self.dtype, get_psel_tslice(self.total_site(), t_dir = t_dir))
 ```
 
 ```python
@@ -375,10 +377,10 @@ def mk_fft(is_forward, *, is_only_spatial = False, is_normalizing = False):
 
 ```python
 class SelectedField:
-    # self.ctype
+    # self.dtype
     # self.fsel
     # self.cdata
-    def __init__(self, ctype, fsel, multiplicity = None):
+    def __init__(self, dtype, fsel, multiplicity = None):
     def __imatmul__(self, f1):
         # won't change self.fsel
     def copy(self, is_copying_data = True):
@@ -424,17 +426,17 @@ class SelectedField:
         # shift is the coordinate to shift the field
 		# is_reflect determine whether to negate coordinate after shift
     def glb_sum_tslice(self, *, t_dir = 3):
-        # return SelectedPoints(self.ctype, get_psel_tslice(self.total_site(), t_dir = t_dir))
+        # return SelectedPoints(self.dtype, get_psel_tslice(self.total_site(), t_dir = t_dir))
 ```
 
 ## SelectedPoints
 
 ```python
 class SelectedPoints:
-    # self.ctype
+    # self.dtype
     # self.psel
     # self.cdata
-    def __init__(self, ctype, psel, multiplicity = None):
+    def __init__(self, dtype, psel, multiplicity = None):
     def __imatmul__(self, f1):
         # won't change self.psel
     def copy(self, is_copying_data = True):
@@ -462,13 +464,13 @@ class SelectedPoints:
     def save_complex(self, path):
     def load_complex(self, path):
     def to_lat_data(self):
-        # returns base LatData (DataType value and v from the ElemType group table in
+        # returns base LatData (DataType value and v from the clean DataType mapping in
         # docs/qlat/qlat_selected_points_types.md); Int8t/Char have no method
     def from_lat_data(self, ld):
         # ld must be base LatData with this group's dtype and idx/m/v layout
     def to_numpy(self):
     def from_numpy(self, arr):
-        # need to be already initialized with ctype and psel
+        # need to be already initialized with dtype and psel
         # arr.shape[0] == n_points
 ```
 
@@ -479,19 +481,19 @@ class SelectedPoints:
 
 ```python
 class Prop(Field):
-    def __init__(self, geo = None, *, ctype = None, multiplicity = None):
+    def __init__(self, geo = None, *, dtype = None, multiplicity = None):
     def copy(self, is_copying_data = True):
 ```
 
 ```python
 class SelProp(SelectedField):
-    def __init__(self, fsel, *, ctype = None, multiplicity = None):
+    def __init__(self, fsel, *, dtype = None, multiplicity = None):
     def copy(self, is_copying_data = True):
 ```
 
 ```python
 class PselProp(SelectedPoints):
-    def __init__(self, psel, *, ctype = None, multiplicity = None):
+    def __init__(self, psel, *, dtype = None, multiplicity = None):
     def copy(self, is_copying_data = True):
 ```
 
@@ -499,7 +501,7 @@ class PselProp(SelectedPoints):
 def mk_point_src(geo, xg, value = 1.0):
 def mk_wall_src(geo, tslice, lmom = None):
 def mk_rand_u1_src(sel, rs):
-    # return (prop_src, fu1,) where prop_src = Prop() and fu1 = Field("Complex")
+    # return (prop_src, fu1,) where prop_src = Prop() and fu1 = Field("ComplexD")
     # fu1 stores the random u1 numbers (fu1.multiplicity() == 1)
     # sel can be psel or fsel
 def get_rand_u1_sol(prop_sol, fu1, sel):
@@ -512,7 +514,7 @@ def mk_rand_u1_prop(inv, sel, rs):
 
 ```python
 class GaugeField(Field):
-    def __init__(self, geo = None, *, ctype = None, multiplicity = None):
+    def __init__(self, geo = None, *, dtype = None, multiplicity = None):
     def copy(self, is_copying_data = True):
     def save(self, path):
     def load(self, path):
@@ -550,7 +552,7 @@ def mk_left_expanded_field(gf):
 
 ```python
 class GaugeTransform(Field):
-    def __init__(self, geo = None, *, ctype = None, multiplicity = None):
+    def __init__(self, geo = None, *, dtype = None, multiplicity = None):
     def copy(self, is_copying_data = True):
     def set_rand(self, rng, sigma = 0.5, n_step = 1):
     def unitarize(self):

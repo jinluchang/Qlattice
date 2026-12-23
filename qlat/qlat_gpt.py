@@ -53,9 +53,9 @@ def end_with_gpt():
     assert q.get_comm() is None
     q.end()
 
-def mk_qlat_gpt_copy_plan_key(ctype, total_site, multiplicity, tag):
+def mk_qlat_gpt_copy_plan_key(dtype, total_site, multiplicity, tag):
     return (
-        ctype.name
+        dtype.name
         + ","
         + str(total_site.to_list())
         + ","
@@ -64,25 +64,25 @@ def mk_qlat_gpt_copy_plan_key(ctype, total_site, multiplicity, tag):
         + tag
     )
 
-def mk_gpt_field(ctype, geo):
-    if ctype is q.ElemTypeColorMatrix:
+def mk_gpt_field(dtype, geo):
+    if dtype is q.DataType.ColorMatrix:
         return g.mcolor(mk_grid(geo))
-    elif ctype == q.ElemTypeWilsonMatrix:
+    elif dtype == q.DataType.WilsonMatrix:
         return g.mspincolor(mk_grid(geo))
-    elif ctype == q.ElemTypeWilsonVector:
+    elif dtype == q.DataType.WilsonVector:
         return g.vspincolor(mk_grid(geo))
-    elif ctype == q.ElemTypeComplexD:
+    elif dtype == q.DataType.ComplexD:
         return g.complex(mk_grid(geo))
     else:
         raise Exception("make_gpt_field")
 
 @q.timer_verbose
-def mk_qlat_gpt_copy_plan(ctype, total_site, multiplicity, tag):
+def mk_qlat_gpt_copy_plan(dtype, total_site, multiplicity, tag):
     geo = q.Geometry(total_site)
     q.displayln_info(1, "qlat geo created")
-    f_gpt = mk_gpt_field(ctype, geo)
+    f_gpt = mk_gpt_field(dtype, geo)
     q.displayln_info(1, "gpt field made")
-    f_qlat = q.Field(ctype, geo, multiplicity)
+    f_qlat = q.Field(dtype, geo, multiplicity)
     q.displayln_info(1, "qlat field made")
     lexicographic_coordinates = g.coordinates(f_gpt)
     q.displayln_info(1, "gpt coordinates collected")
@@ -119,25 +119,25 @@ def mk_qlat_gpt_copy_plan(ctype, total_site, multiplicity, tag):
 
 cache_qlat_gpt_copy_plan = q.mk_cache("qlat_gpt_copy_plan")
 
-def get_qlat_gpt_copy_plan(ctype, total_site, multiplicity, tag):
-    key = mk_qlat_gpt_copy_plan_key(ctype, total_site, multiplicity, tag)
+def get_qlat_gpt_copy_plan(dtype, total_site, multiplicity, tag):
+    key = mk_qlat_gpt_copy_plan_key(dtype, total_site, multiplicity, tag)
     if key in cache_qlat_gpt_copy_plan:
         return cache_qlat_gpt_copy_plan[key]
     else:
-        plan = mk_qlat_gpt_copy_plan(ctype, total_site, multiplicity, tag)
+        plan = mk_qlat_gpt_copy_plan(dtype, total_site, multiplicity, tag)
         cache_qlat_gpt_copy_plan[key] = plan
         return plan
 
 @q.timer
 def qlat_from_gpt_gauge_field(gpt_gf):
     assert len(gpt_gf) == 4
-    ctype = q.ElemTypeColorMatrix
+    dtype = q.DataType.ColorMatrix
     total_site = q.Coordinate(gpt_gf[0].grid.fdimensions)
     multiplicity = 1
     tag = "qlat_from_gpt"
-    plan = get_qlat_gpt_copy_plan(ctype, total_site, multiplicity, tag)
+    plan = get_qlat_gpt_copy_plan(dtype, total_site, multiplicity, tag)
     geo = q.Geometry(total_site)
-    fs = [q.Field(q.ElemTypeColorMatrix, geo, 1) for i in range(4)]
+    fs = [q.Field(q.DataType.ColorMatrix, geo, 1) for i in range(4)]
     assert len(fs) == 4
     for i in range(4):
         plan(memoryview(fs[i]), gpt_gf[i])
@@ -149,14 +149,12 @@ def qlat_from_gpt_gauge_field(gpt_gf):
 def gpt_from_qlat_gauge_field(gf):
     assert isinstance(gf, q.GaugeField)
     geo = gf.geo
-    ctype = q.ElemTypeColorMatrix
+    dtype = q.DataType.ColorMatrix
     total_site = geo.total_site
     multiplicity = 1
     tag = "gpt_from_qlat"
-    plan = get_qlat_gpt_copy_plan(ctype, total_site, multiplicity, tag)
-    fs = [
-        None,
-    ] * 4
+    plan = get_qlat_gpt_copy_plan(dtype, total_site, multiplicity, tag)
+    fs = [q.Field(dtype, geo, 1) for i in range(4)]
     q.split_fields(fs, gf)
     assert len(fs) == 4
     grid = mk_grid(geo)
@@ -171,11 +169,11 @@ def gpt_from_qlat_gauge_field(gf):
 
 @q.timer
 def qlat_from_gpt_gauge_transform(gpt_gt):
-    ctype = q.ElemTypeColorMatrix
+    dtype = q.DataType.ColorMatrix
     total_site = q.Coordinate(gpt_gt.grid.fdimensions)
     multiplicity = 1
     tag = "qlat_from_gpt"
-    plan = get_qlat_gpt_copy_plan(ctype, total_site, multiplicity, tag)
+    plan = get_qlat_gpt_copy_plan(dtype, total_site, multiplicity, tag)
     geo = q.Geometry(total_site)
     gt = q.GaugeTransform(geo)
     plan(memoryview(gt), gpt_gt)
@@ -185,11 +183,11 @@ def qlat_from_gpt_gauge_transform(gpt_gt):
 def gpt_from_qlat_gauge_transform(gt):
     assert isinstance(gt, q.GaugeTransform)
     geo = gt.geo
-    ctype = q.ElemTypeColorMatrix
+    dtype = q.DataType.ColorMatrix
     total_site = geo.total_site
     multiplicity = 1
     tag = "gpt_from_qlat"
-    plan = get_qlat_gpt_copy_plan(ctype, total_site, multiplicity, tag)
+    plan = get_qlat_gpt_copy_plan(dtype, total_site, multiplicity, tag)
     grid = mk_grid(geo)
     gpt_gt = g.mcolor(grid)
     plan(gpt_gt, memoryview(gt))
@@ -197,11 +195,11 @@ def gpt_from_qlat_gauge_transform(gt):
 
 @q.timer
 def qlat_from_gpt_prop(gpt_prop):
-    ctype = q.ElemTypeWilsonMatrix
+    dtype = q.DataType.WilsonMatrix
     total_site = q.Coordinate(gpt_prop.grid.fdimensions)
     multiplicity = 1
     tag = "qlat_from_gpt"
-    plan = get_qlat_gpt_copy_plan(ctype, total_site, multiplicity, tag)
+    plan = get_qlat_gpt_copy_plan(dtype, total_site, multiplicity, tag)
     geo = q.Geometry(total_site)
     prop_msc = q.Prop(geo)
     plan(memoryview(prop_msc), gpt_prop)
@@ -212,11 +210,11 @@ def qlat_from_gpt_prop(gpt_prop):
 def gpt_from_qlat_prop(prop_wm):
     assert isinstance(prop_wm, q.Prop)
     geo = prop_wm.geo
-    ctype = q.ElemTypeWilsonMatrix
+    dtype = q.DataType.WilsonMatrix
     total_site = geo.total_site
     multiplicity = 1
     tag = "gpt_from_qlat"
-    plan = get_qlat_gpt_copy_plan(ctype, total_site, multiplicity, tag)
+    plan = get_qlat_gpt_copy_plan(dtype, total_site, multiplicity, tag)
     prop_msc = q.convert_mspincolor_from_wm(prop_wm)
     grid = mk_grid(geo)
     gpt_prop = g.mspincolor(grid)
@@ -225,11 +223,11 @@ def gpt_from_qlat_prop(prop_wm):
 
 @q.timer
 def qlat_from_gpt_ff4d(gpt_ff):
-    ctype = q.ElemTypeWilsonVector
+    dtype = q.DataType.WilsonVector
     total_site = q.Coordinate(gpt_ff.grid.fdimensions)
     multiplicity = 1
     tag = "qlat_from_gpt"
-    plan = get_qlat_gpt_copy_plan(ctype, total_site, multiplicity, tag)
+    plan = get_qlat_gpt_copy_plan(dtype, total_site, multiplicity, tag)
     geo = q.Geometry(total_site)
     ff = q.FermionField4d(geo, multiplicity)
     plan(memoryview(ff), gpt_ff)
@@ -239,11 +237,11 @@ def qlat_from_gpt_ff4d(gpt_ff):
 def gpt_from_qlat_ff4d(ff):
     assert isinstance(ff, q.FermionField4d)
     geo = ff.geo
-    ctype = q.ElemTypeWilsonVector
+    dtype = q.DataType.WilsonVector
     total_site = geo.total_site
     multiplicity = 1
     tag = "gpt_from_qlat"
-    plan = get_qlat_gpt_copy_plan(ctype, total_site, multiplicity, tag)
+    plan = get_qlat_gpt_copy_plan(dtype, total_site, multiplicity, tag)
     grid = mk_grid(geo)
     gpt_ff = g.vspincolor(grid)
     plan(gpt_ff, memoryview(ff))
@@ -253,35 +251,33 @@ def gpt_from_qlat_ff4d(ff):
 def qlat_from_gpt_complex(gpt_fcs):
     assert isinstance(gpt_fcs, list)
     assert len(gpt_fcs) >= 1
-    ctype = q.ElemTypeComplexD
+    dtype = q.DataType.ComplexD
     total_site = q.Coordinate(gpt_fcs[0].grid.fdimensions)
     multiplicity = 1
     tag = "qlat_from_gpt"
-    plan = get_qlat_gpt_copy_plan(ctype, total_site, multiplicity, tag)
+    plan = get_qlat_gpt_copy_plan(dtype, total_site, multiplicity, tag)
     geo = q.Geometry(total_site)
     n = len(gpt_fcs)
-    fs = [q.Field(q.ElemTypeComplexD, geo, multiplicity) for i in range(n)]
+    fs = [q.Field(q.DataType.ComplexD, geo, multiplicity) for i in range(n)]
     for i in range(n):
         plan(memoryview(fs[i]), gpt_fcs[i])
     if n == 1:
         return fs[0]
-    ff = q.Field(q.ElemTypeComplexD, q.Geometry(total_site), n)
+    ff = q.Field(q.DataType.ComplexD, q.Geometry(total_site), n)
     q.merge_fields(ff, fs)
     return ff
 
 @q.timer
 def gpt_from_qlat_complex(fc):
-    assert isinstance(fc, q.Field) and fc.ctype is q.ElemTypeComplexD
+    assert isinstance(fc, q.Field) and fc.dtype is q.DataType.ComplexD
     geo = fc.geo
-    ctype = q.ElemTypeComplexD
+    dtype = q.DataType.ComplexD
     total_site = geo.total_site
     multiplicity = 1
     tag = "gpt_from_qlat"
-    plan = get_qlat_gpt_copy_plan(ctype, total_site, multiplicity, tag)
+    plan = get_qlat_gpt_copy_plan(dtype, total_site, multiplicity, tag)
     n = fc.multiplicity
-    fs = [
-        None,
-    ] * n
+    fs = [q.Field(dtype, geo, 1) for i in range(n)]
     q.split_fields(fs, fc)
     grid = mk_grid(geo)
     gpt_fcs = [
@@ -362,7 +358,7 @@ def gpt_from_qlat(obj):
         return gpt_from_qlat_gauge_field(obj)
     elif isinstance(obj, q.FermionField4d):
         return gpt_from_qlat_ff4d(obj)
-    elif isinstance(obj, q.Field) and obj.ctype is q.ElemTypeComplexD:
+    elif isinstance(obj, q.Field) and obj.dtype is q.DataType.ComplexD:
         return gpt_from_qlat_complex(obj)
     elif isinstance(obj, list):
         return [gpt_from_qlat(p) for p in obj]

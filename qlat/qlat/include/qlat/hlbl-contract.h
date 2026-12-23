@@ -166,8 +166,8 @@ qacc array<M, 3> simple_moment(const CurrentMoments<M>& cm,
           if (i == k or j == k) {
             continue;
           }
-          ret[i] += (Complex)(0.5 * epsilon_tensor_acc(i, j, k) *
-                              smod_sym(x - ref[j], (RealD)total_site[j])) *
+          ret[i] += (ComplexD)(0.5 * epsilon_tensor_acc(i, j, k) *
+                               smod_sym(x - ref[j], (RealD)total_site[j])) *
                     cm.d[x][3 * j + k];
         }
       }
@@ -199,9 +199,10 @@ qacc array<M, 3> simple_moment_with_contact_subtract(
         if (i == k or j == k) {
           continue;
         }
-        ret[i] += (sub_coef * 0.5 * (Complex)epsilon_tensor_acc(i, j, k) *
-                   (Complex)smod_sym(xg_op[j] - ref[j], (RealD)total_site[j])) *
-                  cv[k];
+        ret[i] +=
+            (sub_coef * 0.5 * (ComplexD)epsilon_tensor_acc(i, j, k) *
+             (ComplexD)smod_sym(xg_op[j] - ref[j], (RealD)total_site[j])) *
+            cv[k];
       }
     }
   }
@@ -297,8 +298,8 @@ void set_current_moments_from_current(
 
 Int glb_sum_in_place(CurrentMoments<WilsonMatrix>& cm);
 
-void contract_four_loop(SelectedPointsT<Complex>& f_loop_i_rho_sigma_lambda,
-                        const Complex& coef, const Coordinate& xg_x,
+void contract_four_loop(SelectedPointsT<ComplexD>& f_loop_i_rho_sigma_lambda,
+                        const ComplexD& coef, const Coordinate& xg_x,
                         const Coordinate& xg_y,
                         const SelectedPointsT<WilsonMatrix>& c_xy,
                         const SelectedPointsT<WilsonMatrix>& c_yx,
@@ -310,11 +311,11 @@ void contract_four_loop(SelectedPointsT<Complex>& f_loop_i_rho_sigma_lambda,
                         const std::string& label);
 
 void contract_four_combine(
-    SlTable& t, SlTable& t_pi, const Complex& coef, const Geometry& geo,
+    SlTable& t, SlTable& t_pi, const ComplexD& coef, const Geometry& geo,
     const Coordinate& xg_x, const Coordinate& xg_y,
-    const SelectedPointsT<Complex>& f_loop_i_rho_sigma_lambda,
-    const SelectedPointsT<ManyMagneticMoments>& smf,
-    const PointsSelection& psel_d, const Long r_sq_limit);
+    const SelectedPointsT<ComplexD>& f_loop_i_rho_sigma_lambda,
+    const SelectedPointsT<RealD>& smf, const PointsSelection& psel_d,
+    const Long r_sq_limit);
 
 inline std::vector<std::string> get_clbl_inf_ref_tags(
     const std::string& job_tag)
@@ -383,5 +384,79 @@ std::vector<SlTable> contract_two_plus_two_pair_no_glb_sum(
     const SelectedPointsT<ComplexD>& lps_hvp_x,
     const SelectedPointsT<ComplexD>& edl_list_c, const Long r_sq_limit,
     const RealD muon_mass, const RealD z_v);
+
+// Erased handle overloads.
+inline void set_m_z_field_tag(SelectedPoints& smf_d,
+                              const PointsSelection& psel_d,
+                              const Geometry& geo, const Coordinate& xg_x,
+                              const Coordinate& xg_y, const RealD a,
+                              const Int tag)
+{
+  set_m_z_field_tag(smf_d.as_typed<RealD>(), psel_d, geo, xg_x, xg_y, a, tag);
+}
+
+inline void set_local_current_from_props(SelectedPoints& scf,
+                                         const SelectedPoints& sprop1,
+                                         const SelectedPoints& sprop2,
+                                         const PointsSelection& psel_d,
+                                         const Geometry& geo)
+{
+  set_local_current_from_props(scf.as_typed<WilsonMatrix>(),
+                               sprop1.as_typed<WilsonMatrix>(),
+                               sprop2.as_typed<WilsonMatrix>(), psel_d, geo);
+}
+
+inline RealD set_psel_d_prob_xy(SelectedPoints& psel_d_prob_xy,
+                                const PointsSelection& psel,
+                                SelectedPoints& psel_prob,
+                                const PointsSelection& psel_d,
+                                const SelectedPoints& psel_d_prob,
+                                const Long idx_xg_x, const Long idx_xg_y)
+{
+  return set_psel_d_prob_xy(psel_d_prob_xy.as_typed<RealD>(), psel,
+                            psel_prob.as_typed<RealD>(), psel_d,
+                            psel_d_prob.as_typed<RealD>(), idx_xg_x, idx_xg_y);
+}
+
+inline void set_current_moments_from_current(
+    CurrentMoments<WilsonMatrix>& cm, const SelectedPoints& current,
+    const PointsSelection& psel_d, const SelectedPoints& psel_d_prob_xy,
+    const Geometry& geo)
+{
+  set_current_moments_from_current(cm, current.as_typed<WilsonMatrix>(), psel_d,
+                                   psel_d_prob_xy.as_typed<RealD>(), geo);
+}
+
+inline std::vector<SlTable> contract_four_pair_no_glb_sum(
+    const ComplexD& coef, const PointsSelection& psel,
+    const PointsSelection& psel_d, const SelectedPoints& psel_d_prob_xy,
+    const Geometry& geo, const Long idx_xg_x, const Long idx_xg_y,
+    const SelectedPoints& smf_d, const SelectedPoints& sc_xy,
+    const SelectedPoints& sc_yx, const CurrentMoments<WilsonMatrix>& cm_xy,
+    const CurrentMoments<WilsonMatrix>& cm_yx, const Int inv_type,
+    const std::vector<std::string>& tags, const Long r_sq_limit,
+    const RealD muon_mass, const RealD z_v)
+{
+  return contract_four_pair_no_glb_sum(
+      coef, psel, psel_d, psel_d_prob_xy.as_typed<RealD>(), geo, idx_xg_x,
+      idx_xg_y, smf_d.as_typed<RealD>(), sc_xy.as_typed<WilsonMatrix>(),
+      sc_yx.as_typed<WilsonMatrix>(), cm_xy, cm_yx, inv_type, tags, r_sq_limit,
+      muon_mass, z_v);
+}
+
+inline std::vector<SlTable> contract_two_plus_two_pair_no_glb_sum(
+    Long& n_points_selected, Long& n_points_computed, const ComplexD& coef,
+    const Geometry& geo, const PointsSelection& psel,
+    const SelectedPoints& psel_prob, const PointsSelection& psel_lps,
+    const SelectedPoints& psel_lps_prob, const Long idx_xg_x,
+    const SelectedPoints& lps_hvp_x, const SelectedPoints& edl_list_c,
+    const Long r_sq_limit, const RealD muon_mass, const RealD z_v)
+{
+  return contract_two_plus_two_pair_no_glb_sum(
+      n_points_selected, n_points_computed, coef, geo, psel,
+      psel_prob.as_typed<RealD>(), psel_lps, psel_lps_prob.as_typed<RealD>(),
+      idx_xg_x, lps_hvp_x.as_typed<ComplexD>(), edl_list_c.as_typed<ComplexD>(),
+      r_sq_limit, muon_mass, z_v);
+}
 
 }  // namespace qlat

@@ -39,7 +39,7 @@ Compute the 16-component HVP tensor field.
 | `prop1` | `Propagator4d` | First propagator `prop1_x_y`. |
 | `prop2` | `Propagator4d` | Second propagator `prop2_x_y`. |
 
-**Returns:** `Field(ElemTypeComplexD)` — field with 16 complex components
+**Returns:** `Field(DataType.ComplexD)` — field with 16 complex components
 per site, indexed as `mu * 4 + nu`.
 
 **Decorated with:** `@timer`

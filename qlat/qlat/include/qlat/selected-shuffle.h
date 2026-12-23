@@ -124,9 +124,10 @@ void shuffle_selected_points(std::vector<SelectedPointsT<M>>& sp_vec,
 }
 
 template <typename M>
-void shuffle_selected_points_back(std::vector<SelectedPointsT<M>>& sp_vec,
-                                  const std::vector<SelectedPointsT<M>>& sp0_vec,
-                                  const SelectedShufflePlan& ssp)
+void shuffle_selected_points_back(
+    std::vector<SelectedPointsT<M>>& sp_vec,
+    const std::vector<SelectedPointsT<M>>& sp0_vec,
+    const SelectedShufflePlan& ssp)
 // completely reset sp_vec
 {
   TIMER("shuffle_selected_points_back(sp_vec,sp0_vec,ssp)");
@@ -291,7 +292,8 @@ void shuffle_field_selection(PointsSelection& psel, const FieldSelection& fsel0,
                              const SelectedShufflePlan& ssp);
 
 template <typename M>
-void shuffle_selected_field(SelectedPointsT<M>& sp, const SelectedFieldT<M>& sf0,
+void shuffle_selected_field(SelectedPointsT<M>& sp,
+                            const SelectedFieldT<M>& sf0,
                             const SelectedShufflePlan& ssp)
 {
   TIMER("shuffle_selected_field(sp,sf0,ssp)");
@@ -303,6 +305,137 @@ void shuffle_selected_field(SelectedPointsT<M>& sp, const SelectedFieldT<M>& sf0
   shuffle_selected_points_char(spc, spc0, ssp);
   qswap_cast(sp, spc);
 }
+
+// Erased handle overloads.  Runtime dispatch over the canonical 23 field
+// element types; the public API is handle-based.
+#define QLAT_SHUFFLE_SELECTED_POINTS_CASE(NAME)                              \
+  case DataType::NAME: {                                                     \
+    shuffle_selected_points(sp.as_typed<NAME>(), sp0.as_typed<NAME>(), ssp); \
+    break;                                                                   \
+  }
+
+inline void shuffle_selected_points(SelectedPoints& sp,
+                                    const SelectedPoints& sp0,
+                                    const SelectedShufflePlan& ssp)
+{
+  switch (sp.elem_type) {
+    QLAT_FIELD_ELEM_TYPE_TUPLE(QLAT_SHUFFLE_SELECTED_POINTS_CASE,
+                               QLAT_FIELD_TUPLE_SEP_NONE)
+    default:
+      qerr("shuffle_selected_points: unsupported Field element type");
+      break;
+  }
+}
+
+#undef QLAT_SHUFFLE_SELECTED_POINTS_CASE
+
+#define QLAT_SHUFFLE_SELECTED_POINTS_BACK_CASE(NAME)                        \
+  case DataType::NAME: {                                                    \
+    shuffle_selected_points_back(sp.as_typed<NAME>(), sp0.as_typed<NAME>(), \
+                                 ssp);                                      \
+    break;                                                                  \
+  }
+
+inline void shuffle_selected_points_back(SelectedPoints& sp,
+                                         const SelectedPoints& sp0,
+                                         const SelectedShufflePlan& ssp)
+{
+  switch (sp.elem_type) {
+    QLAT_FIELD_ELEM_TYPE_TUPLE(QLAT_SHUFFLE_SELECTED_POINTS_BACK_CASE,
+                               QLAT_FIELD_TUPLE_SEP_NONE)
+    default:
+      qerr("shuffle_selected_points_back: unsupported Field element type");
+      break;
+  }
+}
+
+#undef QLAT_SHUFFLE_SELECTED_POINTS_BACK_CASE
+
+#define QLAT_SHUFFLE_SELECTED_POINTS_VEC_CASE(NAME)         \
+  case DataType::NAME: {                                    \
+    std::vector<SelectedPointsT<NAME>> tv0(sp0_vec.size()); \
+    for (std::size_t i = 0; i < sp0_vec.size(); ++i) {      \
+      tv0[i] = sp0_vec[i].as_typed<NAME>();                 \
+    }                                                       \
+    std::vector<SelectedPointsT<NAME>> tv;                  \
+    shuffle_selected_points(tv, tv0, ssp);                  \
+    sp_vec.resize(tv.size());                               \
+    for (std::size_t i = 0; i < sp_vec.size(); ++i) {       \
+      sp_vec[i] = SelectedPoints::from_typed(tv[i]);        \
+    }                                                       \
+    break;                                                  \
+  }
+
+inline void shuffle_selected_points_vec(
+    std::vector<SelectedPoints>& sp_vec,
+    const std::vector<SelectedPoints>& sp0_vec, const SelectedShufflePlan& ssp)
+{
+  const FieldElemType elem_type =
+      !sp0_vec.empty()
+          ? sp0_vec[0].elem_type
+          : (!sp_vec.empty() ? sp_vec[0].elem_type : DataType::Char);
+  switch (elem_type) {
+    QLAT_FIELD_ELEM_TYPE_TUPLE(QLAT_SHUFFLE_SELECTED_POINTS_VEC_CASE,
+                               QLAT_FIELD_TUPLE_SEP_NONE)
+    default:
+      qerr("shuffle_selected_points_vec: unsupported element type");
+  }
+}
+
+#undef QLAT_SHUFFLE_SELECTED_POINTS_VEC_CASE
+
+#define QLAT_SHUFFLE_SELECTED_POINTS_BACK_VEC_CASE(NAME)    \
+  case DataType::NAME: {                                    \
+    std::vector<SelectedPointsT<NAME>> tv0(sp0_vec.size()); \
+    for (std::size_t i = 0; i < sp0_vec.size(); ++i) {      \
+      tv0[i] = sp0_vec[i].as_typed<NAME>();                 \
+    }                                                       \
+    std::vector<SelectedPointsT<NAME>> tv;                  \
+    shuffle_selected_points_back(tv, tv0, ssp);             \
+    sp_vec.resize(tv.size());                               \
+    for (std::size_t i = 0; i < sp_vec.size(); ++i) {       \
+      sp_vec[i] = SelectedPoints::from_typed(tv[i]);        \
+    }                                                       \
+    break;                                                  \
+  }
+
+inline void shuffle_selected_points_back_vec(
+    std::vector<SelectedPoints>& sp_vec,
+    const std::vector<SelectedPoints>& sp0_vec, const SelectedShufflePlan& ssp)
+{
+  const FieldElemType elem_type =
+      !sp0_vec.empty()
+          ? sp0_vec[0].elem_type
+          : (!sp_vec.empty() ? sp_vec[0].elem_type : DataType::Char);
+  switch (elem_type) {
+    QLAT_FIELD_ELEM_TYPE_TUPLE(QLAT_SHUFFLE_SELECTED_POINTS_BACK_VEC_CASE,
+                               QLAT_FIELD_TUPLE_SEP_NONE)
+    default:
+      qerr("shuffle_selected_points_back_vec: unsupported element type");
+  }
+}
+
+#undef QLAT_SHUFFLE_SELECTED_POINTS_BACK_VEC_CASE
+
+#define QLAT_SHUFFLE_SELECTED_FIELD_CASE(NAME)                             \
+  case DataType::NAME: {                                                   \
+    shuffle_selected_field(sp.as_typed<NAME>(), sf.as_typed<NAME>(), ssp); \
+    break;                                                                 \
+  }
+
+inline void shuffle_selected_field(SelectedPoints& sp, const SelectedField& sf,
+                                   const SelectedShufflePlan& ssp)
+{
+  switch (sp.elem_type) {
+    QLAT_FIELD_ELEM_TYPE_TUPLE(QLAT_SHUFFLE_SELECTED_FIELD_CASE,
+                               QLAT_FIELD_TUPLE_SEP_NONE)
+    default:
+      qerr("shuffle_selected_field: unsupported Field element type");
+      break;
+  }
+}
+
+#undef QLAT_SHUFFLE_SELECTED_FIELD_CASE
 
 // -------------------
 

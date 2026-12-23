@@ -1,5 +1,6 @@
 #pragma once
 
+#include <qlat/qcd-gauge-transformation.h>
 #include <qlat/qcd.h>
 #include <qlat/selected-field.h>
 #include <qlat/selected-points.h>

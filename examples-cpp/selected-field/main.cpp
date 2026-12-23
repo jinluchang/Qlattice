@@ -2,6 +2,294 @@
 
 using namespace qlat;
 
+namespace
+{
+
+inline crc32_t field_crc32(const FieldT<ComplexD>& f)
+{
+  return qlat::field_crc32(Field::from_typed(f));
+}
+
+inline Long field_save_local_impl(
+    const FieldT<ComplexD>& f, const std::string& path,
+    const FieldPrecision precision, const FieldEndian endian,
+    const Coordinate& new_size_node = Coordinate())
+{
+  return qlat::field_save(Field::from_typed(f), path, precision, endian,
+                          new_size_node);
+}
+
+inline Long field_load_local_impl(
+    FieldT<ComplexD>& f, const std::string& path,
+    const FieldPrecision precision, const FieldEndian endian,
+    const Coordinate& new_size_node = Coordinate())
+{
+  Field h(DataType::ComplexD);
+  const Long n = qlat::field_load(h, path, precision, endian, new_size_node);
+  if (n > 0) {
+    f.init(h.as_typed<ComplexD>());
+  }
+  return n;
+}
+
+inline Long sfield_save_impl(const SelectedFieldT<ComplexD>& sf,
+                             const std::string& path,
+                             const FieldPrecision precision,
+                             const FieldEndian endian,
+                             const Coordinate& new_size_node = Coordinate())
+{
+  return qlat::field_save(SelectedField::from_typed(sf), path, precision,
+                          endian, new_size_node);
+}
+
+inline Long sfield_load_impl(SelectedFieldT<ComplexD>& sf,
+                             const std::string& path,
+                             const FieldSelection& fsel,
+                             const FieldPrecision precision,
+                             const FieldEndian endian,
+                             const Coordinate& new_size_node = Coordinate())
+{
+  SelectedField h(fsel, 1, DataType::ComplexD);
+  const Long n = qlat::field_load(h, path, precision, endian, new_size_node);
+  if (n > 0) {
+    sf = h.as_typed<ComplexD>();
+  }
+  return n;
+}
+
+inline Long write_field(const FieldT<ComplexD>& f, const std::string& path,
+                        const Coordinate& new_size_node = Coordinate())
+{
+  return field_save_local_impl(f, path, FieldPrecision::Native,
+                               FieldEndian::Native, new_size_node);
+}
+
+inline Long read_field(FieldT<ComplexD>& f, const std::string& path,
+                       const Coordinate& new_size_node = Coordinate())
+{
+  return field_load_local_impl(f, path, FieldPrecision::Native,
+                               FieldEndian::Native, new_size_node);
+}
+
+inline Long write_field_64(const FieldT<ComplexD>& f, const std::string& path,
+                           const Coordinate& new_size_node = Coordinate())
+{
+  return field_save_local_impl(f, path, FieldPrecision::Native,
+                               FieldEndian::Big, new_size_node);
+}
+
+inline Long read_field_64(FieldT<ComplexD>& f, const std::string& path,
+                          const Coordinate& new_size_node = Coordinate())
+{
+  return field_load_local_impl(f, path, FieldPrecision::Native,
+                               FieldEndian::Big, new_size_node);
+}
+
+inline Long write_field_double(const FieldT<ComplexD>& f,
+                               const std::string& path,
+                               const Coordinate& new_size_node = Coordinate())
+{
+  return field_save_local_impl(f, path, FieldPrecision::Native,
+                               FieldEndian::Big, new_size_node);
+}
+
+inline Long read_field_double(FieldT<ComplexD>& f, const std::string& path,
+                              const Coordinate& new_size_node = Coordinate())
+{
+  return field_load_local_impl(f, path, FieldPrecision::Native,
+                               FieldEndian::Big, new_size_node);
+}
+
+inline Long write_field_float_from_double(
+    const FieldT<ComplexD>& f, const std::string& path,
+    const Coordinate& new_size_node = Coordinate())
+{
+  return field_save_local_impl(f, path, FieldPrecision::Float, FieldEndian::Big,
+                               new_size_node);
+}
+
+inline Long read_field_double_from_float(
+    FieldT<ComplexD>& f, const std::string& path,
+    const Coordinate& new_size_node = Coordinate())
+{
+  return field_load_local_impl(f, path, FieldPrecision::Float, FieldEndian::Big,
+                               new_size_node);
+}
+
+inline Long write_selected_field(const SelectedFieldT<ComplexD>& sf,
+                                 const std::string& path,
+                                 const FieldSelection& fsel,
+                                 const Coordinate& new_size_node = Coordinate())
+{
+  (void)fsel;
+  return sfield_save_impl(sf, path, FieldPrecision::Native, FieldEndian::Native,
+                          new_size_node);
+}
+
+inline Long read_selected_field(SelectedFieldT<ComplexD>& sf,
+                                const std::string& path,
+                                const FieldSelection& fsel,
+                                const Coordinate& new_size_node = Coordinate())
+{
+  return sfield_load_impl(sf, path, fsel, FieldPrecision::Native,
+                          FieldEndian::Native, new_size_node);
+}
+
+inline Long write_selected_field(const FieldT<ComplexD>& f,
+                                 const std::string& path,
+                                 const FieldSelection& fsel,
+                                 const Coordinate& new_size_node = Coordinate())
+{
+  SelectedFieldT<ComplexD> sf;
+  set_selected_field(sf, f, fsel);
+  return write_selected_field(sf, path, fsel, new_size_node);
+}
+
+inline Long read_selected_field(FieldT<ComplexD>& f, const std::string& path,
+                                const FieldSelection& fsel,
+                                const Coordinate& new_size_node = Coordinate())
+{
+  SelectedFieldT<ComplexD> sf;
+  const Long n = read_selected_field(sf, path, fsel, new_size_node);
+  if (n > 0) {
+    set_field_selected(f, sf, fsel);
+  }
+  return n;
+}
+
+inline Long write_selected_field_64(
+    const SelectedFieldT<ComplexD>& sf, const std::string& path,
+    const FieldSelection& fsel, const Coordinate& new_size_node = Coordinate())
+{
+  (void)fsel;
+  return sfield_save_impl(sf, path, FieldPrecision::Native, FieldEndian::Big,
+                          new_size_node);
+}
+
+inline Long read_selected_field_64(
+    SelectedFieldT<ComplexD>& sf, const std::string& path,
+    const FieldSelection& fsel, const Coordinate& new_size_node = Coordinate())
+{
+  return sfield_load_impl(sf, path, fsel, FieldPrecision::Native,
+                          FieldEndian::Big, new_size_node);
+}
+
+inline Long write_selected_field_64(
+    const FieldT<ComplexD>& f, const std::string& path,
+    const FieldSelection& fsel, const Coordinate& new_size_node = Coordinate())
+{
+  SelectedFieldT<ComplexD> sf;
+  set_selected_field(sf, f, fsel);
+  return write_selected_field_64(sf, path, fsel, new_size_node);
+}
+
+inline Long read_selected_field_64(
+    FieldT<ComplexD>& f, const std::string& path, const FieldSelection& fsel,
+    const Coordinate& new_size_node = Coordinate())
+{
+  SelectedFieldT<ComplexD> sf;
+  const Long n = read_selected_field_64(sf, path, fsel, new_size_node);
+  if (n > 0) {
+    set_field_selected(f, sf, fsel);
+  }
+  return n;
+}
+
+inline Long write_selected_field_double(
+    const SelectedFieldT<ComplexD>& sf, const std::string& path,
+    const FieldSelection& fsel, const Coordinate& new_size_node = Coordinate())
+{
+  (void)fsel;
+  return sfield_save_impl(sf, path, FieldPrecision::Native, FieldEndian::Big,
+                          new_size_node);
+}
+
+inline Long read_selected_field_double(
+    SelectedFieldT<ComplexD>& sf, const std::string& path,
+    const FieldSelection& fsel, const Coordinate& new_size_node = Coordinate())
+{
+  return sfield_load_impl(sf, path, fsel, FieldPrecision::Native,
+                          FieldEndian::Big, new_size_node);
+}
+
+inline Long write_selected_field_double(
+    const FieldT<ComplexD>& f, const std::string& path,
+    const FieldSelection& fsel, const Coordinate& new_size_node = Coordinate())
+{
+  SelectedFieldT<ComplexD> sf;
+  set_selected_field(sf, f, fsel);
+  return write_selected_field_double(sf, path, fsel, new_size_node);
+}
+
+inline Long read_selected_field_double(
+    FieldT<ComplexD>& f, const std::string& path, const FieldSelection& fsel,
+    const Coordinate& new_size_node = Coordinate())
+{
+  SelectedFieldT<ComplexD> sf;
+  const Long n = read_selected_field_double(sf, path, fsel, new_size_node);
+  if (n > 0) {
+    set_field_selected(f, sf, fsel);
+  }
+  return n;
+}
+
+inline Long write_selected_field_float_from_double(
+    const SelectedFieldT<ComplexD>& sf, const std::string& path,
+    const FieldSelection& fsel, const Coordinate& new_size_node = Coordinate())
+{
+  (void)fsel;
+  return sfield_save_impl(sf, path, FieldPrecision::Float, FieldEndian::Big,
+                          new_size_node);
+}
+
+inline Long read_selected_field_double_from_float(
+    SelectedFieldT<ComplexD>& sf, const std::string& path,
+    const FieldSelection& fsel, const Coordinate& new_size_node = Coordinate())
+{
+  return sfield_load_impl(sf, path, fsel, FieldPrecision::Float,
+                          FieldEndian::Big, new_size_node);
+}
+
+inline Long write_selected_field_float_from_double(
+    const FieldT<ComplexD>& f, const std::string& path,
+    const FieldSelection& fsel, const Coordinate& new_size_node = Coordinate())
+{
+  SelectedFieldT<ComplexD> sf;
+  set_selected_field(sf, f, fsel);
+  return write_selected_field_float_from_double(sf, path, fsel, new_size_node);
+}
+
+inline Long read_selected_field_double_from_float(
+    FieldT<ComplexD>& f, const std::string& path, const FieldSelection& fsel,
+    const Coordinate& new_size_node = Coordinate())
+{
+  SelectedFieldT<ComplexD> sf;
+  const Long n =
+      read_selected_field_double_from_float(sf, path, fsel, new_size_node);
+  if (n > 0) {
+    set_field_selected(f, sf, fsel);
+  }
+  return n;
+}
+
+inline void save_selected_points(const SelectedPointsT<ComplexD>& sp,
+                                 const std::string& fn,
+                                 const bool is_sync_node = true)
+{
+  qlat::save_selected_points(SelectedPoints::from_typed(sp), fn, is_sync_node);
+}
+
+inline void load_selected_points(SelectedPointsT<ComplexD>& sp,
+                                 const std::string& fn,
+                                 const bool is_sync_node = true)
+{
+  SelectedPoints h(DataType::ComplexD);
+  qlat::load_selected_points(h, fn, is_sync_node);
+  sp = h.as_typed<ComplexD>();
+}
+
+}  // namespace
+
 inline void demo()
 {
   TIMER_VERBOSE("demo");
@@ -386,13 +674,16 @@ inline void test_selected_points(const std::string& tag, const Long n_points)
     ShuffledFieldsWriter sfw(path, new_size_node);
     SelectedFieldT<ComplexD> sf_tmp;
     set_selected_field(sf_tmp, f, sbs.fsel);
-    write(sfw, "f.psel", sbs, sf_tmp);
+    field_save(SelectedField::from_typed(sf_tmp), sfw, "f.psel",
+               FieldPrecision::Native, FieldEndian::Native);
     sfw.close();
   }
   FieldT<ComplexD> f3;
   {
     ShuffledFieldsReader sfr(path);
-    read(sfr, "f.psel", f3);
+    Field hf(DataType::ComplexD);
+    field_load(hf, sfr, "f.psel", FieldPrecision::Native, FieldEndian::Native);
+    f3.init(hf.as_typed<ComplexD>());
     sfr.close();
   }
   const crc32_t crc3 = field_crc32(f3);

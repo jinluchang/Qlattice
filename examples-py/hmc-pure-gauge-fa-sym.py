@@ -127,7 +127,7 @@ def gm_evolve_fg(
     q.get_fname()
     geo = gf_init.geo
     gf = GaugeField(geo)
-    gf @= gf_init
+    gf.assign(gf_init)
     gm_force = GaugeMomentum(geo)
     gm_force_dual = GaugeMomentum(geo)
     set_gm_force(gm_force, gf, ga)
@@ -231,11 +231,11 @@ def run_hmc_traj(
     rs = rs.split(f"{traj}")
     geo = gf.geo
     gf0 = GaugeField(geo)
-    gf0 @= gf
+    gf0.assign(gf)
     gm0 = GaugeMomentum(geo)
     gm_dual0 = GaugeMomentum(geo)
-    gm0 @= gm
-    gm_dual0 @= gm_dual
+    gm0.assign(gm)
+    gm_dual0.assign(gm_dual)
     if is_project_gauge_transform:
         change_qnorm = project_gauge_transform(gm0, gm_dual0, mf, mf_dual)
         if change_qnorm > 1e-8:
@@ -258,10 +258,10 @@ def run_hmc_traj(
     if is_reverse_test:
         gm_r = GaugeMomentum(geo)
         gm_dual_r = GaugeMomentum(geo)
-        gm_r @= gm0
-        gm_dual_r @= gm_dual0
+        gm_r.assign(gm0)
+        gm_dual_r.assign(gm_dual0)
         gf0_r = GaugeField(geo)
-        gf0_r @= gf0
+        gf0_r.assign(gf0)
         delta_h_rev = run_hmc_evolve(
             gm_r,
             gm_dual_r,
@@ -300,9 +300,9 @@ def run_hmc_traj(
     )
     if flag or is_always_accept:
         q.displayln_info(f"{fname}: update gf (traj={traj})")
-        gf @= gf0
-        gm @= gm0
-        gm_dual @= gm_dual0
+        gf.assign(gf0)
+        gm.assign(gm0)
+        gm_dual.assign(gm_dual0)
     else:
         q.displayln_info(f"{fname}: metropolis reject (traj={traj}) reverse momentum")
         gm *= -1
@@ -602,8 +602,8 @@ def run_hmc(job_tag):
     geo = q.Geometry(total_site)
     rs = q.RngState(f"run_hmc-{get_job_seed(job_tag)}")
     gf = q.GaugeField(geo)
-    mf = q.Field(q.ElemTypeRealD, geo, 4)
-    mf_dual = q.Field(q.ElemTypeRealD, geo, 4)
+    mf = q.Field(q.DataType.RealD, geo, 4)
+    mf_dual = q.Field(q.DataType.RealD, geo, 4)
     gm = GaugeMomentum(geo)
     gm_dual = GaugeMomentum(geo)
     mom_auto_corr = MomentumAutoCorr()

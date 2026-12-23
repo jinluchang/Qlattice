@@ -17,7 +17,7 @@ class q:
     )
 
 @q.timer
-def open_fields(path, mode, new_size_node=None):
+def open_fields(path, mode="r", new_size_node=None):
     """
     path can be the folder path or the 'geon-info.txt' path
     """
@@ -34,6 +34,13 @@ def open_fields(path, mode, new_size_node=None):
         return q.ShuffledFieldsWriter(path, new_size_node, True)
     else:
         raise Exception("open_fields")
+
+def fields_has_duplicates(path, new_size_node=None):
+    sfr = open_fields(path, "r", new_size_node)
+    try:
+        return sfr.has_duplicates()
+    finally:
+        sfr.close()
 
 @q.timer
 def check_fields(path, is_check_all=True, new_size_node=None):

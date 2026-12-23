@@ -443,10 +443,6 @@ class TestStaticConformance(QlatUtilsTestCase):
         self.assertNotIn("struct IsBasicDataType<ColorMatrixT<RealDD>>", types_header)
         dtype_header = self.read_source("include/qlat-utils/data-type.h")
         self.assertIn("#include <type_traits>", dtype_header)
-        self.assertIn(
-            "std::is_same_v<std::underlying_type<DataType>::type, std::uint32_t>",
-            dtype_header,
-        )
         self.assertNotIn("qlat::" + "is_same", dtype_header)
         sprng_header = self.read_source("include/qlat-utils/sprng-sha256.h")
         self.assertIn("#include <type_traits>", sprng_header)
@@ -585,14 +581,15 @@ class TestStaticConformance(QlatUtilsTestCase):
                 with self.subTest(file=rel, name=name):
                     self.assertNotRegex(text, rf"\b{re.escape(name)}\b")
         lat_data = self.read_source("include/qlat-utils/lat-data.h")
-        for elem in ("ComplexD", "RealD", "ComplexF", "RealF", "Long", "Int"):
+        for elem in ("RealD", "RealF", "ComplexD", "ComplexF", "Long", "Int", "Char"):
             with self.subTest(elem=elem):
                 self.assertIn(f"LatDataT<{elem}>", lat_data)
         self.assertRegex(
             lat_data,
             r"using LatDataPayload =\s*std::variant<LatDataT<ComplexD>,\s*"
-            r"LatDataT<RealD>,\s*LatDataT<ComplexF>,\s*LatDataT<RealF>,\s*"
-            r"LatDataT<Long>,\s*LatDataT<Int>>;",
+            r"LatDataT<RealD>,\s*LatDataT<ComplexF>,\s*"
+            r"LatDataT<RealF>,\s*LatDataT<Long>,\s*LatDataT<Int>,\s*"
+            r"LatDataT<Char>>;",
         )
         self.assertRegex(
             lat_data, r"static LatData from_typed\(const LatDataT<T>& ld\);"
@@ -644,43 +641,64 @@ class TestStaticConformance(QlatUtilsTestCase):
         self.assertIn("struct IsBasicLatDataType {", type_traits_header)
         self.assertNotIn("struct IsBasicLatDataType {", dtype_header)
         self.assertNotIn("struct IsBasicLatDataType<", type_traits_header)
-        self.assertEqual(dtype_header.count("struct IsBasicLatDataType<"), 6)
-        self.assertEqual(dtype_header.count("static constexpr bool value = true;"), 9)
+        self.assertIn("#define QLAT_BASIC_LAT_DATA_TYPE(M, NAME)", dtype_header)
+        self.assertIn("#define QLAT_BASIC_FIELD_TYPE(M, NAME)", dtype_header)
+        self.assertEqual(dtype_header.count("QLAT_BASIC_LAT_DATA_TYPE("), 8)
+        self.assertIn("#define QLAT_DATA_TYPE_TUPLE(X, SEP)", dtype_header)
+        self.assertIn("QLAT_DATA_TYPE_TUPLE(QLAT_BASIC_FIELD_TYPE_MEMBER", dtype_header)
         self.assertNotIn("struct IsBasicFieldType<uint8_t>", dtype_header)
-        self.assertEqual(
-            dtype_header.count("static constexpr bool is_complex = true;"), 2
-        )
-        self.assertEqual(
-            dtype_header.count("static constexpr bool is_complex = false;"), 5
-        )
-        for elem, dtype, is_complex in (
-            ("ComplexD", "ComplexD", True),
-            ("RealD", "RealD", False),
-            ("ComplexF", "ComplexF", True),
-            ("RealF", "RealF", False),
-            ("Long", "Long", False),
-            ("Int", "Int", False),
+        self.assertNotIn("QLAT_INTERNAL_FLOAT_FIELD_TYPE", dtype_header)
+        for elem in (
+            "RealD",
+            "RealF",
+            "ComplexD",
+            "ComplexF",
+            "Long",
+            "Int",
+            "Char",
         ):
             with self.subTest(elem=elem):
-                self.assertIn(f"struct IsBasicLatDataType<{elem}> {{", dtype_header)
                 self.assertIn(
-                    f"static constexpr DataType dtype = DataType::{dtype};",
+                    f"QLAT_BASIC_LAT_DATA_TYPE({elem}, {elem});",
                     dtype_header,
                 )
-                self.assertIn(
-                    f"using ElementaryType = "
-                    f"typename IsBasicDataType<{elem}>::ElementaryType;",
-                    dtype_header,
-                )
-                self.assertIn(
-                    "static constexpr bool is_complex = "
-                    f"{'true' if is_complex else 'false'};",
-                    dtype_header,
-                )
-                self.assertIn(
-                    f'static std::string get_type_name() {{ return "{elem}"; }}',
-                    dtype_header,
-                )
+        canonical_names = (
+            "RealD",
+            "RealF",
+            "ComplexD",
+            "ComplexF",
+            "Long",
+            "Int",
+            "Char",
+            "CoordinateD",
+            "Coordinate",
+            "ColorMatrix",
+            "ColorMatrixF",
+            "AdjointColorMatrix",
+            "AdjointColorMatrixF",
+            "WilsonMatrix",
+            "WilsonMatrixF",
+            "NonRelWilsonMatrix",
+            "NonRelWilsonMatrixF",
+            "IsospinMatrix",
+            "IsospinMatrixF",
+            "SpinMatrix",
+            "SpinMatrixF",
+            "WilsonVector",
+            "WilsonVectorF",
+        )
+        tuple_block = dtype_header[
+            dtype_header.index(
+                "#define QLAT_DATA_TYPE_TUPLE(X, SEP)"
+            ) : dtype_header.index("#define QLAT_DATA_TYPE_ENUM_MEMBER")
+        ]
+        found = re.findall(r"X\(([A-Za-z0-9_]+)\)", tuple_block)
+        self.assertEqual(tuple(found), canonical_names)
+        self.assertNotIn(
+            "=", dtype_header.split("enum class DataType", 1)[1].split("};", 1)[0]
+        )
+        self.assertNotIn("static_cast<std::uint32_t>(DataType", dtype_header)
+        self.assertNotIn("underlying_type<DataType>", dtype_header)
         for declaration in (
             "API bool is_valid_dtype(const DataType dtype) noexcept;",
             "API bool dtype_is_complex(const DataType dtype) noexcept;",
@@ -770,13 +788,13 @@ class TestStaticConformance(QlatUtilsTestCase):
         self.assertEqual(lat_data_cpp.count("<T, true>"), 3)
         self.assertIn("QLAT_LAT_DATA_MOVED_EXTERN_TEMPLATE", lat_data_internal_h)
         self.assertEqual(
-            lat_data_internal_h.count("QLAT_LAT_DATA_MOVED_EXTERN_TEMPLATE("), 7
+            lat_data_internal_h.count("QLAT_LAT_DATA_MOVED_EXTERN_TEMPLATE("), 8
         )
         self.assertIn("QLAT_LAT_DATA_EXTERN_TEMPLATE", lat_data_internal_h)
-        self.assertEqual(lat_data_internal_h.count("QLAT_LAT_DATA_EXTERN_TEMPLATE("), 7)
+        self.assertEqual(lat_data_internal_h.count("QLAT_LAT_DATA_EXTERN_TEMPLATE("), 8)
         self.assertNotIn("QLAT_LAT_DATA_MOVED_EXTERN_TEMPLATE", lat_data_func)
         self.assertNotIn("QLAT_LAT_DATA_EXTERN_TEMPLATE", lat_data_func)
-        self.assertEqual(lat_data_cpp.count("QLAT_LAT_DATA_MOVED_INSTANTIATE("), 7)
+        self.assertEqual(lat_data_cpp.count("QLAT_LAT_DATA_MOVED_INSTANTIATE("), 8)
         for declaration in (
             "API Long lat_info_size(const LatInfo& info, const Int level = 0);",
             "API Long lat_dim_idx(const LatDim& dim, const Long& idx);",
@@ -889,7 +907,6 @@ class TestStaticConformance(QlatUtilsTestCase):
             lat_data_func,
         )
         for declaration in (
-            "Int glb_sum_in_place(LatDataT<T>& ld);",
             "API Int bcast(LatData& ld, const Int root);",
             "API Int glb_sum_in_place(LatData& ld);",
             "API LatData glb_sum(const LatData& ld);",
@@ -897,14 +914,25 @@ class TestStaticConformance(QlatUtilsTestCase):
             with self.subTest(declaration=declaration):
                 self.assertIn(declaration, lat_data_func)
         self.assertNotIn("Int glb_sum(LatDataT<T>& ld);", lat_data_func)
-        self.assertIn("Int glb_sum_in_place(LatDataT<T>& ld)", lat_data_impl)
+        self.assertNotIn("Int glb_sum_in_place(LatDataT<T>& ld)", lat_data_func)
+        self.assertNotIn("Int bcast(LatDataT<T>& ld", lat_data_func)
+        self.assertNotIn("Int glb_sum_in_place(LatDataT<T>& ld)", lat_data_impl)
+        self.assertNotIn("Int bcast(LatDataT<T>& ld", lat_data_impl)
         self.assertNotIn("Int glb_sum(LatDataT<T>& ld)", lat_data_impl)
-        self.assertIn(
+        self.assertNotIn(
             "extern template Int glb_sum_in_place<T>(LatDataT<T>&);",
             lat_data_internal_h,
         )
-        self.assertIn(
+        self.assertNotIn(
             "template Int glb_sum_in_place<T>(LatDataT<T>&);",
+            lat_data_cpp,
+        )
+        self.assertNotIn(
+            "extern template Int bcast<T>(LatDataT<T>&, const Int);",
+            lat_data_internal_h,
+        )
+        self.assertNotIn(
+            "template Int bcast<T>(LatDataT<T>&, const Int);",
             lat_data_cpp,
         )
         self.assertNotIn("from_payload", lat_data_func)
@@ -989,23 +1017,47 @@ class TestStaticConformance(QlatUtilsTestCase):
             "IsDataVectorType<LatDataT",
         ):
             self.assertNotIn(removed, lat_data)
-        # DataType enum names/values stay stable for the new Python/Cython
-        # DataType class work.
+        # DataType ordering comes from the canonical name list; no explicit
+        # numeric enum assignments or numeric contract pins.
         self.assertIn("enum class DataType : std::uint32_t", dtype_header)
-        for line in (
-            "None = 0",
-            "ComplexD = 1",
-            "RealD = 2",
-            "ComplexF = 3",
-            "RealF = 4",
-            "Long = 5",
-            "Int = 6",
-        ):
-            with self.subTest(enum=line):
-                self.assertIn(line, dtype_header)
-        self.assertNotIn("Int = 5", dtype_header)
-        self.assertNotIn("Long = 6", dtype_header)
-        # Cython's extern enum declaration follows the same member order.
+        tuple_block = dtype_header[
+            dtype_header.index(
+                "#define QLAT_DATA_TYPE_TUPLE(X, SEP)"
+            ) : dtype_header.index("#define QLAT_DATA_TYPE_ENUM_MEMBER")
+        ]
+        canonical = re.findall(r"X\(([A-Za-z0-9_]+)\)", tuple_block)
+        expected = [
+            "RealD",
+            "RealF",
+            "ComplexD",
+            "ComplexF",
+            "Long",
+            "Int",
+            "Char",
+            "CoordinateD",
+            "Coordinate",
+            "ColorMatrix",
+            "ColorMatrixF",
+            "AdjointColorMatrix",
+            "AdjointColorMatrixF",
+            "WilsonMatrix",
+            "WilsonMatrixF",
+            "NonRelWilsonMatrix",
+            "NonRelWilsonMatrixF",
+            "IsospinMatrix",
+            "IsospinMatrixF",
+            "SpinMatrix",
+            "SpinMatrixF",
+            "WilsonVector",
+            "WilsonVectorF",
+        ]
+        self.assertEqual(canonical, expected)
+        enum_body = dtype_header.split("enum class DataType", 1)[1].split("};", 1)[0]
+        self.assertIn("None", enum_body)
+        self.assertNotIn("=", enum_body)
+        self.assertNotIn("static_cast<std::uint32_t>(DataType", dtype_header)
+        # Cython's extern enum declaration follows the same canonical member
+        # order (None is C++-only and is not exposed as a Python member).
         enum_blocks = [
             block
             for block in latdata_declaration_blocks(self.read_source("everything.pxd"))
@@ -1013,11 +1065,63 @@ class TestStaticConformance(QlatUtilsTestCase):
         ]
         self.assertEqual(len(enum_blocks), 1)
         enum_text = enum_blocks[0]
-        self.assertLess(enum_text.index("Long"), enum_text.index("Int"))
-        for member in ("ComplexD", "RealD", "ComplexF", "RealF", "Long", "Int"):
+        self.assertIn("RealD\n", enum_text)
+        for member in canonical:
             with self.subTest(cython_member=member):
                 self.assertIn(member, enum_text)
         self.assertNotIn("None", enum_text)
+        cython_order = [m for m in canonical if re.search(r"\b" + m + r"\b", enum_text)]
+        self.assertEqual(cython_order, canonical)
+
+    def test_frozen_latdata_mpi_wire_code_map(self):
+        """MPI wire dtype bytes are a frozen mapping independent of DataType.\n
+        Measured pre-decoupling on-wire bytes (the old DataType enum values):
+        ComplexD=1, RealD=2, ComplexF=3, RealF=4, Long=5, Int=6, Char=13; 0 is
+        the descriptor/target sentinel.  The .lat textual headers are a
+        separate frozen format (Char uses the .latc header string).
+        """
+        mpi_source = self.read_source("lib/lat-data-mpi.cpp")
+        expected = {
+            "ComplexD": "1",
+            "RealD": "2",
+            "ComplexF": "3",
+            "RealF": "4",
+            "Long": "5",
+            "Int": "6",
+            "Char": "13",
+        }
+        for name, code in expected.items():
+            with self.subTest(wire_dtype=name):
+                self.assertRegex(
+                    mpi_source,
+                    r"case DataType::" + name + r":\s*return\s+" + code + r";",
+                )
+                self.assertRegex(
+                    mpi_source,
+                    r"case\s+" + code + r":\s*return\s+DataType::" + name + r";",
+                )
+        self.assertIn("case DataType::None:", mpi_source)
+        self.assertIn("case 0:", mpi_source)
+        self.assertIn("lat_data_mpi_wire_code(dtype)", mpi_source)
+        self.assertIn("blob.push_back((char)lat_data_mpi_wire_code(dtype))", mpi_source)
+        self.assertIn("lat_data_mpi_wire_dtype(dtype_code)", mpi_source)
+        for forbidden in (
+            "(std::uint8_t)dtype",
+            "(DataType)dtype_code",
+            "(DataType)descs",
+            "(DataType)root_desc",
+            "dtype_code < 1",
+            "static_cast<DataType>",
+        ):
+            with self.subTest(forbidden=forbidden):
+                self.assertNotIn(forbidden, mpi_source)
+        # The .lat textual headers remain a separate frozen format.
+        file_source = self.read_source("lib/lat-data-file.cpp")
+        self.assertIn(r'"#!/usr/bin/env lat-io-glimpse\n"', file_source)
+        self.assertIn(r'"#!/usr/bin/env lat-io-char-glimpse\n"', file_source)
+        self.assertIn(r'"#!/usr/bin/env lat-io-int-glimpse\n"', file_source)
+        self.assertIn(r'"#!/usr/bin/env lat-io-long-glimpse\n"', file_source)
+        self.assertIn(r'"#!/usr/bin/env lat-io-real-f-glimpse\n"', file_source)
 
     def test_latdata_cython_cpp_contexts_have_no_element_types(self):
         # Scope: C++ element-type mentions in LatData Cython declarations.
@@ -1281,14 +1385,43 @@ class TestStaticConformance(QlatUtilsTestCase):
         ):
             with self.subTest(rel=rel):
                 self.assertNotRegex(self.read_source(rel), canonical)
-        # The C++ dtype helper vocabulary is also member-name based.
+        # The C++ dtype helper vocabulary is also member-name based and is
+        # derived from the canonical macro list rather than a numeric/string
+        # duplication.
         internal = self.read_source("lib/lat-data-internal.cpp")
         metadata = self.read_source("lib/lat-data-metadata.cpp")
-        for name in ("ComplexD", "RealD", "ComplexF", "RealF", "Long", "Int"):
+        dtype_header = self.read_source("include/qlat-utils/data-type.h")
+        self.assertIn("QLAT_DATA_TYPE_TUPLE(QLAT_DTYPE_NAME_CASE", internal)
+        self.assertIn("return #NAME;", internal)
+        self.assertIn("QLAT_DATA_TYPE_TUPLE(QLAT_DTYPE_FROM_NAME", metadata)
+        self.assertIn("name == #NAME", metadata)
+        for name in (
+            "ComplexD",
+            "RealD",
+            "ComplexF",
+            "RealF",
+            "Long",
+            "Int",
+            "Char",
+            "CoordinateD",
+            "Coordinate",
+            "ColorMatrix",
+            "ColorMatrixF",
+            "AdjointColorMatrix",
+            "AdjointColorMatrixF",
+            "WilsonMatrix",
+            "WilsonMatrixF",
+            "NonRelWilsonMatrix",
+            "NonRelWilsonMatrixF",
+            "IsospinMatrix",
+            "IsospinMatrixF",
+            "SpinMatrix",
+            "SpinMatrixF",
+            "WilsonVector",
+            "WilsonVectorF",
+        ):
             with self.subTest(cpp_name=name):
-                self.assertIn(f'return "{name}";', internal)
-        self.assertIn('name == "Long"', metadata)
-        self.assertIn('name == "Int"', metadata)
+                self.assertIn(f"X({name})", dtype_header)
         self.assertNotIn('name == "int64"', metadata)
         self.assertNotIn('name == "int32"', metadata)
 
@@ -1330,8 +1463,8 @@ class TestStaticConformance(QlatUtilsTestCase):
         self.assertFalse(hasattr(qu.lat_data, "_DTYPE_ALIASES"))
         self.assertFalse(hasattr(qu, "_DTYPE_ALIASES"))
         for elem_name in ("ElemTypeRealD", "ElemTypeComplexD", "ElemTypeInt"):
-            with self.subTest(name=elem_name), self.assertRaises(TypeError):
-                qu.LatData(dtype=getattr(qu, elem_name))
+            with self.subTest(name=elem_name):
+                self.assertFalse(hasattr(qu, elem_name))
         # DataType member names are conversion tokens, never dtype= inputs.
         for member in ("ComplexD", "RealD", "ComplexF", "RealF", "Long", "Int"):
             with self.subTest(member=member):

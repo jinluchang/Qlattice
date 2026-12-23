@@ -16,9 +16,16 @@ void test()
   set_g_rand_color_matrix_field(gf, rs, 0.1);
   gf_show_info(gf);
   qmkdir("results");
-  save_gauge_field(gf, "results/ckpoint.0");
+  {
+    Field hgf = Field::from_typed(gf);
+    save_gauge_field(hgf, "results/ckpoint.0");
+  }
   gf.init();
-  load_gauge_field(gf, "results/ckpoint.0");
+  {
+    Field hgf(DataType::ColorMatrix);
+    load_gauge_field(hgf, "results/ckpoint.0");
+    gf.init(hgf.as_typed<ColorMatrix>());
+  }
   gf_show_info(gf);
   FieldM<double, 1> fsum;
   fsum.init(geo);
