@@ -28,6 +28,38 @@ struct ScalarAction {
     lmbd = 1.0;
     alpha = 0.0;
   }
+  //
+  inline void init_host_expanded_field(FieldT<RealD>& sf_ext,
+                                       const FieldT<RealD>& sf,
+                                       const Geometry& geo_ext)
+  {
+    sf_ext.set_mem_type(MemType::Cpu);
+    sf_ext.init(geo_ext, sf.multiplicity);
+    const MemType src_mem_type = sf.field.get_mem_type();
+    if (get_eff_mem_type(src_mem_type) == MemType::Uvm) {
+      // Explicitly copy the Uvm field to host memory before the host scatter;
+      // reading Uvm inside the OpenMP loop would page-fault/migrate the source
+      // field on every force/action call.
+      vector<RealD> src_host(sf.field.size(), MemType::Cpu);
+      copy_mem((void*)src_host.data(), MemType::Cpu,
+               (const void*)sf.field.data(), src_mem_type,
+               sf.field.data_size());
+      const Geometry& geo_src = sf.geo();
+      const Int multiplicity = sf.multiplicity;
+      qthread_for(index, geo_src.local_volume(), {
+        const Coordinate xl = geo_src.coordinate_from_index(index);
+        const Long src_offset =
+            geo_src.offset_from_coordinate(xl, multiplicity);
+        Vector<RealD> dst = sf_ext.get_elems(xl);
+        for (Int m = 0; m < multiplicity; ++m) {
+          dst[m] = src_host[src_offset + m];
+        }
+      });
+    } else {
+      sf_ext = sf;
+    }
+    refresh_expanded(sf_ext);
+  }
 
   qacc RealD action_point(const FieldT<RealD>& sf, const Int multiplicity,
                           Coordinate xl)
@@ -99,9 +131,7 @@ struct ScalarAction {
     const Coordinate expand_right(1, 1, 1, 1);
     const Geometry geo_ext = geo_resize(sf.geo(), expand_left, expand_right);
     FieldT<RealD> sf_ext;
-    sf_ext.init(geo_ext, sf.multiplicity);
-    sf_ext = sf;
-    refresh_expanded(sf_ext);
+    init_host_expanded_field(sf_ext, sf, geo_ext);
     // Calculate the energy of the scalar field
     return action_node_no_comm(sf_ext);
   }
@@ -261,10 +291,20 @@ struct ScalarAction {
     Coordinate expand_right(1, 1, 1, 1);
     const Geometry geo_ext = geo_resize(sf.geo(), expand_left, expand_right);
     FieldT<RealD> sf_ext;
-    sf_ext.init(geo_ext, sf.multiplicity);
-    sf_ext = sf;
-    refresh_expanded(sf_ext);
-    hmc_set_force_no_comm(sm_force, sf_ext);
+    init_host_expanded_field(sf_ext, sf, geo_ext);
+    const MemType force_mem_type = sm_force.field.get_mem_type();
+    if (get_eff_mem_type(force_mem_type) == MemType::Uvm) {
+      FieldT<RealD> sm_force_host;
+      sm_force_host.set_mem_type(MemType::Cpu);
+      sm_force_host.init(sm_force.get_geo(), sm_force.multiplicity);
+      hmc_set_force_no_comm(sm_force_host, sf_ext);
+      Qassert(sm_force_host.field.data_size() == sm_force.field.data_size());
+      copy_mem((void*)sm_force.field.data(), force_mem_type,
+               (const void*)sm_force_host.field.data(), MemType::Cpu,
+               sm_force_host.field.data_size());
+    } else {
+      hmc_set_force_no_comm(sm_force, sf_ext);
+    }
   }
 
   inline void hmc_field_evolve(FieldT<ComplexD>& sf_complex,
@@ -371,9 +411,7 @@ struct ScalarAction {
     const Coordinate expand_right(0, 0, 0, 0);
     const Geometry geo_ext = geo_resize(sf.geo(), expand_left, expand_right);
     FieldT<RealD> sf_ext;
-    sf_ext.init(geo_ext, sf.multiplicity);
-    sf_ext = sf;
-    refresh_expanded(sf_ext);
+    init_host_expanded_field(sf_ext, sf, geo_ext);
     axial_current_node_no_comm(axial_current, sf_ext);
   }
 

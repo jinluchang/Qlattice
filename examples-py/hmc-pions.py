@@ -11,6 +11,12 @@ import numpy as np
 
 import qlat as q
 
+def _hist_bins_np(vals, midpoint, n=6):
+    j = np.ones(vals.shape, dtype=np.int64)
+    for i in range(n):
+        j = np.where(vals < j * midpoint / (2**i), j * 2 - 1, j * 2 + 1)
+    return ((j - 1) // 2).astype(np.int64)
+
 class Field_fft:
     def __init__(self, geo, mult=1):
         self.field = q.Field(q.DataType.RealD, geo, mult)
@@ -123,36 +129,34 @@ class Field_fft:
     def remove_low_modes(self):
         total_site = self.geo.total_site
         self.get_field_ft()
-        for m in range(self.mult):
-            for x in [
-                [0, 0, 0, 0],
-                [1, 0, 0, 0],
-                [0, 1, 0, 0],
-                [0, 0, 1, 0],
-                [0, 0, 0, 1],
-                [total_site[0] - 1, 0, 0, 0],
-                [0, total_site[1] - 1, 0, 0],
-                [0, 0, total_site[2] - 1, 0],
-                [0, 0, 0, total_site[3] - 1],
-            ]:
-                self.field_ft.set_xg(q.Coordinate(x), np.array([0.0j], dtype="c16"), m)
+        xg_list = [
+            q.Coordinate([0, 0, 0, 0]),
+            q.Coordinate([1, 0, 0, 0]),
+            q.Coordinate([0, 1, 0, 0]),
+            q.Coordinate([0, 0, 1, 0]),
+            q.Coordinate([0, 0, 0, 1]),
+            q.Coordinate([total_site[0] - 1, 0, 0, 0]),
+            q.Coordinate([0, total_site[1] - 1, 0, 0]),
+            q.Coordinate([0, 0, total_site[2] - 1, 0]),
+            q.Coordinate([0, 0, 0, total_site[3] - 1]),
+        ]
+        self.field_ft.set_xg(xg_list, np.zeros((len(xg_list), self.mult), dtype="c16"))
         self.updated = False
 
     def get_representatives_ft(self):
         field_ft = self.get_field_ft()
+        xg_list = [
+            q.Coordinate([0, 0, 0, 0]),
+            q.Coordinate([1, 0, 0, 0]),
+            q.Coordinate([0, 2, 0, 0]),
+            q.Coordinate([3, 0, 0, 0]),
+        ]
+        vals = np.asarray(field_ft.get_xg(xg_list)).reshape(
+            len(xg_list), field_ft.multiplicity
+        )
         return [
-            [
-                field_ft.get_xg(q.Coordinate([0, 0, 0, 0]), 0)[:].item(),
-                field_ft.get_xg(q.Coordinate([1, 0, 0, 0]), 0)[:].item(),
-                field_ft.get_xg(q.Coordinate([0, 2, 0, 0]), 0)[:].item(),
-                field_ft.get_xg(q.Coordinate([3, 0, 0, 0]), 0)[:].item(),
-            ],
-            [
-                field_ft.get_xg(q.Coordinate([0, 0, 0, 0]), 1)[:].item(),
-                field_ft.get_xg(q.Coordinate([1, 0, 0, 0]), 1)[:].item(),
-                field_ft.get_xg(q.Coordinate([0, 2, 0, 0]), 1)[:].item(),
-                field_ft.get_xg(q.Coordinate([3, 0, 0, 0]), 1)[:].item(),
-            ],
+            [vals[i, 0].item() for i in range(len(xg_list))],
+            [vals[i, 1].item() for i in range(len(xg_list))],
         ]
 
 class HMC:
@@ -557,7 +561,6 @@ class HMC:
         force.hmc_set_force(self.action, field)
         force.multiply(fg_dt)
         field += force.get_field()
-        force.multiply(1 / fg_dt)
         force.hmc_set_force(self.action, field)
         force.multiply(-dt)
         momentum.add(force.get_field())
@@ -595,20 +598,16 @@ class HMC:
 
     def display_masses(self, msg, masses):
         q.displayln_info(msg)
-        q.displayln_info(
-            [
-                masses.get_xg(q.Coordinate([0, 0, 0, 0]), 0)[:].item(),
-                masses.get_xg(q.Coordinate([1, 0, 0, 0]), 0)[:].item(),
-                masses.get_xg(q.Coordinate([4, 0, 0, 0]), 0)[:].item(),
-            ]
+        xg_list = [
+            q.Coordinate([0, 0, 0, 0]),
+            q.Coordinate([1, 0, 0, 0]),
+            q.Coordinate([4, 0, 0, 0]),
+        ]
+        vals = np.asarray(masses.get_xg(xg_list)).reshape(
+            len(xg_list), masses.multiplicity
         )
-        q.displayln_info(
-            [
-                masses.get_xg(q.Coordinate([0, 0, 0, 0]), 1)[:].item(),
-                masses.get_xg(q.Coordinate([1, 0, 0, 0]), 1)[:].item(),
-                masses.get_xg(q.Coordinate([4, 0, 0, 0]), 1)[:].item(),
-            ]
-        )
+        q.displayln_info([vals[i, 0].item() for i in range(len(xg_list))])
+        q.displayln_info([vals[i, 1].item() for i in range(len(xg_list))])
 
 class Measurements:
     def __init__(self, total_site, field_geo, multiplicity, save_file):
@@ -745,16 +744,39 @@ class Measurements:
                 field_sum_abs = self.auxd.glb_sum()[0]
                 phi_abs = [field_sum_abs[i] / hmc.field.V for i in range(hmc.mult)]
                 self.phi_dist_center = (phi_abs[1] + phi_abs[2] + phi_abs[3]) / 3.0
-            for x in range(hmc.total_site[0]):
-                for y in range(hmc.total_site[1]):
-                    for z in range(hmc.total_site[2]):
-                        for t in range(hmc.total_site[3]):
-                            elems = field.get_xg(q.Coordinate([x, y, z, t]))[0]
-                            self.update_phi_sq_dist(elems, hmc.V)
-                            self.update_phi_i_dist(np.abs(elems[1]), hmc.V)
-                            self.update_phi_i_dist(np.abs(elems[2]), hmc.V)
-                            self.update_phi_i_dist(np.abs(elems[3]), hmc.V)
-                            self.update_theta_dist(elems, hmc.V)
+            arr = np.asarray(field)
+            assert arr.shape[-1] == hmc.mult
+            vals = arr.reshape(-1, hmc.mult)
+            phi_sq = np.sum(vals * vals, axis=-1)
+            h_sq = (
+                np.bincount(
+                    _hist_bins_np(phi_sq, self.psq_dist_center), minlength=64
+                ).astype(np.float64)
+                / hmc.V
+            )
+            h_i = np.zeros(64, dtype=np.float64)
+            for idx in (1, 2, 3):
+                h_i += (
+                    np.bincount(
+                        _hist_bins_np(np.abs(vals[:, idx]), self.phi_dist_center),
+                        minlength=64,
+                    ).astype(np.float64)
+                    / hmc.V
+                )
+            ang = np.arccos(vals[:, 0] / np.sqrt(phi_sq))
+            h_th = (
+                3.0
+                * np.bincount(_hist_bins_np(ang, np.pi / 2), minlength=64).astype(
+                    np.float64
+                )
+                / hmc.V
+            )
+            h_sq = q.glb_sum_np(np.ascontiguousarray(h_sq))
+            h_i = q.glb_sum_np(np.ascontiguousarray(h_i))
+            h_th = q.glb_sum_np(np.ascontiguousarray(h_th))
+            self.phi_sq_dist = [float(a + b) for a, b in zip(self.phi_sq_dist, h_sq)]
+            self.phi_i_dist = [float(a + b) for a, b in zip(self.phi_i_dist, h_i)]
+            self.theta_dist = [float(a + b) for a, b in zip(self.theta_dist, h_th)]
 
     def display_measurements(self):
         q.displayln_info("Average phi:")
