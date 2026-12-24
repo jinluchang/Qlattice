@@ -22,6 +22,7 @@
 #include <qlat/wilson-flow.h>
 
 #include <cstddef>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
@@ -1896,789 +1897,621 @@ void shuffle_field_back_vec(Field& f, const std::vector<Field>& fs,
       break;
   }
 }
-void split_fields_vec(std::vector<Field>& vec, const Field& f)
+
+namespace field_detail
+{  //
+
+MemType resolve_split_merge_output_mem_type(const MemType src_mem_type)
+// Public split/merge outputs use explicit Acc/Cpu/Both types (never Uvm):
+// preserve explicit Acc/Cpu inputs, and promote host/legacy (Uvm/Both) inputs
+// to Both on GPU builds so host readers and Python keep working.
 {
-  switch (f.elem_type) {
-    case DataType::ColorMatrix: {
-      using M = ColorMatrix;
-      std::vector<HandleGeneric<FieldT<M>>> tvec(vec.size());
-      std::vector<FieldT<M>> tmp(vec.size());
-      for (std::size_t i = 0; i < vec.size(); ++i) {
-        tvec[i].init(tmp[i]);
-      }
-      split_fields(tvec, f.as_typed<M>());
-      for (std::size_t i = 0; i < vec.size(); ++i) {
-        vec[i] = Field::from_typed(tmp[i]);
-      }
-      break;
+#ifdef QLAT_USE_ACC
+  if (src_mem_type == MemType::Acc) {
+    return MemType::Acc;
+  }
+  if (src_mem_type == MemType::Cpu) {
+    return MemType::Cpu;
+  }
+  return MemType::Both;
+#else
+  (void)src_mem_type;
+  return MemType::Cpu;
+#endif
+}
+
+MemType resolve_merge_output_mem_type(const std::vector<Field>& vec)
+{
+#ifdef QLAT_USE_ACC
+  bool all_acc = true;
+  bool all_cpu = true;
+  for (const Field& f : vec) {
+    const MemType raw = f.get_mem_type();
+    all_acc = all_acc && raw == MemType::Acc;
+    all_cpu = all_cpu && raw == MemType::Cpu;
+  }
+  if (all_acc) {
+    return MemType::Acc;
+  }
+  if (all_cpu) {
+    return MemType::Cpu;
+  }
+  return MemType::Both;
+#else
+  (void)vec;
+  return MemType::Cpu;
+#endif
+}
+
+template <typename M>
+void split_fields_typed(std::vector<Field>& vec, const FieldT<M>& f,
+                        const MemType out_mem_type)
+{
+  TIMER("split_fields");
+  const Long nf = vec.size();
+  const Geometry geo = f.get_geo();
+  const Int multiplicity = f.multiplicity;
+  const Int multiplicity_v = static_cast<Int>(multiplicity / nf);
+  std::vector<FieldT<M>> out(nf);
+  for (Long i = 0; i < nf; ++i) {
+    FieldT<M>& f1 = out[i];
+    f1.initialized = true;
+    f1.multiplicity = multiplicity_v;
+    f1.mem_order = MemOrder::TZYXM;
+    copy_geo_box_both(f1.geo, f.geo);
+    if (out_mem_type != get_default_mem_type()) {
+      f1.field.set_mem_type(out_mem_type);
     }
-    case DataType::WilsonMatrix: {
-      using M = WilsonMatrix;
-      std::vector<HandleGeneric<FieldT<M>>> tvec(vec.size());
-      std::vector<FieldT<M>> tmp(vec.size());
-      for (std::size_t i = 0; i < vec.size(); ++i) {
-        tvec[i].init(tmp[i]);
-      }
-      split_fields(tvec, f.as_typed<M>());
-      for (std::size_t i = 0; i < vec.size(); ++i) {
-        vec[i] = Field::from_typed(tmp[i]);
-      }
-      break;
+    f1.field.resize(geo.local_volume_expanded() * multiplicity_v);
+  }
+#ifdef QLAT_USE_ACC
+  const bool use_acc =
+      get_eff_mem_type(f.field.get_mem_type()) != MemType::Cpu &&
+      get_eff_mem_type(out[0].field.get_mem_type()) != MemType::Cpu;
+  if (use_acc) {
+    std::vector<M*> out_ptrs(nf);
+    for (Long i = 0; i < nf; ++i) {
+      out_ptrs[i] = static_cast<M*>(out[i].field.memory_view.get_p_acc());
+      qassert(out_ptrs[i] != nullptr);
     }
-    case DataType::NonRelWilsonMatrix: {
-      using M = NonRelWilsonMatrix;
-      std::vector<HandleGeneric<FieldT<M>>> tvec(vec.size());
-      std::vector<FieldT<M>> tmp(vec.size());
-      for (std::size_t i = 0; i < vec.size(); ++i) {
-        tvec[i].init(tmp[i]);
+    vectorGeneric<M*> out_ptrs_vec(nf, MemType::Acc);
+    copy_mem(static_cast<void*>(out_ptrs_vec.data_acc()), MemType::Acc,
+             out_ptrs.data(), MemType::Cpu, nf * (Long)sizeof(M*));
+    qacc_forNB(index, geo.local_volume(), {
+      const ConstVector<M> fv = f.get_elems_const(index);
+      for (Long i = 0; i < nf; ++i) {
+        M* p = out_ptrs_vec[i] + index * multiplicity_v;
+        const Int m_offset = static_cast<Int>(i) * multiplicity_v;
+        for (Int m = 0; m < multiplicity_v; ++m) {
+          p[m] = fv[m + m_offset];
+        }
       }
-      split_fields(tvec, f.as_typed<M>());
-      for (std::size_t i = 0; i < vec.size(); ++i) {
-        vec[i] = Field::from_typed(tmp[i]);
+    });
+    qacc_barrier(dummy);
+    for (Long i = 0; i < nf; ++i) {
+      if (is_both_dual_mem_type(out[i].field.get_mem_type())) {
+        out[i].field.sync_to_cpu();
       }
-      break;
     }
-    case DataType::IsospinMatrix: {
-      using M = IsospinMatrix;
-      std::vector<HandleGeneric<FieldT<M>>> tvec(vec.size());
-      std::vector<FieldT<M>> tmp(vec.size());
-      for (std::size_t i = 0; i < vec.size(); ++i) {
-        tvec[i].init(tmp[i]);
-      }
-      split_fields(tvec, f.as_typed<M>());
-      for (std::size_t i = 0; i < vec.size(); ++i) {
-        vec[i] = Field::from_typed(tmp[i]);
-      }
-      break;
+  } else {
+    std::vector<FieldT<M>*> out_ptrs(nf);
+    for (Long i = 0; i < nf; ++i) {
+      out_ptrs[i] = &out[i];
     }
-    case DataType::SpinMatrix: {
-      using M = SpinMatrix;
-      std::vector<HandleGeneric<FieldT<M>>> tvec(vec.size());
-      std::vector<FieldT<M>> tmp(vec.size());
-      for (std::size_t i = 0; i < vec.size(); ++i) {
-        tvec[i].init(tmp[i]);
+    qthread_for(index, geo.local_volume(), {
+      const ConstVector<M> fv = f.get_elems_const(index);
+      for (Long i = 0; i < nf; ++i) {
+        Vector<M> f1v = out_ptrs[i]->get_elems(index);
+        const Int m_offset = i * multiplicity_v;
+        for (Int m = 0; m < multiplicity_v; ++m) {
+          f1v[m] = fv[m + m_offset];
+        }
       }
-      split_fields(tvec, f.as_typed<M>());
-      for (std::size_t i = 0; i < vec.size(); ++i) {
-        vec[i] = Field::from_typed(tmp[i]);
+    });
+#ifdef QLAT_USE_ACC
+    for (Long i = 0; i < nf; ++i) {
+      if (is_both_dual_mem_type(out[i].field.get_mem_type())) {
+        out[i].field.sync_to_acc();
       }
-      break;
     }
-    case DataType::WilsonVector: {
-      using M = WilsonVector;
-      std::vector<HandleGeneric<FieldT<M>>> tvec(vec.size());
-      std::vector<FieldT<M>> tmp(vec.size());
-      for (std::size_t i = 0; i < vec.size(); ++i) {
-        tvec[i].init(tmp[i]);
+#endif
+  }
+#else
+  std::vector<FieldT<M>*> out_ptrs(nf);
+  for (Long i = 0; i < nf; ++i) {
+    out_ptrs[i] = &out[i];
+  }
+  qthread_for(index, geo.local_volume(), {
+    const ConstVector<M> fv = f.get_elems_const(index);
+    for (Long i = 0; i < nf; ++i) {
+      Vector<M> f1v = out_ptrs[i]->get_elems(index);
+      const Int m_offset = i * multiplicity_v;
+      for (Int m = 0; m < multiplicity_v; ++m) {
+        f1v[m] = fv[m + m_offset];
       }
-      split_fields(tvec, f.as_typed<M>());
-      for (std::size_t i = 0; i < vec.size(); ++i) {
-        vec[i] = Field::from_typed(tmp[i]);
-      }
-      break;
     }
-    case DataType::ComplexD: {
-      using M = ComplexD;
-      std::vector<HandleGeneric<FieldT<M>>> tvec(vec.size());
-      std::vector<FieldT<M>> tmp(vec.size());
-      for (std::size_t i = 0; i < vec.size(); ++i) {
-        tvec[i].init(tmp[i]);
-      }
-      split_fields(tvec, f.as_typed<M>());
-      for (std::size_t i = 0; i < vec.size(); ++i) {
-        vec[i] = Field::from_typed(tmp[i]);
-      }
-      break;
-    }
-    case DataType::ComplexF: {
-      using M = ComplexF;
-      std::vector<HandleGeneric<FieldT<M>>> tvec(vec.size());
-      std::vector<FieldT<M>> tmp(vec.size());
-      for (std::size_t i = 0; i < vec.size(); ++i) {
-        tvec[i].init(tmp[i]);
-      }
-      split_fields(tvec, f.as_typed<M>());
-      for (std::size_t i = 0; i < vec.size(); ++i) {
-        vec[i] = Field::from_typed(tmp[i]);
-      }
-      break;
-    }
-    case DataType::RealD: {
-      using M = RealD;
-      std::vector<HandleGeneric<FieldT<M>>> tvec(vec.size());
-      std::vector<FieldT<M>> tmp(vec.size());
-      for (std::size_t i = 0; i < vec.size(); ++i) {
-        tvec[i].init(tmp[i]);
-      }
-      split_fields(tvec, f.as_typed<M>());
-      for (std::size_t i = 0; i < vec.size(); ++i) {
-        vec[i] = Field::from_typed(tmp[i]);
-      }
-      break;
-    }
-    case DataType::RealF: {
-      using M = RealF;
-      std::vector<HandleGeneric<FieldT<M>>> tvec(vec.size());
-      std::vector<FieldT<M>> tmp(vec.size());
-      for (std::size_t i = 0; i < vec.size(); ++i) {
-        tvec[i].init(tmp[i]);
-      }
-      split_fields(tvec, f.as_typed<M>());
-      for (std::size_t i = 0; i < vec.size(); ++i) {
-        vec[i] = Field::from_typed(tmp[i]);
-      }
-      break;
-    }
-    case DataType::Long: {
-      using M = Long;
-      std::vector<HandleGeneric<FieldT<M>>> tvec(vec.size());
-      std::vector<FieldT<M>> tmp(vec.size());
-      for (std::size_t i = 0; i < vec.size(); ++i) {
-        tvec[i].init(tmp[i]);
-      }
-      split_fields(tvec, f.as_typed<M>());
-      for (std::size_t i = 0; i < vec.size(); ++i) {
-        vec[i] = Field::from_typed(tmp[i]);
-      }
-      break;
-    }
-    case DataType::Int: {
-      using M = Int;
-      std::vector<HandleGeneric<FieldT<M>>> tvec(vec.size());
-      std::vector<FieldT<M>> tmp(vec.size());
-      for (std::size_t i = 0; i < vec.size(); ++i) {
-        tvec[i].init(tmp[i]);
-      }
-      split_fields(tvec, f.as_typed<M>());
-      for (std::size_t i = 0; i < vec.size(); ++i) {
-        vec[i] = Field::from_typed(tmp[i]);
-      }
-      break;
-    }
-    case DataType::Char: {
-      using M = Char;
-      std::vector<HandleGeneric<FieldT<M>>> tvec(vec.size());
-      std::vector<FieldT<M>> tmp(vec.size());
-      for (std::size_t i = 0; i < vec.size(); ++i) {
-        tvec[i].init(tmp[i]);
-      }
-      split_fields(tvec, f.as_typed<M>());
-      for (std::size_t i = 0; i < vec.size(); ++i) {
-        vec[i] = Field::from_typed(tmp[i]);
-      }
-      break;
-    }
-    case DataType::Coordinate: {
-      using M = Coordinate;
-      std::vector<HandleGeneric<FieldT<M>>> tvec(vec.size());
-      std::vector<FieldT<M>> tmp(vec.size());
-      for (std::size_t i = 0; i < vec.size(); ++i) {
-        tvec[i].init(tmp[i]);
-      }
-      split_fields(tvec, f.as_typed<M>());
-      for (std::size_t i = 0; i < vec.size(); ++i) {
-        vec[i] = Field::from_typed(tmp[i]);
-      }
-      break;
-    }
-    case DataType::CoordinateD: {
-      using M = CoordinateD;
-      std::vector<HandleGeneric<FieldT<M>>> tvec(vec.size());
-      std::vector<FieldT<M>> tmp(vec.size());
-      for (std::size_t i = 0; i < vec.size(); ++i) {
-        tvec[i].init(tmp[i]);
-      }
-      split_fields(tvec, f.as_typed<M>());
-      for (std::size_t i = 0; i < vec.size(); ++i) {
-        vec[i] = Field::from_typed(tmp[i]);
-      }
-      break;
-    }
-    case DataType::None:
-      break;
+  });
+#endif
+  for (Long i = 0; i < nf; ++i) {
+    vec[i] = Field::from_typed(out[i]);
   }
 }
-void merge_fields_vec(Field& f, const std::vector<Field>& vec)
+
+template <typename M>
+qacc M merge_fields_scale_value(const M& x, const RealD scale)
 {
-  if (vec.empty()) {
-    qerr("merge_fields_vec: empty vector");
-  }
-  switch (vec[0].elem_type) {
-    case DataType::ColorMatrix: {
-      using M = ColorMatrix;
-      std::vector<ConstHandleGeneric<FieldT<M>>> tvec;
-      tvec.reserve(vec.size());
-      for (const auto& x : vec) {
-        tvec.push_back(ConstHandleGeneric<FieldT<M>>(x.as_typed<M>()));
-      }
-      merge_fields(f.as_typed<M>(), tvec);
-      break;
-    }
-    case DataType::WilsonMatrix: {
-      using M = WilsonMatrix;
-      std::vector<ConstHandleGeneric<FieldT<M>>> tvec;
-      tvec.reserve(vec.size());
-      for (const auto& x : vec) {
-        tvec.push_back(ConstHandleGeneric<FieldT<M>>(x.as_typed<M>()));
-      }
-      merge_fields(f.as_typed<M>(), tvec);
-      break;
-    }
-    case DataType::NonRelWilsonMatrix: {
-      using M = NonRelWilsonMatrix;
-      std::vector<ConstHandleGeneric<FieldT<M>>> tvec;
-      tvec.reserve(vec.size());
-      for (const auto& x : vec) {
-        tvec.push_back(ConstHandleGeneric<FieldT<M>>(x.as_typed<M>()));
-      }
-      merge_fields(f.as_typed<M>(), tvec);
-      break;
-    }
-    case DataType::IsospinMatrix: {
-      using M = IsospinMatrix;
-      std::vector<ConstHandleGeneric<FieldT<M>>> tvec;
-      tvec.reserve(vec.size());
-      for (const auto& x : vec) {
-        tvec.push_back(ConstHandleGeneric<FieldT<M>>(x.as_typed<M>()));
-      }
-      merge_fields(f.as_typed<M>(), tvec);
-      break;
-    }
-    case DataType::SpinMatrix: {
-      using M = SpinMatrix;
-      std::vector<ConstHandleGeneric<FieldT<M>>> tvec;
-      tvec.reserve(vec.size());
-      for (const auto& x : vec) {
-        tvec.push_back(ConstHandleGeneric<FieldT<M>>(x.as_typed<M>()));
-      }
-      merge_fields(f.as_typed<M>(), tvec);
-      break;
-    }
-    case DataType::WilsonVector: {
-      using M = WilsonVector;
-      std::vector<ConstHandleGeneric<FieldT<M>>> tvec;
-      tvec.reserve(vec.size());
-      for (const auto& x : vec) {
-        tvec.push_back(ConstHandleGeneric<FieldT<M>>(x.as_typed<M>()));
-      }
-      merge_fields(f.as_typed<M>(), tvec);
-      break;
-    }
-    case DataType::ComplexD: {
-      using M = ComplexD;
-      std::vector<ConstHandleGeneric<FieldT<M>>> tvec;
-      tvec.reserve(vec.size());
-      for (const auto& x : vec) {
-        tvec.push_back(ConstHandleGeneric<FieldT<M>>(x.as_typed<M>()));
-      }
-      merge_fields(f.as_typed<M>(), tvec);
-      break;
-    }
-    case DataType::ComplexF: {
-      using M = ComplexF;
-      std::vector<ConstHandleGeneric<FieldT<M>>> tvec;
-      tvec.reserve(vec.size());
-      for (const auto& x : vec) {
-        tvec.push_back(ConstHandleGeneric<FieldT<M>>(x.as_typed<M>()));
-      }
-      merge_fields(f.as_typed<M>(), tvec);
-      break;
-    }
-    case DataType::RealD: {
-      using M = RealD;
-      std::vector<ConstHandleGeneric<FieldT<M>>> tvec;
-      tvec.reserve(vec.size());
-      for (const auto& x : vec) {
-        tvec.push_back(ConstHandleGeneric<FieldT<M>>(x.as_typed<M>()));
-      }
-      merge_fields(f.as_typed<M>(), tvec);
-      break;
-    }
-    case DataType::RealF: {
-      using M = RealF;
-      std::vector<ConstHandleGeneric<FieldT<M>>> tvec;
-      tvec.reserve(vec.size());
-      for (const auto& x : vec) {
-        tvec.push_back(ConstHandleGeneric<FieldT<M>>(x.as_typed<M>()));
-      }
-      merge_fields(f.as_typed<M>(), tvec);
-      break;
-    }
-    case DataType::Long: {
-      using M = Long;
-      std::vector<ConstHandleGeneric<FieldT<M>>> tvec;
-      tvec.reserve(vec.size());
-      for (const auto& x : vec) {
-        tvec.push_back(ConstHandleGeneric<FieldT<M>>(x.as_typed<M>()));
-      }
-      merge_fields(f.as_typed<M>(), tvec);
-      break;
-    }
-    case DataType::Int: {
-      using M = Int;
-      std::vector<ConstHandleGeneric<FieldT<M>>> tvec;
-      tvec.reserve(vec.size());
-      for (const auto& x : vec) {
-        tvec.push_back(ConstHandleGeneric<FieldT<M>>(x.as_typed<M>()));
-      }
-      merge_fields(f.as_typed<M>(), tvec);
-      break;
-    }
-    case DataType::Char: {
-      using M = Char;
-      std::vector<ConstHandleGeneric<FieldT<M>>> tvec;
-      tvec.reserve(vec.size());
-      for (const auto& x : vec) {
-        tvec.push_back(ConstHandleGeneric<FieldT<M>>(x.as_typed<M>()));
-      }
-      merge_fields(f.as_typed<M>(), tvec);
-      break;
-    }
-    case DataType::Coordinate: {
-      using M = Coordinate;
-      std::vector<ConstHandleGeneric<FieldT<M>>> tvec;
-      tvec.reserve(vec.size());
-      for (const auto& x : vec) {
-        tvec.push_back(ConstHandleGeneric<FieldT<M>>(x.as_typed<M>()));
-      }
-      merge_fields(f.as_typed<M>(), tvec);
-      break;
-    }
-    case DataType::CoordinateD: {
-      using M = CoordinateD;
-      std::vector<ConstHandleGeneric<FieldT<M>>> tvec;
-      tvec.reserve(vec.size());
-      for (const auto& x : vec) {
-        tvec.push_back(ConstHandleGeneric<FieldT<M>>(x.as_typed<M>()));
-      }
-      merge_fields(f.as_typed<M>(), tvec);
-      break;
-    }
-    case DataType::None:
-      break;
+  if constexpr (std::is_same_v<M, ComplexD> || std::is_same_v<M, ComplexF>) {
+    return x * scale;
+  } else {
+    (void)scale;
+    return x;
   }
 }
-void merge_fields_ms_vec(Field& f, const std::vector<Field>& vec,
-                         const std::vector<Int>& m_vec)
+
+template <typename M>
+void merge_fields_typed(Field& f, const std::vector<Field>& vec,
+                        const RealD scale, const MemType out_mem_type)
+{
+  TIMER("merge_fields");
+  const Long nf = vec.size();
+  const Geometry geo = vec[0].get_geo();
+  const Int multiplicity_v = vec[0].get_multiplicity();
+  FieldT<M> out;
+  const Int out_multiplicity = static_cast<Int>(nf * multiplicity_v);
+  out.initialized = true;
+  out.multiplicity = out_multiplicity;
+  out.mem_order = MemOrder::TZYXM;
+  copy_geo_box_both(out.geo, vec[0].as_typed<M>().geo);
+  if (out_mem_type != get_default_mem_type()) {
+    out.field.set_mem_type(out_mem_type);
+  }
+  out.field.resize(geo.local_volume_expanded() * out_multiplicity);
+#ifdef QLAT_USE_ACC
+  bool all_inputs_acc = true;
+  for (Long i = 0; i < nf; ++i) {
+    if (get_eff_mem_type(vec[i].as_typed<M>().field.get_mem_type()) ==
+        MemType::Cpu) {
+      all_inputs_acc = false;
+      break;
+    }
+  }
+  const bool use_acc =
+      get_eff_mem_type(out.field.get_mem_type()) != MemType::Cpu &&
+      all_inputs_acc;
+  if (use_acc) {
+    std::vector<const M*> in_ptrs(nf);
+    for (Long i = 0; i < nf; ++i) {
+      in_ptrs[i] = static_cast<const M*>(
+          vec[i].as_typed<M>().field.memory_view.get_p_acc());
+      qassert(in_ptrs[i] != nullptr);
+    }
+    vectorGeneric<const M*> in_ptrs_vec(nf, MemType::Acc);
+    copy_mem(
+        const_cast<void*>(static_cast<const void*>(in_ptrs_vec.data_acc())),
+        MemType::Acc, in_ptrs.data(), MemType::Cpu,
+        nf * (Long)sizeof(const M*));
+    if (scale == 1.0) {
+      qacc_forNB(index, geo.local_volume(), {
+        Vector<M> outv = out.get_elems(index);
+        for (Long i = 0; i < nf; ++i) {
+          const M* p = in_ptrs_vec[i] + index * multiplicity_v;
+          const Int m_offset = static_cast<Int>(i) * multiplicity_v;
+          for (Int m = 0; m < multiplicity_v; ++m) {
+            outv[m + m_offset] = p[m];
+          }
+        }
+      });
+    } else {
+      qacc_forNB(index, geo.local_volume(), {
+        Vector<M> outv = out.get_elems(index);
+        for (Long i = 0; i < nf; ++i) {
+          const M* p = in_ptrs_vec[i] + index * multiplicity_v;
+          const Int m_offset = static_cast<Int>(i) * multiplicity_v;
+          for (Int m = 0; m < multiplicity_v; ++m) {
+            outv[m + m_offset] = merge_fields_scale_value(p[m], scale);
+          }
+        }
+      });
+    }
+    qacc_barrier(dummy);
+    if (is_both_dual_mem_type(out.field.get_mem_type())) {
+      out.field.sync_to_cpu();
+    }
+  } else {
+    std::vector<const FieldT<M>*> host_inputs(nf);
+    std::vector<FieldT<M>> host_stage;
+    host_stage.reserve(nf);
+    for (Long i = 0; i < nf; ++i) {
+      const FieldT<M>& src = vec[i].as_typed<M>();
+      if (get_eff_mem_type(src.field.get_mem_type()) == MemType::Acc and
+          src.field.memory_view.p == NULL) {
+        FieldT<M> h;
+        h.init();
+        h.initialized = true;
+        h.multiplicity = src.multiplicity;
+        h.mem_order = MemOrder::TZYXM;
+        copy_geo_box_both(h.geo, src.geo);
+        if (MemType::Cpu != get_default_mem_type()) {
+          h.field.set_mem_type(MemType::Cpu);
+        }
+        h.field = src.field;
+        host_stage.push_back(h);
+        host_inputs[i] = &host_stage.back();
+      } else {
+        host_inputs[i] = &src;
+      }
+    }
+    if (scale == 1.0) {
+      for (Long index = 0; index < geo.local_volume(); ++index) {
+        Vector<M> outv = out.get_elems(index);
+        for (Long i = 0; i < nf; ++i) {
+          const FieldT<M>& f1 = *host_inputs[i];
+          const ConstVector<M> f1v = f1.get_elems_const(index);
+          const Int m_offset = i * multiplicity_v;
+          for (Int m = 0; m < multiplicity_v; ++m) {
+            outv[m + m_offset] = f1v[m];
+          }
+        }
+      }
+    } else {
+      for (Long index = 0; index < geo.local_volume(); ++index) {
+        Vector<M> outv = out.get_elems(index);
+        for (Long i = 0; i < nf; ++i) {
+          const FieldT<M>& f1 = *host_inputs[i];
+          const ConstVector<M> f1v = f1.get_elems_const(index);
+          const Int m_offset = i * multiplicity_v;
+          for (Int m = 0; m < multiplicity_v; ++m) {
+            outv[m + m_offset] = merge_fields_scale_value(f1v[m], scale);
+          }
+        }
+      }
+    }
+#ifdef QLAT_USE_ACC
+    if (is_both_dual_mem_type(out.field.get_mem_type())) {
+      out.field.sync_to_acc();
+    }
+#endif
+  }
+#else
+  std::vector<const FieldT<M>*> in_ptrs(nf);
+  for (Long i = 0; i < nf; ++i) {
+    in_ptrs[i] = &vec[i].as_typed<M>();
+  }
+  if (scale == 1.0) {
+    qthread_for(index, geo.local_volume(), {
+      Vector<M> outv = out.get_elems(index);
+      for (Long i = 0; i < nf; ++i) {
+        const ConstVector<M> f1v = in_ptrs[i]->get_elems_const(index);
+        const Int m_offset = i * multiplicity_v;
+        for (Int m = 0; m < multiplicity_v; ++m) {
+          outv[m + m_offset] = f1v[m];
+        }
+      }
+    });
+  } else {
+    qthread_for(index, geo.local_volume(), {
+      Vector<M> outv = out.get_elems(index);
+      for (Long i = 0; i < nf; ++i) {
+        const ConstVector<M> f1v = in_ptrs[i]->get_elems_const(index);
+        const Int m_offset = i * multiplicity_v;
+        for (Int m = 0; m < multiplicity_v; ++m) {
+          outv[m + m_offset] = merge_fields_scale_value(f1v[m], scale);
+        }
+      }
+    });
+  }
+#endif
+  f = Field::from_typed(out);
+}
+
+template <typename M>
+void merge_fields_ms_typed(Field& f, const std::vector<Field>& vec,
+                           const std::vector<Int>& m_vec,
+                           const MemType out_mem_type)
+{
+  TIMER("merge_fields_ms");
+  const Long multiplicity = vec.size();
+  const Geometry geo = vec[0].get_geo();
+  FieldT<M> out;
+  if (out_mem_type != get_default_mem_type()) {
+    out.field.set_mem_type(out_mem_type);
+  }
+  out.init(geo, static_cast<Int>(multiplicity));
+#ifdef QLAT_USE_ACC
+  bool all_inputs_acc = true;
+  for (Long i = 0; i < multiplicity; ++i) {
+    if (get_eff_mem_type(vec[i].as_typed<M>().field.get_mem_type()) ==
+        MemType::Cpu) {
+      all_inputs_acc = false;
+      break;
+    }
+  }
+  const bool use_acc =
+      get_eff_mem_type(out.field.get_mem_type()) != MemType::Cpu &&
+      all_inputs_acc;
+  if (use_acc) {
+    std::vector<const M*> in_ptrs(multiplicity);
+    for (Long i = 0; i < multiplicity; ++i) {
+      in_ptrs[i] = static_cast<const M*>(
+          vec[i].as_typed<M>().field.memory_view.get_p_acc());
+      qassert(in_ptrs[i] != nullptr);
+    }
+    vectorGeneric<const M*> in_ptrs_vec(multiplicity, MemType::Acc);
+    copy_mem(
+        const_cast<void*>(static_cast<const void*>(in_ptrs_vec.data_acc())),
+        MemType::Acc, in_ptrs.data(), MemType::Cpu,
+        multiplicity * (Long)sizeof(const M*));
+    vectorGeneric<Int> m_vec_acc(multiplicity, MemType::Acc);
+    copy_mem(static_cast<void*>(m_vec_acc.data_acc()), MemType::Acc,
+             m_vec.data(), MemType::Cpu, multiplicity * (Long)sizeof(Int));
+    std::vector<Long> in_mults(multiplicity);
+    for (Long i = 0; i < multiplicity; ++i) {
+      in_mults[i] = vec[i].get_multiplicity();
+    }
+    vectorGeneric<Long> in_mults_acc(multiplicity, MemType::Acc);
+    copy_mem(static_cast<void*>(in_mults_acc.data_acc()), MemType::Acc,
+             in_mults.data(), MemType::Cpu, multiplicity * (Long)sizeof(Long));
+    qacc_forNB(index, geo.local_volume(), {
+      Vector<M> outv = out.get_elems(index);
+      for (Long i = 0; i < multiplicity; ++i) {
+        const M* p = in_ptrs_vec[i] + index * in_mults_acc[i];
+        outv[i] = p[m_vec_acc[i]];
+      }
+    });
+    qacc_barrier(dummy);
+    if (is_both_dual_mem_type(out.field.get_mem_type())) {
+      out.field.sync_to_cpu();
+    }
+  } else {
+    std::vector<const FieldT<M>*> host_inputs(multiplicity);
+    std::vector<FieldT<M>> host_stage;
+    host_stage.reserve(multiplicity);
+    for (Long i = 0; i < multiplicity; ++i) {
+      const FieldT<M>& src = vec[i].as_typed<M>();
+      if (get_eff_mem_type(src.field.get_mem_type()) == MemType::Acc and
+          src.field.memory_view.p == NULL) {
+        FieldT<M> h;
+        h.field.set_mem_type(MemType::Cpu);
+        h.init(src.get_geo(), src.multiplicity);
+        h.field = src.field;
+        host_stage.push_back(h);
+        host_inputs[i] = &host_stage.back();
+      } else {
+        host_inputs[i] = &src;
+      }
+    }
+    for (Long index = 0; index < geo.local_volume(); ++index) {
+      Vector<M> outv = out.get_elems(index);
+      for (Long m = 0; m < multiplicity; ++m) {
+        const ConstVector<M> f1v = host_inputs[m]->get_elems_const(index);
+        outv[m] = f1v[m_vec[m]];
+      }
+    }
+    if (is_both_dual_mem_type(out.field.get_mem_type())) {
+      out.field.sync_to_acc();
+    }
+  }
+#else
+  for (Long index = 0; index < geo.local_volume(); ++index) {
+    Vector<M> outv = out.get_elems(index);
+    for (Long m = 0; m < multiplicity; ++m) {
+      const FieldT<M>& f1 = vec[m].as_typed<M>();
+      const ConstVector<M> f1v = f1.get_elems_const(index);
+      outv[m] = f1v[m_vec[m]];
+    }
+  }
+#endif
+  f = Field::from_typed(out);
+}
+
+}  // namespace field_detail
+
+void split_fields_impl(std::vector<Field>& vec, const Field& f,
+                       const MemType out_mem_type)
+{
+  field_detail::check_handle_metadata(f, "split_fields");
+  if (!f.is_initialized()) {
+    throw_value_error("split_fields: field is not initialized");
+  }
+  if (vec.empty()) {
+    throw_value_error("split_fields: output vector must be non-empty");
+  }
+  const Geometry geo = f.get_geo();
+  if (!geo.is_only_local) {
+    throw_value_error("split_fields: field geometry must be only-local");
+  }
+  const Long nf = vec.size();
+  const Int multiplicity = f.get_multiplicity();
+  if (multiplicity <= 0 || nf <= 0 || multiplicity % nf != 0) {
+    throw_value_error(
+        "split_fields: field multiplicity must be divisible by vec.size()");
+  }
+  field_detail::visit_field_elem_type(f.elem_type, [&](auto tag) {
+    using M = typename decltype(tag)::type;
+    field_detail::split_fields_typed<M>(vec, f.as_typed<M>(), out_mem_type);
+  });
+}
+
+void split_fields(std::vector<Field>& vec, const Field& f)
+{
+  if (!f.is_initialized()) {
+    throw_value_error("split_fields: field is not initialized");
+  }
+  const MemType out_mem_type =
+      field_detail::resolve_split_merge_output_mem_type(f.get_mem_type());
+  split_fields_impl(vec, f, out_mem_type);
+}
+
+void split_fields(std::vector<Field>& vec, const Field& f,
+                  const MemType mem_type)
+{
+  split_fields_impl(vec, f, mem_type);
+}
+
+void merge_fields_to_mem_type(Field& f, const std::vector<Field>& vec,
+                              const RealD scale, const MemType out_mem_type)
 {
   if (vec.empty()) {
-    qerr("merge_fields_ms_vec: empty vector");
+    throw_value_error("merge_fields: input vector must be non-empty");
   }
-  switch (vec[0].elem_type) {
-    case DataType::ColorMatrix: {
-      using M = ColorMatrix;
-      std::vector<ConstHandleGeneric<FieldT<M>>> tvec;
-      tvec.reserve(vec.size());
-      for (const auto& x : vec) {
-        tvec.push_back(ConstHandleGeneric<FieldT<M>>(x.as_typed<M>()));
-      }
-      merge_fields_ms(f.as_typed<M>(), tvec, m_vec);
-      break;
-    }
-    case DataType::WilsonMatrix: {
-      using M = WilsonMatrix;
-      std::vector<ConstHandleGeneric<FieldT<M>>> tvec;
-      tvec.reserve(vec.size());
-      for (const auto& x : vec) {
-        tvec.push_back(ConstHandleGeneric<FieldT<M>>(x.as_typed<M>()));
-      }
-      merge_fields_ms(f.as_typed<M>(), tvec, m_vec);
-      break;
-    }
-    case DataType::NonRelWilsonMatrix: {
-      using M = NonRelWilsonMatrix;
-      std::vector<ConstHandleGeneric<FieldT<M>>> tvec;
-      tvec.reserve(vec.size());
-      for (const auto& x : vec) {
-        tvec.push_back(ConstHandleGeneric<FieldT<M>>(x.as_typed<M>()));
-      }
-      merge_fields_ms(f.as_typed<M>(), tvec, m_vec);
-      break;
-    }
-    case DataType::IsospinMatrix: {
-      using M = IsospinMatrix;
-      std::vector<ConstHandleGeneric<FieldT<M>>> tvec;
-      tvec.reserve(vec.size());
-      for (const auto& x : vec) {
-        tvec.push_back(ConstHandleGeneric<FieldT<M>>(x.as_typed<M>()));
-      }
-      merge_fields_ms(f.as_typed<M>(), tvec, m_vec);
-      break;
-    }
-    case DataType::SpinMatrix: {
-      using M = SpinMatrix;
-      std::vector<ConstHandleGeneric<FieldT<M>>> tvec;
-      tvec.reserve(vec.size());
-      for (const auto& x : vec) {
-        tvec.push_back(ConstHandleGeneric<FieldT<M>>(x.as_typed<M>()));
-      }
-      merge_fields_ms(f.as_typed<M>(), tvec, m_vec);
-      break;
-    }
-    case DataType::WilsonVector: {
-      using M = WilsonVector;
-      std::vector<ConstHandleGeneric<FieldT<M>>> tvec;
-      tvec.reserve(vec.size());
-      for (const auto& x : vec) {
-        tvec.push_back(ConstHandleGeneric<FieldT<M>>(x.as_typed<M>()));
-      }
-      merge_fields_ms(f.as_typed<M>(), tvec, m_vec);
-      break;
-    }
-    case DataType::ComplexD: {
-      using M = ComplexD;
-      std::vector<ConstHandleGeneric<FieldT<M>>> tvec;
-      tvec.reserve(vec.size());
-      for (const auto& x : vec) {
-        tvec.push_back(ConstHandleGeneric<FieldT<M>>(x.as_typed<M>()));
-      }
-      merge_fields_ms(f.as_typed<M>(), tvec, m_vec);
-      break;
-    }
-    case DataType::ComplexF: {
-      using M = ComplexF;
-      std::vector<ConstHandleGeneric<FieldT<M>>> tvec;
-      tvec.reserve(vec.size());
-      for (const auto& x : vec) {
-        tvec.push_back(ConstHandleGeneric<FieldT<M>>(x.as_typed<M>()));
-      }
-      merge_fields_ms(f.as_typed<M>(), tvec, m_vec);
-      break;
-    }
-    case DataType::RealD: {
-      using M = RealD;
-      std::vector<ConstHandleGeneric<FieldT<M>>> tvec;
-      tvec.reserve(vec.size());
-      for (const auto& x : vec) {
-        tvec.push_back(ConstHandleGeneric<FieldT<M>>(x.as_typed<M>()));
-      }
-      merge_fields_ms(f.as_typed<M>(), tvec, m_vec);
-      break;
-    }
-    case DataType::RealF: {
-      using M = RealF;
-      std::vector<ConstHandleGeneric<FieldT<M>>> tvec;
-      tvec.reserve(vec.size());
-      for (const auto& x : vec) {
-        tvec.push_back(ConstHandleGeneric<FieldT<M>>(x.as_typed<M>()));
-      }
-      merge_fields_ms(f.as_typed<M>(), tvec, m_vec);
-      break;
-    }
-    case DataType::Long: {
-      using M = Long;
-      std::vector<ConstHandleGeneric<FieldT<M>>> tvec;
-      tvec.reserve(vec.size());
-      for (const auto& x : vec) {
-        tvec.push_back(ConstHandleGeneric<FieldT<M>>(x.as_typed<M>()));
-      }
-      merge_fields_ms(f.as_typed<M>(), tvec, m_vec);
-      break;
-    }
-    case DataType::Int: {
-      using M = Int;
-      std::vector<ConstHandleGeneric<FieldT<M>>> tvec;
-      tvec.reserve(vec.size());
-      for (const auto& x : vec) {
-        tvec.push_back(ConstHandleGeneric<FieldT<M>>(x.as_typed<M>()));
-      }
-      merge_fields_ms(f.as_typed<M>(), tvec, m_vec);
-      break;
-    }
-    case DataType::Char: {
-      using M = Char;
-      std::vector<ConstHandleGeneric<FieldT<M>>> tvec;
-      tvec.reserve(vec.size());
-      for (const auto& x : vec) {
-        tvec.push_back(ConstHandleGeneric<FieldT<M>>(x.as_typed<M>()));
-      }
-      merge_fields_ms(f.as_typed<M>(), tvec, m_vec);
-      break;
-    }
-    case DataType::Coordinate: {
-      using M = Coordinate;
-      std::vector<ConstHandleGeneric<FieldT<M>>> tvec;
-      tvec.reserve(vec.size());
-      for (const auto& x : vec) {
-        tvec.push_back(ConstHandleGeneric<FieldT<M>>(x.as_typed<M>()));
-      }
-      merge_fields_ms(f.as_typed<M>(), tvec, m_vec);
-      break;
-    }
-    case DataType::CoordinateD: {
-      using M = CoordinateD;
-      std::vector<ConstHandleGeneric<FieldT<M>>> tvec;
-      tvec.reserve(vec.size());
-      for (const auto& x : vec) {
-        tvec.push_back(ConstHandleGeneric<FieldT<M>>(x.as_typed<M>()));
-      }
-      merge_fields_ms(f.as_typed<M>(), tvec, m_vec);
-      break;
-    }
-    case DataType::None:
-      break;
+  const Geometry geo = vec[0].get_geo();
+  if (!geo.is_only_local) {
+    throw_value_error("merge_fields: field geometry must be only-local");
   }
+  const DataType dtype =
+      field_detail::checked_handle_dtype(vec[0], "merge_fields");
+  if (!vec[0].is_initialized()) {
+    throw_value_error("merge_fields: input field is not initialized");
+  }
+  const Int multiplicity_v = vec[0].get_multiplicity();
+  if (multiplicity_v <= 0) {
+    throw_value_error("merge_fields: field multiplicity must be positive");
+  }
+  for (std::size_t i = 1; i < vec.size(); ++i) {
+    if (!vec[i].is_initialized()) {
+      throw_value_error("merge_fields: input field is not initialized");
+    }
+    field_detail::check_handle_metadata(vec[i], "merge_fields");
+    if (vec[i].elem_type != dtype) {
+      throw_value_error("merge_fields: dtype mismatch");
+    }
+    if (vec[i].get_geo() != geo) {
+      throw_value_error("merge_fields: geometry mismatch");
+    }
+    if (vec[i].get_multiplicity() != multiplicity_v) {
+      throw_value_error("merge_fields: multiplicity mismatch");
+    }
+  }
+  const Long nf = vec.size();
+  if (nf * multiplicity_v > std::numeric_limits<Int>::max()) {
+    throw_value_error("merge_fields: output multiplicity overflows Int");
+  }
+  if (scale != 1.0 && dtype != DataType::ComplexD &&
+      dtype != DataType::ComplexF) {
+    throw_value_error(
+        "merge_fields_scaled: only ComplexD/ComplexF fields can be scaled");
+  }
+  field_detail::visit_field_elem_type(dtype, [&](auto tag) {
+    using M = typename decltype(tag)::type;
+    field_detail::merge_fields_typed<M>(f, vec, scale, out_mem_type);
+  });
+}
+
+void merge_fields_impl(Field& f, const std::vector<Field>& vec,
+                       const RealD scale)
+{
+  if (vec.empty()) {
+    throw_value_error("merge_fields: input vector must be non-empty");
+  }
+  const MemType out_mem_type = field_detail::resolve_merge_output_mem_type(vec);
+  merge_fields_to_mem_type(f, vec, scale, out_mem_type);
+}
+
+void merge_fields(Field& f, const std::vector<Field>& vec)
+{
+  merge_fields_impl(f, vec, 1.0);
+}
+
+void merge_fields_scaled(Field& f, const std::vector<Field>& vec,
+                         const RealD scale)
+{
+  merge_fields_impl(f, vec, scale);
+}
+
+void merge_fields_scaled(Field& f, const std::vector<Field>& vec,
+                         const RealD scale, const MemType mem_type)
+{
+  merge_fields_to_mem_type(f, vec, scale, mem_type);
+}
+
+Field field_handle_copy(const Field& src)
+// Shallow Field handle copy: shares payload storage and geometry box, no data
+// copy and no memory type change.
+{
+  return Field(src);
+}
+
+void field_handle_take(Field& dst, Field& src)
+// Replace dst with src's handle regardless of dtype, without a data copy.
+{
+  dst = std::move(src);
+}
+
+void field_handle_sync_to_acc(Field& f)
+{
+  field_detail::visit_payload(f.data, [&](auto& s, auto) {
+    if (s.initialized and is_both_dual_mem_type(s.field.get_mem_type())) {
+      s.field.sync_to_acc();
+    }
+  });
+}
+
+static void sync_field_both_to_cpu(Field& f)
+// Refresh the host side of a dual `Both` field after an accelerator-side
+// in-place update.  No-op for every other memory type.
+{
+  field_detail::visit_payload(f.data, [&](auto& s, auto) {
+    if (s.initialized and is_both_dual_mem_type(s.field.get_mem_type())) {
+      s.field.sync_to_cpu();
+    }
+  });
+}
+
+void merge_fields_ms(Field& f, const std::vector<Field>& vec,
+                     const std::vector<Int>& m_vec)
+{
+  if (vec.empty()) {
+    throw_value_error("merge_fields_ms: input vector must be non-empty");
+  }
+  if (m_vec.size() != vec.size()) {
+    throw_value_error("merge_fields_ms: m_vec size must match vec size");
+  }
+  const Geometry geo = vec[0].get_geo();
+  if (!geo.is_only_local) {
+    throw_value_error("merge_fields_ms: field geometry must be only-local");
+  }
+  const DataType dtype =
+      field_detail::checked_handle_dtype(vec[0], "merge_fields_ms");
+  for (std::size_t i = 0; i < vec.size(); ++i) {
+    if (!vec[i].is_initialized()) {
+      throw_value_error("merge_fields_ms: input field is not initialized");
+    }
+    field_detail::check_handle_metadata(vec[i], "merge_fields_ms");
+    if (vec[i].elem_type != dtype) {
+      throw_value_error("merge_fields_ms: dtype mismatch");
+    }
+    if (vec[i].get_geo() != geo) {
+      throw_value_error("merge_fields_ms: geometry mismatch");
+    }
+    if (m_vec[i] < 0 || m_vec[i] >= vec[i].get_multiplicity()) {
+      throw_value_error("merge_fields_ms: component index out of range");
+    }
+  }
+  if ((Long)vec.size() > std::numeric_limits<Int>::max()) {
+    throw_value_error("merge_fields_ms: output multiplicity overflows Int");
+  }
+  const MemType out_mem_type = field_detail::resolve_merge_output_mem_type(vec);
+  field_detail::visit_field_elem_type(dtype, [&](auto tag) {
+    using M = typename decltype(tag)::type;
+    field_detail::merge_fields_ms_typed<M>(f, vec, m_vec, out_mem_type);
+  });
 }
 
 void py_fft_complex_fields_vec(std::vector<Field>& vec,
                                const std::vector<int>& fft_dirs,
                                const std::vector<int>& fft_is_forwards,
-                               const Int mode_fft)
+                               const bool is_normalizing)
 {
-  if (vec.empty()) {
-    return;
+  std::vector<Int> dirs;
+  dirs.reserve(fft_dirs.size());
+  for (const int dir : fft_dirs) {
+    dirs.push_back(static_cast<Int>(dir));
   }
-  switch (vec[0].elem_type) {
-    case DataType::ColorMatrix: {
-      using M = ColorMatrix;
-      std::vector<HandleGeneric<FieldT<M>>> tvec;
-      tvec.reserve(vec.size());
-      for (auto& x : vec) {
-        tvec.emplace_back(x.as_typed<M>());
-      }
-      qlat::fft_complex_fields(
-          tvec, fft_dirs,
-          [&]() {
-            std::vector<bool> f(fft_is_forwards.size());
-            for (std::size_t i = 0; i < f.size(); ++i) {
-              f[i] = fft_is_forwards[i] != 0;
-            }
-            return f;
-          }(),
-          mode_fft);
-      break;
-    }
-    case DataType::WilsonMatrix: {
-      using M = WilsonMatrix;
-      std::vector<HandleGeneric<FieldT<M>>> tvec;
-      tvec.reserve(vec.size());
-      for (auto& x : vec) {
-        tvec.emplace_back(x.as_typed<M>());
-      }
-      qlat::fft_complex_fields(
-          tvec, fft_dirs,
-          [&]() {
-            std::vector<bool> f(fft_is_forwards.size());
-            for (std::size_t i = 0; i < f.size(); ++i) {
-              f[i] = fft_is_forwards[i] != 0;
-            }
-            return f;
-          }(),
-          mode_fft);
-      break;
-    }
-    case DataType::NonRelWilsonMatrix: {
-      using M = NonRelWilsonMatrix;
-      std::vector<HandleGeneric<FieldT<M>>> tvec;
-      tvec.reserve(vec.size());
-      for (auto& x : vec) {
-        tvec.emplace_back(x.as_typed<M>());
-      }
-      qlat::fft_complex_fields(
-          tvec, fft_dirs,
-          [&]() {
-            std::vector<bool> f(fft_is_forwards.size());
-            for (std::size_t i = 0; i < f.size(); ++i) {
-              f[i] = fft_is_forwards[i] != 0;
-            }
-            return f;
-          }(),
-          mode_fft);
-      break;
-    }
-    case DataType::IsospinMatrix: {
-      using M = IsospinMatrix;
-      std::vector<HandleGeneric<FieldT<M>>> tvec;
-      tvec.reserve(vec.size());
-      for (auto& x : vec) {
-        tvec.emplace_back(x.as_typed<M>());
-      }
-      qlat::fft_complex_fields(
-          tvec, fft_dirs,
-          [&]() {
-            std::vector<bool> f(fft_is_forwards.size());
-            for (std::size_t i = 0; i < f.size(); ++i) {
-              f[i] = fft_is_forwards[i] != 0;
-            }
-            return f;
-          }(),
-          mode_fft);
-      break;
-    }
-    case DataType::SpinMatrix: {
-      using M = SpinMatrix;
-      std::vector<HandleGeneric<FieldT<M>>> tvec;
-      tvec.reserve(vec.size());
-      for (auto& x : vec) {
-        tvec.emplace_back(x.as_typed<M>());
-      }
-      qlat::fft_complex_fields(
-          tvec, fft_dirs,
-          [&]() {
-            std::vector<bool> f(fft_is_forwards.size());
-            for (std::size_t i = 0; i < f.size(); ++i) {
-              f[i] = fft_is_forwards[i] != 0;
-            }
-            return f;
-          }(),
-          mode_fft);
-      break;
-    }
-    case DataType::WilsonVector: {
-      using M = WilsonVector;
-      std::vector<HandleGeneric<FieldT<M>>> tvec;
-      tvec.reserve(vec.size());
-      for (auto& x : vec) {
-        tvec.emplace_back(x.as_typed<M>());
-      }
-      qlat::fft_complex_fields(
-          tvec, fft_dirs,
-          [&]() {
-            std::vector<bool> f(fft_is_forwards.size());
-            for (std::size_t i = 0; i < f.size(); ++i) {
-              f[i] = fft_is_forwards[i] != 0;
-            }
-            return f;
-          }(),
-          mode_fft);
-      break;
-    }
-    case DataType::ComplexD: {
-      using M = ComplexD;
-      std::vector<HandleGeneric<FieldT<M>>> tvec;
-      tvec.reserve(vec.size());
-      for (auto& x : vec) {
-        tvec.emplace_back(x.as_typed<M>());
-      }
-      qlat::fft_complex_fields(
-          tvec, fft_dirs,
-          [&]() {
-            std::vector<bool> f(fft_is_forwards.size());
-            for (std::size_t i = 0; i < f.size(); ++i) {
-              f[i] = fft_is_forwards[i] != 0;
-            }
-            return f;
-          }(),
-          mode_fft);
-      break;
-    }
-    case DataType::ComplexF: {
-      using M = ComplexF;
-      std::vector<HandleGeneric<FieldT<M>>> tvec;
-      tvec.reserve(vec.size());
-      for (auto& x : vec) {
-        tvec.emplace_back(x.as_typed<M>());
-      }
-      qlat::fft_complex_fields(
-          tvec, fft_dirs,
-          [&]() {
-            std::vector<bool> f(fft_is_forwards.size());
-            for (std::size_t i = 0; i < f.size(); ++i) {
-              f[i] = fft_is_forwards[i] != 0;
-            }
-            return f;
-          }(),
-          mode_fft);
-      break;
-    }
-    case DataType::RealD: {
-      using M = RealD;
-      std::vector<HandleGeneric<FieldT<M>>> tvec;
-      tvec.reserve(vec.size());
-      for (auto& x : vec) {
-        tvec.emplace_back(x.as_typed<M>());
-      }
-      qlat::fft_complex_fields(
-          tvec, fft_dirs,
-          [&]() {
-            std::vector<bool> f(fft_is_forwards.size());
-            for (std::size_t i = 0; i < f.size(); ++i) {
-              f[i] = fft_is_forwards[i] != 0;
-            }
-            return f;
-          }(),
-          mode_fft);
-      break;
-    }
-    case DataType::RealF: {
-      using M = RealF;
-      std::vector<HandleGeneric<FieldT<M>>> tvec;
-      tvec.reserve(vec.size());
-      for (auto& x : vec) {
-        tvec.emplace_back(x.as_typed<M>());
-      }
-      qlat::fft_complex_fields(
-          tvec, fft_dirs,
-          [&]() {
-            std::vector<bool> f(fft_is_forwards.size());
-            for (std::size_t i = 0; i < f.size(); ++i) {
-              f[i] = fft_is_forwards[i] != 0;
-            }
-            return f;
-          }(),
-          mode_fft);
-      break;
-    }
-    case DataType::Long: {
-      using M = Long;
-      std::vector<HandleGeneric<FieldT<M>>> tvec;
-      tvec.reserve(vec.size());
-      for (auto& x : vec) {
-        tvec.emplace_back(x.as_typed<M>());
-      }
-      qlat::fft_complex_fields(
-          tvec, fft_dirs,
-          [&]() {
-            std::vector<bool> f(fft_is_forwards.size());
-            for (std::size_t i = 0; i < f.size(); ++i) {
-              f[i] = fft_is_forwards[i] != 0;
-            }
-            return f;
-          }(),
-          mode_fft);
-      break;
-    }
-    case DataType::Int: {
-      using M = Int;
-      std::vector<HandleGeneric<FieldT<M>>> tvec;
-      tvec.reserve(vec.size());
-      for (auto& x : vec) {
-        tvec.emplace_back(x.as_typed<M>());
-      }
-      qlat::fft_complex_fields(
-          tvec, fft_dirs,
-          [&]() {
-            std::vector<bool> f(fft_is_forwards.size());
-            for (std::size_t i = 0; i < f.size(); ++i) {
-              f[i] = fft_is_forwards[i] != 0;
-            }
-            return f;
-          }(),
-          mode_fft);
-      break;
-    }
-    case DataType::Char: {
-      using M = Char;
-      std::vector<HandleGeneric<FieldT<M>>> tvec;
-      tvec.reserve(vec.size());
-      for (auto& x : vec) {
-        tvec.emplace_back(x.as_typed<M>());
-      }
-      qlat::fft_complex_fields(
-          tvec, fft_dirs,
-          [&]() {
-            std::vector<bool> f(fft_is_forwards.size());
-            for (std::size_t i = 0; i < f.size(); ++i) {
-              f[i] = fft_is_forwards[i] != 0;
-            }
-            return f;
-          }(),
-          mode_fft);
-      break;
-    }
-    default:
-      qerr("py_fft_complex_fields_vec: unsupported element type");
+  std::vector<bool> forwards(fft_is_forwards.size());
+  for (std::size_t i = 0; i < fft_is_forwards.size(); ++i) {
+    forwards[i] = fft_is_forwards[i] != 0;
   }
+  fft_complex_fields(vec, dirs, forwards, is_normalizing);
 }
 
 void gf_reduce_half(Field& hgf, const Field& gf)
@@ -5136,6 +4969,7 @@ void py_field_iadd(Field& f0, const Field& f1)
       qerr("py_field_iadd: unsupported Field element type");
       break;
   }
+  sync_field_both_to_cpu(f0);
 }
 void py_field_isub(Field& f0, const Field& f1)
 {
@@ -5209,6 +5043,7 @@ void py_field_isub(Field& f0, const Field& f1)
       qerr("py_field_isub: unsupported Field element type");
       break;
   }
+  sync_field_both_to_cpu(f0);
 }
 void py_field_imul_double(Field& f, const RealD factor)
 {
@@ -5282,6 +5117,7 @@ void py_field_imul_double(Field& f, const RealD factor)
       qerr("py_field_imul_double: unsupported Field element type");
       break;
   }
+  sync_field_both_to_cpu(f);
 }
 void py_field_imul_complex(Field& f, const ComplexD& factor)
 {
@@ -5355,6 +5191,7 @@ void py_field_imul_complex(Field& f, const ComplexD& factor)
       qerr("py_field_imul_complex: unsupported Field element type");
       break;
   }
+  sync_field_both_to_cpu(f);
 }
 void py_field_imul_real_field(Field& f, const Field& f1)
 {
@@ -5428,6 +5265,7 @@ void py_field_imul_real_field(Field& f, const Field& f1)
       qerr("py_field_imul_real_field: unsupported Field element type");
       break;
   }
+  sync_field_both_to_cpu(f);
 }
 void py_field_imul_complex_field(Field& f, const Field& f1)
 {
@@ -5501,6 +5339,7 @@ void py_field_imul_complex_field(Field& f, const Field& f1)
       qerr("py_field_imul_complex_field: unsupported Field element type");
       break;
   }
+  sync_field_both_to_cpu(f);
 }
 void py_sfield_isub(SelectedField& f0, const SelectedField& f1)
 {
@@ -6423,6 +6262,7 @@ void field_assign(Field& dst, const Field& src)
     const MemType exec_mem_type = get_copy_exec_mem_type(d.field, s.field);
     field_assign_copy(d, s, sgeo, dgeo, exec_mem_type);
   });
+  sync_field_both_to_cpu(dst);
 }
 
 void field_assign(Field& dst, const SelectedField& src)

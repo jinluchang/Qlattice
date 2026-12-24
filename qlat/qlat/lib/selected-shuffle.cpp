@@ -1,6 +1,9 @@
 #include <qlat/selected-shuffle.h>
 
 #include <array>
+#include <cstdint>
+#include <cstring>
+#include <limits>
 #include <vector>
 
 #include "qlat-utils/coordinate.h"
@@ -34,6 +37,226 @@ bool vector_has_exec_access(const vector<Char>& v)
   (void)v;
   return true;
 #endif
+}
+
+#ifdef QLAT_USE_ACC
+constexpr MemType get_metadata_mem_type() { return MemType::Uvm; }
+#else
+constexpr MemType get_metadata_mem_type() { return MemType::Cpu; }
+#endif
+
+bool vector_has_host_access(const vector<Char>& v);
+
+void reuse_shuffle_buffer(SelectedPointsT<Char>& buf, const Long n_points,
+                          const Int multiplicity,
+                          const PointsDistType points_dist_type,
+                          const MemType mem_type = MemType::CommAcc)
+{
+  if (buf.initialized && buf.n_points == n_points &&
+      buf.multiplicity == multiplicity &&
+      buf.points_dist_type == points_dist_type &&
+      (n_points == 0 or get_eff_mem_type(buf.points.get_mem_type()) ==
+                            get_eff_mem_type(mem_type))) {
+    return;
+  }
+  buf.init();
+  if (mem_type != get_default_mem_type()) {
+    buf.set_mem_type(mem_type);
+  }
+  buf.init(n_points, multiplicity, points_dist_type);
+}
+
+MemType resolve_shuffle_dest_mem_type(
+    const std::vector<SelectedPointsT<Char>>& src_vec,
+    const vector<Long>& expected_n_points,
+    const MemType fallback = get_default_mem_type())
+// FFT fields use explicit Acc/Cpu memory and their shuffle destinations must
+// match, without creating default Uvm scratch.  For mixed or legacy source
+// layouts keep the caller's default behavior.
+{
+  if (src_vec.size() != expected_n_points.size()) {
+    return fallback;
+  }
+  bool found = false;
+  MemType mem_type = fallback;
+  for (std::size_t i = 0; i < src_vec.size(); ++i) {
+    if (expected_n_points[i] == 0) {
+      continue;
+    }
+    const MemType cur = src_vec[i].points.get_mem_type();
+    if (cur != MemType::Acc and cur != MemType::Cpu) {
+      return fallback;
+    }
+    if (not found) {
+      mem_type = cur;
+      found = true;
+    } else if (mem_type != cur) {
+      return fallback;
+    }
+  }
+  return found ? mem_type : fallback;
+}
+
+void init_shuffle_dest(SelectedPointsT<Char>& dest, const Long n_points,
+                       const Int multiplicity,
+                       const PointsDistType points_dist_type,
+                       const MemType dest_mem_type)
+{
+  dest.init();
+  if (dest_mem_type != get_default_mem_type()) {
+    dest.points.set_mem_type(dest_mem_type);
+  }
+  dest.init(n_points, multiplicity, points_dist_type);
+}
+
+void reuse_shuffle_dest(SelectedPointsT<Char>& dest, const Long n_points,
+                        const Int multiplicity,
+                        const PointsDistType points_dist_type,
+                        const MemType dest_mem_type = get_default_mem_type())
+{
+  if (dest.initialized && dest.n_points == n_points &&
+      dest.multiplicity == multiplicity &&
+      dest.points_dist_type == points_dist_type &&
+      dest.points.get_mem_type() == dest_mem_type) {
+    return;
+  }
+  init_shuffle_dest(dest, n_points, multiplicity, points_dist_type,
+                    dest_mem_type);
+}
+
+qacc void assign_shuffle_chars(Vector<Char> dst, const ConstVector<Char>& src)
+// Inline the small fixed-size copies used by FFT full-field shuffles (ComplexD
+// is 16 bytes, ComplexF is 8 bytes) instead of calling memcpy per point.
+{
+  const Long n = dst.size();
+  qassert(n == src.size());
+#ifdef QLAT_IN_ACC
+  assign(dst, src);
+#else
+  Char* d = dst.data();
+  const Char* s = src.data();
+  if (n == 16 and (((reinterpret_cast<std::uintptr_t>(d) |
+                     reinterpret_cast<std::uintptr_t>(s)) &
+                    7u) == 0)) {
+    std::uint64_t a = 0;
+    std::uint64_t b = 0;
+    std::memcpy(&a, s, 8);
+    std::memcpy(&b, s + 8, 8);
+    std::memcpy(d, &a, 8);
+    std::memcpy(d + 8, &b, 8);
+  } else if (n == 8 and (((reinterpret_cast<std::uintptr_t>(d) |
+                           reinterpret_cast<std::uintptr_t>(s)) &
+                          7u) == 0)) {
+    std::uint64_t a = 0;
+    std::memcpy(&a, s, 8);
+    std::memcpy(d, &a, 8);
+  } else if (n > 0) {
+    std::memcpy(d, s, static_cast<std::size_t>(n));
+  }
+#endif
+}
+
+inline void copy_host_multiplicity(Char* d, const Char* s,
+                                   const Int multiplicity)
+{
+  if (multiplicity == 16) {
+    std::uint64_t a = 0;
+    std::uint64_t b = 0;
+    std::memcpy(&a, s, 8);
+    std::memcpy(&b, s + 8, 8);
+    std::memcpy(d, &a, 8);
+    std::memcpy(d + 8, &b, 8);
+  } else if (multiplicity == 8) {
+    std::uint64_t a = 0;
+    std::memcpy(&a, s, 8);
+    std::memcpy(d, &a, 8);
+  } else {
+    qassert(multiplicity > 0);
+    std::memcpy(d, s, static_cast<std::size_t>(multiplicity));
+  }
+}
+
+template <bool SRC_SINGLE, bool DST_SINGLE>
+void host_copy_meta_pass(const Long* meta, const Long n_points,
+                         const int stride,
+                         const std::vector<const Char*>& src_ptrs,
+                         const std::vector<Char*>& dst_ptrs,
+                         const Char* src_single, Char* dst_single,
+                         const Int multiplicity, const int src_field_col,
+                         const int src_off_col, const int dst_field_col,
+                         const int dst_off_col)
+// CPU pointwise pass with raw host pointers instead of qmem_for metadata
+// wrappers.  Used whenever the communication staging and fields are host
+// accessible.
+{
+  if (n_points == 0) {
+    return;
+  }
+  const Long mult = multiplicity;
+  qthread_for(idx, n_points, {
+    const Long* v = meta + idx * stride;
+    const Char* s = SRC_SINGLE
+                        ? (src_single + v[src_off_col] * mult)
+                        : (src_ptrs[v[src_field_col]] + v[src_off_col] * mult);
+    Char* d = DST_SINGLE ? (dst_single + v[dst_off_col] * mult)
+                         : (dst_ptrs[v[dst_field_col]] + v[dst_off_col] * mult);
+    copy_host_multiplicity(d, s, multiplicity);
+  });
+}
+
+template <typename Vec>
+bool generic_host_pointwise_possible(const Vec& sp0_vec, const Vec& sp_vec,
+                                     const SelectedPointsT<Char>& sp,
+                                     const SelectedPointsT<Char>& sp0)
+{
+#ifdef QLAT_USE_ACC
+  if (get_eff_mem_type(MemType::CommAcc) != MemType::Cpu) {
+    return false;
+  }
+  if (get_eff_mem_type(get_default_mem_type()) == MemType::Acc) {
+    return false;
+  }
+#endif
+  for (Long i = 0; i < (Long)sp0_vec.size(); ++i) {
+    const SelectedPointsT<Char>& spc = sp0_vec[i];
+    if (spc.n_points > 0 and not vector_has_host_access(spc.points)) {
+      return false;
+    }
+  }
+  for (Long i = 0; i < (Long)sp_vec.size(); ++i) {
+    const SelectedPointsT<Char>& spc = sp_vec[i];
+    if (spc.n_points > 0 and not vector_has_host_access(spc.points)) {
+      return false;
+    }
+  }
+  if (sp.n_points > 0 and not vector_has_host_access(sp.points)) {
+    return false;
+  }
+  if (sp0.n_points > 0 and not vector_has_host_access(sp0.points)) {
+    return false;
+  }
+  return true;
+}
+
+template <typename SrcVec, typename DstVec>
+void make_host_field_pointers(std::vector<const Char*>& src_ptrs,
+                              const SrcVec& src_vec,
+                              std::vector<Char*>& dst_ptrs,
+                              const DstVec& dst_vec)
+{
+  src_ptrs.resize(src_vec.size());
+  for (std::size_t i = 0; i < src_vec.size(); ++i) {
+    src_ptrs[i] =
+        src_vec[i].points.n > 0
+            ? static_cast<const Char*>(src_vec[i].points.memory_view.p)
+            : nullptr;
+  }
+  dst_ptrs.resize(dst_vec.size());
+  for (std::size_t i = 0; i < dst_vec.size(); ++i) {
+    dst_ptrs[i] = dst_vec[i].points.n > 0
+                      ? static_cast<Char*>(dst_vec[i].points.memory_view.p)
+                      : nullptr;
+  }
 }
 
 void init_selected_points_char_stage(SelectedPointsT<Char>& dst,
@@ -70,6 +293,500 @@ void* get_comm_recv_pointer(vector<Char>& v)
   return get_data(v).data();
 }
 
+bool vector_has_host_access(const vector<Char>& v)
+// Whether the vector's storage can be accessed by ordinary host code.
+{
+  if (v.n == 0) {
+    return true;
+  }
+#ifdef QLAT_USE_ACC
+  if (get_eff_mem_type(v.get_mem_type()) == MemType::Acc) {
+    return false;
+  }
+#endif
+  return v.memory_view.p != nullptr;
+}
+
+#ifdef QLAT_USE_ACC
+const void* get_block_acc_pointer(const vector<Char>& v)
+// Pointer usable by qacc_MemcpyAsync on the accelerator side.
+{
+  if (v.n == 0) {
+    return nullptr;
+  }
+  if (get_eff_mem_type(v.get_mem_type()) == MemType::Acc) {
+    return v.memory_view.get_p_acc();
+  }
+  return v.memory_view.p;
+}
+#else
+const void* get_block_acc_pointer(const vector<Char>&) { return nullptr; }
+#endif
+
+void copy_block_range(vector<Char>& dst, const Long dst_point_offset,
+                      const vector<Char>& src, const Long src_point_offset,
+                      const Long n_points, const Int multiplicity,
+                      const bool use_acc)
+{
+  if (n_points == 0) {
+    return;
+  }
+  qassert(multiplicity > 0);
+  qassert(dst_point_offset >= 0 and src_point_offset >= 0);
+  const Long bytes = n_points * static_cast<Long>(multiplicity);
+  qassert(dst_point_offset * multiplicity + bytes <= dst.n);
+  qassert(src_point_offset * multiplicity + bytes <= src.n);
+  if (not use_acc) {
+    Char* d = static_cast<Char*>(dst.memory_view.p) +
+              dst_point_offset * static_cast<Long>(multiplicity);
+    const Char* s = static_cast<const Char*>(src.memory_view.p) +
+                    src_point_offset * static_cast<Long>(multiplicity);
+    std::memcpy(d, s, static_cast<std::size_t>(bytes));
+    return;
+  }
+#ifdef QLAT_USE_ACC
+  const MemType eff_dst = get_eff_mem_type(dst.get_mem_type());
+  const MemType eff_src = get_eff_mem_type(src.get_mem_type());
+  Char* d = static_cast<Char*>(const_cast<void*>(get_block_acc_pointer(dst))) +
+            dst_point_offset * static_cast<Long>(multiplicity);
+  const Char* s = static_cast<const Char*>(get_block_acc_pointer(src)) +
+                  src_point_offset * static_cast<Long>(multiplicity);
+  if (eff_src == MemType::Cpu and eff_dst == MemType::Cpu) {
+    std::memcpy(d, s, static_cast<std::size_t>(bytes));
+    return;
+  }
+  qacc_MemcpyKind kind = qacc_MemcpyDefault;
+  if (eff_src == MemType::Cpu and eff_dst == MemType::Acc) {
+    kind = qacc_MemcpyHostToDevice;
+  } else if (eff_src == MemType::Acc and eff_dst == MemType::Cpu) {
+    kind = qacc_MemcpyDeviceToHost;
+  } else if (eff_src == MemType::Acc and eff_dst == MemType::Acc) {
+    kind = qacc_MemcpyDeviceToDevice;
+  }
+  const qacc_Error err =
+      qacc_MemcpyAsync(d, s, static_cast<std::size_t>(bytes), kind);
+  if (err != qacc_Success) {
+    qerr(ssprintf("shuffle_selected_points: async copy failed (%d)",
+                  static_cast<int>(err)));
+  }
+#else
+  qassert(false);
+#endif
+}
+
+void sync_block_acc(const bool use_acc)
+{
+#ifdef QLAT_USE_ACC
+  if (use_acc) {
+    const qacc_Error err = qacc_DeviceSynchronize();
+    if (err != qacc_Success) {
+      qerr(ssprintf("shuffle_selected_points: accelerator sync failed (%d)",
+                    static_cast<int>(err)));
+    }
+  }
+#else
+  (void)use_acc;
+#endif
+}
+
+void post_mpi_shuffle_exchange(const void* sendbuf, const Long* sendcounts,
+                               const Long* sdispls, void* recvbuf,
+                               const Long* recvcounts, const Long* rdispls,
+                               const Int multiplicity,
+                               std::vector<MPI_Request>& requests)
+// Post nonblocking all-to-all byte exchange.  Callers can execute local work
+// (or enqueue accelerator copies) while the exchange is in flight, then call
+// mpi_waitall before unpacking the received data.
+{
+  if (multiplicity <= 0) {
+    return;
+  }
+  const Int num_node = get_num_node();
+  const Int id_node = get_id_node();
+  const int mpi_tag = 13;
+  for (Int r = 0; r < num_node; ++r) {
+    if (r == id_node or recvcounts[r] <= 0) {
+      continue;
+    }
+    Char* ptr = static_cast<Char*>(recvbuf) +
+                static_cast<Long>(rdispls[r]) * multiplicity;
+    mpi_irecv(ptr, static_cast<Long>(recvcounts[r]) * multiplicity, MPI_BYTE, r,
+              mpi_tag, get_comm(), requests);
+  }
+  for (Int r = 0; r < num_node; ++r) {
+    if (r == id_node or sendcounts[r] <= 0) {
+      continue;
+    }
+    const Char* ptr = static_cast<const Char*>(sendbuf) +
+                      static_cast<Long>(sdispls[r]) * multiplicity;
+    mpi_isend(ptr, static_cast<Long>(sendcounts[r]) * multiplicity, MPI_BYTE, r,
+              mpi_tag, get_comm(), requests);
+  }
+}
+
+void allocate_block_shuffle_dest(std::vector<SelectedPointsT<Char>>& spc_vec,
+                                 const SelectedShufflePlan& ssp,
+                                 const PointsDistType pdt,
+                                 const Int multiplicity, const bool reuse_dest,
+                                 const MemType dest_mem_type,
+                                 std::vector<SelectedPointsT<Char>>& scratch)
+{
+  const Int num_recv = ssp.num_selected_points_recv;
+  if (reuse_dest) {
+    scratch.resize(num_recv);
+    for (Int i = 0; i < num_recv; ++i) {
+      reuse_shuffle_dest(scratch[i], ssp.n_points_selected_points_recv[i],
+                         multiplicity, pdt, dest_mem_type);
+    }
+    spc_vec.resize(num_recv);
+    for (Int i = 0; i < num_recv; ++i) {
+      spc_vec[i] = SelectedPointsT<Char>(scratch[i]);
+    }
+  } else {
+    spc_vec.resize(num_recv);
+    for (Int i = 0; i < num_recv; ++i) {
+      init_shuffle_dest(spc_vec[i], ssp.n_points_selected_points_recv[i],
+                        multiplicity, pdt, dest_mem_type);
+    }
+  }
+}
+
+void allocate_block_shuffle_back_dest(
+    std::vector<SelectedPointsT<Char>>& spc_vec, const SelectedShufflePlan& ssp,
+    const PointsDistType pdt, const Int multiplicity, const bool reuse_dest,
+    const MemType dest_mem_type, std::vector<SelectedPointsT<Char>>& scratch)
+{
+  const Int num_send = ssp.num_selected_points_send;
+  if (reuse_dest) {
+    scratch.resize(num_send);
+    for (Int i = 0; i < num_send; ++i) {
+      reuse_shuffle_dest(scratch[i], ssp.n_points_selected_points_send[i],
+                         multiplicity, pdt, dest_mem_type);
+    }
+    spc_vec.resize(num_send);
+    for (Int i = 0; i < num_send; ++i) {
+      spc_vec[i] = SelectedPointsT<Char>(scratch[i]);
+    }
+  } else {
+    spc_vec.resize(num_send);
+    for (Int i = 0; i < num_send; ++i) {
+      init_shuffle_dest(spc_vec[i], ssp.n_points_selected_points_send[i],
+                        multiplicity, pdt, dest_mem_type);
+    }
+  }
+}
+
+bool check_fft_block_source(const SelectedShufflePlan& ssp,
+                            const std::vector<SelectedPointsT<Char>>& spc0_vec,
+                            const vector<Long>& expected_n_points,
+                            const PointsDistType expected_pdt,
+                            const Int multiplicity, const MemType dest_mem_type,
+                            bool& use_acc)
+// Check whether the plan and source vector fit the complete-field block
+// fast path, and choose the host or accelerator copy mode.
+{
+  if (not ssp.fft_fields_block or multiplicity <= 0) {
+    return false;
+  }
+  if (ssp.fft_local_volume <= 0 or ssp.fft_total_volume <= 0 or
+      ssp.fft_run_len <= 0 or ssp.fft_run_count <= 0) {
+    return false;
+  }
+  if (ssp.fft_run_len * ssp.fft_run_count != ssp.fft_local_volume) {
+    return false;
+  }
+  if (ssp.fft_local_volume * static_cast<Long>(get_num_node()) !=
+      ssp.fft_total_volume) {
+    return false;
+  }
+  if (static_cast<Long>(ssp.fft_owner.size()) != ssp.num_selected_points_send or
+      static_cast<Long>(ssp.fft_slot.size()) != ssp.num_selected_points_send) {
+    return false;
+  }
+  if (static_cast<Long>(ssp.fft_n_recv_slots.size()) !=
+      static_cast<Long>(get_num_node())) {
+    return false;
+  }
+  if (static_cast<Long>(ssp.fft_recv_units.size()) !=
+      ssp.num_selected_points_recv) {
+    return false;
+  }
+  if (static_cast<Long>(ssp.fft_run_starts.size()) !=
+      static_cast<Long>(get_num_node()) * ssp.fft_run_count) {
+    return false;
+  }
+  if (spc0_vec.size() != expected_n_points.size()) {
+    return false;
+  }
+#ifdef QLAT_USE_ACC
+  const bool comm_acc = get_eff_mem_type(MemType::CommAcc) == MemType::Acc;
+  if (dest_mem_type == MemType::Acc or dest_mem_type == MemType::Cpu) {
+    use_acc = dest_mem_type == MemType::Acc;
+  } else {
+    bool found_explicit = false;
+    MemType explicit_type = MemType::Acc;
+    bool all_explicit = true;
+    for (std::size_t i = 0; i < spc0_vec.size(); ++i) {
+      if (expected_n_points[i] == 0) {
+        continue;
+      }
+      const MemType mt = spc0_vec[i].points.get_mem_type();
+      if (mt == MemType::Acc or mt == MemType::Cpu) {
+        if (not found_explicit) {
+          explicit_type = mt;
+          found_explicit = true;
+        } else if (explicit_type != mt) {
+          all_explicit = false;
+        }
+      } else {
+        all_explicit = false;
+      }
+    }
+    if (all_explicit and found_explicit) {
+      use_acc = explicit_type == MemType::Acc;
+    } else {
+      use_acc = comm_acc;
+    }
+  }
+#else
+  (void)dest_mem_type;
+  use_acc = false;
+#endif
+  if (not use_acc) {
+    // Host staging requires all source and destination fields to be host
+    // accessible; destination buffers use the resolved Cpu target.
+  }
+  for (std::size_t i = 0; i < spc0_vec.size(); ++i) {
+    const Long n_points = expected_n_points[i];
+    if (n_points == 0) {
+      continue;
+    }
+    const SelectedPointsT<Char>& sp = spc0_vec[i];
+    if (not sp.initialized or sp.n_points != n_points or
+        sp.points_dist_type != expected_pdt or
+        sp.multiplicity != multiplicity) {
+      return false;
+    }
+    if (sp.points.n != n_points * static_cast<Long>(multiplicity)) {
+      return false;
+    }
+    if (use_acc) {
+#ifdef QLAT_USE_ACC
+      if (get_block_acc_pointer(sp.points) == nullptr) {
+        return false;
+      }
+#endif
+    } else if (not vector_has_host_access(sp.points)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+void run_fft_block_forward(std::vector<SelectedPointsT<Char>>& spc_vec,
+                           const std::vector<SelectedPointsT<Char>>& spc0_vec,
+                           const SelectedShufflePlan& ssp,
+                           const Int multiplicity, const bool reuse_dest,
+                           const bool use_acc,
+                           const MemType requested_dest_mem_type)
+{
+  const MemType dest_mem_type =
+      (requested_dest_mem_type == MemType::Acc or
+       requested_dest_mem_type == MemType::Cpu)
+          ? requested_dest_mem_type
+          : resolve_shuffle_dest_mem_type(spc0_vec,
+                                          ssp.n_points_selected_points_send);
+  const MemType stage_mem_type =
+      (dest_mem_type == MemType::Acc or dest_mem_type == MemType::Cpu)
+          ? dest_mem_type
+          : MemType::CommAcc;
+  allocate_block_shuffle_dest(spc_vec, ssp, ssp.points_dist_type_recv,
+                              multiplicity, reuse_dest, dest_mem_type,
+                              ssp.shuffle_dest_recv);
+  SelectedPointsT<Char>& sp = ssp.shuffle_buffer_recv;
+  SelectedPointsT<Char>& sp0 = ssp.shuffle_buffer_send;
+  reuse_shuffle_buffer(sp, ssp.total_count_recv, multiplicity,
+                       PointsDistType::Local, stage_mem_type);
+  reuse_shuffle_buffer(sp0, ssp.total_count_send, multiplicity,
+                       PointsDistType::Local, stage_mem_type);
+  const Int id_node = get_id_node();
+  const Int num_node = get_num_node();
+  const Long L = ssp.fft_local_volume;
+  const Long run_len = ssp.fft_run_len;
+  const Long run_count = ssp.fft_run_count;
+  const Int num_send = ssp.num_selected_points_send;
+  const Int num_recv = ssp.num_selected_points_recv;
+  const bool host_mode = not use_acc;
+  if (not host_mode) {
+    qassert(get_block_acc_pointer(sp.points) != nullptr or
+            ssp.total_count_recv == 0);
+    qassert(get_block_acc_pointer(sp0.points) != nullptr or
+            ssp.total_count_send == 0);
+  } else {
+    qassert(vector_has_host_access(sp.points));
+    qassert(vector_has_host_access(sp0.points));
+  }
+  {
+    TIMER_FLOPS("shuffle_selected_points_char-block-send");
+    for (Int u = 0; u < num_send; ++u) {
+      const Int r = ssp.fft_owner[u];
+      if (r == id_node) {
+        continue;
+      }
+      const Long dst_off =
+          ssp.sdispls[r] + static_cast<Long>(ssp.fft_slot[u]) * L;
+      copy_block_range(sp0.points, dst_off, spc0_vec[u].points, 0, L,
+                       multiplicity, use_acc);
+    }
+  }
+  sync_block_acc(use_acc);
+  std::vector<MPI_Request> requests;
+  {
+    TIMER_FLOPS("shuffle_selected_points_char-block-mpi");
+    post_mpi_shuffle_exchange(
+        get_comm_send_pointer(sp0.points), ssp.sendcounts.data(),
+        ssp.sdispls.data(), get_comm_recv_pointer(sp.points),
+        ssp.recvcounts.data(), ssp.rdispls.data(), multiplicity, requests);
+  }
+  {
+    TIMER_FLOPS("shuffle_selected_points_char-block-local");
+    const Long self_base = static_cast<Long>(id_node) * run_count;
+    for (Int j = 0; j < num_recv; ++j) {
+      const Long u = ssp.fft_recv_units[j];
+      for (Long run = 0; run < run_count; ++run) {
+        copy_block_range(spc_vec[j].points, ssp.fft_run_starts[self_base + run],
+                         spc0_vec[u].points, run * run_len, run_len,
+                         multiplicity, use_acc);
+      }
+    }
+  }
+  {
+    TIMER_FLOPS("shuffle_selected_points_char-block-mpi_wait");
+    mpi_waitall(requests);
+  }
+  {
+    TIMER_FLOPS("shuffle_selected_points_char-block-recv");
+    for (Int j = 0; j < num_recv; ++j) {
+      for (Int src = 0; src < num_node; ++src) {
+        if (src == id_node or ssp.recvcounts[src] <= 0) {
+          continue;
+        }
+        const Long src_base = static_cast<Long>(src) * run_count;
+        for (Long run = 0; run < run_count; ++run) {
+          const Long recv_off =
+              ssp.rdispls[src] + static_cast<Long>(j) * L + run * run_len;
+          copy_block_range(spc_vec[j].points,
+                           ssp.fft_run_starts[src_base + run], sp.points,
+                           recv_off, run_len, multiplicity, use_acc);
+        }
+      }
+    }
+  }
+  sync_block_acc(use_acc);
+}
+
+void run_fft_block_back(std::vector<SelectedPointsT<Char>>& spc_vec,
+                        const std::vector<SelectedPointsT<Char>>& spc0_vec,
+                        const SelectedShufflePlan& ssp, const Int multiplicity,
+                        const bool reuse_dest, const bool use_acc,
+                        const MemType requested_dest_mem_type)
+{
+  const MemType dest_mem_type =
+      (requested_dest_mem_type == MemType::Acc or
+       requested_dest_mem_type == MemType::Cpu)
+          ? requested_dest_mem_type
+          : resolve_shuffle_dest_mem_type(spc0_vec,
+                                          ssp.n_points_selected_points_recv);
+  const MemType stage_mem_type =
+      (dest_mem_type == MemType::Acc or dest_mem_type == MemType::Cpu)
+          ? dest_mem_type
+          : MemType::CommAcc;
+  allocate_block_shuffle_back_dest(spc_vec, ssp, ssp.points_dist_type_send,
+                                   multiplicity, reuse_dest, dest_mem_type,
+                                   ssp.shuffle_dest_send);
+  SelectedPointsT<Char>& sp = ssp.shuffle_buffer_send;
+  SelectedPointsT<Char>& sp0 = ssp.shuffle_buffer_recv;
+  reuse_shuffle_buffer(sp, ssp.total_count_send, multiplicity,
+                       PointsDistType::Local, stage_mem_type);
+  reuse_shuffle_buffer(sp0, ssp.total_count_recv, multiplicity,
+                       PointsDistType::Local, stage_mem_type);
+  const Int id_node = get_id_node();
+  const Int num_node = get_num_node();
+  const Long L = ssp.fft_local_volume;
+  const Long run_len = ssp.fft_run_len;
+  const Long run_count = ssp.fft_run_count;
+  const Int num_send = ssp.num_selected_points_send;
+  const Int num_recv = ssp.num_selected_points_recv;
+  const bool host_mode = not use_acc;
+  if (not host_mode) {
+    qassert(get_block_acc_pointer(sp.points) != nullptr or
+            ssp.total_count_send == 0);
+    qassert(get_block_acc_pointer(sp0.points) != nullptr or
+            ssp.total_count_recv == 0);
+  } else {
+    qassert(vector_has_host_access(sp.points));
+    qassert(vector_has_host_access(sp0.points));
+  }
+  {
+    TIMER_FLOPS("shuffle_selected_points_back_char-block-send");
+    for (Int r = 0; r < num_node; ++r) {
+      if (r == id_node or ssp.recvcounts[r] <= 0) {
+        continue;
+      }
+      const Long dst_base = ssp.rdispls[r];
+      const Long src_base = static_cast<Long>(r) * run_count;
+      for (Int j = 0; j < num_recv; ++j) {
+        const Long dst_chunk = dst_base + static_cast<Long>(j) * L;
+        for (Long run = 0; run < run_count; ++run) {
+          copy_block_range(sp0.points, dst_chunk + run * run_len,
+                           spc0_vec[j].points,
+                           ssp.fft_run_starts[src_base + run], run_len,
+                           multiplicity, use_acc);
+        }
+      }
+    }
+  }
+  sync_block_acc(use_acc);
+  std::vector<MPI_Request> requests;
+  {
+    TIMER_FLOPS("shuffle_selected_points_back_char-block-mpi");
+    post_mpi_shuffle_exchange(
+        get_comm_send_pointer(sp0.points), ssp.recvcounts.data(),
+        ssp.rdispls.data(), get_comm_recv_pointer(sp.points),
+        ssp.sendcounts.data(), ssp.sdispls.data(), multiplicity, requests);
+  }
+  {
+    TIMER_FLOPS("shuffle_selected_points_back_char-block-local");
+    const Long self_base = static_cast<Long>(id_node) * run_count;
+    for (Int j = 0; j < num_recv; ++j) {
+      const Long u = ssp.fft_recv_units[j];
+      for (Long run = 0; run < run_count; ++run) {
+        copy_block_range(spc_vec[u].points, run * run_len, spc0_vec[j].points,
+                         ssp.fft_run_starts[self_base + run], run_len,
+                         multiplicity, use_acc);
+      }
+    }
+  }
+  {
+    TIMER_FLOPS("shuffle_selected_points_back_char-block-mpi_wait");
+    mpi_waitall(requests);
+  }
+  {
+    TIMER_FLOPS("shuffle_selected_points_back_char-block-recv");
+    for (Int u = 0; u < num_send; ++u) {
+      const Int owner = ssp.fft_owner[u];
+      if (owner == id_node) {
+        continue;
+      }
+      const Long src_off =
+          ssp.sdispls[owner] + static_cast<Long>(ssp.fft_slot[u]) * L;
+      copy_block_range(spc_vec[u].points, 0, sp.points, src_off, L,
+                       multiplicity, use_acc);
+    }
+  }
+  sync_block_acc(use_acc);
+}
+
 }  // namespace
 
 void SelectedShufflePlan::init()
@@ -81,6 +798,10 @@ void SelectedShufflePlan::init()
   coor_node_send.clear();
   size_node_recv.clear();
   coor_node_recv.clear();
+  size_node_send.set_mem_type(MemType::Comm);
+  coor_node_send.set_mem_type(MemType::Comm);
+  size_node_recv.set_mem_type(MemType::Comm);
+  coor_node_recv.set_mem_type(MemType::Comm);
   num_selected_points_send = 0;
   num_selected_points_recv = 0;
   n_points_selected_points_send.clear();
@@ -107,6 +828,20 @@ void SelectedShufflePlan::init()
   recvcounts.set_mem_type(MemType::Comm);
   sdispls.set_mem_type(MemType::Comm);
   rdispls.set_mem_type(MemType::Comm);
+  shuffle_buffer_send.init();
+  shuffle_buffer_recv.init();
+  shuffle_dest_send.clear();
+  shuffle_dest_recv.clear();
+  fft_fields_block = false;
+  fft_local_volume = 0;
+  fft_total_volume = 0;
+  fft_run_len = 0;
+  fft_run_count = 0;
+  fft_owner.clear();
+  fft_slot.clear();
+  fft_n_recv_slots.clear();
+  fft_recv_units.clear();
+  fft_run_starts.clear();
 }
 
 // ------------------------------
@@ -143,7 +878,8 @@ Int get_multiplicity_from_selected_points(
 void shuffle_selected_points_char(
     std::vector<SelectedPointsT<Char>>& spc_vec,
     const std::vector<SelectedPointsT<Char>>& spc0_vec,
-    const SelectedShufflePlan& ssp)
+    const SelectedShufflePlan& ssp, const Int multiplicity_override,
+    const bool reuse_dest, const MemType dest_mem_type)
 // spc0_vec is the source to be send.
 // spc_vec is the dest to be filled by received data.
 // The size of the `std::vector`s and the size of `SelectedPointsT`s (both send
@@ -155,13 +891,28 @@ void shuffle_selected_points_char(
   const Int num_selected_points_send = ssp.num_selected_points_send;
   const Int num_selected_points_recv = ssp.num_selected_points_recv;
   qassert(num_selected_points_send == (Long)spc0_vec.size());
-  qassert(f_glb_sum(num_selected_points_send) > 0);
-  const Int multiplicity = get_multiplicity_from_selected_points(spc0_vec);
+  const Int multiplicity =
+      multiplicity_override > 0
+          ? multiplicity_override
+          : get_multiplicity_from_selected_points(spc0_vec);
+  {
+    bool use_block_acc = false;
+    if (check_fft_block_source(ssp, spc0_vec, ssp.n_points_selected_points_send,
+                               ssp.points_dist_type_send, multiplicity,
+                               dest_mem_type, use_block_acc)) {
+      run_fft_block_forward(spc_vec, spc0_vec, ssp, multiplicity, reuse_dest,
+                            use_block_acc, dest_mem_type);
+      timer.flops += ((ssp.total_count_send + ssp.total_count_recv) / 2 +
+                      ssp.total_count_local) *
+                     multiplicity;
+      return;
+    }
+  }
   std::vector<SelectedPointsT<Char>> stage0_vec(num_selected_points_send);
   vectorGeneric<SelectedPointsT<Char>> sp0_vec(num_selected_points_send,
-                                              MemType::Comm);
+                                               get_metadata_mem_type());
   vectorGeneric<SelectedPointsT<Char>> sp_vec(num_selected_points_recv,
-                                             MemType::Comm);
+                                              get_metadata_mem_type());
   set_zero(sp0_vec);
   set_zero(sp_vec);
   for (Int i = 0; i < num_selected_points_send; ++i) {
@@ -179,20 +930,33 @@ void shuffle_selected_points_char(
       sp0_vec[i] = SelectedPointsT<Char>(stage0_vec[i]);
     }
   }
-  spc_vec.resize(num_selected_points_recv);
+  if (reuse_dest) {
+    std::vector<SelectedPointsT<Char>>& scratch = ssp.shuffle_dest_recv;
+    scratch.resize(num_selected_points_recv);
+    for (Int i = 0; i < num_selected_points_recv; ++i) {
+      reuse_shuffle_dest(scratch[i], ssp.n_points_selected_points_recv[i],
+                         multiplicity, ssp.points_dist_type_recv);
+    }
+    spc_vec.resize(num_selected_points_recv);
+    for (Int i = 0; i < num_selected_points_recv; ++i) {
+      spc_vec[i] = SelectedPointsT<Char>(scratch[i]);
+    }
+  } else {
+    spc_vec.resize(num_selected_points_recv);
+    for (Int i = 0; i < num_selected_points_recv; ++i) {
+      spc_vec[i].init(ssp.n_points_selected_points_recv[i], multiplicity,
+                      ssp.points_dist_type_recv);
+    }
+  }
   std::vector<MemType> dest_mem_type_vec(num_selected_points_recv,
                                          get_default_mem_type());
   for (Int i = 0; i < num_selected_points_recv; ++i) {
     dest_mem_type_vec[i] = spc_vec[i].points.get_mem_type();
-    spc_vec[i].init(ssp.n_points_selected_points_recv[i], multiplicity,
-                    ssp.points_dist_type_recv);
     if (not vector_has_exec_access(spc_vec[i].points)) {
       spc_vec[i].set_mem_type(MemType::CommAcc);
     }
     sp_vec[i] = SelectedPointsT<Char>(spc_vec[i]);
   }
-  sp_vec.set_mem_type(MemType::CommAcc);
-  sp0_vec.set_mem_type(MemType::CommAcc);
   SelectedPointsT<Long> spi_s(ssp.shuffle_idx_points_send);
   SelectedPointsT<Long> spi_r(ssp.shuffle_idx_points_recv);
   SelectedPointsT<Long> spi_l(ssp.shuffle_idx_points_local);
@@ -208,85 +972,123 @@ void shuffle_selected_points_char(
   qassert(spi_l.multiplicity == 4);
   qassert(spi_l.n_points == ssp.total_count_local);
   qassert(spi_l.points.get_mem_type() == MemType::CommAcc);
-  {
-    TIMER_FLOPS("shuffle_selected_points_char-local");
-    timer.flops += spi_l.n_points * multiplicity;
-    qmem_for(idx, spi_l.n_points, MemType::CommAcc, {
-      const ConstVector<Long> v = spi_l.get_elems_const(idx);
-      const Long idx_selected_points_send = v[0];
-      const Long idx_within_field_send = v[1];
-      const Long idx_selected_points_recv = v[2];
-      const Long idx_within_field_recv = v[3];
-      qassert(0 <= idx_selected_points_send and
-              idx_selected_points_send < num_selected_points_send);
-      qassert(0 <= idx_selected_points_recv and
-              idx_selected_points_recv < num_selected_points_recv);
-      const ConstVector<Char> v_val =
-          sp0_vec[idx_selected_points_send].get_elems_const(
-              idx_within_field_send);
-      Vector<Char> v1_val =
-          sp_vec[idx_selected_points_recv].get_elems(idx_within_field_recv);
-      assign(v1_val, v_val);
-    });
+  // Reuse the plan-owned staging buffers.  `sp` receives the shuffled data and
+  // `sp0` packs the send side; the reverse shuffle swaps the two roles.
+  SelectedPointsT<Char>& sp = ssp.shuffle_buffer_recv;
+  SelectedPointsT<Char>& sp0 = ssp.shuffle_buffer_send;
+  reuse_shuffle_buffer(sp, ssp.total_count_recv, multiplicity,
+                       PointsDistType::Local);
+  reuse_shuffle_buffer(sp0, ssp.total_count_send, multiplicity,
+                       PointsDistType::Local);
+  const bool host_pointwise =
+      generic_host_pointwise_possible(sp0_vec, sp_vec, sp, sp0);
+  std::vector<const Char*> src_ptrs;
+  std::vector<Char*> dst_ptrs;
+  const Long* meta_s = nullptr;
+  const Long* meta_r = nullptr;
+  const Long* meta_l = nullptr;
+  const Char* stage_send = nullptr;
+  Char* stage_recv = nullptr;
+  if (host_pointwise) {
+    make_host_field_pointers(src_ptrs, sp0_vec, dst_ptrs, sp_vec);
+    meta_s = reinterpret_cast<const Long*>(get_data_const(spi_s.points).data());
+    meta_r = reinterpret_cast<const Long*>(get_data_const(spi_r.points).data());
+    meta_l = reinterpret_cast<const Long*>(get_data_const(spi_l.points).data());
+    stage_send = sp0.points.n > 0
+                     ? static_cast<const Char*>(sp0.points.memory_view.p)
+                     : nullptr;
+    stage_recv =
+        sp.points.n > 0 ? static_cast<Char*>(sp.points.memory_view.p) : nullptr;
   }
-  // Initialized `sp` to be the target of the shuffle before final shuffle.
-  SelectedPointsT<Char> sp;
-  sp.set_mem_type(MemType::CommAcc);
-  sp.init(ssp.total_count_recv, multiplicity, PointsDistType::Local);
-  // Copy spc0 to sp0. Reordered to be ready to send.
-  SelectedPointsT<Char> sp0;
-  sp0.set_mem_type(MemType::CommAcc);
-  sp0.init(ssp.total_count_send, multiplicity, PointsDistType::Local);
   {
     TIMER_FLOPS("shuffle_selected_points_char-send");
     timer.flops += spi_s.n_points * multiplicity;
-    qmem_for(idx, spi_s.n_points, MemType::CommAcc, {
-      const ConstVector<Long> v = spi_s.get_elems_const(idx);
-      const Long idx_selected_points_send = v[0];
-      const Long idx_within_field_send = v[1];
-      const Long idx_buffer_send = v[2];
-      qassert(0 <= idx_selected_points_send and
-              idx_selected_points_send < num_selected_points_send);
-      const ConstVector<Char> v_val =
-          sp0_vec[idx_selected_points_send].get_elems_const(
-              idx_within_field_send);
-      Vector<Char> v1_val = sp0.get_elems(idx_buffer_send);
-      assign(v1_val, v_val);
-    });
+    if (host_pointwise) {
+      host_copy_meta_pass<false, true>(
+          meta_s, spi_s.n_points, 3, src_ptrs, dst_ptrs, nullptr,
+          const_cast<Char*>(stage_send), multiplicity, 0, 1, 0, 2);
+    } else {
+      qmem_for(idx, spi_s.n_points, MemType::CommAcc, {
+        const ConstVector<Long> v = spi_s.get_elems_const(idx);
+        const Long idx_selected_points_send = v[0];
+        const Long idx_within_field_send = v[1];
+        const Long idx_buffer_send = v[2];
+        qassert(0 <= idx_selected_points_send and
+                idx_selected_points_send < num_selected_points_send);
+        const ConstVector<Char> v_val =
+            sp0_vec[idx_selected_points_send].get_elems_const(
+                idx_within_field_send);
+        Vector<Char> v1_val = sp0.get_elems(idx_buffer_send);
+        assign_shuffle_chars(v1_val, v_val);
+      });
+    }
   }
-  // Perform shuffle with `mpi_alltoallv`.
+  // Start the nonblocking exchange so the local pass can overlap it.
+  std::vector<MPI_Request> requests;
   {
     TIMER_FLOPS("shuffle_selected_points_char-mpi");
-    const MpiDataType& mpi_dtype = get_mpi_data_type_contiguous(multiplicity);
-    {
-      TIMER_FLOPS("shuffle_selected_points_char-mpi_alltoallv");
-      mpi_alltoallv(get_comm_send_pointer(sp0.points), ssp.sendcounts.data(),
-                    ssp.sdispls.data(), mpi_dtype.mpi_dtype,
-                    get_comm_recv_pointer(sp.points), ssp.recvcounts.data(),
-                    ssp.rdispls.data(), mpi_dtype.mpi_dtype, get_comm());
-      timer.flops +=
-          (ssp.total_count_send + ssp.total_count_recv) / 2 * multiplicity;
-    }
-    sp0.init();
+    post_mpi_shuffle_exchange(
+        get_comm_send_pointer(sp0.points), ssp.sendcounts.data(),
+        ssp.sdispls.data(), get_comm_recv_pointer(sp.points),
+        ssp.recvcounts.data(), ssp.rdispls.data(), multiplicity, requests);
     timer.flops +=
         (ssp.total_count_send + ssp.total_count_recv) / 2 * multiplicity;
+    timer.flops +=
+        (ssp.total_count_send + ssp.total_count_recv) / 2 * multiplicity;
+  }
+  {
+    TIMER_FLOPS("shuffle_selected_points_char-local");
+    timer.flops += spi_l.n_points * multiplicity;
+    if (host_pointwise) {
+      host_copy_meta_pass<false, false>(meta_l, spi_l.n_points, 4, src_ptrs,
+                                        dst_ptrs, nullptr, nullptr,
+                                        multiplicity, 0, 1, 2, 3);
+    } else {
+      qmem_for(idx, spi_l.n_points, MemType::CommAcc, {
+        const ConstVector<Long> v = spi_l.get_elems_const(idx);
+        const Long idx_selected_points_send = v[0];
+        const Long idx_within_field_send = v[1];
+        const Long idx_selected_points_recv = v[2];
+        const Long idx_within_field_recv = v[3];
+        qassert(0 <= idx_selected_points_send and
+                idx_selected_points_send < num_selected_points_send);
+        qassert(0 <= idx_selected_points_recv and
+                idx_selected_points_recv < num_selected_points_recv);
+        const ConstVector<Char> v_val =
+            sp0_vec[idx_selected_points_send].get_elems_const(
+                idx_within_field_send);
+        Vector<Char> v1_val =
+            sp_vec[idx_selected_points_recv].get_elems(idx_within_field_recv);
+        assign_shuffle_chars(v1_val, v_val);
+      });
+    }
+  }
+  {
+    TIMER_FLOPS("shuffle_selected_points_char-mpi_wait");
+    mpi_waitall(requests);
   }
   {
     TIMER_FLOPS("shuffle_selected_points_char-recv");
     timer.flops += spi_r.n_points * multiplicity;
     // perform final reordering.
-    qmem_for(idx, spi_r.n_points, MemType::CommAcc, {
-      const ConstVector<Long> v = spi_r.get_elems_const(idx);
-      const Long idx_selected_points_recv = v[0];
-      const Long idx_within_field_recv = v[1];
-      const Long idx_buffer_recv = v[2];
-      qassert(0 <= idx_selected_points_recv and
-              idx_selected_points_recv < num_selected_points_recv);
-      const ConstVector<Char> v_val = sp.get_elems_const(idx_buffer_recv);
-      Vector<Char> v1_val =
-          sp_vec[idx_selected_points_recv].get_elems(idx_within_field_recv);
-      assign(v1_val, v_val);
-    });
+    if (host_pointwise) {
+      host_copy_meta_pass<true, false>(meta_r, spi_r.n_points, 3, src_ptrs,
+                                       dst_ptrs, stage_recv, nullptr,
+                                       multiplicity, 0, 2, 0, 1);
+    } else {
+      qmem_for(idx, spi_r.n_points, MemType::CommAcc, {
+        const ConstVector<Long> v = spi_r.get_elems_const(idx);
+        const Long idx_selected_points_recv = v[0];
+        const Long idx_within_field_recv = v[1];
+        const Long idx_buffer_recv = v[2];
+        qassert(0 <= idx_selected_points_recv and
+                idx_selected_points_recv < num_selected_points_recv);
+        const ConstVector<Char> v_val = sp.get_elems_const(idx_buffer_recv);
+        Vector<Char> v1_val =
+            sp_vec[idx_selected_points_recv].get_elems(idx_within_field_recv);
+        assign_shuffle_chars(v1_val, v_val);
+      });
+    }
   }
   // Release the temporary destination selected-point buffers before restoring
   // the output memory type.
@@ -304,7 +1106,8 @@ void shuffle_selected_points_char(
 void shuffle_selected_points_back_char(
     std::vector<SelectedPointsT<Char>>& spc_vec,
     const std::vector<SelectedPointsT<Char>>& spc0_vec,
-    const SelectedShufflePlan& ssp)
+    const SelectedShufflePlan& ssp, const Int multiplicity_override,
+    const bool reuse_dest, const MemType dest_mem_type)
 // spc0_vec is the source to be send.
 // spc_vec is the dest to be filled by received data.
 // The size of the `std::vector`s and the size of `SelectedPointsT`s (both send
@@ -318,13 +1121,28 @@ void shuffle_selected_points_back_char(
   const Int num_selected_points_send = ssp.num_selected_points_send;
   const Int num_selected_points_recv = ssp.num_selected_points_recv;
   qassert(num_selected_points_recv == (Long)spc0_vec.size());
-  qassert(f_glb_sum(num_selected_points_recv) > 0);
-  const Int multiplicity = get_multiplicity_from_selected_points(spc0_vec);
+  const Int multiplicity =
+      multiplicity_override > 0
+          ? multiplicity_override
+          : get_multiplicity_from_selected_points(spc0_vec);
+  {
+    bool use_block_acc = false;
+    if (check_fft_block_source(ssp, spc0_vec, ssp.n_points_selected_points_recv,
+                               ssp.points_dist_type_recv, multiplicity,
+                               dest_mem_type, use_block_acc)) {
+      run_fft_block_back(spc_vec, spc0_vec, ssp, multiplicity, reuse_dest,
+                         use_block_acc, dest_mem_type);
+      timer.flops += ((ssp.total_count_send + ssp.total_count_recv) / 2 +
+                      ssp.total_count_local) *
+                     multiplicity;
+      return;
+    }
+  }
   std::vector<SelectedPointsT<Char>> stage0_vec(num_selected_points_recv);
   vectorGeneric<SelectedPointsT<Char>> sp0_vec(num_selected_points_recv,
-                                              MemType::Comm);
+                                               get_metadata_mem_type());
   vectorGeneric<SelectedPointsT<Char>> sp_vec(num_selected_points_send,
-                                             MemType::Comm);
+                                              get_metadata_mem_type());
   set_zero(sp0_vec);
   set_zero(sp_vec);
   for (Int i = 0; i < num_selected_points_recv; ++i) {
@@ -342,20 +1160,33 @@ void shuffle_selected_points_back_char(
       sp0_vec[i] = SelectedPointsT<Char>(stage0_vec[i]);
     }
   }
-  spc_vec.resize(num_selected_points_send);
+  if (reuse_dest) {
+    std::vector<SelectedPointsT<Char>>& scratch = ssp.shuffle_dest_send;
+    scratch.resize(num_selected_points_send);
+    for (Int i = 0; i < num_selected_points_send; ++i) {
+      reuse_shuffle_dest(scratch[i], ssp.n_points_selected_points_send[i],
+                         multiplicity, ssp.points_dist_type_send);
+    }
+    spc_vec.resize(num_selected_points_send);
+    for (Int i = 0; i < num_selected_points_send; ++i) {
+      spc_vec[i] = SelectedPointsT<Char>(scratch[i]);
+    }
+  } else {
+    spc_vec.resize(num_selected_points_send);
+    for (Int i = 0; i < num_selected_points_send; ++i) {
+      spc_vec[i].init(ssp.n_points_selected_points_send[i], multiplicity,
+                      ssp.points_dist_type_send);
+    }
+  }
   std::vector<MemType> dest_mem_type_vec(num_selected_points_send,
                                          get_default_mem_type());
   for (Int i = 0; i < num_selected_points_send; ++i) {
     dest_mem_type_vec[i] = spc_vec[i].points.get_mem_type();
-    spc_vec[i].init(ssp.n_points_selected_points_send[i], multiplicity,
-                    ssp.points_dist_type_send);
     if (not vector_has_exec_access(spc_vec[i].points)) {
       spc_vec[i].set_mem_type(MemType::CommAcc);
     }
     sp_vec[i] = SelectedPointsT<Char>(spc_vec[i]);
   }
-  sp_vec.set_mem_type(MemType::CommAcc);
-  sp0_vec.set_mem_type(MemType::CommAcc);
   SelectedPointsT<Long> spi_s(ssp.shuffle_idx_points_send);
   SelectedPointsT<Long> spi_r(ssp.shuffle_idx_points_recv);
   SelectedPointsT<Long> spi_l(ssp.shuffle_idx_points_local);
@@ -368,85 +1199,121 @@ void shuffle_selected_points_back_char(
   qassert(spi_l.initialized);
   qassert(spi_l.multiplicity == 4);
   qassert(spi_l.n_points == ssp.total_count_local);
-  {
-    TIMER_FLOPS("shuffle_selected_points_back_char-local");
-    timer.flops += spi_l.n_points * multiplicity;
-    qmem_for(idx, spi_l.n_points, MemType::CommAcc, {
-      const ConstVector<Long> v = spi_l.get_elems_const(idx);
-      const Long idx_selected_points_send = v[0];
-      const Long idx_within_field_send = v[1];
-      const Long idx_selected_points_recv = v[2];
-      const Long idx_within_field_recv = v[3];
-      qassert(0 <= idx_selected_points_send and
-              idx_selected_points_send < num_selected_points_send);
-      qassert(0 <= idx_selected_points_recv and
-              idx_selected_points_recv < num_selected_points_recv);
-      const ConstVector<Char> v_val =
-          sp0_vec[idx_selected_points_recv].get_elems_const(
-              idx_within_field_recv);
-      Vector<Char> v1_val =
-          sp_vec[idx_selected_points_send].get_elems(idx_within_field_send);
-      assign(v1_val, v_val);
-    });
+  SelectedPointsT<Char>& sp = ssp.shuffle_buffer_send;
+  SelectedPointsT<Char>& sp0 = ssp.shuffle_buffer_recv;
+  reuse_shuffle_buffer(sp, ssp.total_count_send, multiplicity,
+                       PointsDistType::Local);
+  reuse_shuffle_buffer(sp0, ssp.total_count_recv, multiplicity,
+                       PointsDistType::Local);
+  const bool host_pointwise =
+      generic_host_pointwise_possible(sp0_vec, sp_vec, sp, sp0);
+  std::vector<const Char*> src_ptrs;
+  std::vector<Char*> dst_ptrs;
+  const Long* meta_s = nullptr;
+  const Long* meta_r = nullptr;
+  const Long* meta_l = nullptr;
+  const Char* stage_send = nullptr;
+  Char* stage_recv = nullptr;
+  if (host_pointwise) {
+    make_host_field_pointers(src_ptrs, sp0_vec, dst_ptrs, sp_vec);
+    meta_s = reinterpret_cast<const Long*>(get_data_const(spi_s.points).data());
+    meta_r = reinterpret_cast<const Long*>(get_data_const(spi_r.points).data());
+    meta_l = reinterpret_cast<const Long*>(get_data_const(spi_l.points).data());
+    stage_send = sp0.points.n > 0
+                     ? static_cast<const Char*>(sp0.points.memory_view.p)
+                     : nullptr;
+    stage_recv =
+        sp.points.n > 0 ? static_cast<Char*>(sp.points.memory_view.p) : nullptr;
   }
-  // Initialized `sp` to be the target of the shuffle before final shuffle.
-  SelectedPointsT<Char> sp;
-  sp.set_mem_type(MemType::CommAcc);
-  sp.init(ssp.total_count_send, multiplicity, PointsDistType::Local);
-  // Copy spc0 to sp0. Reordered to be ready to send.
-  SelectedPointsT<Char> sp0;
-  sp0.set_mem_type(MemType::CommAcc);
-  sp0.init(ssp.total_count_recv, multiplicity, PointsDistType::Local);
   {
     TIMER_FLOPS("shuffle_selected_points_back_char-send");
     timer.flops += spi_r.n_points * multiplicity;
-    qmem_for(idx, spi_r.n_points, MemType::CommAcc, {
-      const ConstVector<Long> v = spi_r.get_elems_const(idx);
-      const Long idx_selected_points_recv = v[0];
-      const Long idx_within_field_recv = v[1];
-      const Long idx_buffer_recv = v[2];
-      qassert(0 <= idx_selected_points_recv and
-              idx_selected_points_recv < num_selected_points_recv);
-      const ConstVector<Char> v_val =
-          sp0_vec[idx_selected_points_recv].get_elems_const(
-              idx_within_field_recv);
-      Vector<Char> v1_val = sp0.get_elems(idx_buffer_recv);
-      assign(v1_val, v_val);
-    });
+    if (host_pointwise) {
+      host_copy_meta_pass<false, true>(
+          meta_r, spi_r.n_points, 3, src_ptrs, dst_ptrs, nullptr,
+          const_cast<Char*>(stage_send), multiplicity, 0, 1, 0, 2);
+    } else {
+      qmem_for(idx, spi_r.n_points, MemType::CommAcc, {
+        const ConstVector<Long> v = spi_r.get_elems_const(idx);
+        const Long idx_selected_points_recv = v[0];
+        const Long idx_within_field_recv = v[1];
+        const Long idx_buffer_recv = v[2];
+        qassert(0 <= idx_selected_points_recv and
+                idx_selected_points_recv < num_selected_points_recv);
+        const ConstVector<Char> v_val =
+            sp0_vec[idx_selected_points_recv].get_elems_const(
+                idx_within_field_recv);
+        Vector<Char> v1_val = sp0.get_elems(idx_buffer_recv);
+        assign_shuffle_chars(v1_val, v_val);
+      });
+    }
   }
-  // Perform shuffle with `mpi_alltoallv`.
+  // Start the nonblocking exchange so the local pass can overlap it.
+  std::vector<MPI_Request> requests;
   {
     TIMER_FLOPS("shuffle_selected_points_back_char-mpi");
-    const MpiDataType& mpi_dtype = get_mpi_data_type_contiguous(multiplicity);
-    {
-      TIMER_FLOPS("shuffle_selected_points_back_char-mpi_alltoallv");
-      mpi_alltoallv(get_comm_send_pointer(sp0.points), ssp.recvcounts.data(),
-                    ssp.rdispls.data(), mpi_dtype.mpi_dtype,
-                    get_comm_recv_pointer(sp.points), ssp.sendcounts.data(),
-                    ssp.sdispls.data(), mpi_dtype.mpi_dtype, get_comm());
-      timer.flops +=
-          (ssp.total_count_send + ssp.total_count_recv) / 2 * multiplicity;
-    }
-    sp0.init();
+    post_mpi_shuffle_exchange(
+        get_comm_send_pointer(sp0.points), ssp.recvcounts.data(),
+        ssp.rdispls.data(), get_comm_recv_pointer(sp.points),
+        ssp.sendcounts.data(), ssp.sdispls.data(), multiplicity, requests);
     timer.flops +=
         (ssp.total_count_send + ssp.total_count_recv) / 2 * multiplicity;
+    timer.flops +=
+        (ssp.total_count_send + ssp.total_count_recv) / 2 * multiplicity;
+  }
+  {
+    TIMER_FLOPS("shuffle_selected_points_back_char-local");
+    timer.flops += spi_l.n_points * multiplicity;
+    if (host_pointwise) {
+      host_copy_meta_pass<false, false>(meta_l, spi_l.n_points, 4, src_ptrs,
+                                        dst_ptrs, nullptr, nullptr,
+                                        multiplicity, 2, 3, 0, 1);
+    } else {
+      qmem_for(idx, spi_l.n_points, MemType::CommAcc, {
+        const ConstVector<Long> v = spi_l.get_elems_const(idx);
+        const Long idx_selected_points_send = v[0];
+        const Long idx_within_field_send = v[1];
+        const Long idx_selected_points_recv = v[2];
+        const Long idx_within_field_recv = v[3];
+        qassert(0 <= idx_selected_points_send and
+                idx_selected_points_send < num_selected_points_send);
+        qassert(0 <= idx_selected_points_recv and
+                idx_selected_points_recv < num_selected_points_recv);
+        const ConstVector<Char> v_val =
+            sp0_vec[idx_selected_points_recv].get_elems_const(
+                idx_within_field_recv);
+        Vector<Char> v1_val =
+            sp_vec[idx_selected_points_send].get_elems(idx_within_field_send);
+        assign_shuffle_chars(v1_val, v_val);
+      });
+    }
+  }
+  {
+    TIMER_FLOPS("shuffle_selected_points_back_char-mpi_wait");
+    mpi_waitall(requests);
   }
   {
     TIMER_FLOPS("shuffle_selected_points_back_char-recv");
     timer.flops += spi_s.n_points * multiplicity;
     // perform final reordering.
-    qmem_for(idx, spi_s.n_points, MemType::CommAcc, {
-      const ConstVector<Long> v = spi_s.get_elems_const(idx);
-      const Long idx_selected_points_send = v[0];
-      const Long idx_within_field_send = v[1];
-      const Long idx_buffer_send = v[2];
-      qassert(0 <= idx_selected_points_send and
-              idx_selected_points_send < num_selected_points_send);
-      const ConstVector<Char> v_val = sp.get_elems_const(idx_buffer_send);
-      Vector<Char> v1_val =
-          sp_vec[idx_selected_points_send].get_elems(idx_within_field_send);
-      assign(v1_val, v_val);
-    });
+    if (host_pointwise) {
+      host_copy_meta_pass<true, false>(meta_s, spi_s.n_points, 3, src_ptrs,
+                                       dst_ptrs, stage_recv, nullptr,
+                                       multiplicity, 0, 2, 0, 1);
+    } else {
+      qmem_for(idx, spi_s.n_points, MemType::CommAcc, {
+        const ConstVector<Long> v = spi_s.get_elems_const(idx);
+        const Long idx_selected_points_send = v[0];
+        const Long idx_within_field_send = v[1];
+        const Long idx_buffer_send = v[2];
+        qassert(0 <= idx_selected_points_send and
+                idx_selected_points_send < num_selected_points_send);
+        const ConstVector<Char> v_val = sp.get_elems_const(idx_buffer_send);
+        Vector<Char> v1_val =
+            sp_vec[idx_selected_points_send].get_elems(idx_within_field_send);
+        assign_shuffle_chars(v1_val, v_val);
+      });
+    }
   }
   // Release the temporary destination selected-point buffers before restoring
   // the output memory type.
@@ -565,7 +1432,8 @@ void shuffle_points_selection(PointsSelection& psel,
   psel.init(psel0.total_site, n_points);
   psel.points_dist_type = ssp.points_dist_type_recv;
   SelectedPointsT<Char> pselc;
-  const SelectedPointsT<Char> pselc0(psel0.as_selected_points().as_type<Char>());
+  const SelectedPointsT<Char> pselc0(
+      psel0.as_selected_points().as_type<Char>());
   shuffle_selected_points_char(pselc, pselc0, ssp);
   Coordinate total_site2 = psel0.total_site;
   qswap_cast(psel, pselc, total_site2);
@@ -580,7 +1448,8 @@ void shuffle_points_selection_back(PointsSelection& psel,
   qassert(ssp.num_selected_points_send == 1);
   qassert(ssp.num_selected_points_recv == 1);
   SelectedPointsT<Char> pselc;
-  const SelectedPointsT<Char> pselc0(psel0.as_selected_points().as_type<Char>());
+  const SelectedPointsT<Char> pselc0(
+      psel0.as_selected_points().as_type<Char>());
   shuffle_selected_points_back_char(pselc, pselc0, ssp);
   Coordinate total_site2 = psel0.total_site;
   qswap_cast(psel, pselc, total_site2);
@@ -719,8 +1588,9 @@ void set_selected_shuffle_plan(
 // make shuffle plan
 //
 // num_selected_points_recv: default 0, the suggested minimum number of number
-// of SelectedPointsT after the Shuffle. Can be different in different nodes. The
-// final number can be different if a larger number is needed in the shuffle.
+// of SelectedPointsT after the Shuffle. Can be different in different nodes.
+// The final number can be different if a larger number is needed in the
+// shuffle.
 //
 // Internally call `set_selected_shuffle_plan_no_reorder`.
 //
@@ -848,6 +1718,175 @@ void set_selected_shuffle_plan(
     v[0] = idx_selected_points_recv;
     v[1] = idx_within_field_recv;
   });
+}
+
+void set_selected_shuffle_plan_fft_fields(SelectedShufflePlan& ssp,
+                                          const Geometry& geo_src,
+                                          const Long n_send_units,
+                                          const std::vector<Int>& owner,
+                                          const std::vector<Int>& n_recv_slots)
+// Collective operation.
+// Complete-field distribution for the FFT pipeline.  Every unit is a
+// multiplicity-1 complex field on `geo_src`, so all send selected-points
+// entries have the same `geo_src.local_volume()` points.  The source
+// distributed geometry is `geo_src`; the receive geometry is the complete
+// lattice on one node (size_node = (1,1,1,1), coor_node = (0,0,0,0)).
+{
+  TIMER("set_selected_shuffle_plan_fft_fields");
+  const Int num_node = get_num_node();
+  const Int id_node = get_id_node();
+  qassert(geo_src.initialized);
+  qassert(geo_src.is_only_local);
+  qassert(geo_src.eo == 0);
+  qassert(n_send_units >= 1);
+  qassert(n_send_units <= (Long)std::numeric_limits<Int>::max());
+  qassert((Long)owner.size() == n_send_units);
+  qassert((Long)n_recv_slots.size() == (Long)num_node);
+  const Long local_volume = geo_src.local_volume();
+  qassert(local_volume >= 1);
+  const Coordinate total_site = geo_src.total_site();
+  std::vector<Int> slot_vec(static_cast<std::size_t>(n_send_units));
+  std::vector<Int> next_slot(static_cast<std::size_t>(num_node), 0);
+  Long recv_total = 0;
+  for (Long u = 0; u < n_send_units; ++u) {
+    const Int r = owner[u];
+    qassert(r >= 0 && r < num_node);
+    qassert(n_recv_slots[r] > 0);
+    qassert(next_slot[r] < n_recv_slots[r]);
+    slot_vec[u] = next_slot[r];
+    next_slot[r] += 1;
+  }
+  for (Int r = 0; r < num_node; ++r) {
+    qassert(next_slot[r] == n_recv_slots[r]);
+    qassert(n_recv_slots[r] >= 0);
+    recv_total += n_recv_slots[r];
+  }
+  qassert(recv_total == n_send_units);
+  //
+  const Long total_volume = volume(total_site);
+  qassert(total_volume == local_volume * num_node);
+  const Int n_recv = n_recv_slots[id_node];
+  // Construct the complete-field block plan directly from the geometry and
+  // owner map.  The FFT shuffle uses the block metadata below; building the
+  // generic selected-point instruction/sample shuffle here would require a
+  // temporary Uvm metadata allocation on GPU builds.
+  ssp.init();
+  ssp.points_dist_type_send = PointsDistType::Full;
+  ssp.points_dist_type_recv = PointsDistType::Full;
+  ssp.num_selected_points_send = n_send_units;
+  ssp.num_selected_points_recv = n_recv;
+  ssp.total_site = total_site;
+  ssp.n_points_selected_points_send.resize(n_send_units);
+  for (Long i = 0; i < n_send_units; ++i) {
+    ssp.n_points_selected_points_send[i] = local_volume;
+  }
+  ssp.n_points_selected_points_recv.resize(n_recv);
+  for (Int i = 0; i < n_recv; ++i) {
+    ssp.n_points_selected_points_recv[i] = total_volume;
+  }
+  ssp.sendcounts.resize(num_node);
+  ssp.recvcounts.resize(num_node);
+  ssp.sdispls.resize(num_node);
+  ssp.rdispls.resize(num_node);
+  Long send_total_points = 0;
+  Long recv_total_points = 0;
+  for (Int r = 0; r < num_node; ++r) {
+    const Long send_sc =
+        (r == id_node) ? 0 : (Long)n_recv_slots[r] * local_volume;
+    const Long recv_sc = (r == id_node) ? 0 : (Long)n_recv * local_volume;
+    ssp.sendcounts[r] = send_sc;
+    ssp.recvcounts[r] = recv_sc;
+    ssp.sdispls[r] = send_total_points;
+    ssp.rdispls[r] = recv_total_points;
+    send_total_points += send_sc;
+    recv_total_points += recv_sc;
+  }
+  qassert(send_total_points == (n_send_units - n_recv) * local_volume);
+  qassert(recv_total_points == (Long)n_recv * (num_node - 1) * local_volume);
+  ssp.total_count_local = (Long)n_recv * local_volume;
+  ssp.total_count_send = send_total_points;
+  ssp.total_count_recv = recv_total_points;
+  //
+  ssp.size_node_send.resize(n_send_units);
+  ssp.coor_node_send.resize(n_send_units);
+  for (Long i = 0; i < n_send_units; ++i) {
+    ssp.size_node_send[i] = geo_src.geon.size_node;
+    ssp.coor_node_send[i] = geo_src.geon.coor_node;
+  }
+  ssp.size_node_recv.resize(n_recv);
+  ssp.coor_node_recv.resize(n_recv);
+  const Coordinate size_node_full(1, 1, 1, 1);
+  const Coordinate coor_node_full(0, 0, 0, 0);
+  for (Int i = 0; i < n_recv; ++i) {
+    ssp.size_node_recv[i] = size_node_full;
+    ssp.coor_node_recv[i] = coor_node_full;
+  }
+  // Fill the complete-field contiguous block/range metadata.
+  const Coordinate size_node = geo_src.geon.size_node;
+  const Coordinate node_site = geo_src.node_site;
+  qassert(volume(size_node) == num_node);
+  qassert(size_node * node_site == total_site);
+  // Local points form runs of equal length: the leading axes packed up to and
+  // including the first distributed axis are contiguous in both the local and
+  // complete-field layouts.
+  Long run_len = 1;
+  for (Int d = 0; d < 4; ++d) {
+    run_len *= node_site[d];
+    if (node_site[d] < total_site[d]) {
+      break;
+    }
+  }
+  qassert(run_len >= 1);
+  qassert(local_volume % run_len == 0);
+  const Long run_count = local_volume / run_len;
+  qassert(run_count >= 1);
+  std::vector<Long> run_starts(static_cast<std::size_t>(num_node) * run_count);
+  for (Int rnk = 0; rnk < num_node; ++rnk) {
+    const Coordinate coor_node = coordinate_from_index(rnk, size_node);
+    const Coordinate offset = coor_node * node_site;
+    for (Long run = 0; run < run_count; ++run) {
+      const Coordinate xl = geo_src.coordinate_from_index(run * run_len);
+      const Coordinate xg = xl + offset;
+      const Long start = index_from_coordinate(xg, total_site);
+      qassert(start >= 0 and start + run_len <= total_volume);
+      run_starts[static_cast<std::size_t>(rnk) * run_count + run] = start;
+    }
+  }
+  const Long self_base = static_cast<Long>(id_node) * run_count;
+  for (Long li = 0; li < local_volume; ++li) {
+    const Long run = li / run_len;
+    const Long within = li % run_len;
+    const Coordinate xl = geo_src.coordinate_from_index(li);
+    const Coordinate xg = geo_src.coordinate_g_from_l(xl);
+    const Long full_idx = index_from_coordinate(xg, total_site);
+    qassert(full_idx ==
+            run_starts[static_cast<std::size_t>(self_base + run)] + within);
+  }
+  ssp.fft_fields_block = true;
+  ssp.fft_local_volume = local_volume;
+  ssp.fft_total_volume = total_volume;
+  ssp.fft_run_len = run_len;
+  ssp.fft_run_count = run_count;
+  ssp.fft_owner.resize(n_send_units);
+  ssp.fft_slot.resize(n_send_units);
+  for (Long u = 0; u < n_send_units; ++u) {
+    ssp.fft_owner[u] = owner[u];
+    ssp.fft_slot[u] = slot_vec[u];
+  }
+  ssp.fft_n_recv_slots.resize(num_node);
+  for (Int r = 0; r < num_node; ++r) {
+    ssp.fft_n_recv_slots[r] = n_recv_slots[r];
+  }
+  ssp.fft_recv_units.clear();
+  ssp.fft_recv_units.reserve(static_cast<std::size_t>(n_recv));
+  for (Long u = 0; u < n_send_units; ++u) {
+    if (owner[u] == id_node) {
+      ssp.fft_recv_units.push_back(u);
+    }
+  }
+  qassert(static_cast<Long>(ssp.fft_recv_units.size()) ==
+          static_cast<Long>(n_recv));
+  ssp.fft_run_starts.assign(run_starts.begin(), run_starts.end());
 }
 
 // ------------------------------

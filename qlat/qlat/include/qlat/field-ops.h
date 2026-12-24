@@ -214,14 +214,37 @@ API void shuffle_field_vec(std::vector<Field>& fs, const Field& f,
                            const Coordinate& new_size_node);
 API void shuffle_field_back_vec(Field& f, const std::vector<Field>& fs,
                                 const Coordinate& new_size_node);
-API void split_fields_vec(std::vector<Field>& vec, const Field& f);
-API void merge_fields_vec(Field& f, const std::vector<Field>& vec);
-API void merge_fields_ms_vec(Field& f, const std::vector<Field>& vec,
-                             const std::vector<Int>& m_vec);
+// Type-erased Field split/merge.  The output vector/field is overwritten;
+// split_fields requires a non-empty vec with vec.size() dividing the field
+// multiplicity, merge_fields requires uniform dtype/geometry/multiplicity,
+// and merge_fields_ms selects one component from each input field.
+API void split_fields(std::vector<Field>& vec, const Field& f);
+API void merge_fields(Field& f, const std::vector<Field>& vec);
+// Same as merge_fields, but multiplies every merged component by `scale`.
+// This lets the FFT pipeline fuse normalization into the merge pass.
+API void merge_fields_scaled(Field& f, const std::vector<Field>& vec,
+                             const RealD scale);
+API void merge_fields_ms(Field& f, const std::vector<Field>& vec,
+                         const std::vector<Int>& m_vec);
+// Explicit-memory-type variants used by the UVM-free FFT internals.  Public
+// split/merge derive an explicit Acc/Cpu/Both target from the inputs; these
+// overloads let the FFT pipeline request its internal Acc/Cpu target.
+API void split_fields(std::vector<Field>& vec, const Field& f,
+                      const MemType mem_type);
+API void merge_fields_scaled(Field& f, const std::vector<Field>& vec,
+                             const RealD scale, const MemType mem_type);
+// Shallow handle helpers for the Python/Cython FFT wrapper.  These do not copy
+// field data and do not change memory types.
+API Field field_handle_copy(const Field& src);
+API void field_handle_take(Field& dst, Field& src);
+// If `f` is a dual-buffer Both field, copy its host side to its accelerator
+// side.  Other memory types are left unchanged.  This lets Python callers make
+// host-side edits visible before a C++ operation consumes the field.
+API void field_handle_sync_to_acc(Field& f);
 API void py_fft_complex_fields_vec(std::vector<Field>& vec,
                                    const std::vector<int>& fft_dirs,
                                    const std::vector<int>& fft_is_forwards,
-                                   Int mode_fft);
+                                   bool is_normalizing = false);
 
 // Additional erased field/selected/points arithmetic and query wrappers.
 API void gf_reduce_half(Field& hgf, const Field& gf);

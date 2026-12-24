@@ -178,31 +178,35 @@ import numpy as np
 
 class q:
     from qlat_utils import (
-        timer,
         displayln_info,
         get_fname,
+        timer,
     )
-    from .mpi import (
-        glb_sum_double,
+
+    from .field_utils import (
+        mk_fft,
+    )
+    from .field_utils_core import (
+        field_sync_to_acc_core,
+    )
+    from .gauge_fixing import (
+        fix_landau_gauge,
     )
     from .geometry import (
         Geometry,
     )
     from .hmc import (
         GaugeMomentum,
-        gm_hamilton_node,
-        gf_hamilton_node,
         gf_evolve,
+        gf_hamilton_node,
+        gm_hamilton_node,
     )
     from .hmc_utils import (
-        metropolis_accept,
         gm_evolve_fg_pure_gauge,
+        metropolis_accept,
     )
-    from .gauge_fixing import (
-        fix_landau_gauge,
-    )
-    from .field_utils import (
-        mk_fft,
+    from .mpi import (
+        glb_sum_double,
     )
 
 ###
@@ -644,7 +648,7 @@ def _schedule_from_tk_banked(*, n_shells=None, n_step=None):
         steps = []
         n = 1
         while True:
-            t = int(math.floor(n * tk / TK_DT + 0.5))
+            t = math.floor(n * tk / TK_DT + 0.5)
             if t >= limit:
                 break
             steps.append(t)
@@ -958,7 +962,7 @@ SHELLS_FROZEN = (0, 1)
 #: MD steps, except that every shell in :data:`SHELLS_FROZEN` gets period ``0``
 #: (never refreshed).  This is the campaign comb.
 TK_PERIODS_DEFAULT = tuple(
-    0 if s in SHELLS_FROZEN else int(math.floor(v / 0.125 + 0.5))
+    0 if s in SHELLS_FROZEN else math.floor(v / 0.125 + 0.5)
     for s, v in enumerate(TK_MD_DEFAULT)
 )
 
@@ -1067,6 +1071,7 @@ def partial_refresh_momentum_mode(gm, rng, c_field):
         xi.set_rand(rng, 1.0)
         gm_arr = np.asarray(gm)
         gm_arr[...] = float(keep.flat[0]) * gm_arr + c_uni * np.asarray(xi)
+        q.field_sync_to_acc_core(gm)
     else:
         info["path"] = "fourier (mode-dependent c)"
         xi = q.GaugeMomentum(geo)
@@ -1082,6 +1087,7 @@ def partial_refresh_momentum_mode(gm, rng, c_field):
             keep.reshape((-1,) + (1,) * (p_k_arr.ndim - 1)) * p_k_arr
             + c_loc.reshape((-1,) + (1,) * (p_k_arr.ndim - 1)) * x_k_arr
         )
+        q.field_sync_to_acc_core(p_k)
         gm.assign(fft_b * p_k)
     k_after = float(q.gm_hamilton_node(gm))
     dk = float(q.glb_sum_double(k_after - k_before))
@@ -1367,7 +1373,7 @@ def run_hmc_cgfhmc_pure_gauge(
     )
     dk_sum = float(refresh_stats["dk_sum"])
     delta_h_accept = delta_h - dk_sum
-    flag, accept_prob = q.metropolis_accept(
+    flag, _accept_prob = q.metropolis_accept(
         delta_h_accept, traj, rs.split("metropolis_accept")
     )
     if flag or is_always_accept:

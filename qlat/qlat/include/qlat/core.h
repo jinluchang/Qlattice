@@ -1361,7 +1361,7 @@ void FieldT<M, B>::init(const FieldT<M, B>& f)
     multiplicity = f.multiplicity;
     mem_order = f.mem_order;
     if (f.initialized) {
-      set_geo_box(geo, f.get_geo(), MemType::Both);
+      copy_geo_box_both(geo, f.geo);
     } else {
       geo.init();
       ensure_geo_box_both(geo);

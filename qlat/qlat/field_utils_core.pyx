@@ -23,7 +23,7 @@ cdef std_vector[Field] _field_vec_from_py(object fields) except *:
                 "field_utils_core: expected Field, got "
                 f"{type(fields[i]).__name__}"
             )
-        vec.push_back((<FieldCore>fields[i]).xx)
+        vec.push_back(field_handle_copy((<FieldCore>fields[i]).xx))
     return vec
 
 cdef class CommPlanCore:
@@ -194,15 +194,41 @@ def shuffle_field_back_core(object f, object f_list, object new_size_node):
     nsn_c = <CoordinatePy>new_size_node
     shuffle_field_back_vec(f_c.xx, fs, nsn_c.xx)
 
-def fft_core(object fields, object fft_dirs, object fft_is_forwards, int mode_fft):
+def fft_core(object fields, object out_fields, object fft_dirs,
+             object fft_is_forwards, bint is_normalizing=False):
     cdef std_vector[Field] vec = _field_vec_from_py(fields)
     cdef std_vector[int] dirs = std_vector[int]()
     cdef std_vector[int] forwards = std_vector[int]()
     cdef Py_ssize_t i
+    cdef FieldCore out_c
+    if len(out_fields) != len(fields):
+        raise ValueError("fft_core: output field count mismatch")
+    for i in range(len(out_fields)):
+        if not isinstance(out_fields[i], FieldCore):
+            raise TypeError(
+                "fft_core: expected Field output, got "
+                f"{type(out_fields[i]).__name__}"
+            )
     for i in range(len(fft_dirs)):
         dirs.push_back(int(fft_dirs[i]))
     for i in range(len(fft_is_forwards)):
         forwards.push_back(int(fft_is_forwards[i]))
-    py_fft_complex_fields_vec(vec, dirs, forwards, <Int>mode_fft)
+    py_fft_complex_fields_vec(vec, dirs, forwards, <bool>is_normalizing)
     for i in range(len(fields)):
-        (<FieldCore>fields[i]).xx = vec[i]
+        out_c = <FieldCore>out_fields[i]
+        field_handle_take(out_c.xx, vec[i])
+
+def field_sync_to_acc_core(object field):
+    """Copy the Cpu side of a dual-buffer Both field to its Acc side.\n
+    Private helper for explicit Python host-write boundaries only; no-op for
+    fields that are not dual-buffer Both.  Do not call on arbitrary FFT/
+    split/merge inputs (C++ may have fresh Acc and stale Cpu data).
+    """
+    cdef FieldCore f_c
+    if not isinstance(field, FieldCore):
+        raise TypeError(
+            "field_sync_to_acc_core: expected Field, got "
+            f"{type(field).__name__}"
+        )
+    f_c = <FieldCore>field
+    field_handle_sync_to_acc(f_c.xx)

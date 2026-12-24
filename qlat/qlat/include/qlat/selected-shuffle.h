@@ -51,6 +51,31 @@ struct SelectedShufflePlan {
   vector<Long> recvcounts;
   vector<Long> sdispls;
   vector<Long> rdispls;
+  // Reusable communication staging buffers owned by the plan.  The forward
+  // shuffle uses (recv, send) and the reverse shuffle uses the swapped pair,
+  // so a plan with fixed counts reuses both allocations across calls.
+  mutable SelectedPointsT<Char> shuffle_buffer_send;
+  mutable SelectedPointsT<Char> shuffle_buffer_recv;
+  // Optional reusable destination buffers for the FFT pipeline.  Full-field
+  // gather destinations are internal temporaries; reverse destinations are
+  // reused only when the FFT output is copied by merge_fields.
+  mutable std::vector<SelectedPointsT<Char>> shuffle_dest_send;
+  mutable std::vector<SelectedPointsT<Char>> shuffle_dest_recv;
+  // Fast block/range layout for complete-field FFT shuffles built by
+  // set_selected_shuffle_plan_fft_fields.  A rank's local points in every
+  // complete field form contiguous runs of `fft_run_len` points, starting at
+  // fft_run_starts[rank * fft_run_count + run].  The generic pointwise index
+  // arrays above stay populated as a fallback for other callers.
+  bool fft_fields_block;
+  Long fft_local_volume;
+  Long fft_total_volume;
+  Long fft_run_len;
+  Long fft_run_count;
+  std::vector<Int> fft_owner;
+  std::vector<Int> fft_slot;
+  std::vector<Int> fft_n_recv_slots;
+  std::vector<Long> fft_recv_units;
+  std::vector<Long> fft_run_starts;
   //
   void init();
 };
@@ -63,12 +88,14 @@ Int get_multiplicity_from_selected_points(
 void shuffle_selected_points_char(
     std::vector<SelectedPointsT<Char>>& spc_vec,
     const std::vector<SelectedPointsT<Char>>& spc0_vec,
-    const SelectedShufflePlan& ssp);
+    const SelectedShufflePlan& ssp, const Int multiplicity = 0,
+    const bool reuse_dest = false, const MemType dest_mem_type = MemType::Uvm);
 
 void shuffle_selected_points_back_char(
     std::vector<SelectedPointsT<Char>>& spc_vec,
     const std::vector<SelectedPointsT<Char>>& spc0_vec,
-    const SelectedShufflePlan& ssp);
+    const SelectedShufflePlan& ssp, const Int multiplicity = 0,
+    const bool reuse_dest = false, const MemType dest_mem_type = MemType::Uvm);
 
 // -------------------
 
@@ -105,7 +132,6 @@ void shuffle_selected_points(std::vector<SelectedPointsT<M>>& sp_vec,
 {
   TIMER("shuffle_selected_points(sp_vec,sp0_vec,ssp)");
   Qassert(ssp.num_selected_points_send == (Long)sp0_vec.size());
-  Qassert(f_glb_sum((Long)sp0_vec.size()) > 0);
   std::vector<SelectedPointsT<Char>> spc_vec;
   std::vector<SelectedPointsT<Char>> spc0_vec(sp0_vec.size());
   for (Int i = 0; i < (Int)sp0_vec.size(); ++i) {
@@ -132,7 +158,6 @@ void shuffle_selected_points_back(
 {
   TIMER("shuffle_selected_points_back(sp_vec,sp0_vec,ssp)");
   Qassert(ssp.num_selected_points_recv == (Long)sp0_vec.size());
-  Qassert(f_glb_sum((Long)sp0_vec.size()) > 0);
   std::vector<SelectedPointsT<Char>> spc_vec;
   std::vector<SelectedPointsT<Char>> spc0_vec(sp0_vec.size());
   for (Int i = 0; i < (Int)sp0_vec.size(); ++i) {
@@ -187,6 +212,22 @@ void set_selected_shuffle_plan(
     const PointsDistType points_dist_type_send,
     const PointsDistType points_dist_type_recv,
     const Int num_selected_points_recv = 0);
+
+// Internal C++ helper for complete-field FFT distribution.
+//
+// Each rank owns `n_send_units` distributed field units; unit u has
+// `geo_src.local_volume()` local points.  The complete fields are assigned to
+// owner ranks by `owner[u]` (replicated across ranks); n_recv_slots[r] is the
+// number of complete fields owned by rank r and its sum is n_send_units.
+// Destination slots on an owner are assigned in increasing unit order.
+// The plan is built collectively; all ranks must call it.
+// It reuses the existing SelectedShufflePlan fields, index maps and executors.
+// No Python/Cython binding is exposed for this helper.
+void set_selected_shuffle_plan_fft_fields(SelectedShufflePlan& ssp,
+                                          const Geometry& geo_src,
+                                          const Long n_send_units,
+                                          const std::vector<Int>& owner,
+                                          const std::vector<Int>& n_recv_slots);
 
 // -------------------
 

@@ -48,6 +48,7 @@ inline void take_real_part_and_multiply_sqrt2(FieldT<T>& f)
       fv[m] = sqrt(2.0) * fv[m].real();
     }
   }
+  sync_after_write(f.field, MemType::Cpu);
 }
 
 template <typename T>
@@ -87,6 +88,7 @@ inline void set_mom_stochastic_qed_field_feynman(FieldT<T>& f,
       }
     }
   }
+  sync_after_write(f.field, MemType::Cpu);
 }
 
 template <typename T>
@@ -131,6 +133,7 @@ inline void set_mom_stochastic_qed_field_mass(FieldT<T>& f, const Geometry& geo,
       fv[m] = T(re, im);
     }
   }
+  sync_after_write(f.field, MemType::Cpu);
 }
 
 template <typename T>
@@ -174,6 +177,7 @@ inline void prop_mom_photon_invert(QedGaugeField& egf,
       }
     }
   }
+  sync_after_write(egf.field, MemType::Cpu);
 }
 
 inline void prop_photon_invert(QedGaugeField& egf, const CoordinateD& momtwist)
@@ -212,6 +216,7 @@ inline void prop_mom_complex_scalar_invert(ComplexScalerField& csf,
       csf.get_elem(kl, mu) *= s2inv;
     }
   }
+  sync_after_write(csf.field, MemType::Cpu);
 }
 
 inline void prop_complex_scalar_invert(ComplexScalerField& csf,
@@ -254,7 +259,7 @@ inline void free_scalar_mom_invert(FieldT<ComplexD>& f, const RealD mass,
     for (Int i = 0; i < v.size(); ++i) {
       v[i] *= fac;
     }
-  })
+  }) sync_after_write(f.field, MemType::Acc);
 }
 
 inline void free_scalar_deriv_mom(FieldT<ComplexD>& f,
@@ -320,7 +325,7 @@ inline void free_scalar_deriv_mom(FieldT<ComplexD>& f,
     for (Int i = 0; i < v.size(); ++i) {
       v[i] *= fac;
     }
-  })
+  }) sync_after_write(f.field, MemType::Acc);
 }
 
 inline void free_scalar_deriv_mom(FieldT<ComplexD>& f,
@@ -386,6 +391,7 @@ void prop_mom_spin_propagator4d(SpinPropagator4dT<T>& sp4d, const RealD mass,
     ipgm *= sp4d.get_elem(kl);
     sp4d.get_elem(kl) = ipgm;
   });
+  sync_after_write(sp4d.field, MemType::Cpu);
 }
 
 template <typename T>

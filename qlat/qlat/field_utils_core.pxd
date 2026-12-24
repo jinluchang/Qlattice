@@ -16,6 +16,9 @@ cdef extern from "qlat/field-expand.h" namespace "qlat":
         CommPlan()
 
 cdef extern from "qlat/field-ops.h" namespace "qlat":
+    Field field_handle_copy(const Field& src) except +qlat_latdata_handler
+    void field_handle_take(Field& dst, Field& src) except +qlat_latdata_handler
+    void field_handle_sync_to_acc(Field& f) except +qlat_latdata_handler
     void py_set_marks_field_all(
             Field& marks, const CppGeometry& geo,
             const Int multiplicity,
@@ -37,7 +40,7 @@ cdef extern from "qlat/field-ops.h" namespace "qlat":
             std_vector[Field]& vec,
             const std_vector[int]& fft_dirs,
             const std_vector[int]& fft_is_forwards,
-            const Int mode_fft) except +qlat_latdata_handler
+            const bool is_normalizing) except +qlat_latdata_handler
 
 cdef extern from "qlat/field-ops.h" namespace "qlat":
     CommPlan make_comm_plan(

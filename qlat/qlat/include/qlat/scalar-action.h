@@ -186,6 +186,7 @@ struct ScalarAction {
         }
       }
     });
+    sync_after_write(masses.field, MemType::Cpu);
   }
 
   inline void to_mass_factor(FieldT<RealD>& sin_domega)
@@ -201,6 +202,7 @@ struct ScalarAction {
         v[m] = v[m] * v[m];
       }
     });
+    sync_after_write(sin_domega.field, MemType::Cpu);
   }
 
   inline RealD hmc_m_hamilton_node(const FieldT<ComplexD>& sm_complex,
@@ -280,6 +282,7 @@ struct ScalarAction {
         }
       }
     });
+    sync_after_write(sm_force.field, MemType::Cpu);
   }
 
   inline void hmc_set_force(FieldT<RealD>& sm_force, const FieldT<RealD>& sf)
@@ -334,6 +337,7 @@ struct ScalarAction {
         sf_v[m] = sf_v[m] + sm_v[m] * step_size / masses.get_elem(xl, m);
       }
     });
+    sync_after_write(sf_complex.field, MemType::Cpu);
     // fft_complex_field(sf_complex, false);
     // sf_complex*=1/rt_V;
     // set_double_from_complex(sf, sf_complex);
@@ -364,6 +368,7 @@ struct ScalarAction {
         ac_v[m] = p0 * sf.get_elem(xl, m + 1) - sf.get_elem(xl, 0) * pi;
       }
     });
+    sync_after_write(axial_current.field, MemType::Cpu);
   }
 
   inline RealD sum_sq(const FieldT<RealD>& f)
@@ -434,6 +439,7 @@ struct ScalarAction {
         v[m] = ComplexD(g_rand_gen(rsi, 0, sigma), g_rand_gen(rsi, 0, sigma));
       }
     });
+    sync_after_write(sm_complex.field, MemType::Cpu);
   }
 
   inline void hmc_predict_field(FieldT<ComplexD>& field_ft,
@@ -466,6 +472,7 @@ struct ScalarAction {
         }
       }
     });
+    sync_after_write(field_ft.field, MemType::Cpu);
   }
 
   inline void get_polar_field(FieldT<RealD>& polar_fields,
@@ -497,6 +504,7 @@ struct ScalarAction {
       pf_v[2] = phi * y / (pf_v[0] * std::sin(phi / pf_v[0]));
       pf_v[3] = phi * z / (pf_v[0] * std::sin(phi / pf_v[0]));
     });
+    sync_after_write(polar_fields.field, MemType::Cpu);
   }
 };
 

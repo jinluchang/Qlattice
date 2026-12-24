@@ -34,6 +34,19 @@ API Cache<std::string, FftComplexFieldPlan>& get_fft_plan_cache();
 FftComplexFieldPlan& get_fft_plan(const Geometry& geo, const Int mc,
                                   const Int dir, const bool is_forward);
 
+// Type-erased full-field FFT entry.  The fields are gathered through an
+// internal SelectedShufflePlan, transformed on single-node FFTW plans using
+// the native TZYXM layout, shuffled back and merged through the Field-based
+// split/merge interfaces.  RealD/RealF scalar fields and real composites are
+// expanded to complex fields; complex composite fields keep their original
+// element type and multiplicity.
+// Normalization (1/sqrt(prod total_site[dir])) is applied inside this entry
+// when is_normalizing is true.
+API void fft_complex_fields(std::vector<Field>& vec,
+                            const std::vector<Int>& fft_dirs,
+                            const std::vector<bool>& fft_is_forwards,
+                            bool is_normalizing = false);
+
 template <typename M>
 void fft_complex_field_dir(FieldT<M>& field1, const FieldT<M>& field,
                            const Int dir, const bool is_forward)
@@ -177,24 +190,24 @@ void fft_complex_fields(std::vector<HandleGeneric<FieldT<M>>>& vec,
 #define QLAT_EXTERN extern
 #endif
 
-#define QLAT_EXTERN_TEMPLATE(TYPENAME)                                       \
-                                                                             \
-  QLAT_EXTERN template void fft_complex_field_dir<TYPENAME>(                 \
+#define QLAT_EXTERN_TEMPLATE(TYPENAME)                                         \
+                                                                               \
+  QLAT_EXTERN template void fft_complex_field_dir<TYPENAME>(                   \
       FieldT<TYPENAME> & field1, const FieldT<TYPENAME>& field, const Int dir, \
-      const bool is_forward);                                                \
-                                                                             \
-  QLAT_EXTERN template void fft_complex_field_dir<TYPENAME>(                 \
-      FieldT<TYPENAME> & field, const Int dir, const bool is_forward);        \
-                                                                             \
-  QLAT_EXTERN template void fft_complex_field<TYPENAME>(                     \
-      FieldT<TYPENAME> & field, const bool is_forward);                       \
-                                                                             \
-  QLAT_EXTERN template void fft_complex_field_spatial<TYPENAME>(             \
-      FieldT<TYPENAME> & field, const bool is_forward);                       \
-                                                                             \
-  QLAT_EXTERN template void fft_complex_fields<TYPENAME>(                    \
-      std::vector<HandleGeneric<FieldT<TYPENAME>>> & vec,                     \
-      const std::vector<Int>& fft_dirs,                                      \
+      const bool is_forward);                                                  \
+                                                                               \
+  QLAT_EXTERN template void fft_complex_field_dir<TYPENAME>(                   \
+      FieldT<TYPENAME> & field, const Int dir, const bool is_forward);         \
+                                                                               \
+  QLAT_EXTERN template void fft_complex_field<TYPENAME>(                       \
+      FieldT<TYPENAME> & field, const bool is_forward);                        \
+                                                                               \
+  QLAT_EXTERN template void fft_complex_field_spatial<TYPENAME>(               \
+      FieldT<TYPENAME> & field, const bool is_forward);                        \
+                                                                               \
+  QLAT_EXTERN template void fft_complex_fields<TYPENAME>(                      \
+      std::vector<HandleGeneric<FieldT<TYPENAME>>> & vec,                      \
+      const std::vector<Int>& fft_dirs,                                        \
       const std::vector<bool>& fft_is_forwards, Int mode_fft)
 
 QLAT_CALL_WITH_TYPES(QLAT_EXTERN_TEMPLATE);

@@ -5,8 +5,6 @@ Field utility helpers: communication marks/plans, expansion refresh,
 coordinate shifts, shuffling, phase fields and FFTs.
 """
 
-import math
-
 from qlat_utils import Coordinate, CoordinateD, DataType
 
 from .field import Field, _wrap_core
@@ -174,20 +172,12 @@ class FastFourierTransform:
         for f in items[1:]:
             if f.dtype is not dtype:
                 raise TypeError("FastFourierTransform: dtype mismatch in fields")
-        new_fields = [f.copy() for f in items]
+        new_fields = [type(f).__new__(type(f)) for f in items]
         dirs, forwards = [], []
         for fft_dir, is_forward in self.fft_infos:
             dirs.append(int(fft_dir))
             forwards.append(1 if is_forward else 0)
-        fft_core(new_fields, dirs, forwards, self.mode_fft)
-        if self.is_normalizing and self.fft_infos:
-            total_site = new_fields[0].total_site
-            scale_factor = 1
-            for fft_dir, is_forward in self.fft_infos:
-                scale_factor *= total_site[int(fft_dir)]
-            scale = 1.0 / math.sqrt(scale_factor)
-            for f in new_fields:
-                f *= scale
+        fft_core(items, new_fields, dirs, forwards, self.is_normalizing)
         return new_fields
 
 def mk_fft(is_forward, *, is_only_spatial=False, is_normalizing=False, mode_fft=1):

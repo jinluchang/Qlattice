@@ -580,96 +580,6 @@ void field_set_elem(FieldT<M>& f, const Coordinate& xg, const M& val)
 }
 
 template <typename M>
-void split_fields(std::vector<HandleGeneric<FieldT<M>>>& vec, const FieldT<M>& f)
-// fields in vector will be reinitialized to have the same geo and multiplicity
-{
-  TIMER("split_fields");
-  Qassert(vec.size() >= 1);
-  Qassert(is_initialized(f));
-  const Long nf = vec.size();
-  const Geometry& geo = f.geo();
-  Qassert(geo.is_only_local);
-  const Int multiplicity = f.multiplicity;
-  const Int multiplicity_v = multiplicity / nf;
-  Qassert(multiplicity_v * nf == multiplicity);
-  for (Long i = 0; i < nf; ++i) {
-    FieldT<M>& f1 = vec[i]();
-    f1.init();
-    f1.init(geo, multiplicity_v);
-    const Int m_offset = i * multiplicity_v;
-    qacc_for(index, geo.local_volume(), {
-      const ConstVector<M> fv = f.get_elems_const(index);
-      Vector<M> f1v = f1.get_elems(index);
-      for (Int m = 0; m < multiplicity_v; ++m) {
-        f1v[m] = fv[m + m_offset];
-      }
-    });
-  }
-}
-
-template <typename M>
-void merge_fields(FieldT<M>& f,
-                  const std::vector<ConstHandleGeneric<FieldT<M>>>& vec)
-// fields in vector should have the same geo and multiplicity
-{
-  TIMER("merge_fields");
-  Qassert(vec.size() >= 1);
-  Qassert(not vec[0].null());
-  Qassert(is_initialized(vec[0]()));
-  const Long nf = vec.size();
-  const Geometry& geo = vec[0]().geo();
-  Qassert(geo.is_only_local);
-  const Int multiplicity_v = vec[0]().multiplicity;
-  const Int multiplicity = nf * multiplicity_v;
-  for (Long i = 1; i < nf; ++i) {
-    Qassert(geo == vec[i]().geo());
-    Qassert(multiplicity_v == vec[i]().multiplicity);
-  }
-  f.init(geo, multiplicity);
-  for (Long i = 0; i < nf; ++i) {
-    const FieldT<M>& f1 = vec[i]();
-    const Int m_offset = i * multiplicity_v;
-    qacc_for(index, geo.local_volume(), {
-      Vector<M> fv = f.get_elems(index);
-      const ConstVector<M> f1v = f1.get_elems_const(index);
-      for (Int m = 0; m < multiplicity_v; ++m) {
-        fv[m + m_offset] = f1v[m];
-      }
-    });
-  }
-}
-
-template <typename M>
-void merge_fields_ms(FieldT<M>& f,
-                     const std::vector<ConstHandleGeneric<FieldT<M>>>& vec,
-                     const std::vector<Int>& m_vec)
-// f.get_elem(x, m) = vec[m].get_elem(x, m_vec[m])
-{
-  TIMER("merge_fields_ms");
-  Qassert(vec.size() >= 1);
-  Qassert(not vec[0].null());
-  Qassert(is_initialized(vec[0]()));
-  const Long multiplicity = vec.size();
-  Qassert(multiplicity == (Long)m_vec.size());
-  const Geometry geo = vec[0]().geo();
-  f.init(geo, multiplicity);
-  for (Long m = 0; m < multiplicity; ++m) {
-    const FieldT<M>& f1 = vec[m]();
-    const Geometry& geo_v = f1.geo();
-    Qassert(geo_v.is_only_local);
-    check_matching_geo(geo_v, geo);
-  }
-  qthread_for(index, geo.local_volume(), {
-    Vector<M> fv = f.get_elems(index);
-    for (Int m = 0; m < multiplicity; ++m) {
-      const FieldT<M>& f1 = vec[m]();
-      const ConstVector<M> f1v = f1.get_elems_const(index);
-      fv[m] = f1v[m_vec[m]];
-    }
-  });
-}
-
-template <typename M>
 void field_shift_dir(FieldT<M>& f, const FieldT<M>& f1, const Int dir,
                      const Int shift)
 // shift f1 in 'dir' direction for 'shift' steps
@@ -711,7 +621,8 @@ void field_shift_dir(FieldT<M>& f, const FieldT<M>& f1, const Int dir,
 }
 
 template <typename M>
-void field_shift_steps(FieldT<M>& f, const FieldT<M>& f1, const Coordinate& shift)
+void field_shift_steps(FieldT<M>& f, const FieldT<M>& f1,
+                       const Coordinate& shift)
 // shift f1 with 'shift'
 {
   TIMER("field_shift_steps");
@@ -1065,100 +976,88 @@ void set_xg_field(FieldT<Int>& f, const Geometry& geo_);
 #define QLAT_EXTERN extern
 #endif
 
-#define QLAT_EXTERN_TEMPLATE(TYPENAME)                                        \
-                                                                              \
+#define QLAT_EXTERN_TEMPLATE(TYPENAME)                                         \
+                                                                               \
   QLAT_EXTERN template const FieldT<TYPENAME>& operator+=                      \
-      <TYPENAME>(FieldT<TYPENAME> & f, const FieldT<TYPENAME>& f1);             \
-                                                                              \
+      <TYPENAME>(FieldT<TYPENAME> & f, const FieldT<TYPENAME>& f1);            \
+                                                                               \
   QLAT_EXTERN template const FieldT<TYPENAME>& operator-=                      \
-      <TYPENAME>(FieldT<TYPENAME> & f, const FieldT<TYPENAME>& f1);             \
-                                                                              \
+      <TYPENAME>(FieldT<TYPENAME> & f, const FieldT<TYPENAME>& f1);            \
+                                                                               \
   QLAT_EXTERN template const FieldT<TYPENAME>& operator*=(                     \
-      FieldT<TYPENAME>& f, const FieldT<RealD>& f_factor);                      \
-                                                                              \
+      FieldT<TYPENAME>& f, const FieldT<RealD>& f_factor);                     \
+                                                                               \
   QLAT_EXTERN template const FieldT<TYPENAME>& operator*=(                     \
-      FieldT<TYPENAME>& f, const FieldT<ComplexD>& f_factor);                   \
-                                                                              \
+      FieldT<TYPENAME>& f, const FieldT<ComplexD>& f_factor);                  \
+                                                                               \
   QLAT_EXTERN template const FieldT<TYPENAME>& operator*=                      \
       <TYPENAME>(FieldT<TYPENAME> & f, const double factor);                   \
-                                                                              \
+                                                                               \
   QLAT_EXTERN template const FieldT<TYPENAME>& operator*=                      \
       <TYPENAME>(FieldT<TYPENAME> & f, const ComplexD& factor);                \
-                                                                              \
+                                                                               \
   QLAT_EXTERN template RealD qnorm<TYPENAME>(const FieldT<TYPENAME>& f);       \
-                                                                              \
+                                                                               \
   QLAT_EXTERN template void qnorm_field<TYPENAME>(FieldT<RealD> & f,           \
                                                   const FieldT<TYPENAME>& f1); \
-                                                                              \
-  QLAT_EXTERN template RealD qnorm_double<TYPENAME>(                          \
-      const FieldT<TYPENAME>& f1, const FieldT<TYPENAME>& f2);                  \
-                                                                              \
-  QLAT_EXTERN template std::vector<TYPENAME> field_sum<TYPENAME>(             \
+                                                                               \
+  QLAT_EXTERN template RealD qnorm_double<TYPENAME>(                           \
+      const FieldT<TYPENAME>& f1, const FieldT<TYPENAME>& f2);                 \
+                                                                               \
+  QLAT_EXTERN template std::vector<TYPENAME> field_sum<TYPENAME>(              \
       const FieldT<TYPENAME>& f);                                              \
-                                                                              \
-  QLAT_EXTERN template std::vector<TYPENAME> field_sum_tslice<TYPENAME>(      \
+                                                                               \
+  QLAT_EXTERN template std::vector<TYPENAME> field_sum_tslice<TYPENAME>(       \
       const FieldT<TYPENAME>& f, const Int t_dir);                             \
-                                                                              \
-  QLAT_EXTERN template std::vector<TYPENAME> field_glb_sum<TYPENAME>(         \
+                                                                               \
+  QLAT_EXTERN template std::vector<TYPENAME> field_glb_sum<TYPENAME>(          \
       const FieldT<TYPENAME>& f);                                              \
-                                                                              \
-  QLAT_EXTERN template std::vector<TYPENAME> field_glb_sum_tslice<TYPENAME>(  \
+                                                                               \
+  QLAT_EXTERN template std::vector<TYPENAME> field_glb_sum_tslice<TYPENAME>(   \
       const FieldT<TYPENAME>& f, const Int t_dir);                             \
-                                                                              \
-  QLAT_EXTERN template std::vector<TYPENAME> field_project_mom<TYPENAME>(     \
+                                                                               \
+  QLAT_EXTERN template std::vector<TYPENAME> field_project_mom<TYPENAME>(      \
       const FieldT<TYPENAME>& f, const CoordinateD& mom);                      \
-                                                                              \
-  QLAT_EXTERN template std::vector<TYPENAME> field_get_elems<TYPENAME>(       \
+                                                                               \
+  QLAT_EXTERN template std::vector<TYPENAME> field_get_elems<TYPENAME>(        \
       const FieldT<TYPENAME>& f, const Coordinate& xg);                        \
-                                                                              \
-  QLAT_EXTERN template TYPENAME field_get_elem<TYPENAME>(                     \
+                                                                               \
+  QLAT_EXTERN template TYPENAME field_get_elem<TYPENAME>(                      \
       const FieldT<TYPENAME>& f, const Coordinate& xg, const Int m);           \
-                                                                              \
-  QLAT_EXTERN template TYPENAME field_get_elem<TYPENAME>(                     \
+                                                                               \
+  QLAT_EXTERN template TYPENAME field_get_elem<TYPENAME>(                      \
       const FieldT<TYPENAME>& f, const Coordinate& xg);                        \
-                                                                              \
-  QLAT_EXTERN template void field_set_elems<TYPENAME>(                        \
+                                                                               \
+  QLAT_EXTERN template void field_set_elems<TYPENAME>(                         \
       FieldT<TYPENAME> & f, const Coordinate& xg, const Vector<TYPENAME> val); \
-                                                                              \
-  QLAT_EXTERN template void field_set_elem<TYPENAME>(                         \
+                                                                               \
+  QLAT_EXTERN template void field_set_elem<TYPENAME>(                          \
       FieldT<TYPENAME> & f, const Coordinate& xg, const Int m,                 \
-      const TYPENAME& val);                                                   \
-                                                                              \
-  QLAT_EXTERN template void field_set_elem<TYPENAME>(                         \
+      const TYPENAME& val);                                                    \
+                                                                               \
+  QLAT_EXTERN template void field_set_elem<TYPENAME>(                          \
       FieldT<TYPENAME> & f, const Coordinate& xg, const TYPENAME& val);        \
-                                                                              \
-  QLAT_EXTERN template void split_fields<TYPENAME>(                           \
-      std::vector<HandleGeneric<FieldT<TYPENAME>>> & vec,                      \
-      const FieldT<TYPENAME>& f);                                              \
-                                                                              \
-  QLAT_EXTERN template void merge_fields<TYPENAME>(                           \
-      FieldT<TYPENAME> & f,                                                    \
-      const std::vector<ConstHandleGeneric<FieldT<TYPENAME>>>& vec);           \
-                                                                              \
-  QLAT_EXTERN template void merge_fields_ms<TYPENAME>(                        \
-      FieldT<TYPENAME> & f,                                                    \
-      const std::vector<ConstHandleGeneric<FieldT<TYPENAME>>>& vec,            \
-      const std::vector<Int>& m_vec);                                         \
-                                                                              \
-  QLAT_EXTERN template void field_shift_dir<TYPENAME>(                        \
-      FieldT<TYPENAME> & f, const FieldT<TYPENAME>& f1, const Int dir,          \
-      const Int shift);                                                       \
-                                                                              \
-  QLAT_EXTERN template void field_shift_steps<TYPENAME>(                      \
-      FieldT<TYPENAME> & f, const FieldT<TYPENAME>& f1,                         \
-      const Coordinate& shift);                                               \
-                                                                              \
-  QLAT_EXTERN template void field_shift_direct<TYPENAME>(                     \
-      FieldT<TYPENAME> & f, const FieldT<TYPENAME>& f1,                         \
-      const Coordinate& shift);                                               \
-                                                                              \
-  QLAT_EXTERN template void field_shift<TYPENAME>(                            \
-      FieldT<TYPENAME> & f, const FieldT<TYPENAME>& f1, const Coordinate& shift)
+                                                                               \
+  QLAT_EXTERN template void field_shift_dir<TYPENAME>(                         \
+      FieldT<TYPENAME> & f, const FieldT<TYPENAME>& f1, const Int dir,         \
+      const Int shift);                                                        \
+                                                                               \
+  QLAT_EXTERN template void field_shift_steps<TYPENAME>(                       \
+      FieldT<TYPENAME> & f, const FieldT<TYPENAME>& f1,                        \
+      const Coordinate& shift);                                                \
+                                                                               \
+  QLAT_EXTERN template void field_shift_direct<TYPENAME>(                      \
+      FieldT<TYPENAME> & f, const FieldT<TYPENAME>& f1,                        \
+      const Coordinate& shift);                                                \
+                                                                               \
+  QLAT_EXTERN template void field_shift<TYPENAME>(FieldT<TYPENAME> & f,        \
+                                                  const FieldT<TYPENAME>& f1,  \
+                                                  const Coordinate& shift)
 
 QLAT_CALL_WITH_TYPES(QLAT_EXTERN_TEMPLATE);
 #undef QLAT_EXTERN_TEMPLATE
 
-#define QLAT_EXTERN_TEMPLATE_2(TYPENAME1, TYPENAME2)    \
+#define QLAT_EXTERN_TEMPLATE_2(TYPENAME1, TYPENAME2)     \
   QLAT_EXTERN template void assign(FieldT<TYPENAME1>& f, \
                                    const FieldT<TYPENAME2>& f1)
 

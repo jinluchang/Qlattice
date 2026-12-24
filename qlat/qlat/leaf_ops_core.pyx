@@ -238,13 +238,13 @@ cdef extern from "qlat/field-ops.h" namespace "qlat":
     void py_prop4d_sink_gamma(
             Field& src, const Int g0,
             const Int Conj) except +qlat_latdata_handler
-    void split_fields_vec(
+    void split_fields(
             std_vector[Field]& vec,
             const Field& f) except +qlat_latdata_handler
-    void merge_fields_vec(
+    void merge_fields(
             Field& f,
             const std_vector[Field]& vec) except +qlat_latdata_handler
-    void merge_fields_ms_vec(
+    void merge_fields_ms(
             Field& f, const std_vector[Field]& vec,
             const std_vector[Int]& m_vec) except +qlat_latdata_handler
 
@@ -743,7 +743,7 @@ def split_fields_core(object fs, object f):
                 f"{type(fs[i]).__name__}"
             )
         vec[i] = (<FieldCore>fs[i]).xx
-    split_fields_vec(vec, f_c.xx)
+    split_fields(vec, f_c.xx)
     for i in range(n):
         (<FieldCore>fs[i]).xx = vec[i]
 
@@ -754,7 +754,7 @@ def merge_fields_core(object f, object fs):
     vec.resize(n)
     for i in range(n):
         vec[i] = _as_field(fs[i], "merge_fields").xx
-    merge_fields_vec(f_c.xx, vec)
+    merge_fields(f_c.xx, vec)
 
 def merge_fields_ms_core(object f, object fms):
     cdef FieldCore f_c = _as_field(f, "merge_fields_ms")
@@ -766,4 +766,4 @@ def merge_fields_ms_core(object f, object fms):
     for i in range(n):
         vec[i] = _as_field(fms[i][0], "merge_fields_ms").xx
         m_vec[i] = <Int>int(fms[i][1])
-    merge_fields_ms_vec(f_c.xx, vec, m_vec)
+    merge_fields_ms(f_c.xx, vec, m_vec)

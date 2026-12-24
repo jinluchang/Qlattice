@@ -1,0 +1,4 @@
+CHECK: erased Field split/merge: passed
+CHECK: erased Field FFT types and errors: passed
+CHECK: full-field SelectedShufflePlan gather/reverse: passed (U<P included)
+CHECK: finished successfully.

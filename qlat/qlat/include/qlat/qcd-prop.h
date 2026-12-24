@@ -344,6 +344,7 @@ void free_mom_invert(Propagator4dT<T>& sol, const Propagator4dT<T>& src,
       wm_sol = ipgm * wm_src;
     }
   }
+  sync_after_write(sol.field, MemType::Cpu);
 }
 
 template <typename T>

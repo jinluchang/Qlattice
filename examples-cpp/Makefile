@@ -27,9 +27,10 @@ mpi_options ?= --oversubscribe --bind-to none bash bind-gpu-qlat.sh
 export mpi_options
 
 tests = \
-		vector-utils \
-		fft-tests \
-		smear-tests \
+	vector-utils \
+	fft-tests \
+	fft-shuffle-tests \
+	smear-tests \
 		gf-utils-tests \
 		lbl-muon-part \
 		rng-state-tests \
