@@ -116,12 +116,14 @@ inline void grid_convert(Grid::LatticeGaugeField& ggf, const GaugeField& gf)
 {
   TIMER_VERBOSE("grid_convert(ggf,gf)");
   using namespace Grid;
-  const Geometry& geo = gf.geo();
+  HostFieldRead<GaugeField> gf_read(gf);
+  const GaugeField& gf_c = gf_read.get();
+  const Geometry& geo = gf_c.geo();
   autoView(ggf_v, ggf, CpuWrite);
   qthread_for(index, geo.local_volume(), {
     const Coordinate xl = geo.coordinate_from_index(index);
     Grid::Coordinate coor = grid_convert(xl);
-    const ConstVector<ColorMatrix> ms = gf.get_elems_const(xl);
+    const ConstVector<ColorMatrix> ms = gf_c.get_elems_const(xl);
     LorentzColourMatrix gms;
     array<ComplexD, sizeof(LorentzColourMatrix) / sizeof(ComplexD)>& fs =
         (array<ComplexD, sizeof(LorentzColourMatrix) / sizeof(ComplexD)>&)gms;
@@ -143,12 +145,14 @@ inline void grid_convert(Grid::LatticeGaugeFieldF& ggf, const GaugeField& gf)
 {
   TIMER_VERBOSE("grid_convert(ggf,gf)");
   using namespace Grid;
-  const Geometry& geo = gf.geo();
+  HostFieldRead<GaugeField> gf_read(gf);
+  const GaugeField& gf_c = gf_read.get();
+  const Geometry& geo = gf_c.geo();
   autoView(ggf_v, ggf, CpuWrite);
   qthread_for(index, geo.local_volume(), {
     const Coordinate xl = geo.coordinate_from_index(index);
     Grid::Coordinate coor = grid_convert(xl);
-    const ConstVector<ColorMatrix> ms = gf.get_elems_const(xl);
+    const ConstVector<ColorMatrix> ms = gf_c.get_elems_const(xl);
     LorentzColourMatrixF gms;
     array<ComplexF, sizeof(LorentzColourMatrixF) / sizeof(ComplexF)>& fs =
         (array<ComplexF, sizeof(LorentzColourMatrixF) / sizeof(ComplexF)>&)gms;
@@ -171,14 +175,16 @@ inline void grid_convert(Grid::LatticePropagatorF& gprop,
 {
   TIMER_VERBOSE("grid_convert(gprop,prop)");
   using namespace Grid;
-  const Geometry& geo = prop.geo();
-  qassert(prop.multiplicity == 1);
+  HostFieldRead<FieldT<WilsonMatrix>> prop_read(prop);
+  const FieldT<WilsonMatrix>& prop_c = prop_read.get();
+  const Geometry& geo = prop_c.geo();
+  qassert(prop_c.multiplicity == 1);
   autoView(gprop_v, gprop, CpuWrite);
   qthread_for(index, geo.local_volume(), {
-    const Geometry& geo = prop.geo();
+    const Geometry& geo = prop_c.geo();
     const Coordinate xl = geo.coordinate_from_index(index);
     Grid::Coordinate coor = grid_convert(xl);
-    const WilsonMatrix& wm = prop.get_elem(xl);
+    const WilsonMatrix& wm = prop_c.get_elem(xl);
     WilsonMatrix msc;
     convert_mspincolor_from_wm(msc, wm);
     array<ComplexF, sizeof(WilsonMatrix) / sizeof(ComplexD)> fs;
@@ -194,14 +200,16 @@ inline void grid_convert(Grid::LatticePropagatorD& gprop,
 {
   TIMER_VERBOSE("grid_convert(gprop,prop)");
   using namespace Grid;
-  const Geometry& geo = prop.geo();
-  qassert(prop.multiplicity == 1);
+  HostFieldRead<FieldT<WilsonMatrix>> prop_read(prop);
+  const FieldT<WilsonMatrix>& prop_c = prop_read.get();
+  const Geometry& geo = prop_c.geo();
+  qassert(prop_c.multiplicity == 1);
   autoView(gprop_v, gprop, CpuWrite);
   qthread_for(index, geo.local_volume(), {
-    const Geometry& geo = prop.geo();
+    const Geometry& geo = prop_c.geo();
     const Coordinate xl = geo.coordinate_from_index(index);
     Grid::Coordinate coor = grid_convert(xl);
-    const WilsonMatrix& wm = prop.get_elem(xl);
+    const WilsonMatrix& wm = prop_c.get_elem(xl);
     WilsonMatrix msc;
     convert_mspincolor_from_wm(msc, wm);
     array<ComplexD, sizeof(WilsonMatrix) / sizeof(ComplexD)> fs;
@@ -217,22 +225,25 @@ inline void grid_convert(FieldT<WilsonMatrix>& prop,
 {
   TIMER_VERBOSE("grid_convert(prop,gprop)");
   using namespace Grid;
-  const Geometry& geo = prop.geo();
   qassert(prop.multiplicity == 1);
-  autoView(gprop_v, gprop, CpuRead);
-  qthread_for(index, geo.local_volume(), {
-    const Geometry& geo = prop.geo();
-    const Coordinate xl = geo.coordinate_from_index(index);
-    Grid::Coordinate coor = grid_convert(xl);
-    array<ComplexF, sizeof(WilsonMatrix) / sizeof(ComplexD)> fs;
-    peekLocalSite(fs, gprop_v, coor);
-    WilsonMatrix msc;
-    for (Int k = 0; k < (int)fs.size(); ++k) {
-      msc.p[k] = fs[k];
-    }
-    WilsonMatrix& wm = prop.get_elem(xl);
-    convert_wm_from_mspincolor(wm, msc);
-  })
+  with_host_field(prop, [&](FieldT<WilsonMatrix>& prop_h) {
+    qassert(prop_h.multiplicity == 1);
+    const Geometry& geo = prop_h.geo();
+    autoView(gprop_v, gprop, CpuRead);
+    qthread_for(index, geo.local_volume(), {
+      const Geometry& geo = prop_h.geo();
+      const Coordinate xl = geo.coordinate_from_index(index);
+      Grid::Coordinate coor = grid_convert(xl);
+      array<ComplexF, sizeof(WilsonMatrix) / sizeof(ComplexD)> fs;
+      peekLocalSite(fs, gprop_v, coor);
+      WilsonMatrix msc;
+      for (Int k = 0; k < (int)fs.size(); ++k) {
+        msc.p[k] = fs[k];
+      }
+      WilsonMatrix& wm = prop_h.get_elem(xl);
+      convert_wm_from_mspincolor(wm, msc);
+    })
+  });
 }
 
 inline void grid_convert(FieldT<WilsonMatrix>& prop,
@@ -240,22 +251,25 @@ inline void grid_convert(FieldT<WilsonMatrix>& prop,
 {
   TIMER_VERBOSE("grid_convert(prop,gprop)");
   using namespace Grid;
-  const Geometry& geo = prop.geo();
   qassert(prop.multiplicity == 1);
-  autoView(gprop_v, gprop, CpuRead);
-  qthread_for(index, geo.local_volume(), {
-    const Geometry& geo = prop.geo();
-    const Coordinate xl = geo.coordinate_from_index(index);
-    Grid::Coordinate coor = grid_convert(xl);
-    array<ComplexD, sizeof(WilsonMatrix) / sizeof(ComplexD)> fs;
-    peekLocalSite(fs, gprop_v, coor);
-    WilsonMatrix msc;
-    for (Int k = 0; k < (int)fs.size(); ++k) {
-      msc.p[k] = fs[k];
-    }
-    WilsonMatrix& wm = prop.get_elem(xl);
-    convert_wm_from_mspincolor(wm, msc);
-  })
+  with_host_field(prop, [&](FieldT<WilsonMatrix>& prop_h) {
+    qassert(prop_h.multiplicity == 1);
+    const Geometry& geo = prop_h.geo();
+    autoView(gprop_v, gprop, CpuRead);
+    qthread_for(index, geo.local_volume(), {
+      const Geometry& geo = prop_h.geo();
+      const Coordinate xl = geo.coordinate_from_index(index);
+      Grid::Coordinate coor = grid_convert(xl);
+      array<ComplexD, sizeof(WilsonMatrix) / sizeof(ComplexD)> fs;
+      peekLocalSite(fs, gprop_v, coor);
+      WilsonMatrix msc;
+      for (Int k = 0; k < (int)fs.size(); ++k) {
+        msc.p[k] = fs[k];
+      }
+      WilsonMatrix& wm = prop_h.get_elem(xl);
+      convert_wm_from_mspincolor(wm, msc);
+    })
+  });
 }
 
 inline void grid_convert(FermionField5d& ff, const Grid::LatticeFermionF& gff)
@@ -263,37 +277,42 @@ inline void grid_convert(FermionField5d& ff, const Grid::LatticeFermionF& gff)
 {
   TIMER_VERBOSE("grid_convert(ff,gff)");
   using namespace Grid;
-  const Geometry& geo = ff.geo();
-  autoView(gff_v, gff, CpuRead);
-  qthread_for(index, geo.local_volume(), {
-    const Coordinate xl = geo.coordinate_from_index(index);
-    Grid::Coordinate coor = grid_convert(xl, 0);
-    Vector<WilsonVector> wvs = ff.get_elems(xl);
-    array<ComplexF, sizeof(WilsonVector) / sizeof(ComplexD)> fs;
-    for (Int m = 0; m < ff.multiplicity; ++m) {
-      coor[0] = m;
-      peekLocalSite(fs, gff_v, coor);
-      array<ComplexD, sizeof(WilsonVector) / sizeof(ComplexD)>& ds =
-          (array<ComplexD, sizeof(WilsonVector) / sizeof(ComplexD)>&)wvs[m];
-      for (Int k = 0; k < (int)(sizeof(WilsonVector) / sizeof(ComplexD)); ++k) {
-        ds[k] = fs[k];
+  with_host_field(ff, [&](FermionField5d& ff_h) {
+    const Geometry& geo = ff_h.geo();
+    autoView(gff_v, gff, CpuRead);
+    qthread_for(index, geo.local_volume(), {
+      const Coordinate xl = geo.coordinate_from_index(index);
+      Grid::Coordinate coor = grid_convert(xl, 0);
+      Vector<WilsonVector> wvs = ff_h.get_elems(xl);
+      array<ComplexF, sizeof(WilsonVector) / sizeof(ComplexD)> fs;
+      for (Int m = 0; m < ff_h.multiplicity; ++m) {
+        coor[0] = m;
+        peekLocalSite(fs, gff_v, coor);
+        array<ComplexD, sizeof(WilsonVector) / sizeof(ComplexD)>& ds =
+            (array<ComplexD, sizeof(WilsonVector) / sizeof(ComplexD)>&)wvs[m];
+        for (Int k = 0; k < (int)(sizeof(WilsonVector) / sizeof(ComplexD));
+             ++k) {
+          ds[k] = fs[k];
+        }
       }
-    }
-  })
+    })
+  });
 }
 
 inline void grid_convert(Grid::LatticeFermionF& gff, const FermionField5d& ff)
 {
   TIMER_VERBOSE("grid_convert(gff,ff)");
   using namespace Grid;
-  const Geometry& geo = ff.geo();
+  HostFieldRead<FermionField5d> ff_read(ff);
+  const FermionField5d& ff_c = ff_read.get();
+  const Geometry& geo = ff_c.geo();
   autoView(gff_v, gff, CpuWrite);
   qthread_for(index, geo.local_volume(), {
     const Coordinate xl = geo.coordinate_from_index(index);
     Grid::Coordinate coor = grid_convert(xl, 0);
-    const ConstVector<WilsonVector> wvs = ff.get_elems_const(xl);
+    const ConstVector<WilsonVector> wvs = ff_c.get_elems_const(xl);
     array<ComplexF, sizeof(WilsonVector) / sizeof(ComplexD)> fs;
-    for (Int m = 0; m < ff.multiplicity; ++m) {
+    for (Int m = 0; m < ff_c.multiplicity; ++m) {
       coor[0] = m;
       const array<ComplexD, sizeof(WilsonVector) / sizeof(ComplexD)>& ds =
           (const array<ComplexD, sizeof(WilsonVector) / sizeof(ComplexD)>&)
