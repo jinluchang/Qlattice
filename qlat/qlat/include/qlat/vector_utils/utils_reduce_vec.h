@@ -12,7 +12,8 @@
 #include <qlat-utils/cache.h>
 #include <qlat/qcd.h>
 
-#include "utils_float_type.h"
+#include "utils_macro_defines.h"
+#include "utils_vector_ptr.h"
 
 ////add support for addition
 #ifdef QLAT_USE_ACC
@@ -381,8 +382,16 @@ inline void reduce_gpu(const Ty* src, Ty* res, const Long n, const Int nv = 1,
 #ifdef QLAT_USE_ACC
 inline auto& get_reduce_vec_cache()
 {
-  // The Qlattice allocator must outlive the cached vector.
-  (void)get_mem_cache(MemType::Acc);
+  // qlat-utils' memory bank is a function-local static. Pin it before the
+  // cached vectors are constructed so it is destroyed after them and they can
+  // return their buffers to a live bank when this cache is destroyed. The
+  // public allocation API is used because the bank internals are not installed.
+  static const bool memory_bank_is_live = []() {
+    void* p = alloc_mem(1, MemType::Cpu);
+    free_mem(p, 1, MemType::Cpu);
+    return true;
+  }();
+  (void)memory_bank_is_live;
   static Cache<int, std::pair<int, vector<unsigned char>>> cache(
       "vector_reduce", 0);
   return cache;
@@ -392,8 +401,10 @@ template <typename Ty>
 Ty* reduce_vec_scratch(Long elements, MemType memory, vector<Ty>& temporary)
 {
   const Long bytes = elements * sizeof(Ty);
-  const Long rounded = get_chunked_mem_size(get_mem_chunk_size(memory), bytes);
-  if (rounded <= 512 * 1024) {
+  // Upstream rounded `bytes` up to the qlat-utils memory chunk size before
+  // comparing with the 512 KiB cache cutoff. At the default chunk sizes
+  // (Acc: 1 byte, Cpu/Uvm: 512 bytes) this is equivalent to using `bytes`.
+  if (bytes <= 512 * 1024) {
     int device;
     qacc_ErrCheck(qacc_GetDevice(&device));
     auto& slot = get_reduce_vec_cache()[memory == MemType::Acc ? 0 : 1];
