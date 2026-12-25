@@ -67,6 +67,10 @@ void invert_qed(SpinProp& sp_sol, const SpinProp& sp_src,
   FieldT<ComplexD> sol4d, src4d;
   sol4d.init(geo, 4);
   src4d.init(geo, 4);
+  ensure_acc(sp_sol_c);
+  ensure_acc(sp_src_c);
+  ensure_acc(sol4d);
+  ensure_acc(src4d);
   for (Int i = 0; i < 4; ++i) {
     for (Int j = 0; j < 4; ++j) {
       set_field_m(src4d, sp_src_c, j, j * 4 + i);
@@ -189,7 +193,8 @@ ComplexD dot_product(const FieldT<ComplexD>& ff1, const FieldT<ComplexD>& ff2)
   return sum[0];
 }
 
-Long cg_with_m_dwf_qed(FieldT<ComplexD>& f_out5d, const FieldT<ComplexD>& f_in5d,
+Long cg_with_m_dwf_qed(FieldT<ComplexD>& f_out5d,
+                       const FieldT<ComplexD>& f_in5d,
                        const FieldT<ComplexD>& gf1, const RealD mass,
                        const RealD m5, const Int ls,
                        const vector<ComplexD>& t_wick_phase_factor_vec,
@@ -277,7 +282,8 @@ Long cg_with_m_dwf_qed(FieldT<ComplexD>& f_out5d, const FieldT<ComplexD>& f_in5d
   return max_num_iter + 1;
 }
 
-void multiply_m_dwf_qed(FieldT<ComplexD>& f_out5d, const FieldT<ComplexD>& f_in5d,
+void multiply_m_dwf_qed(FieldT<ComplexD>& f_out5d,
+                        const FieldT<ComplexD>& f_in5d,
                         const FieldT<ComplexD>& gf1, const RealD mass,
                         const RealD m5, const Int ls,
                         const vector<ComplexD>& t_wick_phase_factor_vec,
