@@ -27,12 +27,13 @@ void test()
     gf.init(hgf.as_typed<ColorMatrix>());
   }
   gf_show_info(gf);
+  HostFieldRead<GaugeField> gf_read(gf);
   FieldM<double, 1> fsum;
   fsum.init(geo);
 #pragma omp parallel for
   for (Long index = 0; index < geo.local_volume(); ++index) {
     const Coordinate xl = geo.coordinate_from_index(index);
-    const ConstVector<ColorMatrix> fv = gf.get_elems_const(xl);
+    const ConstVector<ColorMatrix> fv = gf_read.get().get_elems_const(xl);
     double sum = 0;
     for (int m = 0; m < (int)fv.size(); ++m) {
       sum += matrix_trace(fv[m]).real();

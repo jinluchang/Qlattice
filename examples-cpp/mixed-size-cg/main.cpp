@@ -65,15 +65,19 @@ inline void reduce_half_gauge_field(GaugeField& hgf, const GaugeField& gf)
   const Coordinate expansion_right(0, 0, 0, 0);
   hgeo = geo_resize(hgeo, expansion_left, expansion_right);
   hgf.init(hgeo, gf.multiplicity);
+  HostFieldRead<GaugeField> gf_read(gf);
+  with_host_field(hgf, [&](GaugeField& hgf_h) {
 #pragma omp parallel for
-  for (Long hindex = 0; hindex < hgeo.local_volume(); ++hindex) {
-    const Coordinate hxl = hgeo.coordinate_from_index(hindex);
-    const Coordinate xl = coordinate_shifts(hxl * 2, 0);
-    for (int m = 0; m < gf.multiplicity; ++m) {
-      hgf.get_elem(hxl, m) =
-          gf.get_elem(xl, m) * gf.get_elem(coordinate_shifts(xl, m), m);
+    for (Long hindex = 0; hindex < hgeo.local_volume(); ++hindex) {
+      const Coordinate hxl = hgeo.coordinate_from_index(hindex);
+      const Coordinate xl = coordinate_shifts(hxl * 2, 0);
+      for (int m = 0; m < gf.multiplicity; ++m) {
+        hgf_h.get_elem(hxl, m) =
+            gf_read.get().get_elem(xl, m) *
+            gf_read.get().get_elem(coordinate_shifts(xl, m), m);
+      }
     }
-  }
+  });
   refresh_expanded_1(hgf);
 }
 
@@ -137,16 +141,19 @@ inline void reduce_half_fermion_field(FermionField5d& hff,
   hgeo.init(geo.geon, geo.node_site / 2);
   hgeo.eo = geo.eo;
   hff.init(hgeo, ff.multiplicity);
+  HostFieldRead<FermionField5d> ff_read(ff);
+  with_host_field(hff, [&](FermionField5d& hff_h) {
 #pragma omp parallel for
-  for (Long hindex = 0; hindex < hgeo.local_volume(); ++hindex) {
-    const Coordinate hxl = hgeo.coordinate_from_index(hindex);
-    const Coordinate xl = coordinate_shifts(hxl * 2, 0);
-    Vector<WilsonVector> hv = hff.get_elems(hxl);
-    const ConstVector<WilsonVector> v = ff.get_elems_const(xl);
-    for (int m = 0; m < ff.multiplicity; ++m) {
-      hv[m] = v[m];
+    for (Long hindex = 0; hindex < hgeo.local_volume(); ++hindex) {
+      const Coordinate hxl = hgeo.coordinate_from_index(hindex);
+      const Coordinate xl = coordinate_shifts(hxl * 2, 0);
+      Vector<WilsonVector> hv = hff_h.get_elems(hxl);
+      const ConstVector<WilsonVector> v = ff_read.get().get_elems_const(xl);
+      for (int m = 0; m < ff.multiplicity; ++m) {
+        hv[m] = v[m];
+      }
     }
-  }
+  });
   // TODO
 }
 
@@ -161,16 +168,19 @@ inline void extend_half_fermion_field(FermionField5d& ff,
   geo.eo = hgeo.eo;
   ff.init(geo, hff.multiplicity);
   set_zero(ff);
+  HostFieldRead<FermionField5d> hff_read(hff);
+  with_host_field(ff, [&](FermionField5d& ff_h) {
 #pragma omp parallel for
-  for (Long hindex = 0; hindex < hgeo.local_volume(); ++hindex) {
-    const Coordinate hxl = hgeo.coordinate_from_index(hindex);
-    const Coordinate xl = coordinate_shifts(hxl * 2, 0);
-    const ConstVector<WilsonVector> hv = hff.get_elems_const(hxl);
-    Vector<WilsonVector> v = ff.get_elems(xl);
-    for (int m = 0; m < ff.multiplicity; ++m) {
-      v[m] += (WilsonVector)((ComplexD)16.0 * hv[m]);
+    for (Long hindex = 0; hindex < hgeo.local_volume(); ++hindex) {
+      const Coordinate hxl = hgeo.coordinate_from_index(hindex);
+      const Coordinate xl = coordinate_shifts(hxl * 2, 0);
+      const ConstVector<WilsonVector> hv = hff_read.get().get_elems_const(hxl);
+      Vector<WilsonVector> v = ff_h.get_elems(xl);
+      for (int m = 0; m < ff.multiplicity; ++m) {
+        v[m] += (WilsonVector)((ComplexD)16.0 * hv[m]);
+      }
     }
-  }
+  });
   // TODO
 }
 

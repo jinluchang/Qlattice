@@ -34,6 +34,7 @@ void simple_tests()
     //
     for (int casei = 0; casei < Ncase; casei++) {
       const Long V = 16;
+      ensure_acc(ld);
       qacc_for(c, V, {
         if (c == 0) {
           // ld[0] = a;
@@ -88,6 +89,7 @@ void simple_tests()
           ////ld[3] = lz.X();
         }
       });
+      ensure_cpu(ld);
       //
       CFloat z128;
       std::string ss = "CHECK: ";
@@ -176,6 +178,7 @@ void simple_tests()
     //
     for (int casei = 0; casei < Ncase; casei++) {
       const Long V = 16;
+      ensure_acc(ld);
       qacc_for(c, V, {
         if (c == 0) {
           // ld[0] = a;
@@ -215,6 +218,7 @@ void simple_tests()
           ld[3] = lz.imag().X();
         }
       });
+      ensure_cpu(ld);
       //
       std::complex<CFloat> zC;
       std::string ss = "CHECK: ";

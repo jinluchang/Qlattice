@@ -22,7 +22,8 @@ crc32_t field_dist_crc32(const FieldT<M>& f)
   std::vector<crc32_t> crcs(get_num_node(), 0);
   const Int id_node = f.geo().geon.id_node;
   qassert(0 <= id_node && id_node < (Int)crcs.size());
-  crcs[id_node] = crc32_par(get_data_const(f));
+  HostFieldRead<FieldT<M>> f_read(f);
+  crcs[id_node] = crc32_par(get_data_const(f_read.get()));
   glb_sum_in_place(get_data_char(crcs));
   return dist_crc32(crcs);
 }

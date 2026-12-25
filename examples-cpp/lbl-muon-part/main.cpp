@@ -131,17 +131,19 @@ void lblMagneticMomentSpinMatrix(Array<SpinMatrix, 3> bs, const Geometry& geo,
   Coordinate xlop = geo.coordinate_l_from_g(xgop);
   set_zero(bs);
   if (geo.is_local(xlop)) {
+    HostFieldRead<SpinPropagator4d> src_read(src);
+    HostFieldRead<SpinPropagator4d> snk_read(snk);
     Display(cname, fname.c_str(), "src =\n%s\n",
-            show(src.get_elem(xlop)).c_str());
+            show(src_read.get().get_elem(xlop)).c_str());
     Display(cname, fname.c_str(), "snk =\n%s\n",
-            show(snk.get_elem(xlop)).c_str());
+            show(snk_read.get().get_elem(xlop)).c_str());
     for (int i = 0; i < 3; ++i) {
       bs[i] = SpinMatrixConstants::get_gamma5() *
-              matrix_adjoint(snk.get_elem(xlop)) *
+              matrix_adjoint(snk_read.get().get_elem(xlop)) *
               SpinMatrixConstants::get_gamma5();
       bs[i] *=
           SpinMatrixConstants::get_cps_cap_sigmas()[i] * (ComplexD)(mass / 2.0);
-      bs[i] *= src.get_elem(xlop);
+      bs[i] *= src_read.get().get_elem(xlop);
       bs[i] = projPositiveState(bs[i]);
     }
   }
@@ -313,8 +315,9 @@ void displaySpinPropagator4d()
   Coordinate xlsnk = geo.coordinate_l_from_g(xgsnk);
   DisplayInfo(cname, fname.c_str(), "xgsnk = %s .\n", show(xgsnk).c_str());
   if (geo.is_local(xlsnk)) {
+    HostFieldRead<SpinPropagator4d> prop_read(prop);
     Display(cname, fname.c_str(), "prop[xgsnk] =\n%s\n",
-            show(prop.get_elem(xlsnk)).c_str());
+            show(prop_read.get().get_elem(xlsnk)).c_str());
   }
 }
 
