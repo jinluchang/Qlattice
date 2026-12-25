@@ -1015,7 +1015,8 @@ inline void quda_inverter::setup_link_p(qlat::ComplexD* quda_gf,
     applyGaugeFieldScaling_long((qlat::ComplexD*)quda_gf, V / 2, &gauge_param,
                                 QUDA_STAGGERED_DSLASH);
   }
-  const auto hash = quick_checksum_hash(quda_gf, size_t(V) * 36, check_mem_type(quda_gf));
+  const auto hash =
+      quick_checksum_hash(quda_gf, size_t(V) * 36, check_mem_type(quda_gf));
   loadGaugeQuda((void*)quda_gf, &gauge_param);
   if (qinv_twist_link == QTRUE) {
     if (quda_gf != get_vector_data_ptr(quda_gf_default_twist)) {

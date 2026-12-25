@@ -374,26 +374,28 @@ void gather_all_size(Ty* res, Ty* src, const Long size, const Int root = 0,
   MPI_Gather(src, tsize, curr, res, tsize, curr, root, comm);
 }
 
-// Sum size elements on the supplied intracommunicator (current when null) into sav.
-// Cpu and Acc choose the MPI memory type. Uvm selects Acc for a device
+// Sum size elements on the supplied intracommunicator (current when null) into
+// sav. Cpu and Acc choose the MPI memory type. Uvm selects Acc for a device
 // destination and Cpu otherwise. UVM data always passes through ordinary
 // host or device storage. __NO_GPU_DIRECT__ forces host MPI buffers.
 // Copy src into sav when sav can be reduced in place. Otherwise reduce in
-// cached storage and copy the result back. A one-rank sum only copies if needed.
+// cached storage and copy the result back. A one-rank sum only copies if
+// needed.
 template <typename Ty>
 void sum_all_size(Ty* src, Ty* sav, Long size,
-                  MemType mpi_memory = MemType::Uvm, const MPI_Comm* commp = nullptr)
+                  MemType mpi_memory = MemType::Uvm,
+                  const MPI_Comm* commp = nullptr)
 {
   TIMERB("global sum sum_all_size");
   Qassert(mpi_memory == MemType::Uvm || mpi_memory == MemType::Cpu ||
           mpi_memory == MemType::Acc);
   if (size == 0) return;
-
+  //
   const MPI_Comm comm = commp == nullptr ? get_comm() : *commp;
   int ranks = get_num_node();
   if (commp != nullptr) MPI_Comm_size(comm, &ranks);
   if (ranks == 1 && src == sav) return;
-
+  //
   const MemType src_memory = check_mem_type(src);
   const MemType sav_memory = src == sav ? src_memory : check_mem_type(sav);
   if (mpi_memory == MemType::Uvm)
@@ -406,9 +408,9 @@ void sum_all_size(Ty* src, Ty* sav, Long size,
     qacc_Errchk(qacc_DeviceSynchronize());
   }
 #endif
-
+  //
   const Long bytes = size * Long(sizeof(Ty));
-
+  //
   // copy_mem requires disjoint ranges. For distinct pointers, check whether
   // the later buffer starts inside the earlier one.
   bool overlaps = false;
@@ -421,7 +423,7 @@ void sum_all_size(Ty* src, Ty* sav, Long size,
     }
     overlaps = std::less<const Ty*>{}(second, first + size);
   }
-
+  //
   // Scratch also provides a buffer in the selected MPI memory type when needed.
   const bool stage = overlaps || (ranks > 1 && sav_memory != mpi_memory);
   // One cached buffer per MPI memory type, shared by a single host caller.
@@ -430,13 +432,14 @@ void sum_all_size(Ty* src, Ty* sav, Long size,
   const MemType result_memory = stage ? mpi_memory : sav_memory;
   VectorGPUKey scratch;
   if (stage) {
-    scratch = VectorGPUKey(size_t(bytes), "sum_all_size_buf", mpi_memory == MemType::Acc);
+    scratch = VectorGPUKey(size_t(bytes), "sum_all_size_buf",
+                           mpi_memory == MemType::Acc);
     result = reinterpret_cast<Ty*>(get_vector_gpu_plan<int8_t>(scratch).data());
   }
   if (result != src) {
     copy_mem(result, result_memory, src, src_memory, bytes);
   }
-
+  //
   if (ranks > 1) {
     MPI_Datatype datatype = MPI_DOUBLE;
     const unsigned int element_size = get_mpi_type<Ty>(datatype);
@@ -444,7 +447,7 @@ void sum_all_size(Ty* src, Ty* sav, Long size,
     MPI_Allreduce(MPI_IN_PLACE, result, size * (sizeof(Ty) / element_size),
                   datatype, MPI_SUM, comm);
   }
-
+  //
   if (stage) {
     {
       copy_mem(sav, sav_memory, result, result_memory, bytes);
@@ -454,7 +457,8 @@ void sum_all_size(Ty* src, Ty* sav, Long size,
 }
 
 // Replace src with its global sum. Uvm selects MPI placement from src, with
-// host staging for UVM data. A matching host or device buffer is summed directly.
+// host staging for UVM data. A matching host or device buffer is summed
+// directly.
 template <typename Ty>
 void sum_all_size(Ty* src, Long size, MemType mpi_memory = MemType::Uvm,
                   const MPI_Comm* commp = nullptr)

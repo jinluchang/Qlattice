@@ -666,7 +666,8 @@ struct Nab_distribute {
   {
     TIMER("Reduce Nab");
     if (mxyz != 1) {
-      sum_all_size(&NabL[0], NabN.data(), bufN * NabL_size, MemType::Acc, &xyz_comm);
+      sum_all_size(&NabL[0], NabN.data(), bufN * NabL_size, MemType::Acc,
+                   &xyz_comm);
     } else {
       cpy_data_thread(NabN.data(), &NabL[0], bufN * NabL_size, 1);
       /// #ifdef QLAT_USE_ACC

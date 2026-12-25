@@ -154,7 +154,7 @@ qacc RealDD fabsT(RealDD& a)
 {
   const double high = a.Y();
   const double low = a.X();
-
+  //
   if (high == 0.0 && low == 0.0) {
     return RealDD(0.0);
   }
@@ -215,21 +215,21 @@ qacc RealD __Dmul_rn(RealD x, RealD y)
 #endif
   return x * y;
 #endif
-//#if defined(__HIP_DEVICE_COMPILE__)
-//#pragma clang fp contract(off)
-//  return x * y;
-//#elif !defined(__CUDA_ARCH__) && !defined(__HIP_ARCH__)
-//  return x * y;
-//  // return fmul(x, y);
-//#else
-//  return __dmul_rn(x, y);
-//#endif
-//#if !defined(__CUDA_ARCH__) && !defined(__HIP_ARCH__)
-//  return x * y;
-//  // return fmul(x, y);
-//#else
-//  return __dmul_rn(x, y);
-//#endif
+  // #if defined(__HIP_DEVICE_COMPILE__)
+  // #pragma clang fp contract(off)
+  //   return x * y;
+  // #elif !defined(__CUDA_ARCH__) && !defined(__HIP_ARCH__)
+  //   return x * y;
+  //   // return fmul(x, y);
+  // #else
+  //   return __dmul_rn(x, y);
+  // #endif
+  // #if !defined(__CUDA_ARCH__) && !defined(__HIP_ARCH__)
+  //   return x * y;
+  //   // return fmul(x, y);
+  // #else
+  //   return __dmul_rn(x, y);
+  // #endif
 }
 
 qacc RealDD RealDD::operator+=(RealDD b)
@@ -271,7 +271,7 @@ qacc RealDD RealDD::operator+=(RealDD b)
   //
   a.y = e = t4 + t3;
   //
-  //a.x = t3 + (e - t4);
+  // a.x = t3 + (e - t4);
   a.x = t3 + (t4 - e);
   //
   return *this;

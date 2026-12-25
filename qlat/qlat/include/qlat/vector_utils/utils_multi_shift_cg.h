@@ -572,8 +572,8 @@ template <typename T, typename U, typename Layout, typename Scalar>
 qacc auto mscg_search_update_impl(T residual, T old, Scalar z, Scalar beta, int)
     -> decltype(Layout::krylov_arithmetic, T{})
 {
-  using Scalar = decltype(T{}.real());
-  return Scalar(z) * residual + Scalar(beta) * old;
+  using Elem = decltype(T{}.real());
+  return Elem(z) * residual + Elem(beta) * old;
 }
 template <typename T, typename U, typename Layout, typename Scalar>
 qacc T mscg_search_update_impl(T residual, T old, Scalar z, Scalar beta, long)
@@ -2233,7 +2233,7 @@ struct multi_shift_cg {
     // Launch one shifted-vector replay for the pending temporal history.
     auto launch_shift_window = [&](Int steps) {
       TIMERB("mcg shifted replay");
-
+//
 #ifdef QLAT_USE_ACC
       if (J <= 1) return;
       w.replay_work.clear();

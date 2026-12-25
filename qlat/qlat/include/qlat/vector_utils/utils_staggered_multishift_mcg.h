@@ -52,8 +52,8 @@ namespace qlat
   # Set before constructing qinv. Unset/0 disables splitting.
   export qlat_mcg_split_mass_threshold=0.05
 
-  # Batched RHS, temporal window scaled by the number of shifts, caller-specified iteration limit.
-  export qlat_mcg_temporal_batch_factor=1
+  # Batched RHS, temporal window scaled by the number of shifts,
+  caller-specified iteration limit. export qlat_mcg_temporal_batch_factor=1
   export qlat_mcg_single_rhs=0
   export qlat_mcg_max_temporal_batch=0
   export qlat_mcg_validate_config=1
@@ -229,10 +229,12 @@ inline Int resolve_staggered_mcg_temporal_batch(Int requested, size_t shifts,
   if (requested == 0 && shifts > 1) {
     const double factor = staggered_mcg_temporal_batch_factor();
     if (!std::isfinite(factor) || factor <= 0)
-      throw std::invalid_argument("qlat_mcg_temporal_batch_factor must be finite and positive");
+      throw std::invalid_argument(
+          "qlat_mcg_temporal_batch_factor must be finite and positive");
     const double scaled = std::floor(double(shifts) * factor);
     if (scaled > std::numeric_limits<Int>::max())
-      throw std::invalid_argument("qlat_mcg_temporal_batch_factor yields a batch exceeding Int");
+      throw std::invalid_argument(
+          "qlat_mcg_temporal_batch_factor yields a batch exceeding Int");
     window = std::max<Int>(1, Int(scaled));
   }
 #endif
@@ -1716,8 +1718,7 @@ struct StaggeredMCGCorrection {
       }
       sources[h]->field = reference(sources[h]->data.data());
       auto& b = sources[h]->field;
-      cpy_GPU(sources[h]->data.data(), src[h], L, 1, 1,
-              QFALSE);
+      cpy_GPU(sources[h]->data.data(), src[h], L, 1, 1, QFALSE);
       scale[h] = 1;
       if (p.solver_normalization == QUDA_SOURCE_NORMALIZATION) {
         source_norm[h] = std::sqrt(double(quda::blas::norm2(b)));
@@ -1739,8 +1740,7 @@ struct StaggeredMCGCorrection {
         p.secs = p.gflops = 0;
         {
           quda::pushProfile timer(profile, &p);
-          cpy_GPU(solution.data(), res[j * src.size() + h], L, 1, 1,
-                  QFALSE);
+          cpy_GPU(solution.data(), res[j * src.size() + h], L, 1, 1, QFALSE);
           if (p.solver_normalization == QUDA_SOURCE_NORMALIZATION)
             quda::blas::ax(scale[h], x);
           quda::cvector_ref<quda::ColorSpinorField> out(x);
@@ -1752,8 +1752,7 @@ struct StaggeredMCGCorrection {
           if (p.solver_normalization == QUDA_SOURCE_NORMALIZATION) {
             quda::blas::ax(source_norm[h], x);
           }
-          cpy_GPU(res[j * src.size() + h], solution.data(), L, 1, 1,
-                  QFALSE);
+          cpy_GPU(res[j * src.size() + h], solution.data(), L, 1, 1, QFALSE);
         }
         seconds += p.secs;
         gflops += p.gflops;
@@ -2616,8 +2615,7 @@ inline void log_staggered_mcg_type(quda_inverter& qinv,
   double seconds = stats.seconds;
   glb_max(seconds);
   double cost = stats.gflops;
-  if (stats.type == 3 || stats.type == 4)
-    sum_all_size(&cost, 1, MemType::Cpu);
+  if (stats.type == 3 || stats.type == 4) sum_all_size(&cost, 1, MemType::Cpu);
   if (stats.type == 6)
     qmessage(
         "  Donec : %ld batch iter + 0 cor / %.6f secs; Cost %.6f GFLOP; type=6 "

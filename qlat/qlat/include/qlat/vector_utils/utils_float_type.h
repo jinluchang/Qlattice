@@ -344,7 +344,8 @@ void clear_qv(qlat::vector<Ty>& G, QBOOL dummy = QTRUE)
 }
 
 template <typename Ty>
-inline std::uint64_t quick_checksum_hash(const Ty* buf, size_t count, MemType memory)
+inline std::uint64_t quick_checksum_hash(const Ty* buf, size_t count,
+                                         MemType memory)
 {
   if (count == 0) return 0;
   constexpr size_t block_size = 11;
@@ -355,7 +356,7 @@ inline std::uint64_t quick_checksum_hash(const Ty* buf, size_t count, MemType me
   const size_t stride = (count / rows) * sizeof(Ty);
   std::uint64_t block_power = 1;
   for (size_t j = 0; j < width; ++j) block_power *= base;
-
+  //
   const auto* bytes = reinterpret_cast<const unsigned char*>(buf);
   std::array<std::uint64_t, samples> host_partials;
   auto* partials = host_partials.data();
@@ -369,17 +370,20 @@ inline std::uint64_t quick_checksum_hash(const Ty* buf, size_t count, MemType me
 #endif
   qmem_for(row, rows, memory, {
     std::uint64_t hash = 0;
-    for (size_t j = 0; j < width; ++j) hash = hash * base + bytes[row * stride + j];
+    for (size_t j = 0; j < width; ++j)
+      hash = hash * base + bytes[row * stride + j];
     // Weight each block by the number of sampled bytes that follow it.
     for (Int j = row + 1; j < rows; ++j) hash *= block_power;
     partials[row] = hash;
   });
-
+  //
   std::uint64_t hash = 0;
 #ifdef QLAT_USE_ACC
   if (on_device) {
-    reduce_T_global6<std::uint64_t, true>(partials, partials + rows, rows, 1, 32, 1);
-    qacc_Errchk(qacc_Memcpy(&hash, partials + rows, sizeof(hash), qacc_MemcpyDeviceToHost));
+    reduce_T_global6<std::uint64_t, true>(partials, partials + rows, rows, 1,
+                                          32, 1);
+    qacc_Errchk(qacc_Memcpy(&hash, partials + rows, sizeof(hash),
+                            qacc_MemcpyDeviceToHost));
     return hash;
   }
 #endif

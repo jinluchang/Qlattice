@@ -9,8 +9,8 @@
 /////Reference
 /// https://developer.download.nvidia.com/assets/cuda/files/reduction.pdf
 
-#include <qlat/qcd.h>
 #include <qlat-utils/cache.h>
+#include <qlat/qcd.h>
 
 #include "utils_float_type.h"
 
@@ -383,7 +383,8 @@ inline auto& get_reduce_vec_cache()
 {
   // The Qlattice allocator must outlive the cached vector.
   (void)get_mem_cache(MemType::Acc);
-  static Cache<int, std::pair<int, vector<unsigned char>>> cache("vector_reduce", 0);
+  static Cache<int, std::pair<int, vector<unsigned char>>> cache(
+      "vector_reduce", 0);
   return cache;
 }
 
@@ -414,8 +415,9 @@ inline const auto& reduce_vec_launch_settings()
 {
   static const auto settings = std::make_pair(
       std::clamp<Long>(get_env_long_default("q_acc_num_threads", 32), 32, 1024),
-      std::clamp<Long>(get_env_long_default("q_reduce_vec_first_pass_threads", 8192), 32,
-                       0xffff'ffffL));
+      std::clamp<Long>(
+          get_env_long_default("q_reduce_vec_first_pass_threads", 8192), 32,
+          0xffff'ffffL));
   return settings;
 }
 #endif
@@ -447,11 +449,13 @@ void reduce_vecs(const Ty* src, Ty* res, const Long n, const Int nv,
       qacc_ErrCheck(qacc_StreamSynchronize(nullptr));
       return;
     }
-
+    //
     const auto [preferred, budget] = reduce_vec_launch_settings();
     Long threads = 32;
     while (2 * threads <= std::min(preferred, budget)) threads *= 2;
-    const auto ceil_div = [](Long length, Long divisor) { return 1 + (length - 1) / divisor; };
+    const auto ceil_div = [](Long length, Long divisor) {
+      return 1 + (length - 1) / divisor;
+    };
     Long blocks = std::min(budget / threads, ceil_div(n, threads));
     Long middle = 0;
     if (ceil_div(n, 256) > budget) {
@@ -466,19 +470,21 @@ void reduce_vecs(const Ty* src, Ty* res, const Long n, const Int nv,
       qacc_ErrCheck(qacc_StreamSynchronize(nullptr));
       return;
     }
-
+    //
     vector<Ty> temporary_device(MemType::Acc), temporary_uvm(MemType::Uvm);
-    Ty* scratch = finish_on_cpu && middle == 0
-        ? reduce_vec_scratch(blocks * nv, MemType::Uvm, temporary_uvm)
-        : reduce_vec_scratch((blocks + (finish_on_cpu ? 0 : middle)) * nv,
-                             MemType::Acc, temporary_device);
-
+    Ty* scratch =
+        finish_on_cpu && middle == 0
+            ? reduce_vec_scratch(blocks * nv, MemType::Uvm, temporary_uvm)
+            : reduce_vec_scratch((blocks + (finish_on_cpu ? 0 : middle)) * nv,
+                                 MemType::Acc, temporary_device);
+    //
     reduce_T_global6<Ty, true, false>(src, scratch, n, nv, threads, blocks);
     if (middle > 0) {
-      Ty* next = finish_on_cpu
-          ? reduce_vec_scratch(middle * nv, MemType::Uvm, temporary_uvm)
-          : scratch + blocks * nv;
-      reduce_T_global6<Ty, true, false>(scratch, next, blocks, nv, threads, middle);
+      Ty* next = finish_on_cpu ? reduce_vec_scratch(middle * nv, MemType::Uvm,
+                                                    temporary_uvm)
+                               : scratch + blocks * nv;
+      reduce_T_global6<Ty, true, false>(scratch, next, blocks, nv, threads,
+                                        middle);
       scratch = next;
       blocks = middle;
     }
@@ -489,8 +495,10 @@ void reduce_vecs(const Ty* src, Ty* res, const Long n, const Int nv,
       for (Int row = 0; row < nv; ++row) {
         Ty sum{};
         for (Long i = 0; i < blocks; ++i) sum += scratch[row * blocks + i];
-        if constexpr (overwrite) res[row] = sum;
-        else res[row] += sum;
+        if constexpr (overwrite)
+          res[row] = sum;
+        else
+          res[row] += sum;
       }
     }
 #endif
