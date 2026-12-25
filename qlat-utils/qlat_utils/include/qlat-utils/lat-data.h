@@ -57,9 +57,10 @@ struct API LatDataT {
   T* data();
   const T* data() const;
   //
-  // CPU-accessible memory view of the payload.  Only Cpu and Both memory are
-  // accepted; other memory types throw std::invalid_argument with a
-  // "ValueError: DataView: ..." tag.  The view is non-owning.
+  // Host-accessible memory view of the payload.  Cpu, Both (via its Cpu side)
+  // and legacy compatibility Uvm are accepted; Acc/Comm/CommAcc throw
+  // std::invalid_argument with a "ValueError: DataView: ..." tag.  The view is
+  // non-owning.
   DataView view();
   //
   DataView view() const;
@@ -70,7 +71,9 @@ struct API LatDataT {
 // The handle carries the authoritative seven-way dtype (DataType, defined in
 // <qlat-utils/data-type.h>, included above) and the canonical element payload
 // (complex elements stored as ComplexD/ComplexF).  All file I/O goes through
-// this handle.
+// this handle.  Payloads are host-only Cpu storage (no set_mem_type /
+// get_mem_type): construction, copy assignment, cast, save/load and MPI
+// operations stage legacy non-Cpu input (Uvm/Both/Acc) into Cpu storage.
 
 using LatDataPayload =
     std::variant<LatDataT<ComplexD>, LatDataT<RealD>, LatDataT<ComplexF>,
@@ -100,12 +103,15 @@ struct API LatData {
   //
   LatData& operator=(const LatData& other);
   //
-  LatData& operator=(LatData&& other) noexcept;
+  // A destination with live host view pins rejects replacement (tagged
+  // BufferError); view operations themselves live on the payload vector.
+  LatData& operator=(LatData&& other);
   //
   // Bridge from an element-tagged container.  T is one of the whitelisted
   // element types (ComplexD, RealD, ComplexF, RealF, Long, Int, Char); it
   // determines the dtype, so no dtype argument is needed.  Logical metadata and
-  // the shape/payload invariants are validated.
+  // the shape/payload invariants are validated, and the resulting LatData
+  // payload is a Cpu copy (legacy non-Cpu input is staged from its host side).
   template <typename T>
   static LatData from_typed(const LatDataT<T>& ld);
   //
@@ -128,6 +134,17 @@ struct API LatData {
   DataView view();
   //
   DataView view() const;
+  //
+  // Host-view pins.  The count lives on the payload vector's shared Memory
+  // slot (so aliases of the same storage share it) and is used by the Python
+  // buffer protocol: acquire_view()/release_view() bracket each live buffer
+  // export, get_view_count() reports the count, and assert_no_host_views()
+  // throws a tagged BufferError when any host view is live.  LatData is
+  // host-only and has no set_mem_type.
+  Long get_view_count() const;
+  void acquire_view() const;
+  void release_view() const;
+  void assert_no_host_views(const char* operation) const;
   //
   // View-safe metadata replacement: changes only info/names/labels and
   // preserves the existing payload storage (and thus live raw views).  The

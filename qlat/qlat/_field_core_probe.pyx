@@ -10,5 +10,5 @@ def probe_field_core(FieldCore f):
     return (
         core.xx.is_initialized(),
         int(core.xx.get_multiplicity()),
-        int(core.view_count),
+        int(core.xx.get_view_count()),
     )

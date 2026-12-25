@@ -147,6 +147,57 @@ struct CurrentMoments {
 
 using CurrentMomentsWilsonMatrix = CurrentMoments<WilsonMatrix>;
 
+namespace hlbl_contract_detail
+{  //
+
+template <typename M>
+qacc array<M, 3> get_selected_points_prefix3(const SelectedPointsT<M>& sp,
+                                             const Long idx)
+// Read the first three elements of selected point `idx` without changing the
+// container's memory type.  Host reads are staged element-by-element through
+// the existing host helpers; device code reads the (Acc) payload directly.
+{
+  array<M, 3> ret;
+#ifdef QLAT_IN_ACC
+  for (Int k = 0; k < 3; ++k) {
+    qassert(0 <= k and k < sp.multiplicity);
+    ret[k] = sp.get_elem(idx, k);
+  }
+#else
+  qassert(3 <= sp.multiplicity);
+  const Long offset = idx * sp.multiplicity;
+  for (Int k = 0; k < 3; ++k) {
+    ret[k] = contract_field_detail::get_vector_elem_host(sp.points, offset + k);
+  }
+#endif
+  return ret;
+}
+
+template <typename M>
+qacc M get_selected_points_scalar(const SelectedPointsT<M>& sp, const Long idx)
+// Read a multiplicity-1 selected point scalar, staging on the host when
+// needed; device code reads the (Acc) payload directly.
+{
+#ifdef QLAT_IN_ACC
+  return sp.get_elem(idx);
+#else
+  return contract_field_detail::get_psel_elem_host(sp, idx);
+#endif
+}
+
+qacc Coordinate get_psel_coordinate(const PointsSelection& psel, const Long idx)
+// Read `psel[idx]`, staging the coordinate metadata on the host when needed;
+// device code reads the (Acc) payload directly.
+{
+#ifdef QLAT_IN_ACC
+  return psel[idx];
+#else
+  return contract_field_detail::get_vector_elem_host(psel.xgs, idx);
+#endif
+}
+
+}  // namespace hlbl_contract_detail
+
 template <typename M>
 qacc array<M, 3> simple_moment(const CurrentMoments<M>& cm,
                                const CoordinateD& ref,
@@ -156,6 +207,15 @@ qacc array<M, 3> simple_moment(const CurrentMoments<M>& cm,
       std::max(total_site[0], std::max(total_site[1], total_site[2]));
   array<M, 3> ret;
   set_zero(ret);
+#ifndef QLAT_IN_ACC
+  // Host-only staging of the small per-site moment payload; Cpu/Both alias
+  // the source (Both syncs to Cpu), Acc is copied once.  The source memory
+  // type is left unchanged.
+  HostReadView<array<M, 3 * 3>> cm_d_host(cm.d);
+  const array<M, 3 * 3>* cm_d = cm_d_host.data();
+#else
+  const vector<array<M, 3 * 3>>& cm_d = cm.d;
+#endif
   for (Int x = 0; x < lsize; ++x) {
     for (Int i = 0; i < 3; ++i) {
       for (Int j = 0; j < 3; ++j) {
@@ -168,7 +228,7 @@ qacc array<M, 3> simple_moment(const CurrentMoments<M>& cm,
           }
           ret[i] += (ComplexD)(0.5 * epsilon_tensor_acc(i, j, k) *
                                smod_sym(x - ref[j], (RealD)total_site[j])) *
-                    cm.d[x][3 * j + k];
+                    cm_d[x][3 * j + k];
         }
       }
     }
@@ -184,11 +244,14 @@ qacc array<M, 3> simple_moment_with_contact_subtract(
     const Long idx)
 // subtract over weighting due to sparsening for both xg_z and xg_op.
 {
-  const Coordinate xg_op = psel_d[idx];
-  const RealD prob = psel_d_prob_xy.get_elem(idx);
+  const Coordinate xg_op =
+      hlbl_contract_detail::get_psel_coordinate(psel_d, idx);
+  const RealD prob =
+      hlbl_contract_detail::get_selected_points_scalar(psel_d_prob_xy, idx);
   const RealD weight = 1.0 / prob;
   const RealD sub_coef = 1.0 - weight;
-  const ConstVector<M> cv = current.get_elems_const(idx);
+  const array<M, 3> cv =
+      hlbl_contract_detail::get_selected_points_prefix3(current, idx);
   array<M, 3> ret = simple_moment(cm, ref, total_site);
   for (Int i = 0; i < 3; ++i) {
     for (Int j = 0; j < 3; ++j) {

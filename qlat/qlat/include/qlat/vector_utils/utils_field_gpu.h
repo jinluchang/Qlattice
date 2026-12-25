@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include <utility>
+
 #include "utils_vector_GPU.h"
 
 /*
@@ -117,11 +119,20 @@ struct API FieldG : FieldT<M> {
     }
     field_gpu.resize(n, GPU);
     if (copy_data) {
+      // Copy from the base field side selected by its memory type (the Cpu
+      // default, Acc, or legacy Uvm), into the field_gpu target side.
+      const MemType src_type = FieldT<M>::field.get_mem_type();
 #ifdef QLAT_USE_ACC
-      cpy_GPU(field_gpu.p, (M*)FieldT<M>::field.memory_view.data_acc(), n, GPU,
-              1);
+      if (is_device_accessible(src_type)) {
+        cpy_GPU(field_gpu.p, (M*)FieldT<M>::field.memory_view.data_acc(), n,
+                GPU, 1);
+      } else {
+        cpy_GPU(field_gpu.p, (M*)FieldT<M>::field.memory_view.data(), n, GPU,
+                0);
+      }
 #else
-      cpy_GPU(field_gpu.p, (M*)FieldT<M>::field.memory_view.data(), n, GPU, 1);
+      (void)src_type;
+      cpy_GPU(field_gpu.p, (M*)FieldT<M>::field.memory_view.data(), n, GPU, 0);
 #endif
     }
     set_ghost_field_pointer();
@@ -154,7 +165,8 @@ struct API FieldG : FieldT<M> {
     FieldT<M>::set_mem_type(mem_type);
     FieldG<M>* self = const_cast<FieldG<M>*>(this);
     if (self->FieldT<M>::initialized and self->field_gpu.p != NULL) {
-      self->field_gpu.p = (M*)self->FieldT<M>::field.memory_view.get_storage_p();
+      self->field_gpu.p =
+          (M*)self->FieldT<M>::field.memory_view.get_storage_p();
       self->field_gpu.n = (size_t)self->FieldT<M>::field.size();
       const MemType eff = get_eff_mem_type(mem_type);
       self->field_gpu.GPU =
@@ -188,8 +200,9 @@ struct API FieldG : FieldT<M> {
     bool need_init = false;
     if (FieldT<M>::initialized) {
       Qassert(field_gpu.GPU == GPU);
-      if (FieldT<M>::geo() != geo_ or FieldT<M>::multiplicity != multiplicity_ or
-          field_gpu.GPU != GPU or mem_order_ != mem_order) {
+      if (FieldT<M>::geo() != geo_ or
+          FieldT<M>::multiplicity != multiplicity_ or field_gpu.GPU != GPU or
+          mem_order_ != mem_order) {
         need_init = true;
       } else {
         // check parameters
@@ -221,9 +234,8 @@ struct API FieldG : FieldT<M> {
     Qassert(f.get_mem_type() != MemType::Both);
     clear_copy();
     FieldT<M>::init(f);
-    if (FieldT<M>::field.get_mem_type() != get_default_mem_type()) {
-      FieldT<M>::field.set_mem_type(get_default_mem_type());
-    }
+    // Keep the payload memory type (default Cpu is expected); set_ghost_field
+    // copies from the side selected by it.
     set_ghost_field(GPU, true);
     mem_order = mem_order_;
   }
@@ -278,11 +290,16 @@ struct API FieldG : FieldT<M> {
       Nd = size;
     }
     Qassert(offset + Nd <= src.field.size());
+    // Derive the field_gpu side from the source payload type (default Cpu,
+    // Acc, or legacy Uvm) instead of assuming an accelerator source.
+    const MemType eff = get_eff_mem_type(src.get_mem_type());
+    const QMEM src_gpu =
+        eff == MemType::Acc ? QMGPU : (eff == MemType::Uvm ? QMSYNC : QMCPU);
     clear_copy();
     copy_geo_box_both(FieldT<M>::geo, src.geo);
     field_gpu.p = &p[offset];
     field_gpu.n = Nd;
-    field_gpu.GPU = QMGPU;
+    field_gpu.GPU = src_gpu;
     field_gpu.is_copy = true;
     mem_order = mem_order_;
     set_ghost_field_pointer();
@@ -296,7 +313,27 @@ struct API FieldG : FieldT<M> {
   }
 
   void set_zero() { field_gpu.set_zero(); }
-  FieldG<M>& operator=(FieldG<M>&&) noexcept = default;
+  FieldG<M>& operator=(FieldG<M>&& f)
+  // Move assignment through the view-safe base assignment.  The base
+  // FieldT::operator= preflights live host views before replacing storage;
+  // keeping noexcept here would turn a refused assignment into
+  // std::terminate.  Move field_gpu as alias metadata (never as a deep copy).
+  {
+    if (this == &f) {
+      return *this;
+    }
+    static_cast<FieldT<M>&>(*this) = std::move(static_cast<FieldT<M>&>(f));
+    field_gpu.clear_copy();
+    field_gpu.p = f.field_gpu.p;
+    field_gpu.n = f.field_gpu.n;
+    field_gpu.GPU = f.field_gpu.GPU;
+    field_gpu.is_copy = true;
+    f.field_gpu.p = NULL;
+    f.field_gpu.n = 0;
+    f.field_gpu.is_copy = true;
+    mem_order = f.mem_order;
+    return *this;
+  }
   //
 };
 
@@ -352,7 +389,8 @@ struct API SelectedFieldG : SelectedFieldT<M> {
           p == NULL ? 0 : bytes, target, p == NULL ? 1 : alignof(M));
       SelectedFieldT<M>::field.n = p == NULL ? 0 : n;
       if (p != NULL) {
-        void* const dst_p = SelectedFieldT<M>::field.memory_view.get_storage_p();
+        void* const dst_p =
+            SelectedFieldT<M>::field.memory_view.get_storage_p();
         Qassert(dst_p != NULL);
         MemoryView::sync_bank();
         copy_mem(dst_p, target, p, target, bytes);
@@ -383,12 +421,19 @@ struct API SelectedFieldG : SelectedFieldT<M> {
     }
     field_gpu.resize(n, GPU);
     if (copy_data) {
+      const MemType src_type = SelectedFieldT<M>::field.get_mem_type();
 #ifdef QLAT_USE_ACC
-      cpy_GPU(field_gpu.p, (M*)SelectedFieldT<M>::field.memory_view.data_acc(),
-              n, GPU, 1);
+      if (is_device_accessible(src_type)) {
+        cpy_GPU(field_gpu.p,
+                (M*)SelectedFieldT<M>::field.memory_view.data_acc(), n, GPU, 1);
+      } else {
+        cpy_GPU(field_gpu.p, (M*)SelectedFieldT<M>::field.memory_view.data(), n,
+                GPU, 0);
+      }
 #else
+      (void)src_type;
       cpy_GPU(field_gpu.p, (M*)SelectedFieldT<M>::field.memory_view.data(), n,
-              GPU, 1);
+              GPU, 0);
 #endif
     }
     set_ghost_field_pointer();
@@ -526,7 +571,27 @@ struct API SelectedFieldG : SelectedFieldT<M> {
       self->field_gpu.is_copy = true;
     }
   }
-  SelectedFieldG<M>& operator=(SelectedFieldG<M>&&) noexcept = default;
+  SelectedFieldG<M>& operator=(SelectedFieldG<M>&& sf)
+  // Same view-safe move contract as FieldG: SelectedFieldT::operator=
+  // preflights the base payload, selection and geometry; field_gpu is moved
+  // as alias metadata so no deep copy or termination occurs.
+  {
+    if (this == &sf) {
+      return *this;
+    }
+    static_cast<SelectedFieldT<M>&>(*this) =
+        std::move(static_cast<SelectedFieldT<M>&>(sf));
+    field_gpu.clear_copy();
+    field_gpu.p = sf.field_gpu.p;
+    field_gpu.n = sf.field_gpu.n;
+    field_gpu.GPU = sf.field_gpu.GPU;
+    field_gpu.is_copy = true;
+    sf.field_gpu.p = NULL;
+    sf.field_gpu.n = 0;
+    sf.field_gpu.is_copy = true;
+    mem_order = sf.mem_order;
+    return *this;
+  }
   //
 };
 

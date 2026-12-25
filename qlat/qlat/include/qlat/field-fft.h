@@ -3,6 +3,7 @@
 #include <fftw3.h>
 #include <qlat/core.h>
 #include <qlat/field-shuffle.h>
+#include <qlat/field.h>
 #include <qlat/utils-coordinate.h>
 #include <qlat/vector_utils/utils_FFT_GPU.h>
 
@@ -42,6 +43,12 @@ FftComplexFieldPlan& get_fft_plan(const Geometry& geo, const Int mc,
 // element type and multiplicity.
 // Normalization (1/sqrt(prod total_site[dir])) is applied inside this entry
 // when is_normalizing is true.
+// Memory policy: FFT is a GPU-kernel compute operation under the approved
+// policy.  On CUDA/HIP builds every Cpu input is converted in place to Acc
+// with ensure_acc (a Both input stays Both and is synced on its Acc side;
+// legacy Uvm inputs keep the compatibility owned-copy path into Acc work
+// storage) and every output is Acc; CPU-only builds keep Cpu inputs and
+// outputs.
 API void fft_complex_fields(std::vector<Field>& vec,
                             const std::vector<Int>& fft_dirs,
                             const std::vector<bool>& fft_is_forwards,
@@ -50,8 +57,13 @@ API void fft_complex_fields(std::vector<Field>& vec,
 template <typename M>
 void fft_complex_field_dir(FieldT<M>& field1, const FieldT<M>& field,
                            const Int dir, const bool is_forward)
+// Legacy single-direction FFT (host FFTW shuffle plan).  Compute policy:
+// convert the input to Acc in place with ensure_acc and initialize the output
+// as Acc on CUDA/HIP builds (Cpu on CPU-only builds), keeping the host
+// FFTW copy loops valid through HostFieldRead/with_host_field staging.
 {
   TIMER("fft_complex_field_dir");
+  ensure_acc(field);
   const Geometry geo = geo_resize(field.geo());
   const Int multiplicity = field.multiplicity;
   const Int mc = multiplicity * sizeof(M) / sizeof(ComplexD);
@@ -68,29 +80,36 @@ void fft_complex_field_dir(FieldT<M>& field1, const FieldT<M>& field,
   std::vector<FieldT<M>> fft_fields;
   shuffle_field(fft_fields, field, sp);
   field1.init();
+  // Fresh compute output: initialize the empty output as Acc on CUDA/HIP
+  // builds (an in-place target may have arrived as Both and must not keep the
+  // dual label); CPU-only builds keep the Cpu label.
+  init_for_compute(field1);
   ComplexD* fftdatac =
       (ComplexD*)fftw_malloc(nc_size * sizec * sizeof(ComplexD));
-#pragma omp parallel for
+  // The copy loops stage host reads/writes through HostFieldRead /
+  // with_host_field, which may allocate Cpu staging for Acc fields; keep the
+  // loops serial so the shared memory-bank operations stay thread-safe.
   for (Int i = 0; i < (int)fft_fields.size(); ++i) {
-    if (not(get_data_size(fft_fields[i]) == nc_size * (int)sizeof(ComplexD))) {
+    HostFieldRead<FieldT<M>> read_field(fft_fields[i]);
+    const FieldT<M>& f = read_field.get();
+    if (not(get_data_size(f) == nc_size * (int)sizeof(ComplexD))) {
       displayln(fname +
                 ssprintf(": get_data_size=%d ; nc_size*sizeof(ComplexD)=%d",
-                         get_data_size(fft_fields[i]),
-                         nc_size * (int)sizeof(ComplexD)));
-      qassert(get_data_size(fft_fields[i]) == nc_size * (int)sizeof(ComplexD));
+                         get_data_size(f), nc_size * (int)sizeof(ComplexD)));
+      qassert(get_data_size(f) == nc_size * (int)sizeof(ComplexD));
     }
     std::memcpy((void*)&fftdatac[nc_size * i],
-                (void*)get_data(fft_fields[i]).data(),
-                get_data_size(fft_fields[i]));
+                (const void*)get_data_const(f).data(), get_data_size(f));
   }
   {
     TIMER("fft_complex_field_dir-fftw");
     fftw_execute_dft(fftplan, (fftw_complex*)fftdatac, (fftw_complex*)fftdatac);
   }
-#pragma omp parallel for
   for (Int i = 0; i < (int)fft_fields.size(); ++i) {
-    std::memcpy((void*)get_data(fft_fields[i]).data(),
-                (void*)&fftdatac[nc_size * i], get_data_size(fft_fields[i]));
+    with_host_field(fft_fields[i], [&](FieldT<M>& f) {
+      std::memcpy((void*)get_data(f).data(),
+                  (const void*)&fftdatac[nc_size * i], get_data_size(f));
+    });
   }
   fftw_free(fftdatac);
   field1.init(geo, multiplicity);
@@ -108,7 +127,7 @@ template <typename M>
 void fft_complex_field(FieldT<M>& field, const bool is_forward = true)
 {
   TIMER_FLOPS("fft_complex_field");
-  timer.flops += get_data_const(field).data_size() * get_num_node();
+  timer.flops += get_data_size(field) * get_num_node();
   // forward compute
   // field(k) <- \sum_{x} exp( - ii * 2 pi * k * x ) field(x)
   // backwards compute
@@ -122,7 +141,7 @@ template <typename M>
 void fft_complex_field_spatial(FieldT<M>& field, const bool is_forward = true)
 {
   TIMER_FLOPS("fft_complex_field_spatial");
-  timer.flops += get_data_const(field).data_size() * get_num_node();
+  timer.flops += get_data_size(field) * get_num_node();
   // forward compute
   // field(k) <- \sum_{x} exp( - ii * 2 pi * k * x ) field(x)
   // backwards compute
@@ -167,9 +186,13 @@ void fft_complex_fields(std::vector<HandleGeneric<FieldT<M>>>& vec,
   }
   if (use_plan == 0) {
     for (Long i = 0; i < n_field; ++i) {
-      FieldT<M> ft;
       for (Long k = 0; k < (Long)fft_dirs.size(); ++k) {
-        ft = vec[i]();
+        // Fresh host copy of the current input: init(source) adopts the
+        // input's memory type and deep-copies without relying on a cross-type
+        // assignment.  fft_complex_field_dir then converts the real target
+        // vec[i]() and its input in place to Acc on GPU builds.
+        FieldT<M> ft;
+        ft.init(vec[i]());
         const Int fft_dir = fft_dirs[k];
         const bool is_forward = fft_is_forwards[k];
         fft_complex_field_dir(vec[i](), ft, fft_dir, is_forward);

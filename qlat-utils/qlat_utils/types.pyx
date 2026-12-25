@@ -131,6 +131,53 @@ cdef class Buffer:
 
 ### -------------------------------------------------------------------
 
+# MemType name parsing helpers.  They accept both the C++ MemType names
+# (Cpu, Acc, Uvm, Both, Comm, CommAcc) and the lowercase show() spellings
+# (cpu, acc, uvm, both, comm, comm_acc), case-insensitively and ignoring
+# underscores.  No whitespace trimming is performed.
+
+cpdef cqlat_utils.MemType parse_mem_type_name(object mem_type) except *:
+    cdef str name
+    cdef str normalized
+    if not isinstance(mem_type, str):
+        raise TypeError(
+            "set_mem_type: mem_type must be a str, got %s"
+            % type(mem_type).__name__)
+    name = mem_type
+    normalized = name.lower().replace("_", "")
+    if normalized == "cpu":
+        return cc.MemType.Cpu
+    if normalized == "acc":
+        return cc.MemType.Acc
+    if normalized == "uvm":
+        return cc.MemType.Uvm
+    if normalized == "both":
+        return cc.MemType.Both
+    if normalized == "comm":
+        return cc.MemType.Comm
+    if normalized == "commacc":
+        return cc.MemType.CommAcc
+    raise ValueError(
+        "set_mem_type: invalid mem_type %r; expected one of Cpu, Acc, Uvm, "
+        "Both, Comm, CommAcc" % (name,))
+
+cpdef str mem_type_to_name(cqlat_utils.MemType mem_type):
+    if mem_type == cc.MemType.Cpu:
+        return "cpu"
+    if mem_type == cc.MemType.Acc:
+        return "acc"
+    if mem_type == cc.MemType.Uvm:
+        return "uvm"
+    if mem_type == cc.MemType.Both:
+        return "both"
+    if mem_type == cc.MemType.Comm:
+        return "comm"
+    if mem_type == cc.MemType.CommAcc:
+        return "comm_acc"
+    raise ValueError("mem_type_to_name: invalid MemType value")
+
+### -------------------------------------------------------------------
+
 # ColorMatrix WilsonMatrix NonRelWilsonMatrix SpinMatrix WilsonVector ComplexD ComplexF RealD RealF Long Int Int64t Int32t Int8t Char
 
 cdef class FieldType:

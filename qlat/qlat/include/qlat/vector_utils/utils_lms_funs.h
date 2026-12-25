@@ -297,6 +297,13 @@ void check_nan_GPU(qlat::vector_gpu<Ty>& resTa)
   const Long Bfac = 64;
   const Long Neach = (V + Bfac - 1) / Bfac;
   qlat::vector<double> buf;
+#ifdef QLAT_USE_ACC
+  // qGPU_for runs the loop on the device side when GPU is enabled; keep the
+  // flag vector in unified memory for the host readback loop below.
+  if (GPU != 0) {
+    buf.set_mem_type(MemType::Uvm);
+  }
+#endif
   buf.resize(Neach);
   qGPU_for(ieach, Neach, GPU, {
     buf[ieach] = 0;

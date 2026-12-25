@@ -29,8 +29,10 @@ inline LatDataT<ComplexD> contract_chvp3(const SelProp& prop1,
   qassert(fsel.n_elems == prop1.n_elems);
   qassert(fsel.n_elems == prop2.n_elems);
   const Int multiplicity = 3;
+  ensure_acc(prop1);
+  ensure_acc(prop2);
   SelectedFieldT<ComplexD> chvp;
-  chvp.init(fsel, multiplicity);
+  init_for_compute(chvp, fsel, multiplicity);
   qacc_for(idx, fsel.n_elems, {
     const WilsonMatrix& wm1_x_y = prop1.get_elem(idx);
     const WilsonMatrix& wm2_x_y = prop2.get_elem(idx);
@@ -43,12 +45,14 @@ inline LatDataT<ComplexD> contract_chvp3(const SelProp& prop1,
     }
   });
   LatDataT<ComplexD> ld = mk_hvp_table(total_site);
+  HostFieldRead<SelectedFieldT<ComplexD>> chvp_host(chvp);
+  const SelectedFieldT<ComplexD>& chvp_h = chvp_host.get();
   for (Long idx = 0; idx < fsel.n_elems; ++idx) {
     const Long index = fsel.indices[idx];
     const Coordinate xl = geo.coordinate_from_index(index);
     const Coordinate xg = geo.coordinate_g_from_l(xl);
     const Int tsep = mod(xg[3] - tslice_src, total_site[3]);
-    const ConstVector<ComplexD> chvp_v = chvp.get_elems_const(idx);
+    const ConstVector<ComplexD> chvp_v = chvp_h.get_elems_const(idx);
     Vector<ComplexD> ldv = lat_data_get(ld, make_array<int>(tsep));
     ldv += chvp_v;
   }

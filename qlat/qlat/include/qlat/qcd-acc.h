@@ -7,6 +7,22 @@
 namespace qlat
 {  //
 
+// Device-side gauge helpers (`qacc`).  Every helper below reads the
+// `GaugeField` payload directly through `get_elem`; none allocates,
+// synchronizes, or changes a field's memory type.
+//
+// Preconditions:
+// - When called from a GPU kernel (`qacc_for` / `qmem_for` / another `qacc`
+//   function), the `GaugeField` operand must already have a live
+//   accelerator-side payload (`is_device_accessible`: Acc, Both/Uvm, or
+//   CommAcc when communication uses Acc on CUDA/HIP builds).  Under the
+//   approved policy, compute callers call `ensure_acc(gf)` on the operand
+//   (including const inputs) before entering the kernel.  On CPU-only builds
+//   every payload is host memory and `ensure_acc` is a no-op.
+// - Host-only callers must not pass an Acc-only or CommAcc-only field: stage
+//   a Cpu-readable payload first with `HostFieldRead`, `HostReadView`, or
+//   `with_host_field` (see qcd-utils.cpp) and pass the staged field.
+
 qacc ColorMatrix gf_get_link(const GaugeField& gf, const Coordinate& xl,
                              const Int mu)
 // mu can be negative

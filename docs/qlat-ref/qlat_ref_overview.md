@@ -248,8 +248,8 @@ The reasoning, the reproductions and the upstream status of every underlying
 
 ## Self-Checks
 
-The suite is **423 qlat-free tests in 16 test modules**, all run by default
-(**0 skipped, 0 xfailed; 226 subtests**), and needs only `numpy`.  The 18
+The suite is **444 qlat-free tests in 17 test modules**, all run by default
+(**0 skipped, 0 xfailed; 423 subtests**), and needs only `numpy`.  The 18
 former slow multi-trajectory tests now run with reduced trajectory counts, and
 `TestPackaging` resolves `meson.build` relative to the source tree and fails
 hard if it is missing (no skip fallback).  It runs under **pytest +
@@ -292,9 +292,11 @@ python3 -m pytest tests/test_cgfhmc_slow.py -v
 `tests/test_rng.py::TestValidationSurvivesOptimization` re-runs the RNG
 validation under `-O` to prove the checks survive.
 
-Measured in the fresh task-130 default Nix environment: the default xdist run
-reports **41.74 s**; serial mode (`python3 -m pytest -n 0` or
-`unittest discover`) remains supported.
+Measured in the final memory-policy build-7 direct suite: the default xdist run
+reports **444 passed, 423 subtests** in 40.76 s (default) and 41.15 s
+(cudasupport); the earlier fresh task-130 default Nix environment reported
+41.74 s; serial mode (`python3 -m pytest -n 0` or `unittest discover`) remains
+supported.
 
 Cross-checking against a live `qlat` now happens in `qlat`'s own suite —
 `qlat/tests/test_ref_parity.py` and `qlat/tests/test_ref_interface_parity.py`,

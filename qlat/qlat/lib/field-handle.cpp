@@ -54,6 +54,37 @@ SelectedPointsPayload make_selected_points_payload(
       });
 }
 
+void assert_field_handle_no_host_views(const FieldPayload& data,
+                                       const char* operation)
+// Preflight every storage container a handle payload replacement would
+// release.  Only the last reference to a viewed slot is rejected; a shared
+// destination slot can drop its reference safely.
+{
+  std::visit(
+      [&](const auto& f) { assert_field_release_no_host_views(f, operation); },
+      data);
+}
+
+void assert_selected_field_handle_no_host_views(
+    const SelectedFieldPayload& data, const char* operation)
+{
+  std::visit(
+      [&](const auto& sf) {
+        assert_selected_field_release_no_host_views(sf, operation);
+      },
+      data);
+}
+
+void assert_selected_points_handle_no_host_views(
+    const SelectedPointsPayload& data, const char* operation)
+{
+  std::visit(
+      [&](const auto& sp) {
+        assert_selected_points_release_no_host_views(sp, operation);
+      },
+      data);
+}
+
 }  // namespace
 
 Field::Field()
@@ -83,6 +114,7 @@ Field& Field::operator=(const Field& other)
     return *this;
   }
   field_detail::check_handle_metadata(other, "Field::operator=");
+  assert_field_handle_no_host_views(data, "Field::operator=");
   std::visit(
       [&](const auto& src) {
         using T = std::decay_t<decltype(src)>;
@@ -91,6 +123,17 @@ Field& Field::operator=(const Field& other)
         data = std::move(tmp);
       },
       other.data);
+  elem_type = other.elem_type;
+  return *this;
+}
+
+Field& Field::operator=(Field&& other)
+{
+  if (this == &other) {
+    return *this;
+  }
+  assert_field_handle_no_host_views(data, "Field::operator=");
+  data = std::move(other.data);
   elem_type = other.elem_type;
   return *this;
 }
@@ -104,6 +147,38 @@ void Field::set_mem_type(const MemType mem_type) const
 MemType Field::get_mem_type() const
 {
   return std::visit([](const auto& f) { return f.field.get_mem_type(); }, data);
+}
+
+void Field::acquire_view() const
+{
+  std::visit([](const auto& f) { f.field.acquire_view(); }, data);
+}
+
+void Field::release_view() const
+{
+  std::visit([](const auto& f) { f.field.release_view(); }, data);
+}
+
+Long Field::get_view_count() const
+{
+  return std::visit([](const auto& f) { return f.field.get_view_count(); },
+                    data);
+}
+
+void Field::assert_no_host_views(const char* operation) const
+{
+  std::visit([&](const auto& f) { f.field.assert_no_host_views(operation); },
+             data);
+}
+
+void Field::sync_to_cpu() const
+{
+  std::visit([](const auto& f) { f.sync_to_cpu(); }, data);
+}
+
+void Field::sync_to_acc() const
+{
+  std::visit([](const auto& f) { f.sync_to_acc(); }, data);
 }
 
 bool Field::is_initialized() const
@@ -194,6 +269,7 @@ SelectedField& SelectedField::operator=(const SelectedField& other)
     return *this;
   }
   field_detail::check_handle_metadata(other, "SelectedField::operator=");
+  assert_selected_field_handle_no_host_views(data, "SelectedField::operator=");
   std::visit(
       [&](const auto& src) {
         using T = std::decay_t<decltype(src)>;
@@ -202,6 +278,17 @@ SelectedField& SelectedField::operator=(const SelectedField& other)
         data = std::move(tmp);
       },
       other.data);
+  elem_type = other.elem_type;
+  return *this;
+}
+
+SelectedField& SelectedField::operator=(SelectedField&& other)
+{
+  if (this == &other) {
+    return *this;
+  }
+  assert_selected_field_handle_no_host_views(data, "SelectedField::operator=");
+  data = std::move(other.data);
   elem_type = other.elem_type;
   return *this;
 }
@@ -215,6 +302,38 @@ MemType SelectedField::get_mem_type() const
 {
   return std::visit([](const auto& sf) { return sf.field.get_mem_type(); },
                     data);
+}
+
+void SelectedField::acquire_view() const
+{
+  std::visit([](const auto& sf) { sf.field.acquire_view(); }, data);
+}
+
+void SelectedField::release_view() const
+{
+  std::visit([](const auto& sf) { sf.field.release_view(); }, data);
+}
+
+Long SelectedField::get_view_count() const
+{
+  return std::visit([](const auto& sf) { return sf.field.get_view_count(); },
+                    data);
+}
+
+void SelectedField::assert_no_host_views(const char* operation) const
+{
+  std::visit([&](const auto& sf) { sf.field.assert_no_host_views(operation); },
+             data);
+}
+
+void SelectedField::sync_to_cpu() const
+{
+  std::visit([](const auto& sf) { sf.sync_to_cpu(); }, data);
+}
+
+void SelectedField::sync_to_acc() const
+{
+  std::visit([](const auto& sf) { sf.sync_to_acc(); }, data);
 }
 
 bool SelectedField::is_initialized() const
@@ -325,6 +444,8 @@ SelectedPoints& SelectedPoints::operator=(const SelectedPoints& other)
     return *this;
   }
   field_detail::check_handle_metadata(other, "SelectedPoints::operator=");
+  assert_selected_points_handle_no_host_views(data,
+                                              "SelectedPoints::operator=");
   std::visit(
       [&](const auto& src) {
         using T = std::decay_t<decltype(src)>;
@@ -333,6 +454,18 @@ SelectedPoints& SelectedPoints::operator=(const SelectedPoints& other)
         data = std::move(tmp);
       },
       other.data);
+  elem_type = other.elem_type;
+  return *this;
+}
+
+SelectedPoints& SelectedPoints::operator=(SelectedPoints&& other)
+{
+  if (this == &other) {
+    return *this;
+  }
+  assert_selected_points_handle_no_host_views(data,
+                                              "SelectedPoints::operator=");
+  data = std::move(other.data);
   elem_type = other.elem_type;
   return *this;
 }
@@ -346,6 +479,38 @@ MemType SelectedPoints::get_mem_type() const
 {
   return std::visit([](const auto& sp) { return sp.points.get_mem_type(); },
                     data);
+}
+
+void SelectedPoints::acquire_view() const
+{
+  std::visit([](const auto& sp) { sp.points.acquire_view(); }, data);
+}
+
+void SelectedPoints::release_view() const
+{
+  std::visit([](const auto& sp) { sp.points.release_view(); }, data);
+}
+
+Long SelectedPoints::get_view_count() const
+{
+  return std::visit([](const auto& sp) { return sp.points.get_view_count(); },
+                    data);
+}
+
+void SelectedPoints::assert_no_host_views(const char* operation) const
+{
+  std::visit([&](const auto& sp) { sp.points.assert_no_host_views(operation); },
+             data);
+}
+
+void SelectedPoints::sync_to_cpu() const
+{
+  std::visit([](const auto& sp) { sp.sync_to_cpu(); }, data);
+}
+
+void SelectedPoints::sync_to_acc() const
+{
+  std::visit([](const auto& sp) { sp.sync_to_acc(); }, data);
 }
 
 bool SelectedPoints::is_initialized() const

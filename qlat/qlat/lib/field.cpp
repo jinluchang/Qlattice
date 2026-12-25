@@ -10,6 +10,8 @@ void set_sqrt_field(FieldT<RealD>& f, const FieldT<RealD>& f1)
   TIMER("set_sqrt_field(f,f1)");
   const Geometry geo = geo_resize(f1.geo());
   const Int multiplicity = f1.multiplicity;
+  ensure_acc(f1);
+  ensure_acc(f);
   f.init(geo, multiplicity);
   qacc_for(index, geo.local_volume(), {
     const ConstVector<RealD> f1v = f1.get_elems_const(index);
@@ -25,6 +27,7 @@ void set_mom_phase_field(FieldM<ComplexD, 1>& f, const CoordinateD& mom)
 // exp(i * mom \cdot xg )
 {
   TIMER("set_mom_phase_field");
+  ensure_acc(f);
   const Geometry& geo = f.geo();
   qacc_for(index, geo.local_volume(), {
     const Geometry& geo = f.geo();
@@ -51,6 +54,7 @@ void set_xg_field(FieldT<Int>& f, const Geometry& geo_)
 {
   TIMER("set_xg_field(f,geo)");
   const Geometry geo = geo_resize(geo_);
+  ensure_acc(f);
   f.init(geo, DIMN);
   qacc_for(index, geo.local_volume(), {
     const Coordinate xl = geo.coordinate_from_index(index);

@@ -54,4 +54,3 @@ cdef extern from "qlat/field-ops.h" namespace "qlat":
 
 cdef class CommPlanCore:
     cdef CommPlan xx
-    cdef readonly int view_count

@@ -296,7 +296,6 @@ h1_g = 1e-6 * (rs_g.split("h1").u_rand_arr(latt_size) - 0.5)
 assert float(np.min(psi0_g**2 + psi1_g**2)) > center_bar + qm_args["FV_offset"]
 
 f = mk_field_from_global(geo, psi0_g, psi1_g)
-psi_arr = np.asarray(f)
 
 # --- sum_sq and hmc_m_hamilton_node
 sum_sq_ref = float((psi0_g**2 + psi1_g**2).sum())
@@ -357,7 +356,9 @@ qma.hmc_field_evolve(f_ev, m_field, step_size)
 err_ev = float(
     np.max(np.abs(np.asarray(f_ev) - (np.asarray(f) + np.asarray(m_field) * step_size)))
 )
+psi_arr = np.asarray(f)
 assert err_ev < check_eps * max(1.0, float(np.max(np.abs(psi_arr)))), err_ev
+del psi_arr
 q.json_results_append(f"cqlat-qm-action: hmc_field_evolve = {err_ev < check_eps}")
 q.json_results_append(
     "cqlat-qm-action: hmc_field_evolve sum",

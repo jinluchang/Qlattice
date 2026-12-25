@@ -11,6 +11,323 @@
 namespace qlat
 {  //
 
+// --------------------
+// Memory-policy wrappers for FieldT / SelectedFieldT / SelectedPointsT.
+//
+// Policy (default MemType::Cpu in all builds):
+// - GPU-kernel compute ops convert their operands in place to Acc with
+//   ensure_acc() and allocate fresh outputs with init_for_compute().
+// - Host-only ops preserve the container memory type and stage Cpu with
+//   HostFieldRead (read-only) or with_host_field (read-modify-write).
+// - Cheap ops (copy/assign/select) preserve the container memory type.
+// - CPU-only builds: ensure_acc/ensure_cpu/init_for_compute are no-ops and
+//   never select an Acc label; host staging is a plain alias.
+// These wrappers are host-only and forward to the generic helpers
+// is_host_accessible/is_device_accessible/is_both_dual_mem_type in
+// qlat-utils memory.h.  The vector-level ensure_acc/ensure_cpu/HostReadView/
+// with_host_write are owned by qlat-utils and are not redefined here.
+
+namespace field_memory_detail
+{  //
+
+inline bool is_host_accessible_payload(const MemType mem_type)
+// On CPU-only builds every container payload lives in host memory even if an
+// explicit Acc label was requested, so treat it as host-accessible.
+{
+#ifdef QLAT_USE_ACC
+  return is_host_accessible(mem_type);
+#else
+  (void)mem_type;
+  return true;
+#endif
+}
+
+template <typename M>
+inline void init_cpu_copy(FieldT<M>& dst, const FieldT<M>& src)
+// Owned Cpu deep copy of `src`; `src` is left untouched.
+{
+  dst.init(src);
+  dst.set_mem_type(MemType::Cpu);
+}
+
+template <typename M>
+inline void init_cpu_copy(SelectedFieldT<M>& dst, const SelectedFieldT<M>& src)
+{
+  dst = src;
+  dst.set_mem_type(MemType::Cpu);
+}
+
+template <typename M>
+inline void init_cpu_copy(SelectedPointsT<M>& dst,
+                          const SelectedPointsT<M>& src)
+{
+  dst = src;
+  dst.set_mem_type(MemType::Cpu);
+}
+
+}  // namespace field_memory_detail
+
+template <typename M>
+void ensure_acc(const FieldT<M>& f)
+// Convert a compute operand (read-only input, in-place target or output) to
+// Acc on CUDA/HIP builds.  Already device-accessible types (Acc, Both, Uvm,
+// Acc-side CommAcc) are left unchanged; CPU-only builds are a no-op.
+{
+#ifdef QLAT_USE_ACC
+  if (not is_device_accessible(f.get_mem_type())) {
+    f.set_mem_type(MemType::Acc);
+  }
+#else
+  (void)f;
+#endif
+}
+
+template <typename M>
+void ensure_acc(FieldT<M>& f)
+{
+  ensure_acc(static_cast<const FieldT<M>&>(f));
+}
+
+template <typename M>
+void ensure_acc(const SelectedFieldT<M>& f)
+{
+#ifdef QLAT_USE_ACC
+  if (not is_device_accessible(f.get_mem_type())) {
+    f.set_mem_type(MemType::Acc);
+  }
+#else
+  (void)f;
+#endif
+}
+
+template <typename M>
+void ensure_acc(SelectedFieldT<M>& f)
+{
+  ensure_acc(static_cast<const SelectedFieldT<M>&>(f));
+}
+
+template <typename M>
+void ensure_acc(const SelectedPointsT<M>& f)
+{
+#ifdef QLAT_USE_ACC
+  if (not is_device_accessible(f.get_mem_type())) {
+    f.set_mem_type(MemType::Acc);
+  }
+#else
+  (void)f;
+#endif
+}
+
+template <typename M>
+void ensure_acc(SelectedPointsT<M>& f)
+{
+  ensure_acc(static_cast<const SelectedPointsT<M>&>(f));
+}
+
+template <typename M>
+void ensure_cpu(const FieldT<M>& f)
+// Make a container host-accessible while preserving its memory type:
+// Both is synced to its Cpu side (the dual label stays); Acc is converted to
+// Cpu; Cpu/Uvm/Comm are unchanged.  CPU-only builds are a no-op.
+{
+#ifdef QLAT_USE_ACC
+  const MemType mem_type = f.get_mem_type();
+  if (is_both_dual_mem_type(mem_type)) {
+    f.sync_to_cpu();
+  } else if (not is_host_accessible(mem_type)) {
+    f.set_mem_type(MemType::Cpu);
+  }
+#else
+  (void)f;
+#endif
+}
+
+template <typename M>
+void ensure_cpu(FieldT<M>& f)
+{
+  ensure_cpu(static_cast<const FieldT<M>&>(f));
+}
+
+template <typename M>
+void ensure_cpu(const SelectedFieldT<M>& f)
+{
+#ifdef QLAT_USE_ACC
+  const MemType mem_type = f.get_mem_type();
+  if (is_both_dual_mem_type(mem_type)) {
+    f.sync_to_cpu();
+  } else if (not is_host_accessible(mem_type)) {
+    f.set_mem_type(MemType::Cpu);
+  }
+#else
+  (void)f;
+#endif
+}
+
+template <typename M>
+void ensure_cpu(SelectedFieldT<M>& f)
+{
+  ensure_cpu(static_cast<const SelectedFieldT<M>&>(f));
+}
+
+template <typename M>
+void ensure_cpu(const SelectedPointsT<M>& f)
+{
+#ifdef QLAT_USE_ACC
+  const MemType mem_type = f.get_mem_type();
+  if (is_both_dual_mem_type(mem_type)) {
+    f.sync_to_cpu();
+  } else if (not is_host_accessible(mem_type)) {
+    f.set_mem_type(MemType::Cpu);
+  }
+#else
+  (void)f;
+#endif
+}
+
+template <typename M>
+void ensure_cpu(SelectedPointsT<M>& f)
+{
+  ensure_cpu(static_cast<const SelectedPointsT<M>&>(f));
+}
+
+template <typename M>
+void init_for_compute(FieldT<M>& f)
+// Select Acc for an empty (uninitialized) compute output before init/resize,
+// so the first allocation is already Acc (no Cpu allocation/copy).  Fresh
+// outputs only; an initialized container is left alone (use ensure_acc).
+{
+#ifdef QLAT_USE_ACC
+  if (not f.initialized) {
+    f.set_mem_type(MemType::Acc);
+  }
+#else
+  (void)f;
+#endif
+}
+
+template <typename M>
+void init_for_compute(FieldT<M>& f, const Geometry& geo, const Int multiplicity)
+{
+  init_for_compute(f);
+  f.init(geo, multiplicity);
+}
+
+template <typename M>
+void init_for_compute(SelectedFieldT<M>& f)
+{
+#ifdef QLAT_USE_ACC
+  if (not f.initialized) {
+    f.set_mem_type(MemType::Acc);
+  }
+#else
+  (void)f;
+#endif
+}
+
+template <typename M>
+void init_for_compute(SelectedFieldT<M>& f, const FieldSelection& fsel,
+                      const Int multiplicity)
+{
+  init_for_compute(f);
+  f.init(fsel, multiplicity);
+}
+
+template <typename M>
+void init_for_compute(SelectedFieldT<M>& f, const Geometry& geo,
+                      const Long n_elems, const Int multiplicity)
+{
+  init_for_compute(f);
+  f.init(geo, n_elems, multiplicity);
+}
+
+template <typename M>
+void init_for_compute(SelectedPointsT<M>& f)
+{
+#ifdef QLAT_USE_ACC
+  if (not f.initialized) {
+    f.set_mem_type(MemType::Acc);
+  }
+#else
+  (void)f;
+#endif
+}
+
+template <typename M>
+void init_for_compute(SelectedPointsT<M>& f, const PointsSelection& psel,
+                      const Int multiplicity)
+{
+  init_for_compute(f);
+  f.init(psel, multiplicity);
+}
+
+template <typename M>
+void init_for_compute(
+    SelectedPointsT<M>& f, const Long n_points, const Int multiplicity,
+    const PointsDistType points_dist_type = PointsDistType::Global)
+{
+  init_for_compute(f);
+  f.init(n_points, multiplicity, points_dist_type);
+}
+
+template <typename T>
+struct HostFieldRead {
+  // Read-only host view of a FieldT / SelectedFieldT / SelectedPointsT:
+  // - Cpu/Uvm/Comm (host-accessible): aliases the source
+  // - Both: sync_to_cpu(), then aliases the host side (dual label preserved)
+  // - Acc/Acc-side CommAcc: owns a Cpu copy (the source is untouched)
+  const T* alias = NULL;
+  T copy;
+  HostFieldRead() {}
+  explicit HostFieldRead(const T& f) { init(f); }
+  void init(const T& f)
+  {
+    alias = NULL;
+    if (field_memory_detail::is_host_accessible_payload(f.get_mem_type())) {
+      alias = &f;
+      if (is_both_dual_mem_type(f.get_mem_type())) {
+        f.sync_to_cpu();
+      }
+      return;
+    }
+    field_memory_detail::init_cpu_copy(copy, f);
+  }
+  bool is_alias() const { return alias != NULL; }
+  const T& get() const { return alias != NULL ? *alias : copy; }
+};
+
+template <typename T, typename Fn>
+void with_host_field(T& f, Fn&& fn)
+// Run a host-side read-modify-write functor `fn(T&)` on `f` while preserving
+// `f`'s memory type: Cpu/Uvm/Comm run directly; Both syncs Cpu -> fn ->
+// sync Acc; Acc/Acc-side CommAcc run on a Cpu temporary seeded from the
+// existing payload when `f` is initialized (or left empty for a fresh output
+// that `fn` may initialize/resize), then assign it back with `f = tmp` (an
+// initialized or explicitly typed Acc destination keeps its memory type; a
+// fresh default destination adopts the Cpu temporary's type).
+{
+  const MemType mem_type = f.get_mem_type();
+  if (field_memory_detail::is_host_accessible_payload(mem_type)) {
+    if (is_both_dual_mem_type(mem_type)) {
+      f.sync_to_cpu();
+      fn(f);
+      f.sync_to_acc();
+    } else {
+      fn(f);
+    }
+    return;
+  }
+  T tmp;
+  if (f.initialized) {
+    // Read-modify-write on an initialized output/input: seed the Cpu
+    // temporary with the existing payload (and geometry) so functors that
+    // read existing content/metadata keep working.  A fresh uninitialized
+    // output stays empty so `fn` may initialize/resize it.
+    field_memory_detail::init_cpu_copy(tmp, f);
+  }
+  fn(tmp);
+  f = tmp;
+}
+
 template <typename M>
 inline M* get_field_shift_raw_ptr(vector<M>& v)
 {
@@ -82,10 +399,12 @@ template <typename M>
 const FieldT<M>& operator+=(FieldT<M>& f, const FieldT<M>& f1)
 {
   TIMER("field_operator+=");
+  ensure_acc(f1);
   if (not is_initialized(f)) {
-    f = f1;
+    f.init(f1);
     return f;
   }
+  ensure_acc(f);
   Qassert(is_matching_geo(f.geo(), f1.geo()));
   Qassert(f.multiplicity == f1.multiplicity);
   qacc_for(index, f.geo().local_volume(), {
@@ -104,12 +423,15 @@ template <typename M>
 const FieldT<M>& operator-=(FieldT<M>& f, const FieldT<M>& f1)
 {
   TIMER("field_operator-=");
+  ensure_acc(f1);
   if (not is_initialized(f)) {
+    init_for_compute(f);
     f.init(f1.geo(), f1.multiplicity);
     set_zero(f);
     f -= f1;
     return f;
   }
+  ensure_acc(f);
   Qassert(is_matching_geo(f.geo(), f1.geo()));
   if (f.multiplicity != f1.multiplicity) {
     qerr(fname +
@@ -131,6 +453,8 @@ template <typename M>
 const FieldT<M>& operator*=(FieldT<M>& f, const FieldT<RealD>& f_factor)
 {
   TIMER("field_operator*=(F,FD)");
+  ensure_acc(f);
+  ensure_acc(f_factor);
   Qassert(is_matching_geo(f.geo(), f_factor.geo()));
   const Int multiplicity_f = f_factor.multiplicity;
   Qassert(multiplicity_f == 1 or multiplicity_f == f.multiplicity);
@@ -158,6 +482,8 @@ template <typename M>
 const FieldT<M>& operator*=(FieldT<M>& f, const FieldT<ComplexD>& f_factor)
 {
   TIMER("field_operator*=(F,FC)");
+  ensure_acc(f);
+  ensure_acc(f_factor);
   Qassert(is_matching_geo(f.geo(), f_factor.geo()));
   const Int multiplicity_f = f_factor.multiplicity;
   Qassert(multiplicity_f == 1 or multiplicity_f == f.multiplicity);
@@ -185,6 +511,7 @@ template <typename M>
 const FieldT<M>& operator*=(FieldT<M>& f, const RealD factor)
 {
   TIMER("field_operator*=(F,D)");
+  ensure_acc(f);
   qacc_for(index, f.geo().local_volume(), {
     const Geometry& geo = f.geo();
     const Coordinate xl = geo.coordinate_from_index(index);
@@ -200,6 +527,7 @@ template <typename M>
 const FieldT<M>& operator*=(FieldT<M>& f, const ComplexD& factor)
 {
   TIMER("field_operator*=(F,C)");
+  ensure_acc(f);
   qacc_for(index, f.geo().local_volume(), {
     const Geometry& geo = f.geo();
     const Coordinate xl = geo.coordinate_from_index(index);
@@ -215,7 +543,9 @@ template <typename M>
 RealD qnorm(const FieldT<M>& f)
 {
   TIMER("qnorm(f)");
-  const Geometry& geo = f.geo();
+  HostFieldRead<FieldT<M>> f_read(f);
+  const FieldT<M>& f0 = f_read.get();
+  const Geometry& geo = f0.geo();
   RealD sum = 0.0;
 #pragma omp parallel
   {
@@ -223,8 +553,8 @@ RealD qnorm(const FieldT<M>& f)
 #pragma omp for nowait
     for (Long index = 0; index < geo.local_volume(); ++index) {
       const Coordinate x = geo.coordinate_from_index(index);
-      const ConstVector<M> fx = f.get_elems_const(x);
-      for (Int m = 0; m < f.multiplicity; ++m) {
+      const ConstVector<M> fx = f0.get_elems_const(x);
+      for (Int m = 0; m < f0.multiplicity; ++m) {
         psum += qnorm(fx[m]);
       }
     }
@@ -243,6 +573,8 @@ template <typename M>
 void qnorm_field(FieldT<RealD>& f, const FieldT<M>& f1)
 {
   TIMER("qnorm_field(f,f1)");
+  ensure_acc(f1);
+  ensure_acc(f);
   f.init(f1.geo(), 1);
   qacc_for(index, f1.geo().local_volume(), {
     // const Geometry& geo = f1.geo();
@@ -257,7 +589,10 @@ RealD qnorm_double(const FieldT<M>& f1, const FieldT<M>& f2)
   const Geometry& geo = f1.geo();
   Qassert(geo.is_only_local);
   Qassert(geo == f2.geo());
-  RealD sum = qnorm_double(get_data_const(f1), get_data_const(f2));
+  HostFieldRead<FieldT<M>> f1_read(f1);
+  HostFieldRead<FieldT<M>> f2_read(f2);
+  RealD sum = qnorm_double(get_data_const(f1_read.get()),
+                           get_data_const(f2_read.get()));
   glb_sum_in_place(sum);
   return sum;
 }
@@ -279,7 +614,9 @@ void assign(FieldT<N>& f, const FieldT<M>& f1)
 {
   const Geometry& geo = f1.geo();
   Qassert(geo.is_only_local);
+  ensure_acc(f1);
   f.init();
+  ensure_acc(f);
   f.init(geo, f1.multiplicity * sizeof(M) / sizeof(N));
   Qassert(f.multiplicity * sizeof(N) == f1.multiplicity * sizeof(M));
   qacc_for(index, geo.local_volume(), {
@@ -294,8 +631,10 @@ std::vector<M> field_sum(const FieldT<M>& f)
 // length = multiplicity
 {
   TIMER("field_sum");
-  const Geometry& geo = f.geo();
-  const Int multiplicity = f.multiplicity;
+  HostFieldRead<FieldT<M>> f_read(f);
+  const FieldT<M>& f0 = f_read.get();
+  const Geometry& geo = f0.geo();
+  const Int multiplicity = f0.multiplicity;
   std::vector<M> vec(multiplicity);
   set_zero(vec);
 #pragma omp parallel
@@ -305,7 +644,7 @@ std::vector<M> field_sum(const FieldT<M>& f)
 #pragma omp for nowait
     for (Long index = 0; index < geo.local_volume(); ++index) {
       const Coordinate xl = geo.coordinate_from_index(index);
-      const ConstVector<M> fvec = f.get_elems_const(xl);
+      const ConstVector<M> fvec = f0.get_elems_const(xl);
       for (Int m = 0; m < multiplicity; ++m) {
         pvec[m] += fvec[m];
       }
@@ -327,11 +666,13 @@ std::vector<M> field_sum_tslice(const FieldT<M>& f, const Int t_dir = 3)
 // length = t_size * multiplicity
 {
   TIMER("field_sum_tslice");
-  const Geometry& geo = f.geo();
+  HostFieldRead<FieldT<M>> f_read(f);
+  const FieldT<M>& f0 = f_read.get();
+  const Geometry& geo = f0.geo();
   const Int t_size = geo.total_site()[t_dir];
   const Int t_size_local = geo.node_site[t_dir];
   const Int t_shift = t_size_local * geo.geon.coor_node[t_dir];
-  const Int multiplicity = f.multiplicity;
+  const Int multiplicity = f0.multiplicity;
   std::vector<M> vec(t_size * multiplicity);
   set_zero(vec);
 #pragma omp parallel
@@ -343,7 +684,7 @@ std::vector<M> field_sum_tslice(const FieldT<M>& f, const Int t_dir = 3)
       const Coordinate xl = geo.coordinate_from_index(index);
       const Int tl = xl[t_dir];
       qassert(0 <= tl and tl < t_size_local);
-      const ConstVector<M> fvec = f.get_elems_const(xl);
+      const ConstVector<M> fvec = f0.get_elems_const(xl);
       for (Int m = 0; m < multiplicity; ++m) {
         pvec[tl * multiplicity + m] += fvec[m];
       }
@@ -388,10 +729,12 @@ std::vector<M> field_max(const FieldT<M>& f)
 // length = multiplicity
 {
   TIMER("field_max");
-  const Geometry& geo = f.geo();
-  const Int multiplicity = f.multiplicity;
+  HostFieldRead<FieldT<M>> f_read(f);
+  const FieldT<M>& f0 = f_read.get();
+  const Geometry& geo = f0.geo();
+  const Int multiplicity = f0.multiplicity;
   std::vector<M> vec(multiplicity);
-  assign(vec, f.get_elems_const(0));
+  assign(vec, f0.get_elems_const(0));
 #pragma omp parallel
   {
     std::vector<M> pvec(multiplicity);
@@ -399,7 +742,7 @@ std::vector<M> field_max(const FieldT<M>& f)
 #pragma omp for nowait
     for (Long index = 0; index < geo.local_volume(); ++index) {
       const Coordinate xl = geo.coordinate_from_index(index);
-      const ConstVector<M> fvec = f.get_elems_const(xl);
+      const ConstVector<M> fvec = f0.get_elems_const(xl);
       for (Int m = 0; m < multiplicity; ++m) {
         pvec[m] = std::max(pvec[m], fvec[m]);
       }
@@ -432,10 +775,12 @@ std::vector<M> field_min(const FieldT<M>& f)
 // length = multiplicity
 {
   TIMER("field_min");
-  const Geometry& geo = f.geo();
-  const Int multiplicity = f.multiplicity;
+  HostFieldRead<FieldT<M>> f_read(f);
+  const FieldT<M>& f0 = f_read.get();
+  const Geometry& geo = f0.geo();
+  const Int multiplicity = f0.multiplicity;
   std::vector<M> vec(multiplicity);
-  assign(vec, f.get_elems_const(0));
+  assign(vec, f0.get_elems_const(0));
 #pragma omp parallel
   {
     std::vector<M> pvec(multiplicity);
@@ -443,7 +788,7 @@ std::vector<M> field_min(const FieldT<M>& f)
 #pragma omp for nowait
     for (Long index = 0; index < geo.local_volume(); ++index) {
       const Coordinate xl = geo.coordinate_from_index(index);
-      const ConstVector<M> fvec = f.get_elems_const(xl);
+      const ConstVector<M> fvec = f0.get_elems_const(xl);
       for (Int m = 0; m < multiplicity; ++m) {
         pvec[m] = std::min(pvec[m], fvec[m]);
       }
@@ -478,8 +823,10 @@ std::vector<M> field_project_mom(const FieldT<M>& f, const CoordinateD& mom)
 // use glb_sum_double_vec to perform glb_sum
 {
   TIMER("field_project_mom");
-  const Geometry& geo = f.geo();
-  std::vector<M> ret(f.multiplicity);
+  HostFieldRead<FieldT<M>> f_read(f);
+  const FieldT<M>& f0 = f_read.get();
+  const Geometry& geo = f0.geo();
+  std::vector<M> ret(f0.multiplicity);
   set_zero(ret);
   for (Long index = 0; index < geo.local_volume(); ++index) {
     const Coordinate xl = geo.coordinate_from_index(index);
@@ -489,8 +836,8 @@ std::vector<M> field_project_mom(const FieldT<M>& f, const CoordinateD& mom)
       phase += mom[k] * xg[k];
     }
     const ComplexD factor = qpolar(1.0, -phase);
-    const ConstVector<M> v = f.get_elems_const(xl);
-    for (Int m = 0; m < f.multiplicity; ++m) {
+    const ConstVector<M> v = f0.get_elems_const(xl);
+    for (Int m = 0; m < f0.multiplicity; ++m) {
       M x = v[m];
       x *= factor;
       ret[m] += x;
@@ -509,7 +856,8 @@ std::vector<M> field_get_elems(const FieldT<M>& f, const Coordinate& xg)
   const Coordinate xl = geo.coordinate_l_from_g(xg_r);
   std::vector<M> ret(f.multiplicity);
   if (geo.is_local(xl)) {
-    assign(ret, f.get_elems_const(xl));
+    HostFieldRead<FieldT<M>> f_read(f);
+    assign(ret, f_read.get().get_elems_const(xl));
   } else {
     set_zero(ret);
   }
@@ -526,7 +874,8 @@ M field_get_elem(const FieldT<M>& f, const Coordinate& xg, const Int m)
   const Coordinate xl = geo.coordinate_l_from_g(xg_r);
   M ret;
   if (geo.is_local(xl)) {
-    ret = f.get_elem(xl, m);
+    HostFieldRead<FieldT<M>> f_read(f);
+    ret = f_read.get().get_elem(xl, m);
   } else {
     set_zero(ret);
   }
@@ -550,7 +899,7 @@ void field_set_elems(FieldT<M>& f, const Coordinate& xg, const Vector<M> val)
   const Coordinate xg_r = mod(xg, geo.total_site());
   const Coordinate xl = geo.coordinate_l_from_g(xg_r);
   if (geo.is_local(xl)) {
-    assign(f.get_elems(xl), val);
+    with_host_field(f, [&](FieldT<M>& f0) { assign(f0.get_elems(xl), val); });
   }
 }
 
@@ -563,7 +912,7 @@ void field_set_elem(FieldT<M>& f, const Coordinate& xg, const Int m,
   const Coordinate xg_r = mod(xg, geo.total_site());
   const Coordinate xl = geo.coordinate_l_from_g(xg_r);
   if (geo.is_local(xl)) {
-    f.get_elem(xl, m) = val;
+    with_host_field(f, [&](FieldT<M>& f0) { f0.get_elem(xl, m) = val; });
   }
 }
 
@@ -575,7 +924,7 @@ void field_set_elem(FieldT<M>& f, const Coordinate& xg, const M& val)
   const Coordinate xg_r = mod(xg, geo.total_site());
   const Coordinate xl = geo.coordinate_l_from_g(xg_r);
   if (geo.is_local(xl)) {
-    f.get_elem(xl) = val;
+    with_host_field(f, [&](FieldT<M>& f0) { f0.get_elem(xl) = val; });
   }
 }
 
@@ -587,20 +936,26 @@ void field_shift_dir(FieldT<M>& f, const FieldT<M>& f1, const Int dir,
 // where
 // Coordinate nvec;
 // nvec[dir] = 1;
+// Host-only implementation (staged Cpu); a fresh output adopts f1's memory
+// type and an initialized output keeps its own.
 {
   TIMER("field_shift_dir");
   Qassert(0 <= dir and dir < 4);
   const Geometry geo = geo_resize(f1.geo());
   const Int multiplicity = f1.multiplicity;
   const Coordinate total_site = geo.total_site();
-  f.init(geo, multiplicity);
-  Qassert(is_matching_geo(f.geo(), f1.geo()));
+  const MemType result_mem_type =
+      f.initialized ? f.get_mem_type() : f1.get_mem_type();
   Coordinate nvec;
   nvec[dir] = 1;
-  FieldT<M> tmp, tmp1;
+  FieldT<M> out, tmp, tmp1;
+  out.init(geo, multiplicity);
   tmp.init(geo, multiplicity);
   tmp1.init(geo, multiplicity);
-  tmp1 = f1;
+  {
+    HostFieldRead<FieldT<M>> f1_read(f1);
+    tmp1 = f1_read.get();
+  }
   for (Int i = 0; i < geo.geon.size_node[dir]; ++i) {
 #pragma omp parallel for
     for (Long index = 0; index < geo.local_volume(); ++index) {
@@ -610,7 +965,7 @@ void field_shift_dir(FieldT<M>& f, const FieldT<M>& f1, const Int dir,
           mod(xg - (shift + i * geo.node_site[dir]) * nvec, total_site);
       const Coordinate xl1 = geo.coordinate_l_from_g(xg1);
       if (geo.is_local(xl1)) {
-        assign(f.get_elems(xl), tmp1.get_elems_const(xl1));
+        assign(out.get_elems(xl), tmp1.get_elems_const(xl1));
       }
     }
     if (i < geo.geon.size_node[dir] - 1) {
@@ -618,6 +973,12 @@ void field_shift_dir(FieldT<M>& f, const FieldT<M>& f1, const Int dir,
       qswap(tmp1, tmp);
     }
   }
+  if (not f.initialized) {
+    f.set_mem_type(result_mem_type);
+  }
+  out.set_mem_type(result_mem_type);
+  f = out;
+  Qassert(is_matching_geo(f.geo(), f1.geo()));
 }
 
 template <typename M>
@@ -662,40 +1023,42 @@ void vector_field_cast(std::vector<FieldT<M>>& res,
 }
 
 template <typename M>
-void vector_to_acc(vectorGeneric<M>& res, const std::vector<M>& src)
-{
-  res.resize(0);
-  if (src.size() == 0) {
-    return;
-  }
-  const Long num_field = src.size();
-  res.resize_zero(num_field, MemType::Cpu);
-  qfor(id_field, num_field, { res[id_field] = M(src[id_field]); });
-  res.set_mem_type(src[0].get_mem_type());
-}
-
-template <typename M>
 void field_shift_local(FieldT<M>& fr, const FieldT<M>& fs,
                        const Coordinate& shift)
 // fr and fs must be different
 // node process local shift
 // roughly fr[(xl + shift) % node_site] == fs[xl]
+// Host-only implementation (staged Cpu); preserves the destination memory type
+// (a fresh destination adopts the source memory type).
 {
   TIMER("field_shift_no_comm");
   const Geometry& geo = fs.geo();
   if (shift == Coordinate()) {
-    fr = fs;
+    if (not fr.initialized) {
+      fr.init(fs);
+    } else {
+      HostFieldRead<FieldT<M>> fs_read(fs);
+      with_host_field(fr, [&](FieldT<M>& fr0) { fr0 = fs_read.get(); });
+    }
     return;
   }
-  FieldT<M> f0(fs);
-  const MemType mem = fs.field.get_mem_type();
-  qmem_for(index, geo.local_volume(), mem, {
-    const Coordinate xl = geo.coordinate_from_index(index);
-    const Coordinate xl_s = mod(xl + shift, geo.node_site);
-    Vector<M> fv = fr.get_elems(xl_s);
-    const ConstVector<M> f0v = f0.get_elems_const(xl);
-    assign(fv, f0v);
-  })
+  if (not fr.initialized) {
+    const MemType result_mem_type = fs.get_mem_type();
+    fr.init();
+    fr.set_mem_type(result_mem_type);
+    fr.init(geo, fs.multiplicity);
+  }
+  HostFieldRead<FieldT<M>> fs_read(fs);
+  with_host_field(fr, [&](FieldT<M>& fr0) {
+    const FieldT<M>& fs0 = fs_read.get();
+    qthread_for(index, geo.local_volume(), {
+      const Coordinate xl = geo.coordinate_from_index(index);
+      const Coordinate xl_s = mod(xl + shift, geo.node_site);
+      Vector<M> fv = fr0.get_elems(xl_s);
+      const ConstVector<M> f0v = fs0.get_elems_const(xl);
+      assign(fv, f0v);
+    });
+  });
 }
 
 template <typename M>
@@ -722,14 +1085,6 @@ void field_shift_directT(std::vector<FieldT<M>>& fr,
   //
   const Geometry& geo = fs[0].geo();
   Qassert(geo.is_only_local);
-  const MemType mem_type = fs[0].get_mem_type();
-  const MemType mem_comm = get_comm_mem_type(mem_type);  // for buffer mem_type
-  /*
-    mem_type transfer for to_bufL currently not supported
-    May try to have another buffer to hold the memeory for communications
-  */
-  Qassert(is_same_comm_mem_type(mem_type, mem_comm));
-  //
   Qassert(fr.size() == Nvec);
   const Long MULTI = fs[0].multiplicity;
   for (unsigned int iv = 0; iv < Nvec; iv++) {
@@ -740,6 +1095,25 @@ void field_shift_directT(std::vector<FieldT<M>>& fr,
     Qassert(fr[iv].geo() == fs[0].geo() and
             fr[iv].multiplicity == fs[iv].multiplicity);
   }
+  // Compute policy: on CUDA the shift operands (including the output) are
+  // converted in place to Acc while the communication path uses Acc buffers.
+  // On CPU-only builds (and when communication is forced to host memory) the
+  // existing host path is kept and no Acc label is selected.
+#ifdef QLAT_USE_ACC
+  if (get_mem_type_comm_use_acc()) {
+    for (unsigned int iv = 0; iv < Nvec; iv++) {
+      ensure_acc(fs[iv]);
+      ensure_acc(fr[iv]);
+    }
+  }
+#endif
+  const MemType mem_type = fs[0].get_mem_type();
+  const MemType mem_comm = get_comm_mem_type(mem_type);  // for buffer mem_type
+  /*
+    mem_type transfer for to_bufL currently not supported
+    May try to have another buffer to hold the memeory for communications
+  */
+  Qassert(is_same_comm_mem_type(mem_type, mem_comm));
   //
   const Int num_node = geo.geon.num_node;
   const Coordinate& node_site = geo.node_site;
@@ -774,10 +1148,12 @@ void field_shift_directT(std::vector<FieldT<M>>& fr,
   }
   std::vector<Long> to_send_size(num_node, 0);
   std::vector<Long> to_recv_size(num_node, 0);
-  //  Uvm
+  // Metadata tables read inside the kernels: Both (host-filled, synced to Acc)
   FieldM<Long, 2> f_send_idx, f_recv_idx;  // id_node, idx_for_that_node
   {
     TIMER("field_shift_direct setup");
+    f_send_idx.set_mem_type(MemType::Both);
+    f_recv_idx.set_mem_type(MemType::Both);
     f_send_idx.init(geo);
     f_recv_idx.init(geo);
     for (Long index = 0; index < geo.local_volume(); ++index) {
@@ -798,12 +1174,13 @@ void field_shift_directT(std::vector<FieldT<M>>& fr,
       to_send_size[id_node_send] += 1;
       to_recv_size[id_node_recv] += 1;
     }
+    f_send_idx.sync_to_acc();
+    f_recv_idx.sync_to_acc();
   }
   Long N_send = 0;
   Long N_recv = 0;
-  // Uvm
-  vector<Long> to_send_offset(num_node);
-  vector<Long> to_recv_offset(num_node);
+  vector<Long> to_send_offset(num_node, MemType::Both);
+  vector<Long> to_recv_offset(num_node, MemType::Both);
   {
     TIMER("field_shift_direct setup");
     for (Int i = 0; i < num_node; ++i) {
@@ -814,6 +1191,8 @@ void field_shift_directT(std::vector<FieldT<M>>& fr,
       N_send += size_s;
       N_recv += size_r;
     }
+    to_send_offset.sync_to_acc();
+    to_recv_offset.sync_to_acc();
   }
   //
   if (to_bufL.size() != 2 * Nvec) {
@@ -828,21 +1207,37 @@ void field_shift_directT(std::vector<FieldT<M>>& fr,
     }
     Qassert(is_same_comm_mem_type(to_bufL[0].get_mem_type(), mem_comm));
   }
-  vectorGeneric<vector<M>> bufh;
-  vector_to_acc(bufh, to_bufL);
+  // Plain pointer tables (Both: host-filled, synced to Acc) replace the
+  // former non-plain vectorGeneric<vector<M>> / vectorGeneric<FieldT<M>>
+  // handle tables.  The kernels dereference raw payload/buffer pointers on
+  // the side selected by mem_comm.
+  vectorGeneric<const M*> fs_ptr;
+  vectorGeneric<M*> fr_ptr;
+  vectorGeneric<M*> buf_ptr;
+  fs_ptr.resize(Nvec, MemType::Both);
+  fr_ptr.resize(Nvec, MemType::Both);
+  buf_ptr.resize(2 * Nvec, MemType::Both);
+  for (unsigned int iv = 0; iv < Nvec; iv++) {
+    fs_ptr[iv] = get_field_shift_raw_ptr(fs[iv].field);
+    fr_ptr[iv] = get_field_shift_raw_ptr(fr[iv].field);
+  }
+  for (unsigned int iv = 0; iv < 2 * Nvec; iv++) {
+    buf_ptr[iv] = get_field_shift_raw_ptr(to_bufL[iv]);
+  }
+  fs_ptr.sync_to_acc();
+  fr_ptr.sync_to_acc();
+  buf_ptr.sync_to_acc();
   // copy to send
   {
     TIMER("field_shift_direct copy");
-    vectorGeneric<FieldT<M>> fh1;
-    vector_to_acc(fh1, fs);
     qmem_for(index, geo.local_volume(), mem_comm, {
       const ConstVector<Long> fsv = f_send_idx.get_elems_const(index);
       const Int id_node = fsv[0];
       const Long offset = fsv[1] * MULTI;
       const Long off_send = to_send_offset[id_node] * MULTI;
       for (unsigned int iv = 0; iv < Nvec; iv++) {
-        const ConstVector<M> fv = fh1[iv].get_elems_const(index);
-        Vector<M> to_send(&bufh[iv][off_send + offset], MULTI);
+        const ConstVector<M> fv(fs_ptr[iv] + index * MULTI, MULTI);
+        Vector<M> to_send(buf_ptr[iv] + off_send + offset, MULTI);
         assign(to_send, fv);
       }
     });
@@ -895,8 +1290,6 @@ void field_shift_directT(std::vector<FieldT<M>>& fr,
   // copy to f
   {
     TIMER("field_shift_direct copy");
-    vectorGeneric<FieldT<M>> fh0;
-    vector_to_acc(fh0, fr);
     qmem_for(index, geo.local_volume(), mem_comm, {
       const Coordinate xl = geo.coordinate_from_index(index);
       const Coordinate xl_s = mod(xl + shift_remain, total_site);
@@ -906,8 +1299,9 @@ void field_shift_directT(std::vector<FieldT<M>>& fr,
       const Long offset = frv[1] * MULTI;
       const Long off_recv = to_recv_offset[id_node] * MULTI;
       for (unsigned int iv = 0; iv < Nvec; iv++) {
-        Vector<M> fv = fh0[iv].get_elems(index_s);
-        const Vector<M> to_recv(&bufh[Nvec + iv][off_recv + offset], MULTI);
+        Vector<M> fv(fr_ptr[iv] + index_s * MULTI, MULTI);
+        const ConstVector<M> to_recv(buf_ptr[Nvec + iv] + off_recv + offset,
+                                     MULTI);
         assign(fv, to_recv);
       }
     });

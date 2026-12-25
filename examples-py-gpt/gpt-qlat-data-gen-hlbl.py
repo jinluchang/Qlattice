@@ -968,6 +968,7 @@ def get_total_prob(total_site, get_prob):
         prob = get_prob(xg)
         assert isinstance(prob, float)
         f_prob_v[index] = prob
+    del f_prob_v
     total_prob = f_prob.glb_sum()
     total_prob = total_prob[0, 0]
     return total_prob
@@ -1866,6 +1867,7 @@ def run_edl(job_tag, traj, *, inv_type, get_psel, get_hvp_sum_tslice):
         hvp_edl_view[idx] = hvp_type_charge_factor * get_edl_from_hvp_sum_tslice(
             xg, total_site, hvp_sum_tslice[idx]
         )
+    del hvp_edl_view
     hvp_edl.save(get_save_path(fn))
     if is_test():
         q.json_results_append(

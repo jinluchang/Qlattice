@@ -865,6 +865,13 @@ void baryon_sparse_insertion(std::vector<FieldG<Ty>>& prop1,
   for (unsigned int i = 0; i < maps.size(); i++) {
     maps[i] = map_sec[i];
   }
+  // The qacc kernel below indexes the section table on the device side on
+  // CUDA/HIP builds; stage it in device-accessible memory.
+  qlat::vector_gpu<Int> maps_gpu;
+  if (maps.size() > 0) {
+    maps_gpu.copy_from(maps);
+  }
+  const Int* mapsP = maps_gpu.data();
   //
   ga_matrices_cps ga_cps;
   std::vector<ga_M> gP(8);
@@ -977,7 +984,7 @@ void baryon_sparse_insertion(std::vector<FieldG<Ty>>& prop1,
                 qacc_for(isp, Nvol, {
                   const Long ti = isp / Nxyz;
                   // const Long idx = isp % Nxyz;
-                  const Int seci = maps[ti + tini] % 2;
+                  const Int seci = mapsP[ti + tini] % 2;
                   const Ty sign_use =
                       (seci == 1 and si == 1) ? (-1.0) * sign : sign;
                   for (Int ops = 0; ops < 144; ops++) {

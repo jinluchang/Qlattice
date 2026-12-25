@@ -46,6 +46,11 @@ void meson_vectorE(std::vector<Propagator4dT<Td>*>& pV1,
   for (Int mi = 0; mi < nmass; mi++) {
     Propagator4dT<Td>& pL1 = *pV1[mi];
     Propagator4dT<Td>& pL2 = *pV2[mi];
+    // qacc kernel below indexes the propagators through their device side on
+    // CUDA/HIP builds; convert owned host-only payloads in place to Acc
+    // (CPU-only is a no-op).
+    ensure_acc(pL1);
+    ensure_acc(pL2);
     //
     qacc_for(isp, Long(pV1[0]->geo().local_volume()), {
       Int ti = isp / Nxyz;
@@ -107,7 +112,11 @@ void meson_vectorE(std::vector<Propagator4dT<Td>>& pV1,
     Qassert(false);
   }
   //
-  meson_vectorE(p1, p2, ga1, ga2, res.data(), fd, invmode);
+  // The qacc kernel below writes the result on the device side; keep an owned
+  // host-only result buffer device-accessible (CPU-only keeps host pointers).
+  qlat::ComplexT<Td>* resP =
+      (qlat::ComplexT<Td>*)corr_prop_vector_compute_ptr(res);
+  meson_vectorE(p1, p2, ga1, ga2, resP, fd, invmode);
 }
 
 template <typename Td>

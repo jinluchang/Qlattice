@@ -3,7 +3,30 @@ Module ``qlat.field``
 =====================\n
 Public pure-Python lattice field API.  ``Field`` subclasses the private
 Cython handle ``FieldCore`` and accepts only the canonical ``DataType``
-selector (no FieldType/string/NumPy coercion, no ``.ctype``).
+selector (no FieldType/string/NumPy coercion, no ``.ctype``).\n
+Memory-type boundary rule (Python layer)
+----------------------------------------
+* Every Python host access to a handle's data (``np.asarray(f)``, ``f[:]``,
+  ``memoryview(f)``, ``f[idx]``, ...) goes through the buffer protocol.  The
+  Cython cores' ``__getbuffer__`` moves ``Acc``/``Comm``/``CommAcc`` storage to
+  ``Cpu`` before exposing the host pointer, pins the C++ ``Memory`` view count
+  for the lifetime of the buffer (``Both`` keeps its dual storage and is
+  synced around the view; ``Uvm``/``Cpu`` are left as-is), and
+  ``release_buffer`` releases the pin.  Pure-Python operations that read or
+  write data in NumPy are therefore covered here and end in ``Cpu`` (or keep
+  ``Both``/``Uvm``, which are already host-accessible).
+* A pure-Python operation only needs an explicit ``_set_cpu_core()`` when it
+  needs host memory through some path other than the buffer protocol (for
+  example a host-only Cython helper).  There is no such path in this module;
+  audit any new one before adding host access that bypasses the buffer.
+* Direct C++-backed Cython calls (``f.copy()``, ``fft_core(...)``, the
+  smear/flow/IO wrappers, ...) are not pure-Python operations: they leave the
+  memory type to C++ policy (cheap operations preserve, compute operations may
+  return or leave ``Acc``).  Do not insert ``set_mem_type("cpu")`` around them.
+* ``LatData`` is host-only: it has no memory-type API and is always ``Cpu``.
+* The public ``set_mem_type(str)``/``get_mem_type()`` methods (defined on the
+  Cython cores) are the explicit user control; internally only
+  ``set_mem_type(MemType::Cpu)`` via ``_set_cpu_core()`` is used.
 """
 
 import os

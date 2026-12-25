@@ -88,6 +88,7 @@ gm_pre = q.GaugeMomentum(geo)
 q.set_anti_hermitian_matrix_from_basis(gm_pre, basis)
 gm_pre_arr = np.asarray(gm_pre)
 assert np.max(np.abs(gm_pre_arr + gm_pre_arr.conj().swapaxes(-1, -2))) == 0.0
+del gm_pre_arr
 q.json_results_append("cqlat-fthmc: gm_pre qnorm", q.qnorm(gm_pre), check_eps)
 
 # --- zero and trivial flows built with add_flow_flow_info
@@ -153,6 +154,7 @@ q.json_results_append(
 q.json_results_append(
     f"cqlat-fthmc: flowed force is finite = {np.all(np.isfinite(gm_flow_arr))}"
 )
+del gm_flow_arr  # release host view before get_gm_force_magnitudes(gm_flow)
 q.json_results_append(
     f"cqlat-fthmc: flowed force differs from input = {max_diff(gm_flow, gm_pre) > 0.0}"
 )

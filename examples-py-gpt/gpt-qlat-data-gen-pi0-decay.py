@@ -2109,6 +2109,7 @@ def auto_contract_tadpole_current(
         sum_function=sum_function,
         chunksize=auto_contractor_chunk_size,
     )
+    del sf_tadpole_current_arr
     q.displayln_info(f"{fname}: timer_display for parallel_map_sum")
     q.timer_display()
     q.timer_merge()

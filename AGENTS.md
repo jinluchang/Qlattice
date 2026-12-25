@@ -223,8 +223,8 @@ python3 -m unittest discover -s qlat-ref/tests -t qlat-ref -v
 The historical `python3 -m qlat_ref.tests` entry point still works: it is a
 thin shim that discovers and runs the same suite.
 
-The suite is **423 qlat-free tests in 16 test modules**, all run by default
-(0 skipped, 0 xfailed; 226 subtests), and needs only `numpy`.  The 18 former
+The suite is **444 qlat-free tests in 17 test modules**, all run by default
+(0 skipped, 0 xfailed; 423 subtests), and needs only `numpy`.  The 18 former
 slow multi-trajectory tests now run in the default suite with reduced
 trajectory counts, and `TestPackaging` fails hard if `meson.build` is missing
 next to the tests (source-relative lookup) instead of skipping.  In the fresh
@@ -256,8 +256,20 @@ docstring names its page.
 ### Test qlat-utils
 
 `qlat-utils/` is the C++17/Cython core package (`pname = qlat_utils`).  Its
-tests are a **standard-library `unittest` suite** in `qlat-utils/tests/` — 22
-test modules, **693 tests** (all run by default; 0 skipped, 0 xfailed,
+tests are a **standard-library `unittest` suite** in `qlat-utils/tests/` —
+current test/subtest counts are the final memory-policy build's **25 test
+modules, 709 tests** (Nix install check **709 passed, 3357 subtests**, cached
+derivation; direct suite **709 passed, 3368 subtests**), including the new
+`test_memtype_parser.py` with
+4 tests, `test_memtype_both.py` with 8 tests — adding
+`test_constant_boxes_use_both_not_uvm` and
+`test_cython_memtype_and_latdata_surface` plus the
+`test_view_count_lifecycle_and_guard`,
+`test_non_plain_device_rejection_and_both_trait`,
+`test_accessibility_and_staging_helpers` and
+`test_latdata_host_only_cpu_and_views` C++ sections — and
+`test_view_count_backed_by_cpp_is_readonly` in `test_lat_data.py`; all tests
+run by default; 0 skipped, 0 xfailed,
 including the multi-chunk `LatData` encoding round trip, the `DataView` C++ public-field/constructor and tagged-error taxonomy tests (including the `uint8_t` raw-byte field-trait guard and updated compatibility counts), the `MemType::Both` C++ public-API contract (`test_memtype_both.py`/`test_memtype_both.cpp`: CPU-only Cpu-equivalence and CUDA/HIP dual-buffer matrices, public `MemoryView`/`vector`/`box` lifecycle and layouts, standalone `<qlat-utils/memory.h>` and installed internal `memory-device.h` self-containment probes, a public-surface token/inline-policy guard (no inline function definitions or `API inline`; `API` declarations for the moved functions; `qacc` allowlist declared in `memory.h` and defined in `memory-device.h`), a static-state API guard (`test_api_functions_with_static_state_are_out_of_line`: no `API inline`/`API static` function bodies in installed qlat-utils headers; moved state getters are `API` declarations with out-of-line definitions), and expanded Cython/PXD exclusion guards; `get_alignment(MemType::Both)` throws and non-Both alignments are positive; external `adopt_external`/bank-sharing C++ coverage, ownership/`set_mem_type` guards, and `NonPlainElement` shared relocation/exception paths; `Memory` internals are not part of this contract, with internal ownership/constructor/`set_mem_type` shape guarded by source-token checks), the public `MemoryView`/`vector`/`box` layout/field `static_assert`s (CPU-only `MemoryView` 16, `vector` 24, `box` 16; CUDA/HIP `MemoryView` 24, `vector` 32, `box` 24; `MemoryView` has `memory_index`/`p` and conditional `p_acc` only, standard-layout but not trivially copyable; `vector`/`vectorGeneric` have `memory_view` then `n`; `box`/`boxGeneric` have `memory_view` only and no `n`/size accessor; no direct `memory_index`/`mem_type` in either), external-memory adoption and bank-slot sharing, copy/move transfer, deep-copy assignment, mutation guards, typed-empty slots, strict `p`/`p_acc` access, `get_data` contracts, `test_memtype_conversions_and_both`, `test_sync_and_mutations`, `test_qacc_closures`, `test_alloc_alignment_and_low_level_api`, `test_memory_type_change_ownership_rules` and `test_non_plain_vector_shared_type_change`; the old `MemoryAcc`/mirror/two-TU tests are removed), the
 read-only
 `get_data_const`/`ConstVector` C++ contract and static guards, the `lat-data-diff`
@@ -336,7 +348,9 @@ python3 -m unittest discover -s qlat-utils/tests -t qlat-utils -v
 
 `python3 -m pytest qlat-utils/tests` works from the repository root too.
 
-For the current task-262 CUDA-memory fix, geometry-box `Both`, LatData MPI shared-copy, smear/prop_smear box-Both, `IsBasicFieldType<uint8_t>` removal and template-Cython removal pass, current evidence is the template-Cython removal build: the final default build (`tmp/task-cython-template-default2.log`, exit 0, 11 builds, result `/nix/store/ckc8jci4j42yjmkg63i20qnmfa0nry96-qlat-jhub-env`) reports qlat **195 passed, 2 skipped, 592 subtests** in 8.57 s; qlat-utils **693 passed, 3078 subtests** in 9.52 s from `tmp/task-cython-template-default1.log` (source/tests unchanged since; default2 reuses the qlat-utils store result). The template-Cython machinery is removed: `qlat/qlat/tempita.py` and `qlat-utils/qlat_utils/tempita.py` are deleted; the former `c.py` template is removed and `qlat/qlat/c.py` is now a plain checked-in loader installed directly by `qlat/qlat/meson.build` in `py_files` (no `custom_target`); there are no `.pyx.in`/`.pxd.in` templates or Tempita references left, and all Cython sources are plain `.pyx`/`.pxd`. The plain `c.py` keeps a load-bearing import order (`.mpi` before `.field_base`; `field_base -> mpi_utils -> mpi -> mpi_utils`) with `# ruff: noqa: I001`: Ruff sorting broke `pythonImportsCheck` in the intermediate build (`tmp/task-cython-template-default1.log`: `ImportError: cannot import name glb_sum`), while the final build's `pythonImportsCheck = ["qlat"]` verifies the import. Tests/guards are updated for plain `.pyx`/`.pxd` suffixes and the `lib/libqlat.so`/`lib/libqlat.dylib` built-tree marker (`_path_guard.py`, `test_path_guard.py`, `__init__.py`, `test_lat_data.py`, `test_memtype_both_contract.py`, qlat-utils `test_memtype_both.py`); `test_lat_data_compat.py` drops the `.pyx.in`/`.pxd.in` absence loop, `test_packaging.py` drops the tempita `BUILD_ONLY_MODULES` exclusion/test, and `examples-py/cqlat-fields.py` points at `c.py`. qlat-utils test count drops from 694 tests/3083 subtests to **693 tests/3078 subtests** (one tempita-only packaging test and template-only subtests removed); qlat remains **197 tests** (46 + 16 + 32 + 15 + 66 + 5 + 6 + 11; no new tests/examples). Source-state final lint and diff checks are clean (`tmp/task-cython-template-lint-final.log`: `No changes needed.`; `tmp/task-cython-template-diffcheck-final.log`); no CUDA/cudasupport builds were run for this change (default requested; the gate will verify); the full `--group tests` gate was **held**; this docs-only pass makes no source/test/example/commit edits and does not rerun builds, tests, lint, the full-tree diff or the gate. The final default build's docs derivation ran before this docs-only template-reference update; the updated pages are docs-only changes. Test details: qlat-utils remains **22 modules, 693 tests / 3078 subtests** (existing `TestExtendedDataTypeClass` 2 tests, the DataView/DataType/LatData static guards, and the uint8_t raw-byte field-trait guard remain) and qlat remains **197 tests** (8 modules: `test_ref_parity.py` 46 including `TestSmearParity.test_prop_smear_standard_constant_field_is_preserved`, `TestCoordinateContainers` 4, `TestGenericFieldCythonGuards` 2, `TestSelectedPointsAdapter.test_pselprop_default_multiplicity_advanced_setitem`, `test_geometry_cow.py` 11, and `TestGlbSumLatData.test_glb_sum_method_preserves_source`); the C++ `examples-cpp/lat-data` probe still verifies shared copy construction and independent deep assignment. Previous evidence is historical: the `IsBasicFieldType<uint8_t>` removal / compressed-eigen Char build (`tmp/task-uint8-default5.log`, exit 0, 11 builds: qlat 195+2 skipped/592 subtests in 8.58 s; qlat-utils cached from `tmp/task-uint8-default3.log` 694 passed/3083 subtests in 9.41 s; direct final-env `tmp/task-uint8-qlat-utils-final.log` 694 passed in 8.86 s; `CompressedEigenSystemData : FieldT<Char>`; probe `tmp/task-uint8-compressed-probe-run-final.log` CHECK `compressed-eigen Char storage: end_offset=18704 bytes=18704 crc=1919076941 roundtrip=true`; the uint8_t trait/test-guard updates); the smear-fix build (`tmp/task202f-smear-fix-default1.log`, `-cuda1.log`, `-cudasupport1.log`, each exit 0, 11 builds: qlat 195+2 skipped/592 subtests in 8.44/25.33/25.25 s; qlat-utils unchanged/cache-hit from LatData-MPI evidence 694/3083 in 9.12/37.94 s) with 4-rank `smear-tests` passes, 2-rank `prop-smear`/`smear-api` passes and `TestSmearParity` pre/post-fix runs; the LatData-MPI-copy build (`tmp/latdata-mpi-copy-default1.log`, exit 0, 12 builds: qlat-utils 694/3083 in 9.12 s, qlat 194+2 skipped/590 in 8.43 s; `tmp/latdata-mpi-copy-cuda1.log`, exit 0, 12 builds: qlat-utils-cuda 694/3083 in 37.94 s, qlat-cuda 194+2 skipped/590 in 24.24 s) with 2-rank `glb_sum`/`test_lat_data.py`/docs-lat_data passes; the geometry-build default/CUDA runs (`tmp/geobox-build-default4.log`: qlat-utils 694/3083 in 9.14 s, qlat 193+2 skipped/584 in 8.65 s; `tmp/geobox-build-cuda1.log`: qlat-utils-cuda 694/3083 in 39.19 s, qlat-cuda 193+2 skipped/584 in 24.26 s) and their example passes (`tmp/geobox-qtopo-cuda.log`, `tmp/geobox-lat-data-default2.log`, `tmp/geobox-lat-data-cuda2.log`); the pre-geometry build14 evidence (`tmp/build-current14.log`, `tmp/build-current14-cuda.log`: qlat-utils 694/3083 in 9.14/38.02 s, qlat 193+2 skipped/584 in 7.75/22.74 s) and the old C++ `lat-data --cuda` run in `tmp/geobox-lat-data-cuda.log` (wrapper exit 0 but 2 probe failures) are also historical; the earlier targeted serial CUDA rerun of 3 tests (build14) was not rerun for later passes. The previous build10 evidence (`tmp/build-current10.log`: qlat-utils 694/3083 in 9.81 s, qlat 192+2 skipped/584 in 7.72 s) and large FieldT/type-erasure build20 evidence (`tmp/field-generic-build20.log`: qlat-utils 694/3083 in 9.14 s, qlat 188+2 skipped/572 in 6.97 s) are historical.
+Current evidence is the final memory-policy build 7 (2026-12-24, run dir `tmp/integration/runs/20261224-190906`, HEAD `d29cc57434d2f1adc9d77ed660b806efbe89ba95`, source fingerprint `9d3f28cffcee6c0ef9798e978a7f472e1f144141df1fd8928da202cdb825b445`): the default and cudasupport Nix builds pass (exit 0, 351.5 s / 697.7 s), producing `/nix/store/7szx2b6n2kp6jrmlm7ygvhlbyaclzd3n-qlat-jhub-env` and `/nix/store/vcwawx12wh83c1lwgx1k108j0g5n5g24-qlat-jhub-env-cudasupport`; the qlat-utils Nix install check is a cached derivation reporting **709 passed, 3357 subtests** (`tmp/integration/runs/20261224-160643/build-*.log`, unchanged since that build), the qlat Nix install check reports **278 passed, 1071 subtests** in both environments (21.26 s default, 38.49 s cudasupport, 0 skipped), and the direct suites report qlat-utils **709 passed, 3368 subtests** (11.49 s / 38.24 s), qlat **278 passed, 1071 subtests** (24.69 s / 46.81 s), qlat-ref **444 passed, 423 subtests** (40.76 s / 41.15 s) and repo-tests **7 passed, 2 subtests** (9.87 s / 10.85 s), all with 0 skipped/0 xfailed. All 40 example runs pass (20 per environment: 18 examples-py including `cqlat-vec-props`, plus `smear-tests` and `fft-shuffle-tests` in C++; cudasupport `cqlat-vec-props` PASS 3.907 s); changed examples are 10 examples-py view fixes, 4 examples-py-gpt view fixes (`gpt-qlat-data-gen-demo`, `hlbl`, `auto`, `pi0-decay`), `examples-cpp/fft-shuffle-tests/main.cpp` and `examples-cpp/benchmark/main.cpp`, and no reference `.log`/`.log.json` was regenerated. The full `--group tests` gate was run for the default environment only (exit 0, 19:30:53 -> 19:35:06, 252.2 s, 11 builds covering examples-py, examples-py-gpt, examples-cpp, examples-cpp-grid, examples-py-cps, repo-tests and qlat-tests; evidence `tmp/integration/gate-tests-build7.log`); cudasupport was verified by its build, direct suites and 20 example runs rather than a full gate. `lint.py --check` flags only five pre-existing lint items (`examples-py-gpt/gpt-qlat-data-gen-demo.py` full-file diff; `qlat/qlat/include/qlat/selected-field.h`, `qlat/qlat/include/qlat/selected-points.h`, `qlat/qlat/lib/qed.cpp`, `qlat/qlat/lib/selected-points.cpp`); all other changed files are clean and `git diff --check` is clean. The tree has 146 changed non-tmp paths (including `AGENTS.md`, 16 `docs/` paths, 15 test files and 16 example paths; 5 untracked non-tmp test files). The qlat-utils `test_memtype_both.py` now has eight tests (the six earlier tests plus `test_constant_boxes_use_both_not_uvm` and `test_cython_memtype_and_latdata_surface`), and the migration adds the `test_memtype_parser.py` module (4 tests), the `test_view_count_lifecycle_and_guard`, `test_non_plain_device_rejection_and_both_trait`, `test_accessibility_and_staging_helpers` and `test_latdata_host_only_cpu_and_views` C++ sections, and `test_view_count_backed_by_cpp_is_readonly` in `test_lat_data.py`.
+
+Previous evidence for the earlier task-262 CUDA-memory fix, geometry-box `Both`, LatData MPI shared-copy, smear/prop_smear box-Both, `IsBasicFieldType<uint8_t>` removal and template-Cython removal pass was the template-Cython removal build: the final default build (`tmp/task-cython-template-default2.log`, exit 0, 11 builds, result `/nix/store/ckc8jci4j42yjmkg63i20qnmfa0nry96-qlat-jhub-env`) reports qlat **195 passed, 2 skipped, 592 subtests** in 8.57 s; qlat-utils **693 passed, 3078 subtests** in 9.52 s from `tmp/task-cython-template-default1.log` (source/tests unchanged since; default2 reuses the qlat-utils store result). The template-Cython machinery is removed: `qlat/qlat/tempita.py` and `qlat-utils/qlat_utils/tempita.py` are deleted; the former `c.py` template is removed and `qlat/qlat/c.py` is now a plain checked-in loader installed directly by `qlat/qlat/meson.build` in `py_files` (no `custom_target`); there are no `.pyx.in`/`.pxd.in` templates or Tempita references left, and all Cython sources are plain `.pyx`/`.pxd`. The plain `c.py` keeps a load-bearing import order (`.mpi` before `.field_base`; `field_base -> mpi_utils -> mpi -> mpi_utils`) with `# ruff: noqa: I001`: Ruff sorting broke `pythonImportsCheck` in the intermediate build (`tmp/task-cython-template-default1.log`: `ImportError: cannot import name glb_sum`), while the final build's `pythonImportsCheck = ["qlat"]` verifies the import. Tests/guards are updated for plain `.pyx`/`.pxd` suffixes and the `lib/libqlat.so`/`lib/libqlat.dylib` built-tree marker (`_path_guard.py`, `test_path_guard.py`, `__init__.py`, `test_lat_data.py`, `test_memtype_both_contract.py`, qlat-utils `test_memtype_both.py`); `test_lat_data_compat.py` drops the `.pyx.in`/`.pxd.in` absence loop, `test_packaging.py` drops the tempita `BUILD_ONLY_MODULES` exclusion/test, and `examples-py/cqlat-fields.py` points at `c.py`. qlat-utils test count drops from 694 tests/3083 subtests to **693 tests/3078 subtests** (one tempita-only packaging test and template-only subtests removed); qlat remains **197 tests** (46 + 16 + 32 + 15 + 66 + 5 + 6 + 11; no new tests/examples). Source-state final lint and diff checks are clean (`tmp/task-cython-template-lint-final.log`: `No changes needed.`; `tmp/task-cython-template-diffcheck-final.log`); no CUDA/cudasupport builds were run for this change (default requested; the gate will verify); the full `--group tests` gate was **held**; this docs-only pass makes no source/test/example/commit edits and does not rerun builds, tests, lint, the full-tree diff or the gate. The final default build's docs derivation ran before this docs-only template-reference update; the updated pages are docs-only changes. Test details: qlat-utils remains **22 modules, 693 tests / 3078 subtests** (existing `TestExtendedDataTypeClass` 2 tests, the DataView/DataType/LatData static guards, and the uint8_t raw-byte field-trait guard remain) and qlat remains **197 tests** (8 modules: `test_ref_parity.py` 46 including `TestSmearParity.test_prop_smear_standard_constant_field_is_preserved`, `TestCoordinateContainers` 4, `TestGenericFieldCythonGuards` 2, `TestSelectedPointsAdapter.test_pselprop_default_multiplicity_advanced_setitem`, `test_geometry_cow.py` 11, and `TestGlbSumLatData.test_glb_sum_method_preserves_source`); the C++ `examples-cpp/lat-data` probe still verifies shared copy construction and independent deep assignment. Previous evidence is historical: the `IsBasicFieldType<uint8_t>` removal / compressed-eigen Char build (`tmp/task-uint8-default5.log`, exit 0, 11 builds: qlat 195+2 skipped/592 subtests in 8.58 s; qlat-utils cached from `tmp/task-uint8-default3.log` 694 passed/3083 subtests in 9.41 s; direct final-env `tmp/task-uint8-qlat-utils-final.log` 694 passed in 8.86 s; `CompressedEigenSystemData : FieldT<Char>`; probe `tmp/task-uint8-compressed-probe-run-final.log` CHECK `compressed-eigen Char storage: end_offset=18704 bytes=18704 crc=1919076941 roundtrip=true`; the uint8_t trait/test-guard updates); the smear-fix build (`tmp/task202f-smear-fix-default1.log`, `-cuda1.log`, `-cudasupport1.log`, each exit 0, 11 builds: qlat 195+2 skipped/592 subtests in 8.44/25.33/25.25 s; qlat-utils unchanged/cache-hit from LatData-MPI evidence 694/3083 in 9.12/37.94 s) with 4-rank `smear-tests` passes, 2-rank `prop-smear`/`smear-api` passes and `TestSmearParity` pre/post-fix runs; the LatData-MPI-copy build (`tmp/latdata-mpi-copy-default1.log`, exit 0, 12 builds: qlat-utils 694/3083 in 9.12 s, qlat 194+2 skipped/590 in 8.43 s; `tmp/latdata-mpi-copy-cuda1.log`, exit 0, 12 builds: qlat-utils-cuda 694/3083 in 37.94 s, qlat-cuda 194+2 skipped/590 in 24.24 s) with 2-rank `glb_sum`/`test_lat_data.py`/docs-lat_data passes; the geometry-build default/CUDA runs (`tmp/geobox-build-default4.log`: qlat-utils 694/3083 in 9.14 s, qlat 193+2 skipped/584 in 8.65 s; `tmp/geobox-build-cuda1.log`: qlat-utils-cuda 694/3083 in 39.19 s, qlat-cuda 193+2 skipped/584 in 24.26 s) and their example passes (`tmp/geobox-qtopo-cuda.log`, `tmp/geobox-lat-data-default2.log`, `tmp/geobox-lat-data-cuda2.log`); the pre-geometry build14 evidence (`tmp/build-current14.log`, `tmp/build-current14-cuda.log`: qlat-utils 694/3083 in 9.14/38.02 s, qlat 193+2 skipped/584 in 7.75/22.74 s) and the old C++ `lat-data --cuda` run in `tmp/geobox-lat-data-cuda.log` (wrapper exit 0 but 2 probe failures) are also historical; the earlier targeted serial CUDA rerun of 3 tests (build14) was not rerun for later passes. The previous build10 evidence (`tmp/build-current10.log`: qlat-utils 694/3083 in 9.81 s, qlat 192+2 skipped/584 in 7.72 s) and large FieldT/type-erasure build20 evidence (`tmp/field-generic-build20.log`: qlat-utils 694/3083 in 9.14 s, qlat 188+2 skipped/572 in 6.97 s) are historical.
 
 For the previous task-262 Memory ownership refactor and non-plain vector fix, the default/CUDA/cudasupport Nix install checks reported **692 passed, 3061 subtests passed** in 8.87 s / 38.85 s / 38.99 s, with 0 skipped (build logs `tmp/memown-*-build*.log`). The direct one-rank suites reported **692 passed** in 11.92 s / 33.85 s / 33.79 s (no subtest count in that direct environment). The full two-rank suite was not rerun; the last default two-rank check ran only `tests/test_mpi.py` and reported **32 passed per rank** (0.35/0.34 s). The full `--group tests` gate was not rerun for that refactor (**gate held**); `lint.py --check` and `git diff --check` were not rerun for that docs-only pass. The C++ `dist-io` and `selected-field` examples passed in default, CUDA and cudasupport (exit 0; `tmp/memown-examples-*`). The previous task-262 external-memory and remaining view-API cleanup Nix checks reported **692 passed, 3061 subtests passed** in 8.92 s / 36.62 s / 36.53 s, with 0 skipped; its direct one-rank suite reported **692 passed, 3073 subtests** in 8.71 s / 8.57 s / 8.57 s; its gate finished in **400.9 s** with exit 0 (all 14 builds).
 
@@ -347,7 +361,7 @@ moved definitions and explicit instantiations, `QLAT_ENABLE_IF`/
 `QLAT_ENABLE_IF_ND`, the absent `qlat::is_same` wrapper, the absent old element helpers,
 the primary type-trait placements and qlat-level `type-traits.h`/`IsMpiDataType`
 split, `IsDataContainerType` conditional values and `IsBasicLatDataType`
-primary/six-specialization split, `IsDataVectorType` utils=8/vector=2,
+primary/seven-specialization split, `IsDataVectorType` utils=8/vector=2,
 `IsBasicDataType` types.h=37 (generic `WilsonVectorT<T>` present, dormant
 `ColorMatrixT<RealDD>` absent), the generic-base/public-container guard split,
 `IsMatrixVectorElementType` exact-four values, the absent public codec and
@@ -364,7 +378,13 @@ standalone `memory.h` compile probe; `Memory` internals are not part of the
 test) and the DataType order/uint32/string-policy guards pass in the fresh
 environment (not skipped).
 The fresh Nix build install checks also run this suite and pass.
-All 693 tests run by default; there is no opt-in slow-test gate. There are no `.pyx.in`/`.pxd.in` Cython templates or `tempita.py` helpers; Cython sources are plain `.pyx`/`.pxd`, and `qlat/qlat/c.py` is plain checked-in Python (not generated).
+All tests run by default; there is no opt-in slow-test gate. The final
+memory-policy build reports **25 test modules, 709 tests** for qlat-utils (Nix
+install check **709 passed, 3357 subtests**, cached; direct suite **709
+passed, 3368 subtests**); the tree adds the `test_memtype_parser.py` module
+(4 tests), two tests in `test_memtype_both.py`,
+`test_view_count_backed_by_cpp_is_readonly` in `test_lat_data.py`, and new
+C++ sections in `test_memtype_both.cpp`. There are no `.pyx.in`/`.pxd.in` Cython templates or `tempita.py` helpers; Cython sources are plain `.pyx`/`.pxd`, and `qlat/qlat/c.py` is plain checked-in Python (not generated).
 
 `qlat-ref` is a **test-time** dependency only: the reference-parity checks
 compare against its pure-NumPy implementations.  It is not a runtime
@@ -390,16 +410,44 @@ configured prefix.
 ### Test qlat
 
 `qlat/` is the main C++/Cython library package (`pname = qlat`).  Its tests are
-a **standard-library `unittest` suite** in `qlat/tests/` — **8 test modules,
-197 tests** (46 + 16 + 32 + 15 + 66 + 5 + 6 + 11); `test_lat_data.py` has 66 tests,
-including the static guard tests that pass against the headers,
-`test_constvector_contract.py` has 5 tests,
+a **standard-library `unittest` suite** in `qlat/tests/` — the final
+memory-policy build reports **16 test modules, 278 tests / 1071 subtests**
+(Nix install check **278 passed, 1071 subtests** in both default and
+cudasupport environments, 0 skipped/0 xfailed; direct suite **278 passed,
+1071 subtests**). The per-module collection is `test_alias_removal.py` 1,
+`test_constvector_contract.py` 5, `test_fft_cpp_contract.py` 4,
+`test_fft_selected_shuffle.py` 18, `test_field_io_format.py` 16,
+`test_field_public_api.py` 4, `test_geometry_cow.py` 11,
+`test_lat_data.py` 68, `test_memory_policy.py` 6, `test_mem_type_api.py` 18,
+`test_memtype_both_contract.py` 6, `test_mpi.py` 32,
+`test_no_uvm_selection.py` 12, `test_path_guard.py` 15,
+`test_ref_interface_parity.py` 16 and `test_ref_parity.py` 46 (sum 278).
+`test_lat_data.py` has 68 tests, including the static guard tests that pass
+against the headers; `test_constvector_contract.py` has 5 tests,
 `test_memtype_both_contract.py` has 6 `MemType::Both` static guard tests
 (including the task-242 no-Both-probe/sync-helper guard, the task-262
-Cython/PXD `p_acc` guard, and the new API/static-state out-of-line guard), and
+Cython/PXD `p_acc` guard, and the API/static-state out-of-line guard);
+`test_mem_type_api.py` has 18 tests (memory-API surface on memory-owning and
+absent classes, invalid arguments, payload/selection spellings and data
+preservation, `view_count` sequence/read-only, active-view guard/same-type
+no-op, payload and selection buffer auto-conversion, shared selection slots
+pinning all wrappers, conversion-only-needed, objects keeping their type,
+`test_shared_viewed_selection_metadata_replacement_succeeds`,
+`test_unique_viewed_selection_payload_replacement_raises`,
+`test_viewed_field_handle_move_raises_catchable`, plus three static guards
+`test_pxd_and_pyx_forward_view_count_to_cpp`,
+`test_cpp_forwarding_and_selection_metadata` and
+`test_gauge_field_data_size_uses_fieldt_overload`); `test_memory_policy.py`
+has 6 tests (probe compiles, fresh-process default `Cpu`, env-override matrix,
+both-requested rejected, invalid-name rejected, C++ contract in
+`test_memory_policy.cpp`); `test_no_uvm_selection.py` has 12 tests (scanner
+self-checks plus real-tree no-`Uvm` selections and no production `Uvm` string
+literal outside `vector_utils`, FFT legacy comparison-only); and
 `test_geometry_cow.py` has 11 Geometry copy-on-write tests (8 static/Cython/
 example guards, a C++ contract compile/run harness, and a Python
-`swap_sp_cast` return/immutability check). For the current task-262 CUDA-memory fix, geometry-box `Both`, LatData MPI shared-copy, smear/prop_smear box-Both, `IsBasicFieldType<uint8_t>` removal and template-Cython removal pass, current evidence is the template-Cython removal build: the final default build (`tmp/task-cython-template-default2.log`, exit 0, 11 builds, result `/nix/store/ckc8jci4j42yjmkg63i20qnmfa0nry96-qlat-jhub-env`) reports qlat **195 passed, 2 skipped, 592 subtests** in 8.57 s; qlat-utils **693 passed, 3078 subtests** in 9.52 s from `tmp/task-cython-template-default1.log` (source/tests unchanged since; default2 reuses the qlat-utils store result). The template-Cython machinery is removed: `qlat/qlat/tempita.py` and `qlat-utils/qlat_utils/tempita.py` are deleted; the former `c.py` template is removed and `qlat/qlat/c.py` is now a plain checked-in loader installed directly by `qlat/qlat/meson.build` in `py_files` (no `custom_target`); there are no `.pyx.in`/`.pxd.in` templates or Tempita references left, and all Cython sources are plain `.pyx`/`.pxd`. The plain `c.py` keeps a load-bearing import order (`.mpi` before `.field_base`; `field_base -> mpi_utils -> mpi -> mpi_utils`) with `# ruff: noqa: I001`: Ruff sorting broke `pythonImportsCheck` in the intermediate build (`tmp/task-cython-template-default1.log`: `ImportError: cannot import name glb_sum`), while the final build's `pythonImportsCheck = ["qlat"]` verifies the import. Tests/guards are updated for plain `.pyx`/`.pxd` suffixes and the `lib/libqlat.so`/`lib/libqlat.dylib` built-tree marker (`_path_guard.py`, `test_path_guard.py`, `__init__.py`, `test_lat_data.py`, `test_memtype_both_contract.py`, qlat-utils `test_memtype_both.py`); `test_lat_data_compat.py` drops the `.pyx.in`/`.pxd.in` absence loop, `test_packaging.py` drops the tempita `BUILD_ONLY_MODULES` exclusion/test, and `examples-py/cqlat-fields.py` points at `c.py`. qlat-utils test count drops from 694 tests/3083 subtests to **693 tests/3078 subtests** (one tempita-only packaging test and template-only subtests removed); qlat remains **197 tests** (46 + 16 + 32 + 15 + 66 + 5 + 6 + 11; no new tests/examples). Source-state final lint and diff checks are clean (`tmp/task-cython-template-lint-final.log`: `No changes needed.`; `tmp/task-cython-template-diffcheck-final.log`); no CUDA/cudasupport builds were run for this change (default requested; the gate will verify); the full `--group tests` gate was **held**; this docs-only pass makes no source/test/example/commit edits and does not rerun builds, tests, lint, the full-tree diff or the gate. The final default build's docs derivation ran before this docs-only template-reference update; the updated pages are docs-only changes. Test details: qlat-utils remains **22 modules, 693 tests / 3078 subtests** (existing `TestExtendedDataTypeClass` 2 tests, the DataView/DataType/LatData static guards, and the uint8_t raw-byte field-trait guard remain) and qlat remains **197 tests** (8 modules: `test_ref_parity.py` 46 including `TestSmearParity.test_prop_smear_standard_constant_field_is_preserved`, `TestCoordinateContainers` 4, `TestGenericFieldCythonGuards` 2, `TestSelectedPointsAdapter.test_pselprop_default_multiplicity_advanced_setitem`, `test_geometry_cow.py` 11, and `TestGlbSumLatData.test_glb_sum_method_preserves_source`); the C++ `examples-cpp/lat-data` probe still verifies shared copy construction and independent deep assignment. Previous evidence is historical: the `IsBasicFieldType<uint8_t>` removal / compressed-eigen Char build (`tmp/task-uint8-default5.log`, exit 0, 11 builds: qlat 195+2 skipped/592 subtests in 8.58 s; qlat-utils cached from `tmp/task-uint8-default3.log` 694 passed/3083 subtests in 9.41 s; direct final-env `tmp/task-uint8-qlat-utils-final.log` 694 passed in 8.86 s; `CompressedEigenSystemData : FieldT<Char>`; probe `tmp/task-uint8-compressed-probe-run-final.log` CHECK `compressed-eigen Char storage: end_offset=18704 bytes=18704 crc=1919076941 roundtrip=true`; the uint8_t trait/test-guard updates); the smear-fix build (`tmp/task202f-smear-fix-default1.log`, `-cuda1.log`, `-cudasupport1.log`, each exit 0, 11 builds: qlat 195+2 skipped/592 subtests in 8.44/25.33/25.25 s; qlat-utils unchanged/cache-hit from LatData-MPI evidence 694/3083 in 9.12/37.94 s) with 4-rank `smear-tests` passes, 2-rank `prop-smear`/`smear-api` passes and `TestSmearParity` pre/post-fix runs; the LatData-MPI-copy build (`tmp/latdata-mpi-copy-default1.log`, exit 0, 12 builds: qlat-utils 694/3083 in 9.12 s, qlat 194+2 skipped/590 in 8.43 s; `tmp/latdata-mpi-copy-cuda1.log`, exit 0, 12 builds: qlat-utils-cuda 694/3083 in 37.94 s, qlat-cuda 194+2 skipped/590 in 24.24 s) with 2-rank `glb_sum`/`test_lat_data.py`/docs-lat_data passes; the geometry-build default/CUDA runs (`tmp/geobox-build-default4.log`: qlat-utils 694/3083 in 9.14 s, qlat 193+2 skipped/584 in 8.65 s; `tmp/geobox-build-cuda1.log`: qlat-utils-cuda 694/3083 in 39.19 s, qlat-cuda 193+2 skipped/584 in 24.26 s) and their example passes (`tmp/geobox-qtopo-cuda.log`, `tmp/geobox-lat-data-default2.log`, `tmp/geobox-lat-data-cuda2.log`); the pre-geometry build14 evidence (`tmp/build-current14.log`, `tmp/build-current14-cuda.log`: qlat-utils 694/3083 in 9.14/38.02 s, qlat 193+2 skipped/584 in 7.75/22.74 s) and the old C++ `lat-data --cuda` run in `tmp/geobox-lat-data-cuda.log` (wrapper exit 0 but 2 probe failures) are also historical; the earlier targeted serial CUDA rerun of 3 tests (build14) was not rerun for later passes. The previous build10 evidence (`tmp/build-current10.log`: 192 passed, 2 skipped, 584 subtests in 7.72 s) and build20 evidence (`tmp/field-generic-build20.log`: 188 passed, 2 skipped, 572 subtests in 6.97 s) are historical; the build20 docs derivation failed on stale concrete-class autosummary.
+`swap_sp_cast` return/immutability check). Current evidence is the final memory-policy build 7 (2026-12-24, run dir `tmp/integration/runs/20261224-190906`, HEAD `d29cc57434d2f1adc9d77ed660b806efbe89ba95`, source fingerprint `9d3f28cffcee6c0ef9798e978a7f472e1f144141df1fd8928da202cdb825b445`): the default and cudasupport Nix builds pass (exit 0, 351.5 s / 697.7 s), producing `/nix/store/7szx2b6n2kp6jrmlm7ygvhlbyaclzd3n-qlat-jhub-env` and `/nix/store/vcwawx12wh83c1lwgx1k108j0g5n5g24-qlat-jhub-env-cudasupport`; the qlat-utils Nix install check is a cached derivation reporting **709 passed, 3357 subtests** (`tmp/integration/runs/20261224-160643/build-*.log`, unchanged since that build), the qlat Nix install check reports **278 passed, 1071 subtests** in both environments (21.26 s default, 38.49 s cudasupport, 0 skipped), and the direct suites report qlat-utils **709 passed, 3368 subtests** (11.49 s / 38.24 s), qlat **278 passed, 1071 subtests** (24.69 s / 46.81 s), qlat-ref **444 passed, 423 subtests** (40.76 s / 41.15 s) and repo-tests **7 passed, 2 subtests** (9.87 s / 10.85 s), all with 0 skipped/0 xfailed. All 40 example runs pass (20 per environment: 18 examples-py including `cqlat-vec-props`, plus `smear-tests` and `fft-shuffle-tests` in C++; cudasupport `cqlat-vec-props` PASS 3.907 s); changed examples are 10 examples-py view fixes, 4 examples-py-gpt view fixes (`gpt-qlat-data-gen-demo`, `hlbl`, `auto`, `pi0-decay`), `examples-cpp/fft-shuffle-tests/main.cpp` and `examples-cpp/benchmark/main.cpp`, and no reference `.log`/`.log.json` was regenerated. The full `--group tests` gate was run for the default environment only (exit 0, 19:30:53 -> 19:35:06, 252.2 s, 11 builds covering examples-py, examples-py-gpt, examples-cpp, examples-cpp-grid, examples-py-cps, repo-tests and qlat-tests; evidence `tmp/integration/gate-tests-build7.log`); cudasupport was verified by its build, direct suites and 20 example runs rather than a full gate. `lint.py --check` flags only five pre-existing lint items (`examples-py-gpt/gpt-qlat-data-gen-demo.py` full-file diff; `qlat/qlat/include/qlat/selected-field.h`, `qlat/qlat/include/qlat/selected-points.h`, `qlat/qlat/lib/qed.cpp`, `qlat/qlat/lib/selected-points.cpp`); all other changed files are clean and `git diff --check` is clean. The tree has 146 changed non-tmp paths (including `AGENTS.md`, 16 `docs/` paths, 15 test files and 16 example paths; 5 untracked non-tmp test files). The qlat-utils `test_memtype_both.py` now has eight tests (the six earlier tests plus `test_constant_boxes_use_both_not_uvm` and `test_cython_memtype_and_latdata_surface`), and the migration adds the `test_memtype_parser.py` module (4 tests), the `test_view_count_lifecycle_and_guard`, `test_non_plain_device_rejection_and_both_trait`, `test_accessibility_and_staging_helpers` and `test_latdata_host_only_cpu_and_views` C++ sections, and `test_view_count_backed_by_cpp_is_readonly` in `test_lat_data.py`.
+
+Previous evidence for the earlier task-262 CUDA-memory fix, geometry-box `Both`, LatData MPI shared-copy, smear/prop_smear box-Both, `IsBasicFieldType<uint8_t>` removal and template-Cython removal pass was the template-Cython removal build: the final default build (`tmp/task-cython-template-default2.log`, exit 0, 11 builds, result `/nix/store/ckc8jci4j42yjmkg63i20qnmfa0nry96-qlat-jhub-env`) reports qlat **195 passed, 2 skipped, 592 subtests** in 8.57 s; qlat-utils **693 passed, 3078 subtests** in 9.52 s from `tmp/task-cython-template-default1.log` (source/tests unchanged since; default2 reuses the qlat-utils store result). The template-Cython machinery is removed: `qlat/qlat/tempita.py` and `qlat-utils/qlat_utils/tempita.py` are deleted; the former `c.py` template is removed and `qlat/qlat/c.py` is now a plain checked-in loader installed directly by `qlat/qlat/meson.build` in `py_files` (no `custom_target`); there are no `.pyx.in`/`.pxd.in` templates or Tempita references left, and all Cython sources are plain `.pyx`/`.pxd`. The plain `c.py` keeps a load-bearing import order (`.mpi` before `.field_base`; `field_base -> mpi_utils -> mpi -> mpi_utils`) with `# ruff: noqa: I001`: Ruff sorting broke `pythonImportsCheck` in the intermediate build (`tmp/task-cython-template-default1.log`: `ImportError: cannot import name glb_sum`), while the final build's `pythonImportsCheck = ["qlat"]` verifies the import. Tests/guards are updated for plain `.pyx`/`.pxd` suffixes and the `lib/libqlat.so`/`lib/libqlat.dylib` built-tree marker (`_path_guard.py`, `test_path_guard.py`, `__init__.py`, `test_lat_data.py`, `test_memtype_both_contract.py`, qlat-utils `test_memtype_both.py`); `test_lat_data_compat.py` drops the `.pyx.in`/`.pxd.in` absence loop, `test_packaging.py` drops the tempita `BUILD_ONLY_MODULES` exclusion/test, and `examples-py/cqlat-fields.py` points at `c.py`. qlat-utils test count drops from 694 tests/3083 subtests to **693 tests/3078 subtests** (one tempita-only packaging test and template-only subtests removed); qlat remains **197 tests** (46 + 16 + 32 + 15 + 66 + 5 + 6 + 11; no new tests/examples). Source-state final lint and diff checks are clean (`tmp/task-cython-template-lint-final.log`: `No changes needed.`; `tmp/task-cython-template-diffcheck-final.log`); no CUDA/cudasupport builds were run for this change (default requested; the gate will verify); the full `--group tests` gate was **held**; this docs-only pass makes no source/test/example/commit edits and does not rerun builds, tests, lint, the full-tree diff or the gate. The final default build's docs derivation ran before this docs-only template-reference update; the updated pages are docs-only changes. Test details: qlat-utils remains **22 modules, 693 tests / 3078 subtests** (existing `TestExtendedDataTypeClass` 2 tests, the DataView/DataType/LatData static guards, and the uint8_t raw-byte field-trait guard remain) and qlat remains **197 tests** (8 modules: `test_ref_parity.py` 46 including `TestSmearParity.test_prop_smear_standard_constant_field_is_preserved`, `TestCoordinateContainers` 4, `TestGenericFieldCythonGuards` 2, `TestSelectedPointsAdapter.test_pselprop_default_multiplicity_advanced_setitem`, `test_geometry_cow.py` 11, and `TestGlbSumLatData.test_glb_sum_method_preserves_source`); the C++ `examples-cpp/lat-data` probe still verifies shared copy construction and independent deep assignment. Previous evidence is historical: the `IsBasicFieldType<uint8_t>` removal / compressed-eigen Char build (`tmp/task-uint8-default5.log`, exit 0, 11 builds: qlat 195+2 skipped/592 subtests in 8.58 s; qlat-utils cached from `tmp/task-uint8-default3.log` 694 passed/3083 subtests in 9.41 s; direct final-env `tmp/task-uint8-qlat-utils-final.log` 694 passed in 8.86 s; `CompressedEigenSystemData : FieldT<Char>`; probe `tmp/task-uint8-compressed-probe-run-final.log` CHECK `compressed-eigen Char storage: end_offset=18704 bytes=18704 crc=1919076941 roundtrip=true`; the uint8_t trait/test-guard updates); the smear-fix build (`tmp/task202f-smear-fix-default1.log`, `-cuda1.log`, `-cudasupport1.log`, each exit 0, 11 builds: qlat 195+2 skipped/592 subtests in 8.44/25.33/25.25 s; qlat-utils unchanged/cache-hit from LatData-MPI evidence 694/3083 in 9.12/37.94 s) with 4-rank `smear-tests` passes, 2-rank `prop-smear`/`smear-api` passes and `TestSmearParity` pre/post-fix runs; the LatData-MPI-copy build (`tmp/latdata-mpi-copy-default1.log`, exit 0, 12 builds: qlat-utils 694/3083 in 9.12 s, qlat 194+2 skipped/590 in 8.43 s; `tmp/latdata-mpi-copy-cuda1.log`, exit 0, 12 builds: qlat-utils-cuda 694/3083 in 37.94 s, qlat-cuda 194+2 skipped/590 in 24.24 s) with 2-rank `glb_sum`/`test_lat_data.py`/docs-lat_data passes; the geometry-build default/CUDA runs (`tmp/geobox-build-default4.log`: qlat-utils 694/3083 in 9.14 s, qlat 193+2 skipped/584 in 8.65 s; `tmp/geobox-build-cuda1.log`: qlat-utils-cuda 694/3083 in 39.19 s, qlat-cuda 193+2 skipped/584 in 24.26 s) and their example passes (`tmp/geobox-qtopo-cuda.log`, `tmp/geobox-lat-data-default2.log`, `tmp/geobox-lat-data-cuda2.log`); the pre-geometry build14 evidence (`tmp/build-current14.log`, `tmp/build-current14-cuda.log`: qlat-utils 694/3083 in 9.14/38.02 s, qlat 193+2 skipped/584 in 7.75/22.74 s) and the old C++ `lat-data --cuda` run in `tmp/geobox-lat-data-cuda.log` (wrapper exit 0 but 2 probe failures) are also historical; the earlier targeted serial CUDA rerun of 3 tests (build14) was not rerun for later passes. The previous build10 evidence (`tmp/build-current10.log`: 192 passed, 2 skipped, 584 subtests in 7.72 s) and build20 evidence (`tmp/field-generic-build20.log`: 188 passed, 2 skipped, 572 subtests in 6.97 s) are historical; the build20 docs derivation failed on stale concrete-class autosummary.
 
 For the previous task-262 Memory ownership refactor and non-plain vector fix, the qlat Nix install checks reported **184 passed, 2 skipped, 564 subtests** (7.07 s default, 21.62 s CUDA, 21.55 s cudasupport), the two skips being the sibling-tree static guards absent from a qlat-only source build (build logs `tmp/memown-*-build*.log`). The direct one-rank suite reported **186 passed** (9.41 s default, 20.36 s CUDA, 20.91 s cudasupport; no subtest count in that direct environment). The full two-rank suite was not rerun; the last default two-rank check ran `tests/test_mpi.py` only and reported **32 passed per rank** (0.35/0.34 s). The full `--group tests` gate was not rerun for that refactor (**gate held**); `lint.py --check` and `git diff --check` were not rerun for that docs-only pass. The C++ `dist-io` and `selected-field` examples passed in default, CUDA and cudasupport (exit 0; `tmp/memown-examples-*`). The previous task-262 external-memory and remaining view-API cleanup Nix checks reported **184 passed, 2 skipped, 564 subtests** (7.16 s default, 21.99 s CUDA, 21.94 s cudasupport) and its direct one-rank suite **186 passed, 564 subtests** (7.84 s default, 7.87 s CUDA, 7.88 s cudasupport).
 
@@ -412,8 +460,13 @@ skipped, 564 subtests (7.12 s default, 24.59 s CUDA). A task-243 two-rank run
 before the geometry tests reported **174 passed per rank** (0 skipped; 4.69 s
 and 4.67 s); the follow-up did not rerun the two-rank suite; the earlier
 task-262 memory-device run reported 184 passed, 566 subtests per rank in both builds. The
-modules
-are: 46 numerical parity tests in `test_ref_parity.py` (including the new
+historical module
+list covers the 8 quoted modules only (it omits the pre-existing
+`test_alias_removal.py`, `test_fft_cpp_contract.py`,
+`test_fft_selected_shuffle.py`, `test_field_io_format.py` and
+`test_field_public_api.py`, plus the new `test_mem_type_api.py`,
+`test_no_uvm_selection.py` and `test_memory_policy.py`) and
+describes: 46 numerical parity tests in `test_ref_parity.py` (including the new
 `TestSmearParity.test_prop_smear_standard_constant_field_is_preserved`), 16
 interface parity tests in `test_ref_interface_parity.py` (both against
 `qlat_ref`), 32 MPI tests in `test_mpi.py` (including 7 `TestMpiAutoError`
@@ -676,17 +729,15 @@ Configuration: `.clang-format` (Google base, Linux braces, left pointers).
   primary trait structs `IsBasicDataType`, `IsDataValueType`,
   `IsDataVectorType`, `IsGetDataType`, `IsDataContainerType`,
   `IsBasicLatDataType` and `IsBasicFieldType` in `namespace qlat`; all
-  specializations remain in their original headers. `IsBasicFieldType` has 15
-  canonical field specializations in `data-type.h` (`ColorMatrix` ... `Char`,
-  `Coordinate`, `CoordinateD`) plus internal compatibility specializations
-  (`array<M,N>`, `AdjointColorMatrix`, seven `*F` matrix/vector
-  variants) with `dtype=DataType::None`; qlat adds `ManyMagneticMoments`
-  (`dtype=None`) in `projection.h` plus the qlat-local compatibility-only
-  `IsBasicFieldType<RngState>` specialization in
+  specializations remain in their original headers. `IsBasicFieldType` has 23
+  canonical field specializations in `data-type.h` (one for every member of
+  the `QLAT_DATA_TYPE_TUPLE`/`QLAT_FIELD_ELEM_TYPE_TUPLE` order; no separate
+  compatibility specializations remain); qlat adds only the qlat-local
+  compatibility-only `IsBasicFieldType<RngState>` specialization in
   `qlat/qlat/include/qlat/field-rng.h` (`value=true`, `is_complex=false`,
   `dtype=DataType::None`, `ElementaryType=RngState`,
-  `get_type_name()=="RngState"`; not one of the 15 canonical tags and not
-  exposed through the Python Field registry); only the 15 canonical members
+  `get_type_name()=="RngState"`; not one of the 23 canonical tags and not
+  exposed through the Python Field registry); only those 23 canonical members
   are public field tags. `uint8_t` is not an `IsBasicFieldType`/`FieldT`
   element (`IsBasicFieldType<uint8_t>` is removed): `IsBasicDataType<uint8_t>`
   remains for raw bytes, while raw-byte field storage uses `FieldT<Char>` and
@@ -701,8 +752,8 @@ Configuration: `.clang-format` (Google base, Linux braces, left pointers).
   `value=false`, `is_complex=false`, `dtype=DataType{}` (value-initialized 0,
   equal to `DataType::None` once `data-type.h` defines the enum),
   `ElementaryType = typename IsBasicDataType<M>::ElementaryType`, and
-  `get_type_name()=="unknown_type"`; its six full specializations are in
-  `data-type.h`, alongside the 15 canonical `IsBasicFieldType` full
+  `get_type_name()=="unknown_type"`; its seven full specializations are in
+  `data-type.h`, alongside the 23 canonical `IsBasicFieldType` full
   specializations. `type-traits.h` forward-declares
   `enum class DataType : std::uint32_t;` and does not include `data-type.h`,
   `complex.h` or `types.h`. The new installed qlat-level
@@ -717,11 +768,11 @@ Configuration: `.clang-format` (Google base, Linux braces, left pointers).
   value-only (`if constexpr`, static asserts, macro conditions); ODR-use,
   address, reference and function-pointer use in device code is unsupported.
   `data-type.h` is independent of LatData and self-contained; it includes
-  `complex.h` for the six tag aliases, `type-traits.h` and `types.h` (so the
+  `complex.h` for the seven tag aliases, `type-traits.h` and `types.h` (so the
   `IsBasicDataType` specializations used by the `ElementaryType` aliases are
-  visible) plus `<cstdint>`/`<string>`/`<type_traits>`, defines the six
+  visible) plus `<cstdint>`/`<string>`/`<type_traits>`, defines the seven
   full `IsBasicLatDataType` specializations (`ComplexD`/`ComplexF` complex,
-  `RealD`/`RealF`/`Long`/`Int` real/integer; `value=true`, matching `dtype`,
+  `RealD`/`RealF`/`Long`/`Int`/`Char` real/integer; `value=true`, matching `dtype`,
   `ElementaryType = typename IsBasicDataType<...>::ElementaryType`, and
   `get_type_name()` equal to the member name), and declares the dtype
   helpers; it can be included directly. The old
@@ -729,7 +780,7 @@ Configuration: `.clang-format` (Google base, Linux braces, left pointers).
   helpers are removed (no aliases), and the former `GetBasicDataType` name is
   removed (no alias; use `IsDataContainerType`).
 - `qlat-utils/qlat_utils/include/qlat-utils/memory.h` is the installed,
-  self-contained public memory header (162 lines; listed in
+  self-contained public memory header (191 lines; listed in
   `qlat-utils/qlat_utils/include/qlat-utils/meson.build`). It includes `config.h`, `env.h`, `qacc.h`, `qassert.h`, `timer.h`, `<cstddef>` and, at the end, `<qlat-utils/memory-device.h>` (the installed internal `memory-device.h`, 146 lines, is listed next to `memory.h` in `qlat-utils/qlat_utils/include/qlat-utils/meson.build`, includes `memory.h` and holds the `qacc`/device inline definitions, so both include orders are self-contained and no non-installed header is included by an installed header); the guarded `<malloc.h>` moved with `displayln_malloc_stats` to `lib/cache.cpp` and is no longer in `memory.h`; it does not include `vector.h`, `handle.h`, `utils.h`,
   `qacc-func.h`, `cache.h` or STL containers. It exposes only the public memory
   API (`MemoryView`, MemType/alignment helpers, low-level alloc/free/copy/set,
@@ -1014,24 +1065,30 @@ Current consolidated contract (keep these docs in sync with code):
   the self-contained, LatData-independent
   `qlat-utils/qlat_utils/include/qlat-utils/data-type.h` (includes
   `complex.h`, `type-traits.h`, `types.h`, `<cstdint>`/`<string>`/`<type_traits>`):
-  `None = 0` is the invalid/absent sentinel; the 15 valid members are
-  `ComplexD = 1`, `RealD = 2`, `ComplexF = 3`, `RealF = 4`, `Long = 5`,
-  `Int = 6`, `ColorMatrix = 7`, `WilsonMatrix = 8`, `NonRelWilsonMatrix = 9`,
-  `IsospinMatrix = 10`, `SpinMatrix = 11`, `WilsonVector = 12`, `Char = 13`,
-  `Coordinate = 14`, `CoordinateD = 15` (Python adds aliases
-  `Int64t`/`Int32t`/`Int8t`). The Cython enum and Python `DataType` expose all
-  15 valid members plus the aliases; only the six scalar tags satisfy
-  `is_lat_data_dtype` and are LatData storage dtypes. The element-type
-  predicate and mapping is the `IsBasicLatDataType<M>` trait: the primary is in
-  `type-traits.h`, the six full specializations are in `data-type.h`
-  (`value`, `is_complex`, `dtype`, `ElementaryType`, `get_type_name()`);
-  `data-type.h` also has 15 canonical `IsBasicFieldType<M>` full
-  specializations (plus internal compatibility specializations with
-  `dtype=DataType::None`) for the typed/erased field containers; qlat adds
-  the local compatibility-only `IsBasicFieldType<RngState>` specialization in
-  `field-rng.h` (`value=true`, `is_complex=false`, `dtype=DataType::None`,
-  `ElementaryType=RngState`, `get_type_name()=="RngState"`, not canonical and
-  not exposed through the Python Field registry).
+  `None = 0` is the invalid/absent sentinel; the 23 valid members are
+  `RealD = 1`, `RealF = 2`, `ComplexD = 3`, `ComplexF = 4`, `Long = 5`,
+  `Int = 6`, `Char = 7`, `CoordinateD = 8`, `Coordinate = 9`,
+  `ColorMatrix = 10`, `ColorMatrixF = 11`, `AdjointColorMatrix = 12`,
+  `AdjointColorMatrixF = 13`, `WilsonMatrix = 14`, `WilsonMatrixF = 15`,
+  `NonRelWilsonMatrix = 16`, `NonRelWilsonMatrixF = 17`,
+  `IsospinMatrix = 18`, `IsospinMatrixF = 19`, `SpinMatrix = 20`,
+  `SpinMatrixF = 21`, `WilsonVector = 22`, `WilsonVectorF = 23` (Python adds
+  aliases `Int64t`/`Int32t`/`Int8t` of `Long`/`Int`/`Char`). The Cython enum
+  and Python `DataType` expose all 23 valid members plus the aliases; only the
+  seven scalar tags (`ComplexD`, `RealD`, `ComplexF`, `RealF`, `Long`, `Int`,
+  `Char`) satisfy `is_lat_data_dtype` and are LatData storage dtypes. The
+  element-type predicate and mapping is the `IsBasicLatDataType<M>` trait: the
+  primary is in `type-traits.h`, the seven full specializations are in
+  `data-type.h` (`value`, `is_complex`, `dtype`, `ElementaryType`,
+  `get_type_name()`); `data-type.h` also has 23 canonical
+  `IsBasicFieldType<M>` full specializations (the
+  `QLAT_DATA_TYPE_TUPLE`/`QLAT_FIELD_ELEM_TYPE_TUPLE` members; no separate
+  compatibility specializations remain) for the typed/erased field
+  containers; qlat adds the local compatibility-only
+  `IsBasicFieldType<RngState>` specialization in `field-rng.h` (`value=true`,
+  `is_complex=false`, `dtype=DataType::None`, `ElementaryType=RngState`,
+  `get_type_name()=="RngState"`, not canonical and not exposed through the
+  Python Field registry).
   `data-type.h` includes `types.h` for the `IsBasicDataType` mappings and
   `type-traits.h` does not include `types.h`/`data-type.h`/`complex.h`. The
   former `is_supported_element_by_lat_data<T>()` and
@@ -1046,7 +1103,7 @@ Current consolidated contract (keep these docs in sync with code):
   `can_cast` live in `data-type.h` (namespace `qlat`, definitions in
   `lib/lat-data-metadata.cpp`). `dtype_from_name` returns `DataType` (`None`
   for unknown names including `"None"`; the three integer aliases canonicalize),
-  `is_valid_dtype(None)` is false, `is_lat_data_dtype` accepts only the six
+  `is_valid_dtype(None)` is false, `is_lat_data_dtype` accepts only the seven
   scalar tags, and `dtype_name(None)` rejects with a tagged `ValueError`. The
   extended metadata helpers drive `DataView` (eight public fields including
   `format`) and Python buffer shape/itemsize/format (Char `b`, Coordinate/
@@ -1055,18 +1112,25 @@ Current consolidated contract (keep these docs in sync with code):
   (`Acc`/`Comm`/`CommAcc` and others throw tagged
   `"ValueError: DataView: memory type must be Cpu, Both or Uvm; got ..."` in
   `LatData::view()`, typed/generic field and selection views, and Python
-  buffer exports). Python container buffer exports use `DataView` and its
-  `view_count` rejects structural mutation/re-init while a view is live.
+  buffer exports). Python container buffer exports use `DataView`; their
+  read-only `view_count` is the C++ `Memory` slot pin (see below) and rejects
+  structural mutation/re-init while a view is live; a Python buffer view
+  auto-converts `Acc`/`Comm`/`CommAcc` storage to `Cpu`, keeps/syncs `Both`,
+  and blocks a relocating `set_mem_type` with `BufferError`.
   `LatDataT<T>`'s payload is `qlat::vector<T> res`; the `LatData` handle's
-  `LatDataPayload` variant holds the six scalar `LatDataT<T>` containers
+  `LatDataPayload` variant holds the seven scalar `LatDataT<T>` containers
   (default `ComplexD`, shape-() scalar, `Cpu` memory). C++ `LatData` and the
   typed/generic field handles copy-construct cheaply/shared, deep-copy on
-  assignment, and move cheaply; `LatData` defaults to `Cpu` only when no
-  explicit mem label is given, while field payloads follow
-  `get_default_mem_type()` (`Uvm` by default; `q_default_mem_type`
-  overridable; an explicit `Uvm`/`Both` label is preserved; in CPU-only builds
-  Uvm storage is host-only). The
-  `.lat` format and its six scalar dtypes are unchanged; the extended 15
+  assignment, and move cheaply; `LatData` is host-only `Cpu` (payloads default
+  to and are staged to `Cpu`; no `set_mem_type`/`get_mem_type`; it keeps only
+  `view_count`), while field/selection payloads follow
+  `get_default_mem_type()`, which now defaults to `Cpu` in all builds
+  (`q_default_mem_type` overridable with `cpu`/`acc`/`uvm`/`comm`/`comm_acc`,
+  rejecting `both`; an explicit `Uvm`/`Both` label is preserved; in CPU-only
+  builds Uvm storage is host-only). Python field/selection handles expose
+  `set_mem_type(str)`/`get_mem_type()` and the read-only `view_count`
+  property (see the memory-policy contract below). The
+  `.lat` format and its seven scalar dtypes are unchanged; the extended 16
   `DataType` values are field/selection/`DataView`-only.
 - **Namespace and private codec:** the `qlat::latdata` namespace is removed.
   The nine public functions (`is_valid_dtype`, `dtype_is_complex`,
@@ -1097,11 +1161,11 @@ Current consolidated contract (keep these docs in sync with code):
   declaration and `template <typename M>` primary with `value=false`,
   `is_complex=false`, `dtype=DataType{}` (value-initialized 0, equal to
   `DataType::None`), `ElementaryType = typename IsBasicDataType<M>::ElementaryType`
-  and `get_type_name()=="unknown_type"`; its six full specializations are in
+  and `get_type_name()=="unknown_type"`; its seven full specializations are in
   `data-type.h`, with `value=true`, the matching `dtype`, `is_complex` true
   only for `ComplexD`/`ComplexF`, `ElementaryType` derived from the concrete
   `IsBasicDataType<...>::ElementaryType`, and `get_type_name()` equal to the
-  member name (`ComplexD`, `RealD`, `ComplexF`, `RealF`, `Long`, `Int`).
+  member name (`ComplexD`, `RealD`, `ComplexF`, `RealF`, `Long`, `Int`, `Char`).
   `data-type.h` includes `types.h` for those mappings; `type-traits.h`
   remains free of `data-type.h`/`complex.h`/`types.h`. Unsupported types have
   `value=false`, `dtype=DataType::None`,
@@ -1226,7 +1290,7 @@ Current consolidated contract (keep these docs in sync with code):
   `IsBasicLatDataType<T>::dtype`, and the 29 element and 14 split helpers are
   unguarded plain templates.
 - **Memory API and `memory.h`:** the installed `memory.h` is the minimal public
-  memory header (162 lines) and includes `config.h`, `env.h`, `qacc.h`,
+  memory header (191 lines) and includes `config.h`, `env.h`, `qacc.h`,
   `qassert.h`, `timer.h`, `<cstddef>` and, at the end,
   `<qlat-utils/memory-device.h>` (the installed internal `memory-device.h`, 146
   lines, is listed next to `memory.h` in
@@ -1279,7 +1343,7 @@ Current consolidated contract (keep these docs in sync with code):
   guard (no `API inline` or line-leading `inline`; `API` declarations for the
   moved functions; allowlisted `qacc` markers present).
 
-    The installed `memory.h` (162 lines) and the installed internal `memory-device.h`
+    The installed `memory.h` (191 lines) and the installed internal `memory-device.h`
   (146 lines, listed next to `memory.h` in
   `qlat-utils/qlat_utils/include/qlat-utils/meson.build`) split declarations from
   device definitions. `memory.h` keeps the `MemoryView` layout fields and all
@@ -1343,10 +1407,16 @@ Current consolidated contract (keep these docs in sync with code):
 - **`Memory` ownership record (internal `lib/memory-internal.h`):** `struct API
   Memory` keeps its public fields `p`, conditional `p_acc`, `Long size`,
   `mutable MemType mem_type`, `Int alignment = 1`, then
-  `bool is_external_memory = false`, followed by the one private non-negative
+  `bool is_external_memory = false` and the public `Long view_count = 0`,
+  followed by the one private non-negative
   `Long ref_count` (the narrow private-member exception; friends `MemoryView` and
-  the four `memory_view_*` helpers). Its layout remains 40 bytes CPU-only and
-  48 bytes CUDA/HIP with `alignof(Memory) == 8` (not part of installed ABI).
+  the four `memory_view_*` helpers). The added `view_count` grows the record
+  by 8 bytes: a recompiled probe against the final build-7 environments
+  measures `Memory` 48 bytes CPU-only and 56 bytes CUDA/HIP with
+  `alignof(Memory) == 8`, `MemoryView` 16/24, `vector<int>` 24/32 and
+  `box<int>` 16/24 (`tmp/integration/sizeof-probe/probe.cpp` via
+  `run-probe.sh`); the internal record is not part of the installed ABI
+  surface.
   The default constructor is an empty record (`ref_count=0`); the explicit
   owned constructor `Memory(Long size, MemType, Long alignment=1)` allocates and
   owns storage (`ref_count=1`; dual Both allocates Cpu+Acc and frees the Cpu
@@ -1376,7 +1446,13 @@ Current consolidated contract (keep these docs in sync with code):
   with `qerr` including same-type and zero-size calls, shared owned slots are
   allowed with the refcount preserved, zero-size or `is_same_mem_type` slots
   just relabel, and a changed layout allocates/copies a temporary `Memory` and
-  swaps.
+  swaps. A positive `view_count` blocks the change with a tagged
+  `BufferError: Memory::set_mem_type: cannot change memory type from ... to
+  ... while N host view(s) are active` (external memory throws first;
+  same-type is a no-op). `view_count` is shared by every `MemoryView` handle
+  of the slot, independent of `ref_count`, moved/swapped with the record,
+  reset on moved-from/unused slots, preserved by `clear_storage` only when
+  zero, and guarded on release/bank-slot reuse.
 - **`MemoryView`, `set_mem_type`, adoption and bank lookup:** `MemoryView` keeps
   its public 16/24-byte CPU/CUDA layout (`memory_index`, `p`, conditional
   `p_acc`) and the same host/device special-member split; no `is_view` query or
@@ -1399,9 +1475,12 @@ Current consolidated contract (keep these docs in sync with code):
   `vectorGeneric`/`boxGeneric` `set_mem_type` calls this entry: shared owned
   slots may change in place, external slots are rejected, and no detach path
   exists. The bank-facing public methods are `get_slot_mem_type`, `set_mem_type`,
-  `set_slot_mem_type`, `get_slot_size`, `get_slot_ref_count`, `is_slot_owned`,
-  `is_slot_external`, `is_slot_empty`, `can_write_slot`, `get_storage_p`,
-  `get_storage_p_acc`, `sync_to_acc`/`sync_to_cpu`, `clear_owned_storage`,
+  `set_slot_mem_type`, `get_slot_size`, `get_slot_ref_count`,
+  `get_view_count`, `acquire_view`, `release_view`,
+  `assert_no_host_views(operation)`, `check_set_mem_type(mem_type)`,
+  `is_slot_owned`, `is_slot_external`, `is_slot_empty`, `can_write_slot`,
+  `get_storage_p`, `get_storage_p_acc`, `sync_to_acc`/`sync_to_cpu`,
+  `clear_owned_storage`,
   `check_consistency`, static `sync_bank`, and `adopt_owned`/`adopt_external`;
   `is_slot_borrowed`, `is_view` and `adopt_borrowed` are removed. The public
   `memory_view_find_bank_slot(p, size, mem_type, alignment)` declaration lives
@@ -1411,7 +1490,14 @@ Current consolidated contract (keep these docs in sync with code):
   with a metadata-mismatch diagnostic when the pointer exists with different
   metadata, and errors when the pointer is not in the bank.
   `data()`/`data_acc()`/`null()` and the strict host/Acc pointer rules are
-  unchanged.
+  unchanged. `get_view_count()` returns the shared slot's host-view pin count
+  (0 for a slotless/unregistered handle); `acquire_view()` increments it
+  (registering a zero-size typed slot first for a slotless empty container);
+  `release_view()` decrements it (normal path non-throwing);
+  `assert_no_host_views(operation)` throws the tagged `BufferError`;
+  `check_set_mem_type(target)` is the non-mutating preflight that throws the
+  same external-`RuntimeError`/active-view `BufferError` that `set_mem_type`
+  would (a slotless handle and an owned same-target request are accepted).
 - **Non-plain `vectorGeneric`/`boxGeneric`:** `vectorGeneric<M>` with non-plain
   `M` (`!is_plain_vector_element<M>`) uses element-aware relocation in
   `set_mem_type`: copy-construct the old elements into a temporary CPU-owned
@@ -1422,9 +1508,14 @@ Current consolidated contract (keep these docs in sync with code):
   target restores the old type/data in the same slot (refcount and index
   preserved); a failure during the restore path calls `std::terminate`. Plain
   `vector` elements just call `MemoryView::set_mem_type`. Non-plain
-  `vectorGeneric` storage is placement-constructed/destroyed, and handle-bearing
-  metadata requested as `Acc`/`CommAcc` uses managed `Uvm` while Cpu/Comm/Uvm
-  targets are kept. `boxGeneric` has no element-lifetime support for non-plain
+  `vectorGeneric` storage is placement-constructed/destroyed. Non-plain
+  containers are now `Cpu`-only: only `Cpu`, `Comm` and legacy `Uvm` targets
+  are allowed; `Acc`/`CommAcc`/`Both` throw a tagged
+  `ValueError: vector: non-plain element type is Cpu-only; MemType '<name>'
+  is not supported` (the `box:` analogue for `boxGeneric`), and the old
+  `Acc`/`CommAcc` -> managed-`Uvm` fallback is removed
+  (`is_plain_vector_element` is trivially copyable + trivially destructible,
+  and `Both` eligibility uses it). `boxGeneric` has no element-lifetime support for non-plain
   `M`: it performs raw `copy_mem`/storage operations without construction or
   destruction, so non-plain box use is unsupported and not lifetime-safe; use
   `vectorGeneric` for non-plain elements.
@@ -1448,10 +1539,11 @@ Current consolidated contract (keep these docs in sync with code):
   CUDA/HIP `MemoryView` 24 bytes (`memory_index` 0, `p` 8, `p_acc` 16),
   `vector` 32 bytes (`memory_view` 0, `n` 24), `box` 24 bytes (`memory_view` 0),
   and measured `FieldT<Char>` 72, `SelectedFieldT<Char>` 80 and `FieldSelection`
-  216. The internal `Memory` record now has a 40-byte CPU-only layout and a
-  48-byte CUDA/HIP layout with `alignof(Memory) == 8` (`bool is_external_memory =
-  false` follows `Int alignment`, with the private `ref_count` at the end); it
-  is not part of the installed ABI surface. The
+  216. The internal `Memory` record now measures 48 bytes CPU-only and 56 bytes
+  CUDA/HIP with `alignof(Memory) == 8` (public `bool is_external_memory =
+  false` follows `Int alignment`, the public `Long view_count` follows it, and
+  the private `ref_count` is at the end); it is not part of the installed ABI
+  surface. The
   task-260 ABI break from inline-`Memory` handles, task-253 `MemoryAcc`/handle
   layouts and the task-260 unconditional-`p_acc` layouts (CPU-only `MemoryView`
   24, `vector` 32, `box` 24 and Field/SelectedField/FieldSelection 72/80/216)
@@ -1485,11 +1577,13 @@ Current consolidated contract (keep these docs in sync with code):
   `test_memtype_conversions_and_both`, `test_sync_and_mutations`,
   `test_qacc_closures`, `test_alloc_alignment_and_low_level_api`,
 `test_memory_type_change_ownership_rules` and
-`test_non_plain_vector_shared_type_change`. `test_memtype_both.py` has six
+`test_non_plain_vector_shared_type_change`. `test_memtype_both.py` has eight
   tests: `test_api_functions_with_static_state_are_out_of_line`,
   `test_cython_and_pxd_do_not_reference_p_acc`,
   `test_memory_header_public_surface`, `test_memory_header_self_contained`,
-  `test_memory_device_header_self_contained` and
+  `test_memory_device_header_self_contained`,
+  `test_constant_boxes_use_both_not_uvm`,
+  `test_cython_memtype_and_latdata_surface` and
   `test_memtype_both_cpp_contract`; the public-surface test reads installed
   `memory.h` and installed internal `memory-device.h`, requires `memory.h`'s
   include of `memory-device.h` and declarations only, requires the device
@@ -1522,9 +1616,11 @@ Current consolidated contract (keep these docs in sync with code):
   `expand_tags`/`get_io_vec_cache`) and `test_geometry_cow.py` 11 (adding
   `test_no_field_selected_view_apis`, the C++ FieldG owned/external alias and
   `set_field_from_pointer` external-sharing checks, and the current
-  `test_copy_without_data_allocates_fresh_metadata_preserving_objects`), so counts are
-  qlat-utils **693** and qlat **197** total (Nix 195 passed, 2 skipped, 592
-  subtests); these supersede the previous-build counts quoted earlier.
+  `test_copy_without_data_allocates_fresh_metadata_preserving_objects`), so final counts are
+  qlat-utils **709** tests (25 modules; Nix **709 passed, 3357 subtests**,
+  cached; direct **709/3368**) and qlat **278** tests / 1071 subtests (16
+  modules; Nix **278 passed, 1071 subtests**, 0 skipped; direct 278/1071);
+  these supersede the previous-build counts quoted earlier.
 
 - **API markers and static-state out-of-line policy (task-262):** `API` is the
   DLL export marker for out-of-line declarations/definitions and exported
@@ -1637,10 +1733,32 @@ Current consolidated contract (keep these docs in sync with code):
 - **Memory types and MemType::Both:** `MemType` (in `qacc.h`) has the order
   `Cpu, Acc, Uvm, Both, Comm, CommAcc, SIZE`; `Both` is a container-only
   label. `show(MemType::Both)` is `"both"` and `read_mem_type("both")`
-  returns `Both`; `read_default_mem_type()` rejects `q_default_mem_type=both`.
+  returns `Both`. The process default is now `Cpu` in all builds:
+  `read_default_mem_type()` reads `q_default_mem_type` with default `cpu`,
+  accepts `cpu`/`acc`/`uvm`/`comm`/`comm_acc`, and rejects `both`
+  (`q_default_mem_type=both is not supported; Both is explicit-only`).
+  `Uvm` selection is removed outside `qlat/qlat/include/qlat/vector_utils`:
+  no production code there selects, allocates or returns `MemType::Uvm`; the
+  remaining non-`vector_utils` mentions are legacy compatibility
+  (`field-fft.cpp`'s `get_eff_mem_type(...) == Uvm` checks,
+  `get_eff_mem_type`/`is_same_mem_type`/`read_mem_type`/`show` support and
+  read-only legacy inputs). `Uvm` remains in the enum and is supported as a
+  legacy/compatibility type (explicit env or API use, legacy inputs, and
+  explicit `vector_utils` use).
   `box`/`boxGeneric` default to `MemType::Both` (empty and value
   constructors), while `vector`/`vectorGeneric` keep
-  `get_default_mem_type()` and do not gain an implicit Both default. There
+  `get_default_mem_type()` (now `Cpu`) and do not gain an implicit Both
+  default. `Both` is explicit-only and used carefully (2x memory on CUDA/HIP)
+  for small host+device containers: the constant matrix boxes
+  (`SpinMatrixConstantsT`/`ColorMatrixConstants`), selection metadata
+  (`selection_metadata_mem_type()`: `PointsSelection::xgs` and the four
+  `FieldSelection` members are `Both` on CUDA/HIP and explicit `Cpu` on
+  CPU-only builds), geometry tables (`geo_to_nv`'s `Nv`/`nv`/`mv`, host
+  filled then `sync_to_acc` on CUDA, `Cpu` on CPU-only) and geometry boxes
+  (always `Both`). Ordinary payloads default to `Cpu`, and Python
+  `Field`/`SelectedField`/`SelectedPoints` payload handles default to `Cpu`,
+  while Python `PointsSelection`/`FieldSelection` metadata defaults to `Both`
+  on CUDA/HIP (explicit `Cpu` on CPU-only builds). There
   are no `_both` environment
   knobs or cache buckets. Both behavior depends on `QLAT_USE_ACC`:
   - In CUDA/HIP builds (`QLAT_USE_ACC` defined), Both is dual Cpu+Acc storage
@@ -1675,8 +1793,9 @@ Current consolidated contract (keep these docs in sync with code):
   `qlat/qlat/lib/smear.cpp` fills `mom_factors_v` before constructing its
   default-`Both` `mom_factors` box; the box-`Both` audit found no other mutable
   host-written generic box (`prop_spatial_smear_no_comm_acc`/`cpu` fill before
-  their explicit `MemType::Acc` boxes; constants boxes are explicit `Uvm`/read-
-  only; geometry boxes use `set_geo_box`/Both helpers).
+  their explicit `MemType::Acc` boxes; the constant matrix boxes
+  (`SpinMatrixConstantsT`/`ColorMatrixConstants`) are explicit `Both`; geometry
+  boxes use `set_geo_box`/Both helpers).
   `TestSmearParity.test_prop_smear_standard_constant_field_is_preserved` guards
   the standard-mode qacc path in CUDA/cudasupport.
   Both reuses the Cpu/Acc alignment, chunk-size, cache-size and cache paths
@@ -1709,9 +1828,75 @@ Current consolidated contract (keep these docs in sync with code):
   (CPU-only `MemoryView` 16, `vectorGeneric` 24, `boxGeneric` 16 and
   Field/SelectedField/FieldSelection 56/64/168; CUDA/HIP `MemoryView` 24,
   `vectorGeneric` 32, `boxGeneric` 24 and 72/80/216; the internal `Memory`
-  record is 40/48 and not part of the installed surface) mean a full
+  record grew from 40/48 to 48/56 bytes (measured in build 7; `alignof` 8) and
+  is not part of the installed surface) mean a full
   qlat/Cython/dependent-example rebuild is required; the Field/selection
   wrappers embedding owning containers change layout with them.
+- **Memory-policy helpers, Python memory API and operation policy:**
+  qlat-utils exposes out-of-line `API` predicates
+  `is_host_accessible(MemType)` (dual `Both`, or any effective type other
+  than `Acc`: `Cpu`, `Uvm`, `Comm` and CPU-only `Both`, plus `CommAcc` only
+  when `q_mem_type_comm_use_acc` is `false`) and
+  `is_device_accessible(MemType)` (`false` in CPU-only builds; on CUDA/HIP
+  dual `Both` or effective `Acc`/`Uvm`, i.e. `Acc`, `Uvm` and `CommAcc` by
+  default), plus
+  inline `ensure_acc`/`ensure_cpu`/`stage_acc_copy`/`stage_cpu_copy`/
+  `HostReadView`/`with_host_write`/`get_device_ptr` and container overloads
+  `is_host_accessible`/`is_device_accessible` in `vector.h`. `field.h`
+  provides the wrappers `ensure_acc`, `ensure_cpu`, `init_for_compute`,
+  `HostFieldRead` and `with_host_field`. The Cython parser helpers
+  `parse_mem_type_name`/`mem_type_to_name` live in `qlat_utils.types`
+  (`types.pyx`/`types.pxd`, `MemType` re-declared in
+  `everything.pxd`) and back Python `FieldCore`/`SelectedFieldCore`/
+  `SelectedPointsCore`/`PointsSelectionCore`/`FieldSelectionCore`
+  `set_mem_type(str)`/`get_mem_type()`/`view_count`: a non-`str` raises
+  tagged `TypeError("set_mem_type: mem_type must be a str, got ...")`, an
+  invalid name raises tagged `ValueError("set_mem_type: invalid mem_type %r;
+  expected one of Cpu, Acc, Uvm, Both, Comm, CommAcc")`, names are accepted
+  case-insensitively and `get_mem_type()` returns the lowercase canonical
+  spelling (`cpu`/`acc`/`uvm`/`both`/`comm`/`comm_acc`). `LatData` is
+  host-only `Cpu` with `view_count` only (no set/get; `cast`/MPI/
+  save/load stage a legacy non-`Cpu` payload to `Cpu`). Pure-Python
+  operations convert only objects whose host memory they need: cheap
+  copies/assignments preserve the memory type, GPU-kernel compute may
+  leave/return `Acc`, and host-only compute stages `Cpu`; a Python
+  buffer/NumPy view converts `Acc`/`Comm`/`CommAcc` to `Cpu`, keeps/syncs
+  `Both`, then pins the C++ `Memory` slot (`view_count`), and a relocating
+  `set_mem_type` while `view_count > 0` raises tagged `BufferError`.
+- **Operation destination policy and `Both` eligibility:** cheap
+  copy/astype/zero-like operations adopt the source memory type: `Both`,
+  explicit `Acc` (GPU builds only) and `Cpu` are preserved, while legacy
+  `Uvm`/`Comm`/`CommAcc` sources fall back to `Cpu` so no new `Uvm` or `Comm`
+  output is created (`normalize_cheap_output_mem_type` in `field-ops.cpp`);
+  split output is `Acc` only for an explicit `Acc` source on GPU builds else
+  `Cpu`, merge output is `Acc` only when all inputs are explicit `Acc` on GPU
+  builds else `Cpu` (`field_detail::resolve_split_merge_output_mem_type`/
+  `resolve_merge_output_mem_type`), and an explicit destination request wins
+  except that CPU-only builds normalize `Acc` to `Cpu`. The selected-shuffle
+  auto destination (`resolve_shuffle_dest_mem_type` in
+  `selected-shuffle.cpp`) honors an explicit `Cpu`/`Acc` request; otherwise it
+  selects `Acc` only for uniform explicit-`Acc` non-empty sources and `Cpu`
+  for uniform `Cpu`, mixed, empty or legacy (`Both`/`Uvm`/`Comm`) sources,
+  never creating `Uvm`. `Both` eligibility is gated by
+  `is_plain_vector_element` (trivially copyable and trivially destructible):
+  non-plain `vectorGeneric`/`boxGeneric` accept only `Cpu`, `Comm` and legacy
+  `Uvm` and reject `Acc`/`CommAcc`/`Both` with a tagged `ValueError`.
+- **Host-view pinning and replacement guards:** a live Python buffer/NumPy
+  view (or C++ `acquire_view`) increments the shared slot's `view_count`; C++
+  field/selection assignment/move/init and selection share/replacement
+  preflights (`assert_slot_releases_no_host_views` and the per-container
+  wrappers in `core.h`) throw a tagged `BufferError` only when the operation
+  would release the **last** reference to a viewed slot
+  (`get_slot_ref_count() <= n_releases`), so dropping a shared reference while
+  another handle keeps the slot alive succeeds
+  (`test_shared_viewed_selection_metadata_replacement_succeeds`); many Cython
+  structural helpers (`_init_from_geo`, `_adopt_core`, `_load_*`,
+  `_share_fsel_core`, `_share_psel_core`) instead check `get_view_count() > 0`
+  unconditionally on the destination handle, and `LatData` mutators raise
+  unconditionally while `view_count > 0` (no shared-reference relaxation).
+  In-place writes under a view are allowed (same-size `PointsSelection`/field
+  copies and writable `np.asarray` buffers). A relocating `set_mem_type` while
+  any view is active raises the tagged `BufferError`.
 - **Both propagation through Field and selections:** `Field`, `SelectedField`,
   `SelectedPoints`, `FieldSelection` and `PointsSelection` accept and preserve
   `MemType::Both`. Wrappers do not probe `MemType::Both` or branch on dual
@@ -1851,6 +2036,30 @@ Current consolidated contract (keep these docs in sync with code):
   its original path, and leave `field_gpu` a non-owning alias with
   `is_copy=true`. External aliases do not keep the source allocation alive.
   Python `copy(is_copying_data=...)` is unchanged.
+- **Known residual limitations and caveats (memory-policy migration):** the
+  legacy host-oriented `qlat/qlat/include/qlat/vector_utils/` helpers are
+  excluded from the `Uvm`-selection removal, keep explicit internal `Uvm`
+  staging, are not migrated to `Both`, and representative helpers reject
+  `Both`; raw host-pointer extraction in `vector_utils`, MPI and QUDAs paths
+  remains follow-up, and no HIP toolchain was available. External non-owned
+  payloads (`MemoryView::adopt_external`, `set_field_from_pointer`, `FieldG`
+  raw-pointer aliases, `set_ghost_field_pointer`) are non-owning aliases that
+  do not keep the source allocation alive; `Memory::set_mem_type` refuses
+  external memory (`RuntimeError: ... external memory cannot change memory
+  type`, including same-type calls), so compute/helpers needing another memory
+  type raise rather than stage a copy. Pre-existing latent bug in
+  `qlat/qlat/include/qlat/qed.h` line 149: `set_stochastic_qed_field_mass`
+  calls `set_mom_stochastic_qed_field_mass(f, geo, mass, rs)` without the
+  required `multiplicity` argument (definition at lines 109-112 takes `f, geo,
+  multiplicity, mass, rs`); the template is uninstantiated and untouched by
+  the migration. The pre-existing `qlat/qlat_gpt.py` copy-plan cache
+  (`mk_qlat_gpt_copy_plan`, lines 79-129) creates a temporary `Field f_qlat`
+  and `buf = memoryview(f_qlat)` and stores the plan in the process-wide
+  `cache_qlat_gpt_copy_plan` (line 120); the cached plan keeps that temporary
+  field/buffer host-view pin alive for the cache lifetime (untouched by the
+  migration). The full `--group tests` gate was run default-only for build 7;
+  cudasupport was verified by its build, direct suites and 20 example runs.
+  Five pre-existing lint items remain as listed under current evidence.
 - **Legacy single-sided wrappers and unsupported Both paths:**
   `FieldG`/`SelectedFieldG` inherit `Field`/`SelectedField` and own a
   `vector_gpu<M> field_gpu` (GPU/CPU allocation selected by its `GPU` flag
@@ -1890,6 +2099,8 @@ task-250 `Memory.size`/`vector.n`, for task-253 memory bank/refcount/CUDA
 for task-260 `MemoryView`/index map (removing `MemoryAcc` and the mirror),
 for task-262 conditional `MemoryView::p_acc`/CPU-only layouts and the FieldG
 fallback, the task-262 public-surface simplification, the task-262 memory.h inline-policy follow-up and the task-262 memory-device header split. Clang was not run; cudasupport was built and its selected checks passed.
+Current evidence for the memory-policy migration is build 7 (`tmp/integration/runs/20261224-190906`, HEAD `d29cc57434d2f1adc9d77ed660b806efbe89ba95`, source fingerprint `9d3f28cffcee6c0ef9798e978a7f472e1f144141df1fd8928da202cdb825b445`): the default and cudasupport environments pass (351.5 s / 697.7 s); the qlat Nix install check reports **278 passed, 1071 subtests** (21.26 s / 38.49 s, 0 skipped); the qlat-utils Nix install check is cached at **709 passed, 3357 subtests** with direct **709/3368** (11.49 s / 38.24 s); qlat-ref **444/423**; repo-tests **7/2**; 40/40 example runs pass (20 per environment); the default `--group tests` gate passes rc=0 in 252.2 s (11 builds) with cudasupport verified by build, direct suites and 20 example runs; `lint.py --check` flags only the five pre-existing items; 146 changed non-tmp paths. See the current-evidence paragraphs under "Test qlat-utils" and "Test qlat" for details.
+
 For the previous task-262 Memory ownership refactor and non-plain vector fix, the default, CUDA
 and cudasupport Nix builds/install checks exit 0 (12/12/8 derivations in
 4m18s/10m2s/10m4s; logs `tmp/memown-*-build*.log`). The qlat-utils Nix install
@@ -1968,7 +2179,15 @@ previous API/static audit and MemoryView/view/geometry cleanup, 399.5 s for the 
 its snapshot predates only the CUDA-only test fix and helper `noexcept`
 cleanup), 350.3 s for task-257, 282.3 s for task-253, 305.0 s for task-242,
 422.0 s for task-245 (13 derivations), 255.2 s for task-250 and 250.8 s for the
-task-262 public-surface update. The qlat-utils `test_memtype_both.py` now has six tests: the
+task-262 public-surface update. The qlat-utils `test_memtype_both.py` had six tests in that pre-migration build (now eight: the six below plus
+`test_constant_boxes_use_both_not_uvm` and
+`test_cython_memtype_and_latdata_surface`; the memory-policy migration also
+adds the `test_view_count_lifecycle_and_guard`,
+`test_non_plain_device_rejection_and_both_trait`,
+`test_accessibility_and_staging_helpers` and
+`test_latdata_host_only_cpu_and_views` C++ sections, the
+`test_memtype_parser.py` module (4 tests), and
+`test_view_count_backed_by_cpp_is_readonly` in `test_lat_data.py`): the
 C++ public-API contract (`test_memtype_both.cpp`: `MemoryView`/vector/box
 layouts and lifecycle, external adoption and bank-slot sharing, typed-empty,
 strict access, get_data, Both, sync/mutations, qacc closures, alloc alignment
@@ -2000,10 +2219,12 @@ external sharing); `test_geometry_cow.cpp` also reads `h.memory_view.p`. The pub
 24, `box<int>` 16, `FieldT<Char>` 56, `SelectedFieldT<Char>` 64 and
 `FieldSelection` 168; CUDA `MemoryView` 24, `vector<int>` 32, `box<int>` 24,
 `FieldT<Char>` 72, `SelectedFieldT<Char>` 80 and `FieldSelection` 216. The
-internal `Memory` record is 40 bytes CPU-only and 48 bytes CUDA/HIP with
+internal `Memory` record was 40 bytes CPU-only and 48 bytes CUDA/HIP with
 `alignof(Memory) == 8` (`bool is_external_memory` follows `Int alignment`,
-private `ref_count` at the end, private friend `Memory::set_mem_type`); it is not
-part of the installed surface.
+private `ref_count` at the end, private friend `Memory::set_mem_type`); the
+memory-policy migration adds the public `Long view_count` after
+`is_external_memory` (48 bytes CPU-only / 56 bytes CUDA/HIP measured in build
+7; `alignof(Memory) == 8`); it is not part of the installed surface.
 The task-236
 CPU-only/CUDA wrapper smokes remain recorded and were not rerun through
 task-262; there is no committed qlat runtime wrapper test for CPU-only Both. The
@@ -2038,7 +2259,7 @@ synchronize before mutating or freeing captured slots. The
   they still map by C++ exception type in Cython.
 - **`qnorm`:** approximate-only. The single public type-erased
   `RealD qnorm(const LatData&)` (namespace `qlat`) uses a double
-  accumulator for all six dtypes (integers converted to double); `LatDataT<T>`
+  accumulator for all seven dtypes (integers converted to double); `LatDataT<T>`
   `qnorm` is also `RealD`. The old LatData `qnorm_double`/`qnorm_int_limbs`/
   `qnorm_int_decimal` helpers are removed, and Python `qnorm()` always returns
   float for all dtypes (the former exact integer qnorm is a feature loss).
@@ -2073,7 +2294,7 @@ synchronize before mutating or freeing captured slots. The
   `get_wall_src_prop_norm_ratio_compute` in
   `examples-cpp/__load-select-data__/compute-wall-src-prop-norm-ratio.h` by
   deep-assigning their const `LatDataT<ComplexD>` inputs. The new
-  `TestGlbSumLatData.test_glb_sum_method_preserves_source` covers all six
+  `TestGlbSumLatData.test_glb_sum_method_preserves_source` covers all seven
   dtypes at 1 and 2 ranks, and `test_glb_sum_copy_all_dtypes_and_shapes` now
   asserts source preservation after `q.glb_sum` dispatch. The C++ `examples-cpp/lat-data` probe continues to verify shared copy construction and independent deep assignment.
 - **Payload/format:** the canonical little-endian element-byte codec

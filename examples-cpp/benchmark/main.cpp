@@ -50,7 +50,9 @@ void test_gf_fft()
       }
     }
   }
-  const Long flops = get_data_size(gf) * get_num_node();
+  const Long flops =
+      get_data_size(static_cast<const FieldT<ColorMatrix>&>(gf)) *
+      get_num_node();
   for (int i = 0; i < 16; ++i) {
     TIMER_VERBOSE_FLOPS("fft-gf");
     timer.flops += flops * 2;
@@ -82,7 +84,8 @@ void test_fft()
     }
   }
   ff = f;
-  const Long flops = get_data_size(f) * get_num_node();
+  const Long flops =
+      get_data_size(static_cast<const FieldT<ComplexD>&>(f)) * get_num_node();
   const double total_volume = geo.total_volume();
   displayln_info(fname + ssprintf(": %d", N));
   Timer::max_call_times_for_always_show_info() = 0;

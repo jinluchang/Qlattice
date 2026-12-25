@@ -383,19 +383,29 @@ cdef class LatData:
     def __getbuffer__(self, Py_buffer *buffer, int flags):
         cdef cc.DataView view = self.xx.view()
         cdef int ndim = int(view.shape.size())
-        cdef Buffer buf = Buffer(self, ndim)
-        buf.set_data_view(view)
-        if self.xx.is_empty():
-            buf.buf = PyBytes_AS_STRING(_EMPTY_BUFFER_BYTES)
-        buf.set_buffer(buffer, flags)
-        self.view_count += 1
+        cdef Buffer buf
+        # Pin the C++ Memory slot after view() validated the memory type and
+        # before publishing the buffer; release the pin if buffer setup fails.
+        self.xx.acquire_view()
+        try:
+            buf = Buffer(self, ndim)
+            buf.set_data_view(view)
+            if self.xx.is_empty():
+                buf.buf = PyBytes_AS_STRING(_EMPTY_BUFFER_BYTES)
+            buf.set_buffer(buffer, flags)
+        except:
+            self.xx.release_view()
+            raise
 
     def release_buffer(self, Buffer buf):
-        self.view_count -= 1
+        self.xx.release_view()
+
+    @property
+    def view_count(self):
+        return int(self.xx.get_view_count())
 
     def __cinit__(self, *, dtype=None):
         cdef cc.DataType dt = cc.DataType.ComplexD
-        self.view_count = 0
         if dtype is not None:
             dt = _normalize_dtype_enum(dtype, "LatData")
         self.xx = cc.LatData(dt)
@@ -495,7 +505,7 @@ cdef class LatData:
         cdef Py_ssize_t ndim = 0
         cdef Py_ssize_t i
         cdef bint is_scalar
-        if self.view_count > 0:
+        if self.xx.get_view_count() > 0:
             raise BufferError(
                 "from_numpy: cannot change shape or data while a buffer view is alive")
         if not isinstance(val, np.ndarray):
@@ -566,7 +576,7 @@ cdef class LatData:
         cdef object info_sizes
         cdef object total = 1
         cdef Py_ssize_t i
-        if self.view_count > 0:
+        if self.xx.get_view_count() > 0:
             raise BufferError(
                 "from_list: cannot change shape or data while a buffer view is alive")
         if not isinstance(val, list):
@@ -654,7 +664,7 @@ cdef class LatData:
 
     def __imatmul__(self, other):
         cdef LatData other_ld
-        if self.view_count > 0:
+        if self.xx.get_view_count() > 0:
             raise BufferError(
                 "__imatmul__: cannot change whole object while a buffer view is alive")
         if not isinstance(other, LatData):
@@ -692,7 +702,7 @@ cdef class LatData:
         cdef std_string path_std
         cdef optional[cc.DataType] target
         cdef cc.DataType dt
-        if self.view_count > 0:
+        if self.xx.get_view_count() > 0:
             raise BufferError(
                 "load_node: cannot load while a buffer view is alive")
         path_b = _path_bytes(path, "load_node")
@@ -716,7 +726,7 @@ cdef class LatData:
         cdef std_string content_std
         cdef optional[cc.DataType] target
         cdef cc.DataType dt
-        if self.view_count > 0:
+        if self.xx.get_view_count() > 0:
             raise BufferError(
                 "load_str: cannot load while a buffer view is alive")
         if not isinstance(content, bytes):
@@ -777,7 +787,7 @@ cdef class LatData:
                         else:
                             id_obj = cc.get_id_node()
                             if (int(root_arg) != int(id_obj) and
-                                    self.view_count > 0):
+                                    self.xx.get_view_count() > 0):
                                 local_tag = "BufferError"
                                 local_message = (
                                     "bcast: cannot replace a receiver target "
@@ -893,7 +903,7 @@ cdef class LatData:
         cdef object expected_shape
         cdef object converted
         cdef object view
-        if self.view_count > 0:
+        if self.xx.get_view_count() > 0:
             raise BufferError(
                 "__setstate__: cannot replace data while a buffer view is alive")
         if not isinstance(state, tuple):
@@ -975,7 +985,7 @@ cdef class LatData:
         cdef cc.DataType dt
         cdef cc.LatInfo info
         cdef cc.LatData new_any
-        if self.view_count > 0:
+        if self.xx.get_view_count() > 0:
             raise BufferError(
                 "set_info: cannot change shape while a buffer view is alive")
         dt = _resolve_initializer_dtype(self.xx, dtype, "set_info")
@@ -995,7 +1005,7 @@ cdef class LatData:
         cdef Py_ssize_t j
         cdef std_string error_message
         cdef cc.LatData new_any
-        if self.view_count > 0:
+        if self.xx.get_view_count() > 0:
             raise BufferError(
                 "set_dim_sizes: cannot change shape while a buffer view is alive")
         if not isinstance(dim_sizes, list):
@@ -1102,7 +1112,7 @@ def _load_collective_impl(LatData target, object path, object dtype,
             local_priority = _preflight_priority_for_tag(local_tag)
         else:
             target_opt = optional[cc.DataType](dt)
-    if local_priority == 0 and target.view_count > 0:
+    if local_priority == 0 and target.xx.get_view_count() > 0:
         local_tag = "BufferError"
         local_message = (
             f"{method_name}: cannot load while a buffer view is alive")

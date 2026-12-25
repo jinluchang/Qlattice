@@ -82,6 +82,21 @@ void grid_memory_reshape(qlat::vectorGeneric<Ty*>& res,
   for (Int bi = 0; bi < bL; bi++) {
     bP[bi] = &bufP[bi * Vol * civ];
   }
+  // The qacc kernel below indexes the source and temporary pointer tables on
+  // the device side.  Stage local copies in Uvm on CUDA/HIP builds (CPU-only
+  // builds keep the host tables) and pass raw base pointers instead of
+  // indexing the host containers in device code.
+  qlat::vectorGeneric<Ty*> srcPv;
+  srcPv.resize(biva);
+  for (Int bi = 0; bi < biva; bi++) {
+    srcPv[bi] = src[bi];
+  }
+#ifdef QLAT_USE_ACC
+  srcPv.set_mem_type(MemType::Uvm);
+  bP.set_mem_type(MemType::Uvm);
+#endif
+  Ty** srcP = (Ty**)srcPv.data();
+  Ty** bPP = (Ty**)bP.data();
   //
   for (LInt jobi = 0; jobi < jobA.size() / 2; jobi++) {
     const Long bini = jobA[jobi * 2 + 0];
@@ -110,8 +125,8 @@ void grid_memory_reshape(qlat::vectorGeneric<Ty*>& res,
       const LInt off0 = (g0 * Vfac0 + c0) * civ;
       const LInt off1 = (g1 * Vfac1 + c1) * civ;
       for (Int bi = 0; bi < bcut; bi++) {
-        Ty* sP = &src[bini + bi][off0];
-        Ty* rP = &bP[bi][off1];
+        Ty* sP = &srcP[bini + bi][off0];
+        Ty* rP = &bPP[bi][off1];
         for (Int ci = 0; ci < civ; ci++) {
           rP[ci] = sP[ci];
         }

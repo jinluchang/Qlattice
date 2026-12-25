@@ -1,5 +1,7 @@
 #pragma once
 
+#include <qlat/field.h>
+
 namespace qlat
 {
 
@@ -541,16 +543,24 @@ struct QMAction {
     return dV_max(V_N, dV_N, V_FV_floored(x, 1), dV_FV_floored(x, 1, idx), M);
   }
 
-  inline RealD action_point(QMAction& qma, FieldT<RealD>& f,
+  inline RealD action_point(QMAction& qma, const FieldT<RealD>& f,
                             const Int multiplicity, const Geometry& geo,
                             Coordinate xl)
   {
     // Returns the contribution to the total action from a single lattice
     // point (including the relavent neighbor interactions)
     // TIMER("QMAction.action_point");
-    Vector<RealD> psi = f.get_elems(xl);
+    std::vector<RealD> psi_buf(multiplicity);
+    Vector<RealD> psi(psi_buf);
+    for (Int i = 0; i < multiplicity; ++i) {
+      psi[i] = f.get_elem(xl, i);
+    }
     xl[3] += 1;
-    Vector<RealD> psi_eps = f.get_elems(xl);
+    std::vector<RealD> psi_eps_buf(multiplicity);
+    Vector<RealD> psi_eps(psi_eps_buf);
+    for (Int i = 0; i < multiplicity; ++i) {
+      psi_eps[i] = f.get_elem(xl, i);
+    }
     xl[3] -= 1;
     RealD dpsi_sq = 0;
     for (Int i = 0; i < multiplicity; ++i) {
@@ -577,10 +587,12 @@ struct QMAction {
     fd.init(geo_r);
     // Loops over every lattice point in the current node
     QMAction& qma = *this;
+    HostFieldRead<FieldT<RealD>> f_host(f);
+    const FieldT<RealD>& f_h = f_host.get();
     qthread_for(index, geo_r.local_volume(), {
-      const Geometry& geo = f.geo();
+      const Geometry& geo = f_h.geo();
       const Coordinate xl = geo.coordinate_from_index(index);
-      fd.get_elem(index) = qma.action_point(qma, f, multiplicity, geo, xl);
+      fd.get_elem(index) = qma.action_point(qma, f_h, multiplicity, geo, xl);
     });
     // Sums over the contributions to the total action from each point
     // (this cannot be done in the previous loops because the previous
@@ -605,7 +617,10 @@ struct QMAction {
     const Geometry geo_ext = geo_resize(f.geo(), expand_left, expand_right);
     FieldT<RealD> f_ext;
     f_ext.init(geo_ext, f.multiplicity);
-    f_ext = f;
+    {
+      HostFieldRead<FieldT<RealD>> f_host(f);
+      f_ext = f_host.get();
+    }
     refresh_expanded(f_ext);
     // Calculate the energy of the scalar field
     return action_node_no_comm(f_ext);
@@ -633,12 +648,14 @@ struct QMAction {
     // from each point
     FieldM<RealD, 1> fd;
     fd.init(geo_r);
+    HostFieldRead<FieldT<RealD>> f_host(f);
+    const FieldT<RealD>& f_h = f_host.get();
     qthread_for(index, geo_r.local_volume(), {
       const Geometry& geo_r = fd.geo();
       Coordinate xl = geo_r.coordinate_from_index(index);
       RealD s = 0;
-      for (Int m = 0; m < f.multiplicity; ++m) {
-        RealD d = f.get_elem(xl, m);
+      for (Int m = 0; m < f_h.multiplicity; ++m) {
+        RealD d = f_h.get_elem(xl, m);
         s += d * d;
       }
       fd.get_elem(index) = s;
@@ -659,22 +676,30 @@ struct QMAction {
     const Geometry geo = f.geo();
     const Int multiplicity = f.multiplicity;
     QMAction& qma = *this;
-    qthread_for(index, geo.local_volume(), {
-      const Geometry& geo = f.geo();
-      Coordinate xl = geo.coordinate_from_index(index);
-      Vector<RealD> force_v = force.get_elems(xl);
-      qassert(force_v.size() == multiplicity);
-      Vector<RealD> psi = f.get_elems(xl);
-      for (Int i = 0; i < multiplicity; ++i) {
-        force_v[i] = 2.0 * qma.beta / qma.dt / qma.dt * psi[i];
-        xl[3] += 1;
-        force_v[i] -= qma.beta / qma.dt / qma.dt * f.get_elem(xl, i);
-        xl[3] -= 2;
-        force_v[i] -= qma.beta / qma.dt / qma.dt * f.get_elem(xl, i);
-        xl[3] += 1;
-        force_v[i] += qma.dV(psi, geo.coordinate_g_from_l(xl)[3], i);
-        force_v[i] *= qma.dt;
-      }
+    with_host_field(force, [&](FieldT<RealD>& force_h) {
+      HostFieldRead<FieldT<RealD>> f_host(f);
+      const FieldT<RealD>& f_h = f_host.get();
+      qthread_for(index, geo.local_volume(), {
+        const Geometry& geo = f_h.geo();
+        Coordinate xl = geo.coordinate_from_index(index);
+        Vector<RealD> force_v = force_h.get_elems(xl);
+        qassert(force_v.size() == multiplicity);
+        std::vector<RealD> psi_buf(multiplicity);
+        Vector<RealD> psi(psi_buf);
+        for (Int i = 0; i < multiplicity; ++i) {
+          psi[i] = f_h.get_elem(xl, i);
+        }
+        for (Int i = 0; i < multiplicity; ++i) {
+          force_v[i] = 2.0 * qma.beta / qma.dt / qma.dt * psi[i];
+          xl[3] += 1;
+          force_v[i] -= qma.beta / qma.dt / qma.dt * f_h.get_elem(xl, i);
+          xl[3] -= 2;
+          force_v[i] -= qma.beta / qma.dt / qma.dt * f_h.get_elem(xl, i);
+          xl[3] += 1;
+          force_v[i] += qma.dV(psi, geo.coordinate_g_from_l(xl)[3], i);
+          force_v[i] *= qma.dt;
+        }
+      });
     });
   }
 
@@ -688,9 +713,14 @@ struct QMAction {
     const Geometry geo_ext = geo_resize(f.geo(), expand_left, expand_right);
     FieldT<RealD> f_ext;
     f_ext.init(geo_ext, f.multiplicity);
-    f_ext = f;
+    {
+      HostFieldRead<FieldT<RealD>> f_host(f);
+      f_ext = f_host.get();
+    }
     refresh_expanded(f_ext);
-    hmc_set_force_no_comm(force, f_ext);
+    with_host_field(force, [&](FieldT<RealD>& force_h) {
+      hmc_set_force_no_comm(force_h, f_ext);
+    });
   }
 
   inline void hmc_field_evolve(FieldT<RealD>& f, const FieldT<RealD>& mf,
@@ -699,13 +729,17 @@ struct QMAction {
     TIMER("QMAction.hmc_field_evolve");
     const Geometry& geo = f.geo();
     const Int multiplicity = f.multiplicity;
-    qthread_for(index, geo.local_volume(), {
-      const Geometry& geo = f.geo();
-      const Coordinate xl = geo.coordinate_from_index(index);
-      Vector<RealD> f_v = f.get_elems(xl);
-      for (Int i = 0; i < multiplicity; ++i) {
-        f_v[i] = f_v[i] + mf.get_elem(xl, i) * step_size;
-      }
+    with_host_field(f, [&](FieldT<RealD>& f_h) {
+      HostFieldRead<FieldT<RealD>> mf_host(mf);
+      const FieldT<RealD>& mf_h = mf_host.get();
+      qthread_for(index, geo.local_volume(), {
+        const Geometry& geo = f_h.geo();
+        const Coordinate xl = geo.coordinate_from_index(index);
+        Vector<RealD> f_v = f_h.get_elems(xl);
+        for (Int i = 0; i < multiplicity; ++i) {
+          f_v[i] = f_v[i] + mf_h.get_elem(xl, i) * step_size;
+        }
+      });
     });
   }
 
@@ -714,16 +748,18 @@ struct QMAction {
     TIMER("QMAction.set_rand_momentum");
     const Geometry& geo = mf.geo();
     const Int multiplicity = mf.multiplicity;
-    qthread_for(index, geo.local_volume(), {
-      const Coordinate xl = geo.coordinate_from_index(index);
-      const Coordinate xg = geo.coordinate_g_from_l(xl);
-      const Long gindex = geo.g_index_from_g_coordinate(xg);
-      // displayln_info(ssprintf("gindex: %ld", gindex));
-      RngState rsi = rs.newtype(gindex);
-      Vector<RealD> m_v = mf.get_elems(xl);
-      for (Int i = 0; i < multiplicity; ++i) {
-        m_v[i] = g_rand_gen(rsi, 0, 1.0);
-      }
+    with_host_field(mf, [&](FieldT<RealD>& mf_h) {
+      qthread_for(index, geo.local_volume(), {
+        const Coordinate xl = geo.coordinate_from_index(index);
+        const Coordinate xg = geo.coordinate_g_from_l(xl);
+        const Long gindex = geo.g_index_from_g_coordinate(xg);
+        // displayln_info(ssprintf("gindex: %ld", gindex));
+        RngState rsi = rs.newtype(gindex);
+        Vector<RealD> m_v = mf_h.get_elems(xl);
+        for (Int i = 0; i < multiplicity; ++i) {
+          m_v[i] = g_rand_gen(rsi, 0, 1.0);
+        }
+      });
     });
   }
 };

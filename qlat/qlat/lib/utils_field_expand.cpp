@@ -44,9 +44,12 @@ void setup_expand(const Geometry& geo, const Int multiplicity,
       cur += cpi.size;
     }
   }
-  // put the results to Acc
-  pack_send.set_mem_type(MemType::Acc);
-  pack_recv.set_mem_type(MemType::Acc);
+  // The host-filled pack tables are read by device expansion kernels through
+  // vector_utils' get_vector_data_ptr().  Put them in Acc on CUDA/HIP builds;
+  // CPU-only builds keep the default Cpu label (ensure_acc is a no-op there,
+  // so no Acc label leaks).
+  ensure_acc(pack_send);
+  ensure_acc(pack_recv);
 }
 
 bool operator<(const expand_index_Key& x, const expand_index_Key& y)

@@ -85,8 +85,11 @@ gf = q.GaugeField(geo)
 gf.set_rand(rs.split("gf"), 0.5, 10)
 q.json_results_append("cqlat-qcd: gf plaq", gf.plaq(), check_eps)
 q.json_results_append("cqlat-qcd: gf link_trace", gf.link_trace(), check_eps)
-gf_arr = np.asarray(gf)
+gf_arr = np.asarray(gf).copy()
 assert gf_arr.shape == (geo.local_volume, 4, 3, 3)
+# Keep gf host-accessible: twist_boundary_at_boundary rewrites the host data
+# directly, so copy the reference plaquette instead of converting gf itself.
+gf_plaq = gf.copy().plaq()
 
 # --- gf_wilson_line_no_comm: closed spatial loops (x0 is the split direction)
 path_a = [1, 2, -2, -3]
@@ -140,6 +143,7 @@ q.json_results_append(
     f"cqlat-qcd: gf_wilson_lines_no_comm vs single max err = {err_all < check_eps}"
 )
 assert err_all == 0.0
+del wlf_all_arr
 q.json_results_append(
     "cqlat-qcd: gf_wilson_lines_no_comm sig",
     q.get_data_sig_arr(wlf_all, q.RngState("cqlat-qcd-wlf"), 3),
@@ -157,8 +161,8 @@ for mu, lmom in [(3, -0.5), (0, 0.25)]:
     gf_t_d = gf.copy()
     gf_t_d.twist_boundary_at_boundary(lmom, mu)
     assert np.array_equal(np.asarray(gf_t), np.asarray(gf_t_d))
-    arr_base = np.asarray(gf)
-    arr_t = np.asarray(gf_t)
+    arr_base = np.asarray(gf).copy()
+    arr_t = np.asarray(gf_t).copy()
     phase = np.exp(1j * 2.0 * np.pi * lmom)
     mask = mk_boundary_mask(geo, mu, latt_size[mu])
     n_mask = float(q.glb_sum(float(np.sum(mask))))
@@ -177,7 +181,7 @@ for mu, lmom in [(3, -0.5), (0, 0.25)]:
     q.json_results_append(
         f"cqlat-qcd: gf_twist_boundary_at_boundary mu={mu} plaq", gf_t.plaq(), check_eps
     )
-    err_plaq = abs(gf_t.plaq() - gf.plaq())
+    err_plaq = abs(gf_t.plaq() - gf_plaq)
     q.json_results_append(
         f"cqlat-qcd: gf_twist_boundary_at_boundary mu={mu} plaq diff"
         f" = {err_plaq < check_eps}"
@@ -195,7 +199,7 @@ for mu, lmom in [(3, -0.5), (0, 0.25)]:
 gt = q.GaugeTransform(geo)
 gt.set_rand(rs.split("gt"), 0.5, 10)
 gt.unitarize()
-gt_arr = np.asarray(gt)
+gt_arr = np.asarray(gt).copy()
 assert gt_arr.shape == (geo.local_volume, 1, 3, 3)
 err_unitary = float(
     np.max(
@@ -231,6 +235,7 @@ q.json_results_append(
 gt_inv = gt.inv()
 gt_inv_arr = np.asarray(gt_inv)
 err_inv = float(np.max(np.abs(gt_inv_arr - np.conj(gt_arr.transpose(0, 1, 3, 2)))))
+del gt_inv_arr
 q.json_results_append(
     f"cqlat-qcd: gt_invert vs adjoint max err = {err_inv < check_eps}"
 )

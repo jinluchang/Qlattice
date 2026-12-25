@@ -42,8 +42,13 @@ bool expect_invalid(const std::string& label, F&& f)
 }
 
 template <typename M>
-RealD diff_qnorm(const FieldT<M>& a, const FieldT<M>& b)
+RealD diff_qnorm(FieldT<M> a, FieldT<M> b)
 {
+  // Host-side comparison.  FieldT copies share the payload slot, so the
+  // conversion to Cpu below also updates the caller's shared slot when it is
+  // still Acc (compute outputs are Acc on CUDA/HIP builds); a no-op for Cpu.
+  a.set_mem_type(MemType::Cpu);
+  b.set_mem_type(MemType::Cpu);
   Qassert(a.multiplicity == b.multiplicity);
   FieldT<M> d;
   d.init(a.geo(), a.multiplicity);
@@ -276,6 +281,11 @@ void test_fft(const Geometry& geo, const Geometry& geo2)
     check(vec[0].get_multiplicity() == 3, "FFT RealD output mult");
     std::vector<bool> bwd{false, false, false, false};
     fft_complex_fields(vec, dirs, bwd, true);
+    // Host reads of the compute output need the Cpu side (the RealD input
+    // was converted to Acc in place on CUDA/HIP builds and shares its slot
+    // with fr).
+    vec[0].as_typed<ComplexD>().set_mem_type(MemType::Cpu);
+    fr.set_mem_type(MemType::Cpu);
     const FieldT<ComplexD>& out = vec[0].as_typed<ComplexD>();
     for (Long idx = 0; idx < geo.local_volume(); ++idx) {
       for (Int m = 0; m < 3; ++m) {
@@ -386,6 +396,8 @@ void test_adjoint_expansion(const Geometry& geo)
       check(vec[0].elem_type == Field::from_typed(probe).elem_type,
             "Adjoint D expansion elem_type");
       check(vec[0].get_multiplicity() == 2 * 64, "Adjoint D expansion mult");
+      vec[0].as_typed<ComplexD>().set_mem_type(MemType::Cpu);
+      fr.set_mem_type(MemType::Cpu);
       const FieldT<ComplexD>& out = vec[0].as_typed<ComplexD>();
       for (Long idx = 0; idx < geo.local_volume(); ++idx) {
         for (Int m = 0; m < 2 * 64; ++m) {
@@ -407,6 +419,8 @@ void test_adjoint_expansion(const Geometry& geo)
       check(vec[0].get_multiplicity() == 2 * 64, "Adjoint D FFT mult");
       std::vector<bool> bwd{false, false, false, false};
       fft_complex_fields(vec, dirs, bwd, true);
+      vec[0].as_typed<ComplexD>().set_mem_type(MemType::Cpu);
+      fr.set_mem_type(MemType::Cpu);
       const FieldT<ComplexD>& out = vec[0].as_typed<ComplexD>();
       for (Long idx = 0; idx < geo.local_volume(); ++idx) {
         for (Int m = 0; m < 2 * 64; ++m) {
@@ -439,6 +453,8 @@ void test_adjoint_expansion(const Geometry& geo)
       check(vec[0].get_multiplicity() == 64, "Adjoint F FFT mult");
       std::vector<bool> bwd{false, false, false, false};
       fft_complex_fields(vec, dirs, bwd, true);
+      vec[0].as_typed<ComplexF>().set_mem_type(MemType::Cpu);
+      fr.set_mem_type(MemType::Cpu);
       const FieldT<ComplexF>& out = vec[0].as_typed<ComplexF>();
       for (Long idx = 0; idx < geo.local_volume(); ++idx) {
         for (Int m = 0; m < 64; ++m) {
@@ -456,57 +472,53 @@ void test_adjoint_expansion(const Geometry& geo)
 std::string mem_type_name(const MemType mt) { return show(mt); }
 
 MemType expected_fft_output_mem_type(const std::vector<MemType>& raw)
+// FFT is a GPU-kernel compute operation: on CUDA/HIP builds every input is
+// converted to Acc and every output is Acc regardless of the raw input type
+// (legacy Uvm inputs are staged through an owned Acc working copy).  CPU-only
+// builds keep Cpu inputs and outputs.
 {
-#ifdef QLAT_USE_ACC
-  bool all_cpu = true;
-  bool all_acc = true;
-  for (const MemType mt : raw) {
-    all_cpu = all_cpu && mt == MemType::Cpu;
-    all_acc = all_acc && mt == MemType::Acc;
-  }
-  if (all_cpu) {
-    return MemType::Cpu;
-  }
-  if (all_acc) {
-    return MemType::Acc;
-  }
-  return MemType::Both;
-#else
   (void)raw;
+#ifdef QLAT_USE_ACC
+  return MemType::Acc;
+#else
   return MemType::Cpu;
 #endif
 }
 
-MemType expected_split_merge_output_mem_type(const std::vector<MemType>& raw)
+MemType expected_fft_input_mem_type(const MemType raw)
+// FFT input policy: on CUDA/HIP builds FFT converts Cpu inputs in place to
+// Acc (including read-only inputs; the value is never modified), Both stays
+// Both (synced to Acc), Acc stays Acc and a legacy Uvm input stays Uvm (it is
+// read through an owned Acc working copy).  CPU-only builds leave inputs
+// unchanged.
 {
 #ifdef QLAT_USE_ACC
-  bool all_cpu = true;
-  bool all_acc = true;
-  bool all_both = true;
-  for (const MemType mt : raw) {
-    all_cpu = all_cpu && mt == MemType::Cpu;
-    all_acc = all_acc && mt == MemType::Acc;
-    all_both = all_both && mt == MemType::Both;
-  }
-  if (raw.size() == 1 && raw[0] == MemType::Cpu) {
-    return MemType::Cpu;
-  }
-  if (raw.size() == 1 && raw[0] == MemType::Acc) {
+  if (raw == MemType::Cpu) {
     return MemType::Acc;
   }
-  if (raw.size() == 1) {
-    return MemType::Both;
-  }
-  if (all_cpu) {
-    return MemType::Cpu;
-  }
-  if (all_acc) {
-    return MemType::Acc;
-  }
-  (void)all_both;
-  return MemType::Both;
+  return raw;
 #else
+  return raw;
+#endif
+}
+
+MemType expected_split_merge_output_mem_type(const std::vector<MemType>& raw)
+// Cheap split/merge output policy: Acc only when the source is explicitly
+// Acc (split) or every input is explicitly Acc (merge); Cpu, Both, legacy
+// Uvm/Comm and mixed inputs all produce Cpu.  CPU-only builds always use Cpu.
+{
   (void)raw;
+#ifdef QLAT_USE_ACC
+  if (raw.empty()) {
+    return MemType::Cpu;
+  }
+  for (const MemType mt : raw) {
+    if (mt != MemType::Acc) {
+      return MemType::Cpu;
+    }
+  }
+  return MemType::Acc;
+#else
   return MemType::Cpu;
 #endif
 }
@@ -670,14 +682,17 @@ void check_output_mem_and_values(FieldT<M> out, const FieldT<M>& baseline,
 }
 
 template <typename M>
-void check_mem_input_untouched(FieldT<M>& input, const FieldT<M>& expected,
-                               const MemType raw, const std::string& label)
+void check_mem_input_policy(FieldT<M>& input, const FieldT<M>& expected,
+                            const MemType raw, const MemType expected_mt,
+                            const std::string& label)
 {
   const MemType got = input.get_mem_type();
-  check(got == raw, label + " input mem_type changed: got " +
-                        mem_type_name(got) + " expected " + mem_type_name(raw));
+  check(got == expected_mt, label + " input mem_type changed: got " +
+                                mem_type_name(got) + " expected " +
+                                mem_type_name(expected_mt));
+  (void)raw;
   const RealD tol = mem_tolerance<M>();
-  if (raw == MemType::Both) {
+  if (got == MemType::Both) {
     const RealD d_host = diff_qnorm_cpu(input, expected);
     check(d_host <= tol,
           label + " input Both host-side changed: " + std::to_string(d_host));
@@ -687,7 +702,7 @@ void check_mem_input_untouched(FieldT<M>& input, const FieldT<M>& expected,
     check(d_acc <= tol,
           label + " input Both acc-side changed: " + std::to_string(d_acc));
 #endif
-  } else if (raw == MemType::Acc) {
+  } else if (got == MemType::Acc) {
     input.set_mem_type(MemType::Cpu);
     const RealD d = diff_qnorm_cpu(input, expected);
     check(d <= tol, label + " input values changed: " + std::to_string(d));
@@ -707,8 +722,12 @@ FieldT<OutM> reference_fft_cpu(const Geometry& geo, const Int mult,
   const std::vector<bool> fwd(dirs.size(), true);
   fft_complex_fields(vec, dirs, fwd, is_normalizing);
   FieldT<OutM> out = vec[0].as_typed<OutM>();
-  check(out.get_mem_type() == MemType::Cpu,
-        "reference FFT output mem_type is not Cpu");
+  check(out.get_mem_type() == expected_fft_output_mem_type({MemType::Cpu}),
+        "reference FFT output mem_type is not the expected FFT output type");
+  if (out.get_mem_type() == MemType::Acc) {
+    // Return a host-readable baseline for the host-side comparisons.
+    out.set_mem_type(MemType::Cpu);
+  }
   return out;
 }
 
@@ -728,7 +747,8 @@ void test_fft_mem_case(const Geometry& geo, const std::string& label,
   FieldT<OutM> out = vec[0].as_typed<OutM>();
   check_output_mem_and_values<OutM>(out, baseline,
                                     expected_fft_output_mem_type({raw}), label);
-  check_mem_input_untouched(input, expected_input, raw, label);
+  check_mem_input_policy(input, expected_input, raw,
+                         expected_fft_input_mem_type(raw), label);
 }
 
 template <typename M, typename OutM>
@@ -776,7 +796,8 @@ void test_fft_mem_mixed(const Geometry& geo, const std::vector<MemType>& raws,
         label + "/" + std::to_string(i) + "/" + mem_type_name(raws[i]);
     FieldT<ComplexD> out = vec[i].as_typed<ComplexD>();
     check_output_mem_and_values<ComplexD>(out, baselines[i], exp_mt, ilabel);
-    check_mem_input_untouched(inputs[i], expected_inputs[i], raws[i], ilabel);
+    check_mem_input_policy(inputs[i], expected_inputs[i], raws[i],
+                           expected_fft_input_mem_type(raws[i]), ilabel);
   }
 }
 
@@ -803,7 +824,8 @@ void test_split_mem(const Geometry& geo, const std::string& label)
       FieldT<M> base_part = base_parts[i].as_typed<M>();
       check_output_mem_and_values<M>(part, base_part, exp_mt, plabel);
     }
-    check_mem_input_untouched(input, expected_input, raw, ilabel);
+    // Split is cheap data movement: inputs keep their types and values.
+    check_mem_input_policy(input, expected_input, raw, raw, ilabel);
     seed += 3;
   }
 }
@@ -843,8 +865,8 @@ void test_merge_mem_with(const Geometry& geo, const std::vector<MemType>& raws,
   check_output_mem_and_values<M>(got, merged_ref, exp_mt, label);
   for (Int i = 0; i < 2; ++i) {
     FieldT<M> part = parts[i].as_typed<M>();
-    check_mem_input_untouched(part, expected_parts[i], raws[i],
-                              label + "/src" + std::to_string(i));
+    check_mem_input_policy(part, expected_parts[i], raws[i], raws[i],
+                           label + "/src" + std::to_string(i));
   }
 }
 
@@ -879,8 +901,8 @@ void test_merge_ms_mem(const Geometry& geo, const std::vector<MemType>& raws,
   check_output_mem_and_values<M>(got, merged_ref, exp_mt, label + "/merge_ms");
   for (std::size_t i = 0; i < raws.size(); ++i) {
     FieldT<M> live = live_sources[i];
-    check_mem_input_untouched(live, expected_sources[i], raws[i],
-                              label + "/ms-src" + std::to_string(i));
+    check_mem_input_policy(live, expected_sources[i], raws[i], raws[i],
+                           label + "/ms-src" + std::to_string(i));
   }
 }
 

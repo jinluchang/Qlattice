@@ -72,6 +72,8 @@ static void gf_energy_density_dir_field_no_comm(FieldT<RealD>& fd,
                                                 const GaugeField& gf)
 {
   TIMER("gf_energy_density_dir_field_no_comm");
+  ensure_acc(fd);
+  ensure_acc(gf);
   const Geometry geo = geo_resize(gf.geo());
   qassert(geo.is_only_local);
   fd.init(geo, 6);
@@ -94,8 +96,9 @@ void gf_energy_density_dir_field(FieldT<RealD>& fd, const GaugeField& gf)
 // (3.1)) https://arxiv.org/pdf/1203.4469.pdf
 {
   TIMER("gf_energy_density_field");
+  ensure_acc(gf);
   GaugeField gf1;
-  gf1.init(geo_resize(gf.geo(), 1));
+  init_for_compute(gf1, geo_resize(gf.geo(), 1), DIMN);
   gf1 = gf;
   refresh_expanded(gf1);
   gf_energy_density_dir_field_no_comm(fd, gf1);
@@ -107,6 +110,8 @@ static void gf_energy_density_field_no_comm(FieldT<RealD>& fd,
                                             const GaugeField& gf)
 {
   TIMER("gf_energy_density_field_no_comm");
+  ensure_acc(fd);
+  ensure_acc(gf);
   const Geometry geo = geo_resize(gf.geo());
   fd.init(geo, 1);
   qacc_for(index, geo.local_volume(), {
@@ -128,8 +133,9 @@ void gf_energy_density_field(FieldT<RealD>& fd, const GaugeField& gf)
 // (3.1)) https://arxiv.org/pdf/1203.4469.pdf
 {
   TIMER("gf_energy_density_field");
+  ensure_acc(gf);
   GaugeField gf1;
-  gf1.init(geo_resize(gf.geo(), 1));
+  init_for_compute(gf1, geo_resize(gf.geo(), 1), DIMN);
   gf1 = gf;
   refresh_expanded(gf1);
   gf_energy_density_field_no_comm(fd, gf1);
@@ -170,8 +176,8 @@ std::vector<RealD> gf_wilson_flow(GaugeField& gf,
 }
 
 static qacc ColorMatrix gf_plaq_flow_staple_no_comm(
-    const GaugeField& gf, const FieldT<RealD>& plaq_factor, const Coordinate& xl,
-    const Int mu)
+    const GaugeField& gf, const FieldT<RealD>& plaq_factor,
+    const Coordinate& xl, const Int mu)
 // transpose the same way as gf.get_elem(xl, mu)
 {
   ColorMatrix acc;
@@ -207,9 +213,9 @@ static qacc ColorMatrix gf_plaq_flow_staple_no_comm(
   return acc;
 }
 
-static qacc ColorMatrix
-gf_plaq_flow_site_no_comm(const GaugeField& gf, const FieldT<RealD>& plaq_factor,
-                          const Coordinate& xl, const Int mu)
+static qacc ColorMatrix gf_plaq_flow_site_no_comm(
+    const GaugeField& gf, const FieldT<RealD>& plaq_factor,
+    const Coordinate& xl, const Int mu)
 {
   const ColorMatrix ad_staple =
       matrix_adjoint(gf_plaq_flow_staple_no_comm(gf, plaq_factor, xl, mu));
@@ -222,6 +228,9 @@ static void set_plaq_flow_z_no_comm(GaugeMomentum& z, const GaugeField& gf,
 // gf need comm
 {
   TIMER("set_plaq_flow_z_no_comm");
+  ensure_acc(z);
+  ensure_acc(gf);
+  ensure_acc(plaq_factor);
   const Geometry geo = geo_resize(gf.get_geo());
   z.init(geo);
   qassert(gf.multiplicity == 4);
@@ -248,11 +257,13 @@ void set_plaq_flow_z(GaugeMomentum& z, const GaugeField& gf,
   TIMER("set_plaq_flow_z");
   qassert(gf.multiplicity == 4);
   qassert(plaq_factor.multiplicity == 6);
+  ensure_acc(gf);
+  ensure_acc(plaq_factor);
   const Coordinate expand_left = Coordinate(1, 1, 1, 1);
   const Coordinate expand_right = Coordinate(1, 1, 1, 1);
   const Geometry geo_ext = geo_resize(gf.geo(), expand_left, expand_right);
   GaugeField gf_ext;
-  gf_ext.init(geo_ext);
+  init_for_compute(gf_ext, geo_ext, DIMN);
   qassert(gf_ext.multiplicity == 4);
   gf_ext = gf;
   const std::string tag_comm = "plaq";
@@ -263,7 +274,7 @@ void set_plaq_flow_z(GaugeMomentum& z, const GaugeField& gf,
   refresh_expanded(gf_ext, plan);
   const Geometry geo_pf_ext = geo_resize(gf.geo(), expand_left, Coordinate());
   FieldT<RealD> plaq_factor_ext;
-  plaq_factor_ext.init(geo_pf_ext, 6);
+  init_for_compute(plaq_factor_ext, geo_pf_ext, 6);
   plaq_factor_ext = plaq_factor;
   refresh_expanded(plaq_factor_ext);
   set_plaq_flow_z_no_comm(z, gf_ext, plaq_factor_ext);
@@ -279,6 +290,7 @@ static void set_marks_field_stout_smear_block(CommMarks& marks,
   Qassert(multiplicity == 4);
   marks.init();
   marks.init(geo, multiplicity);
+  ensure_cpu(marks);
   set_zero(marks);
   const Coordinate block_site = read_coordinate(tag);
   const bool is_block_site = block_site != Coordinate();
@@ -327,14 +339,16 @@ void gf_stout_smear(GaugeField& gf, const GaugeField& gf0,
 {
   TIMER("gf_stout_smear");
   Qassert(gf0.multiplicity == 4);
+  ensure_acc(gf);
+  ensure_acc(gf0);
   const Geometry geo = gf0.geo();
   Qassert(geo.is_only_local);
   gf = gf0;
   GaugeField gf_ext;
-  gf_ext.init(geo_resize(geo, 1));
+  init_for_compute(gf_ext, geo_resize(geo, 1), DIMN);
   Qassert(gf_ext.multiplicity == 4);
   GaugeMomentum gm;
-  gm.init(geo);
+  init_for_compute(gm, geo, 4);
   for (Long i = 0; i < num_step; ++i) {
     gf_ext = gf;
     refresh_expanded(gf_ext, set_marks_field_gm_force, "plaq");
@@ -367,6 +381,8 @@ void gf_stout_smear_block(GaugeField& gf, const GaugeField& gf0,
 {
   TIMER("gf_stout_smear_block");
   Qassert(gf0.multiplicity == 4);
+  ensure_acc(gf);
+  ensure_acc(gf0);
   const Geometry geo = gf0.geo();
   Qassert(geo.is_only_local);
   const bool is_block_site = block_site != Coordinate();
@@ -391,7 +407,7 @@ void gf_stout_smear_block(GaugeField& gf, const GaugeField& gf0,
   }
   const Geometry geo_ext = geo_resize(geo, expand_left, expand_right);
   GaugeField gf_ext;
-  gf_ext.init(geo_ext);
+  init_for_compute(gf_ext, geo_ext, DIMN);
   Qassert(gf_ext.multiplicity == 4);
   const std::string tag_comm = show(block_site);
   QLAT_PUSH_DIAGNOSTIC_DISABLE_DANGLING_REF;
@@ -400,7 +416,7 @@ void gf_stout_smear_block(GaugeField& gf, const GaugeField& gf0,
                     gf_ext.multiplicity);
   QLAT_DIAGNOSTIC_POP;
   GaugeMomentum gm;
-  gm.init(geo);
+  init_for_compute(gm, geo, 4);
   gf = gf0;
   for (Long i = 0; i < num_step; ++i) {
     gf_ext = gf;
@@ -451,6 +467,8 @@ void gf_stout_smear_local(GaugeField& gf, const GaugeField& gf0,
 {
   TIMER("gf_stout_smear_local");
   Qassert(gf0.multiplicity == 4);
+  ensure_acc(gf);
+  ensure_acc(gf0);
   const Geometry& geo = gf0.geo();
   Qassert(geo.is_only_local);
   const Coordinate node_site = geo.node_site;
@@ -458,7 +476,7 @@ void gf_stout_smear_local(GaugeField& gf, const GaugeField& gf0,
       block_site == Coordinate() ? node_site : block_site;
   Qassert(node_site % block_site_ == Coordinate());
   GaugeMomentum gm;
-  gm.init(geo);
+  init_for_compute(gm, geo, 4);
   gf = gf0;
   for (Long i = 0; i < num_step; ++i) {
     set_zero(gm);
@@ -506,35 +524,38 @@ void set_local_tree_gauge_f_dir(FieldT<Int>& f_dir, const Geometry& geo,
   Qassert(node_site % block_site_ == Coordinate());
   const Coordinate block_center = block_site_ / 2;
   const Coordinate total_site = geo.total_site();
-  f_dir.init(geo, 1);
-  set_zero(f_dir);
-  qthread_for(index, geo.local_volume(), {
-    const Coordinate xl = geo.coordinate_from_index(index);
-    const Coordinate xl_block = xl % block_site_;
-    if (xl_block == block_center) {
-      f_dir.get_elem(index) = 5;
-      continue;
-    }
-    RngState rs_local;
-    if (is_uniform) {
-      const Long bindex = index_from_coordinate(xl_block, block_site_);
-      rs_local = rs.newtype(bindex);
-    } else {
-      const Coordinate xg = geo.coordinate_g_from_l(xl);
-      const Long gindex = index_from_coordinate(xg, total_site);
-      rs_local = rs.newtype(gindex);
-    }
-    while (true) {
-      const Int dir = rand_gen(rs_local) % 4;
-      if (xl_block[dir] > block_center[dir]) {
-        f_dir.get_elem(index) = -dir - 1;
-      } else if (xl_block[dir] < block_center[dir]) {
-        f_dir.get_elem(index) = dir;
-      } else {
+  // Host-only random fill: preserve the mem type and stage Cpu.
+  with_host_field(f_dir, [&](FieldT<Int>& f_dir_h) {
+    f_dir_h.init(geo, 1);
+    set_zero(f_dir_h);
+    qthread_for(index, geo.local_volume(), {
+      const Coordinate xl = geo.coordinate_from_index(index);
+      const Coordinate xl_block = xl % block_site_;
+      if (xl_block == block_center) {
+        f_dir_h.get_elem(index) = 5;
         continue;
       }
-      break;
-    }
+      RngState rs_local;
+      if (is_uniform) {
+        const Long bindex = index_from_coordinate(xl_block, block_site_);
+        rs_local = rs.newtype(bindex);
+      } else {
+        const Coordinate xg = geo.coordinate_g_from_l(xl);
+        const Long gindex = index_from_coordinate(xg, total_site);
+        rs_local = rs.newtype(gindex);
+      }
+      while (true) {
+        const Int dir = rand_gen(rs_local) % 4;
+        if (xl_block[dir] > block_center[dir]) {
+          f_dir_h.get_elem(index) = -dir - 1;
+        } else if (xl_block[dir] < block_center[dir]) {
+          f_dir_h.get_elem(index) = dir;
+        } else {
+          continue;
+        }
+        break;
+      }
+    });
   });
 }
 
@@ -549,11 +570,16 @@ void gt_local_tree_gauge(GaugeTransform& gt_inv, const GaugeField& gf,
   TIMER("gt_local_tree_gauge");
   Qassert(gf.multiplicity == 4);
   Qassert(f_dir.multiplicity == 1);
+  ensure_acc(gt_inv);
+  ensure_acc(gf);
+  ensure_acc(f_dir);
   const Geometry geo = gf.geo();
   gt_inv.init(geo);
   set_unit(gt_inv);
   Qassert(geo.is_only_local);
   FieldT<Int> f_marks, f_marks_new;
+  ensure_acc(f_marks);
+  ensure_acc(f_marks_new);
   f_marks.init(geo, 1);
   f_marks_new.init(geo, 1);
   set_zero(f_marks);

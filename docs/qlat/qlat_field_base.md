@@ -82,6 +82,26 @@ the integer, shuffle, and selection forms documented in its docstring.
 `fsel` / `psel` and their sizes; `SelectedPoints` exposes `n_points` and
 `points_dist_type`.
 
+`Field`, `SelectedField`, `SelectedPoints`, `FieldSelection` and
+`PointsSelection` also expose the read-only `view_count` property (the C++
+`Memory` host-view pin) and `set_mem_type(name)`/`get_mem_type()` for the
+payload or metadata memory type (names are accepted case-insensitively and
+`get_mem_type()` returns the lowercase name; non-`str` raises `TypeError`,
+invalid names raise `ValueError`, and a relocating change while a
+NumPy/buffer view pins `view_count` raises `BufferError`). The
+`Field`/`SelectedField`/`SelectedPoints` payloads default to `cpu` in all
+builds; selection metadata defaults to `both` on CUDA/HIP and `cpu` on
+CPU-only builds (`selection_metadata_mem_type()`). `LatData` is host-only
+`Cpu` and exposes `view_count` only. At the C++ level field/selection
+assignment/move/init and selection share/replacement preflights reject only
+the release of the **last** reference to a viewed slot (a tagged `BufferError`;
+dropping a shared reference while another handle keeps the slot alive
+succeeds, `test_shared_viewed_selection_metadata_replacement_succeeds`); many
+Cython structural helpers check `get_view_count() > 0` unconditionally, and
+`LatData` mutators always raise while `view_count > 0`. In-place writes under a
+view (same-size copies and writable NumPy views) remain allowed. Destination
+memory-type policy is in `docs/contents/cpp-structure.md`.
+
 Elements are accessed through the NumPy buffer interface. `np.asarray(f)` and
 `f[:]` return writeable, zero-copy views; writes through the view update the
 field. The buffer shape is `(local_volume, multiplicity, *elem_shape)` for

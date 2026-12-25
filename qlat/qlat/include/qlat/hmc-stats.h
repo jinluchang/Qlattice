@@ -10,11 +10,13 @@ namespace qlat
 inline RealD get_field_max(const FieldM<RealD, 1>& fd)
 {
   TIMER("get_field_max");
-  const Geometry& geo = fd.geo();
-  qassert(fd.geo().is_only_local);
-  RealD m = fd.get_elem(0);
+  HostFieldRead<FieldM<RealD, 1>> fd_read(fd);
+  const FieldM<RealD, 1>& fd_c = fd_read.get();
+  const Geometry& geo = fd_c.geo();
+  qassert(fd_c.geo().is_only_local);
+  RealD m = fd_c.get_elem(0);
   for (Long index = 1; index < geo.local_volume(); ++index) {
-    m = std::max(m, fd.get_elem(index));
+    m = std::max(m, fd_c.get_elem(index));
   }
   std::vector<RealD> ms(get_num_node(), 0.0);
   ms[get_id_node()] = m;
@@ -34,11 +36,14 @@ inline std::vector<RealD> get_gm_force_magnitudes(const GaugeMomentum& gm_force,
 {
   TIMER("get_gm_force_magnitudes");
   qassert(n_elems >= 3);
+  ensure_acc(gm_force);
   const Geometry geo = geo_resize(gm_force.geo());
   FieldT<RealD> fd;
+  fd.set_mem_type(MemType::Both);
   fd.init(geo, n_elems - 1);
   set_zero(fd);
   FieldM<RealD, 1> fd_max;
+  fd_max.set_mem_type(MemType::Both);
   fd_max.init(geo);
   set_zero(fd_max);
   qacc_for(index, geo.local_volume(), {
@@ -63,6 +68,8 @@ inline std::vector<RealD> get_gm_force_magnitudes(const GaugeMomentum& gm_force,
     }
     fd_max.get_elem(index) = 15.0 * linf;
   });
+  fd.sync_to_cpu();
+  fd_max.sync_to_cpu();
   std::vector<RealD> mag_vec(n_elems, 0.0);
   for (Long index = 0; index < geo.local_volume(); ++index) {
     const ConstVector<RealD> fdv = fd.get_elems_const(index);
@@ -138,9 +145,13 @@ inline std::vector<RealD> get_gauge_field_infos(const GaugeField& gf)
   const Int info_vec_size = 4;
   const Geometry geo = geo_resize(gf.geo());
   FieldM<RealD, 1> paf;
+  paf.set_mem_type(MemType::Both);
   clf_plaq_action_density_field(paf, gf);
   FieldM<RealD, 1> topf;
+  topf.set_mem_type(MemType::Both);
   clf_topology_field_5(topf, gf);
+  paf.sync_to_cpu();
+  topf.sync_to_cpu();
   std::vector<RealD> info_vec(info_vec_size, 0.0);
   for (Long index = 0; index < geo.local_volume(); ++index) {
     const RealD pa = paf.get_elem(index);

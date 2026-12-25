@@ -10,6 +10,7 @@
 #include <cstring>
 #include <exception>
 #include <new>
+#include <stdexcept>
 #include <type_traits>
 #include <utility>
 
@@ -29,13 +30,17 @@ template <typename M>
 struct API vectorGeneric {
   static constexpr bool is_plain_element = is_plain_vector_element<M>::value;
   static MemType get_vector_storage_mem_type(const MemType type)
-  // Non-data containers hold host handle metadata; keep it in host-accessible
-  // memory (managed Uvm for a device request) so elements can be constructed
-  // and destroyed while device code can still read them.
+  // Non-plain containers hold host handle metadata and are host-only: only
+  // Cpu, Comm (host communication storage) and legacy compatibility Uvm are
+  // allowed.  Acc, CommAcc and Both are rejected with a tagged ValueError.
   {
     if constexpr (not is_plain_element) {
-      if (type != MemType::Both and get_eff_mem_type(type) == MemType::Acc) {
-        return MemType::Uvm;
+      if (type == MemType::Acc or type == MemType::CommAcc or
+          type == MemType::Both) {
+        throw std::invalid_argument(ssprintf(
+            "ValueError: vector: non-plain element type is Cpu-only; MemType "
+            "'%s' is not supported",
+            show(type).c_str()));
       }
     }
     return type;
@@ -95,6 +100,24 @@ struct API vectorGeneric {
   }
   //
   Long get_memory_index() const { return memory_view.memory_index; }
+  Long get_view_count() const { return memory_view.get_view_count(); }
+  void acquire_view() const
+  // Pin a live host view on the shared slot.  A slotless empty vector first
+  // registers a zero-size owned typed slot (n stays 0) so the pin has a
+  // Memory slot to count on; release_view() leaves that typed slot in place.
+  {
+    if (memory_view.memory_index < 0) {
+      vectorGeneric<M>* self = const_cast<vectorGeneric<M>*>(this);
+      self->create_empty_typed_slot(
+          get_vector_storage_mem_type(get_default_mem_type()));
+    }
+    memory_view.acquire_view();
+  }
+  void release_view() const { memory_view.release_view(); }
+  void assert_no_host_views(const char* operation) const
+  {
+    memory_view.assert_no_host_views(operation);
+  }
   bool can_write_memory() const
   {
     if (memory_view.memory_index < 0) {
@@ -128,16 +151,26 @@ struct API vectorGeneric {
   void clear_to_target_type(const MemType target)
   // Public clear/init/resize(0): does not lose the memory type.
   {
-    n = 0;
     if (memory_view.memory_index < 0) {
       if (target != get_default_mem_type()) {
         create_empty_typed_slot(target);
       }
+      n = 0;
       return;
     }
     if (memory_view.can_write_slot()) {
+      const Long bytes = memory_view.get_slot_size();
+      const bool has_storage = bytes != 0 or
+                               memory_view.get_storage_p() != NULL or
+                               memory_view.get_storage_p_acc() != NULL;
+      if (not has_storage and memory_view.get_slot_mem_type() == target) {
+        n = 0;
+        return;
+      }
+      // Releasing storage or changing the type would invalidate live host
+      // pointers; reject before destroying any non-plain elements.
+      memory_view.assert_no_host_views("vector::clear");
       if constexpr (not is_plain_element) {
-        const Long bytes = memory_view.get_slot_size();
         if (bytes != 0 and memory_view.get_storage_p() != NULL) {
           MemoryView::sync_bank();
           qassert(bytes % (Long)sizeof(M) == 0);
@@ -146,8 +179,10 @@ struct API vectorGeneric {
         }
       }
       memory_view.clear_owned_storage(target);
+      n = 0;
     } else {
       memory_view.clear();
+      n = 0;
       if (target != get_default_mem_type()) {
         create_empty_typed_slot(target);
       }
@@ -295,7 +330,7 @@ struct API vectorGeneric {
     qassert(bytes > 0);
     const MemType type_ = get_vector_storage_mem_type(type);
     if (is_both_dual_mem_type(type_)) {
-      qassert(is_data_value_type<M>());
+      qassert(is_plain_element);
     }
     const Long count = bytes / (Long)sizeof(M);
     qassert(count * (Long)sizeof(M) == bytes);
@@ -392,7 +427,7 @@ struct API vectorGeneric {
     qassert(memory_view.memory_index < 0 or memory_view.is_slot_owned());
     const MemType target = get_vector_storage_mem_type(mem_type_);
     if (target == MemType::Both) {
-      qassert(is_data_value_type<M>());
+      qassert(is_plain_element);
     }
     vectorGeneric<M>* self = const_cast<vectorGeneric<M>*>(this);
     if (self->memory_view.memory_index < 0) {
@@ -438,10 +473,10 @@ struct API vectorGeneric {
   {
     qassert(can_write_memory());
     qassert(0 <= size);
-    if (mem_type_ == MemType::Both) {
-      qassert(is_data_value_type<M>());
-    }
     const MemType target = get_vector_storage_mem_type(mem_type_);
+    if (target == MemType::Both) {
+      qassert(is_plain_element);
+    }
     if (size == 0) {
       clear_to_target_type(target);
       return;
@@ -450,6 +485,12 @@ struct API vectorGeneric {
       allocate_owned_storage(size * (Long)sizeof(M), target);
       n = size;
       return;
+    }
+    if (size != n) {
+      // Growing/shrinking replaces the slot storage, which would invalidate
+      // live host pointers.  Same-size writes (below) remain allowed so a
+      // view observes the update.
+      memory_view.assert_no_host_views("vector::resize");
     }
     const Long slot_size = memory_view.get_slot_size();
     if (slot_size == 0 and memory_view.get_storage_p() == NULL and
@@ -848,6 +889,21 @@ struct API boxGeneric {
   //
   // like a one element vector
   //
+  static constexpr bool is_plain_element = is_plain_vector_element<M>::value;
+  static MemType get_box_storage_mem_type(const MemType type)
+  // Non-plain boxes are host-only: only Cpu, Comm and legacy Uvm are allowed.
+  {
+    if constexpr (not is_plain_element) {
+      if (type == MemType::Acc or type == MemType::CommAcc or
+          type == MemType::Both) {
+        throw std::invalid_argument(ssprintf(
+            "ValueError: box: non-plain element type is Cpu-only; MemType "
+            "'%s' is not supported",
+            show(type).c_str()));
+      }
+    }
+    return type;
+  }
   MemoryView memory_view;
   //
   boxGeneric() {}
@@ -873,6 +929,23 @@ struct API boxGeneric {
   }
   //
   Long get_memory_index() const { return memory_view.memory_index; }
+  Long get_view_count() const { return memory_view.get_view_count(); }
+  void acquire_view() const
+  // Pin a live host view; a slotless box first registers a zero-size owned
+  // typed slot (Both for a plain box, Cpu for a non-plain box).
+  {
+    if (memory_view.memory_index < 0) {
+      boxGeneric<M>* self = const_cast<boxGeneric<M>*>(this);
+      self->create_empty_typed_slot(is_plain_element ? get_mem_type()
+                                                     : MemType::Cpu);
+    }
+    memory_view.acquire_view();
+  }
+  void release_view() const { memory_view.release_view(); }
+  void assert_no_host_views(const char* operation) const
+  {
+    memory_view.assert_no_host_views(operation);
+  }
   bool can_write_memory() const
   {
     if (memory_view.memory_index < 0) {
@@ -897,6 +970,14 @@ struct API boxGeneric {
       return;
     }
     if (memory_view.can_write_slot()) {
+      const Long slot_size = memory_view.get_slot_size();
+      const bool has_storage = slot_size != 0 or
+                               memory_view.get_storage_p() != NULL or
+                               memory_view.get_storage_p_acc() != NULL;
+      if (not has_storage and memory_view.get_slot_mem_type() == target) {
+        return;
+      }
+      memory_view.assert_no_host_views("box::clear");
       memory_view.clear_owned_storage(target);
     } else {
       memory_view.clear();
@@ -908,10 +989,11 @@ struct API boxGeneric {
   void allocate_owned_storage(const MemType type)
   {
     qassert(memory_view.memory_index < 0);
-    if (is_both_dual_mem_type(type)) {
-      qassert(is_data_value_type<M>());
+    const MemType type_ = get_box_storage_mem_type(type);
+    if (is_both_dual_mem_type(type_)) {
+      qassert(is_plain_element);
     }
-    memory_view = MemoryView::adopt_owned((Long)sizeof(M), type, alignof(M));
+    memory_view = MemoryView::adopt_owned((Long)sizeof(M), type_, alignof(M));
   }
   //
   void init()
@@ -930,13 +1012,14 @@ struct API boxGeneric {
   {
     // Shared owned slots may change type in place; external slots may not.
     qassert(memory_view.memory_index < 0 or memory_view.is_slot_owned());
-    if (mem_type_ == MemType::Both) {
-      qassert(is_data_value_type<M>());
+    const MemType target = get_box_storage_mem_type(mem_type_);
+    if (target == MemType::Both) {
+      qassert(is_plain_element);
     }
     boxGeneric<M>* self = const_cast<boxGeneric<M>*>(this);
     if (self->memory_view.memory_index < 0) {
-      if (mem_type_ != MemType::Both) {
-        self->create_empty_typed_slot(mem_type_);
+      if (target != MemType::Both) {
+        self->create_empty_typed_slot(target);
       }
       return;
     }
@@ -944,13 +1027,13 @@ struct API boxGeneric {
     const MemType old_type = self->memory_view.get_slot_mem_type();
     if (slot_size == 0 and self->memory_view.get_storage_p() == NULL and
         self->memory_view.get_storage_p_acc() == NULL) {
-      if (old_type != mem_type_) {
-        self->memory_view.set_mem_type(mem_type_);
+      if (old_type != target) {
+        self->memory_view.set_mem_type(target);
       }
       return;
     }
-    if (old_type != mem_type_) {
-      self->memory_view.set_mem_type(mem_type_);
+    if (old_type != target) {
+      self->memory_view.set_mem_type(target);
     }
   }
   MemType get_mem_type() const
@@ -981,6 +1064,7 @@ struct API boxGeneric {
     }
     // Typed empty owned slot: allocate storage with the same memory type.
     const MemType target = memory_view.get_slot_mem_type();
+    memory_view.assert_no_host_views("box::alloc");
     memory_view.clear();
     allocate_owned_storage(target);
   }
@@ -1275,6 +1359,273 @@ inline void sync_after_write(boxGeneric<M>& dst, const MemType exec_mem_type)
   if (dst.memory_view.memory_index >= 0) {
     sync_after_write(dst.memory_view, exec_mem_type);
   }
+}
+
+// --------------------
+// Host/device accessibility and staging helpers.  These are host-side
+// templates over the container types; they follow the same policy as the
+// MemType overloads in memory.h.  CUDA/HIP builds convert with
+// set_mem_type (which copies data and rejects active host views with a tagged
+// BufferError); CPU-only builds treat ensure_acc/ensure_cpu as no-ops and
+// never select Acc labels.
+
+template <typename M>
+inline bool is_host_accessible(const vectorGeneric<M>& v)
+{
+  return is_host_accessible(v.get_mem_type());
+}
+
+template <typename M>
+inline bool is_device_accessible(const vectorGeneric<M>& v)
+{
+  return is_device_accessible(v.get_mem_type());
+}
+
+template <typename M>
+inline bool is_host_accessible(const boxGeneric<M>& v)
+{
+  return is_host_accessible(v.get_mem_type());
+}
+
+template <typename M>
+inline bool is_device_accessible(const boxGeneric<M>& v)
+{
+  return is_device_accessible(v.get_mem_type());
+}
+
+template <typename M>
+void ensure_acc(vectorGeneric<M>& v)
+// Make `v` device-accessible for a compute output / in-place target.  Acc,
+// Both, Uvm (and CommAcc when communication uses Acc) are already
+// device-accessible and are left unchanged; Cpu/Comm/other CommAcc are
+// converted with set_mem_type(Acc).  Read-only inputs should not be converted
+// in place (use stage_acc_copy instead).
+{
+#ifdef QLAT_USE_ACC
+  if (not is_device_accessible(v.get_mem_type())) {
+    v.set_mem_type(MemType::Acc);
+  }
+#else
+  (void)v;
+#endif
+}
+
+template <typename M>
+void ensure_acc(boxGeneric<M>& v)
+{
+#ifdef QLAT_USE_ACC
+  if (not is_device_accessible(v.get_mem_type())) {
+    v.set_mem_type(MemType::Acc);
+  }
+#else
+  (void)v;
+#endif
+}
+
+template <typename M>
+void ensure_cpu(vectorGeneric<M>& v)
+// Make `v` host-accessible.  Both is synced to its Cpu side (the dual label
+// is preserved); Acc/Acc-side CommAcc are converted to Cpu with set_mem_type
+// (copies data, keeps host views safe); Cpu/Comm/Uvm are unchanged.
+{
+#ifdef QLAT_USE_ACC
+  const MemType mem_type = v.get_mem_type();
+  if (is_both_dual_mem_type(mem_type)) {
+    v.sync_to_cpu();
+  } else if (not is_host_accessible(mem_type)) {
+    v.set_mem_type(MemType::Cpu);
+  }
+#else
+  (void)v;
+#endif
+}
+
+template <typename M>
+void ensure_cpu(boxGeneric<M>& v)
+{
+#ifdef QLAT_USE_ACC
+  const MemType mem_type = v.get_mem_type();
+  if (is_both_dual_mem_type(mem_type)) {
+    v.sync_to_cpu();
+  } else if (not is_host_accessible(mem_type)) {
+    v.set_mem_type(MemType::Cpu);
+  }
+#else
+  (void)v;
+#endif
+}
+
+template <typename M>
+M* get_device_ptr(const vectorGeneric<M>& v)
+// Device pointer of a device-accessible vector, or NULL when the vector is
+// empty or not device-accessible.
+{
+  if (v.size() == 0 or not is_device_accessible(v.get_mem_type())) {
+    return NULL;
+  }
+  return (M*)v.data_acc();
+}
+
+namespace memory_access_detail
+{  //
+
+template <typename V, typename M>
+V stage_copy_with_type(const vectorGeneric<M>& src, const MemType target)
+// Construct an owned container of type `V` (vector<M> or vectorGeneric<M>)
+// with the given memory type and copy `src`'s elements into it.
+{
+  V out;
+  const Long n = src.size();
+  out.resize(n, target);
+  if (n != 0) {
+    out.copy_prefix_from(src, n);
+  }
+  return out;
+}
+
+template <typename V, typename M, typename Fn>
+void with_host_write_impl(V& v, Fn&& fn)
+{
+  static_assert(std::is_base_of<vectorGeneric<M>, V>::value,
+                "with_host_write requires a vectorGeneric container");
+  const MemType mem_type = v.get_mem_type();
+  if (is_host_accessible(mem_type)) {
+    if (is_both_dual_mem_type(mem_type)) {
+      v.sync_to_cpu();
+      fn(v);
+      v.sync_to_acc();
+    } else {
+      fn(v);
+    }
+    return;
+  }
+  V tmp = stage_copy_with_type<V>(v, MemType::Cpu);
+  fn(tmp);
+  const Long n = v.size();
+  if (n != 0) {
+    v.copy_prefix_from(tmp, n);
+  }
+}
+
+template <typename M, bool IsData = IsDataValueType<M>::value>
+struct HostReadViewCopyType;
+
+template <typename M>
+struct HostReadViewCopyType<M, true> {
+  using type = vector<M>;
+};
+
+template <typename M>
+struct HostReadViewCopyType<M, false> {
+  using type = vectorGeneric<M>;
+};
+
+}  // namespace memory_access_detail
+
+template <typename M, QLAT_ENABLE_IF(IsDataValueType<M>::value)>
+vector<M> stage_acc_copy(const vectorGeneric<M>& src)
+// Owned copy of `src` usable as a compute input without mutating `src`: on
+// CUDA/HIP builds it is Acc when `src` is not already device-accessible
+// (otherwise it keeps the device-accessible source type); CPU-only builds
+// keep the source type.
+{
+  const MemType src_type = src.get_mem_type();
+#ifdef QLAT_USE_ACC
+  const MemType target =
+      is_device_accessible(src_type) ? src_type : MemType::Acc;
+#else
+  const MemType target = src_type;
+#endif
+  return memory_access_detail::stage_copy_with_type<vector<M>>(src, target);
+}
+
+template <typename M, QLAT_ENABLE_IF(not IsDataValueType<M>::value)>
+vectorGeneric<M> stage_acc_copy(const vectorGeneric<M>& src)
+{
+  const MemType src_type = src.get_mem_type();
+#ifdef QLAT_USE_ACC
+  const MemType target =
+      is_device_accessible(src_type) ? src_type : MemType::Acc;
+#else
+  const MemType target = src_type;
+#endif
+  return memory_access_detail::stage_copy_with_type<vectorGeneric<M>>(src,
+                                                                      target);
+}
+
+template <typename M, QLAT_ENABLE_IF(IsDataValueType<M>::value)>
+vector<M> stage_cpu_copy(const vectorGeneric<M>& src)
+// Owned Cpu copy of `src` for a host-only read; a dual Both source is synced
+// to its Cpu side first.
+{
+  if (is_both_dual_mem_type(src.get_mem_type())) {
+    src.sync_to_cpu();
+  }
+  return memory_access_detail::stage_copy_with_type<vector<M>>(src,
+                                                               MemType::Cpu);
+}
+
+template <typename M, QLAT_ENABLE_IF(not IsDataValueType<M>::value)>
+vectorGeneric<M> stage_cpu_copy(const vectorGeneric<M>& src)
+{
+  if (is_both_dual_mem_type(src.get_mem_type())) {
+    src.sync_to_cpu();
+  }
+  return memory_access_detail::stage_copy_with_type<vectorGeneric<M>>(
+      src, MemType::Cpu);
+}
+
+template <typename M>
+struct HostReadView {
+  // Read-only host view of `src`: aliases a host-accessible source (syncing
+  // Both to Cpu first) and otherwise owns a staged Cpu copy.
+  using CopyType = typename memory_access_detail::HostReadViewCopyType<M>::type;
+  const vectorGeneric<M>* alias = NULL;
+  CopyType copy;
+  HostReadView() {}
+  explicit HostReadView(const vectorGeneric<M>& src) { init(src); }
+  void init(const vectorGeneric<M>& src)
+  {
+    alias = NULL;
+    copy.clear();
+    if (is_host_accessible(src.get_mem_type())) {
+      alias = &src;
+      if (is_both_dual_mem_type(src.get_mem_type())) {
+        src.sync_to_cpu();
+      }
+      return;
+    }
+    copy = stage_cpu_copy(src);
+  }
+  const M* data() const
+  // Empty views return NULL without touching storage (a zero-length source may
+  // have no host-accessible pointer at all).
+  {
+    if (size() == 0) {
+      return NULL;
+    }
+    return alias != NULL ? alias->data() : copy.data();
+  }
+  Long size() const { return alias != NULL ? alias->size() : copy.size(); }
+  const M& operator[](const Long i) const { return data()[i]; }
+};
+
+template <typename M, typename Fn>
+void with_host_write(vectorGeneric<M>& v, Fn&& fn)
+// Run a host-side write functor on `v` while preserving its memory type.
+// Both: sync_to_cpu, run on the host side, sync_to_acc.  Cpu/Uvm/Comm: run
+// directly.  Acc/Acc-side CommAcc: run on an owned Cpu copy and copy the bytes
+// back into `v`'s storage (the type stays unchanged).  The functor receives a
+// vectorGeneric<M>& (a vector<M> argument uses the overload below, so a
+// functor taking either vector<M>&, vectorGeneric<M>& or auto& works).
+{
+  memory_access_detail::with_host_write_impl<vectorGeneric<M>, M>(v, fn);
+}
+
+template <typename M, typename Fn>
+void with_host_write(vector<M>& v, Fn&& fn)
+{
+  memory_access_detail::with_host_write_impl<vector<M>, M>(v, fn);
 }
 
 }  // namespace qlat

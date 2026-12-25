@@ -701,6 +701,9 @@ Int glb_sum_in_place(LatData& ld)
         LatDataErrorKind::InvalidState,
         "glb_sum_in_place: reduced dtype changed unexpectedly.");
   }
+  // LatData is host-only Cpu; convert a legacy non-Cpu payload first (a live
+  // host view blocks the conversion with a tagged BufferError).
+  detail::lat_data_ensure_cpu(ld);
   DataView dst = ld.view();
   const DataView src = decoded.view();
   const std::size_t dst_bytes = dst.element_count * dst.itemsize;
@@ -1071,6 +1074,9 @@ static void bcast_core(LatData& ld, const Int root)
     } catch (...) {
       throw_collective_status(3, "bcast: invalid payload.");
     }
+  } else {
+    // Keep the root result in host-only Cpu storage as well.
+    detail::lat_data_ensure_cpu(ld);
   }
 }
 

@@ -125,6 +125,18 @@ inline constexpr Long LATDATA_MAX_HEADER_BYTES = 64 * 1024 * 1024;
 namespace detail
 {  //
 
+// LatData payloads are host-only and always live in Cpu storage.  These
+// helpers inspect/convert a payload: a deep copy under LatData copy
+// assignment always lands in Cpu storage (copying the host side of legacy
+// Uvm/Both payloads and staging an Acc payload to Cpu).  There is no public
+// LatData set_mem_type/get_mem_type.
+__attribute__((visibility("hidden"))) bool lat_data_is_cpu(const LatData& ld);
+
+__attribute__((visibility("hidden"))) LatData
+lat_data_cpu_copy(const LatData& ld);
+
+__attribute__((visibility("hidden"))) void lat_data_ensure_cpu(LatData& ld);
+
 // Private canonical payload codec (little-endian row-major element bytes;
 // complex elements are real then imaginary components).  These declarations
 // live only in this non-installed header and have hidden visibility; public

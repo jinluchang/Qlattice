@@ -101,6 +101,7 @@ ref_b = a1_g[sel]
 arr_a = np.asarray(sf_a)
 assert arr_a.shape == (n_elems, 1)
 assert np.array_equal(arr_a[:, 0], ref_a)
+del arr_a
 q.json_results_append(
     "cqlat-selected-field: selected data sig",
     q.get_data_sig_arr(np.asarray(sf_a), q.RngState("cqlat-selected-field-sig"), 3),
@@ -269,6 +270,7 @@ assert arr_long.shape == (n_elems, 1)
 for idx in range(n_elems):
     xg = xg_arr[idx]
     arr_long[idx, 0] = v_g[xg[0], xg[1], xg[2], xg[3]]
+del arr_long
 
 # the global selection gathers the contributions of every MPI rank
 xg_all = np.array(fsel.to_psel().xg_arr, dtype=np.int64)

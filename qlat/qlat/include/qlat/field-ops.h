@@ -218,6 +218,11 @@ API void shuffle_field_back_vec(Field& f, const std::vector<Field>& fs,
 // split_fields requires a non-empty vec with vec.size() dividing the field
 // multiplicity, merge_fields requires uniform dtype/geometry/multiplicity,
 // and merge_fields_ms selects one component from each input field.
+// Cheap memory-type policy: split/merge outputs adopt Acc only when the
+// source(s) are explicitly Acc on a CUDA/HIP build; every other or mixed
+// source (Cpu, Both, legacy Uvm/Comm) produces Cpu output (never an implicit
+// Both promotion).  Operands keep their own types; mixed operands are staged
+// on the execution side.  CPU-only builds always produce Cpu output.
 API void split_fields(std::vector<Field>& vec, const Field& f);
 API void merge_fields(Field& f, const std::vector<Field>& vec);
 // Same as merge_fields, but multiplies every merged component by `scale`.
@@ -226,9 +231,10 @@ API void merge_fields_scaled(Field& f, const std::vector<Field>& vec,
                              const RealD scale);
 API void merge_fields_ms(Field& f, const std::vector<Field>& vec,
                          const std::vector<Int>& m_vec);
-// Explicit-memory-type variants used by the UVM-free FFT internals.  Public
-// split/merge derive an explicit Acc/Cpu/Both target from the inputs; these
-// overloads let the FFT pipeline request its internal Acc/Cpu target.
+// Explicit-memory-type variants used by the FFT internals.  The explicit
+// target wins (Acc is normalized to Cpu on CPU-only builds so no Acc label
+// leaks into DataView/Python); public split/merge derive an Acc/Cpu target
+// from the inputs.
 API void split_fields(std::vector<Field>& vec, const Field& f,
                       const MemType mem_type);
 API void merge_fields_scaled(Field& f, const std::vector<Field>& vec,
@@ -355,7 +361,13 @@ API void spoints_imul_direct(SelectedPoints& x, const ComplexD& factor);
 
 // Erased lifecycle operations.  All three families share the dtype validation,
 // capability rules and selection/geometry-preservation contract; the
-// definitions are out-of-line in lib/field-ops.cpp.
+// definitions are out-of-line in lib/field-ops.cpp.  Cheap ops preserve or
+// adopt memory types: copy/astype/zeros_like outputs adopt the source type
+// (explicit Acc/Both/Cpu preserved; legacy Uvm/Comm fall back to Cpu),
+// reinterpret preserves the source memory type, and field_assign preserves
+// the initialized destination type or adopts the source type when the
+// destination is uninitialized.  Mixed operands are staged on the destination
+// execution side.
 API Field field_copy(const Field& src);
 API SelectedField selected_field_copy(const SelectedField& src);
 API SelectedPoints selected_points_copy(const SelectedPoints& src);
@@ -380,7 +392,9 @@ API SelectedField field_sqrt(const SelectedField& src);
 API SelectedPoints field_sqrt(const SelectedPoints& src);
 
 // In-place assignment (same dtype only; no implicit conversion).  The nine
-// overloads cover every receiver/source family combination.
+// overloads cover every receiver/source family combination.  Memory types are
+// preserved (or adopted from the source for an uninitialized destination) and
+// mixed operands are staged.
 API void field_assign(Field& dst, const Field& src);
 API void field_assign(Field& dst, const SelectedField& src);
 API void field_assign(Field& dst, const SelectedPoints& src);
@@ -391,7 +405,8 @@ API void field_assign(SelectedPoints& dst, const Field& src);
 API void field_assign(SelectedPoints& dst, const SelectedField& src);
 API void field_assign(SelectedPoints& dst, const SelectedPoints& src);
 
-// Generic all-15 element operations.
+// Generic all-15 element operations.  set_zero preserves the container memory
+// type (Both clears both sides; Acc clears the device side).
 API void set_zero(Field& f);
 API void set_zero(SelectedField& sf);
 API void set_zero(SelectedPoints& sp);

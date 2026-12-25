@@ -142,6 +142,8 @@ void set_rand_gauge_momentum(GaugeMomentum& gm, const FieldT<RealD>& mf,
   set_g_rand_anti_hermitian_matrix_field(gm, rs, 1.0);
   qassert(gm.multiplicity == 4);
   qassert(mf.multiplicity == 4);
+  ensure_acc(gm);
+  ensure_acc(mf);
   const Geometry& geo = gm.geo();
   qassert(check_matching_geo(geo, mf.geo()));
   qacc_for(index, geo.local_volume(), {
@@ -161,8 +163,10 @@ void set_rand_gauge_momentum(GaugeMomentum& gm, const FieldT<RealD>& mf,
 RealD gm_hamilton_node(const GaugeMomentum& gm)
 {
   TIMER("gm_hamilton_node");
+  ensure_acc(gm);
   const Geometry geo = geo_resize(gm.geo());
   FieldM<RealD, 1> fd;
+  fd.set_mem_type(MemType::Both);
   fd.init(geo);
   qacc_for(index, geo.local_volume(), {
     const Geometry& geo = fd.geo();
@@ -175,6 +179,7 @@ RealD gm_hamilton_node(const GaugeMomentum& gm)
     }
     fd.get_elem(index) = s;
   });
+  fd.sync_to_cpu();
   RealD sum = 0.0;
   for (Long index = 0; index < geo.local_volume(); ++index) {
     sum += fd.get_elem(index);
@@ -185,11 +190,14 @@ RealD gm_hamilton_node(const GaugeMomentum& gm)
 RealD gm_hamilton_node(const GaugeMomentum& gm, const FieldT<RealD>& mf)
 {
   TIMER("gm_hamilton_node");
+  ensure_acc(gm);
+  ensure_acc(mf);
   const Geometry geo = geo_resize(gm.geo());
   qassert(check_matching_geo(geo, mf.geo()));
   qassert(gm.multiplicity == 4);
   qassert(mf.multiplicity == 4);
   FieldM<RealD, 1> fd;
+  fd.set_mem_type(MemType::Both);
   fd.init(geo);
   qacc_for(index, geo.local_volume(), {
     const Geometry& geo = fd.geo();
@@ -203,6 +211,7 @@ RealD gm_hamilton_node(const GaugeMomentum& gm, const FieldT<RealD>& mf)
     }
     fd.get_elem(index) = s;
   });
+  fd.sync_to_cpu();
   RealD sum = 0.0;
   for (Long index = 0; index < geo.local_volume(); ++index) {
     sum += fd.get_elem(index);
@@ -214,8 +223,10 @@ RealD gf_sum_re_tr_plaq_node_no_comm(const GaugeField& gf)
 // subtract the free field value
 {
   TIMER("gf_sum_re_tr_plaq_node_no_comm");
+  ensure_acc(gf);
   const Geometry geo = geo_resize(gf.geo());
   FieldM<RealD, 1> fd;
+  fd.set_mem_type(MemType::Both);
   fd.init(geo);
   qacc_for(index, geo.local_volume(), {
     const Geometry& geo = gf.geo();
@@ -228,6 +239,7 @@ RealD gf_sum_re_tr_plaq_node_no_comm(const GaugeField& gf)
     }
     fd.get_elem(index) = s;
   });
+  fd.sync_to_cpu();
   RealD sum = 0.0;
   for (Long index = 0; index < geo.local_volume(); ++index) {
     sum += fd.get_elem(index);
@@ -239,8 +251,10 @@ RealD gf_sum_re_tr_rect_node_no_comm(const GaugeField& gf)
 // subtract the free field value
 {
   TIMER("gf_sum_re_tr_rect_node_no_comm");
+  ensure_acc(gf);
   const Geometry geo = geo_resize(gf.geo());
   FieldM<RealD, 1> fd;
+  fd.set_mem_type(MemType::Both);
   fd.init(geo);
   qacc_for(index, geo.local_volume(), {
     const Geometry& geo = gf.geo();
@@ -254,6 +268,7 @@ RealD gf_sum_re_tr_rect_node_no_comm(const GaugeField& gf)
     }
     fd.get_elem(index) = s;
   });
+  fd.sync_to_cpu();
   RealD sum = 0.0;
   for (Long index = 0; index < geo.local_volume(); ++index) {
     sum += fd.get_elem(index);
@@ -289,6 +304,7 @@ RealD gf_hamilton_node_no_comm(const GaugeField& gf, const GaugeAction& ga)
 RealD gf_hamilton_node(const GaugeField& gf, const GaugeAction& ga)
 {
   TIMER("gf_hamilton_node");
+  ensure_acc(gf);
   const Coordinate expand_left(0, 0, 0, 0);
   Coordinate expand_right(2, 2, 2, 2);
   if (ga.c1 == 0.0) {
@@ -296,7 +312,7 @@ RealD gf_hamilton_node(const GaugeField& gf, const GaugeAction& ga)
   }
   const Geometry geo_ext = geo_resize(gf.geo(), expand_left, expand_right);
   GaugeField gf_ext;
-  gf_ext.init(geo_ext);
+  init_for_compute(gf_ext, geo_ext, DIMN);
   gf_ext = gf;
   const std::string tag_comm = ga.c1 == 0.0 ? "plaq" : "plaq+rect";
   QLAT_PUSH_DIAGNOSTIC_DISABLE_DANGLING_REF;
@@ -324,6 +340,8 @@ void gf_evolve(GaugeField& gf, const GaugeMomentum& gm, const RealD step_size)
   TIMER("gf_evolve");
   qassert(gf.multiplicity == 4);
   qassert(gm.multiplicity == 4);
+  ensure_acc(gf);
+  ensure_acc(gm);
   qacc_for(index, gf.geo().local_volume(), {
     const Geometry& geo = gf.geo();
     const Coordinate xl = geo.coordinate_from_index(index);
@@ -344,6 +362,8 @@ void gf_evolve_dual(GaugeField& gf, const GaugeMomentum& gm_dual,
   TIMER("gf_evolve_dual");
   qassert(gf.multiplicity == 4);
   qassert(gm_dual.multiplicity == 4);
+  ensure_acc(gf);
+  ensure_acc(gm_dual);
   qacc_for(index, gf.geo().local_volume(), {
     const Geometry& geo = gf.geo();
     const Coordinate xl = geo.coordinate_from_index(index);
@@ -365,6 +385,9 @@ void gf_evolve(GaugeField& gf, const GaugeMomentum& gm, const FieldT<RealD>& mf,
   qassert(gf.multiplicity == 4);
   qassert(gm.multiplicity == 4);
   qassert(mf.multiplicity == 4);
+  ensure_acc(gf);
+  ensure_acc(gm);
+  ensure_acc(mf);
   qacc_for(index, gf.geo().local_volume(), {
     const Geometry& geo = gf.geo();
     const Coordinate xl = geo.coordinate_from_index(index);
@@ -389,6 +412,9 @@ void gf_evolve_dual(GaugeField& gf, const GaugeMomentum& gm_dual,
   qassert(gf.multiplicity == 4);
   qassert(gm_dual.multiplicity == 4);
   qassert(mf_dual.multiplicity == 4);
+  ensure_acc(gf);
+  ensure_acc(gm_dual);
+  ensure_acc(mf_dual);
   qacc_for(index, gf.geo().local_volume(), {
     const Geometry& geo = gf.geo();
     const Coordinate xl = geo.coordinate_from_index(index);
@@ -409,6 +435,8 @@ void field_color_matrix_exp(FieldT<ColorMatrix>& fc,
                             const FieldT<ColorMatrix>& fc1, const ComplexD coef)
 {
   TIMER("field_color_matrix_exp");
+  ensure_acc(fc);
+  ensure_acc(fc1);
   const Geometry geo = fc1.geo();
   const Int multiplicity = fc1.multiplicity;
   fc.init(geo, multiplicity);
@@ -427,6 +455,9 @@ void field_color_matrix_mul(FieldT<ColorMatrix>& fc,
                             const FieldT<ColorMatrix>& fc2)
 {
   TIMER("field_color_matrix_mul");
+  ensure_acc(fc);
+  ensure_acc(fc1);
+  ensure_acc(fc2);
   const Geometry geo = fc1.geo();
   qassert(check_matching_geo(geo, fc2.geo()));
   const Int multiplicity1 = fc1.multiplicity;
@@ -458,6 +489,8 @@ void set_gm_force_no_comm(GaugeMomentum& gm_force, const GaugeField& gf,
 // gf need comm
 {
   TIMER("set_gm_force_no_comm");
+  ensure_acc(gm_force);
+  ensure_acc(gf);
   const Geometry geo = geo_resize(gf.geo());
   gm_force.init(geo);
   qassert(gf.multiplicity == 4);
@@ -478,6 +511,7 @@ void set_gm_force(GaugeMomentum& gm_force, const GaugeField& gf,
 {
   TIMER("set_gm_force");
   qassert(gf.multiplicity == 4);
+  ensure_acc(gf);
   Coordinate expand_left(2, 2, 2, 2);
   Coordinate expand_right(2, 2, 2, 2);
   if (ga.c1 == 0.0) {
@@ -486,7 +520,7 @@ void set_gm_force(GaugeMomentum& gm_force, const GaugeField& gf,
   }
   const Geometry geo_ext = geo_resize(gf.geo(), expand_left, expand_right);
   GaugeField gf_ext;
-  gf_ext.init(geo_ext);
+  init_for_compute(gf_ext, geo_ext, DIMN);
   qassert(gf_ext.multiplicity == 4);
   gf_ext = gf;
   const std::string tag_comm = ga.c1 == 0.0 ? "plaq" : "plaq+rect";
@@ -514,6 +548,9 @@ void gm_apply_gauge_transformation(GaugeMomentum& gm, const GaugeMomentum& gm0,
 // and the dual momentum lives at x + mu).
 {
   TIMER("gm_apply_gauge_transformation");
+  ensure_acc(gm);
+  ensure_acc(gm0);
+  ensure_acc(gt);
   qassert(is_matching_geo(gm0.geo(), gt.geo()));
   const Geometry& geo = gm0.geo();
   gm.init(geo_resize(geo, 0));
@@ -543,6 +580,9 @@ void set_gm_force_dual(GaugeMomentum& gm_force_dual, const GaugeField& gf,
                        const GaugeMomentum& gm_force)
 {
   TIMER("set_gm_force_dual");
+  ensure_acc(gm_force_dual);
+  ensure_acc(gf);
+  ensure_acc(gm_force);
   gm_force_dual.init(gf.geo());
   qassert(gm_force_dual.multiplicity == 4);
   qassert(gf.multiplicity == 4);
@@ -569,6 +609,10 @@ RealD project_gauge_transform(GaugeMomentum& gm, GaugeMomentum& gm_dual,
 // (up to an overall coefficient)
 {
   TIMER("project_gauge_transform");
+  ensure_acc(gm);
+  ensure_acc(gm_dual);
+  ensure_acc(mf);
+  ensure_acc(mf_dual);
   const Geometry& geo = gm.geo();
   qassert(check_matching_geo(geo, gm_dual.geo()));
   qassert(check_matching_geo(geo, mf.geo()));
@@ -580,17 +624,17 @@ RealD project_gauge_transform(GaugeMomentum& gm, GaugeMomentum& gm_dual,
   const Coordinate expand_left = Coordinate(1, 1, 1, 1);
   const Geometry geo_ext = geo_resize(geo, expand_left, Coordinate());
   GaugeMomentum gm2_ext;
-  gm2_ext.init(geo_ext, 4);
+  init_for_compute(gm2_ext, geo_ext, 4);
   gm2_ext = gm_dual;
   FieldT<RealD> mf2_ext;
-  mf2_ext.init(geo_ext, 4);
+  init_for_compute(mf2_ext, geo_ext, 4);
   mf2_ext = mf_dual;
   refresh_expanded_1(gm2_ext);
   refresh_expanded_1(mf2_ext);
   const Coordinate expand_right = Coordinate(1, 1, 1, 1);
   const Geometry geo_extr = geo_resize(geo, Coordinate(), expand_right);
   FieldT<ColorMatrix> gm_ag_ext;
-  gm_ag_ext.init(geo_extr, 1);
+  init_for_compute(gm_ag_ext, geo_extr, 1);
   qacc_for(index, geo.local_volume(), {
     const Geometry& geo = gm.geo();
     const Coordinate xl = geo.coordinate_from_index(index);
@@ -646,6 +690,9 @@ void set_gauge_transform_momentum(GaugeMomentum& gm, GaugeMomentum& gm_dual,
 // stands for gauge tranformation momentum.
 {
   TIMER("set_gauge_transform_momentum");
+  ensure_acc(gm);
+  ensure_acc(gm_dual);
+  ensure_acc(gtm);
   const Geometry& geo = gtm.geo();
   Qassert(geo.is_only_local);
   gm.init(geo);
@@ -658,7 +705,7 @@ void set_gauge_transform_momentum(GaugeMomentum& gm, GaugeMomentum& gm_dual,
   const Coordinate expand_right = Coordinate(1, 1, 1, 1);
   const Geometry geo_ext = geo_resize(geo, Coordinate(), expand_right);
   FieldT<ColorMatrix> gtm_ext;
-  gtm_ext.init(geo_ext, 1);
+  init_for_compute(gtm_ext, geo_ext, 1);
   gtm_ext = gtm;
   refresh_expanded_1(gtm_ext);
   qacc_for(index, geo.local_volume(), {
@@ -679,6 +726,9 @@ void dot_gauge_momentum(FieldT<RealD>& f, const GaugeMomentum& gm1,
                         const GaugeMomentum& gm2)
 {
   TIMER("dot_gauge_momentum(f,gm1,gm2)");
+  ensure_acc(f);
+  ensure_acc(gm1);
+  ensure_acc(gm2);
   qassert(check_matching_geo(gm1.geo(), gm2.geo()));
   qassert(gm1.multiplicity == 4);
   qassert(gm2.multiplicity == 4);
@@ -701,6 +751,8 @@ void set_anti_hermitian_matrix_from_basis(FieldT<ColorMatrix>& fc,
 // Tr[T_a T_b] = -2 \delta_{a,b}
 {
   TIMER("set_anti_hermitian_matrix_from_basis");
+  ensure_acc(fc);
+  ensure_acc(basis);
   const Geometry& geo = basis.geo();
   Qassert(geo.is_only_local);
   const Int multiplicity = basis.multiplicity / 8;
@@ -727,6 +779,8 @@ void set_basis_from_anti_hermitian_matrix(FieldT<RealD>& basis,
 // Tr[T_a T_b] = -2 \delta_{a,b}
 {
   TIMER("set_basis_from_anti_hermitian_matrix");
+  ensure_acc(basis);
+  ensure_acc(fc);
   const Geometry& geo = fc.geo();
   Qassert(geo.is_only_local);
   const Int multiplicity = fc.multiplicity;

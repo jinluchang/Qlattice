@@ -2,6 +2,7 @@
 
 #include <qlat/field-fft.h>
 #include <qlat/field-ops.h>
+#include <qlat/field.h>
 #include <qlat/mpi.h>
 #include <qlat/selected-shuffle.h>
 
@@ -124,6 +125,7 @@ constexpr bool fft_is_unsupported_elem_type()
          std::is_same_v<M, CoordinateD>;
 }
 
+#ifndef QLAT_USE_ACC
 unsigned get_fft_full_field_plan_flag()
 {
   if (get_fftw_plan_flag() == "measure") {
@@ -132,6 +134,7 @@ unsigned get_fft_full_field_plan_flag()
   qassert(get_fftw_plan_flag() == "estimate");
   return FFTW_ESTIMATE;
 }
+#endif
 
 struct FftFullFieldLayout {
   Long len = 0;
@@ -194,6 +197,7 @@ FftFullFieldLayout get_fft_full_field_layout(const Coordinate& total_site,
   return layout;
 }
 
+#ifndef QLAT_USE_ACC
 struct FftFullField1DPlan {
   fftw_plan plan_d = nullptr;
   fftwf_plan plan_f = nullptr;
@@ -272,6 +276,7 @@ FftFullField1DPlan& get_fft_full_field_1d_plan(
   }
   return cache[key];
 }
+#endif
 
 #ifdef QLAT_USE_ACC
 
@@ -529,6 +534,10 @@ bool fft_full_field_prefix_acc(FieldT<C>& f, const Int k, const bool is_forward)
 
 template <typename C>
 bool fft_full_field_dir(FieldT<C>& f, const Int dir, const bool is_forward)
+// FFT is a GPU-kernel compute operation under the approved memory policy:
+// CUDA/HIP builds always transform a device-accessible (Acc/Both) field with
+// cuFFT and never run the host FFTW path on an all-Cpu field; CPU-only builds
+// only use the host FFTW path.  Returns true when the accelerator path ran.
 {
   TIMER("fft_full_field_dir");
   qassert(f.initialized);
@@ -536,12 +545,10 @@ bool fft_full_field_dir(FieldT<C>& f, const Int dir, const bool is_forward)
   const Geometry geo = f.get_geo();
   qassert(geo.initialized && geo.is_only_local);
 #ifdef QLAT_USE_ACC
-  const MemType eff_mem_type = get_eff_mem_type(f.field.get_mem_type());
-  if (eff_mem_type == MemType::Acc) {
-    fft_full_field_dir_acc<C>(f, dir, is_forward);
-    return true;
-  }
-#endif
+  qassert(get_eff_mem_type(f.field.get_mem_type()) == MemType::Acc);
+  fft_full_field_dir_acc<C>(f, dir, is_forward);
+  return true;
+#else
   const FftFullFieldLayout layout =
       get_fft_full_field_layout(geo.total_site(), dir);
   const Long len = layout.len;
@@ -571,19 +578,23 @@ bool fft_full_field_dir(FieldT<C>& f, const Int dir, const bool is_forward)
     }
   }
   return false;
+#endif
 }
 
 template <typename C>
 bool fft_full_field_prefix(FieldT<C>& f, const Int k, const bool is_forward)
+// Compute prefix transform.  CUDA/HIP builds require an Acc field and always
+// stay on the cuFFT path; CPU-only builds run the host FFTW path.
 {
 #ifdef QLAT_USE_ACC
-  const MemType eff_mem_type = get_eff_mem_type(f.field.get_mem_type());
-  if (eff_mem_type == MemType::Acc) {
-    if (fft_full_field_prefix_acc<C>(f, k, is_forward)) {
-      return true;
-    }
+  if (fft_full_field_prefix_acc<C>(f, k, is_forward)) {
+    return true;
   }
-#endif
+  for (Int dir = 0; dir < k; ++dir) {
+    fft_full_field_dir_acc<C>(f, dir, is_forward);
+  }
+  return true;
+#else
   bool used_acc = false;
   for (Int dir = 0; dir < k; ++dir) {
     if (fft_full_field_dir<C>(f, dir, is_forward)) {
@@ -591,6 +602,7 @@ bool fft_full_field_prefix(FieldT<C>& f, const Int k, const bool is_forward)
     }
   }
   return used_acc;
+#endif
 }
 
 std::string fft_fields_plan_key(const Geometry& geo_src,
@@ -660,38 +672,29 @@ void fft_synchronize_acc(const bool any_acc_work)
 
 struct FftMemoryPolicy {
   MemType target;
-  MemType output;
 };
 
 FftMemoryPolicy get_fft_memory_policy(const std::vector<Field>& vec)
-// Internal FFT compute memory is Acc on GPU builds and Cpu on CPU-only builds.
-// Output is Acc for an all-Acc GPU batch, Cpu for an all-Cpu (FFTW) batch (or
-// CPU-only build), and Both when a GPU batch has any host-accessible input so
-// existing Python/C++ host readers keep working without a MemType Python API.
+// FFT is a GPU-kernel compute operation under the approved memory policy:
+// CUDA/HIP builds make every input Acc in place and produce Acc outputs (the
+// all-Cpu FFTW-on-CUDA and Both-output branches are removed); CPU-only builds
+// keep Cpu inputs and outputs.
 {
-#ifdef QLAT_USE_ACC
-  bool all_cpu = true;
-  bool all_acc = true;
-  for (const Field& f : vec) {
-    const MemType raw = f.get_mem_type();
-    all_cpu = all_cpu && raw == MemType::Cpu;
-    all_acc = all_acc && raw == MemType::Acc;
-  }
-  if (all_cpu) {
-    return {MemType::Cpu, MemType::Cpu};
-  }
-  return {MemType::Acc, all_acc ? MemType::Acc : MemType::Both};
-#else
   (void)vec;
-  return {MemType::Cpu, MemType::Cpu};
+#ifdef QLAT_USE_ACC
+  return {MemType::Acc};
+#else
+  return {MemType::Cpu};
 #endif
 }
 
 template <typename M>
 FieldT<M> make_fft_owned_field(const FieldT<M>& src, const MemType target)
-// Boundary conversion / working copy: allocate an owned field with explicit
-// target memory type and copy the payload.  The source field (and its memory
-// type) is untouched; no Uvm target is ever requested here.
+// Owned working copy / legacy Uvm boundary conversion: allocate an owned field
+// with explicit target memory type and copy the payload.  The source field
+// (and its memory type) is untouched; no Uvm target is ever requested here.
+// On GPU builds the only non-work-copy caller is the legacy Uvm input
+// compatibility path; Cpu inputs are converted in place with ensure_acc.
 {
   FieldT<M> dst;
   dst.init();
@@ -729,6 +732,8 @@ FieldT<M> make_fft_owned_field(const FieldT<M>& src, const MemType target)
 template <typename M, typename SrcM>
 void init_fft_field(FieldT<M>& dst, const FieldT<SrcM>& src,
                     const Int multiplicity, const MemType target)
+// Allocate a fresh FFT output field in the policy target type (Acc on GPU
+// builds, Cpu on CPU-only builds) before touching the payload.
 {
   dst.init();
   dst.initialized = true;
@@ -743,12 +748,16 @@ void init_fft_field(FieldT<M>& dst, const FieldT<SrcM>& src,
 
 template <typename C>
 void fft_scale_field_nosync(FieldT<C>& f, const RealD scale, bool& any_acc)
+// FFT output normalization (compute): convert the in-place target to Acc with
+// ensure_acc and scale with the device kernel when device-accessible; CPU-only
+// builds (or a host-side legacy field) use the host loop.
 {
   TIMER("field_operator*=(F,D)");
   const Geometry geo = f.get_geo();
   const Int multiplicity = f.multiplicity;
+  ensure_acc(f);
 #ifdef QLAT_USE_ACC
-  if (get_eff_mem_type(f.field.get_mem_type()) != MemType::Cpu) {
+  if (is_device_accessible(f.field.get_mem_type())) {
     qacc_forNB(index, geo.local_volume(), {
       const Geometry& g = f.geo();
       const Coordinate xl = g.coordinate_from_index(index);
@@ -791,13 +800,31 @@ void fft_complex_fields_impl(std::vector<Field>& vec,
   const std::size_t n_fields = vec.size();
   const FftMemoryPolicy mem_policy = get_fft_memory_policy(vec);
   bool any_acc_work = false;
-  // Boundary conversion: every input is read through an explicit target-T
-  // field (Acc on GPU, Cpu on CPU).  Uvm/Cpu/Both inputs are copied into owned
-  // target fields; the caller's field handle and memory type are untouched.
+  // Compute inputs: on GPU builds every input is converted in place to Acc
+  // with ensure_acc (read-only inputs included), except legacy Uvm inputs
+  // which keep the compatibility owned-copy path into an owned Acc field.  A
+  // Both input stays device-accessible and is synced to its Acc side before
+  // the kernels read it.  CPU-only builds copy any non-Cpu (Both/legacy Uvm)
+  // input into an owned Cpu field so the host FFT path always reads Cpu
+  // storage.  Input values are never modified.
   std::vector<Field> boundary_fields;
   boundary_fields.reserve(n_fields);
   std::vector<bool> boundary_owned(n_fields, false);
   for (std::size_t i = 0; i < n_fields; ++i) {
+#ifdef QLAT_USE_ACC
+    FieldT<M>& src = vec[i].as_typed<M>();
+    if (get_eff_mem_type(src.field.get_mem_type()) == MemType::Uvm) {
+      FieldT<M> owned = make_fft_owned_field(src, mem_policy.target);
+      boundary_fields.push_back(Field::from_typed(owned));
+      boundary_owned[i] = true;
+      continue;
+    }
+    ensure_acc(src);
+    if (is_both_dual_mem_type(src.field.get_mem_type())) {
+      src.sync_to_acc();
+    }
+    boundary_fields.push_back(vec[i]);
+#else
     const FieldT<M>& src = vec[i].as_typed<M>();
     if (src.field.get_mem_type() != mem_policy.target) {
       FieldT<M> owned = make_fft_owned_field(src, mem_policy.target);
@@ -806,6 +833,7 @@ void fft_complex_fields_impl(std::vector<Field>& vec,
     } else {
       boundary_fields.push_back(vec[i]);
     }
+#endif
   }
   std::vector<Field> complex_fields;
   complex_fields.reserve(n_fields);
@@ -1059,9 +1087,6 @@ void fft_complex_fields_impl(std::vector<Field>& vec,
     }
     if (unit_count[i] == 1 && do_scale) {
       fft_scale_field_nosync(merged.as_typed<C>(), scale, any_acc_work);
-    }
-    if (mem_policy.output != mem_policy.target) {
-      merged.as_typed<C>().set_mem_type(mem_policy.output);
     }
     Field out_field;
     if constexpr (is_real_input || is_complex_scalar) {

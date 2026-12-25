@@ -210,9 +210,16 @@ void geo_to_nv(const Geometry& geo, std::vector<Int>& nv, std::vector<Int>& Nv,
 void geo_to_nv(const Geometry& geo, vector<Int>& nv, vector<Int>& Nv,
                vector<Int>& mv)
 {
-  Nv.resize(4, MemType::Uvm);
-  nv.resize(4, MemType::Uvm);
-  mv.resize(4, MemType::Uvm);
+  // Host-filled geometry tables read by device kernels: Both on CUDA (host
+  // fill + sync_to_acc), plain Cpu on CPU-only builds (no Acc/Uvm label).
+#ifdef QLAT_USE_ACC
+  const MemType mem_type = MemType::Both;
+#else
+  const MemType mem_type = MemType::Cpu;
+#endif
+  Nv.resize(4, mem_type);
+  nv.resize(4, mem_type);
+  mv.resize(4, mem_type);
   for (Int i = 0; i < 4; i++) {
     Nv[i] = geo.node_site[i];
     nv[i] = geo.node_site[i] * geo.geon.size_node[i];
@@ -220,6 +227,9 @@ void geo_to_nv(const Geometry& geo, vector<Int>& nv, vector<Int>& Nv,
   for (Int i = 0; i < 4; i++) {
     mv[i] = nv[i] / Nv[i];
   }
+  Nv.sync_to_acc();
+  nv.sync_to_acc();
+  mv.sync_to_acc();
 }
 
 bool operator<(const Gbox_key& x, const Gbox_key& y)

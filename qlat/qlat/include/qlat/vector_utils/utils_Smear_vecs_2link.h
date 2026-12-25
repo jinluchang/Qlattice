@@ -63,9 +63,11 @@ void smear_propagator_gwu_convension_shift(Propagator4dT<Td>& prop,
     prop4D_factor(bufa, qlat::ComplexT<Td>(0.0, 0.0));
     for (Int mu = 0; mu < 3; mu++) {
       qlat::ComplexT<Td>* src =
-          (qlat::ComplexT<Td>*)qlat::get_data(bufc).data();
-      qlat::ComplexT<Td>* r0 = (qlat::ComplexT<Td>*)qlat::get_data(buf0).data();
-      qlat::ComplexT<Td>* r1 = (qlat::ComplexT<Td>*)qlat::get_data(buf1).data();
+          (qlat::ComplexT<Td>*)smear_get_field_compute_ptr(bufc);
+      qlat::ComplexT<Td>* r0 =
+          (qlat::ComplexT<Td>*)smear_get_field_compute_ptr(buf0);
+      qlat::ComplexT<Td>* r1 =
+          (qlat::ComplexT<Td>*)smear_get_field_compute_ptr(buf1);
       ////svec.shift_vecs_dir(bufc, buf0, mu, -1);
       ////svec.shift_vecs_dir(bufc, buf1, mu, +1);
       std::vector<Int> iDir(4);
@@ -123,9 +125,11 @@ void smear_propagator_gwu_convension_1shift(Propagator4dT<Td>& prop,
     prop4D_factor(bufa, qlat::ComplexT<Td>(0.0, 0.0));
     for (Int mu = 0; mu < 3; mu++) {
       qlat::ComplexT<Td>* src =
-          (qlat::ComplexT<Td>*)qlat::get_data(bufc).data();
-      qlat::ComplexT<Td>* r0 = (qlat::ComplexT<Td>*)qlat::get_data(buf0).data();
-      qlat::ComplexT<Td>* r1 = (qlat::ComplexT<Td>*)qlat::get_data(buf1).data();
+          (qlat::ComplexT<Td>*)smear_get_field_compute_ptr(bufc);
+      qlat::ComplexT<Td>* r0 =
+          (qlat::ComplexT<Td>*)smear_get_field_compute_ptr(buf0);
+      qlat::ComplexT<Td>* r1 =
+          (qlat::ComplexT<Td>*)smear_get_field_compute_ptr(buf1);
       std::vector<Int> iDir(4);
       for (Int i = 0; i < 4; i++) {
         iDir[i] = 0;
@@ -181,9 +185,11 @@ void smear_propagator_gwu_convension_2shift_ori(Propagator4dT<Td>& prop,
     prop4D_factor(bufa, qlat::ComplexT<Td>(0.0, 0.0));
     for (Int mu = 0; mu < 3; mu++) {
       qlat::ComplexT<Td>* src =
-          (qlat::ComplexT<Td>*)qlat::get_data(bufc).data();
-      qlat::ComplexT<Td>* r0 = (qlat::ComplexT<Td>*)qlat::get_data(buf0).data();
-      qlat::ComplexT<Td>* r1 = (qlat::ComplexT<Td>*)qlat::get_data(buf1).data();
+          (qlat::ComplexT<Td>*)smear_get_field_compute_ptr(bufc);
+      qlat::ComplexT<Td>* r0 =
+          (qlat::ComplexT<Td>*)smear_get_field_compute_ptr(buf0);
+      qlat::ComplexT<Td>* r1 =
+          (qlat::ComplexT<Td>*)smear_get_field_compute_ptr(buf1);
       std::vector<Int> iDir(4);
       for (Int i = 0; i < 4; i++) {
         iDir[i] = 0;
@@ -279,9 +285,10 @@ void smear_propagator_wuppertal_convension(
   //
   double factor_sigma = width;  // width can be negative for normalization
   factor_sigma = std::sqrt(2 * step * width / 3.0);
-  Ty* propP = (Ty*)get_data(prop).data();
+  Ty* propP = smear_get_field_compute_ptr(prop);
   smear_propagator_gwu_convension_inner<Ty, 1, 1, Td>(
       propP, gf, factor_sigma, step, mom, false, 1, dup_off);
+  smear_sync_host_after_compute(prop);
 }
 
 // wuppertal convension
@@ -359,7 +366,8 @@ void smear_propagator_wuppertal_convension_2shift(
     return;
   }
   rotate_prop(prop, 0);
-  qlat::ComplexT<Td>* src = (qlat::ComplexT<Td>*)qlat::get_data(prop).data();
+  qlat::ComplexT<Td>* src =
+      (qlat::ComplexT<Td>*)smear_get_field_compute_ptr(prop);
   smear_propagator_gwu_convension_2shift_modi<qlat::ComplexT<Td>, Td, 1,
                                               12 * 4>(
       src, prop.geo(), gfL, width, step, propL, even, wuppertal_conv, mom,
@@ -394,7 +402,30 @@ void smear_propagator_gwu_convension_2shift(
   Qassert(prop.initialized and prop.multiplicity == 12 * 12 and
           prop.mem_order == QLAT_OUTTER);
   const Long Nvol = prop.geo().local_volume();
-  Ty* src = (Ty*)qlat::get_data(prop).data();
+  FieldG<Ty>* prop_use = &prop;
+#ifdef QLAT_USE_ACC
+  FieldG<Ty> prop_stage;
+  if (not is_device_accessible(prop.get_mem_type())) {
+    if (prop.field.memory_view.memory_index < 0 or
+        prop.field.memory_view.is_slot_owned()) {
+      // Owned host compute operand: convert in place to Acc (same policy as
+      // ensure_acc / smear_get_field_compute_ptr).
+      prop.set_mem_type(MemType::Acc);
+    } else {
+      // External host payloads cannot change memory type: compute on an owned
+      // Acc copy and copy the result bytes back into the caller's buffer.
+      const Long n_elems = prop.field.size();
+      prop_stage.init(prop.geo(), prop.multiplicity, QMGPU, prop.mem_order);
+      Qassert(n_elems <= prop_stage.field.size());
+      copy_mem((void*)get_vector_data_ptr(prop_stage.field), MemType::Acc,
+               (const void*)get_vector_data_ptr(prop.field), MemType::Cpu,
+               n_elems * (Long)sizeof(Ty));
+      prop_use = &prop_stage;
+    }
+  }
+#endif
+  FieldG<Ty>& pg = *prop_use;
+  Ty* src = (Ty*)get_vector_data_ptr(pg.field);
   move_index mv_civ;
   Int flag = 0;
   const Int mem_GPU = check_mem_type(src) != MemType::Cpu ? 1 : 0;
@@ -414,7 +445,7 @@ void smear_propagator_gwu_convension_2shift(
   });
   //
   smear_propagator_gwu_convension_2shift_modi<Ty, Td, 1, 12 * 4>(
-      src, prop.geo(), gfL, width, step, propL, even, 0, mom, dup_off);
+      src, pg.geo(), gfL, width, step, propL, even, 0, mom, dup_off);
   //
   qmem_for(isp, Nvol, gmem, {
     Ty buf[12 * 12];
@@ -428,6 +459,16 @@ void smear_propagator_gwu_convension_2shift(
   });
   flag = 1;
   mv_civ.dojob(src, src, 1, 12 * 12, Nvol, flag, 1, mem_GPU);
+#ifdef QLAT_USE_ACC
+  if (prop_use != &prop) {
+    const Long n_elems = prop.field.size();
+    copy_mem((void*)get_vector_data_ptr(prop.field), MemType::Cpu,
+             (const void*)get_vector_data_ptr(prop_use->field), MemType::Acc,
+             n_elems * (Long)sizeof(Ty));
+  } else {
+    smear_sync_host_after_compute(prop);
+  }
+#endif
 }
 
 // gwu convension with all cs outer prop : 4*3 * V * complex
@@ -442,12 +483,14 @@ void smear_propagator_gwu_convension_2shift(
     return;
   }
   Qassert(prop.initialized);
-  Ty* src = (Ty*)qlat::get_data(prop).data();
+  Ty* src = smear_get_field_compute_ptr(prop);
+  const QMEM src_gpu = smear_get_qmem(prop.get_mem_type());
   FieldG<Ty> tmp_prop;
   const Long Nd = 12 * 12 * prop.geo().local_volume();
-  tmp_prop.set_pointer(src, Nd, prop.geo(), QMGPU, QLAT_OUTTER);
+  tmp_prop.set_pointer(src, Nd, prop.geo(), src_gpu, QLAT_OUTTER);
   smear_propagator_gwu_convension_2shift(tmp_prop, gfL, width, step, propL,
                                          even, mom, dup_off);
+  smear_sync_host_after_compute(prop);
 }
 
 template <typename Ty, typename Td>
@@ -458,10 +501,11 @@ void smear_propagator_gwu_convension_2shift_modi(
     const CoordinateD& mom = CoordinateD(), const Int dup_off = 0)
 {
   Qassert(prop.initialized);
-  Ty* src = (Ty*)qlat::get_data(prop).data();
+  Ty* src = smear_get_field_compute_ptr(prop);
   smear_propagator_gwu_convension_2shift_modi<Ty, Td, 1, 1>(
       src, prop.geo(), gfL, width, step, propL, even, wuppertal_conv, mom,
       dup_off);
+  smear_sync_host_after_compute(prop);
 }
 
 template <typename Ty, typename Td>

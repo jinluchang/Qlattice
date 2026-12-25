@@ -46,10 +46,13 @@ MemType read_mem_type(const std::string& mem_type_str)
   }
 }
 
+// Process default memory type: host-only Cpu unless overridden by the
+// q_default_mem_type environment variable (cpu, acc, uvm, comm, comm_acc).
+// Both is dual-storage and must be requested explicitly per container.
 MemType read_default_mem_type()
 {
   const MemType mem_type =
-      read_mem_type(get_env_default("q_default_mem_type", "uvm"));
+      read_mem_type(get_env_default("q_default_mem_type", "cpu"));
   if (mem_type == MemType::Both) {
     qerr("q_default_mem_type=both is not supported; Both is explicit-only");
   }

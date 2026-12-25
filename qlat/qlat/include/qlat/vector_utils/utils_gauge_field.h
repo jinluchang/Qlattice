@@ -356,15 +356,25 @@ template <typename Td>
 void set_rand_link(GaugeFieldT<Td>& gf, const Int seed = -1)
 {
   if (seed == -1) {
+    ensure_acc(gf);
     qacc_for(isp, gf.field.size(), { set_unit(gf.get_elem_offset(isp), 1.0); });
+#ifdef QLAT_USE_ACC
+    if (is_both_dual_mem_type(gf.get_mem_type())) {
+      gf.sync_to_cpu();
+    }
+#endif
   } else {
     // T* res = (T*) gf.get_elem_offset(0).p;
+    // random_Ty and the unitarization loop below run on the host side, so
+    // keep the field host-accessible (Both is synced; Acc becomes Cpu).
+    ensure_cpu(gf);
     const Geometry& geo = gf.geo();
-    qlat::ComplexT<Td>* res = (qlat::ComplexT<Td>*)qlat::get_data(gf).data();
+    qlat::ComplexT<Td>* res =
+        (qlat::ComplexT<Td>*)get_vector_data_ptr(gf.field);
     random_Ty(res,
               geo.local_volume() * gf.multiplicity * sizeof(ColorMatrixT<Td>) /
                   (sizeof(Td) * 2),
-              1, seed);
+              0, seed);
     //
     // qacc_for(isp, gf.field.size(), {
     // set_unit(gf.get_elem_offset(isp), 1.0);});
@@ -376,6 +386,11 @@ void set_rand_link(GaugeFieldT<Td>& gf, const Int seed = -1)
       gf.get_elem_offset(isp) = gf.get_elem_offset(isp) * (1 / 2.0) + unit;
       unitarize(gf.get_elem_offset(isp));
     }
+#ifdef QLAT_USE_ACC
+    if (is_both_dual_mem_type(gf.get_mem_type())) {
+      gf.sync_to_acc();
+    }
+#endif
   }
 }
 

@@ -62,6 +62,9 @@ std::string show(const MemType mem_type);
 
 MemType read_mem_type(const std::string& mem_type_str);
 
+// Default MemType of new containers.  Reads q_default_mem_type (a raw
+// read_mem_type string: cpu, acc, uvm, comm, comm_acc) on first use; the
+// default is Cpu and "both" is rejected because Both is explicit-only.
 MemType read_default_mem_type();
 
 API MemType& get_default_mem_type();

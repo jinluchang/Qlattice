@@ -1682,6 +1682,34 @@ class TestLatDataBufferAndViews(QlatUtilsTestCase):
                 ld.set_info([["u", 1]])
                 self.assertEqual(ld.shape, (1,))
 
+    def test_view_count_backed_by_cpp_is_readonly(self):
+        for dtype in CANONICAL_DTYPES:
+            with self.subTest(dtype=dtype):
+                ld = make_case(dtype, "regular")
+                self.assertEqual(ld.view_count, 0)
+                with self.assertRaises(AttributeError):
+                    ld.view_count = 1
+                self.assertEqual(ld.view_count, 0)
+                live = np.asarray(ld)
+                self.assertEqual(ld.view_count, 1)
+                mv = memoryview(ld)
+                self.assertEqual(ld.view_count, 2)
+                del mv
+                gc.collect()
+                self.assertEqual(ld.view_count, 1)
+                self.assertEqual(ld.to_list(), make_case(dtype, "regular").to_list())
+                self.assertEqual(ld.view_count, 1)
+                del live
+                gc.collect()
+                self.assertEqual(ld.view_count, 0)
+                # Empty/scalar objects also pin Cpu views through the C++ side.
+                empty = make_case(dtype, "empty")
+                emv = memoryview(empty)
+                self.assertEqual(empty.view_count, 1)
+                del emv
+                gc.collect()
+                self.assertEqual(empty.view_count, 0)
+
     def test_view_guards_on_load_and_collective_methods(self):
         import os
         import tempfile

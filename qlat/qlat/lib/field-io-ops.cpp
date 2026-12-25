@@ -67,6 +67,19 @@ crc32_t selected_payload_crc32(const std::vector<char>& bytes)
   return ret;
 }
 
+MemType in_place_output_mem_type(const MemType target)
+// In-place IO conversion output keeps an explicit Acc/Both label; a fresh or
+// default Cpu target stays Cpu, and legacy Uvm/Comm targets fall back to Cpu
+// (no new Uvm/Comm storage is allocated).  Result fields returned to Python
+// are Cpu either because the target is fresh (default Cpu) or after the
+// Python Cpu boundary converts them.
+{
+  if (target == MemType::Acc or target == MemType::Both) {
+    return target;
+  }
+  return MemType::Cpu;
+}
+
 }  // namespace
 
 Long field_save(const Field& f, const std::string& path,
@@ -250,6 +263,7 @@ void convert_field_float_from_double(Field& ff, const Field& f)
     throw_value_error("convert_field_float_from_double: multiplicity mismatch");
   }
   const Int target_mult = (Int)((n_src_bytes / 2) / (Long)dst_info.sizeof_m);
+  const MemType ff_mem_type = in_place_output_mem_type(ff.get_mem_type());
   Field src = field_copy(f);
   src.set_mem_type(MemType::Cpu);
   const DataView sv = src.view();
@@ -271,6 +285,9 @@ void convert_field_float_from_double(Field& ff, const Field& f)
     std::memcpy(dp + i * 4, &y, 4);
   }
   ff = out;
+  if (ff.get_mem_type() != ff_mem_type) {
+    ff.set_mem_type(ff_mem_type);
+  }
 }
 
 void convert_field_double_from_float(Field& ff, const Field& f)
@@ -293,6 +310,7 @@ void convert_field_double_from_float(Field& ff, const Field& f)
     throw_value_error("convert_field_double_from_float: multiplicity mismatch");
   }
   const Int target_mult = (Int)((n_src_bytes * 2) / (Long)dst_info.sizeof_m);
+  const MemType ff_mem_type = in_place_output_mem_type(ff.get_mem_type());
   Field src = field_copy(f);
   src.set_mem_type(MemType::Cpu);
   const DataView sv = src.view();
@@ -314,6 +332,9 @@ void convert_field_double_from_float(Field& ff, const Field& f)
     std::memcpy(dp + i * 8, &y, 8);
   }
   ff = out;
+  if (ff.get_mem_type() != ff_mem_type) {
+    ff.set_mem_type(ff_mem_type);
+  }
 }
 
 crc32_t field_crc32(const Field& f)

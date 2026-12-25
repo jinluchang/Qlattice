@@ -158,6 +158,8 @@ class TestMemTypeBoth(unittest.TestCase):
             "set_mem",
             "get_alignment",
             "get_eff_mem_type",
+            "is_host_accessible",
+            "is_device_accessible",
             "get_comm_mem_type",
             "is_same_comm_mem_type",
             "get_copy_exec_mem_type",
@@ -165,6 +167,11 @@ class TestMemTypeBoth(unittest.TestCase):
             "clear_mem_cache",
             "clear_all_caches",
             "displayln_malloc_stats",
+            "get_view_count",
+            "acquire_view",
+            "release_view",
+            "assert_no_host_views",
+            "check_set_mem_type",
         )
         for token in required:
             self.assertIn(token, text, token)
@@ -192,6 +199,33 @@ class TestMemTypeBoth(unittest.TestCase):
         self.assertIn("memory_view.set_mem_type", vector_text)
         self.assertNotIn("memory_view.set_slot_mem_type", vector_text)
         self.assertIn("relocate_non_plain_elements", vector_text)
+        for token in (
+            "get_view_count",
+            "acquire_view",
+            "release_view",
+            "assert_no_host_views",
+            "is_host_accessible",
+            "is_device_accessible",
+            "is_plain_vector_element",
+            "ensure_acc",
+            "ensure_cpu",
+            "get_device_ptr",
+            "stage_acc_copy",
+            "stage_cpu_copy",
+            "HostReadView",
+            "with_host_write",
+            "memory_access_detail",
+        ):
+            self.assertIn(token, vector_text, token)
+        self.assertIn(
+            "ValueError: vector: non-plain element type is Cpu-only", vector_text
+        )
+        self.assertIn(
+            "ValueError: box: non-plain element type is Cpu-only", vector_text
+        )
+        # The old Acc/CommAcc -> Uvm fallback for non-plain containers is gone.
+        self.assertNotIn("return MemType::Uvm;", vector_text)
+        self.assertNotIn("get_eff_mem_type(type) == MemType::Acc", vector_text)
         self.assertNotIn("vec = *this;", vector_text)
         self.assertNotIn("self->memory_view.swap(vec.memory_view)", vector_text)
         source_internal = os.path.join(
@@ -206,6 +240,18 @@ class TestMemTypeBoth(unittest.TestCase):
             self.assertNotIn("borrowed", internal_text)
             self.assertIn("Long ref_count = 0;", internal_text)
             self.assertIn("bool is_external_memory = false;", internal_text)
+            self.assertIn("Long view_count = 0;", internal_text)
+            self.assertLess(
+                internal_text.index("Long view_count = 0;"),
+                internal_text.index("private:"),
+            )
+            self.assertIn("Long get_view_count() const", internal_text)
+            self.assertIn("void add_view()", internal_text)
+            self.assertIn("void release_view()", internal_text)
+            self.assertIn(
+                "void assert_no_host_views(const char* operation) const",
+                internal_text,
+            )
             self.assertIn("Memory() = default;", internal_text)
             self.assertIn("explicit Memory(const Long size_", internal_text)
             self.assertIn(
@@ -240,6 +286,9 @@ class TestMemTypeBoth(unittest.TestCase):
             self.assertLess(internal_text.index("private:"), set_mem_type_start)
             self.assertIn("is_external_memory", set_mem_type_text)
             self.assertIn("qerr(", set_mem_type_text)
+            self.assertIn("view_count", set_mem_type_text)
+            self.assertIn("BufferError", set_mem_type_text)
+            self.assertIn("host view", set_mem_type_text)
             self.assertNotIn("ref_count == 1", set_mem_type_text)
         source_vector = os.path.join(
             os.path.dirname(TESTS_DIR), "qlat_utils", "lib", "vector.cpp"
@@ -261,6 +310,24 @@ class TestMemTypeBoth(unittest.TestCase):
             self.assertIn("m.set_mem_type(mem_type)", vector_source_text)
             self.assertIn("m.clear_storage(mem_type)", vector_source_text)
             self.assertIn("void MemoryView::set_mem_type(", vector_source_text)
+            self.assertIn("Long MemoryView::get_view_count() const", vector_source_text)
+            self.assertIn("void MemoryView::acquire_view() const", vector_source_text)
+            self.assertIn("void MemoryView::release_view() const", vector_source_text)
+            self.assertIn(
+                "void MemoryView::assert_no_host_views(const char* operation) const",
+                vector_source_text,
+            )
+            self.assertIn(
+                "void MemoryView::check_set_mem_type(const MemType mem_type) const",
+                vector_source_text,
+            )
+            self.assertIn("m.assert_no_host_views(", vector_source_text)
+            self.assertIn(
+                "bool is_host_accessible(const MemType mem_type)", vector_source_text
+            )
+            self.assertIn(
+                "bool is_device_accessible(const MemType mem_type)", vector_source_text
+            )
             self.assertIn("memory_bank_refresh_views(memory_index)", vector_source_text)
             self.assertNotIn("memory_bank_set_mem_type", vector_source_text)
             self.assertIn(
@@ -277,6 +344,16 @@ class TestMemTypeBoth(unittest.TestCase):
         self.assertIn("#include <qlat-utils/memory.h>", device_text)
         self.assertIn("API void set_mem_type(const MemType mem_type) const;", text)
         self.assertIn("API void set_slot_mem_type(const MemType mem_type) const;", text)
+        for declaration in (
+            "API Long get_view_count() const;",
+            "API void acquire_view() const;",
+            "API void release_view() const;",
+            "API void assert_no_host_views(const char* operation) const;",
+            "API void check_set_mem_type(const MemType mem_type) const;",
+            "API bool is_host_accessible(const MemType mem_type);",
+            "API bool is_device_accessible(const MemType mem_type);",
+        ):
+            self.assertIn(declaration, text, declaration)
         # memory.h holds declarations only for the device/qacc items; the
         # installed internal memory-device.h holds their inline definitions.
         for label, header_text in (
@@ -290,6 +367,8 @@ class TestMemTypeBoth(unittest.TestCase):
             "get_mem_type_comm_use_acc",
             "is_same_mem_type",
             "get_eff_mem_type",
+            "is_host_accessible",
+            "is_device_accessible",
             "get_comm_mem_type",
             "is_same_comm_mem_type",
             "get_copy_exec_mem_type",
@@ -371,6 +450,8 @@ class TestMemTypeBoth(unittest.TestCase):
             "  (void)get_alignment(MemType::Cpu);\n"
             "  (void)get_mem_type_comm_use_acc();\n"
             "  (void)is_same_mem_type(MemType::Cpu, MemType::Cpu);\n"
+            "  (void)is_host_accessible(MemType::Cpu);\n"
+            "  (void)is_device_accessible(MemType::Cpu);\n"
             "  (void)is_both_dual_mem_type(MemType::Both);\n"
             "  (void)get_storage_mem_type(MemType::Cpu);\n"
             "  (void)get_comm_mem_type(MemType::Cpu);\n"
@@ -381,6 +462,11 @@ class TestMemTypeBoth(unittest.TestCase):
             "    (void)mv.data_acc();\n"
             "    (void)mv.get_p_acc();\n"
             "    (void)mv.null();\n"
+            "    (void)mv.get_view_count();\n"
+            "    mv.acquire_view();\n"
+            "    mv.release_view();\n"
+            '    mv.assert_no_host_views("probe");\n'
+            "    mv.check_set_mem_type(MemType::Cpu);\n"
             "  }\n"
             "  if (false) {\n"
             "    sync_after_write(mv, MemType::Cpu);\n"
@@ -463,6 +549,65 @@ class TestMemTypeBoth(unittest.TestCase):
                 f"{label} self-containment probe failed:\n"
                 f"command: {command}\n{result.stdout}\n{result.stderr}",
             )
+
+    def test_constant_boxes_use_both_not_uvm(self):
+        package_dir = os.path.join(os.path.dirname(TESTS_DIR), "qlat_utils")
+        header = os.path.join(package_dir, "include", "qlat-utils", "matrix.h")
+        source = os.path.join(package_dir, "lib", "matrix-hmc.cpp")
+        if not (os.path.isfile(header) and os.path.isfile(source)):
+            self.skipTest("qlat-utils matrix sources not available")
+        with open(header, "r", encoding="utf-8") as f:
+            header_text = f.read()
+        with open(source, "r", encoding="utf-8") as f:
+            source_text = f.read()
+        for label, text in (("matrix.h", header_text), ("matrix-hmc.cpp", source_text)):
+            self.assertNotIn("MemType::Uvm", text, label)
+            self.assertIn("MemType::Both", text, label)
+        self.assertIn("SpinMatrixConstantsT", header_text)
+        self.assertIn("ColorMatrixConstants", source_text)
+
+    def test_cython_memtype_and_latdata_surface(self):
+        package_dir = os.path.join(os.path.dirname(TESTS_DIR), "qlat_utils")
+        with open(
+            os.path.join(package_dir, "everything.pxd"), "r", encoding="utf-8"
+        ) as f:
+            everything_text = f.read()
+        with open(os.path.join(package_dir, "types.pxd"), "r", encoding="utf-8") as f:
+            types_pxd = f.read()
+        with open(os.path.join(package_dir, "types.pyx"), "r", encoding="utf-8") as f:
+            types_pyx = f.read()
+        with open(
+            os.path.join(package_dir, "lat_data.pxd"), "r", encoding="utf-8"
+        ) as f:
+            lat_data_pxd = f.read()
+        with open(
+            os.path.join(package_dir, "lat_data.pyx"), "r", encoding="utf-8"
+        ) as f:
+            lat_data_pyx = f.read()
+        self.assertIn("cdef enum class MemType:", everything_text)
+        for member in ("Cpu", "Acc", "Uvm", "Both", "Comm", "CommAcc", "SIZE"):
+            self.assertIn(member, everything_text)
+        for method in (
+            "Long get_view_count()",
+            "void acquire_view()",
+            "void release_view()",
+            "void assert_no_host_views(",
+        ):
+            self.assertIn(method, everything_text, method)
+        self.assertNotIn("set_mem_type", everything_text)
+        self.assertIn("cpdef cqlat_utils.MemType parse_mem_type_name(", types_pxd)
+        self.assertIn("cpdef str mem_type_to_name(", types_pxd)
+        self.assertIn("cpdef cqlat_utils.MemType parse_mem_type_name(", types_pyx)
+        self.assertIn("cpdef str mem_type_to_name(", types_pyx)
+        self.assertIn("cc.MemType.CommAcc", types_pyx)
+        self.assertNotIn("cdef readonly int view_count", lat_data_pxd)
+        self.assertNotIn("cdef readonly int view_count", lat_data_pyx)
+        self.assertIn("def view_count(self):", lat_data_pyx)
+        self.assertIn("self.xx.get_view_count()", lat_data_pyx)
+        self.assertIn("self.xx.acquire_view()", lat_data_pyx)
+        self.assertIn("self.xx.release_view()", lat_data_pyx)
+        self.assertNotIn("self.view_count += 1", lat_data_pyx)
+        self.assertNotIn("self.view_count -= 1", lat_data_pyx)
 
     def test_memtype_both_cpp_contract(self):
         self.assertTrue(os.path.isfile(CPP_SOURCE), CPP_SOURCE)

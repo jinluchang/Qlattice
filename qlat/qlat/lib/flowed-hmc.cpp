@@ -163,6 +163,8 @@ static const vector<Long>& get_flowed_hmc_indices_mask_flow_size(
       ssprintf("%s-%d-%d", show(geo.node_site).c_str(), mask, flow_size);
   vector<Long>& vec = cache[key];
   if (vec.size() == 0) {
+    // Metadata readable from both host (fill/plan) and device kernels.
+    vec.set_mem_type(MemType::Both);
     Long count = 0;
     qfor(index, geo.local_volume(), {
       const Coordinate xl = geo.coordinate_from_index(index);
@@ -183,6 +185,7 @@ static const vector<Long>& get_flowed_hmc_indices_mask_flow_size(
         count += 1;
       }
     });
+    vec.sync_to_acc();
   }
   return cache[key];
 }
@@ -412,6 +415,8 @@ void set_flow_staple_mask_mu_no_comm(FieldM<ColorMatrix, 1>& cf,
   const Geometry geo = geo_resize(gf_ext.geo());
   const vector<Long>& flowed_indices =
       get_flowed_hmc_indices_mask_flow_size(geo, mask, flow_size);
+  ensure_acc(cf);
+  ensure_acc(gf_ext);
   cf.init(geo);
   qacc_for(idx, flowed_indices.size(), {
     const Long index = flowed_indices[idx];
@@ -434,6 +439,8 @@ void gf_flow_plaq_mask_mu_no_comm(GaugeField& gf, const GaugeField& gf0_ext,
   const Geometry geo = geo_resize(gf0_ext.geo());
   const vector<Long>& flowed_indices =
       get_flowed_hmc_indices_mask_flow_size(geo, mask, flow_size);
+  ensure_acc(gf);
+  ensure_acc(gf0_ext);
   gf.init(geo);
   gf = gf0_ext;
   FieldM<ColorMatrix, 1> cf;
@@ -467,6 +474,8 @@ void gf_flow_inv_plaq_mask_mu_no_comm(GaugeField& gf, const GaugeField& gf1_ext,
   const Geometry geo = geo_resize(gf1_ext.geo());
   const vector<Long>& flowed_indices =
       get_flowed_hmc_indices_mask_flow_size(geo, mask, flow_size);
+  ensure_acc(gf);
+  ensure_acc(gf1_ext);
   gf.init(geo);
   gf = gf1_ext;
   FieldM<ColorMatrix, 1> cf;
@@ -494,6 +503,7 @@ void set_marks_flow_plaq_mask_mu(CommMarks& marks, const Geometry& geo,
   TIMER_VERBOSE("set_marks_flow_plaq_mask_mu");
   qassert(multiplicity == 4);
   marks.init();
+  ensure_acc(marks);
   marks.init(geo, multiplicity);
   set_zero(marks);
   const std::vector<std::string> words = split_line_with_spaces(tag);
@@ -546,12 +556,14 @@ void gf_flow(GaugeField& gf, const GaugeField& gf0, const FlowInfo& fi)
 // Normally call this at the end of Flowed-HMC evolution step.
 {
   TIMER("gf_flow");
+  ensure_acc(gf);
+  ensure_acc(gf0);
   const Coordinate expand_left(2, 2, 2, 2);
   const Coordinate expand_right(2, 2, 2, 2);
   const Geometry geo = geo_resize(gf0.geo());
   const Geometry geo_ext = geo_resize(gf0.geo(), expand_left, expand_right);
   GaugeField gf_ext;
-  gf_ext.init(geo_ext);
+  init_for_compute(gf_ext, geo_ext, DIMN);
   gf_ext = gf0;
   for (Int i = 0; i < (int)fi.v.size(); ++i) {
     const FlowStepInfo& fsi = fi.v[i];
@@ -574,12 +586,14 @@ void gf_flow_inv(GaugeField& gf, const GaugeField& gf1, const FlowInfo& fi)
 // Normally call this at the beginning of Flowed-HMC evolution step.
 {
   TIMER("gf_flow_inv");
+  ensure_acc(gf);
+  ensure_acc(gf1);
   const Coordinate expand_left(2, 2, 2, 2);
   const Coordinate expand_right(2, 2, 2, 2);
   const Geometry geo = geo_resize(gf1.geo());
   const Geometry geo_ext = geo_resize(gf1.geo(), expand_left, expand_right);
   GaugeField gf_ext;
-  gf_ext.init(geo_ext);
+  init_for_compute(gf_ext, geo_ext, DIMN);
   gf_ext = gf1;
   for (Int i = (int)fi.v.size() - 1; i >= 0; --i) {
     const FlowStepInfo& fsi = fi.v[i];
@@ -811,6 +825,9 @@ void set_d_uc_mat_plaq_mask_mu_no_comm(FieldT<ColorMatrix>& ducf,
   qassert(0 <= mu and mu < 4);
   const Geometry geo = geo_resize(gf_ext.geo());
   const Int multiplicity_max = multiplicity_flow_hmc_max(flow_size);
+  ensure_acc(ducf);
+  ensure_acc(cf);
+  ensure_acc(gf_ext);
   ducf.init(geo, 2 * multiplicity_max);
   qacc_for(index, geo.local_volume(), {
     const Coordinate yl = geo.coordinate_from_index(index);
@@ -860,6 +877,8 @@ void set_n_mat_plaq_mask_mu_no_comm(FieldT<AdjointColorMatrix>& nf,
   const Int multiplicity_max = multiplicity_flow_hmc_max(flow_size);
   qassert(ducf.multiplicity == 2 * multiplicity_max);
   const Geometry& geo = ducf.geo();
+  ensure_acc(nf);
+  ensure_acc(ducf);
   nf.init(geo, multiplicity_max);
   const boxGeneric<ColorMatrixConstants>& cmcs =
       ColorMatrixConstants::get_instance_box();
@@ -921,6 +940,9 @@ void set_n_mat_plaq_mask_mu_no_comm(FieldM<AdjointColorMatrix, 1>& nf,
   const Geometry geo = geo_resize(gf_ext.geo());
   const vector<Long>& flowed_indices =
       get_flowed_hmc_indices_mask_flow_size(geo, mask, flow_size);
+  ensure_acc(nf);
+  ensure_acc(cf);
+  ensure_acc(gf_ext);
   nf.init(geo);
   qacc_for(idx, flowed_indices.size(), {
     const Long index = flowed_indices[idx];
@@ -945,6 +967,9 @@ void set_ad_x_and_j_n_x_plaq_mask_mu_no_comm(
   const Geometry geo = geo_resize(gf.geo());
   const vector<Long>& flowed_indices =
       get_flowed_hmc_indices_mask_flow_size(geo, mask, flow_size);
+  ensure_acc(f_ad_x_and_j_n_x);
+  ensure_acc(cf);
+  ensure_acc(gf);
   f_ad_x_and_j_n_x.init(geo);
   qacc_for(idx, flowed_indices.size(), {
     const Long index = flowed_indices[idx];
@@ -994,6 +1019,9 @@ void set_m_mat_plaq_mask_mu_no_comm(
   qassert(mask == 1 or mask == 2);
   qassert(0 <= mu and mu < 4);
   const Geometry& geo = nf.geo();
+  ensure_acc(mf);
+  ensure_acc(nf);
+  ensure_acc(f_ad_x_and_j_n_x_ext);
   mf.init(geo, multiplicity_flow_hmc_max(flow_size));
   qacc_for(index, geo.local_volume(), {
     const Coordinate yl = geo.coordinate_from_index(index);
@@ -1053,6 +1081,10 @@ void set_mp_mat_plaq_mask_mu_no_comm(FieldM<AdjointColorMatrix, 1>& mpf,
   const Geometry geo = geo_resize(gf.geo());
   const vector<Long>& flowed_indices =
       get_flowed_hmc_indices_mask_flow_size(geo, mask, flow_size);
+  ensure_acc(mpf);
+  ensure_acc(nf);
+  ensure_acc(cf);
+  ensure_acc(gf);
   mpf.init(geo);
   qacc_for(idx, flowed_indices.size(), {
     const Long index = flowed_indices[idx];
@@ -1112,6 +1144,9 @@ void set_gm_force_from_flow_no_comm(GaugeMomentum& gm_force,
   qassert(mask == 1 or mask == 2);
   qassert(0 <= mu and mu < 4);
   const Geometry geo = geo_resize(gm_force_pre_ext.geo());
+  ensure_acc(gm_force);
+  ensure_acc(gm_force_pre_ext);
+  ensure_acc(mf);
   gm_force.init(geo);
   qacc_for(index, geo.local_volume(), {
     const Coordinate yl = geo.coordinate_from_index(index);
@@ -1143,6 +1178,12 @@ void set_f_det_util_plaq_mask_mu(
   const Geometry geo = geo_resize(gf.geo());
   const vector<Long>& flowed_indices =
       get_flowed_hmc_indices_mask_flow_size(geo, mask, flow_size);
+  ensure_acc(f_n_e_mp_inv_j_x);
+  ensure_acc(f_e2_dj_x_n_mp_inv);
+  ensure_acc(mpf);
+  ensure_acc(nf);
+  ensure_acc(cf);
+  ensure_acc(gf);
   f_n_e_mp_inv_j_x.init(geo);
   f_e2_dj_x_n_mp_inv.init(geo);
   qacc_for(idx, flowed_indices.size(), {
@@ -1191,7 +1232,12 @@ void set_gm_force_from_flow_det_no_comm(
   qassert(0 <= mu and mu < 4);
   const Geometry geo = geo_resize(nf.geo());
   gm_force_det.init();
+  ensure_acc(gm_force_det);
   gm_force_det.init(geo);
+  ensure_acc(f_e2_dj_x_n_mp_inv_ext);
+  ensure_acc(f_n_e_mp_inv_j_x_ext);
+  ensure_acc(nf);
+  ensure_acc(ducf);
   qacc_for(index, geo.local_volume(), {
     const Coordinate yl = geo.coordinate_from_index(index);
     const Coordinate yg = geo.coordinate_g_from_l(yl);
@@ -1240,10 +1286,12 @@ double mf_ln_det_sum(const FieldT<AdjointColorMatrix>& mpf, const Int mask,
                      const Int flow_size)
 {
   TIMER("mf_ln_det_sum");
+  ensure_acc(mpf);
   const Geometry& geo = mpf.geo();
   const vector<Long>& flowed_indices =
       get_flowed_hmc_indices_mask_flow_size(geo, mask, flow_size);
   FieldM<double, 1> f_ln_det;
+  f_ln_det.set_mem_type(MemType::Both);
   f_ln_det.init(geo);
   set_zero(f_ln_det);
   qacc_for(idx, flowed_indices.size(), {
@@ -1252,6 +1300,7 @@ double mf_ln_det_sum(const FieldT<AdjointColorMatrix>& mpf, const Int mask,
     const AdjointColorMatrix& m_mat = mpf.get_elem(xl, 0);
     f_ln_det.get_elem(xl) = std::log(matrix_determinant(m_mat));
   });
+  f_ln_det.sync_to_cpu();
   double sum = 0.0;
   for (Long index = 0; index < geo.local_volume(); ++index) {
     sum += f_ln_det.get_elem(index);
@@ -1273,12 +1322,14 @@ double gf_flow_and_ln_det_node(GaugeField& gf, const GaugeField& gf0,
 //
 {
   TIMER("gf_flow_ln_det_node");
+  ensure_acc(gf);
+  ensure_acc(gf0);
   const Coordinate expand_left(2, 2, 2, 2);
   const Coordinate expand_right(2, 2, 2, 2);
   const Geometry geo = geo_resize(gf0.geo());
   const Geometry geo_ext = geo_resize(gf0.geo(), expand_left, expand_right);
   GaugeField gf_ext;
-  gf_ext.init(geo_ext);
+  init_for_compute(gf_ext, geo_ext, DIMN);
   gf_ext = gf0;
   double ln_det_node = 0.0;
   for (Int i = 0; i < (int)fi.v.size(); ++i) {
@@ -1335,6 +1386,8 @@ void set_gm_force_propagated_from_flow_step(GaugeMomentum& gm_force_propagated,
   TIMER("set_gm_force_propagated_from_flow_step");
   qassert(is_initialized(gm_force_pre));
   qassert(is_initialized(gf0_ext));
+  ensure_acc(gm_force_pre);
+  ensure_acc(gf0_ext);
   const Coordinate expand_left(fsi.flow_size, fsi.flow_size, fsi.flow_size,
                                fsi.flow_size);
   const Coordinate expand_right(fsi.flow_size, fsi.flow_size, fsi.flow_size,
@@ -1342,11 +1395,12 @@ void set_gm_force_propagated_from_flow_step(GaugeMomentum& gm_force_propagated,
   const Geometry geo = geo_resize(gf0_ext.geo(), 1);
   const Geometry geo_ext = geo_resize(geo, expand_left, expand_right);
   GaugeMomentum gm_force_pre_ext;
-  gm_force_pre_ext.init(geo_ext);
+  init_for_compute(gm_force_pre_ext, geo_ext, DIMN);
   gm_force_pre_ext = gm_force_pre;
   refresh_expanded(gm_force_pre_ext);
   // clear the output forces
   gm_force_propagated.init();
+  ensure_acc(gm_force_propagated);
   // To propagate force
   FieldM<ColorMatrix, 1> cf;
   set_flow_staple_mask_mu_no_comm(cf, gf0_ext, fsi.mask, fsi.mu, fsi.flow_size);
@@ -1356,7 +1410,7 @@ void set_gm_force_propagated_from_flow_step(GaugeMomentum& gm_force_propagated,
   FieldT<AdjointColorMatrix> nf;
   set_n_mat_plaq_mask_mu_no_comm(nf, ducf, fsi.mask, fsi.flow_size);
   FieldM<AdjointColorMatrix, 2> f_ad_x_and_j_n_x_ext;
-  f_ad_x_and_j_n_x_ext.init(geo_ext);
+  init_for_compute(f_ad_x_and_j_n_x_ext, geo_ext, 2);
   set_ad_x_and_j_n_x_plaq_mask_mu_no_comm(f_ad_x_and_j_n_x_ext, cf, gf0_ext,
                                           fsi.mask, fsi.mu, fsi.epsilon,
                                           fsi.flow_size);
@@ -1381,6 +1435,8 @@ void set_gm_force_propagated_and_gm_force_det_from_flow_step(
   TIMER("set_gm_force_propagated_and_gm_force_det_from_flow_step");
   qassert(is_initialized(gm_force_pre));
   qassert(is_initialized(gf0_ext));
+  ensure_acc(gm_force_pre);
+  ensure_acc(gf0_ext);
   const Coordinate expand_left(fsi.flow_size, fsi.flow_size, fsi.flow_size,
                                fsi.flow_size);
   const Coordinate expand_right(fsi.flow_size, fsi.flow_size, fsi.flow_size,
@@ -1388,12 +1444,14 @@ void set_gm_force_propagated_and_gm_force_det_from_flow_step(
   const Geometry geo = geo_resize(gf0_ext.geo(), 1);
   const Geometry geo_ext = geo_resize(geo, expand_left, expand_right);
   GaugeMomentum gm_force_pre_ext;
-  gm_force_pre_ext.init(geo_ext);
+  init_for_compute(gm_force_pre_ext, geo_ext, DIMN);
   gm_force_pre_ext = gm_force_pre;
   refresh_expanded(gm_force_pre_ext);
   // clear the output forces
   gm_force_det.init();
+  ensure_acc(gm_force_det);
   gm_force_propagated.init();
+  ensure_acc(gm_force_propagated);
   // To propagate force
   FieldM<ColorMatrix, 1> cf;
   set_flow_staple_mask_mu_no_comm(cf, gf0_ext, fsi.mask, fsi.mu, fsi.flow_size);
@@ -1403,7 +1461,7 @@ void set_gm_force_propagated_and_gm_force_det_from_flow_step(
   FieldT<AdjointColorMatrix> nf;
   set_n_mat_plaq_mask_mu_no_comm(nf, ducf, fsi.mask, fsi.flow_size);
   FieldM<AdjointColorMatrix, 2> f_ad_x_and_j_n_x_ext;
-  f_ad_x_and_j_n_x_ext.init(geo_ext);
+  init_for_compute(f_ad_x_and_j_n_x_ext, geo_ext, 2);
   set_ad_x_and_j_n_x_plaq_mask_mu_no_comm(f_ad_x_and_j_n_x_ext, cf, gf0_ext,
                                           fsi.mask, fsi.mu, fsi.epsilon,
                                           fsi.flow_size);
@@ -1418,9 +1476,9 @@ void set_gm_force_propagated_and_gm_force_det_from_flow_step(
   set_mp_mat_plaq_mask_mu_no_comm(mpf, nf, cf, gf0_ext, fsi.mask, fsi.mu,
                                   fsi.epsilon, fsi.flow_size);
   FieldM<RealD, 8> f_e2_dj_x_n_mp_inv_ext;
-  f_e2_dj_x_n_mp_inv_ext.init(geo_ext);
+  init_for_compute(f_e2_dj_x_n_mp_inv_ext, geo_ext, 8);
   FieldM<AdjointColorMatrix, 1> f_n_e_mp_inv_j_x_ext;
-  f_n_e_mp_inv_j_x_ext.init(geo_ext);
+  init_for_compute(f_n_e_mp_inv_j_x_ext, geo_ext, 1);
   set_f_det_util_plaq_mask_mu(f_e2_dj_x_n_mp_inv_ext, f_n_e_mp_inv_j_x_ext, mpf,
                               nf, cf, gf0_ext, fsi.mask, fsi.mu, fsi.epsilon,
                               fsi.flow_size);
@@ -1441,18 +1499,19 @@ void set_flowed_gauge_fields(std::vector<GaugeField>& gf_ext_vec,
 // All gauge fields are refreshed except gf_ext_vec.back().
 {
   TIMER("set_flowed_gauge_fields");
+  ensure_acc(gf0);
   const Int n_steps = fi.v.size();
   clear(gf_ext_vec);
   gf_ext_vec.resize(n_steps + 1);
   const Coordinate expand_left(2, 2, 2, 2);
   const Coordinate expand_right(2, 2, 2, 2);
   const Geometry geo_ext = geo_resize(gf0.geo(), expand_left, expand_right);
-  gf_ext_vec[0].init(geo_ext);
+  init_for_compute(gf_ext_vec[0], geo_ext, DIMN);
   gf_ext_vec[0] = gf0;
   for (Int i = 0; i < (int)fi.v.size(); ++i) {
     const FlowStepInfo& fsi = fi.v[i];
     refresh_expanded(gf_ext_vec[i]);
-    gf_ext_vec[i + 1].init(geo_ext);
+    init_for_compute(gf_ext_vec[i + 1], geo_ext, DIMN);
     gf_flow_plaq_mask_mu_no_comm(gf_ext_vec[i + 1], gf_ext_vec[i], fsi.mask,
                                  fsi.mu, fsi.epsilon, fsi.flow_size);
   }
@@ -1470,6 +1529,8 @@ void set_gm_force_propagated_det_from_flow(
 // Call set_flowed_gauge_fields(gf_ext_vec, gf0, fi) to obtain gf_ext_vec.
 {
   TIMER("set_gm_force_propagated_det_from_flow");
+  ensure_acc(gm_force);
+  ensure_acc(gm_force_pre);
   const Geometry geo = geo_resize(gm_force_pre.geo());
   gm_force.init(geo);
   gm_force = gm_force_pre;
@@ -1494,6 +1555,8 @@ void set_gm_force_propagated_no_det_from_flow(
 // Call set_flowed_gauge_fields(gf_ext_vec, gf0, fi) to obtain gf_ext_vec.
 {
   TIMER("set_gm_force_propagated_no_det_from_flow");
+  ensure_acc(gm_force);
+  ensure_acc(gm_force_pre);
   const Geometry geo = geo_resize(gm_force_pre.geo());
   gm_force.init(geo);
   gm_force = gm_force_pre;
@@ -1510,6 +1573,7 @@ void set_gm_force_flowed(GaugeMomentum& gm_force, const GaugeField& gf0,
   std::vector<GaugeField> gf_ext_vec;
   set_flowed_gauge_fields(gf_ext_vec, gf0, fi);
   gm_force.init();
+  ensure_acc(gm_force);
   set_gm_force(gm_force, gf_ext_vec.back(), ga);
   set_gm_force_propagated_det_from_flow(gm_force, gm_force, gf_ext_vec, fi);
 }
@@ -1521,6 +1585,7 @@ void set_gm_force_flowed_no_det(GaugeMomentum& gm_force,
   TIMER("set_gm_force_flowed_no_det");
   std::vector<GaugeField> gf_ext_vec;
   set_flowed_gauge_fields(gf_ext_vec, gf0, fi);
+  ensure_acc(gm_force);
   set_gm_force_propagated_no_det_from_flow(gm_force, gm_force_pre, gf_ext_vec,
                                            fi);
 }

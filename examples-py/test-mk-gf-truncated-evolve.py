@@ -11,8 +11,9 @@ Test time-direction truncation utilities:
     masked HMC evolution that only updates links where mask is True
 """
 
-import qlat as q
 import numpy as np
+
+import qlat as q
 
 ### ------
 
@@ -110,6 +111,9 @@ assert n_pad_ok == 0, (
 if n_valid_total > 0:
     assert n_valid_ok > 0, "valid sites should not all be identity"
 
+# Release the host view before gf_trunc.plaq() relocates the field.
+del gf_arr
+
 # Test 4: verify valid region data matches original gauge field via plaquette
 plaq_trunc = gf_trunc.plaq()
 q.json_results_append("test4 plaq_trunc", plaq_trunc, 1e-8)
@@ -171,6 +175,7 @@ for index in range(geo_trunc.local_volume):
 assert n_pad_ok == 0, (
     f"padded sites should have evolved (not identity, wrap): {n_pad_ok}/{n_pad_total}"
 )
+del gf_arr
 q.json_results_append(f"test6 t_start={t_start}")
 q.json_results_append(f"test6 t_size_trunc={t_size_trunc}")
 q.json_results_append(
@@ -239,6 +244,7 @@ assert n_pad_ok == n_pad_total, (
 assert n_boundary_ok == n_boundary_total, (
     f"boundary slice temporal links should be zero: {n_boundary_ok}/{n_boundary_total}"
 )
+del gf_arr
 
 # Test 10: mk_gt_truncated
 gt = q.GaugeTransform(geo)
@@ -273,6 +279,7 @@ for index in range(gt_trunc.geo.local_volume):
             break
 q.json_results_append(f"test11 data_match={n_match}")
 q.json_results_append(f"test11 data_total={n_total}")
+del gt_trunc_arr, gt_arr
 
 # Test 12: mk_selected_points_truncated
 prop = q.Prop(geo)
@@ -390,6 +397,7 @@ for index in range(geo_trunc17.local_volume):
             n_pad_ok += 1
 q.json_results_append(f"test17 pad_ok={n_pad_ok}")
 q.json_results_append(f"test17 pad_total={n_pad_total}")
+del gf_arr17
 q.json_results_append(
     "test17 gf_trunc sig", q.get_data_sig(gf_trunc17, rs.split("test17-sig")), 1e-8
 )

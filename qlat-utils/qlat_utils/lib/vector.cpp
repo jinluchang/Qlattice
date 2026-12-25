@@ -121,6 +121,28 @@ MemType get_eff_mem_type(const MemType mem_type)
   return mem_type;
 }
 
+bool is_host_accessible(const MemType mem_type)
+{
+  if (is_both_dual_mem_type(mem_type)) {
+    return true;
+  }
+  return get_eff_mem_type(mem_type) != MemType::Acc;
+}
+
+bool is_device_accessible(const MemType mem_type)
+{
+#ifdef QLAT_USE_ACC
+  if (is_both_dual_mem_type(mem_type)) {
+    return true;
+  }
+  const MemType eff = get_eff_mem_type(mem_type);
+  return eff == MemType::Acc or eff == MemType::Uvm;
+#else
+  (void)mem_type;
+  return false;
+#endif
+}
+
 // assume always have Acc memeory to compare even on CPU
 MemType get_comm_mem_type(const MemType mem_type)
 {
@@ -911,6 +933,7 @@ static MemoryView memory_view_adopt_new_memory(Memory&& new_memory)
   Memory& m = get_memory(memory_index);
   qassert(m.is_empty());
   qassert(m.p == NULL and m.get_p_acc() == NULL and m.size == 0);
+  qassert(m.get_view_count() == 0);
   m = std::move(new_memory);
   return self;
 }
@@ -1008,6 +1031,12 @@ void MemoryView::set_mem_type(const MemType mem_type) const
   qassert(it != mp.end());
   qassert(it->second.find(const_cast<MemoryView*>(this)) != it->second.end());
   qassert((Long)it->second.size() == m.get_ref_count());
+  // Reject a storage-changing request while host views are pinned before any
+  // synchronization or mutation.  External memory is left to Memory's own
+  // qerr (RuntimeError) so its existing error order is unchanged.
+  if (not m.is_external() and m.get_mem_type() != mem_type) {
+    m.assert_no_host_views("MemoryView::set_mem_type");
+  }
   memory_bank_sync();
   m.set_mem_type(mem_type);
   memory_bank_refresh_views(memory_index);
@@ -1017,6 +1046,54 @@ void MemoryView::set_mem_type(const MemType mem_type) const
 void MemoryView::set_slot_mem_type(const MemType mem_type) const
 {
   set_mem_type(mem_type);
+}
+
+Long MemoryView::get_view_count() const
+{
+  if (memory_index < 0) {
+    return 0;
+  }
+  qassert(0 <= memory_index and memory_index < (Long)get_memory_bank().size());
+  return get_memory(memory_index).get_view_count();
+}
+
+void MemoryView::acquire_view() const
+{
+  qassert(0 <= memory_index and memory_index < (Long)get_memory_bank().size());
+  Memory& m = get_memory(memory_index);
+  m.add_view();
+}
+
+void MemoryView::release_view() const
+{
+  qassert(0 <= memory_index and memory_index < (Long)get_memory_bank().size());
+  Memory& m = get_memory(memory_index);
+  m.release_view();
+}
+
+void MemoryView::assert_no_host_views(const char* operation) const
+{
+  if (memory_index < 0) {
+    return;
+  }
+  qassert(0 <= memory_index and memory_index < (Long)get_memory_bank().size());
+  get_memory(memory_index).assert_no_host_views(operation);
+}
+
+void MemoryView::check_set_mem_type(const MemType mem_type) const
+{
+  if (memory_index < 0) {
+    return;
+  }
+  qassert(0 <= memory_index and memory_index < (Long)get_memory_bank().size());
+  const Memory& m = get_memory(memory_index);
+  qassert(not m.is_empty());
+  if (m.is_external()) {
+    qerr("Memory::set_mem_type: external memory cannot change memory type");
+  }
+  if (m.get_mem_type() != mem_type) {
+    m.assert_no_host_views("MemoryView::set_mem_type");
+  }
 }
 
 Long MemoryView::get_slot_size() const
@@ -1178,6 +1255,7 @@ void memory_bank_clear_owned_storage(const Long memory_index,
   auto it = mp.find(memory_index);
   qassert(it != mp.end());
   qassert(it->second.size() == 1);
+  m.assert_no_host_views("MemoryView::clear_owned_storage");
   memory_bank_sync();
   m.clear_storage(mem_type);
   memory_bank_refresh_views(memory_index);
@@ -1195,6 +1273,7 @@ Long memory_bank_acquire_slot()
     Memory& m = bank[memory_index];
     qassert(m.is_empty());
     qassert(m.p == NULL and m.get_p_acc() == NULL and m.size == 0);
+    qassert(m.get_view_count() == 0);
     qassert(get_memory_view_map().find(memory_index) ==
             get_memory_view_map().end());
     m = Memory();
@@ -1215,6 +1294,7 @@ void memory_bank_push_empty_slot(const Long memory_index)
   Memory& m = get_memory(memory_index);
   qassert(m.is_empty());
   qassert(m.p == NULL and m.get_p_acc() == NULL and m.size == 0);
+  qassert(m.get_view_count() == 0);
   qassert(get_memory_view_map().find(memory_index) ==
           get_memory_view_map().end());
   m = Memory();

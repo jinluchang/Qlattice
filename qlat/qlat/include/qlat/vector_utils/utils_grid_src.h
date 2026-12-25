@@ -1099,6 +1099,11 @@ void vec_apply_cut(qlat::vector_gpu<Ty>& res, const Coordinate& sp,
   //
   qlat::vector<Int> nv, mv, Nv;
   geo_to_nv(geo, nv, Nv, mv);
+  // The qacc kernel below runs on the device side on CUDA/HIP builds; pass
+  // the lattice extents as plain scalars instead of indexing `nv` there.
+  const Int nv0 = nv[0];
+  const Int nv1 = nv[1];
+  const Int nv2 = nv[2];
   //
   const Int Nxyz = fd.Nx * fd.Ny * fd.Nz;
   const Int Nt = fd.Nt;
@@ -1109,10 +1114,11 @@ void vec_apply_cut(qlat::vector_gpu<Ty>& res, const Coordinate& sp,
   qacc_for(xi, Nxyz, {
     Coordinate xl = geo.coordinate_from_index(xi);
     Coordinate xg = geo.coordinate_g_from_l(xl);
+    const Int lat[3] = {nv0, nv1, nv2};
     //
     double dis = 0.0;
     for (Int i = 0; i < 3; i++) {
-      double tmp = (xg[i] - sp[i] + nv[i]) % (nv[i] / 2);
+      double tmp = (xg[i] - sp[i] + lat[i]) % (lat[i] / 2);
       dis += tmp * tmp;
     }
     //

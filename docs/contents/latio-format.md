@@ -36,7 +36,7 @@ constants live in the non-installed
 `qlat-utils/include/qlat-utils/data-type.h` is independent of LatData and
 standalone-compilable; it includes `complex.h` for the tag aliases,
 `type-traits.h` and `types.h` (for the `IsBasicDataType` mappings), plus
-`<cstdint>`/`<string>`/`<type_traits>`, defines the six full
+`<cstdint>`/`<string>`/`<type_traits>`, defines the seven full
 `IsBasicLatDataType` specializations (primary in `type-traits.h`; `value`,
 `is_complex`, `dtype`, `ElementaryType` and `get_type_name()`, with
 `ElementaryType = typename IsBasicDataType<...>::ElementaryType`; unsupported
@@ -48,11 +48,12 @@ helpers (`is_valid_dtype`, `dtype_is_complex`,
 unknown/`"None"` -> `None`, `can_cast`). The old
 `is_supported_element_by_lat_data<T>()` and `data_type_from_element<T>()`
 helpers are removed (no aliases). `DataType` has `None = 0` (C++-only)
-plus the 15 valid values (six scalar LatData tags plus matrix/vector/Char/
-Coordinate/CoordinateD), with aliases only in Python and `is_lat_data_dtype`
-selecting the six LatData storage tags. `data-type.h` also carries the 15
-canonical `IsBasicFieldType` specializations (plus internal compatibility
-specializations with `dtype=DataType::None`); qlat adds the local
+plus the 23 valid values (seven scalar LatData tags: `RealD`, `RealF`,
+`ComplexD`, `ComplexF`, `Long`, `Int` and `Char`, plus 16 matrix/vector/
+coordinate tags including the `*F` variants), with aliases only in Python and
+`is_lat_data_dtype` selecting the seven LatData storage tags. `data-type.h`
+also carries the 23 canonical `IsBasicFieldType` specializations (plus internal
+compatibility specializations with `dtype=DataType::None`); qlat adds the local
 compatibility-only `IsBasicFieldType<RngState>` specialization in
 `field-rng.h` (`value=true`, `is_complex=false`, `dtype=DataType::None`,
 `ElementaryType=RngState`, `get_type_name()=="RngState"`; not canonical and
@@ -67,8 +68,8 @@ structs `IsBasicDataType`, `IsDataValueType`, `IsDataVectorType`,
 `IsDataContainerType`, the former `GetBasicDataType` removed without alias,
 has primary `value=false` and ten wrapper specializations with conditional
 `value` from `IsBasicDataType`, including `ColorMatrixT` for `GaugeFieldT`
-and `WilsonMatrixT` for `Propagator4dT`; `IsBasicLatDataType` has its six
-specializations in `data-type.h`, alongside `IsBasicFieldType`'s 15 canonical
+and `WilsonMatrixT` for `Propagator4dT`; `IsBasicLatDataType` has its seven
+specializations in `data-type.h`, alongside `IsBasicFieldType`'s 23 canonical
 ones). The separate installed qlat-level
 `qlat/qlat/include/qlat/type-traits.h` owns the `IsMpiDataType` primary;
 `qlat/mpi.h` includes it and retains the five specializations and helpers.

@@ -20,6 +20,34 @@
 namespace qlat
 {
 
+template <typename Fieldy>
+inline void corr_prop_sync_host_after_compute(Fieldy& f)
+// Refresh the host side of a dual Both payload after a qacc compute kernel.
+{
+#ifdef QLAT_USE_ACC
+  if (is_both_dual_mem_type(f.get_mem_type())) {
+    f.sync_to_cpu();
+  }
+#else
+  (void)f;
+#endif
+}
+
+template <typename T>
+inline T* corr_prop_vector_compute_ptr(qlat::vector<T>& v)
+// Device-accessible pointer for a correlation compute vector on CUDA/HIP:
+// convert an owned host-only payload in place to Acc.  External payloads keep
+// their memory type; CPU-only builds return the host pointer.
+{
+#ifdef QLAT_USE_ACC
+  if ((v.memory_view.memory_index < 0 or v.memory_view.is_slot_owned()) and
+      not is_device_accessible(v.get_mem_type())) {
+    v.set_mem_type(MemType::Acc);
+  }
+#endif
+  return get_vector_data_ptr(v);
+}
+
 template <typename Ty>
 void init_qpropT(std::vector<qpropT>& res, const unsigned int size,
                  const Geometry& geo)
@@ -46,6 +74,9 @@ template <typename Td>
 void prop4d_conj(Propagator4dT<Td>& prop, Int rotate = 1)
 {
   TIMERA("prop4d_conj");
+  // qacc kernel on the device side: convert owned Cpu payloads to Acc on
+  // CUDA/HIP builds (CPU-only is a no-op).
+  ensure_acc(prop);
   ////Rowmajor (a,b), b is continues in memory
   qacc_for(isp, Long(prop.geo().local_volume()), {
     qlat::WilsonMatrixT<Td>& v0 = prop.get_elem_offset(isp);
@@ -65,6 +96,7 @@ void prop4d_conj(Propagator4dT<Td>& prop, Int rotate = 1)
             }
           }
   });
+  corr_prop_sync_host_after_compute(prop);
 }
 
 template <typename Ty, Int dir, bool conj>
@@ -73,7 +105,8 @@ void FieldM_gammaT(qlat::FieldM<Ty, 12>& vec, ga_M& ga)
   TIMERA("FieldM_gammaT");
   const Geometry& geo = vec.geo();
   // const long Nvol = geo.local_volume();
-  Ty* src = (Ty*)qlat::get_data(vec).data();
+  ensure_acc(vec);
+  Ty* src = (Ty*)get_vector_data_ptr(vec.field);
   qacc_for(isp, Long(geo.local_volume()), {
     Ty buf[12];
     Ty* v = &src[isp * 12 + 0];
@@ -104,6 +137,7 @@ void FieldM_gammaT(qlat::FieldM<Ty, 12>& vec, ga_M& ga)
         }
     }
   });
+  corr_prop_sync_host_after_compute(vec);
 }
 
 template <typename Ty>
@@ -122,6 +156,9 @@ template <typename Td, Int dir, bool conj>
 void prop4d_src_gammaT(Propagator4dT<Td>& prop, ga_M& ga)
 {
   TIMERA("prop4d_src_gamma");
+  // qacc kernel on the device side: convert owned Cpu payloads to Acc on
+  // CUDA/HIP builds (CPU-only is a no-op).
+  ensure_acc(prop);
   // Rowmajor (a,b), b is continues in memory
   qacc_for(isp, Long(prop.geo().local_volume()), {
     qlat::WilsonMatrixT<Td>& v0 = prop.get_elem_offset(isp);
@@ -156,6 +193,7 @@ void prop4d_src_gammaT(Propagator4dT<Td>& prop, ga_M& ga)
             }
         }
   });
+  corr_prop_sync_host_after_compute(prop);
 }
 
 template <typename Td>
@@ -621,6 +659,13 @@ void vec_corrE(Ty* srcE, qlat::vector<Ty>& res, qlat::fft_desc_basic& fd,
                      mom[2] * p0[2] * pi[2];
       phaseEG[xi] = Ty(cos(theta), sin(theta));
     });
+    // The qacc loop below reads phaseEG from the device side on CUDA/HIP
+    // builds; the host loop above filled the Cpu side, so convert it now.
+#ifdef QLAT_USE_ACC
+    if (phaseEG.size() != 0) {
+      phaseEG.set_mem_type(MemType::Acc);
+    }
+#endif
     //
     size_t Ns = Nxyz;
     Ns = nvec * NTt * Nxyz;
@@ -651,15 +696,22 @@ void vec_corrE(Ty* srcE, qlat::vector<Ty>& res, qlat::fft_desc_basic& fd,
   }
   //
   qlat::vector<Ty> tmp;
+#ifdef QLAT_USE_ACC
+  // reduce_vecs runs its GPU reduction on the device side; keep the scratch
+  // vector Acc so both the reduction output and the qacc loop read device
+  // pointers.  CPU-only builds keep the default Cpu allocation.
+  tmp.set_mem_type(MemType::Acc);
+#endif
   tmp.resize(nvec * NTt);
   qlat::set_zero(tmp);  // tmp.set_zero();
-  reduce_vecs(src, tmp.data(), Nxyz, nvec * NTt);
+  Ty* tmpP = (Ty*)get_vector_data_ptr(tmp);
+  reduce_vecs(src, tmpP, Nxyz, nvec * NTt);
   //
   qlat::vector_gpu<Ty> RES;
   RES.resize(nvec * nt);
   RES.set_zero();
   Ty* s1 = RES.data();
-  Ty* s0 = tmp.data();
+  Ty* s0 = tmpP;
   Long Ntotal = nvec * NTt;
   qacc_for(mti, Ntotal, {
     Long mi = mti / NTt;
@@ -669,8 +721,12 @@ void vec_corrE(Ty* srcE, qlat::vector<Ty>& res, qlat::fft_desc_basic& fd,
   //
   //////sum_all_size((Ftype*) (RES.data()), 2*RES.size(), 1);
   sum_all_size(RES.data(), RES.size(), MemType::Acc);
-  cpy_data_thread((Ty*)qlat::get_data(res).data(), RES.data(), RES.size(), 1,
-                  QTRUE, 1.0);
+  // Accumulate the device reduction result into `res` on whichever side that
+  // vector owns: device side for Acc/Uvm/Both, device-to-host add for Cpu.
+  const bool res_device = is_device_accessible(res.get_mem_type());
+  Ty* resP = (Ty*)get_vector_data_ptr(res);
+  cpy_data_thread(resP, RES.data(), RES.size(), res_device ? 1 : 3, QTRUE, 1.0);
+  corr_prop_sync_host_after_compute(res);
 }
 
 template <typename Ty>
@@ -695,7 +751,9 @@ void vec_corrE(qlat::vector<Ty>& resE, qlat::vector<Ty>& res,
   LInt Nxyz = fd.Nv[0] * fd.Nv[1] * fd.Nv[2];
   Int nvec = resE.size() / (NTt * Nxyz);
   /// qlat::vector_gpu<Ty > r0;r0.copy_from(resE);
-  Ty* r0 = (Ty*)qlat::get_data(resE).data();
+  // The reduction below runs on the device side; convert owned host-only
+  // buffers in place to Acc (CPU-only builds keep host pointers).
+  Ty* r0 = (Ty*)corr_prop_vector_compute_ptr(resE);
   vec_corrE(r0, res, fd, nvec, clear, mom, src_phase, t0);
 }
 
@@ -709,14 +767,24 @@ void shift_result_t(qlat::vector<Ty>& Esrc, Int nt, Int tini)
   if (Ntotal % (nt) != 0) {
     abort_r("Correlation function size wrong!\n");
   }
+  // The qacc loop below runs on the device side on CUDA/HIP builds.  Convert
+  // an owned host-only vector in place to Acc; the scratch vector is kept on
+  // the same compute side.  CPU-only builds keep host pointers.
+  Ty* srcP = (Ty*)corr_prop_vector_compute_ptr(Esrc);
   qlat::vector<Ty> tmp;
+#ifdef QLAT_USE_ACC
+  tmp.set_mem_type(MemType::Acc);
+#endif
   tmp.resize(Ntotal);
+  Ty* tmpP = (Ty*)get_vector_data_ptr(tmp);
   qacc_for(i, Ntotal, {
     const Int iv = i / nt;
     const Int t = i % nt;
-    tmp[iv * nt + (t - tini + nt) % nt] = Esrc[iv * nt + (t) % nt];
+    tmpP[iv * nt + (t - tini + nt) % nt] = srcP[iv * nt + (t) % nt];
   });
-  cpy_data_thread(Esrc.data(), tmp.data(), tmp.size(), 1);
+  const bool src_device = is_device_accessible(Esrc.get_mem_type());
+  cpy_data_thread(srcP, tmpP, tmp.size(), src_device ? 1 : 3, QTRUE);
+  corr_prop_sync_host_after_compute(Esrc);
 }
 
 // template<typename Ta>
@@ -1125,14 +1193,19 @@ void multi_factor(qlat::FieldM<Ty, civ>& src, qlat::FieldM<Ty, civ>& res,
     res.init(geo);
   }
   //
-  const Ty* psrc = (Ty*)qlat::get_data(src).data();
-  Ty* pres = (Ty*)qlat::get_data(res).data();
+  // The qacc kernel below runs on the device side on CUDA/HIP builds;
+  // convert owned host-only operands in place to Acc and use raw pointers.
+  ensure_acc(src);
+  ensure_acc(res);
+  const Ty* psrc = (const Ty*)get_vector_data_ptr(src.field);
+  Ty* pres = (Ty*)get_vector_data_ptr(res.field);
   //
   qacc_for(xi, geo.local_volume(), {
     for (Int ci = 0; ci < civ; ci++) {
-      res[xi * civ + ci] = src[xi * civ + ci] * phases;
+      pres[xi * civ + ci] = psrc[xi * civ + ci] * phases;
     }
   });
+  corr_prop_sync_host_after_compute(res);
 }
 
 ////phases for momentum data
@@ -1234,10 +1307,24 @@ template <typename Td>
 void prop4D_factor(Propagator4dT<Td>& prop, const qlat::ComplexT<Td>& factor)
 {
   const size_t Nvol = size_t(prop.geo().local_volume()) * 12 * 12;
-  qlat::ComplexT<Td>* src = (qlat::ComplexT<Td>*)qlat::get_data(prop).data();
+#ifdef QLAT_USE_ACC
+  if ((prop.field.memory_view.memory_index < 0 or
+       prop.field.memory_view.is_slot_owned()) and
+      not is_device_accessible(prop.field.get_mem_type())) {
+    prop.set_mem_type(MemType::Acc);
+  }
+#endif
+  qlat::ComplexT<Td>* src =
+      (qlat::ComplexT<Td>*)get_vector_data_ptr(prop.field);
   qacc_for(isp, Long(Nvol), { src[isp] *= factor; })
   ////if(qlat::qnorm(factor) >= QLAT_COPY_LIMIT){cpy_data_threadC(src, src,
   /// Nvol, 1, true, factor);} /else{;}
+#ifdef QLAT_USE_ACC
+      if (is_both_dual_mem_type(prop.get_mem_type()))
+  {
+    prop.sync_to_cpu();
+  }
+#endif
 }
 
 template <typename Ty, Int civ>

@@ -44,6 +44,40 @@ inline void init_vector_8(std::vector<Ta*>& RES, const Int size = 8)
   }
 }
 
+template <typename M>
+inline M* shift_vector_compute_ptr(qlat::vector<M>& v)
+// Device-accessible pointer for a shift compute operand on CUDA/HIP builds:
+// convert an owned host-only payload in place to Acc.  External payloads keep
+// their memory type (same limitation as ensure_acc/smear helpers); CPU-only
+// builds return the host pointer and never select Acc.
+{
+#ifdef QLAT_USE_ACC
+  if ((v.memory_view.memory_index < 0 or v.memory_view.is_slot_owned()) and
+      not is_device_accessible(v.get_mem_type())) {
+    v.set_mem_type(MemType::Acc);
+  }
+#endif
+  return (M*)get_vector_data_ptr(v);
+}
+
+template <typename Field>
+inline void shift_sync_after_compute(Field& f, const bool use_acc)
+// Refresh the other side of a dual Both payload after a host or device loop.
+{
+#ifdef QLAT_USE_ACC
+  if (is_both_dual_mem_type(f.get_mem_type())) {
+    if (use_acc) {
+      f.sync_to_cpu();
+    } else {
+      f.sync_to_acc();
+    }
+  }
+#else
+  (void)f;
+  (void)use_acc;
+#endif
+}
+
 struct shift_vec {
   bool initialized;
   bool flag_shift_set;
@@ -1222,8 +1256,19 @@ void shift_vec::shift_vecs_dir(qlat::FieldT<Ty>& src, qlat::FieldT<Ty>& res,
   Qassert(get_mem_order(src) == QLAT_DEFAULT and
           get_mem_order(res) == QLAT_DEFAULT);
   Qassert(src.initialized and res.initialized);
-  Ty* ps0 = (Ty*)qlat::get_data(src).data();
-  Ty* ps1 = (Ty*)qlat::get_data(res).data();
+  const bool use_acc = GPU;
+  Ty* ps0 = NULL;
+  Ty* ps1 = NULL;
+#ifdef QLAT_USE_ACC
+  if (use_acc) {
+    ps0 = (Ty*)shift_vector_compute_ptr(src.field);
+    ps1 = (Ty*)shift_vector_compute_ptr(res.field);
+  } else
+#endif
+  {
+    ps0 = (Ty*)qlat::get_data(src).data();
+    ps1 = (Ty*)qlat::get_data(res).data();
+  }
   const Int civ_ = src.multiplicity;
   Qassert(res.multiplicity == civ_);
   std::vector<Int> iDir(4);
@@ -1232,6 +1277,8 @@ void shift_vec::shift_vecs_dir(qlat::FieldT<Ty>& src, qlat::FieldT<Ty>& res,
   }
   iDir[mu] = sign;
   shift_vecP(ps0, ps1, iDir, civ_);
+  shift_sync_after_compute(src, use_acc);
+  shift_sync_after_compute(res, use_acc);
 }
 
 template <typename Ty, Int civ_>
@@ -1249,13 +1296,22 @@ void shift_vec::shift_vecs_dir(std::vector<qlat::FieldM<Ty, civ_>>& src,
   std::vector<Ty*> Pres;
   Psrc.resize(Nsrc);
   Pres.resize(Nsrc);
+  const bool use_acc = GPU;
   for (Int si = 0; si < Nsrc; si++) {
     Qassert(src[si].initialized and res[si].initialized);
     ////Qassert(src[si].multiplicity == civ_ and res[si].multiplicity == civ_);
     Qassert(get_mem_order(src[si]) == QLAT_DEFAULT and
             get_mem_order(res[si]) == QLAT_DEFAULT);
-    Psrc[si] = (Ty*)qlat::get_data(src[si]).data();
-    Pres[si] = (Ty*)qlat::get_data(res[si]).data();
+#ifdef QLAT_USE_ACC
+    if (use_acc) {
+      Psrc[si] = (Ty*)shift_vector_compute_ptr(src[si].field);
+      Pres[si] = (Ty*)shift_vector_compute_ptr(res[si].field);
+    } else
+#endif
+    {
+      Psrc[si] = (Ty*)qlat::get_data(src[si]).data();
+      Pres[si] = (Ty*)qlat::get_data(res[si]).data();
+    }
   }
   std::vector<Int> iDir(4);
   for (Int i = 0; i < 4; i++) {
@@ -1263,6 +1319,10 @@ void shift_vec::shift_vecs_dir(std::vector<qlat::FieldM<Ty, civ_>>& src,
   }
   iDir[mu] = sign;
   shift_vecs(Psrc, Pres, iDir, civ_);
+  for (Int si = 0; si < Nsrc; si++) {
+    shift_sync_after_compute(src[si], use_acc);
+    shift_sync_after_compute(res[si], use_acc);
+  }
 }
 
 template <typename Ty>
@@ -1281,13 +1341,32 @@ void shift_vec::shift_vecs_dirG(std::vector<qlat::FieldG<Ty>>& src,
   Psrc.resize(Nsrc);
   Pres.resize(Nsrc);
   const Int civ_ = src[0].multiplicity;
+  const bool use_acc = GPU;
   for (Int si = 0; si < Nsrc; si++) {
     Qassert(src[si].initialized and res[si].initialized);
     Qassert(src[si].multiplicity == civ_ and res[si].multiplicity == civ_);
     Qassert(get_mem_order(src[si]) == QLAT_DEFAULT and
             get_mem_order(res[si]) == QLAT_DEFAULT);
-    Psrc[si] = (Ty*)qlat::get_data(src[si]).data();
-    Pres[si] = (Ty*)qlat::get_data(res[si]).data();
+#ifdef QLAT_USE_ACC
+    if (use_acc) {
+      if ((src[si].field.memory_view.memory_index < 0 or
+           src[si].field.memory_view.is_slot_owned()) and
+          not is_device_accessible(src[si].get_mem_type())) {
+        src[si].set_mem_type(MemType::Acc);
+      }
+      if ((res[si].field.memory_view.memory_index < 0 or
+           res[si].field.memory_view.is_slot_owned()) and
+          not is_device_accessible(res[si].get_mem_type())) {
+        res[si].set_mem_type(MemType::Acc);
+      }
+      Psrc[si] = (Ty*)get_vector_data_ptr(src[si].field);
+      Pres[si] = (Ty*)get_vector_data_ptr(res[si].field);
+    } else
+#endif
+    {
+      Psrc[si] = (Ty*)qlat::get_data(src[si]).data();
+      Pres[si] = (Ty*)qlat::get_data(res[si]).data();
+    }
   }
   std::vector<Int> iDir(4);
   for (Int i = 0; i < 4; i++) {
@@ -1295,6 +1374,10 @@ void shift_vec::shift_vecs_dirG(std::vector<qlat::FieldG<Ty>>& src,
   }
   iDir[mu] = sign;
   shift_vecs(Psrc, Pres, iDir, civ_);
+  for (Int si = 0; si < Nsrc; si++) {
+    shift_sync_after_compute(src[si], use_acc);
+    shift_sync_after_compute(res[si], use_acc);
+  }
 }
 
 /////  ===shift_vec buffers related
@@ -1355,12 +1438,25 @@ void shift_fieldM(shift_vec& svec, std::vector<qlat::FieldM<Ty, civ>>& src,
   std::vector<Ty*> resP;
   srcP.resize(biva_or);
   resP.resize(biva_or);
+  const bool use_acc = svec.GPU;
   for (Int bi = 0; bi < biva_or; bi++) {
-    srcP[bi] = (Ty*)qlat::get_data(src[bi]).data();
-    resP[bi] = (Ty*)qlat::get_data(res[bi]).data();
+#ifdef QLAT_USE_ACC
+    if (use_acc) {
+      srcP[bi] = (Ty*)shift_vector_compute_ptr(src[bi].field);
+      resP[bi] = (Ty*)shift_vector_compute_ptr(res[bi].field);
+    } else
+#endif
+    {
+      srcP[bi] = (Ty*)qlat::get_data(src[bi]).data();
+      resP[bi] = (Ty*)qlat::get_data(res[bi]).data();
+    }
   }
   //
   svec.shift_vecs(srcP, resP, iDir, civ);
+  for (Int bi = 0; bi < biva_or; bi++) {
+    shift_sync_after_compute(src[bi], use_acc);
+    shift_sync_after_compute(res[bi], use_acc);
+  }
 }
 
 template <typename Ty>
@@ -1390,11 +1486,24 @@ void shift_fieldM(shift_vec& svec, std::vector<Propagator4dT<Td>*>& src,
   std::vector<ComplexT<Td>*> resP;
   srcP.resize(biva_or);
   resP.resize(biva_or);
+  const bool use_acc = svec.GPU;
   for (Int bi = 0; bi < biva_or; bi++) {
-    srcP[bi] = (ComplexT<Td>*)qlat::get_data(*src[bi]).data();
-    resP[bi] = (ComplexT<Td>*)qlat::get_data(*res[bi]).data();
+#ifdef QLAT_USE_ACC
+    if (use_acc) {
+      srcP[bi] = (ComplexT<Td>*)shift_vector_compute_ptr(src[bi]->field);
+      resP[bi] = (ComplexT<Td>*)shift_vector_compute_ptr(res[bi]->field);
+    } else
+#endif
+    {
+      srcP[bi] = (ComplexT<Td>*)qlat::get_data(*src[bi]).data();
+      resP[bi] = (ComplexT<Td>*)qlat::get_data(*res[bi]).data();
+    }
   }
   svec.shift_vecs(srcP, resP, iDir, 12 * 12);
+  for (Int bi = 0; bi < biva_or; bi++) {
+    shift_sync_after_compute(*src[bi], use_acc);
+    shift_sync_after_compute(*res[bi], use_acc);
+  }
 }
 
 template <typename Td>

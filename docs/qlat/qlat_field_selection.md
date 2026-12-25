@@ -156,6 +156,25 @@ The global coordinates of all selected points as a `(n_points, 4)` array of
 `int32`. Setting this property accepts an `int` (number of points), a single
 `Coordinate`, an `ndarray`, or a `list` of coordinates.
 
+### `view_count`, `set_mem_type(name)`, `get_mem_type()`
+
+`view_count` is the read-only C++ `Memory` host-view pin count on the
+metadata storage; a NumPy/buffer view pins it and a relocating
+`set_mem_type` while it is positive raises `BufferError` (same-type is a
+no-op). `set_mem_type` accepts `Cpu`/`Acc`/`Uvm`/`Both`/`Comm`/`CommAcc` and
+lowercase spellings case-insensitively (`TypeError` for non-`str`,
+`ValueError` for invalid names), and `get_mem_type()` returns the lowercase
+name. The default is `both` on CUDA/HIP and `cpu` on CPU-only builds:
+selection metadata uses `selection_metadata_mem_type()`, so it is dual-buffer
+`Both` on CUDA/HIP (host builders and device kernels stay in sync) and an
+explicit `Cpu` on CPU-only builds. A buffer view
+converts `Acc`/`Comm`/`CommAcc` to `Cpu` and keeps/syncs `Both`. At the C++
+level selection share/replacement preflights reject only the release of the
+**last** reference to a viewed slot (dropping a shared reference succeeds,
+`test_shared_viewed_selection_metadata_replacement_succeeds`); many Cython
+structural helpers check `get_view_count() > 0` unconditionally, and in-place
+writes under a view remain allowed.
+
 ---
 
 ### Indexing and Iteration
@@ -316,6 +335,20 @@ The total lattice dimensions.
 ### `n_elems -> int`
 
 Number of selected elements on this node.
+
+### `view_count`, `set_mem_type(name)`, `get_mem_type()`
+
+Same metadata memory-type API as `PointsSelection`: `view_count` is the
+read-only C++ `Memory` host-view pin count over the four metadata containers
+(`f_rank`, `f_local_idx`, `ranks`, `indices`), a live buffer view blocks a
+relocating `set_mem_type` with `BufferError`, and `set_mem_type` forwards to
+all four members (default `Both` on CUDA/HIP via
+`selection_metadata_mem_type()`, explicit `Cpu` on CPU-only builds). Names
+are accepted case-insensitively; non-`str` raises
+`TypeError` and invalid names raise `ValueError`. Replacing a selection handle
+that shares a viewed slot drops only a shared reference (C++ preflights reject
+only the release of the last reference); in-place writes under a view remain
+allowed.
 
 ---
 

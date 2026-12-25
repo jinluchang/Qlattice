@@ -64,6 +64,9 @@ void gf_set_random_local_gradient(FieldT<ColorMatrix>& D, const GaugeField& gf,
                                   const std::vector<Int>& dirs)
 // gfe is the expanded copy of gf (neighbour links are available)
 {
+  ensure_acc(D);
+  ensure_acc(gf);
+  ensure_acc(gfe);
   const Int n_dirs = (Int)dirs.size();
   array<Int, 4> dirs_arr;
   dirs_arr.fill(0);
@@ -106,7 +109,12 @@ void gf_functional_and_divergence(RealD& functional, RealD& divergence,
   const array<Int, 4> dirs_arr = get_dirs_arr(dirs);
   const Geometry& geo = gf.geo();
   Qassert(is_matching_geo(geo, D.geo()));
+  ensure_acc(gf);
+  ensure_acc(D);
   FieldT<RealD> f;
+  // Device-written, host-reduced local density: Both keeps both sides valid
+  // without an extra staging copy.
+  f.set_mem_type(MemType::Both);
   f.init(geo, functional_and_divergence_multiplicity);
   qacc_for(index, geo.local_volume(), {
     const Geometry& geo = gf.geo();
@@ -117,6 +125,7 @@ void gf_functional_and_divergence(RealD& functional, RealD& divergence,
     // Component 1: divergence density.
     fv[1] = gf_get_divergence_density(D, xl);
   });
+  f.sync_to_cpu();
   const std::vector<RealD> sums = field_glb_sum(f);
   functional = sums[0] / (geo.total_volume() * (RealD)n_dirs * 3.0);
   divergence = std::sqrt(sums[1] / (geo.total_volume() * 3.0));
@@ -135,6 +144,9 @@ void gf_update_gauge_field(GaugeField& gf, const FieldT<ColorMatrix>& g,
 // the halo semantics, and it removes three kernel launches and three device
 // synchronisations per sweep.
 {
+  ensure_acc(gf);
+  ensure_acc(g);
+  ensure_acc(ge);
   const Geometry& geo = gf.geo();
   qacc_for(index, geo.local_volume(), {
     const Geometry& geo = gf.geo();
@@ -155,8 +167,10 @@ void gf_gauge_gradient(FieldT<ColorMatrix>& D, const GaugeField& gf,
                        const std::vector<Int>& dirs)
 {
   TIMER("gf_gauge_gradient");
+  ensure_acc(D);
+  ensure_acc(gf);
   GaugeField gfe;
-  gfe.init(get_expanded_geometry(gf.geo()));
+  init_for_compute(gfe, get_expanded_geometry(gf.geo()), DIMN);
   gfe = gf;
   refresh_expanded(gfe);
   gf_set_random_local_gradient(D, gf, gfe, dirs);
@@ -168,13 +182,16 @@ RealD gf_gauge_functional(const GaugeField& gf, const std::vector<Int>& dirs)
   const Int n_dirs = (Int)dirs.size();
   const array<Int, 4> dirs_arr = get_dirs_arr(dirs);
   const Geometry& geo = gf.geo();
+  ensure_acc(gf);
   FieldT<RealD> f;
+  f.set_mem_type(MemType::Both);
   f.init(geo, 1);
   qacc_for(index, geo.local_volume(), {
     const Geometry& geo = gf.geo();
     const Coordinate xl = geo.coordinate_from_index(index);
     f.get_elem(xl) = gf_get_functional_density(gf, dirs_arr, n_dirs, xl);
   });
+  f.sync_to_cpu();
   RealD sum = field_glb_sum(f)[0];
   return sum / (geo.total_volume() * (RealD)n_dirs * 3.0);
 }
@@ -183,13 +200,16 @@ RealD gf_gauge_divergence_from_gradient(const FieldT<ColorMatrix>& D)
 {
   TIMER("gf_gauge_divergence_from_gradient");
   const Geometry& geo = D.geo();
+  ensure_acc(D);
   FieldT<RealD> f;
+  f.set_mem_type(MemType::Both);
   f.init(geo, 1);
   qacc_for(index, geo.local_volume(), {
     const Geometry& geo = D.geo();
     const Coordinate xl = geo.coordinate_from_index(index);
     f.get_elem(xl) = gf_get_divergence_density(D, xl);
   });
+  f.sync_to_cpu();
   const RealD sum = field_glb_sum(f)[0];
   return std::sqrt(sum / (geo.total_volume() * 3.0));
 }
@@ -205,7 +225,9 @@ RealD gf_gauge_unitarity_error(const FieldT<ColorMatrix>& f)
 {
   TIMER("gf_gauge_unitarity_error");
   const Geometry& geo = f.geo();
+  ensure_acc(f);
   FieldT<RealD> f_err;
+  f_err.set_mem_type(MemType::Both);
   f_err.init(geo, 1);
   qacc_for(index, geo.local_volume(), {
     const Geometry& geo = f.geo();
@@ -229,6 +251,7 @@ RealD gf_gauge_unitarity_error(const FieldT<ColorMatrix>& f)
     }
     f_err.get_elem(xl) = err;
   });
+  f_err.sync_to_cpu();
   return field_glb_max(f_err)[0];
 }
 
@@ -246,12 +269,14 @@ GaugeFixingInfo gf_fix_gauge(GaugeTransform& gt, const GaugeField& gf,
   Qassert_info(check_every >= 1, {
     displayln_info(ssprintf("gf_fix_gauge: check_every = %d", check_every));
   });
+  ensure_acc(gt);
+  ensure_acc(gf);
   const Geometry& geo = gf.geo();
   const Geometry geo_expanded = get_expanded_geometry(geo);
   // The expanded field is the running configuration; the const input `gf` is
   // only read once, when seeding the compact region below.
   GaugeField gfe;
-  gfe.init(geo_expanded);
+  init_for_compute(gfe, geo_expanded, DIMN);
   gfe = gf;
   refresh_expanded(gfe);
   // Accumulated gauge transformation: (gt * gf) is the gauge-fixed field.
@@ -261,11 +286,13 @@ GaugeFixingInfo gf_fix_gauge(GaugeTransform& gt, const GaugeField& gf,
   // `D` must be on the expanded geometry: gf_set_random_local_gradient() calls
   // D.init(gf.geo(), 1) and its `gf` argument is now the expanded `gfe`, so a
   // compact `D` would trip FieldT::init's compact -> expanded Qassert.
+  ensure_acc(D);
   D.init(geo_expanded, 1);
   GaugeTransform gt_step;
+  ensure_acc(gt_step);
   gt_step.init(geo);
   FieldT<ColorMatrix> ge;
-  ge.init(geo_expanded, 1);
+  init_for_compute(ge, geo_expanded, 1);
   GaugeFixingInfo info;
   info.converged = false;
   info.n_iter = 0;

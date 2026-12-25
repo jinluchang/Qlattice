@@ -101,8 +101,10 @@ static RealD gf_avg_plaq_no_comm(const GaugeFieldT<T>& gf)
 // assume proper communication is done
 {
   TIMER("gf_avg_plaq_no_comm");
+  ensure_acc(gf);
   const Geometry geo = geo_resize(gf.geo());
   FieldM<RealD, 1> cf;
+  cf.set_mem_type(MemType::Both);
   cf.init(geo);
   qacc_for(index, geo.local_volume(), {
     const Geometry& geo = cf.geo();
@@ -128,6 +130,7 @@ static RealD gf_avg_plaq_no_comm(const GaugeFieldT<T>& gf)
     }
     cf.get_elem(index) = sum;
   });
+  cf.sync_to_cpu();
   const std::vector<RealD> sum_vec = field_sum(cf);
   qassert(sum_vec.size() == 1);
   RealD sum = sum_vec[0];
@@ -140,9 +143,11 @@ template <typename T>
 static RealD gf_avg_plaq(const GaugeFieldT<T>& gf)
 {
   TIMER("gf_avg_plaq");
+  ensure_acc(gf);
   GaugeFieldT<T> gf1;
-  gf1.init(
-      geo_resize(gf.geo(), Coordinate(0, 0, 0, 0), Coordinate(1, 1, 1, 1)));
+  init_for_compute(
+      gf1, geo_resize(gf.geo(), Coordinate(0, 0, 0, 0), Coordinate(1, 1, 1, 1)),
+      DIMN);
   gf1 = gf;
   refresh_expanded(gf1);
   return gf_avg_plaq_no_comm(gf1);
@@ -153,7 +158,11 @@ static RealD gf_avg_spatial_plaq_no_comm(const GaugeFieldT<T>& gf)
 // assume proper communication is done
 {
   TIMER("gf_avg_spatial_plaq_no_comm");
-  const Geometry& geo = gf.geo();
+  // Host-only reduction: preserve `gf`'s mem type and stage a Cpu view when
+  // it is not host-accessible.
+  HostFieldRead<GaugeFieldT<T>> gf_read(gf);
+  const GaugeFieldT<T>& gf_c = gf_read.get();
+  const Geometry& geo = gf_c.geo();
   std::vector<RealD> sums(omp_get_max_threads(), 0.0);
 #pragma omp parallel
   {
@@ -162,11 +171,11 @@ static RealD gf_avg_spatial_plaq_no_comm(const GaugeFieldT<T>& gf)
     for (Long index = 0; index < geo.local_volume(); ++index) {
       Coordinate xl = geo.coordinate_from_index(index);
       ConstVector<ColorMatrixT<T>> v;
-      v = gf.get_elems_const(xl);
+      v = gf_c.get_elems_const(xl);
       std::vector<ConstVector<ColorMatrixT<T>>> vms(DIMN - 1);
       for (Int m = 0; m < DIMN - 1; ++m) {
         xl[m] += 1;
-        vms[m] = gf.get_elems_const(xl);
+        vms[m] = gf_c.get_elems_const(xl);
         xl[m] -= 1;
       }
       RealD avg_plaq = 0.0;
@@ -211,8 +220,10 @@ template <typename T>
 static RealD gf_avg_link_trace(const GaugeFieldT<T>& gf)
 {
   TIMER("gf_avg_link_trace");
+  ensure_acc(gf);
   const Geometry& geo = gf.geo();
   FieldM<RealD, 1> cf;
+  cf.set_mem_type(MemType::Both);
   cf.init(geo);
   qacc_for(index, geo.local_volume(), {
     const Geometry& geo = cf.geo();
@@ -226,6 +237,7 @@ static RealD gf_avg_link_trace(const GaugeFieldT<T>& gf)
     sum /= v.size();
     cf.get_elem(index) = sum;
   });
+  cf.sync_to_cpu();
   const std::vector<RealD> sum_vec = field_sum(cf);
   qassert(sum_vec.size() == 1);
   RealD sum = sum_vec[0];
@@ -255,12 +267,14 @@ RealD gf_local_avg_plaq(const GaugeField& gf, const Coordinate& block_site)
 // Used for diagnostic in `gt_local_tree_gauge`.
 {
   TIMER("gf_local_avg_plaq");
+  ensure_acc(gf);
   const Geometry geo = gf.geo();
   Qassert(geo.is_only_local);
   const Coordinate node_site = geo.node_site;
   const Coordinate block_site_ =
       block_site == Coordinate() ? node_site : block_site;
   FieldM<RealD, 2> cf;
+  cf.set_mem_type(MemType::Both);
   cf.init(geo);
   qacc_for(index, geo.local_volume(), {
     const Geometry& geo = cf.geo();
@@ -295,6 +309,7 @@ RealD gf_local_avg_plaq(const GaugeField& gf, const Coordinate& block_site)
     cf.get_elem(index, 0) = count;
     cf.get_elem(index, 1) = sum;
   });
+  cf.sync_to_cpu();
   const std::vector<RealD> sum_vec = field_sum(cf);
   Qassert(sum_vec.size() == 2);
   const RealD count = sum_vec[0];
@@ -311,6 +326,8 @@ static void gf_plaq_field_no_comm(FieldT<RealD>& f_plaq,
 // assume proper communication is done
 {
   TIMER("gf_plaq_field_no_comm");
+  ensure_acc(f_plaq);
+  ensure_acc(gf);
   const Geometry geo = geo_resize(gf.get_geo());
   f_plaq.init(geo, 6);
   qacc_for(index, geo.local_volume(), {
@@ -338,9 +355,11 @@ template <typename T>
 static void gf_plaq_field(FieldT<RealD>& f_plaq, const GaugeFieldT<T>& gf)
 {
   TIMER("gf_plaq_field");
+  ensure_acc(gf);
   GaugeFieldT<T> gf1;
-  gf1.init(
-      geo_resize(gf.geo(), Coordinate(0, 0, 0, 0), Coordinate(1, 1, 1, 1)));
+  init_for_compute(
+      gf1, geo_resize(gf.geo(), Coordinate(0, 0, 0, 0), Coordinate(1, 1, 1, 1)),
+      DIMN);
   gf1 = gf;
   refresh_expanded(gf1);
   gf_plaq_field_no_comm(f_plaq, gf1);
@@ -365,30 +384,20 @@ void unitarize(FieldT<ColorMatrixT<T>>& gf)
   // that load_gauge_field and every caller of this shared function produce
   // bit-identical results on CPU and CUDA builds.  GPU per-element math can
   // contract the FP operations differently in the last bits; the frozen NERSC
-  // and CPS round-trip hashes require the host result.
-  const MemType mem_type = gf.get_mem_type();
-  const bool is_acc_only = get_eff_mem_type(mem_type) == MemType::Acc and
-                           not is_both_dual_mem_type(mem_type);
-  if (is_acc_only) {
-    gf.set_mem_type(MemType::Cpu);
-  } else {
-    gf.sync_to_cpu();
-  }
-  const Geometry& geo = gf.geo();
-  const Long n_sites = geo.local_volume();
-  const Int multiplicity = gf.multiplicity;
-  for (Long index = 0; index < n_sites; ++index) {
-    const Coordinate xl = geo.coordinate_from_index(index);
-    Vector<ColorMatrixT<T>> v = gf.get_elems(xl);
-    for (Int m = 0; m < multiplicity; ++m) {
-      unitarize(v[m]);
+  // and CPS round-trip hashes require the host result.  Host staging preserves
+  // gf's memory type.
+  with_host_field(gf, [&](FieldT<ColorMatrixT<T>>& gf_host) {
+    const Geometry& geo = gf_host.geo();
+    const Long n_sites = geo.local_volume();
+    const Int multiplicity = gf_host.multiplicity;
+    for (Long index = 0; index < n_sites; ++index) {
+      const Coordinate xl = geo.coordinate_from_index(index);
+      Vector<ColorMatrixT<T>> v = gf_host.get_elems(xl);
+      for (Int m = 0; m < multiplicity; ++m) {
+        unitarize(v[m]);
+      }
     }
-  }
-  if (is_acc_only) {
-    gf.set_mem_type(mem_type);
-  } else {
-    gf.sync_to_acc();
-  }
+  });
 }
 
 void unitarize(FieldT<ColorMatrix>& gf) { unitarize<RealD>(gf); }
@@ -396,6 +405,7 @@ void unitarize(FieldT<ColorMatrix>& gf) { unitarize<RealD>(gf); }
 void make_tr_less_anti_herm_matrix(FieldT<ColorMatrix>& fc)
 {
   TIMER("make_tr_less_anti_herm_matrix");
+  ensure_acc(fc);
   qacc_for(index, fc.geo().local_volume(), {
     const Geometry& geo = fc.geo();
     const Coordinate xl = geo.coordinate_from_index(index);
@@ -413,7 +423,9 @@ RealD topology_charge_5(const GaugeField& gf)
 {
   TIMER("topology_charge_5(gf)");
   FieldM<RealD, 1> topf;
+  topf.set_mem_type(MemType::Both);
   clf_topology_field_5(topf, gf);
+  topf.sync_to_cpu();
   const Geometry& geo = topf.geo();
   qassert(geo.is_only_local);
   RealD sum = 0.0;
@@ -432,6 +444,8 @@ void clf_plaq_action_density_field(FieldT<RealD>& paf, const GaugeField& gf)
 // beta = 6/g^2
 {
   TIMER("clf_plaq_action_density_field");
+  ensure_acc(paf);
+  ensure_acc(gf);
   CloverLeafField clf;
   gf_clover_leaf_field(clf, gf);
   clf_plaq_action_density_field(paf, clf);
@@ -443,6 +457,8 @@ void clf_spatial_plaq_action_density_field(FieldT<RealD>& paf,
 // \sum_P(spatial only) (1 - 1/3 * Re Tr U_P)
 {
   TIMER("clf_spatial_plaq_action_density_field");
+  ensure_acc(paf);
+  ensure_acc(gf);
   CloverLeafField clf;
   gf_clover_leaf_field(clf, gf);
   clf_spatial_plaq_action_field(paf, clf);
@@ -452,6 +468,8 @@ void clf_topology_field(FieldT<RealD>& topf, const GaugeField& gf)
 // interface function
 {
   TIMER("clf_topology_field");
+  ensure_acc(topf);
+  ensure_acc(gf);
   CloverLeafField clf;
   gf_clover_leaf_field(clf, gf);
   clf_topology_field(topf, clf);
@@ -463,6 +481,8 @@ void clf_topology_field_5_terms(FieldT<RealD>& topf, const GaugeField& gf)
 // topf.multiplicity == 5
 {
   TIMER("clf_topology_field_5_terms(topf,gf)");
+  ensure_acc(topf);
+  ensure_acc(gf);
   const Geometry& geo = gf.geo();
   topf.init(geo, 5);
   qassert(is_matching_geo(topf.geo(), geo));
@@ -472,7 +492,7 @@ void clf_topology_field_5_terms(FieldT<RealD>& topf, const GaugeField& gf)
   const RealD c3 = (-64.0 + 640.0 * c5) / 45.0;
   const RealD c4 = 1.0 / 5.0 - 2.0 * c5;
   GaugeField gf1;
-  gf1.init(geo_resize(gf.geo(), 3));
+  init_for_compute(gf1, geo_resize(gf.geo(), 3), DIMN);
   gf1 = gf;
   refresh_expanded(gf1);
   CloverLeafField clf1, clf2, clf3, clf4, clf5;
@@ -529,6 +549,8 @@ void clf_topology_field_5(FieldT<RealD>& topf, const GaugeField& gf)
 // topf.multiplicity == 1
 {
   TIMER("clf_topology_field_5(topf,gf)");
+  ensure_acc(topf);
+  ensure_acc(gf);
   const Geometry& geo = gf.geo();
   topf.init(geo, 1);
   qassert(is_matching_geo(geo, topf.geo()));
@@ -551,6 +573,8 @@ void gf_clover_leaf_field_no_comm(CloverLeafField& clf, const GaugeField& gf1)
 // F_01, F_02, F_03, F_12, F_13, F_23
 {
   TIMER("gf_clover_leaf_field_no_comm");
+  ensure_acc(clf);
+  ensure_acc(gf1);
   const Geometry geo = geo_resize(gf1.geo());
   const Int multiplicity = 6;
   clf.init(geo, multiplicity);
@@ -574,6 +598,8 @@ void gf_clover_leaf_field_m_n_no_comm(CloverLeafField& clf,
 // F_01, F_02, F_03, F_12, F_13, F_23
 {
   TIMER("gf_clover_leaf_field_m_n_no_comm");
+  ensure_acc(clf);
+  ensure_acc(gf1);
   const Geometry geo = geo_resize(gf1.geo());
   const Int multiplicity = 6;
   clf.init(geo, multiplicity);
@@ -605,8 +631,9 @@ void gf_clover_leaf_field_m_n_no_comm(CloverLeafField& clf,
 void gf_clover_leaf_field(CloverLeafField& clf, const GaugeField& gf)
 {
   TIMER("gf_clover_leaf_field");
+  ensure_acc(gf);
   GaugeField gf1;
-  gf1.init(geo_resize(gf.geo(), 1));
+  init_for_compute(gf1, geo_resize(gf.geo(), 1), DIMN);
   gf1 = gf;
   refresh_expanded(gf1);
   gf_clover_leaf_field_no_comm(clf, gf1);
@@ -616,6 +643,8 @@ void clf_plaq_action_density_field(FieldT<RealD>& paf,
                                    const CloverLeafField& clf)
 {
   TIMER("clf_plaq_action_density_field");
+  ensure_acc(paf);
+  ensure_acc(clf);
   const Geometry& geo = clf.geo();
   paf.init(geo, 1);
   qassert(is_matching_geo(paf.geo(), geo));
@@ -630,6 +659,8 @@ void clf_spatial_plaq_action_field(FieldT<RealD>& spaf,
                                    const CloverLeafField& clf)
 {
   TIMER("clf_spatial_plaq_action_field");
+  ensure_acc(spaf);
+  ensure_acc(clf);
   const Geometry& geo = clf.geo();
   spaf.init(geo, 1);
   qassert(is_matching_geo(spaf.geo(), geo));
@@ -643,6 +674,8 @@ void clf_spatial_plaq_action_field(FieldT<RealD>& spaf,
 void clf_topology_field(FieldT<RealD>& topf, const CloverLeafField& clf)
 {
   TIMER("clf_topology_field");
+  ensure_acc(topf);
+  ensure_acc(clf);
   const Geometry& geo = clf.geo();
   topf.init(geo, 1);
   qassert(is_matching_geo(topf.geo(), geo));
@@ -661,6 +694,8 @@ void gt_apply_gauge_transformation(GaugeTransform& gt0,
 // gt0 <- gt1 * gt0
 {
   TIMER("gt_apply_gauge_transformation");
+  ensure_acc(gt0);
+  ensure_acc(gt1);
   qassert(is_matching_geo(gt0.geo(), gt1.geo()));
   const Geometry& geo = gt0.geo();
   qacc_for(index, geo.local_volume(), {
@@ -678,6 +713,9 @@ void gt_apply_gauge_transformation(GaugeTransform& gt,
 // gt <- gt1 * gt0
 {
   TIMER("gt_apply_gauge_transformation");
+  ensure_acc(gt);
+  ensure_acc(gt0);
+  ensure_acc(gt1);
   qassert(is_matching_geo(gt0.geo(), gt1.geo()));
   const Geometry& geo = gt0.geo();
   gt.init(geo_resize(geo, 0));
@@ -699,6 +737,9 @@ static void gf_apply_gauge_transformation_no_comm(GaugeField& gf,
 // gf <- gt * gf0
 {
   TIMER("gf_apply_gauge_transformation_no_comm");
+  ensure_acc(gf);
+  ensure_acc(gf0);
+  ensure_acc(gt);
   qassert(is_matching_geo(gf0.geo(), gt.geo()));
   const Geometry& geo = gf0.geo();
   gf.init(geo_resize(geo, 0));
@@ -727,9 +768,12 @@ void gf_apply_gauge_transformation(GaugeField& gf, const GaugeField& gf0,
                                    const bool is_dagger)
 {
   TIMER("gf_apply_gauge_transformation");
+  ensure_acc(gf);
+  ensure_acc(gf0);
+  ensure_acc(gt);
   qassert(is_matching_geo(gf0.geo(), gt.geo()));
   GaugeTransform gt1;
-  gt1.init(geo_resize(gt.geo(), 1));
+  init_for_compute(gt1, geo_resize(gt.geo(), 1), 1);
   gt1 = gt;
   refresh_expanded(gt1);
   gf_apply_gauge_transformation_no_comm(gf, gf0, gt1, is_dagger);
@@ -738,6 +782,8 @@ void gf_apply_gauge_transformation(GaugeField& gf, const GaugeField& gf0,
 void gt_invert(GaugeTransform& gt, const GaugeTransform& gt0)
 {
   TIMER("gt_invert");
+  ensure_acc(gt);
+  ensure_acc(gt0);
   if (&gt != &gt0) {
     gt.init(geo_resize(gt0.geo()));
   }
@@ -754,6 +800,9 @@ void ff_apply_gauge_transformation(FermionField4d& ff,
                                    const GaugeTransform& gt)
 {
   TIMER("ff_apply_gauge_transformation");
+  ensure_acc(ff);
+  ensure_acc(ff0);
+  ensure_acc(gt);
   qassert(is_matching_geo(ff0.geo(), gt.geo()));
   const Geometry& geo = ff0.geo();
   ff.init(geo_resize(geo));
@@ -774,6 +823,9 @@ void prop_apply_gauge_transformation(Propagator4d& prop,
                                      const GaugeTransform& gt)
 {
   TIMER("prop_apply_gauge_transformation");
+  ensure_acc(prop);
+  ensure_acc(prop0);
+  ensure_acc(gt);
   qassert(is_matching_geo(prop0.geo(), gt.geo()));
   const Geometry& geo = prop0.geo();
   prop.init(geo_resize(geo));
@@ -796,6 +848,9 @@ void prop_apply_gauge_transformation(SelectedFieldT<WilsonMatrix>& prop,
                                      const FieldSelection& fsel)
 {
   TIMER("prop_apply_gauge_transformation");
+  ensure_acc(prop);
+  ensure_acc(prop0);
+  ensure_acc(gt);
   qassert(is_matching_geo(prop0.geo(), gt.geo()));
   const Geometry& geo = prop0.geo();
   const Int multiplicity = prop0.multiplicity;
@@ -824,15 +879,20 @@ void prop_apply_gauge_transformation(vector<WilsonMatrix>& prop,
   qassert(gt.multiplicity == 1);
   const Long num_points = pcs.size();
   qassert((Long)prop0.size() == num_points);
+  // Host-only scratch: Cpu even when the process default type is Acc.
   vector<WilsonMatrix> tmp;
-  tmp.resize(num_points);
+  tmp.resize(num_points, MemType::Cpu);
   set_zero(tmp);
+  // Stage Cpu views of the (possibly Acc) inputs.
+  HostFieldRead<GaugeTransform> gt_read(gt);
+  const GaugeTransform& gt_c = gt_read.get();
+  HostReadView<WilsonMatrix> prop0_read(prop0);
   qthread_for(i, num_points, {
     const Coordinate& xg = pcs[i];
     const Coordinate xl = geo.coordinate_l_from_g(xg);
     if (geo.is_local(xl)) {
-      const ColorMatrix& t = gt.get_elem(xl);
-      tmp[i] = t * prop0[i];
+      const ColorMatrix& t = gt_c.get_elem(xl);
+      tmp[i] = t * prop0_read[i];
     }
   });
   glb_sum_in_place(tmp);
@@ -852,15 +912,21 @@ void prop_apply_gauge_transformation(SelectedPointsT<WilsonMatrix>& prop,
   qassert(prop0.n_points == num_points);
   qassert(prop0.multiplicity == 1);
   SelectedPointsT<WilsonMatrix> tmp;
+  // Host-only scratch: Cpu even when the process default type is Acc.
+  tmp.points.set_mem_type(MemType::Cpu);
   tmp.init(num_points, 1, prop0.points_dist_type);
   set_zero(tmp.points);
+  // Stage Cpu views of the (possibly Acc) inputs.
+  HostFieldRead<GaugeTransform> gt_read(gt);
+  const GaugeTransform& gt_c = gt_read.get();
+  HostReadView<WilsonMatrix> prop0_read(prop0.points);
   qthread_for(i, num_points, {
     const Coordinate& xg = psel[i];
     const Coordinate xl = geo.coordinate_l_from_g(xg);
     if (geo.is_local(xl)) {
-      const ColorMatrix& t = gt.get_elem(xl);
+      const ColorMatrix& t = gt_c.get_elem(xl);
       WilsonMatrix& wm = tmp.get_elem(i);
-      const WilsonMatrix& wm0 = prop0.get_elem(i);
+      const WilsonMatrix& wm0 = prop0_read[i];
       wm = t * wm0;
     }
   });
@@ -897,27 +963,32 @@ void make_temporal_gauge_transformation(GaugeTransform& gt,
   GaugeField gf1;
   gf1.init(geo1);
   gf1 = gf;
+  ensure_cpu(gf1);
   refresh_expanded(gf1);
+  HostFieldRead<GaugeField> gf1_read(gf1);
+  const GaugeField& gf1_c = gf1_read.get();
   GaugeTransform gt1;
   gt1.init(geo1);
   set_unit(gt1);
   const Coordinate total_site = geo.total_site();
-  for (Int tgrel = 1; tgrel < total_site[dir]; ++tgrel) {
-    refresh_expanded(gt1);
-    const Int tg = mod(tgref + tgrel, total_site[dir]);
+  with_host_field(gt1, [&](GaugeTransform& gt1_host) {
+    for (Int tgrel = 1; tgrel < total_site[dir]; ++tgrel) {
+      refresh_expanded(gt1_host);
+      const Int tg = mod(tgref + tgrel, total_site[dir]);
 #pragma omp parallel for
-    for (Long index = 0; index < geo.local_volume(); ++index) {
-      Coordinate xl = geo.coordinate_from_index(index);
-      Coordinate xg = geo.coordinate_g_from_l(xl);
-      if (tg == xg[dir]) {
-        ColorMatrix& t1 = gt1.get_elem(xl);
-        xl[dir] -= 1;
-        const ColorMatrix& v = gf1.get_elem(xl, dir);
-        const ColorMatrix& t0 = gt1.get_elem(xl);
-        t1 = t0 * v;
+      for (Long index = 0; index < geo.local_volume(); ++index) {
+        Coordinate xl = geo.coordinate_from_index(index);
+        Coordinate xg = geo.coordinate_g_from_l(xl);
+        if (tg == xg[dir]) {
+          ColorMatrix& t1 = gt1_host.get_elem(xl);
+          xl[dir] -= 1;
+          const ColorMatrix& v = gf1_c.get_elem(xl, dir);
+          const ColorMatrix& t0 = gt1_host.get_elem(xl);
+          t1 = t0 * v;
+        }
       }
     }
-  }
+  });
   gt = gt1;
 }
 
@@ -958,6 +1029,7 @@ Long save_gauge_field(const Field& gf, const std::string& path,
   src_c.set_mem_type(MemType::Cpu);
   const DataView sv = src_c.view();
   GaugeField gf_typed;
+  gf_typed.set_mem_type(MemType::Cpu);
   gf_typed.init(geo);
   {
     const Long nbytes = (Long)sv.element_count * (Long)sv.itemsize;
@@ -1205,6 +1277,7 @@ Long load_gauge_transform_cps(Field& gt, const std::string& path)
   qassert(info.data_per_site == 18);
   const Geometry geo(info.total_site);
   Field tmp(geo, 1, DataType::ColorMatrix);
+  tmp.set_mem_type(MemType::Cpu);
   const DataView tv = tmp.view();
   const Long nbytes = (Long)tv.element_count * (Long)tv.itemsize;
   const Long file_size = raw_field_serial_read(

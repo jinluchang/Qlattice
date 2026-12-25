@@ -8,6 +8,26 @@
 namespace qlat
 {  //
 
+static WilsonVector* get_fermion_field_data_ptr(FermionField4d& ff)
+// Raw data pointer for a device-side access through a plain pointer table.
+// Callers ensure_acc() the field first (on CUDA builds the pointer is then the
+// accelerator pointer; CPU-only builds always use the host pointer).
+{
+  if (ff.field.size() == 0) {
+    return NULL;
+  }
+#ifdef QLAT_USE_ACC
+  const MemType mem_type = ff.field.get_mem_type();
+  if (get_eff_mem_type(mem_type) == MemType::Acc) {
+    return (WilsonVector*)ff.field.data_acc();
+  }
+  if (is_both_dual_mem_type(mem_type)) {
+    return (WilsonVector*)ff.field.memory_view.get_p_acc();
+  }
+#endif
+  return (WilsonVector*)ff.field.data();
+}
+
 static qacc ColorMatrix color_matrix_sub_invert(const ColorMatrix& x,
                                                 const Int ind)
 // get su2 submatrix of x and return the su3 matrix that
@@ -86,6 +106,7 @@ void gf_su_projection(GaugeField& gf, const RealD tolerance)
 // algorithm (the projection used by `gf_ape_smear`).  In place.
 {
   TIMER_VERBOSE("gf_su_projection");
+  ensure_acc(gf);
   qacc_for(index, gf.geo().local_volume(), {
     const Geometry& geo = gf.geo();
     const Coordinate xl = geo.coordinate_from_index(index);
@@ -111,6 +132,8 @@ static void gf_ape_smear_no_comm(GaugeField& gf, const GaugeField& gf0,
 {
   TIMER_VERBOSE("gf_ape_smear_no_comm");
   Qassert(&gf != &gf0);
+  ensure_acc(gf);
+  ensure_acc(gf0);
   const Geometry geo0 = gf0.get_geo();
   const Geometry geo = geo_resize(geo0);
   gf.init(geo);
@@ -128,9 +151,11 @@ void gf_ape_smear(GaugeField& gf, const GaugeField& gf0, const double alpha,
                   const Long num_step)
 {
   TIMER_VERBOSE("gf_ape_smear");
+  ensure_acc(gf);
+  ensure_acc(gf0);
   gf = gf0;
   GaugeField gf1;
-  gf1.init(geo_resize(gf0.geo(), 1));
+  init_for_compute(gf1, geo_resize(gf0.geo(), 1), DIMN);
   for (Long i = 0; i < num_step; ++i) {
     gf1 = gf;
     refresh_expanded(gf1);
@@ -156,6 +181,8 @@ static void gf_ape_smear_no_proj_no_comm(GaugeField& gf, const GaugeField& gf0,
 {
   TIMER_VERBOSE("gf_ape_smear_no_proj_no_comm");
   Qassert(&gf != &gf0);
+  ensure_acc(gf);
+  ensure_acc(gf0);
   const Geometry geo0 = gf0.get_geo();
   const Geometry geo = geo_resize(geo0);
   gf.init(geo);
@@ -175,8 +202,10 @@ static RealD gf_ape_smear_no_proj_max_norm_sq(const GaugeField& gf)
 // rank obtains the same value.
 {
   TIMER("gf_ape_smear_no_proj_max_norm_sq");
+  ensure_acc(gf);
   const Geometry geo = geo_resize(gf.geo());
   FieldM<RealD, 1> cf;
+  cf.set_mem_type(MemType::Both);
   cf.init(geo);
   qacc_for(index, geo.local_volume(), {
     const Geometry& geo = cf.geo();
@@ -188,6 +217,7 @@ static RealD gf_ape_smear_no_proj_max_norm_sq(const GaugeField& gf)
     }
     cf.get_elem(index) = max_sq;
   });
+  cf.sync_to_cpu();
   const std::vector<RealD> max_vec = field_glb_max(cf);
   qassert(max_vec.size() == 1);
   return max_vec[0];
@@ -222,9 +252,11 @@ void gf_ape_smear_no_proj(GaugeField& gf, const GaugeField& gf0,
 // gf can be the same object as gf0.
 {
   TIMER_VERBOSE("gf_ape_smear_no_proj");
+  ensure_acc(gf);
+  ensure_acc(gf0);
   gf = gf0;
   GaugeField gf1;
-  gf1.init(geo_resize(gf0.geo(), 1));
+  init_for_compute(gf1, geo_resize(gf0.geo(), 1), DIMN);
   const RealD target = accumulated_alpha;
   RealD acc = 0.0;
   Long k = 0;
@@ -285,6 +317,8 @@ static void gf_ape_smear_no_proj_rescaling_no_comm(GaugeField& gf,
 {
   TIMER_VERBOSE("gf_ape_smear_no_proj_rescaling_no_comm");
   Qassert(&gf != &gf0);
+  ensure_acc(gf);
+  ensure_acc(gf0);
   const Geometry geo0 = gf0.get_geo();
   const Geometry geo = geo_resize(geo0);
   gf.init(geo);
@@ -324,9 +358,11 @@ void gf_ape_smear_no_proj_rescaling(GaugeField& gf, const GaugeField& gf0,
 // `gf0`. `gf` and `gf0` may alias; `gf` is the output.
 {
   TIMER_VERBOSE("gf_ape_smear_no_proj_rescaling");
+  ensure_acc(gf);
+  ensure_acc(gf0);
   gf = gf0;
   GaugeField gf1;
-  gf1.init(geo_resize(gf0.geo(), 1));
+  init_for_compute(gf1, geo_resize(gf0.geo(), 1), DIMN);
   for (Long i = 0; i < num_step; ++i) {
     gf1 = gf;
     refresh_expanded(gf1);
@@ -354,6 +390,8 @@ static void gf_ape_smear_spatial_no_comm(GaugeField& gf, const GaugeField& gf0,
 {
   TIMER_VERBOSE("gf_ape_smear_spatial_no_comm");
   Qassert(&gf != &gf0);
+  ensure_acc(gf);
+  ensure_acc(gf0);
   const Geometry geo0 = gf0.get_geo();
   const Geometry geo = geo_resize(geo0);
   gf.init(geo);
@@ -372,11 +410,13 @@ void gf_ape_smear_spatial(GaugeField& gf, const GaugeField& gf0,
                           const double alpha, const Long num_step)
 {
   TIMER_VERBOSE("gf_ape_smear_spatial");
+  ensure_acc(gf);
+  ensure_acc(gf0);
   gf = gf0;
   const Coordinate expan_left(1, 1, 1, 0);
   const Coordinate expan_right(1, 1, 1, 0);
   GaugeField gf1;
-  gf1.init(geo_resize(gf0.geo(), expan_left, expan_right));
+  init_for_compute(gf1, geo_resize(gf0.geo(), expan_left, expan_right), DIMN);
   for (Long i = 0; i < num_step; ++i) {
     gf1 = gf;
     refresh_expanded(gf1);
@@ -478,16 +518,23 @@ void gf_hyp_smear_no_comm(GaugeField& gf, const GaugeField& gf0,
   TIMER_VERBOSE("gf_hyp_smear_no_comm");
   Qassert(&gf != &gf0);
   const Geometry& geo = gf0.geo();
-  gf.init(geo_resize(geo));
-  Qassert(is_matching_geo(geo, gf.geo()));
+  // Host-only compute: preserve the container types and stage Cpu around the
+  // host loop (HYP is a pure host loop, not a GPU kernel).
+  HostFieldRead<GaugeField> gf0_read(gf0);
+  const GaugeField& gf0_c = gf0_read.get();
+  with_host_field(gf, [&](GaugeField& gf_h) {
+    gf_h.init(geo_resize(geo));
+    Qassert(is_matching_geo(geo, gf_h.geo()));
 #pragma omp parallel for
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    const Coordinate xl = geo.coordinate_from_index(index);
-    Vector<ColorMatrix> v = gf.get_elems(xl);
-    for (Int mu = 0; mu < DIMN; ++mu) {
-      v[mu] = gf_link_hyp_smear_no_comm(gf0, xl, mu, alpha1, alpha2, alpha3);
+    for (Long index = 0; index < geo.local_volume(); ++index) {
+      const Coordinate xl = geo.coordinate_from_index(index);
+      Vector<ColorMatrix> v = gf_h.get_elems(xl);
+      for (Int mu = 0; mu < DIMN; ++mu) {
+        v[mu] =
+            gf_link_hyp_smear_no_comm(gf0_c, xl, mu, alpha1, alpha2, alpha3);
+      }
     }
-  }
+  });
 }
 
 void gf_hyp_smear(GaugeField& gf, const GaugeField& gf0, const double alpha1,
@@ -523,6 +570,8 @@ static void prop_smear(Propagator4dT<T>& prop, const GaugeFieldT<T>& gf1,
   if (0 == num_step) {
     return;
   }
+  ensure_acc(prop);
+  ensure_acc(gf1);
   const Geometry& geo = prop.geo();
   const Geometry geo1 =
       smear_in_time_dir
@@ -541,7 +590,7 @@ static void prop_smear(Propagator4dT<T>& prop, const GaugeFieldT<T>& gf1,
   // qacc kernel would read a stale accelerator copy.
   box<array<ComplexD, 8>> mom_factors(mom_factors_v);
   Propagator4dT<T> prop1;
-  prop1.init(geo1);
+  init_for_compute(prop1, geo1, 1);
   for (Int i = 0; i < num_step; ++i) {
     prop1 = prop;
     refresh_expanded_1(prop1);
@@ -574,6 +623,8 @@ void prop_smear_qlat_convention(Propagator4dT<RealD>& prop,
                                 const Int num_step, const CoordinateD& mom,
                                 const bool smear_in_time_dir, const Int mode)
 {
+  // vector_utils converts owned prop operands and stages the gauge operand
+  // itself; caller-side ensure_acc would reject external payloads.
   prop_smear_qlat_convension<RealD, RealD>(prop, gf, coef, num_step, mom,
                                            smear_in_time_dir, mode);
 }
@@ -583,6 +634,8 @@ void prop_smear_qlat_convention(Propagator4dT<RealF>& prop,
                                 const Int num_step, const CoordinateD& mom,
                                 const bool smear_in_time_dir, const Int mode)
 {
+  // vector_utils converts owned prop operands and stages the gauge operand
+  // itself; caller-side ensure_acc would reject external payloads.
   prop_smear_qlat_convension<RealF, RealF>(prop, gf, coef, num_step, mom,
                                            smear_in_time_dir, mode);
 }
@@ -612,8 +665,7 @@ static void prop_spatial_smear_no_comm_acc(std::vector<FermionField4d>& ff_vec,
     const RealD phase = dir >= 0 ? mom[dir] : -mom[-dir - 1];
     mom_factors_v[i] = qpolar(coef / n_avg, -phase);
   }
-  box<array<ComplexD, 6>> mom_factors(mom_factors_v,
-                                      MemType::Acc);  // (array<ComplexD, 8>());
+  box<array<ComplexD, 6>> mom_factors(mom_factors_v);
   const Int t_size = geo.total_site()[3];
   Qassert(geo.geon.size_node == Coordinate(1, 1, 1, t_size));
   Qassert(geo.is_only_local);
@@ -621,23 +673,22 @@ static void prop_spatial_smear_no_comm_acc(std::vector<FermionField4d>& ff_vec,
   if (num_field == 0) {
     return;
   }
-  vectorGeneric<FermionField4d> ffv_vec(num_field, MemType::Cpu);
-  set_zero(ffv_vec);
-  std::vector<MemType> orig_mem_type_vec(num_field, MemType::Cpu);
-  qfor(id_field, num_field, {
+  ensure_acc(gf);
+  std::vector<WilsonVector*> ptrs_host(num_field, (WilsonVector*)NULL);
+  for (Int id_field = 0; id_field < num_field; ++id_field) {
     Qassert(ff_vec[id_field].geo.get() == geo);
-    orig_mem_type_vec[id_field] = ff_vec[id_field].get_mem_type();
-    ff_vec[id_field].set_mem_type(MemType::Acc);
-    ffv_vec[id_field] = FermionField4d(ff_vec[id_field]);
-  });
-  ffv_vec.set_mem_type(MemType::Acc);
+    ensure_acc(ff_vec[id_field]);
+    ptrs_host[id_field] = get_fermion_field_data_ptr(ff_vec[id_field]);
+  }
+  vectorGeneric<WilsonVector*> ff_ptrs(ptrs_host);
+  ensure_acc(ff_ptrs);
   FieldT<ComplexD> ff, ff1;
-  ff.set_mem_type(MemType::Acc);
-  ff1.set_mem_type(MemType::Acc);
+  ensure_acc(ff);
+  ensure_acc(ff1);
   ff.init(geo, num_field * 12);
   ff1.init(geo, num_field * 12);
   FieldT<ColorMatrix> gf_spatial;
-  gf_spatial.set_mem_type(MemType::Acc);
+  ensure_acc(gf_spatial);
   gf_spatial.init(geo, 6);
   const Int num_color_vec = num_field * 4;
   const Int chunk_num_color_vec = get_env_long_default(
@@ -650,7 +701,7 @@ static void prop_spatial_smear_no_comm_acc(std::vector<FermionField4d>& ff_vec,
     const array<ComplexD, 6>& mfv = mom_factors();
     Vector<ComplexD> v = ff.get_elems(index);
     for (Int id_field = 0; id_field < num_field; ++id_field) {
-      const WilsonVector& wv = ffv_vec[id_field].get_elem(index);
+      const WilsonVector& wv = ff_ptrs[id_field][index];
       for (Int s = 0; s < 4; ++s) {
         for (Int c = 0; c < 3; ++c) {
           v.p[id_field * 12 + s * 3 + c] = wv.p[s * 3 + c];
@@ -727,7 +778,7 @@ static void prop_spatial_smear_no_comm_acc(std::vector<FermionField4d>& ff_vec,
   qacc_for(index, geo.local_volume(), {
     const ConstVector<ComplexD> v = ff.get_elems_const(index);
     for (Int id_field = 0; id_field < num_field; ++id_field) {
-      WilsonVector& wv = ffv_vec[id_field].get_elem(index);
+      WilsonVector& wv = ff_ptrs[id_field][index];
       for (Int s = 0; s < 4; ++s) {
         for (Int c = 0; c < 3; ++c) {
           wv.p[s * 3 + c] = v.p[id_field * 12 + s * 3 + c];
@@ -735,10 +786,6 @@ static void prop_spatial_smear_no_comm_acc(std::vector<FermionField4d>& ff_vec,
       }
     }
   });
-  // Can remove this when set_mem_type is used extensively.
-  ffv_vec.clear();
-  qfor(id_field, num_field,
-       { ff_vec[id_field].set_mem_type(orig_mem_type_vec[id_field]); });
 }
 
 static void prop_spatial_smear_no_comm_cpu(std::vector<FermionField4d>& ff_vec,
@@ -766,8 +813,7 @@ static void prop_spatial_smear_no_comm_cpu(std::vector<FermionField4d>& ff_vec,
     const RealD phase = dir >= 0 ? mom[dir] : -mom[-dir - 1];
     mom_factors_v[i] = qpolar(coef / n_avg, -phase);
   }
-  box<array<ComplexD, 6>> mom_factors(mom_factors_v,
-                                      MemType::Acc);  // (array<ComplexD, 8>());
+  box<array<ComplexD, 6>> mom_factors(mom_factors_v);
   const Int t_size = geo.total_site()[3];
   Qassert(geo.geon.size_node == Coordinate(1, 1, 1, t_size));
   Qassert(geo.is_only_local);
@@ -775,23 +821,22 @@ static void prop_spatial_smear_no_comm_cpu(std::vector<FermionField4d>& ff_vec,
   if (num_field == 0) {
     return;
   }
-  vectorGeneric<FermionField4d> ffv_vec(num_field, MemType::Cpu);
-  set_zero(ffv_vec);
-  std::vector<MemType> orig_mem_type_vec(num_field, MemType::Cpu);
-  qfor(id_field, num_field, {
+  ensure_acc(gf);
+  std::vector<WilsonVector*> ptrs_host(num_field, (WilsonVector*)NULL);
+  for (Int id_field = 0; id_field < num_field; ++id_field) {
     Qassert(ff_vec[id_field].geo.get() == geo);
-    orig_mem_type_vec[id_field] = ff_vec[id_field].get_mem_type();
-    ff_vec[id_field].set_mem_type(MemType::Acc);
-    ffv_vec[id_field] = FermionField4d(ff_vec[id_field]);
-  });
-  ffv_vec.set_mem_type(MemType::Acc);
+    ensure_acc(ff_vec[id_field]);
+    ptrs_host[id_field] = get_fermion_field_data_ptr(ff_vec[id_field]);
+  }
+  vectorGeneric<WilsonVector*> ff_ptrs(ptrs_host);
+  ensure_acc(ff_ptrs);
   FieldT<ComplexD> ff, ff1;
-  ff.set_mem_type(MemType::Acc);
-  ff1.set_mem_type(MemType::Acc);
+  ensure_acc(ff);
+  ensure_acc(ff1);
   ff.init(geo, num_field * 12);
   ff1.init(geo, num_field * 12);
   FieldT<ColorMatrix> gf_spatial;
-  gf_spatial.set_mem_type(MemType::Acc);
+  ensure_acc(gf_spatial);
   gf_spatial.init(geo, 6);
   const Int num_color_vec = num_field * 4;
   qacc_for(index, geo.local_volume(), {
@@ -800,7 +845,7 @@ static void prop_spatial_smear_no_comm_cpu(std::vector<FermionField4d>& ff_vec,
     const array<ComplexD, 6>& mfv = mom_factors();
     Vector<ComplexD> v = ff.get_elems(index);
     for (Int id_field = 0; id_field < num_field; ++id_field) {
-      const WilsonVector& wv = ffv_vec[id_field].get_elem(index);
+      const WilsonVector& wv = ff_ptrs[id_field][index];
       for (Int s = 0; s < 4; ++s) {
         for (Int c = 0; c < 3; ++c) {
           v.p[c * num_color_vec + id_field * 4 + s] = wv.p[s * 3 + c];
@@ -863,7 +908,7 @@ static void prop_spatial_smear_no_comm_cpu(std::vector<FermionField4d>& ff_vec,
   qacc_for(index, geo.local_volume(), {
     const ConstVector<ComplexD> v = ff.get_elems_const(index);
     for (Int id_field = 0; id_field < num_field; ++id_field) {
-      WilsonVector& wv = ffv_vec[id_field].get_elem(index);
+      WilsonVector& wv = ff_ptrs[id_field][index];
       for (Int s = 0; s < 4; ++s) {
         for (Int c = 0; c < 3; ++c) {
           wv.p[s * 3 + c] = v.p[c * num_color_vec + id_field * 4 + s];
@@ -871,10 +916,6 @@ static void prop_spatial_smear_no_comm_cpu(std::vector<FermionField4d>& ff_vec,
       }
     }
   });
-  // Can remove this when set_mem_type is used extensively.
-  ffv_vec.clear();
-  qfor(id_field, num_field,
-       { ff_vec[id_field].set_mem_type(orig_mem_type_vec[id_field]); });
 }
 
 void prop_spatial_smear_no_comm(std::vector<FermionField4d>& ff_vec,
@@ -903,6 +944,8 @@ void gf_reduce_half(GaugeField& hgf, const GaugeField& gf)
 // xl = coordinate_shifts(hxl * 2, 0)
 {
   TIMER_VERBOSE("gf_reduce_half(hgf,gf)");
+  ensure_acc(hgf);
+  ensure_acc(gf);
   const Geometry geo = gf.get_geo();
   Geometry hgeo;
   hgeo.init(geo.geon, geo.node_site / 2);

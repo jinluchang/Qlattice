@@ -90,7 +90,21 @@ sp = q.SelectedPoints(q.DataType.ComplexD, psel, 1)
 | `initialized` | Whether storage is allocated |
 | `psel` | Attached `PointsSelection` |
 | `points_dist_type` | Point-distribution type string |
-| `view_count` | Active NumPy/buffer views |
+| `view_count` | Live NumPy/buffer host-view pins (read-only C++ `Memory` slot count) |
+| `set_mem_type(name)` / `get_mem_type()` | Set/query the payload memory type (default `cpu`) |
+
+`set_mem_type`/`get_mem_type` follow the same rule as `Field`: names are
+accepted case-insensitively (`Cpu`/`Acc`/`Uvm`/`Both`/`Comm`/`CommAcc` and
+lowercase spellings), non-`str` raises `TypeError`, invalid names raise
+`ValueError`, and changing the type while a NumPy/buffer view pins
+`view_count` raises `BufferError`. A buffer/NumPy view converts
+`Acc`/`Comm`/`CommAcc` to `Cpu` (keeping/syncing `Both`) before pinning.
+Destinations that share a viewed selection slot drop only a shared reference at
+the C++ level (tagged `BufferError` only when the last reference to a viewed
+slot would be released; `test_shared_viewed_selection_metadata_replacement_succeeds`);
+many Cython structural helpers check `get_view_count() > 0` unconditionally,
+and in-place writes under a view remain allowed. `LatData` is host-only `Cpu`
+with no memory-type methods.
 
 ---
 
@@ -110,7 +124,9 @@ sp = q.SelectedPoints(q.DataType.ComplexD, psel, 1)
 Assignment accepts a compatible `Field`, `SelectedField`, or
 `SelectedPoints`; the destination must be initialized or can adopt a
 compatible source layout. Do not initialize or replace the payload while a
-NumPy view is active (`BufferError`).
+NumPy view is active (`BufferError`; Python Cython helpers guard
+`get_view_count() > 0` unconditionally, while the C++ assignment/move/init
+preflights reject only the release of the last reference to a viewed slot).
 
 ---
 

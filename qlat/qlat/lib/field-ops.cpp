@@ -1902,52 +1902,135 @@ namespace field_detail
 {  //
 
 MemType resolve_split_merge_output_mem_type(const MemType src_mem_type)
-// Public split/merge outputs use explicit Acc/Cpu/Both types (never Uvm):
-// preserve explicit Acc/Cpu inputs, and promote host/legacy (Uvm/Both) inputs
-// to Both on GPU builds so host readers and Python keep working.
+// Cheap split/merge output policy: an explicit Acc source keeps Acc; every
+// other source type (Cpu, Both and legacy Uvm/Comm) falls back to Cpu, so
+// implicit split/merge never promotes to Both or Uvm.  CPU-only builds always
+// use Cpu.
 {
 #ifdef QLAT_USE_ACC
   if (src_mem_type == MemType::Acc) {
     return MemType::Acc;
   }
-  if (src_mem_type == MemType::Cpu) {
-    return MemType::Cpu;
-  }
-  return MemType::Both;
 #else
   (void)src_mem_type;
-  return MemType::Cpu;
 #endif
+  return MemType::Cpu;
 }
 
 MemType resolve_merge_output_mem_type(const std::vector<Field>& vec)
+// Cheap merge output policy: Acc only when every input is explicitly Acc on a
+// GPU build; mixed operands (and Cpu/Both/legacy Uvm inputs) use Cpu.
 {
 #ifdef QLAT_USE_ACC
-  bool all_acc = true;
-  bool all_cpu = true;
-  for (const Field& f : vec) {
-    const MemType raw = f.get_mem_type();
-    all_acc = all_acc && raw == MemType::Acc;
-    all_cpu = all_cpu && raw == MemType::Cpu;
-  }
-  if (all_acc) {
-    return MemType::Acc;
-  }
-  if (all_cpu) {
+  if (vec.empty()) {
     return MemType::Cpu;
   }
-  return MemType::Both;
+  for (const Field& f : vec) {
+    if (f.get_mem_type() != MemType::Acc) {
+      return MemType::Cpu;
+    }
+  }
+  return MemType::Acc;
 #else
   (void)vec;
   return MemType::Cpu;
 #endif
 }
 
+MemType normalize_cheap_output_mem_type(const MemType mem_type)
+// Explicit destination request: an explicit type wins, except that CPU-only
+// builds never create Acc labels (they would leak into DataView/Python).
+{
+#ifndef QLAT_USE_ACC
+  if (mem_type == MemType::Acc) {
+    return MemType::Cpu;
+  }
+#endif
+  return mem_type;
+}
+
+MemType resolve_cheap_mem_type(const MemType src_mem_type)
+// Cheap copy/astype/zero_like outputs adopt the source type: explicit Acc
+// (GPU builds only), Cpu and Both are preserved; legacy Uvm/Comm/CommAcc
+// sources fall back to Cpu so no new Uvm or Comm output is created.
+{
+  if (src_mem_type == MemType::Both) {
+    return MemType::Both;
+  }
+#ifdef QLAT_USE_ACC
+  if (src_mem_type == MemType::Acc) {
+    return MemType::Acc;
+  }
+#else
+  (void)src_mem_type;
+#endif
+  return MemType::Cpu;
+}
+
+bool is_host_side(const MemType mem_type)
+// Host-side execution availability.  CPU-only builds keep every payload in
+// host memory, so a legacy label never blocks a host loop.
+{
+#ifdef QLAT_USE_ACC
+  return is_host_accessible(mem_type);
+#else
+  (void)mem_type;
+  return true;
+#endif
+}
+
+bool is_device_side(const MemType mem_type)
+{
+#ifdef QLAT_USE_ACC
+  return is_device_accessible(mem_type);
+#else
+  (void)mem_type;
+  return false;
+#endif
+}
+
+template <typename M>
+void collect_device_input_ptrs(const std::vector<Field>& vec,
+                               std::vector<FieldT<M>>& staged,
+                               std::vector<const M*>& in_ptrs)
+// Collect device-side pointers for merge inputs.  Every input is already
+// device-accessible on the normal path; a host-only input (explicit device
+// output with Cpu sources) is staged into an owned Acc copy kept in `staged`.
+{
+  const Long nf = vec.size();
+  in_ptrs.assign(nf, nullptr);
+  staged.clear();
+  staged.reserve(nf);
+  for (Long i = 0; i < nf; ++i) {
+    const FieldT<M>& src = vec[i].as_typed<M>();
+    if (is_device_side(src.field.get_mem_type())) {
+      if (is_both_dual_mem_type(src.field.get_mem_type())) {
+        src.sync_to_acc();
+      }
+      in_ptrs[i] = static_cast<const M*>(src.field.memory_view.get_p_acc());
+      qassert(in_ptrs[i] != nullptr);
+    } else {
+      vector<M> copy = stage_acc_copy(src.field);
+      staged.emplace_back();
+      FieldT<M>& h = staged.back();
+      h.init();
+      h.initialized = src.initialized;
+      h.multiplicity = src.multiplicity;
+      h.mem_order = src.mem_order;
+      copy_geo_box_both(h.geo, src.geo);
+      h.field = std::move(copy);
+      in_ptrs[i] = static_cast<const M*>(h.field.memory_view.get_p_acc());
+      qassert(in_ptrs[i] != nullptr);
+    }
+  }
+}
+
 template <typename M>
 void split_fields_typed(std::vector<Field>& vec, const FieldT<M>& f,
-                        const MemType out_mem_type)
+                        const MemType out_mem_type_)
 {
   TIMER("split_fields");
+  const MemType out_mem_type = normalize_cheap_output_mem_type(out_mem_type_);
   const Long nf = vec.size();
   const Geometry geo = f.get_geo();
   const Int multiplicity = f.multiplicity;
@@ -1964,74 +2047,82 @@ void split_fields_typed(std::vector<Field>& vec, const FieldT<M>& f,
     }
     f1.field.resize(geo.local_volume_expanded() * multiplicity_v);
   }
+  bool use_device = false;
 #ifdef QLAT_USE_ACC
-  const bool use_acc =
-      get_eff_mem_type(f.field.get_mem_type()) != MemType::Cpu &&
-      get_eff_mem_type(out[0].field.get_mem_type()) != MemType::Cpu;
-  if (use_acc) {
-    std::vector<M*> out_ptrs(nf);
-    for (Long i = 0; i < nf; ++i) {
-      out_ptrs[i] = static_cast<M*>(out[i].field.memory_view.get_p_acc());
-      qassert(out_ptrs[i] != nullptr);
+  {
+    const MemType out_mt = out[0].field.get_mem_type();
+    const MemType src_mt = f.field.get_mem_type();
+    bool stage_source = false;
+    if (is_device_side(out_mt) and is_device_side(src_mt)) {
+      use_device = true;
+    } else if (is_device_side(out_mt) and not is_host_side(out_mt)) {
+      // Explicit device-only output with a host-side source: stage the source
+      // into an owned Acc copy and run the device kernel on it.
+      use_device = true;
+      stage_source = true;
     }
-    vectorGeneric<M*> out_ptrs_vec(nf, MemType::Acc);
-    copy_mem(static_cast<void*>(out_ptrs_vec.data_acc()), MemType::Acc,
-             out_ptrs.data(), MemType::Cpu, nf * (Long)sizeof(M*));
-    qacc_forNB(index, geo.local_volume(), {
-      const ConstVector<M> fv = f.get_elems_const(index);
+    if (use_device) {
+      vector<M> staged_source;
+      const M* src_ptr = nullptr;
+      if (stage_source) {
+        staged_source = stage_acc_copy(f.field);
+        src_ptr = staged_source.data_acc();
+      } else {
+        if (is_both_dual_mem_type(f.field.get_mem_type())) {
+          f.sync_to_acc();
+        }
+        src_ptr = static_cast<const M*>(f.field.memory_view.get_p_acc());
+      }
+      qassert(src_ptr != nullptr);
+      std::vector<M*> out_ptrs(nf);
       for (Long i = 0; i < nf; ++i) {
-        M* p = out_ptrs_vec[i] + index * multiplicity_v;
-        const Int m_offset = static_cast<Int>(i) * multiplicity_v;
-        for (Int m = 0; m < multiplicity_v; ++m) {
-          p[m] = fv[m + m_offset];
+        out_ptrs[i] = static_cast<M*>(out[i].field.memory_view.get_p_acc());
+        qassert(out_ptrs[i] != nullptr);
+      }
+      vectorGeneric<M*> out_ptrs_vec(nf, MemType::Acc);
+      copy_mem(static_cast<void*>(out_ptrs_vec.data_acc()), MemType::Acc,
+               out_ptrs.data(), MemType::Cpu, nf * (Long)sizeof(M*));
+      qacc_forNB(index, geo.local_volume(), {
+        for (Long i = 0; i < nf; ++i) {
+          M* p = out_ptrs_vec[i] + index * multiplicity_v;
+          const Int m_offset = static_cast<Int>(i) * multiplicity_v;
+          for (Int m = 0; m < multiplicity_v; ++m) {
+            p[m] = src_ptr[index * multiplicity + m_offset + m];
+          }
+        }
+      });
+      qacc_barrier(dummy);
+      for (Long i = 0; i < nf; ++i) {
+        if (is_both_dual_mem_type(out[i].field.get_mem_type())) {
+          out[i].field.sync_to_cpu();
         }
       }
-    });
-    qacc_barrier(dummy);
-    for (Long i = 0; i < nf; ++i) {
-      if (is_both_dual_mem_type(out[i].field.get_mem_type())) {
-        out[i].field.sync_to_cpu();
-      }
     }
+  }
+#endif
+  if (use_device) {
+    // Device path already executed above (QLAT_USE_ACC builds only).
   } else {
-    std::vector<FieldT<M>*> out_ptrs(nf);
-    for (Long i = 0; i < nf; ++i) {
-      out_ptrs[i] = &out[i];
-    }
-    qthread_for(index, geo.local_volume(), {
-      const ConstVector<M> fv = f.get_elems_const(index);
+    // Host path: outputs are host-accessible (Cpu/Both/Uvm/Comm); a device
+    // source is staged into a host-readable copy.
+    HostReadView<M> src_view(f.field);
+    const M* src_ptr = src_view.data();
+    for (Long index = 0; index < geo.local_volume(); ++index) {
+      const ConstVector<M> fv(src_ptr + index * multiplicity, multiplicity);
       for (Long i = 0; i < nf; ++i) {
-        Vector<M> f1v = out_ptrs[i]->get_elems(index);
-        const Int m_offset = i * multiplicity_v;
+        Vector<M> f1v = out[i].get_elems(index);
+        const Int m_offset = static_cast<Int>(i) * multiplicity_v;
         for (Int m = 0; m < multiplicity_v; ++m) {
           f1v[m] = fv[m + m_offset];
         }
       }
-    });
-#ifdef QLAT_USE_ACC
+    }
     for (Long i = 0; i < nf; ++i) {
       if (is_both_dual_mem_type(out[i].field.get_mem_type())) {
         out[i].field.sync_to_acc();
       }
     }
-#endif
   }
-#else
-  std::vector<FieldT<M>*> out_ptrs(nf);
-  for (Long i = 0; i < nf; ++i) {
-    out_ptrs[i] = &out[i];
-  }
-  qthread_for(index, geo.local_volume(), {
-    const ConstVector<M> fv = f.get_elems_const(index);
-    for (Long i = 0; i < nf; ++i) {
-      Vector<M> f1v = out_ptrs[i]->get_elems(index);
-      const Int m_offset = i * multiplicity_v;
-      for (Int m = 0; m < multiplicity_v; ++m) {
-        f1v[m] = fv[m + m_offset];
-      }
-    }
-  });
-#endif
   for (Long i = 0; i < nf; ++i) {
     vec[i] = Field::from_typed(out[i]);
   }
@@ -2050,9 +2141,10 @@ qacc M merge_fields_scale_value(const M& x, const RealD scale)
 
 template <typename M>
 void merge_fields_typed(Field& f, const std::vector<Field>& vec,
-                        const RealD scale, const MemType out_mem_type)
+                        const RealD scale, const MemType out_mem_type_)
 {
   TIMER("merge_fields");
+  const MemType out_mem_type = normalize_cheap_output_mem_type(out_mem_type_);
   const Long nf = vec.size();
   const Geometry geo = vec[0].get_geo();
   const Int multiplicity_v = vec[0].get_multiplicity();
@@ -2066,25 +2158,27 @@ void merge_fields_typed(Field& f, const std::vector<Field>& vec,
     out.field.set_mem_type(out_mem_type);
   }
   out.field.resize(geo.local_volume_expanded() * out_multiplicity);
+  const MemType out_mt = out.field.get_mem_type();
+  bool use_device = false;
 #ifdef QLAT_USE_ACC
-  bool all_inputs_acc = true;
-  for (Long i = 0; i < nf; ++i) {
-    if (get_eff_mem_type(vec[i].as_typed<M>().field.get_mem_type()) ==
-        MemType::Cpu) {
-      all_inputs_acc = false;
-      break;
+  if (is_device_side(out_mt)) {
+    bool all_inputs_dev = true;
+    for (Long i = 0; i < nf; ++i) {
+      if (not is_device_side(vec[i].as_typed<M>().field.get_mem_type())) {
+        all_inputs_dev = false;
+        break;
+      }
+    }
+    if (all_inputs_dev or not is_host_side(out_mt)) {
+      use_device = true;
     }
   }
-  const bool use_acc =
-      get_eff_mem_type(out.field.get_mem_type()) != MemType::Cpu &&
-      all_inputs_acc;
-  if (use_acc) {
-    std::vector<const M*> in_ptrs(nf);
-    for (Long i = 0; i < nf; ++i) {
-      in_ptrs[i] = static_cast<const M*>(
-          vec[i].as_typed<M>().field.memory_view.get_p_acc());
-      qassert(in_ptrs[i] != nullptr);
-    }
+#endif
+  if (use_device) {
+#ifdef QLAT_USE_ACC
+    std::vector<FieldT<M>> staged;
+    std::vector<const M*> in_ptrs;
+    collect_device_input_ptrs<M>(vec, staged, in_ptrs);
     vectorGeneric<const M*> in_ptrs_vec(nf, MemType::Acc);
     copy_mem(
         const_cast<void*>(static_cast<const void*>(in_ptrs_vec.data_acc())),
@@ -2114,42 +2208,25 @@ void merge_fields_typed(Field& f, const std::vector<Field>& vec,
       });
     }
     qacc_barrier(dummy);
-    if (is_both_dual_mem_type(out.field.get_mem_type())) {
+    if (is_both_dual_mem_type(out_mt)) {
       out.field.sync_to_cpu();
     }
+#endif
   } else {
-    std::vector<const FieldT<M>*> host_inputs(nf);
-    std::vector<FieldT<M>> host_stage;
-    host_stage.reserve(nf);
+    // Host path: outputs are host-accessible; device inputs are staged into
+    // owned Cpu copies by HostReadView.
+    std::vector<HostReadView<M>> reads(nf);
     for (Long i = 0; i < nf; ++i) {
-      const FieldT<M>& src = vec[i].as_typed<M>();
-      if (get_eff_mem_type(src.field.get_mem_type()) == MemType::Acc and
-          src.field.memory_view.p == NULL) {
-        FieldT<M> h;
-        h.init();
-        h.initialized = true;
-        h.multiplicity = src.multiplicity;
-        h.mem_order = MemOrder::TZYXM;
-        copy_geo_box_both(h.geo, src.geo);
-        if (MemType::Cpu != get_default_mem_type()) {
-          h.field.set_mem_type(MemType::Cpu);
-        }
-        h.field = src.field;
-        host_stage.push_back(h);
-        host_inputs[i] = &host_stage.back();
-      } else {
-        host_inputs[i] = &src;
-      }
+      reads[i].init(vec[i].as_typed<M>().field);
     }
     if (scale == 1.0) {
       for (Long index = 0; index < geo.local_volume(); ++index) {
         Vector<M> outv = out.get_elems(index);
         for (Long i = 0; i < nf; ++i) {
-          const FieldT<M>& f1 = *host_inputs[i];
-          const ConstVector<M> f1v = f1.get_elems_const(index);
-          const Int m_offset = i * multiplicity_v;
+          const M* p = reads[i].data() + index * multiplicity_v;
+          const Int m_offset = static_cast<Int>(i) * multiplicity_v;
           for (Int m = 0; m < multiplicity_v; ++m) {
-            outv[m + m_offset] = f1v[m];
+            outv[m + m_offset] = p[m];
           }
         }
       }
@@ -2157,85 +2234,60 @@ void merge_fields_typed(Field& f, const std::vector<Field>& vec,
       for (Long index = 0; index < geo.local_volume(); ++index) {
         Vector<M> outv = out.get_elems(index);
         for (Long i = 0; i < nf; ++i) {
-          const FieldT<M>& f1 = *host_inputs[i];
-          const ConstVector<M> f1v = f1.get_elems_const(index);
-          const Int m_offset = i * multiplicity_v;
+          const M* p = reads[i].data() + index * multiplicity_v;
+          const Int m_offset = static_cast<Int>(i) * multiplicity_v;
           for (Int m = 0; m < multiplicity_v; ++m) {
-            outv[m + m_offset] = merge_fields_scale_value(f1v[m], scale);
+            outv[m + m_offset] = merge_fields_scale_value(p[m], scale);
           }
         }
       }
     }
-#ifdef QLAT_USE_ACC
-    if (is_both_dual_mem_type(out.field.get_mem_type())) {
+    if (is_both_dual_mem_type(out_mt)) {
       out.field.sync_to_acc();
     }
-#endif
   }
-#else
-  std::vector<const FieldT<M>*> in_ptrs(nf);
-  for (Long i = 0; i < nf; ++i) {
-    in_ptrs[i] = &vec[i].as_typed<M>();
-  }
-  if (scale == 1.0) {
-    qthread_for(index, geo.local_volume(), {
-      Vector<M> outv = out.get_elems(index);
-      for (Long i = 0; i < nf; ++i) {
-        const ConstVector<M> f1v = in_ptrs[i]->get_elems_const(index);
-        const Int m_offset = i * multiplicity_v;
-        for (Int m = 0; m < multiplicity_v; ++m) {
-          outv[m + m_offset] = f1v[m];
-        }
-      }
-    });
-  } else {
-    qthread_for(index, geo.local_volume(), {
-      Vector<M> outv = out.get_elems(index);
-      for (Long i = 0; i < nf; ++i) {
-        const ConstVector<M> f1v = in_ptrs[i]->get_elems_const(index);
-        const Int m_offset = i * multiplicity_v;
-        for (Int m = 0; m < multiplicity_v; ++m) {
-          outv[m + m_offset] = merge_fields_scale_value(f1v[m], scale);
-        }
-      }
-    });
-  }
-#endif
   f = Field::from_typed(out);
 }
 
 template <typename M>
 void merge_fields_ms_typed(Field& f, const std::vector<Field>& vec,
                            const std::vector<Int>& m_vec,
-                           const MemType out_mem_type)
+                           const MemType out_mem_type_)
 {
   TIMER("merge_fields_ms");
+  const MemType out_mem_type = normalize_cheap_output_mem_type(out_mem_type_);
   const Long multiplicity = vec.size();
   const Geometry geo = vec[0].get_geo();
   FieldT<M> out;
+  out.initialized = true;
+  out.multiplicity = static_cast<Int>(multiplicity);
+  out.mem_order = MemOrder::TZYXM;
+  copy_geo_box_both(out.geo, vec[0].as_typed<M>().geo);
   if (out_mem_type != get_default_mem_type()) {
     out.field.set_mem_type(out_mem_type);
   }
-  out.init(geo, static_cast<Int>(multiplicity));
+  out.field.resize(geo.local_volume_expanded() * multiplicity);
+  const MemType out_mt = out.field.get_mem_type();
+  bool use_device = false;
 #ifdef QLAT_USE_ACC
-  bool all_inputs_acc = true;
-  for (Long i = 0; i < multiplicity; ++i) {
-    if (get_eff_mem_type(vec[i].as_typed<M>().field.get_mem_type()) ==
-        MemType::Cpu) {
-      all_inputs_acc = false;
-      break;
+  if (is_device_side(out_mt)) {
+    bool all_inputs_dev = true;
+    for (Long i = 0; i < multiplicity; ++i) {
+      if (not is_device_side(vec[i].as_typed<M>().field.get_mem_type())) {
+        all_inputs_dev = false;
+        break;
+      }
+    }
+    if (all_inputs_dev or not is_host_side(out_mt)) {
+      use_device = true;
     }
   }
-  const bool use_acc =
-      get_eff_mem_type(out.field.get_mem_type()) != MemType::Cpu &&
-      all_inputs_acc;
-  if (use_acc) {
-    std::vector<const M*> in_ptrs(multiplicity);
-    for (Long i = 0; i < multiplicity; ++i) {
-      in_ptrs[i] = static_cast<const M*>(
-          vec[i].as_typed<M>().field.memory_view.get_p_acc());
-      qassert(in_ptrs[i] != nullptr);
-    }
+#endif
+  if (use_device) {
+#ifdef QLAT_USE_ACC
+    std::vector<FieldT<M>> staged;
+    std::vector<const M*> in_ptrs;
+    collect_device_input_ptrs<M>(vec, staged, in_ptrs);
     vectorGeneric<const M*> in_ptrs_vec(multiplicity, MemType::Acc);
     copy_mem(
         const_cast<void*>(static_cast<const void*>(in_ptrs_vec.data_acc())),
@@ -2259,51 +2311,31 @@ void merge_fields_ms_typed(Field& f, const std::vector<Field>& vec,
       }
     });
     qacc_barrier(dummy);
-    if (is_both_dual_mem_type(out.field.get_mem_type())) {
+    if (is_both_dual_mem_type(out_mt)) {
       out.field.sync_to_cpu();
     }
+#endif
   } else {
-    std::vector<const FieldT<M>*> host_inputs(multiplicity);
-    std::vector<FieldT<M>> host_stage;
-    host_stage.reserve(multiplicity);
+    // Host path: stage host-readable input views.
+    std::vector<HostReadView<M>> reads(multiplicity);
+    std::vector<Long> in_mults(multiplicity);
     for (Long i = 0; i < multiplicity; ++i) {
-      const FieldT<M>& src = vec[i].as_typed<M>();
-      if (get_eff_mem_type(src.field.get_mem_type()) == MemType::Acc and
-          src.field.memory_view.p == NULL) {
-        FieldT<M> h;
-        h.field.set_mem_type(MemType::Cpu);
-        h.init(src.get_geo(), src.multiplicity);
-        h.field = src.field;
-        host_stage.push_back(h);
-        host_inputs[i] = &host_stage.back();
-      } else {
-        host_inputs[i] = &src;
-      }
+      reads[i].init(vec[i].as_typed<M>().field);
+      in_mults[i] = vec[i].get_multiplicity();
     }
     for (Long index = 0; index < geo.local_volume(); ++index) {
       Vector<M> outv = out.get_elems(index);
       for (Long m = 0; m < multiplicity; ++m) {
-        const ConstVector<M> f1v = host_inputs[m]->get_elems_const(index);
-        outv[m] = f1v[m_vec[m]];
+        const M* p = reads[m].data() + index * in_mults[m];
+        outv[m] = p[m_vec[m]];
       }
     }
-    if (is_both_dual_mem_type(out.field.get_mem_type())) {
+    if (is_both_dual_mem_type(out_mt)) {
       out.field.sync_to_acc();
     }
   }
-#else
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    Vector<M> outv = out.get_elems(index);
-    for (Long m = 0; m < multiplicity; ++m) {
-      const FieldT<M>& f1 = vec[m].as_typed<M>();
-      const ConstVector<M> f1v = f1.get_elems_const(index);
-      outv[m] = f1v[m_vec[m]];
-    }
-  }
-#endif
   f = Field::from_typed(out);
 }
-
 }  // namespace field_detail
 
 void split_fields_impl(std::vector<Field>& vec, const Field& f,
@@ -5831,6 +5863,13 @@ Field field_copy(const Field& src)
     using T = std::decay_t<decltype(s)>;
     T copied;
     copied.init(s);
+    // Cheap copy: adopt the source memory type (explicit Acc/Both/Cpu are
+    // preserved; legacy Uvm/Comm fall back to Cpu).
+    const MemType out_mt =
+        field_detail::resolve_cheap_mem_type(s.get_mem_type());
+    if (copied.field.get_mem_type() != out_mt) {
+      copied.field.set_mem_type(out_mt);
+    }
     dst.data = std::move(copied);
   });
   return dst;
@@ -5843,7 +5882,15 @@ SelectedField selected_field_copy(const SelectedField& src)
   field_detail::visit_payload(src.data, [&](const auto& s, auto) {
     using T = std::decay_t<decltype(s)>;
     T copied;
+    const MemType out_mt =
+        field_detail::resolve_cheap_mem_type(s.get_mem_type());
+    // Create the typed empty slot first so the assignment keeps `out_mt`
+    // (including legacy Uvm/Comm sources normalized to Cpu).
+    copied.field.set_mem_type(out_mt);
     copied = s;
+    if (copied.field.get_mem_type() != out_mt) {
+      copied.field.set_mem_type(out_mt);
+    }
     dst.data = std::move(copied);
   });
   return dst;
@@ -5856,7 +5903,13 @@ SelectedPoints selected_points_copy(const SelectedPoints& src)
   field_detail::visit_payload(src.data, [&](const auto& s, auto) {
     using T = std::decay_t<decltype(s)>;
     T copied;
+    const MemType out_mt =
+        field_detail::resolve_cheap_mem_type(s.get_mem_type());
+    copied.points.set_mem_type(out_mt);
     copied = s;
+    if (copied.points.get_mem_type() != out_mt) {
+      copied.points.set_mem_type(out_mt);
+    }
     dst.data = std::move(copied);
   });
   return dst;
@@ -5869,10 +5922,22 @@ Field field_zeros_like(const Field& src)
   field_detail::visit_payload(src.data, [&](const auto& s, auto) {
     using T = std::decay_t<decltype(s)>;
     T out;
+    const MemType out_mt =
+        field_detail::resolve_cheap_mem_type(s.get_mem_type());
+    if (out_mt != get_default_mem_type()) {
+      out.field.set_mem_type(out_mt);
+    }
     if (s.initialized) {
-      out.init_zero(s.get_geo(), s.multiplicity);
+      // init + set_zero (not init_zero) so the preserved/adopted memory type
+      // of a cheap zero_like output is not overridden by compute-output
+      // allocation defaults.
+      out.init(s.get_geo(), s.multiplicity);
+      set_zero(out);
     } else {
       out.init(s);
+      if (out.field.get_mem_type() != out_mt) {
+        out.field.set_mem_type(out_mt);
+      }
     }
     dst.data = std::move(out);
   });
@@ -5886,11 +5951,21 @@ SelectedField selected_field_zeros_like(const SelectedField& src)
   field_detail::visit_payload(src.data, [&](const auto& s, auto) {
     using T = std::decay_t<decltype(s)>;
     T out;
+    const MemType out_mt =
+        field_detail::resolve_cheap_mem_type(s.get_mem_type());
+    if (out_mt != get_default_mem_type()) {
+      out.field.set_mem_type(out_mt);
+    }
     if (s.initialized) {
-      out.init_zero(s.get_geo(), s.n_elems, s.multiplicity);
+      out.init(s.get_geo(), s.n_elems, s.multiplicity);
+      set_zero(out);
       share_field_selection(out.fsel, s.fsel);
     } else {
+      out.field.set_mem_type(out_mt);
       out = s;
+      if (out.field.get_mem_type() != out_mt) {
+        out.field.set_mem_type(out_mt);
+      }
     }
     dst.data = std::move(out);
   });
@@ -5904,11 +5979,21 @@ SelectedPoints selected_points_zeros_like(const SelectedPoints& src)
   field_detail::visit_payload(src.data, [&](const auto& s, auto) {
     using T = std::decay_t<decltype(s)>;
     T out;
+    const MemType out_mt =
+        field_detail::resolve_cheap_mem_type(s.get_mem_type());
+    if (out_mt != get_default_mem_type()) {
+      out.points.set_mem_type(out_mt);
+    }
     if (s.initialized) {
-      out.init_zero(s.n_points, s.multiplicity, s.points_dist_type);
+      out.init(s.n_points, s.multiplicity, s.points_dist_type);
+      set_zero(out);
       share_points_selection(out.psel, s.psel);
     } else {
+      out.points.set_mem_type(out_mt);
       out = s;
+      if (out.points.get_mem_type() != out_mt) {
+        out.points.set_mem_type(out_mt);
+      }
     }
     dst.data = std::move(out);
   });
@@ -6032,42 +6117,143 @@ namespace
 {  //
 
 template <typename M, typename N>
-void field_astype_copy(FieldT<N>& out, const FieldT<M>& s,
-                       const MemType exec_mem_type)
+void astype_payload_copy(vector<N>& out, const vector<M>& src)
+// Cheap astype payload copy: `out` owns storage in its resolved memory type
+// and `src` keeps its type.  Device/device runs on the device; host-accessible
+// outputs stage a host-readable source view; device-only outputs stage a host
+// source into owned Acc storage.
 {
-  qmem_for(index, s.field.size(), exec_mem_type,
-           { out.field[index] = astype_convert_elem<N>(s.field[index]); });
+  const Long n = src.size();
+  qassert(out.size() == n);
+  if (n == 0) {
+    return;
+  }
+  const MemType out_mt = out.get_mem_type();
+  const MemType src_mt = src.get_mem_type();
+#ifdef QLAT_USE_ACC
+  if (field_detail::is_device_side(out_mt) and
+      field_detail::is_device_side(src_mt)) {
+    if (is_both_dual_mem_type(src_mt)) {
+      src.sync_to_acc();
+    }
+    const M* sp = static_cast<const M*>(src.memory_view.get_p_acc());
+    N* op = static_cast<N*>(out.memory_view.get_p_acc());
+    qassert(sp != nullptr and op != nullptr);
+    qacc_forNB(index, n, { op[index] = astype_convert_elem<N>(sp[index]); });
+    qacc_barrier(dummy);
+    if (is_both_dual_mem_type(out_mt)) {
+      out.sync_to_cpu();
+    }
+    return;
+  }
+  if (field_detail::is_device_side(out_mt) and
+      not field_detail::is_host_side(out_mt)) {
+    vector<M> staged = stage_acc_copy(src);
+    const M* sp = static_cast<const M*>(staged.memory_view.get_p_acc());
+    N* op = static_cast<N*>(out.memory_view.get_p_acc());
+    qassert(sp != nullptr and op != nullptr);
+    qacc_forNB(index, n, { op[index] = astype_convert_elem<N>(sp[index]); });
+    qacc_barrier(dummy);
+    if (is_both_dual_mem_type(out_mt)) {
+      out.sync_to_cpu();
+    }
+    return;
+  }
+#endif
+  HostReadView<M> src_view(src);
+  const M* sp = src_view.data();
+  N* op = static_cast<N*>(out.data());
+  for (Long index = 0; index < n; ++index) {
+    op[index] = astype_convert_elem<N>(sp[index]);
+  }
+  if (is_both_dual_mem_type(out_mt)) {
+    out.sync_to_acc();
+  }
+}
+
+template <typename M, typename N>
+void field_astype_copy(FieldT<N>& out, const FieldT<M>& s)
+{
+  astype_payload_copy(out.field, s.field);
 }
 
 template <typename M, typename N>
 void selected_field_astype_copy(SelectedFieldT<N>& out,
-                                const SelectedFieldT<M>& s,
-                                const MemType exec_mem_type)
+                                const SelectedFieldT<M>& s)
 {
-  qmem_for(index, s.field.size(), exec_mem_type,
-           { out.field[index] = astype_convert_elem<N>(s.field[index]); });
+  astype_payload_copy(out.field, s.field);
 }
 
 template <typename M, typename N>
 void selected_points_astype_copy(SelectedPointsT<N>& out,
-                                 const SelectedPointsT<M>& s,
-                                 const MemType exec_mem_type)
+                                 const SelectedPointsT<M>& s)
 {
-  qmem_for(index, s.points.size(), exec_mem_type,
-           { out.points[index] = astype_convert_elem<N>(s.points[index]); });
+  astype_payload_copy(out.points, s.points);
 }
 
 template <typename M>
 void field_assign_copy(FieldT<M>& d, const FieldT<M>& s, const Geometry& sgeo,
-                       const Geometry& dgeo, const MemType exec_mem_type)
+                       const Geometry& dgeo)
+// Cheap field assign preserving both operand memory types.  Device/device
+// runs on the device; a host-accessible destination stages a host-readable
+// source view; a device-only destination stages a host source into owned Acc
+// storage.
 {
-  qmem_for(index, s.field.size(), exec_mem_type, {
+  const Long n = s.field.size();
+  const MemType d_mt = d.field.get_mem_type();
+  const MemType s_mt = s.field.get_mem_type();
+#ifdef QLAT_USE_ACC
+  if (field_detail::is_device_side(d_mt) and
+      field_detail::is_device_side(s_mt)) {
+    if (is_both_dual_mem_type(s_mt)) {
+      s.sync_to_acc();
+    }
+    const M* sp = static_cast<const M*>(s.field.memory_view.get_p_acc());
+    qassert(sp != nullptr);
+    qacc_forNB(index, n, {
+      const Coordinate xl = sgeo.coordinate_from_offset(index, s.multiplicity);
+      const Int m = static_cast<Int>(index % s.multiplicity);
+      if (dgeo.is_on_node(xl)) {
+        d.get_elem(xl, m) = sp[index];
+      }
+    });
+    qacc_barrier(dummy);
+    if (is_both_dual_mem_type(d_mt)) {
+      d.sync_to_cpu();
+    }
+    return;
+  }
+  if (field_detail::is_device_side(d_mt) and
+      not field_detail::is_host_side(d_mt)) {
+    vector<M> staged = stage_acc_copy(s.field);
+    const M* sp = static_cast<const M*>(staged.memory_view.get_p_acc());
+    qassert(sp != nullptr);
+    qacc_forNB(index, n, {
+      const Coordinate xl = sgeo.coordinate_from_offset(index, s.multiplicity);
+      const Int m = static_cast<Int>(index % s.multiplicity);
+      if (dgeo.is_on_node(xl)) {
+        d.get_elem(xl, m) = sp[index];
+      }
+    });
+    qacc_barrier(dummy);
+    if (is_both_dual_mem_type(d_mt)) {
+      d.sync_to_cpu();
+    }
+    return;
+  }
+#endif
+  HostReadView<M> src_view(s.field);
+  const M* sp = src_view.data();
+  for (Long index = 0; index < n; ++index) {
     const Coordinate xl = sgeo.coordinate_from_offset(index, s.multiplicity);
     const Int m = static_cast<Int>(index % s.multiplicity);
     if (dgeo.is_on_node(xl)) {
-      d.get_elem(xl, m) = s.field[index];
+      d.get_elem(xl, m) = sp[index];
     }
-  });
+  }
+  if (is_both_dual_mem_type(d_mt)) {
+    d.sync_to_acc();
+  }
 }
 
 }  // namespace
@@ -6083,6 +6269,11 @@ Field field_astype(const Field& src, const DataType dtype)
       using N = typename decltype(dtag)::type;
       require_astype_pair<M, N>("field_astype");
       FieldT<N> out;
+      const MemType out_mt =
+          field_detail::resolve_cheap_mem_type(s.get_mem_type());
+      if (out_mt != get_default_mem_type()) {
+        out.field.set_mem_type(out_mt);
+      }
       if (!s.initialized) {
         out.init();
         out.initialized = false;
@@ -6093,9 +6284,7 @@ Field field_astype(const Field& src, const DataType dtype)
         }
       } else {
         out.init(s.get_geo(), s.multiplicity);
-        const MemType exec_mem_type =
-            get_copy_exec_mem_type(out.field, s.field);
-        field_astype_copy(out, s, exec_mem_type);
+        field_astype_copy(out, s);
       }
       dst.data = std::move(out);
     });
@@ -6114,6 +6303,11 @@ SelectedField field_astype(const SelectedField& src, const DataType dtype)
       using N = typename decltype(dtag)::type;
       require_astype_pair<M, N>("field_astype");
       SelectedFieldT<N> out;
+      const MemType out_mt =
+          field_detail::resolve_cheap_mem_type(s.get_mem_type());
+      if (out_mt != get_default_mem_type()) {
+        out.field.set_mem_type(out_mt);
+      }
       if (!s.initialized) {
         out.init();
         out.initialized = false;
@@ -6126,9 +6320,7 @@ SelectedField field_astype(const SelectedField& src, const DataType dtype)
       } else {
         out.init(s.get_geo(), s.n_elems, s.multiplicity);
         share_field_selection(out.fsel, s.fsel);
-        const MemType exec_mem_type =
-            get_copy_exec_mem_type(out.field, s.field);
-        selected_field_astype_copy(out, s, exec_mem_type);
+        selected_field_astype_copy(out, s);
       }
       dst.data = std::move(out);
     });
@@ -6147,6 +6339,11 @@ SelectedPoints field_astype(const SelectedPoints& src, const DataType dtype)
       using N = typename decltype(dtag)::type;
       require_astype_pair<M, N>("field_astype");
       SelectedPointsT<N> out;
+      const MemType out_mt =
+          field_detail::resolve_cheap_mem_type(s.get_mem_type());
+      if (out_mt != get_default_mem_type()) {
+        out.points.set_mem_type(out_mt);
+      }
       if (!s.initialized) {
         out.init();
         out.initialized = false;
@@ -6157,9 +6354,7 @@ SelectedPoints field_astype(const SelectedPoints& src, const DataType dtype)
       } else {
         out.init(s.n_points, s.multiplicity, s.points_dist_type);
         share_points_selection(out.psel, s.psel);
-        const MemType exec_mem_type =
-            get_copy_exec_mem_type(out.points, s.points);
-        selected_points_astype_copy(out, s, exec_mem_type);
+        selected_points_astype_copy(out, s);
       }
       dst.data = std::move(out);
     });
@@ -6242,12 +6437,31 @@ void field_assign(Field& dst, const Field& src)
     FieldT<M>& d = std::get<FieldT<M>>(dst.data);
     if (!s.initialized) {
       if (!d.initialized) {
+        const MemType out_mt =
+            field_detail::resolve_cheap_mem_type(s.get_mem_type());
+        if (out_mt != get_default_mem_type()) {
+          d.field.set_mem_type(out_mt);
+        }
         d.init(s);
+        if (d.field.get_mem_type() != out_mt) {
+          d.field.set_mem_type(out_mt);
+        }
       }
       return;
     }
     if (!d.initialized) {
+      // Cheap assign into an uninitialized destination adopts the source
+      // memory type (explicit Acc/Both/Cpu are preserved; legacy Uvm/Comm
+      // fall back to Cpu).
+      const MemType out_mt =
+          field_detail::resolve_cheap_mem_type(s.get_mem_type());
+      if (out_mt != get_default_mem_type()) {
+        d.field.set_mem_type(out_mt);
+      }
       d.init(s);
+      if (d.field.get_mem_type() != out_mt) {
+        d.field.set_mem_type(out_mt);
+      }
       return;
     }
     if (d.multiplicity != s.multiplicity) {
@@ -6259,8 +6473,7 @@ void field_assign(Field& dst, const Field& src)
     if (s.multiplicity == 0) {
       return;
     }
-    const MemType exec_mem_type = get_copy_exec_mem_type(d.field, s.field);
-    field_assign_copy(d, s, sgeo, dgeo, exec_mem_type);
+    field_assign_copy(d, s, sgeo, dgeo);
   });
   sync_field_both_to_cpu(dst);
 }
@@ -6281,13 +6494,23 @@ void field_assign(Field& dst, const SelectedField& src)
       throw_value_error(
           "field_assign: selected-field source geometry must be local");
     }
+    const MemType out_mt =
+        d.initialized ? d.field.get_mem_type()
+                      : field_detail::resolve_cheap_mem_type(s.get_mem_type());
     if (d.initialized) {
       if (d.multiplicity != s.multiplicity) {
         throw_value_error("field_assign: multiplicity mismatch");
       }
       require_geometry_included(s.get_geo(), d.get_geo(), "field_assign");
+    } else {
+      if (out_mt != get_default_mem_type()) {
+        d.field.set_mem_type(out_mt);
+      }
     }
     set_field_selected(d, s, s.fsel);
+    if (d.field.get_mem_type() != out_mt) {
+      d.field.set_mem_type(out_mt);
+    }
   });
 }
 
@@ -6313,13 +6536,23 @@ void field_assign(Field& dst, const SelectedPoints& src)
           "field_assign: selected-points geometry must be initialized and "
           "local");
     }
+    const MemType out_mt =
+        d.initialized ? d.field.get_mem_type()
+                      : field_detail::resolve_cheap_mem_type(s.get_mem_type());
     if (d.initialized) {
       if (d.multiplicity != s.multiplicity) {
         throw_value_error("field_assign: multiplicity mismatch");
       }
       require_geometry_included(sgeo, d.get_geo(), "field_assign");
+    } else {
+      if (out_mt != get_default_mem_type()) {
+        d.field.set_mem_type(out_mt);
+      }
     }
     set_field_selected(d, s, sgeo, s.psel);
+    if (d.field.get_mem_type() != out_mt) {
+      d.field.set_mem_type(out_mt);
+    }
   });
 }
 
@@ -6343,7 +6576,18 @@ void field_assign(SelectedField& dst, const Field& src)
     if (d.initialized && d.multiplicity != s.multiplicity) {
       throw_value_error("field_assign: multiplicity mismatch");
     }
+    const MemType out_mt =
+        d.initialized ? d.field.get_mem_type()
+                      : field_detail::resolve_cheap_mem_type(s.get_mem_type());
+    if (!d.initialized) {
+      if (out_mt != get_default_mem_type()) {
+        d.field.set_mem_type(out_mt);
+      }
+    }
     set_selected_field(d, s, d.fsel);
+    if (d.field.get_mem_type() != out_mt) {
+      d.field.set_mem_type(out_mt);
+    }
   });
 }
 
@@ -6360,13 +6604,23 @@ void field_assign(SelectedField& dst, const SelectedField& src)
     }
     require_field_selection_initialized(s.fsel, "field_assign");
     require_matching_geometry(s.get_geo(), s.fsel.get_geo(), "field_assign");
+    const MemType out_mt =
+        d.initialized ? d.field.get_mem_type()
+                      : field_detail::resolve_cheap_mem_type(s.get_mem_type());
     if (!fsel_initialized(d.fsel)) {
       if (d.initialized) {
         throw_value_error(
             "field_assign: initialized SelectedField has no selection");
       }
-      d.init_zero(s.fsel, s.multiplicity);
+      if (out_mt != get_default_mem_type()) {
+        d.field.set_mem_type(out_mt);
+      }
+      d.init(s.fsel, s.multiplicity);
+      set_zero(d);
       set_selected_field(d, s, s.fsel, s.fsel, true);
+      if (d.field.get_mem_type() != out_mt) {
+        d.field.set_mem_type(out_mt);
+      }
       return;
     }
     require_matching_geometry(d.fsel.get_geo(), s.fsel.get_geo(),
@@ -6378,6 +6632,9 @@ void field_assign(SelectedField& dst, const SelectedField& src)
       }
     }
     set_selected_field(d, s, d.fsel, s.fsel, true);
+    if (d.field.get_mem_type() != out_mt) {
+      d.field.set_mem_type(out_mt);
+    }
   });
 }
 
@@ -6405,15 +6662,25 @@ void field_assign(SelectedField& dst, const SelectedPoints& src)
     if (fgeo.total_site() != s.psel.total_site) {
       throw_value_error("field_assign: total-site mismatch");
     }
+    const MemType out_mt =
+        d.initialized ? d.field.get_mem_type()
+                      : field_detail::resolve_cheap_mem_type(s.get_mem_type());
     if (d.initialized) {
       require_matching_geometry(d.get_geo(), fgeo, "field_assign");
       if (d.multiplicity != s.multiplicity) {
         throw_value_error("field_assign: multiplicity mismatch");
       }
     } else {
-      d.init_zero(d.fsel, s.multiplicity);
+      if (out_mt != get_default_mem_type()) {
+        d.field.set_mem_type(out_mt);
+      }
+      d.init(d.fsel, s.multiplicity);
+      set_zero(d);
     }
     set_selected_field(d, s, d.fsel, s.psel, true);
+    if (d.field.get_mem_type() != out_mt) {
+      d.field.set_mem_type(out_mt);
+    }
   });
 }
 
@@ -6435,7 +6702,18 @@ void field_assign(SelectedPoints& dst, const Field& src)
     if (d.initialized && d.multiplicity != s.multiplicity) {
       throw_value_error("field_assign: multiplicity mismatch");
     }
+    const MemType out_mt =
+        d.initialized ? d.points.get_mem_type()
+                      : field_detail::resolve_cheap_mem_type(s.get_mem_type());
+    if (!d.initialized) {
+      if (out_mt != get_default_mem_type()) {
+        d.points.set_mem_type(out_mt);
+      }
+    }
     set_selected_points(d, s, d.psel);
+    if (d.points.get_mem_type() != out_mt) {
+      d.points.set_mem_type(out_mt);
+    }
   });
 }
 
@@ -6459,7 +6737,18 @@ void field_assign(SelectedPoints& dst, const SelectedField& src)
     if (d.initialized && d.multiplicity != s.multiplicity) {
       throw_value_error("field_assign: multiplicity mismatch");
     }
+    const MemType out_mt =
+        d.initialized ? d.points.get_mem_type()
+                      : field_detail::resolve_cheap_mem_type(s.get_mem_type());
+    if (!d.initialized) {
+      if (out_mt != get_default_mem_type()) {
+        d.points.set_mem_type(out_mt);
+      }
+    }
     set_selected_points(d, s, d.psel, s.fsel, true);
+    if (d.points.get_mem_type() != out_mt) {
+      d.points.set_mem_type(out_mt);
+    }
   });
 }
 
@@ -6475,13 +6764,22 @@ void field_assign(SelectedPoints& dst, const SelectedPoints& src)
       return;
     }
     require_points_selection_initialized(s.psel, "field_assign");
+    const MemType out_mt =
+        d.initialized ? d.points.get_mem_type()
+                      : field_detail::resolve_cheap_mem_type(s.get_mem_type());
     if (!d.psel.initialized) {
       if (d.initialized) {
         throw_value_error(
             "field_assign: initialized SelectedPoints has no selection");
       }
+      if (out_mt != get_default_mem_type()) {
+        d.points.set_mem_type(out_mt);
+      }
       share_points_selection(d.psel, s.psel);
       set_selected_points(d, s, d.psel, s.psel, true);
+      if (d.points.get_mem_type() != out_mt) {
+        d.points.set_mem_type(out_mt);
+      }
       return;
     }
     require_points_selection_initialized(d.psel, "field_assign");
@@ -6495,6 +6793,9 @@ void field_assign(SelectedPoints& dst, const SelectedPoints& src)
       throw_value_error("field_assign: multiplicity mismatch");
     }
     set_selected_points(d, s, d.psel, s.psel, true);
+    if (d.points.get_mem_type() != out_mt) {
+      d.points.set_mem_type(out_mt);
+    }
   });
 }
 

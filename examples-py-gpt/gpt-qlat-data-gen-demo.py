@@ -329,7 +329,7 @@ def run_job_load_data_demo(job_tag, traj):
     q.json_results_append(f"{fname}: loaded psel with {psel.n_points} points")
     #
     # Get xg_arr from psel and verify shape
-    psel_xg_arr = psel.xg_arr
+    psel_xg_arr = psel.xg_arr.copy()
     q.json_results_append(
         f"{fname}: psel xg_arr shape = {psel_xg_arr.shape}, dtype = {psel_xg_arr.dtype}"
     )
@@ -436,8 +436,10 @@ def run_job_load_data_demo(job_tag, traj):
             f"{fname}: wsrc psel numpy shape = {arr.shape}, dtype = {arr.dtype}"
         )
         assert arr.shape[0] == psel_xg_arr.shape[0]
+        del arr
         elem = sp_prop[0]
         q.json_results_append(f"{fname}: wsrc psel sample norm", q.qnorm(elem), 1e-8)
+        del elem
     #
     # Load one wsrc fsel propagator and verify numpy view
     if wsrc_fsel_entries:
@@ -452,6 +454,7 @@ def run_job_load_data_demo(job_tag, traj):
             f"{fname}: wsrc fsel numpy shape = {arr.shape}, dtype = {arr.dtype}"
         )
         assert arr.shape[0] == fsel_xg_arr.shape[0]
+        del arr
         sp_check = q.PselProp(psel)
         sp_check.assign(sc_prop)
         q.json_results_append(f"{fname}: wsrc fsel sample norm", sp_check.qnorm(), 1e-8)
@@ -467,8 +470,10 @@ def run_job_load_data_demo(job_tag, traj):
             f"{fname}: psrc psel numpy shape = {arr.shape}, dtype = {arr.dtype}"
         )
         assert arr.shape[0] == psel_xg_arr.shape[0]
+        del arr
         elem = sp_prop[0]
         q.json_results_append(f"{fname}: psrc psel sample norm", q.qnorm(elem), 1e-8)
+        del elem
     #
     # Load one psrc fsel propagator and verify numpy view
     # psrc fsel uses fsel_combine (original fsel + probabilistically selected sites)
@@ -483,6 +488,7 @@ def run_job_load_data_demo(job_tag, traj):
             f"{fname}: psrc fsel numpy shape = {arr.shape}, dtype = {arr.dtype}"
         )
         assert arr.shape[0] == fsel_xg_arr.shape[0]
+        del arr
         sp_check = q.PselProp(psel)
         sp_check.assign(sc_prop)
         q.json_results_append(f"{fname}: psrc fsel sample norm", sp_check.qnorm(), 1e-8)

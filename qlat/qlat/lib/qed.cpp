@@ -90,6 +90,8 @@ void fermion_field_4d_from_5d_qed(FieldT<ComplexD>& ff4d,
   Qassert(ff5d.multiplicity == 4 * ls);
   const Geometry& geo = ff5d.geo();
   Qassert(geo.is_only_local);
+  ensure_acc(ff4d);
+  ensure_acc(ff5d);
   ff4d.init(geo, 4);
   set_zero(ff4d);
   qacc_for(index, geo.local_volume(), {
@@ -112,6 +114,8 @@ void fermion_field_5d_from_4d_qed(FieldT<ComplexD>& ff5d,
   Qassert(ff4d.multiplicity == 4);
   const Geometry& geo = ff4d.geo();
   Qassert(geo.is_only_local);
+  ensure_acc(ff5d);
+  ensure_acc(ff4d);
   ff5d.init(geo, 4 * ls);
   set_zero(ff5d);
   qacc_for(index, geo.local_volume(), {
@@ -166,8 +170,10 @@ ComplexD dot_product(const FieldT<ComplexD>& ff1, const FieldT<ComplexD>& ff2)
   Qassert(ff1.geo() == ff2.geo());
   Qassert(ff1.multiplicity == ff2.multiplicity);
   const Geometry& geo = ff1.geo();
+  ensure_acc(ff1);
+  ensure_acc(ff2);
   FieldT<ComplexD> fsum;
-  fsum.init(geo, 1);
+  init_for_compute(fsum, geo, 1);
   qacc_for(index, geo.local_volume(), {
     const Coordinate xl = geo.coordinate_from_index(index);
     const ConstVector<ComplexD> v1 = ff1.get_elems_const(xl);
@@ -204,6 +210,9 @@ Long cg_with_m_dwf_qed(FieldT<ComplexD>& f_out5d, const FieldT<ComplexD>& f_in5d
   Qassert(stop_rsd >= 0.0);
   Qassert(max_num_iter >= 0);
   Qassert(f_in5d.geo().is_only_local);
+  ensure_acc(f_out5d);
+  ensure_acc(f_in5d);
+  ensure_acc(gf1);
   // Treat out as initial guess (zero if not provided)
   f_out5d.init_zero(f_in5d.geo(), f_in5d.multiplicity);
   Qassert(f_out5d.geo().is_only_local);
@@ -309,6 +318,14 @@ void multiply_m_dwf_qed(FieldT<ComplexD>& f_out5d, const FieldT<ComplexD>& f_in5
   Qassert(gf1.multiplicity == 4);
   Qassert(f_in5d.multiplicity == 4 * ls);
   Qassert(geo.is_only_local == true);
+  ensure_acc(f_out5d);
+  ensure_acc(f_in5d);
+  ensure_acc(gf1);
+  if (t_wick_phase_factor_vec.size() > 0) {
+    // The Wick-rotation table is read inside the device kernel; stage it to
+    // the device side in place (legacy Uvm inputs are already device-side).
+    ensure_acc(const_cast<vector<ComplexD>&>(t_wick_phase_factor_vec));
+  }
   const Coordinate expansion_left(1, 1, 1, 1);
   const Coordinate expansion_right(1, 1, 1, 1);
   const Geometry geo1 = geo_resize(geo, expansion_left, expansion_right);
@@ -317,7 +334,7 @@ void multiply_m_dwf_qed(FieldT<ComplexD>& f_out5d, const FieldT<ComplexD>& f_in5
   Qassert(geo_gf1.eo == 0);
   const boxGeneric<SpinMatrixConstants>& smc = get_spin_matrix_constants();
   FieldT<ComplexD> in1;
-  in1.init(geo1, 4 * ls);
+  init_for_compute(in1, geo1, 4 * ls);
   in1 = f_in5d;
   refresh_expanded_1(in1);
   f_out5d.init(geo, 4 * ls);

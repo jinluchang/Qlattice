@@ -219,6 +219,18 @@ struct move_index {
     if (biva == 0 or civ == 0 or sizeF == 0 or size_inner == 0) {
       return;
     }
+#ifdef QLAT_USE_ACC
+    // Callers may pass a host Cpu buffer with GPU=true (e.g. the vector-utils
+    // example's qlat::vector).  The CUDA kernel and cpy_GPU paths require
+    // device-accessible pointers, so fall back to the host loop when either
+    // operand is a host Cpu allocation.  Acc/Uvm device pointers keep the GPU
+    // path; CPU-only builds compile out this block and always run the host
+    // loop.
+    if (GPU and (check_mem_type(src) == MemType::Cpu or
+                 check_mem_type(res) == MemType::Cpu)) {
+      GPU = false;
+    }
+#endif
     /////size_t sizeF = sizeF0;
     //
     ////size_t bufN = biva*civ*size_inner*sizeof(Ty)*sizeF;
@@ -962,6 +974,10 @@ void random_prop(Propagator4dT<Td>& prop, Int seed = -1)
   /////int dir_limit = 4;
   const Geometry& geo = prop.geo();
   //
+  // The qacc kernel below reads and writes the propagator on the device side
+  // on CUDA/HIP builds; convert an owned host-only payload in place to Acc
+  // (CPU-only builds keep the host pointer).
+  ensure_acc(prop);
   qacc_for(isp, geo.local_volume(), {
     qlat::WilsonMatrixT<Td>& v0 = prop.get_elem_offset(isp);
     for (Int ci = 0; ci < 12 * 12; ci++) {
@@ -971,16 +987,31 @@ void random_prop(Propagator4dT<Td>& prop, Int seed = -1)
                              (ci + (5.0 + ci) / (isp + 1)) * ini * 0.1 + 0.2);
     }
   });
+#ifdef QLAT_USE_ACC
+  if (is_both_dual_mem_type(prop.get_mem_type())) {
+    prop.sync_to_cpu();
+  }
+#endif
 }
 
 template <typename Td>
 void random_link(GaugeFieldT<Td>& gf, const Int seed = -1)
 {
   if (seed == -1) {
+    ensure_acc(gf);
     qacc_for(isp, gf.field.size(), { set_unit(gf.get_elem_offset(isp), 1.0); });
+#ifdef QLAT_USE_ACC
+    if (is_both_dual_mem_type(gf.get_mem_type())) {
+      gf.sync_to_cpu();
+    }
+#endif
   } else {
     const Geometry& geo = gf.geo();
-    qlat::ComplexT<Td>* res = (qlat::ComplexT<Td>*)qlat::get_data(gf).data();
+    // Both the random fill and the normalization below run in qacc kernels;
+    // use the device-accessible field pointer.
+    ensure_acc(gf);
+    qlat::ComplexT<Td>* res =
+        (qlat::ComplexT<Td>*)get_vector_data_ptr(gf.field);
     random_Ty(res,
               geo.local_volume() * gf.multiplicity * sizeof(ColorMatrixT<Td>) /
                   (sizeof(Td) * 2),
@@ -997,6 +1028,11 @@ void random_link(GaugeFieldT<Td>& gf, const Int seed = -1)
       gf.get_elem_offset(isp) = gf.get_elem_offset(isp) * (1 / 2.0) + unit;
       unitarize(gf.get_elem_offset(isp));
     });
+#ifdef QLAT_USE_ACC
+    if (is_both_dual_mem_type(gf.get_mem_type())) {
+      gf.sync_to_cpu();
+    }
+#endif
   }
 }
 
@@ -1632,10 +1668,25 @@ inline Ty Reduce(Ty* buf, const Long Ndata, const Int GPU = 1,
 {
   TIMERB("Reduce");
   vector<Ty> rsum;
+#ifdef QLAT_USE_ACC
+  // reduce_vecs runs its reduction on the device side when GPU != 0; keep
+  // the output vector on the matching side and copy it back to the host.
+  rsum.set_mem_type(GPU != 0 ? MemType::Acc : MemType::Cpu);
+#endif
   rsum.resize(1);
-  rsum[0] = 0.0;
-  reduce_vecs(buf, (Ty*)get_vector_data_ptr(rsum), Ndata, 1, GPU);
-  Ty tmp = rsum[0];
+  qlat::set_zero(rsum);
+  Ty* rsumP = (Ty*)get_vector_data_ptr(rsum);
+  reduce_vecs(buf, rsumP, Ndata, 1, GPU);
+  Ty tmp = Ty(0.0);
+#ifdef QLAT_USE_ACC
+  if (GPU != 0) {
+    cpy_GPU(&tmp, rsumP, 1, 0, 1);
+  } else {
+    tmp = rsum[0];
+  }
+#else
+  tmp = rsum[0];
+#endif
   if (!single_node_vecs) {
     sum_all_size(&tmp, 1, MemType::Cpu);
   }

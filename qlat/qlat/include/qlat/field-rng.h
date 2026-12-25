@@ -32,14 +32,19 @@ struct RngField : FieldM<RngState, 1> {
   void init(const Geometry& geo_, const RngState& rs)
   {
     FieldM<RngState, 1>::init(geo_);
-    Coordinate total_site = geo().total_site();
+    // Host-only fill: preserve the payload memory type and stage Cpu.
+    FieldT<RngState>& base = *this;
+    with_host_field(base, [&](FieldT<RngState>& f) {
+      const Geometry& geo_v = f.geo();
+      const Coordinate total_site = geo_v.total_site();
 #pragma omp parallel for
-    for (Long index = 0; index < geo().local_volume(); ++index) {
-      Coordinate x = geo().coordinate_from_index(index);
-      Coordinate xg = geo().coordinate_g_from_l(x);
-      Long gindex = index_from_coordinate(xg, total_site);
-      split_rng_state(get_elem(x), rs, gindex);
-    }
+      for (Long index = 0; index < geo_v.local_volume(); ++index) {
+        const Coordinate x = geo_v.coordinate_from_index(index);
+        const Coordinate xg = geo_v.coordinate_g_from_l(x);
+        const Long gindex = index_from_coordinate(xg, total_site);
+        split_rng_state(f.get_elem(x), rs, gindex);
+      }
+    });
   }
 };
 

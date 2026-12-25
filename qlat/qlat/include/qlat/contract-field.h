@@ -6,6 +6,52 @@
 namespace qlat
 {  //
 
+namespace contract_field_detail
+{  //
+
+template <typename M>
+M get_vector_elem_host(const vector<M>& v, const Long offset)
+// Read a single element on the host without changing `v`'s memory type.
+// Host-accessible payloads (Cpu/Uvm/Comm) are read directly; a dual Both
+// payload syncs just the requested element; a device-only payload (Acc)
+// copies just that element from the device side.  This keeps per-element
+// contraction reads from staging an entire selection for every lookup.
+{
+  qassert(0 <= offset and offset < v.size());
+  const MemType mem_type = v.get_mem_type();
+#ifdef QLAT_USE_ACC
+  if (not is_host_accessible(mem_type)) {
+    M elem;
+    const char* p_acc = (const char*)v.memory_view.get_storage_p_acc();
+    qassert(p_acc != NULL);
+    copy_mem((void*)&elem, MemType::Cpu,
+             (const void*)(p_acc + offset * (Long)sizeof(M)), MemType::Acc,
+             (Long)sizeof(M));
+    return elem;
+  }
+#endif
+  if (is_both_dual_mem_type(mem_type)) {
+    v.sync_to_cpu(offset, 1);
+  }
+  return v[offset];
+}
+
+template <typename M, bool B>
+M get_sel_elem_host(const SelectedFieldT<M, B>& sf, const Long idx)
+{
+  qassert(1 == sf.multiplicity);
+  return get_vector_elem_host(sf.field, idx);
+}
+
+template <typename M, bool B>
+M get_psel_elem_host(const SelectedPointsT<M, B>& sp, const Long idx)
+{
+  qassert(1 == sp.multiplicity);
+  return get_vector_elem_host(sp.points, idx);
+}
+
+}  // namespace contract_field_detail
+
 template <typename M>
 void acc_field(FieldT<M>& f, const SelectedFieldT<M>& sf,
                const ShiftShufflePlan& ssp)
@@ -42,23 +88,27 @@ void rescale_field_with_psel_fsel_distribution(
   TIMER_VERBOSE("rescale_field_with_psel_fsel_distribution");
   const Geometry& geo = f.geo();
   const Int multiplicity = f.multiplicity;
+  HostFieldRead<FieldT<ComplexD>> pfdist_host(pfdist);
+  const FieldT<ComplexD>& pfdist_h = pfdist_host.get();
+  with_host_field(f, [&](FieldT<M>& f_h) {
 #pragma omp parallel for
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    const Coordinate xl = geo.coordinate_from_index(index);
-    const ComplexD factor = pfdist.get_elem(xl);
-    Vector<M> fv = f.get_elems(xl);
-    if (factor != 0.0) {
-      const ComplexD coef = 1.0 / factor;
-      for (Int m = 0; m < multiplicity; ++m) {
-        fv[m] *= coef;
+    for (Long index = 0; index < geo.local_volume(); ++index) {
+      const Coordinate xl = geo.coordinate_from_index(index);
+      const ComplexD factor = pfdist_h.get_elem(xl);
+      Vector<M> fv = f_h.get_elems(xl);
+      if (factor != 0.0) {
+        const ComplexD coef = 1.0 / factor;
+        for (Int m = 0; m < multiplicity; ++m) {
+          fv[m] *= coef;
+        }
+      } else {
+        const Coordinate xg = geo.coordinate_g_from_l(xl);
+        displayln(fname +
+                  ssprintf(": WARNING: pfdist[%s] = 0.", show(xg).c_str()));
+        qassert(qnorm(fv) == 0.0);
       }
-    } else {
-      const Coordinate xg = geo.coordinate_g_from_l(xl);
-      displayln(fname +
-                ssprintf(": WARNING: pfdist[%s] = 0.", show(xg).c_str()));
-      qassert(qnorm(fv) == 0.0);
     }
-  }
+  });
 }
 
 API array<SpinMatrix, 8>& get_va_matrices();
@@ -69,49 +119,60 @@ inline void field_permute_mu_nu(FieldM<ComplexD, 8 * 8>& f)
 {
   TIMER_VERBOSE("field_permute_mu_nu");
   const Geometry& geo = f.geo();
+  const Int multiplicity = f.multiplicity;
+  FieldT<ComplexD>& f_base = f;
+  HostFieldRead<FieldT<ComplexD>> f_old_host(f_base);
   FieldM<ComplexD, 8 * 8> f0;
-  f0 = f;
+  f0.init(geo, multiplicity);
+  static_cast<FieldT<ComplexD>&>(f0) = f_old_host.get();
+  with_host_field(f_base, [&](FieldT<ComplexD>& f_h) {
 #pragma omp parallel for
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    const ConstVector<ComplexD> fv0 = f0.get_elems_const(index);
-    Vector<ComplexD> fv = f.get_elems(index);
-    for (Int mu = 0; mu < 8; ++mu) {
-      for (Int nu = 0; nu < 8; ++nu) {
-        fv[mu * 8 + nu] = fv0[nu * 8 + mu];
+    for (Long index = 0; index < geo.local_volume(); ++index) {
+      const ConstVector<ComplexD> fv0 = f0.get_elems_const(index);
+      Vector<ComplexD> fv = f_h.get_elems(index);
+      for (Int mu = 0; mu < 8; ++mu) {
+        for (Int nu = 0; nu < 8; ++nu) {
+          fv[mu * 8 + nu] = fv0[nu * 8 + mu];
+        }
       }
     }
-  }
+  });
 }
 
 inline void field_conjugate_mu_nu(FieldM<ComplexD, 8 * 8>& f)
 {
   TIMER_VERBOSE("field_conjugate_mu_nu");
   const Geometry& geo = f.geo();
+  FieldT<ComplexD>& f_base = f;
+  with_host_field(f_base, [&](FieldT<ComplexD>& f_h) {
 #pragma omp parallel for
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    Vector<ComplexD> fv = f.get_elems(index);
-    for (Int mu = 0; mu < 8; ++mu) {
-      const double theta_mu = mu < 4 ? 1.0 : -1.0;
-      for (Int nu = 0; nu < 8; ++nu) {
-        const double theta_nu = nu < 4 ? 1.0 : -1.0;
-        const double coef = theta_mu * theta_nu;
-        fv[mu * 8 + nu] = coef * fv[mu * 8 + nu];
+    for (Long index = 0; index < geo.local_volume(); ++index) {
+      Vector<ComplexD> fv = f_h.get_elems(index);
+      for (Int mu = 0; mu < 8; ++mu) {
+        const double theta_mu = mu < 4 ? 1.0 : -1.0;
+        for (Int nu = 0; nu < 8; ++nu) {
+          const double theta_nu = nu < 4 ? 1.0 : -1.0;
+          const double coef = theta_mu * theta_nu;
+          fv[mu * 8 + nu] = coef * fv[mu * 8 + nu];
+        }
       }
     }
-  }
+  });
 }
 
 inline void field_complex_conjugate(FieldT<ComplexD>& f)
 {
   TIMER_VERBOSE("field_complex_conjugate");
   const Geometry& geo = f.geo();
+  with_host_field(f, [&](FieldT<ComplexD>& f_h) {
 #pragma omp parallel for
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    Vector<ComplexD> fv = f.get_elems(index);
-    for (Int m = 0; m < f.multiplicity; ++m) {
-      fv[m] = qconj(fv[m]);
+    for (Long index = 0; index < geo.local_volume(); ++index) {
+      Vector<ComplexD> fv = f_h.get_elems(index);
+      for (Int m = 0; m < f_h.multiplicity; ++m) {
+        fv[m] = qconj(fv[m]);
+      }
     }
-  }
+  });
 }
 
 // -----------------------------------------------------------------------------------
@@ -130,10 +191,10 @@ inline void contract_meson_vv_unshifted_acc_x(
     Qassert(wsp1.exact_tslice_mask[t_wall]);
     Qassert(wsp2.exact_tslice_mask[t_wall]);
   }
-  const WilsonMatrix& wm1_x_tsrc =
-      get_prop(wsp1, t_wall, exact).get_elem(xg_x_idx);
-  const WilsonMatrix& wm2_y_tsrc =
-      get_psel_prop(wsp2, t_wall, exact).get_elem(xg_y_psel_idx);
+  const WilsonMatrix wm1_x_tsrc = contract_field_detail::get_sel_elem_host(
+      get_prop(wsp1, t_wall, exact), xg_x_idx);
+  const WilsonMatrix wm2_y_tsrc = contract_field_detail::get_psel_elem_host(
+      get_psel_prop(wsp2, t_wall, exact), xg_y_psel_idx);
   const WilsonMatrix wm1_tsrc_x =
       gamma5 * (WilsonMatrix)matrix_adjoint(wm1_x_tsrc) * gamma5;
   const WilsonMatrix wm_y_tsrc_x = wm2_y_tsrc * gamma5 * wm1_tsrc_x;
@@ -196,6 +257,8 @@ inline void contract_meson_vv_unshifted(
   SelectedFieldT<ComplexD>& s_decay = sfs[0];
   SelectedFieldT<ComplexD>& s_fission = sfs[1];
   const Int yt = xg_y[3];
+  HostFieldRead<SelProp> prop3_host(prop3_x_y);
+  const SelProp& prop3_h = prop3_host.get();
 #pragma omp parallel for
   for (Long idx = 0; idx < fsel.n_elems; ++idx) {
     const Long xg_x_idx = idx;
@@ -212,7 +275,7 @@ inline void contract_meson_vv_unshifted(
       t_src = mod(xt - tsep, total_site[3]);
       t_snk = mod(yt + tsep, total_site[3]);
     }
-    const WilsonMatrix& wm3_x_y = prop3_x_y.get_elem(idx);
+    const WilsonMatrix& wm3_x_y = prop3_h.get_elem(idx);
     Vector<ComplexD> vd = s_decay.get_elems(idx);
     Vector<ComplexD> vf = s_fission.get_elems(idx);
     contract_meson_vv_unshifted_acc_x(vd, 1.0, wsp1, wsp2, wm3_x_y, xg_x,
@@ -263,12 +326,13 @@ inline WilsonMatrix get_wsnk_prop_avg(const WallSrcProps& wsp, const Int t_snk,
                                       const bool exact_src)
 {
   const SpinMatrix& gamma5 = SpinMatrixConstants::get_gamma5();
+  const WilsonMatrix wm_snk_src = contract_field_detail::get_psel_elem_host(
+      get_wsnk_prop(wsp, t_src, exact_src), t_snk);
+  const WilsonMatrix wm_src_snk = contract_field_detail::get_psel_elem_host(
+      get_wsnk_prop(wsp, t_snk, exact_snk), t_src);
   return (ComplexD)0.5 *
-         (get_wsnk_prop(wsp, t_src, exact_src).get_elem(t_snk) +
-          gamma5 *
-              (WilsonMatrix)matrix_adjoint(
-                  get_wsnk_prop(wsp, t_snk, exact_snk).get_elem(t_src)) *
-              gamma5);
+         (wm_snk_src +
+          gamma5 * (WilsonMatrix)matrix_adjoint(wm_src_snk) * gamma5);
 }
 
 inline void contract_meson_vv_meson_unshifted_acc_x(
@@ -292,10 +356,10 @@ inline void contract_meson_vv_meson_unshifted_acc_x(
     Qassert(wsp2.exact_tslice_mask[t_wall_snk]);
     Qassert(wsp3.exact_tslice_mask[t_wall_snk]);
   }
-  const WilsonMatrix& wm1_x_tsnk =
-      get_prop(wsp1, t_wall_snk, exact_snk).get_elem(xg_x_idx);
-  const WilsonMatrix& wm2_y_tsrc =
-      get_psel_prop(wsp2, t_wall_src, exact_src).get_elem(xg_y_psel_idx);
+  const WilsonMatrix wm1_x_tsnk = contract_field_detail::get_sel_elem_host(
+      get_prop(wsp1, t_wall_snk, exact_snk), xg_x_idx);
+  const WilsonMatrix wm2_y_tsrc = contract_field_detail::get_psel_elem_host(
+      get_psel_prop(wsp2, t_wall_src, exact_src), xg_y_psel_idx);
   const WilsonMatrix wm1_tsnk_x =
       gamma5 * (WilsonMatrix)matrix_adjoint(wm1_x_tsnk) * gamma5;
   const WilsonMatrix wm3_tsrc_tsnk =
@@ -413,6 +477,8 @@ inline void contract_meson_vv_meson_unshifted(
   SelectedFieldT<ComplexD>& meson_vv_meson_forward = meson_vv_meson[0];
   SelectedFieldT<ComplexD>& meson_vv_meson_backward = meson_vv_meson[1];
   const Int yt = xg_y[3];
+  HostFieldRead<SelProp> prop4_host(prop4_x_y);
+  const SelProp& prop4_h = prop4_host.get();
 #pragma omp parallel for
   for (Long idx = 0; idx < fsel.n_elems; ++idx) {
     const Long xg_x_idx = idx;
@@ -429,7 +495,7 @@ inline void contract_meson_vv_meson_unshifted(
       t_src = mod(xt - tsep, total_site[3]);
       t_snk = mod(yt + tsep, total_site[3]);
     }
-    const WilsonMatrix& wm4_x_y = prop4_x_y.get_elem(idx);
+    const WilsonMatrix& wm4_x_y = prop4_h.get_elem(idx);
     Vector<ComplexD> vf = meson_vv_meson_forward.get_elems(idx);
     Vector<ComplexD> vb = meson_vv_meson_backward.get_elems(idx);
     contract_meson_vv_meson_unshifted_acc_x(vf, 1.0, wsp1, wsp2, wsp3, wm4_x_y,
@@ -489,6 +555,9 @@ inline void contract_chvp(SelectedFieldT<ComplexD>& chvp,
   Qassert(fsel.n_elems == prop1_x_y.n_elems);
   Qassert(fsel.n_elems == prop2_x_y.n_elems);
   const Int multiplicity = 8 * 8;
+  ensure_acc(chvp);
+  ensure_acc(prop1_x_y);
+  ensure_acc(prop2_x_y);
   chvp.init();
   chvp.init(fsel, multiplicity);
   qacc_for(idx, fsel.n_elems, {
@@ -526,6 +595,9 @@ inline void contract_chvp_16(FieldM<ComplexD, 16>& chvp,
   Qassert(is_matching_geo(geo, prop2_x_y.geo()));
   Qassert(prop1_x_y.geo().is_only_local);
   Qassert(prop2_x_y.geo().is_only_local);
+  ensure_acc(static_cast<const FieldT<ComplexD>&>(chvp));
+  ensure_acc(static_cast<const FieldT<WilsonMatrix>&>(prop1_x_y));
+  ensure_acc(static_cast<const FieldT<WilsonMatrix>&>(prop2_x_y));
   chvp.init();
   chvp.init(geo);
   set_zero(chvp);
@@ -589,28 +661,33 @@ inline void contract_meson_chvp_acc(
     mchvp.init(geo);
     set_zero(mchvp);
   }
+  FieldT<ComplexD>& mchvp_base = mchvp;
+  HostFieldRead<FieldT<ComplexD>> chvp_host(chvp_3_4);
+  const FieldT<ComplexD>& chvp_h = chvp_host.get();
+  with_host_field(mchvp_base, [&](FieldT<ComplexD>& mchvp_h) {
 #pragma omp parallel for
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    const Coordinate xl = geo.coordinate_from_index(index);
-    const Coordinate xg = geo.coordinate_g_from_l(xl);
-    const Int yt = 0;
-    const Int xt = xg[3];
-    Int t_src, t_snk;
-    if (smod(xt - yt, total_site[3]) >= 0) {
-      t_src = mod(yt - tsep, total_site[3]);
-      t_snk = mod(xt + tsep, total_site[3]);
-    } else {
-      t_src = mod(xt - tsep, total_site[3]);
-      t_snk = mod(yt + tsep, total_site[3]);
+    for (Long index = 0; index < geo.local_volume(); ++index) {
+      const Coordinate xl = geo.coordinate_from_index(index);
+      const Coordinate xg = geo.coordinate_g_from_l(xl);
+      const Int yt = 0;
+      const Int xt = xg[3];
+      Int t_src, t_snk;
+      if (smod(xt - yt, total_site[3]) >= 0) {
+        t_src = mod(yt - tsep, total_site[3]);
+        t_snk = mod(xt + tsep, total_site[3]);
+      } else {
+        t_src = mod(xt - tsep, total_site[3]);
+        t_snk = mod(yt + tsep, total_site[3]);
+      }
+      const array<int, 2> idx = make_array<int>(t_snk, t_src);
+      const ComplexD mss = lat_data_get_const(ld_meson_snk_src_1_2, idx)[0];
+      Vector<ComplexD> fv = mchvp_h.get_elems(xl);
+      const ConstVector<ComplexD> fv0 = chvp_h.get_elems_const(xl);
+      for (Int m = 0; m < multiplicity; ++m) {
+        fv[m] += mss * fv0[m];
+      }
     }
-    const array<int, 2> idx = make_array<int>(t_snk, t_src);
-    const ComplexD mss = lat_data_get_const(ld_meson_snk_src_1_2, idx)[0];
-    Vector<ComplexD> fv = mchvp.get_elems(xl);
-    const ConstVector<ComplexD> fv0 = chvp_3_4.get_elems_const(xl);
-    for (Int m = 0; m < multiplicity; ++m) {
-      fv[m] += mss * fv0[m];
-    }
-  }
+  });
 }
 
 }  // namespace qlat

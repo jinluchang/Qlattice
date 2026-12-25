@@ -23,21 +23,21 @@ import numpy as np
 
 class q:
     from qlat import (
-        timer,
         Coordinate,
-        Geometry,
-        mk_xg_field,
-        PointsSelection,
         GaugeField,
-        gf_evolve,
         GaugeMomentum,
-        set_gm_force,
-        glb_sum_double,
-        get_fname,
-        metropolis_accept,
+        Geometry,
+        PointsSelection,
         displayln_info,
-        gm_hamilton_node,
+        get_fname,
+        gf_evolve,
         gf_hamilton_node,
+        glb_sum_double,
+        gm_hamilton_node,
+        metropolis_accept,
+        mk_xg_field,
+        set_gm_force,
+        timer,
     )
 
 ### -------------------------------------------------------------------
@@ -69,7 +69,9 @@ def mk_field_truncated(field, *, t_start, t_end):
     node_site_trunc = geo_trunc.node_site
     coor_node = geo.coor_node
     current_field = field.copy()
-    xg0_arr = np.asarray(q.mk_xg_field(geo)).reshape(-1, 4)
+    # Copy the coordinate field so no qlat Field view stays pinned across the
+    # loop's shift() compute below.
+    xg0_arr = np.array(q.mk_xg_field(geo), copy=True).reshape(-1, 4)
     total_site_arr = np.asarray(total_site.to_numpy(), dtype=np.int32)
     shift_arr = np.asarray(shift.to_numpy(), dtype=np.int32)
     field_trunc_arr = np.asarray(field_trunc)
@@ -90,8 +92,13 @@ def mk_field_truncated(field, *, t_start, t_end):
                 xl[1] + node_site_trunc[1] * (xl[2] + node_site_trunc[2] * xl3)
             )
             field_trunc_arr[index_trunc] = current_field_arr[index]
+        # Release the current-shift host view before shift(): the C++ shift
+        # calls ensure_acc() on its source (which shares current_field's C++
+        # slot) and would raise BufferError while a view pins that slot.
+        del current_field_arr
         if i_shift < n_shift - 1:
             current_field = current_field.shift(shift)
+    del field_trunc_arr, xg0_arr
     return field_trunc
 
 @q.timer
@@ -109,11 +116,14 @@ def mk_gf_truncated(gf, *, t_center, t_half, t_size_divisor=1):
     gf_trunc = mk_field_truncated(gf, t_start=t_start, t_end=t_end)
     geo_trunc = gf_trunc.geo
     gf_arr = np.asarray(gf_trunc)
-    xg_arr = np.asarray(q.mk_xg_field(geo_trunc)).reshape(-1, 4)
+    xg_arr = np.array(q.mk_xg_field(geo_trunc), copy=True).reshape(-1, 4)
     mask = np.zeros((geo_trunc.local_volume, 4), dtype=bool)
     mask[xg_arr[:, 3] >= 2 * t_half + 1, :] = True
     mask[xg_arr[:, 3] == 2 * t_half, 3] = True
     gf_arr[mask] = 0
+    # Release the host views before returning so the caller can pass
+    # gf_trunc to C++ compute (which may relocate it to Acc).
+    del gf_arr, xg_arr
     return gf_trunc, t_start, t_size_trunc
 
 @q.timer
@@ -205,12 +215,17 @@ def mk_gf_truncated_evolve(
     geo_trunc = gf_trunc.geo
     gf_arr = np.asarray(gf_trunc)
     assert gf_arr.shape == (geo_trunc.local_volume, 4, 3, 3)
-    xg_arr = np.asarray(q.mk_xg_field(geo_trunc)).reshape(-1, 4)
+    xg_arr = np.array(q.mk_xg_field(geo_trunc), copy=True).reshape(-1, 4)
     eye3 = np.eye(3, dtype=gf_arr.dtype)
     mask = np.zeros((geo_trunc.local_volume, 4), dtype=bool)
     mask[xg_arr[:, 3] >= t_size_trunc_valid, :] = True
     mask[xg_arr[:, 3] == t_size_trunc_valid - 1, 3] = True
     gf_arr[mask] = eye3
+    # Keep only plain numpy selectors (not a pinned Field view) across the
+    # HMC loop: the masked HMC compute relocates gf_trunc to Acc, and a live
+    # numpy view of gf_trunc would make that set_mem_type raise BufferError.
+    anti_periodic_t_links = xg_arr[:, 3] == t_size_trunc - 1
+    del gf_arr, xg_arr
     rs_hmc = rs.split("mk_gf_truncated_evolve-hmc")
     for traj in range(num_traj):
         run_hmc_pure_gauge_masked(
@@ -223,7 +238,9 @@ def mk_gf_truncated_evolve(
             md_time=md_time,
         )
     # Anti-periodic boundary condition: multiply -1 to the last time slice time direction links
-    gf_arr[xg_arr[:, 3] == t_size_trunc - 1, 3] *= -1
+    gf_arr = np.asarray(gf_trunc)
+    gf_arr[anti_periodic_t_links, 3] *= -1
+    del gf_arr, anti_periodic_t_links
     return gf_trunc, t_start, t_size_trunc
 
 @q.timer
@@ -235,6 +252,7 @@ def mk_selected_points_truncated(sp, *, idx_start, idx_end):
     np.asarray(psel_sub)[:] = np.asarray(sp.psel)[idx_start:idx_end]
     from .field import SelectedPoints
     from .propagator import PselProp
+    #
     if isinstance(sp, PselProp):
         sp_trunc = PselProp(psel_sub, sp.multiplicity)
     else:
@@ -329,6 +347,10 @@ def run_hmc_pure_gauge_masked(
     gm.set_rand(rs.split("set_rand_gauge_momentum"), 1.0)
     gm_arr = np.asarray(gm)
     gm_arr[~mask] = 0.0
+    # Release the momentum host view before the HMC compute: the integrator
+    # calls ensure_acc(gm), which relocates a Cpu field to Acc and raises
+    # BufferError while a numpy view pins its C++ slot.
+    del gm_arr
     delta_h = run_hmc_evolve_pure_gauge_masked(gm, gf0, ga, n_step, mask, md_time)
     q.metropolis_accept(delta_h, traj, rs.split("metropolis_accept"))
     gf0_arr = np.asarray(gf0)
@@ -336,6 +358,8 @@ def run_hmc_pure_gauge_masked(
     assert (gf0_arr[~mask] == gf_orig_arr[~mask]).all(), (
         "non-masked gf links should be unchanged"
     )
+    # Drop the comparison views before gf.assign(gf0) (C++ metadata op).
+    del gf0_arr, gf_orig_arr
     q.displayln_info(f"{fname}: update gf (traj={traj})")
     gf.assign(gf0)
     return delta_h

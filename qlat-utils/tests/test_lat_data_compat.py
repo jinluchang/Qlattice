@@ -627,7 +627,12 @@ class TestStaticConformance(QlatUtilsTestCase):
             "info = other.info;\n"
             "    if (res.get_memory_index() < 0) {\n"
             "      res.resize(other.res.size(), MemType::Cpu);\n"
+            "    } else if (res.get_mem_type() != MemType::Cpu) {\n"
+            "      // LatData payloads are host-only Cpu storage.\n"
+            "      res.set_mem_type(MemType::Cpu);\n"
             "    }\n"
+            "    // Deep copy preserves the destination Cpu type and stages a legacy\n"
+            "    // non-Cpu source from its host side.\n"
             "    res = other.res;",
             lat_data_impl,
         )

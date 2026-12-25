@@ -13,14 +13,18 @@ void gf_wilson_line_no_comm(FieldT<ColorMatrix>& wilson_line_field,
 // 0 <= wilson_line_field_m < wilson_line_field.multiplicity
 {
   TIMER("gf_wilson_line_no_comm")
-  const Geometry& geo = wilson_line_field.geo();
   const Int multiplicity = wilson_line_field.multiplicity;
-  Qassert(check_matching_geo(geo, gf_ext.geo()));
+  Qassert(check_matching_geo(wilson_line_field.geo(), gf_ext.geo()));
   Qassert(0 <= wilson_line_field_m and wilson_line_field_m < multiplicity);
-  qthread_for(index, geo.local_volume(), {
-    const Coordinate xl = geo.coordinate_from_index(index);
-    Vector<ColorMatrix> v = wilson_line_field.get_elems(xl);
-    v[wilson_line_field_m] = gf_wilson_line_no_comm(gf_ext, xl, path);
+  HostFieldRead<GaugeField> gf_ext_read(gf_ext);
+  const GaugeField& gf_ext_c = gf_ext_read.get();
+  with_host_field(wilson_line_field, [&](FieldT<ColorMatrix>& wlf) {
+    const Geometry& geo = wlf.geo();
+    qthread_for(index, geo.local_volume(), {
+      const Coordinate xl = geo.coordinate_from_index(index);
+      Vector<ColorMatrix> v = wlf.get_elems(xl);
+      v[wilson_line_field_m] = gf_wilson_line_no_comm(gf_ext_c, xl, path);
+    });
   });
 }
 
@@ -33,14 +37,19 @@ void gf_wilson_line_no_comm(FieldT<ColorMatrix>& wilson_line_field,
 // 0 <= wilson_line_field_m < wilson_line_field.multiplicity
 {
   TIMER("gf_wilson_line_no_comm")
-  const Geometry& geo = wilson_line_field.geo();
   const Int multiplicity = wilson_line_field.multiplicity;
-  Qassert(check_matching_geo(geo, gf_ext.geo()));
+  Qassert(check_matching_geo(wilson_line_field.geo(), gf_ext.geo()));
   Qassert(0 <= wilson_line_field_m and wilson_line_field_m < multiplicity);
-  qthread_for(index, geo.local_volume(), {
-    const Coordinate xl = geo.coordinate_from_index(index);
-    Vector<ColorMatrix> v = wilson_line_field.get_elems(xl);
-    v[wilson_line_field_m] = gf_wilson_line_no_comm(gf_ext, xl, path, path_n);
+  HostFieldRead<GaugeField> gf_ext_read(gf_ext);
+  const GaugeField& gf_ext_c = gf_ext_read.get();
+  with_host_field(wilson_line_field, [&](FieldT<ColorMatrix>& wlf) {
+    const Geometry& geo = wlf.geo();
+    qthread_for(index, geo.local_volume(), {
+      const Coordinate xl = geo.coordinate_from_index(index);
+      Vector<ColorMatrix> v = wlf.get_elems(xl);
+      v[wilson_line_field_m] =
+          gf_wilson_line_no_comm(gf_ext_c, xl, path, path_n);
+    });
   });
 }
 
@@ -54,41 +63,47 @@ void set_g_rand_anti_hermitian_matrix_field(FieldT<ColorMatrix>& fc,
 //  exp[- Tr(mat^2)/(2 sigma**2)]
 {
   TIMER("set_g_rand_anti_hermitian_matrix_field");
-  const Geometry& geo = fc.geo();
+  // Host-only random fill: preserve mem type and stage Cpu.
+  with_host_field(fc, [&](FieldT<ColorMatrix>& fc_h) {
+    const Geometry& geo = fc_h.geo();
 #pragma omp parallel for
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    const Coordinate xl = geo.coordinate_from_index(index);
-    const Coordinate xg = geo.coordinate_g_from_l(xl);
-    const Long gindex = geo.g_index_from_g_coordinate(xg);
-    RngState rsi(rs, gindex);
-    Vector<ColorMatrix> v = fc.get_elems(xl);
-    for (Int m = 0; m < (int)v.size(); ++m) {
-      v[m] = make_g_rand_anti_hermitian_matrix(rsi, sigma);
+    for (Long index = 0; index < geo.local_volume(); ++index) {
+      const Coordinate xl = geo.coordinate_from_index(index);
+      const Coordinate xg = geo.coordinate_g_from_l(xl);
+      const Long gindex = geo.g_index_from_g_coordinate(xg);
+      RngState rsi(rs, gindex);
+      Vector<ColorMatrix> v = fc_h.get_elems(xl);
+      for (Int m = 0; m < (int)v.size(); ++m) {
+        v[m] = make_g_rand_anti_hermitian_matrix(rsi, sigma);
+      }
     }
-  }
+  });
 }
 
 void set_g_rand_color_matrix_field(FieldT<ColorMatrix>& fc, const RngState& rs,
                                    const double sigma, const Int n_step)
 {
   TIMER("set_g_rand_color_matrix_field");
-  const Geometry& geo = fc.geo();
+  // Host-only random fill: preserve mem type and stage Cpu.
+  with_host_field(fc, [&](FieldT<ColorMatrix>& fc_h) {
+    const Geometry& geo = fc_h.geo();
 #pragma omp parallel for
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    const Coordinate xl = geo.coordinate_from_index(index);
-    const Coordinate xg = geo.coordinate_g_from_l(xl);
-    const Long gindex = geo.g_index_from_g_coordinate(xg);
-    RngState rsi(rs, gindex);
-    Vector<ColorMatrix> v = fc.get_elems(xl);
-    for (Int m = 0; m < (int)v.size(); ++m) {
-      v[m] =
-          make_color_matrix_exp(make_g_rand_anti_hermitian_matrix(rsi, sigma));
-      for (Int k = 1; k < n_step; ++k) {
-        v[m] *= make_color_matrix_exp(
+    for (Long index = 0; index < geo.local_volume(); ++index) {
+      const Coordinate xl = geo.coordinate_from_index(index);
+      const Coordinate xg = geo.coordinate_g_from_l(xl);
+      const Long gindex = geo.g_index_from_g_coordinate(xg);
+      RngState rsi(rs, gindex);
+      Vector<ColorMatrix> v = fc_h.get_elems(xl);
+      for (Int m = 0; m < (int)v.size(); ++m) {
+        v[m] = make_color_matrix_exp(
             make_g_rand_anti_hermitian_matrix(rsi, sigma));
+        for (Int k = 1; k < n_step; ++k) {
+          v[m] *= make_color_matrix_exp(
+              make_g_rand_anti_hermitian_matrix(rsi, sigma));
+        }
       }
     }
-  }
+  });
 }
 
 void set_local_current_from_props(FieldM<WilsonMatrix, 4>& cf,
@@ -101,19 +116,26 @@ void set_local_current_from_props(FieldM<WilsonMatrix, 4>& cf,
   Qassert(geo == geo_resize(prop2.geo()));
   const array<SpinMatrix, 4>& gammas = SpinMatrixConstants::get_cps_gammas();
   const SpinMatrix& gamma5 = SpinMatrixConstants::get_gamma5();
-  cf.init(geo);
+  // Host-only loop: preserve cf's type and stage Cpu views of the inputs.
+  HostFieldRead<Propagator4d> prop1_read(prop1);
+  const Propagator4d& prop1_c = prop1_read.get();
+  HostFieldRead<Propagator4d> prop2_read(prop2);
+  const Propagator4d& prop2_c = prop2_read.get();
+  with_host_field(cf, [&](FieldM<WilsonMatrix, 4>& cf_h) {
+    cf_h.init(geo);
 #pragma omp parallel for
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    const Coordinate xl = geo.coordinate_from_index(index);
-    const WilsonMatrix& m1 = prop1.get_elem(xl);
-    const WilsonMatrix& m2 = prop2.get_elem(xl);
-    Vector<WilsonMatrix> v = cf.get_elems(xl);
-    const WilsonMatrix m2rev =
-        gamma5 * (WilsonMatrix)matrix_adjoint(m2) * gamma5;
-    for (Int m = 0; m < 4; ++m) {
-      v[m] = m2rev * gammas[m] * m1;
+    for (Long index = 0; index < geo.local_volume(); ++index) {
+      const Coordinate xl = geo.coordinate_from_index(index);
+      const WilsonMatrix& m1 = prop1_c.get_elem(xl);
+      const WilsonMatrix& m2 = prop2_c.get_elem(xl);
+      Vector<WilsonMatrix> v = cf_h.get_elems(xl);
+      const WilsonMatrix m2rev =
+          gamma5 * (WilsonMatrix)matrix_adjoint(m2) * gamma5;
+      for (Int m = 0; m < 4; ++m) {
+        v[m] = m2rev * gammas[m] * m1;
+      }
     }
-  }
+  });
 }
 
 double coordinate_distance_from_wilson_line(
@@ -256,33 +278,40 @@ void set_multiply_simple_wilson_line_field_partial_comm(
 // wlf will be initialized
 {
   TIMER("set_multiply_simple_wilson_line_field_partial_comm");
-  const Geometry geo = geo_resize(gf1.geo());
   Qassert(&wlf != &wlf1);
-  wlf.init(geo);
-  for (size_t i = 0; i < path.size(); ++i) {
-    const Int dir = path[i];
-    Qassert(-DIMN <= dir && dir < DIMN);
-    refresh_expanded_1(wlf1);
+  // Host-only loop: preserve the field types and stage Cpu around the loop.
+  HostFieldRead<GaugeField> gf1_read(gf1);
+  const GaugeField& gf1_c = gf1_read.get();
+  const Geometry geo = geo_resize(gf1_c.geo());
+  with_host_field(wlf, [&](FieldM<ColorMatrix, 1>& wlf_h) {
+    with_host_field(wlf1, [&](FieldM<ColorMatrix, 1>& wlf1_h) {
+      wlf_h.init(geo);
+      for (size_t i = 0; i < path.size(); ++i) {
+        const Int dir = path[i];
+        Qassert(-DIMN <= dir && dir < DIMN);
+        refresh_expanded_1(wlf1_h);
 #pragma omp parallel for
-    for (Long index = 0; index < geo.local_volume(); ++index) {
-      Coordinate xl = geo.coordinate_from_index(index);
-      ColorMatrix& l1 = wlf.get_elem(xl);
-      if (0 <= dir) {
-        xl[dir] -= 1;
-        const ColorMatrix& link = gf1.get_elem(xl, dir);
-        const ColorMatrix& l0 = wlf1.get_elem(xl);
-        l1 = l0 * link;
-      } else {
-        const ColorMatrix& link = gf1.get_elem(xl, -dir - 1);
-        xl[-dir - 1] += 1;
-        const ColorMatrix& l0 = wlf1.get_elem(xl);
-        l1 = l0 * matrix_adjoint(link);
+        for (Long index = 0; index < geo.local_volume(); ++index) {
+          Coordinate xl = geo.coordinate_from_index(index);
+          ColorMatrix& l1 = wlf_h.get_elem(xl);
+          if (0 <= dir) {
+            xl[dir] -= 1;
+            const ColorMatrix& link = gf1_c.get_elem(xl, dir);
+            const ColorMatrix& l0 = wlf1_h.get_elem(xl);
+            l1 = l0 * link;
+          } else {
+            const ColorMatrix& link = gf1_c.get_elem(xl, -dir - 1);
+            xl[-dir - 1] += 1;
+            const ColorMatrix& l0 = wlf1_h.get_elem(xl);
+            l1 = l0 * matrix_adjoint(link);
+          }
+        }
+        if (i != path.size() - 1) {
+          wlf1_h = wlf_h;
+        }
       }
-    }
-    if (i != path.size() - 1) {
-      wlf1 = wlf;
-    }
-  }
+    });
+  });
 }
 
 void set_multiply_wilson_line_field_partial_comm(
@@ -351,6 +380,10 @@ void set_left_expanded_gauge_field(GaugeField& gf1, const GaugeField& gf)
   const Coordinate expansion_left(1, 1, 1, 1);
   const Coordinate expansion_right(0, 0, 0, 0);
   const Geometry geo1 = geo_resize(gf.geo(), expansion_left, expansion_right);
+  // Cheap expansion: a fresh output adopts the source memory type.
+  if (not gf1.initialized) {
+    gf1.set_mem_type(gf.get_mem_type());
+  }
   gf1.init(geo1);
   Qassert(gf1.geo() == geo1);
   gf1 = gf;

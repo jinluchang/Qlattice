@@ -586,7 +586,8 @@ void test_mem_type_default_and_isolation()
   box<Geometry> value_box(geo);
   require(value_box.get_mem_type() == MemType::Both,
           "box<Geometry> value constructor defaults to MemType::Both");
-  require(value_box().eo == geo.eo, "box<Geometry> value constructor copies value");
+  require(value_box().eo == geo.eo,
+          "box<Geometry> value constructor copies value");
   vector<RealD> default_vector;
   require(default_vector.get_mem_type() == get_default_mem_type(),
           "vector payload keeps get_default_mem_type()");
@@ -823,11 +824,11 @@ void test_geometry_box_both_lifecycle()
   require(cache_box.get_mem_type() == MemType::Both,
           "get_geo_cache_resize forces target box Both");
   box<Geometry> non_both(geo, MemType::Cpu);
-  set_geo_box(non_both, geo, MemType::Uvm);
+  set_geo_box(non_both, geo, MemType::Acc);
   require(non_both.get_mem_type() == MemType::Both,
           "set_geo_box forces target box Both");
   box<Geometry> swap_a(geo, MemType::Cpu);
-  box<Geometry> swap_b(geo, MemType::Uvm);
+  box<Geometry> swap_b(geo, MemType::Acc);
   swap_geo_boxes(swap_a, swap_b);
   require(swap_a.get_mem_type() == MemType::Both and
               swap_b.get_mem_type() == MemType::Both,

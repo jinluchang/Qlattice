@@ -19,6 +19,9 @@ PointsSelection mk_tslice_points_selection(const Coordinate& total_site,
     psel[idx] = xg_all;
     psel[idx][t_dir] = idx;
   });
+  // Host-built selection metadata: publish to the device side of the dual
+  // Both container on CUDA/HIP (no-op on CPU-only builds).
+  psel.sync_to_acc();
   return psel;
 }
 
@@ -64,6 +67,7 @@ PointsSelection mk_random_points_selection(const Coordinate& total_site,
     }
   }
   if (psel[num - 1] != Coordinate(-1, -1, -1, -1)) {
+    psel.sync_to_acc();
     return psel;
   } else {
     displayln_info(
@@ -85,12 +89,15 @@ void set_psel_full(PointsSelection& psel, const Geometry& geo)
     const Coordinate xg = geo.coordinate_g_from_l(xl);
     psel[index] = xg;
   });
+  // qacc_for writes the Acc side of the dual Both metadata on CUDA/HIP.
+  psel.sync_to_cpu();
 }
 
 void lat_data_from_points_selection(LatDataT<Int>& ld,
                                     const PointsSelection& psel)
 {
   TIMER("lat_data_from_points_selection");
+  HostReadView<Coordinate> psel_xgs(psel.xgs);
   Long n_points = psel.size();
   LatDim dim;
   dim.name = "idx";
@@ -106,7 +113,7 @@ void lat_data_from_points_selection(LatDataT<Int>& ld,
     v[mu] = psel.total_site[mu];
   }
   for (Long idx = 0; idx < (Long)psel.size(); ++idx) {
-    const Coordinate& c = psel[idx];
+    const Coordinate& c = psel_xgs[idx];
     Vector<Int> v = lat_data_get(ld, make_array<Int>(idx + 1));
     for (Int mu = 0; mu < 4; ++mu) {
       v[mu] = c[mu];
@@ -140,6 +147,7 @@ void points_selection_from_lat_data(PointsSelection& psel,
       c[mu] = v[mu];
     }
   }
+  psel.sync_to_acc();
 }
 
 void lat_data_from_points_selection(LatData& ld, const PointsSelection& psel)
@@ -164,10 +172,11 @@ static void save_points_selection_txt(const PointsSelection& psel,
   TIMER_VERBOSE("save_points_selection_txt");
   qassert(ends_with(path, ".txt"));
   qassert(psel.points_dist_type == PointsDistType::Global);
+  HostReadView<Coordinate> psel_xgs(psel.xgs);
   QFile qfile = qfopen(path + ".partial", "w");
   qfprintf(qfile, "%ld\n", (Long)psel.size());
   for (Long i = 0; i < (Long)psel.size(); ++i) {
-    const Coordinate& c = psel[i];
+    const Coordinate& c = psel_xgs[i];
     qfprintf(qfile, "%5ld    %3d %3d %3d %3d\n", i, c[0], c[1], c[2], c[3]);
   }
   qfclose(qfile);
@@ -232,6 +241,7 @@ static PointsSelection load_points_selection_txt(const std::string& path)
       qassert(false);
     }
   }
+  psel.sync_to_acc();
   return psel;
 }
 
@@ -268,10 +278,12 @@ PointsSelection load_points_selection_info(const std::string& path)
 
 crc32_t crc32_par(const PointsSelection& psel)
 {
-  PointsSelection psel_ec;
-  psel_ec = psel;
-  to_from_big_endian(get_data(psel_ec.xgs), true);
-  return crc32_par(get_data_const(psel_ec.xgs));
+  // Host-only checksum: stage the selection metadata into an owned Cpu copy so
+  // the source container's memory type (Both/Acc/Cpu) is preserved and no raw
+  // read depends on a particular side being allocated.
+  vector<Coordinate> xgs_cpu = stage_cpu_copy(psel.xgs);
+  to_from_big_endian(get_data(xgs_cpu), true);
+  return crc32_par(get_data_const(xgs_cpu));
 }
 
 void set_sqrt_field(SelectedPointsT<RealD>& sp, const SelectedPointsT<RealD>& sp1)
@@ -280,12 +292,16 @@ void set_sqrt_field(SelectedPointsT<RealD>& sp, const SelectedPointsT<RealD>& sp
   const Long n_points = sp1.n_points;
   const Int multiplicity = sp1.multiplicity;
   sp.init(n_points, multiplicity, sp1.points_dist_type);
-  qthread_for(idx, n_points, {
-    const ConstVector<RealD> spv1 = sp1.get_elems_const(idx);
-    Vector<RealD> spv = sp.get_elems(idx);
-    for (Int m = 0; m < multiplicity; ++m) {
-      spv[m] = std::sqrt(spv1[m]);
-    }
+  // Host-only op: preserve container memory types and stage Cpu.
+  HostFieldRead<SelectedPointsT<RealD>> sp1_view(sp1);
+  with_host_field(sp, [&](SelectedPointsT<RealD>& sp_host) {
+    qthread_for(idx, n_points, {
+      const ConstVector<RealD> spv1 = sp1_view.get().get_elems_const(idx);
+      Vector<RealD> spv = sp_host.get_elems(idx);
+      for (Int m = 0; m < multiplicity; ++m) {
+        spv[m] = std::sqrt(spv1[m]);
+      }
+    });
   });
 }
 

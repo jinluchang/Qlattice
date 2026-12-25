@@ -19,16 +19,15 @@ namespace qlat
 {
 
 struct ga_M {
-  ////ComplexT<double> g[4];
-  ////int ind[4];
+  // Fixed-size POD members: qacc kernels capture and index the gamma table on
+  // the device side on CUDA/HIP builds, where a host qlat::vector payload
+  // cannot be dereferenced.  Keeping the record trivially copyable also lets
+  // device lambdas capture it by value without a host-only copy constructor.
+  Complexq g[4];
+  Int ind[4];
 
-  qlat::vector<Complexq> g;
-  qlat::vector<Int> ind;
-
-  ga_M()
+  qacc ga_M()
   {
-    g.resize(4);
-    ind.resize(4);
     for (Int i = 0; i < 4; i++) {
       g[i] = 0.0;
       ind[i] = 0;
@@ -88,23 +87,7 @@ struct ga_M {
   //  vp.ind.is_copy = true;
   //}
 
-  ga_M(const ga_M& vp) { *this = vp; }
-
-  ////ga_M(const ga_M&) = default;
-  ////const ga_M(const ga_M&) = default;
-
   inline void print();
-
-  const ga_M& operator=(const ga_M& vp)
-  {
-    g.resize(4);
-    ind.resize(4);
-    for (Int i = 0; i < 4; i++) {
-      g[i] = vp.g[i];
-      ind[i] = vp.ind[i];
-    }
-    return *this;
-  }
 
   qacc ga_M operator*(const ga_M& src)
   {
@@ -352,8 +335,8 @@ inline void get_g_pointer(std::vector<ga_M>& gL,
   gP.resize(gL.size());
   iP.resize(gL.size());
   for (unsigned int i = 0; i < gL.size(); i++) {
-    gP[i] = gL[i].g.data();
-    iP[i] = gL[i].ind.data();
+    gP[i] = gL[i].g;
+    iP[i] = gL[i].ind;
   }
 }
 

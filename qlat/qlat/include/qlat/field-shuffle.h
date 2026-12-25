@@ -204,15 +204,55 @@ void shuffle_field_pack_recv(
   }
 }
 
+namespace shuffle_host_detail
+{  //
+
+inline MemType shuffle_mem_type(const MemType mem_type)
+// Memory type of a cheap shuffle output / in-place destination: an explicit
+// Acc source/target stays Acc; everything else (Cpu, and legacy Uvm/Both/
+// Comm labels) resolves to Cpu.  This keeps cheap shuffles host-side and
+// never allocates new Uvm or Comm storage.
+{
+  return mem_type == MemType::Acc ? MemType::Acc : MemType::Cpu;
+}
+
+template <typename M>
+Vector<M> make_read_vector(const vector<M>& field, vector<M>& staged)
+// Host-visible read-only view of a field payload for the pack/unpack host
+// helpers.  Cpu/Uvm/Comm (and Both after sync_to_cpu) are aliased; Acc is
+// staged into an owned Cpu copy in `staged`; `field` is never changed.
+{
+  const MemType mem_type = field.get_mem_type();
+  // On CPU-only builds an explicit Acc label still has a host payload, so use
+  // the field.h predicate that treats it as host-accessible there.
+  if (field_memory_detail::is_host_accessible_payload(mem_type)) {
+    if (is_both_dual_mem_type(mem_type)) {
+      field.sync_to_cpu();
+    }
+    return get_data(field);
+  }
+  staged = stage_cpu_copy(field);
+  return get_data(staged);
+}
+
+}  // namespace shuffle_host_detail
+
 template <typename M>
 void shuffle_field(std::vector<FieldT<M>>& fs, const FieldT<M>& f,
                    const ShufflePlan& sp)
 {
   qassert(is_initialized(sp));
   if (is_no_shuffle(sp)) {
+    const MemType out_mem_type =
+        shuffle_host_detail::shuffle_mem_type(f.get_mem_type());
     clear(fs);
     fs.resize(1);
     fs[0] = f;
+    // Cheap shuffle outputs adopt the source type, but a legacy Uvm/Both/
+    // Comm label falls back to Cpu (never allocate legacy Uvm storage).
+    if (fs[0].get_mem_type() != out_mem_type) {
+      fs[0].set_mem_type(out_mem_type);
+    }
     return;
   }
   SYNC_NODE();
@@ -234,9 +274,14 @@ void shuffle_field(std::vector<FieldT<M>>& fs, const FieldT<M>& f,
   clear(fs);
   const Long total_bytes = sp.scp.global_comm_size * multiplicity * sizeof(M);
   timer.flops += total_bytes;
+  // The pack/unpack helpers read/write host pointers: read-only Acc inputs
+  // are staged into an owned Cpu copy (source untouched), Both is read on
+  // its host side after sync_to_cpu.
+  vector<M> f_cpu;
+  const Vector<M> fdata = shuffle_host_detail::make_read_vector(f.field, f_cpu);
   vector<M> send_buffer(sp.scp.total_send_size * multiplicity, MemType::Comm);
-  shuffle_field_pack_send(get_data(send_buffer), get_data(f),
-                          sp.send_pack_infos, multiplicity);
+  shuffle_field_pack_send(get_data(send_buffer), fdata, sp.send_pack_infos,
+                          multiplicity);
   vector<M> recv_buffer(sp.scp.total_recv_size * multiplicity, MemType::Comm);
   shuffle_field_comm(get_data(recv_buffer), get_data(send_buffer), sp.scp,
                      multiplicity);
@@ -251,6 +296,13 @@ void shuffle_field(std::vector<FieldT<M>>& fs, const FieldT<M>& f,
   }
   shuffle_field_unpack_recv(fsdata, get_data(recv_buffer), sp.recv_pack_infos,
                             multiplicity);
+  const MemType out_mem_type =
+      shuffle_host_detail::shuffle_mem_type(f.get_mem_type());
+  for (size_t i = 0; i < fs.size(); ++i) {
+    if (fs[i].get_mem_type() != out_mem_type) {
+      fs[i].set_mem_type(out_mem_type);
+    }
+  }
   SYNC_NODE();
 }
 
@@ -263,8 +315,15 @@ void shuffle_field_back(FieldT<M>& f, const std::vector<FieldT<M>>& fs,
   if (is_no_shuffle(sp)) {
     qassert(fs.size() == 1);
     qassert(is_initialized(fs[0]));
+    // In-place target keeps its type (explicit Acc stays Acc; legacy
+    // Uvm/Both/Comm targets normalize to Cpu).
+    const MemType dst_mem_type =
+        shuffle_host_detail::shuffle_mem_type(f.get_mem_type());
     f.init();
     f = fs[0];
+    if (f.get_mem_type() != dst_mem_type) {
+      f.set_mem_type(dst_mem_type);
+    }
     return;
   }
   SYNC_NODE();
@@ -286,8 +345,9 @@ void shuffle_field_back(FieldT<M>& f, const std::vector<FieldT<M>>& fs,
   const Long total_bytes = sp.scp.global_comm_size * multiplicity * sizeof(M);
   timer.flops += total_bytes;
   vectorGeneric<Vector<M>> fsdata(fs.size(), MemType::Cpu);
+  std::vector<vector<M>> staged(fs.size());
   for (size_t i = 0; i < fs.size(); ++i) {
-    fsdata[i] = get_data(fs[i]);
+    fsdata[i] = shuffle_host_detail::make_read_vector(fs[i].field, staged[i]);
   }
   vector<M> recv_buffer(sp.scp.total_recv_size * multiplicity, MemType::Comm);
   shuffle_field_pack_recv(get_data(recv_buffer), fsdata, sp.recv_pack_infos,
@@ -296,20 +356,35 @@ void shuffle_field_back(FieldT<M>& f, const std::vector<FieldT<M>>& fs,
   shuffle_field_comm_back(get_data(send_buffer), get_data(recv_buffer), sp.scp,
                           multiplicity);
   clear(recv_buffer);
-  shuffle_field_unpack_send(get_data(f), get_data(send_buffer),
-                            sp.send_pack_infos, multiplicity);
+  // Write through a host view while preserving f's memory type (Both is
+  // synced back to Acc; Acc is staged through an owned Cpu copy).
+  with_host_field(f, [&](FieldT<M>& fc) {
+    shuffle_field_unpack_send(get_data(fc), get_data(send_buffer),
+                              sp.send_pack_infos, multiplicity);
+  });
+  // A cheap shuffle destination normalizes to Acc (explicit) or Cpu.
+  const MemType dst_mem_type =
+      shuffle_host_detail::shuffle_mem_type(f.get_mem_type());
+  if (f.get_mem_type() != dst_mem_type) {
+    f.set_mem_type(dst_mem_type);
+  }
   SYNC_NODE();
 }
 
 template <typename M>
-void shuffle_field(std::vector<SelectedFieldT<M>>& fs, const SelectedFieldT<M>& f,
-                   const ShufflePlan& sp)
+void shuffle_field(std::vector<SelectedFieldT<M>>& fs,
+                   const SelectedFieldT<M>& f, const ShufflePlan& sp)
 {
   qassert(is_initialized(sp));
   if (is_no_shuffle(sp)) {
+    const MemType out_mem_type =
+        shuffle_host_detail::shuffle_mem_type(f.get_mem_type());
     clear(fs);
     fs.resize(1);
     fs[0] = f;
+    if (fs[0].get_mem_type() != out_mem_type) {
+      fs[0].set_mem_type(out_mem_type);
+    }
     return;
   }
   SYNC_NODE();
@@ -330,9 +405,11 @@ void shuffle_field(std::vector<SelectedFieldT<M>>& fs, const SelectedFieldT<M>& 
   const Long total_bytes = sp.scp.global_comm_size * multiplicity * sizeof(M);
   timer.flops += total_bytes;
   qassert(sp.n_elems_send * multiplicity == (Long)f.field.size());
+  vector<M> f_cpu;
+  const Vector<M> fdata = shuffle_host_detail::make_read_vector(f.field, f_cpu);
   vector<M> send_buffer(sp.scp.total_send_size * multiplicity, MemType::Comm);
-  shuffle_field_pack_send(get_data(send_buffer), get_data(f),
-                          sp.send_pack_infos, multiplicity);
+  shuffle_field_pack_send(get_data(send_buffer), fdata, sp.send_pack_infos,
+                          multiplicity);
   vector<M> recv_buffer(sp.scp.total_recv_size * multiplicity, MemType::Comm);
   shuffle_field_comm(get_data(recv_buffer), get_data(send_buffer), sp.scp,
                      multiplicity);
@@ -347,6 +424,13 @@ void shuffle_field(std::vector<SelectedFieldT<M>>& fs, const SelectedFieldT<M>& 
   }
   shuffle_field_unpack_recv(fsdata, get_data(recv_buffer), sp.recv_pack_infos,
                             multiplicity);
+  const MemType out_mem_type =
+      shuffle_host_detail::shuffle_mem_type(f.get_mem_type());
+  for (size_t i = 0; i < fs.size(); ++i) {
+    if (fs[i].get_mem_type() != out_mem_type) {
+      fs[i].set_mem_type(out_mem_type);
+    }
+  }
   SYNC_NODE();
 }
 
@@ -360,8 +444,13 @@ void shuffle_field_back(SelectedFieldT<M>& f,
   if (is_no_shuffle(sp)) {
     qassert(fs.size() == 1);
     qassert(is_initialized(fs[0]));
+    const MemType dst_mem_type =
+        shuffle_host_detail::shuffle_mem_type(f.get_mem_type());
     f.init();
     f = fs[0];
+    if (f.get_mem_type() != dst_mem_type) {
+      f.set_mem_type(dst_mem_type);
+    }
     return;
   }
   SYNC_NODE();
@@ -381,8 +470,9 @@ void shuffle_field_back(SelectedFieldT<M>& f,
   const Long total_bytes = sp.scp.global_comm_size * multiplicity * sizeof(M);
   timer.flops += total_bytes;
   vectorGeneric<Vector<M>> fsdata(fs.size(), MemType::Cpu);
+  std::vector<vector<M>> staged(fs.size());
   for (size_t i = 0; i < fs.size(); ++i) {
-    fsdata[i] = get_data(fs[i]);
+    fsdata[i] = shuffle_host_detail::make_read_vector(fs[i].field, staged[i]);
   }
   vector<M> recv_buffer(sp.scp.total_recv_size * multiplicity, MemType::Comm);
   shuffle_field_pack_recv(get_data(recv_buffer), fsdata, sp.recv_pack_infos,
@@ -391,8 +481,16 @@ void shuffle_field_back(SelectedFieldT<M>& f,
   shuffle_field_comm_back(get_data(send_buffer), get_data(recv_buffer), sp.scp,
                           multiplicity);
   clear(recv_buffer);
-  shuffle_field_unpack_send(get_data(f), get_data(send_buffer),
-                            sp.send_pack_infos, multiplicity);
+  with_host_field(f, [&](SelectedFieldT<M>& fc) {
+    shuffle_field_unpack_send(get_data(fc), get_data(send_buffer),
+                              sp.send_pack_infos, multiplicity);
+  });
+  // A cheap shuffle destination normalizes to Acc (explicit) or Cpu.
+  const MemType dst_mem_type =
+      shuffle_host_detail::shuffle_mem_type(f.get_mem_type());
+  if (f.get_mem_type() != dst_mem_type) {
+    f.set_mem_type(dst_mem_type);
+  }
   SYNC_NODE();
 }
 
@@ -402,7 +500,12 @@ void shuffle_field(SelectedFieldT<M>& sf, const SelectedFieldT<M>& sf0,
 {
   qassert(is_initialized(sp));
   if (is_no_shuffle(sp)) {
+    const MemType out_mem_type =
+        shuffle_host_detail::shuffle_mem_type(sf0.get_mem_type());
     sf = sf0;
+    if (sf.get_mem_type() != out_mem_type) {
+      sf.set_mem_type(out_mem_type);
+    }
     return;
   }
   TIMER_VERBOSE_FLOPS("shuffle_field(sf,sf0,sp)");
@@ -423,7 +526,12 @@ void shuffle_field_back(SelectedFieldT<M>& sf, const SelectedFieldT<M>& sf0,
 {
   qassert(is_initialized(sp));
   if (is_no_shuffle(sp)) {
+    const MemType dst_mem_type =
+        shuffle_host_detail::shuffle_mem_type(sf.get_mem_type());
     sf = sf0;
+    if (sf.get_mem_type() != dst_mem_type) {
+      sf.set_mem_type(dst_mem_type);
+    }
     return;
   }
   TIMER_VERBOSE_FLOPS("shuffle_field_back(sf,sf0,sp)");
@@ -1097,60 +1205,60 @@ void field_shift(SelectedFieldT<M>& sf, FieldSelection& fsel,
       const Int multiplicity);                                                 \
                                                                                \
   QLAT_EXTERN template void shuffle_field<TYPENAME>(                           \
-      std::vector<FieldT<TYPENAME>> & fs, const FieldT<TYPENAME>& f,             \
+      std::vector<FieldT<TYPENAME>> & fs, const FieldT<TYPENAME>& f,           \
       const ShufflePlan& sp);                                                  \
                                                                                \
   QLAT_EXTERN template void shuffle_field_back<TYPENAME>(                      \
-      FieldT<TYPENAME> & f, const std::vector<FieldT<TYPENAME>>& fs,             \
+      FieldT<TYPENAME> & f, const std::vector<FieldT<TYPENAME>>& fs,           \
       const ShufflePlan& sp);                                                  \
                                                                                \
   QLAT_EXTERN template void shuffle_field<TYPENAME>(                           \
-      std::vector<SelectedFieldT<TYPENAME>> & fs,                               \
-      const SelectedFieldT<TYPENAME>& f, const ShufflePlan& sp);                \
+      std::vector<SelectedFieldT<TYPENAME>> & fs,                              \
+      const SelectedFieldT<TYPENAME>& f, const ShufflePlan& sp);               \
                                                                                \
   QLAT_EXTERN template void shuffle_field_back<TYPENAME>(                      \
-      SelectedFieldT<TYPENAME> & f,                                             \
-      const std::vector<SelectedFieldT<TYPENAME>>& fs, const ShufflePlan& sp);  \
+      SelectedFieldT<TYPENAME> & f,                                            \
+      const std::vector<SelectedFieldT<TYPENAME>>& fs, const ShufflePlan& sp); \
                                                                                \
   QLAT_EXTERN template void shuffle_field<TYPENAME>(                           \
-      SelectedFieldT<TYPENAME> & sf, const SelectedFieldT<TYPENAME>& sf0,        \
+      SelectedFieldT<TYPENAME> & sf, const SelectedFieldT<TYPENAME>& sf0,      \
       const ShufflePlan& sp);                                                  \
                                                                                \
   QLAT_EXTERN template void shuffle_field_back<TYPENAME>(                      \
-      SelectedFieldT<TYPENAME> & sf, const SelectedFieldT<TYPENAME>& sf0,        \
+      SelectedFieldT<TYPENAME> & sf, const SelectedFieldT<TYPENAME>& sf0,      \
       const ShufflePlan& sp);                                                  \
                                                                                \
   QLAT_EXTERN template void shuffle_field<TYPENAME>(                           \
-      std::vector<FieldT<TYPENAME>> & fs, const FieldT<TYPENAME>& f,             \
+      std::vector<FieldT<TYPENAME>> & fs, const FieldT<TYPENAME>& f,           \
       const Coordinate& new_size_node);                                        \
                                                                                \
   QLAT_EXTERN template void shuffle_field_back<TYPENAME>(                      \
-      FieldT<TYPENAME> & f, const std::vector<FieldT<TYPENAME>>& fs,             \
+      FieldT<TYPENAME> & f, const std::vector<FieldT<TYPENAME>>& fs,           \
       const Coordinate& new_size_node);                                        \
                                                                                \
   QLAT_EXTERN template void shuffle_field<TYPENAME>(                           \
-      std::vector<SelectedFieldT<TYPENAME>> & fs,                               \
-      std::vector<FieldSelection> & fsels, const SelectedFieldT<TYPENAME>& f,   \
+      std::vector<SelectedFieldT<TYPENAME>> & fs,                              \
+      std::vector<FieldSelection> & fsels, const SelectedFieldT<TYPENAME>& f,  \
       const Coordinate& new_size_node, const FieldSelection& fsel);            \
                                                                                \
   QLAT_EXTERN template void shuffle_field_back<TYPENAME>(                      \
-      SelectedFieldT<TYPENAME> & f,                                             \
-      const std::vector<SelectedFieldT<TYPENAME>>& fs,                          \
+      SelectedFieldT<TYPENAME> & f,                                            \
+      const std::vector<SelectedFieldT<TYPENAME>>& fs,                         \
       const Coordinate& new_size_node, const FieldSelection& fsel);            \
                                                                                \
-  QLAT_EXTERN template void reflect_field<TYPENAME>(FieldT<TYPENAME> & f);      \
+  QLAT_EXTERN template void reflect_field<TYPENAME>(FieldT<TYPENAME> & f);     \
                                                                                \
   QLAT_EXTERN template void field_shift_shuffle<TYPENAME>(                     \
-      FieldT<TYPENAME> & f, const FieldT<TYPENAME>& f0, const Coordinate& shift, \
-      const bool is_reflect);                                                  \
+      FieldT<TYPENAME> & f, const FieldT<TYPENAME>& f0,                        \
+      const Coordinate& shift, const bool is_reflect);                         \
                                                                                \
   QLAT_EXTERN template void field_shift<TYPENAME>(                             \
-      SelectedFieldT<TYPENAME> & sf, const SelectedFieldT<TYPENAME>& sf0,        \
+      SelectedFieldT<TYPENAME> & sf, const SelectedFieldT<TYPENAME>& sf0,      \
       const ShiftShufflePlan& ssp);                                            \
                                                                                \
   QLAT_EXTERN template void field_shift<TYPENAME>(                             \
-      SelectedFieldT<TYPENAME> & sf, FieldSelection & fsel,                     \
-      const SelectedFieldT<TYPENAME>& sf0, const FieldSelection& fsel0,         \
+      SelectedFieldT<TYPENAME> & sf, FieldSelection & fsel,                    \
+      const SelectedFieldT<TYPENAME>& sf0, const FieldSelection& fsel0,        \
       const Coordinate& shift, const bool is_reflect)
 
 QLAT_CALL_WITH_TYPES(QLAT_EXTERN_TEMPLATE);

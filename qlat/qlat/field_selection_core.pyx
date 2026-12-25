@@ -15,9 +15,14 @@ from qlat_utils.everything cimport (
         DataView,
         Int,
         Long,
+        MemType,
         qlat_latdata_handler,
         )
-from qlat_utils.types cimport Buffer
+from qlat_utils.types cimport (
+        Buffer,
+        mem_type_to_name,
+        parse_mem_type_name,
+        )
 from qlat_utils.coordinate cimport Coordinate as CoordinatePy
 from qlat_utils.rng_state cimport RngState as RngStatePy
 from qlat_utils.lat_data cimport LatData as LatDataPy
@@ -30,8 +35,32 @@ cdef class PointsSelectionCore:
     def __cinit__(self, *args, **kwargs):
         pass
 
+    def set_mem_type(self, object mem_type):
+        """Set the metadata storage memory type; returns None.\n
+        Accepts the C++ ``MemType`` names (``Cpu``/``Acc``/``Uvm``/``Both``/
+        ``Comm``/``CommAcc``) and their lowercase names, case-insensitively.
+        Changing the type while a host view is active raises ``BufferError``.
+        """
+        cdef MemType mt = parse_mem_type_name(mem_type)
+        self.xx.set_mem_type(mt)
+        return None
+
+    def get_mem_type(self):
+        """Return the current metadata memory type as a lowercase name."""
+        return mem_type_to_name(self.xx.get_mem_type())
+
+    def _set_cpu_core(self):
+        """Internal host-boundary helper: switch the metadata storage to Cpu."""
+        self.xx.set_mem_type(MemType.Cpu)
+        return None
+
+    @property
+    def view_count(self):
+        """Number of live host views pinned on the selection metadata slot."""
+        return int(self.xx.get_view_count())
+
     def _init_empty(self):
-        if self.view_count > 0:
+        if self.xx.get_view_count() > 0:
             raise BufferError(
                 "PointsSelectionCore: cannot re-initialize while a view is active"
             )
@@ -43,7 +72,7 @@ cdef class PointsSelectionCore:
         cdef CppCoordinate ts_xx
         cdef PointsDistType pdt
         cdef bytes pdt_b
-        if self.view_count > 0:
+        if self.xx.get_view_count() > 0:
             raise BufferError(
                 "PointsSelectionCore: cannot re-initialize while a view is active"
             )
@@ -63,7 +92,7 @@ cdef class PointsSelectionCore:
 
     def _init_from_geo(self, object geo):
         cdef GeometryPy geo_c
-        if self.view_count > 0:
+        if self.xx.get_view_count() > 0:
             raise BufferError(
                 "PointsSelectionCore: cannot re-initialize while a view is active"
             )
@@ -76,7 +105,7 @@ cdef class PointsSelectionCore:
 
     def _init_from_psel(self, object psel):
         cdef PointsSelectionCore psel_c
-        if self.view_count > 0:
+        if self.xx.get_view_count() > 0:
             raise BufferError(
                 "PointsSelectionCore: cannot re-initialize while a view is active"
             )
@@ -90,7 +119,7 @@ cdef class PointsSelectionCore:
 
     def _init_from_fsel(self, object fsel):
         cdef FieldSelectionCore fsel_c
-        if self.view_count > 0:
+        if self.xx.get_view_count() > 0:
             raise BufferError(
                 "PointsSelectionCore: cannot re-initialize while a view is active"
             )
@@ -106,7 +135,7 @@ cdef class PointsSelectionCore:
         cdef Py_ssize_t i
         cdef Py_ssize_t n = len(xg_list)
         cdef CoordinatePy xg
-        if self.view_count > 0:
+        if self.xx.get_view_count() > 0:
             raise BufferError(
                 "PointsSelectionCore: cannot change data while a view is active"
             )
@@ -118,12 +147,15 @@ cdef class PointsSelectionCore:
                 )
             xg = <CoordinatePy>xg_list[i]
             self.xx[i] = xg.xx
+        # Host writes through operator[] must be published to the device side
+        # of a dual-buffer (Both) metadata slot.
+        self.xx.sync_to_acc()
 
     def _set_rand_core(self, object total_site, object n_points, object rng):
         cdef CoordinatePy ts
         cdef RngStatePy rng_c
         cdef CppCoordinate ts_xx
-        if self.view_count > 0:
+        if self.xx.get_view_count() > 0:
             raise BufferError(
                 "PointsSelectionCore: cannot re-initialize while a view is active"
             )
@@ -144,7 +176,7 @@ cdef class PointsSelectionCore:
     def _init_tslice_core(self, object total_site, object t_dir=3):
         cdef CoordinatePy ts
         cdef CppCoordinate ts_xx
-        if self.view_count > 0:
+        if self.xx.get_view_count() > 0:
             raise BufferError(
                 "PointsSelectionCore: cannot re-initialize while a view is active"
             )
@@ -191,7 +223,7 @@ cdef class PointsSelectionCore:
 
     def _adopt_core(self, object other):
         cdef PointsSelectionCore other_c
-        if self.view_count > 0:
+        if self.xx.get_view_count() > 0:
             raise BufferError(
                 "PointsSelectionCore: cannot adopt a handle while a view is active"
             )
@@ -201,7 +233,12 @@ cdef class PointsSelectionCore:
                 f"{type(other).__name__}"
             )
         other_c = <PointsSelectionCore>other
-        self.xx = other_c.xx
+        # Share the existing PointsSelection payload/slot (same pattern as
+        # FieldSelectionCore._adopt_core): the adopted wrapper must share the
+        # C++ slot so host-view pins and explicit memory types stay visible
+        # on every Python wrapper (e.g. SelectedPoints.psel and the
+        # PointsSelection it was built from).
+        share_points_selection(self.xx, other_c.xx)
 
     def _equals_core(self, object other):
         cdef PointsSelectionCore other_c
@@ -221,7 +258,7 @@ cdef class PointsSelectionCore:
 
     def _from_lat_data_core(self, object ld):
         cdef LatDataPy ld_c
-        if self.view_count > 0:
+        if self.xx.get_view_count() > 0:
             raise BufferError(
                 "PointsSelectionCore: cannot re-initialize while a view is active"
             )
@@ -245,7 +282,7 @@ cdef class PointsSelectionCore:
 
     def _load_core(self, object path, bint is_sync_node=True):
         cdef bytes path_b = str(path).encode()
-        if self.view_count > 0:
+        if self.xx.get_view_count() > 0:
             raise BufferError(
                 "PointsSelectionCore: cannot re-initialize while a view is active"
             )
@@ -287,15 +324,31 @@ cdef class PointsSelectionCore:
         return True if is_containing(self.xx, small_c.xx) else False
 
     def __getbuffer__(self, Py_buffer *buffer, int flags):
-        cdef DataView view = self.xx.view()
-        cdef Int ndim = view.shape.size()
-        cdef Buffer buf = Buffer(self, ndim)
+        cdef DataView view
+        cdef Int ndim
+        cdef Buffer buf
+        cdef MemType mt = self.xx.get_mem_type()
+        if mt == MemType.Acc or mt == MemType.Comm or mt == MemType.CommAcc:
+            self.xx.set_mem_type(MemType.Cpu)
+        if self.xx.get_mem_type() == MemType.Both and self.xx.get_view_count() == 0:
+            self.xx.sync_to_cpu()
+        view = self.xx.view()
+        ndim = view.shape.size()
+        buf = Buffer(self, ndim)
         buf.set_data_view(view)
-        buf.set_buffer(buffer, flags)
-        self.view_count += 1
+        self.xx.acquire_view()
+        try:
+            buf.set_buffer(buffer, flags)
+        except:
+            self.xx.release_view()
+            raise
 
     def release_buffer(self, Buffer buf):
-        self.view_count -= 1
+        self.xx.release_view()
+        # Publish the host side only when the last host view is closed, so
+        # nested/interleaved views never sync stale device data over host edits.
+        if self.xx.get_mem_type() == MemType.Both and self.xx.get_view_count() == 0:
+            self.xx.sync_to_acc()
 
 cdef class FieldSelectionCore:
     """C++-backed handle core for a field selection."""
@@ -303,8 +356,34 @@ cdef class FieldSelectionCore:
     def __cinit__(self, *args, **kwargs):
         pass
 
+    def set_mem_type(self, object mem_type):
+        """Set the metadata storage memory type; returns None.\n
+        Accepts the C++ ``MemType`` names (``Cpu``/``Acc``/``Uvm``/``Both``/
+        ``Comm``/``CommAcc``) and their lowercase names, case-insensitively.
+        Changing the type while a host view is active raises ``BufferError``;
+        for a field selection the check is preflighted across all four
+        metadata containers so a refused change never leaves a mixed state.
+        """
+        cdef MemType mt = parse_mem_type_name(mem_type)
+        self.xx.set_mem_type(mt)
+        return None
+
+    def get_mem_type(self):
+        """Return the current metadata memory type as a lowercase name."""
+        return mem_type_to_name(self.xx.get_mem_type())
+
+    def _set_cpu_core(self):
+        """Internal host-boundary helper: switch the metadata storage to Cpu."""
+        self.xx.set_mem_type(MemType.Cpu)
+        return None
+
+    @property
+    def view_count(self):
+        """Total number of live host views pinned on the selection metadata."""
+        return int(self.xx.get_view_count())
+
     def _init_empty(self):
-        if self.view_count > 0:
+        if self.xx.get_view_count() > 0:
             raise BufferError(
                 "FieldSelectionCore: cannot re-initialize while a view is active"
             )
@@ -314,7 +393,7 @@ cdef class FieldSelectionCore:
         cdef GeometryPy geo_c
         cdef PointsSelection psel
         cdef CppCoordinate total
-        if self.view_count > 0:
+        if self.xx.get_view_count() > 0:
             raise BufferError(
                 "FieldSelectionCore: cannot re-initialize while a view is active"
             )
@@ -335,7 +414,7 @@ cdef class FieldSelectionCore:
     def _init_from_psel(self, object psel, object geo, object rank_psel):
         cdef PointsSelectionCore psel_c
         cdef GeometryPy geo_c
-        if self.view_count > 0:
+        if self.xx.get_view_count() > 0:
             raise BufferError(
                 "FieldSelectionCore: cannot re-initialize while a view is active"
             )
@@ -358,7 +437,7 @@ cdef class FieldSelectionCore:
                        object rng):
         cdef CoordinatePy total_c
         cdef RngStatePy rng_c
-        if self.view_count > 0:
+        if self.xx.get_view_count() > 0:
             raise ValueError(
                 "FieldSelection: cannot re-initialize while viewed"
             )
@@ -391,7 +470,7 @@ cdef class FieldSelectionCore:
 
     def _adopt_core(self, object other):
         cdef FieldSelectionCore other_c
-        if self.view_count > 0:
+        if self.xx.get_view_count() > 0:
             raise BufferError(
                 "FieldSelectionCore: cannot adopt a handle while a view is active"
             )
@@ -484,7 +563,7 @@ cdef class FieldSelectionCore:
 
     def _load_core(self, object path):
         cdef bytes path_b = str(path).encode()
-        if self.view_count > 0:
+        if self.xx.get_view_count() > 0:
             raise BufferError(
                 "FieldSelectionCore: cannot re-initialize while a view is active"
             )
@@ -522,12 +601,28 @@ cdef class FieldSelectionCore:
         return -1
 
     def __getbuffer__(self, Py_buffer *buffer, int flags):
-        cdef DataView view = self.xx.view()
-        cdef Int ndim = view.shape.size()
-        cdef Buffer buf = Buffer(self, ndim)
+        cdef DataView view
+        cdef Int ndim
+        cdef Buffer buf
+        cdef MemType mt = self.xx.get_mem_type()
+        if mt == MemType.Acc or mt == MemType.Comm or mt == MemType.CommAcc:
+            self.xx.set_mem_type(MemType.Cpu)
+        if self.xx.get_mem_type() == MemType.Both and self.xx.get_view_count() == 0:
+            self.xx.sync_to_cpu()
+        view = self.xx.view()
+        ndim = view.shape.size()
+        buf = Buffer(self, ndim)
         buf.set_data_view(view)
-        buf.set_buffer(buffer, flags)
-        self.view_count += 1
+        self.xx.acquire_view()
+        try:
+            buf.set_buffer(buffer, flags)
+        except:
+            self.xx.release_view()
+            raise
 
     def release_buffer(self, Buffer buf):
-        self.view_count -= 1
+        self.xx.release_view()
+        # Publish the host side only when the last host view is closed, so
+        # nested/interleaved views never sync stale device data over host edits.
+        if self.xx.get_mem_type() == MemType.Both and self.xx.get_view_count() == 0:
+            self.xx.sync_to_acc()

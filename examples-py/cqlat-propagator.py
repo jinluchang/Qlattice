@@ -105,7 +105,9 @@ xg_p = np.array(psel.xg_arr, dtype=np.int64)
 
 # --- set_rand_u1_src_fsel / set_rand_u1_sol_fsel
 prop_src_f, fu1_f = q.mk_rand_u1_src(fsel, rs.split("u1-fsel"))
-q.json_results_append(f"cqlat-propagator: fsel prop_src shape = {np.asarray(prop_src_f).shape}")
+q.json_results_append(
+    f"cqlat-propagator: fsel prop_src shape = {np.asarray(prop_src_f).shape}"
+)
 q.json_results_append(f"cqlat-propagator: fsel fu1 shape = {np.asarray(fu1_f).shape}")
 
 arr_fu1_f = np.asarray(fu1_f)[:, 0]
@@ -122,6 +124,7 @@ assert np.max(np.abs(np.abs(arr_fu1_f[loc_idx_f]) - 1.0)) < 1e-14
 q.json_results_append(
     "cqlat-propagator: fsel fu1 phases", float(np.sum(np.abs(arr_fu1_f)))
 )
+del arr_fu1_f
 
 s_src_f = q.SelProp(fsel)
 s_src_f.assign(prop_src_f)
@@ -161,7 +164,9 @@ q.json_results_append(
 
 # --- set_rand_u1_src_psel / set_rand_u1_sol_psel
 prop_src_p, fu1_p = q.mk_rand_u1_src(psel, rs.split("u1-psel"))
-q.json_results_append(f"cqlat-propagator: psel prop_src shape = {np.asarray(prop_src_p).shape}")
+q.json_results_append(
+    f"cqlat-propagator: psel prop_src shape = {np.asarray(prop_src_p).shape}"
+)
 arr_fu1_p = np.asarray(fu1_p)[:, 0]
 # only the points owned by this rank are stored in the local fu1 field
 loc_idx_p = np.array(
@@ -179,6 +184,7 @@ assert np.max(np.abs(np.abs(arr_fu1_p[loc_idx_p]) - 1.0)) < 1e-14
 q.json_results_append(
     "cqlat-propagator: psel fu1 phases", float(np.sum(np.abs(arr_fu1_p)))
 )
+del arr_fu1_p
 
 sp_src_p = q.PselProp(psel)
 sp_src_p.assign(prop_src_p)

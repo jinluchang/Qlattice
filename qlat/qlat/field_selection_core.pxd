@@ -9,10 +9,16 @@ from qlat_utils.everything cimport (
         Int,
         LatData as CppLatData,
         Long,
+        MemType,
         RngState,
         qlat_latdata_handler,
         )
-from qlat_utils.types cimport Buffer, DataType
+from qlat_utils.types cimport (
+        Buffer,
+        DataType,
+        mem_type_to_name,
+        parse_mem_type_name,
+        )
 from qlat_utils.coordinate cimport Coordinate as CoordinatePy
 from qlat_utils.rng_state cimport RngState as RngStatePy
 from qlat_utils.lat_data cimport LatData as LatDataPy
@@ -41,6 +47,13 @@ cdef extern from "qlat/core.h" namespace "qlat":
         Coordinate& operator[](Long i) except +qlat_latdata_handler
         void resize(const Long size) except +qlat_latdata_handler
         DataView view() except +qlat_latdata_handler
+        void set_mem_type(const MemType mem_type) except +qlat_latdata_handler
+        MemType get_mem_type() except +qlat_latdata_handler
+        void acquire_view() except +qlat_latdata_handler
+        void release_view() except +qlat_latdata_handler
+        Long get_view_count() except +qlat_latdata_handler
+        void sync_to_cpu() except +qlat_latdata_handler
+        void sync_to_acc() except +qlat_latdata_handler
 
     void qswap(PointsSelection& f1, PointsSelection& f2) except +qlat_latdata_handler
     bool operator==(const PointsSelection& f1,
@@ -60,6 +73,13 @@ cdef extern from "qlat/core.h" namespace "qlat":
         void init()
         CppGeometry get_geo() except +qlat_latdata_handler
         DataView view() except +qlat_latdata_handler
+        void set_mem_type(const MemType mem_type) except +qlat_latdata_handler
+        MemType get_mem_type() except +qlat_latdata_handler
+        void acquire_view() except +qlat_latdata_handler
+        void release_view() except +qlat_latdata_handler
+        Long get_view_count() except +qlat_latdata_handler
+        void sync_to_cpu() except +qlat_latdata_handler
+        void sync_to_acc() except +qlat_latdata_handler
 
     void set_psel_from_fsel(PointsSelection& psel,
                             const FieldSelection& fsel) except +qlat_latdata_handler
@@ -127,9 +147,7 @@ cdef extern from "qlat/selected-field.h" namespace "qlat":
 
 cdef class PointsSelectionCore:
     cdef PointsSelection xx
-    cdef readonly int view_count
 
 
 cdef class FieldSelectionCore:
     cdef FieldSelection xx
-    cdef readonly int view_count

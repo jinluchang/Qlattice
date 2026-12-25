@@ -45,7 +45,7 @@ trait; `qlat/mpi.h` includes it and retains the five specializations
 `is_mpi_datatype`/`get_mpi_datatype` helpers. The seven generic primary traits
 (`IsBasicDataType`, `IsDataValueType`, `IsDataVectorType`, `IsGetDataType`,
 `IsDataContainerType`, `IsBasicLatDataType`, `IsBasicFieldType`) live in the qlat-utils
-`type-traits.h`; `IsBasicLatDataType`'s six specializations are in
+`type-traits.h`; `IsBasicLatDataType`'s seven specializations are in
 `data-type.h`.
 
 ---
@@ -142,20 +142,22 @@ Global sum of a complex number. Same caveat about in-place modification.
 
 #### `glb_sum_np(x) -> np.ndarray`
 
-Global sum of a NumPy array of any shape for the six canonical LatData dtypes:
-`complex128`, `float64`, `complex64`, `float32`, `int64`, and `int32`.  The
-result preserves the **exact input dtype and shape** (including 0-d scalars,
-empty arrays and non-contiguous inputs; non-native byte order is restored), and
-`int64` values are summed as exact integers (never routed through `float`).
+Global sum of a NumPy array of any shape for the seven canonical LatData dtypes:
+`complex128`, `float64`, `complex64`, `float32`, `int64`, `int32` and `int8`.
+The result preserves the **exact input dtype and shape** (including 0-d
+scalars, empty arrays and non-contiguous inputs; non-native byte order is
+restored); `int64` values are summed as exact integers (never routed through
+`float`), and `int8`/`Char` keeps the historical bitwise-XOR reduction.
 Returns a new array; `x` is **not** modified.  A non-`ndarray` argument raises
 `TypeError` and an unsupported NumPy dtype raises `ValueError`.
 
 #### `glb_sum_lat_data(ld) -> LatData`
 
-Global sum of a `LatData` (all six dtypes). Returns a copy with the sum applied;
-`ld` is not modified.  Dtype, shape and metadata are preserved; integer dtypes
-use the generic signed-integer allreduce (ordinary C++/MPI arithmetic;
-overflow is not guaranteed to wrap).  The input must have the same dtype and
+Global sum of a `LatData` (all seven dtypes). Returns a copy with the sum
+applied; `ld` is not modified.  Dtype, shape and metadata are preserved;
+`Long`/`Int` use the generic signed-integer allreduce (ordinary C++/MPI
+arithmetic; overflow is not guaranteed to wrap), while `Char` keeps the
+historical bitwise-XOR reduction.  The input must have the same dtype and
 matching logical
 dimension names/sizes on all ranks (labels are ignored); a disagreement is
 detected collectively and raises `RuntimeError` on all ranks without hang or
@@ -169,12 +171,13 @@ In-place form: calls `ld.glb_sum_in_place()` and returns the same object.
 Views are allowed on the operand.  The dtype/shape/metadata rules are the same
 as for `glb_sum_lat_data`.
 
-In C++ the collectives operate directly on the six element-tagged
+In C++ the collectives operate directly on the seven element-tagged
 `LatDataT<Element>` containers (`ComplexD`, `RealD`, `ComplexF`, `RealF`,
-`Long`, `Int`) and on the type-erased C++ `LatData` handle through the free
-functions `bcast(LatData&, Int)` and `glb_sum_in_place(LatData&)` (both return
-`Int`, 0 on success; failures throw tagged exceptions) and `glb_sum(const
-LatData&)` (returns a new `LatData`), declared in `lat-data-func.h`; the
+`Long`, `Int`, `Char`) and on the type-erased C++ `LatData` handle through the
+free functions `bcast(LatData&, Int)` and `glb_sum_in_place(LatData&)` (both
+return `Int`, 0 on success; failures throw tagged exceptions) and
+`glb_sum(const LatData&)` (returns a new `LatData`), declared in
+`lat-data-func.h`; the
 Python methods wrap them and return self/copy (ignoring the C++ `Int`).
 `bcast(LatDataT<T>&, Int)` remains `void`; in-place `glb_sum_in_place` on
 `LatDataT<T>`, scalar `T&` and `Vector<M>` returns `Int`; out-of-place
@@ -183,15 +186,16 @@ copying C++ `glb_sum(const LatData&)` reduces a deep-assigned working copy
 (`LatData work; work = ld;` in `collective_glb_sum_core`), so its source and
 any shared aliases are untouched; the in-place form writes the target's payload
 at the final stage. `TestGlbSumLatData.test_glb_sum_method_preserves_source`
-guards all six dtypes at 1 and 2 ranks, and the 2-rank `docs-lat_data.py` and
+guards all seven dtypes at 1 and 2 ranks, and the 2-rank `docs-lat_data.py` and
 `lat-data-mpi-collectives.py` examples pass in default and CUDA with unchanged
-references. The MPI protocol versions and golden bytes are unchanged, and payloads are
-canonical element-byte images (complex data is stored directly as
+references. The MPI protocol versions and golden bytes are unchanged, and
+payloads are canonical element-byte images (complex data is stored directly as
 `ComplexD`/`ComplexF` elements; the hidden trailing `re-im` dimension and the
-metadata/`re-im`-split logic exist only in the `.lat` codec). MPI
-carries the dtype as a `std::uint8_t` enum value, so the wire dtype code for
-`Long`/`Int` follows `Long=5`/`Int=6` (the descriptor version stays 1;
-same-build ranks agree).
+metadata/`re-im`-split logic exist only in the `.lat` codec). MPI carries the
+dtype as a `std::uint8_t` wire code that is frozen and independent of the
+current `DataType` enum values: `ComplexD=1`, `RealD=2`, `ComplexF=3`,
+`RealF=4`, `Long=5`, `Int=6` and `Char=13` (`0` is the no-dtype sentinel; the
+descriptor version stays 1; same-build ranks agree).
 
 The Python `LatData.bcast` and collective `load`/`load_lat_data` are preceded
 by a Cython preflight that builds a local error record and calls
@@ -226,7 +230,7 @@ bcast_lat_data_in_place(ld, root=0) -> LatData
 ```
 
 Broadcast a `LatData` object from the `root` process.  Both functions delegate
-to `LatData.bcast(root)` and work for all six dtypes.  `bcast_lat_data` copies
+to `LatData.bcast(root)` and work for all seven dtypes.  `bcast_lat_data` copies
 `ld` first, gets the broadcast applied to the copy, and returns it (the original
 `ld` is not modified); `bcast_lat_data_in_place` broadcasts `ld` in place and
 returns the same object.

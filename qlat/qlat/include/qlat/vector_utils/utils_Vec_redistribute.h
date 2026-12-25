@@ -94,6 +94,15 @@ inline Vec_redistribute::Vec_redistribute(fft_desc_basic& fds, bool GPU_set)
 #else
   GPU = GPU_set;
 #endif
+  // The reorder index maps are filled on the host and read by the GPU copy
+  // kernel in re_order_recv, so keep them in unified memory on CUDA/HIP
+  // builds.  CPU-only builds keep the default Cpu label (GPU is always false).
+#ifdef QLAT_USE_ACC
+  if (GPU) {
+    map_order.set_mem_type(MemType::Uvm);
+    map_Dorder.set_mem_type(MemType::Uvm);
+  }
+#endif
   //
   noden = fds.noden;
   rank = fds.rank;

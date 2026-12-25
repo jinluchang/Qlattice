@@ -47,7 +47,7 @@ The path is resolved relative to the package directory under `lib/`.
 `clear_mem_cache`, `clear_all_caches` and `displayln_malloc_stats` are declared
 in the `cdef extern from "qlat-utils/memory.h"` block, while the `vector.h`
 block keeps `vector`/`box` and the `cache.h` block keeps `get_all_caches_info`.
-The installed `memory.h` is the minimal public memory header (162 lines; includes
+The installed `memory.h` is the minimal public memory header (191 lines; includes
 `config.h`, `env.h`, `qacc.h`, `qassert.h`, `timer.h`, `<cstddef>` and, at the
 end, `<qlat-utils/memory-device.h>` — the installed internal
 `memory-device.h`, 146 lines, listed next to `memory.h` in
@@ -59,7 +59,7 @@ it exposes `MemoryView`, `get_alignment`, the MemType helpers,
 `alloc_mem`/`free_mem`/`copy_mem`/`set_mem`, `get_copy_exec_mem_type`,
 `sync_after_write`, the cache-clear functions and the malloc-stat helper.
 
-The installed `memory.h` (162 lines) and `memory-device.h` (146 lines) split
+The installed `memory.h` (191 lines) and `memory-device.h` (146 lines) split
 declarations from device definitions. `memory.h` keeps the `MemoryView` layout
 fields and all public declarations and includes `<qlat-utils/memory-device.h>`
 at the end; `memory-device.h` includes `<qlat-utils/memory.h>`, holds the
@@ -76,7 +76,8 @@ has inline function definitions or `API inline`; the public-surface guard
 enforces this and checks the allowlisted `qacc` markers and external-memory
 tokens. All other non-template functions are out-of-line `API` declarations:
 `get_alignment`, `get_mem_type_comm_use_acc`, `is_same_mem_type`,
-`get_eff_mem_type`, `get_comm_mem_type`, `is_same_comm_mem_type`,
+`get_eff_mem_type`, `is_host_accessible`, `is_device_accessible`,
+`get_comm_mem_type`, `is_same_comm_mem_type`,
 `get_copy_exec_mem_type(MemType, MemType)` and `sync_after_write(MemoryView&,
 MemType)` are defined in `lib/vector.cpp`; `displayln_malloc_stats` in
 `lib/cache.cpp`; `clear_mem_cache`/`clear_all_caches`,
@@ -88,8 +89,9 @@ container storage maps through `get_storage_mem_type()` with `(Both and not
 is_both_dual_mem_type) ? Cpu : mem_type`.
 
 `Memory` (with `p`, conditional `p_acc`, `Long size`, `mutable MemType
-mem_type`, `Int alignment = 1`, `bool is_external_memory = false` after
-alignment, then the private non-negative `Long ref_count` at the end) plus
+mem_type`, `Int alignment = 1`, `bool is_external_memory = false`, then the
+public `Long view_count = 0` after alignment, and the private non-negative
+`Long ref_count` at the end) plus
 `MemoryStats`/`MemCache`, `alloc_mem_alloc`/`free_mem_free`, the tuning/stat
 helpers (`get_mem_chunk_size`, `get_chunked_mem_size`, `get_mem_cache_max_size`,
 `get_alloc_mem_max_size`, `get_effective_alignment`, `get_mem_stats`,
@@ -120,8 +122,12 @@ count, `is_owned()` is `ref_count > 0 and not is_external_memory`,
 `is_external()` is `ref_count > 0 and is_external_memory`, and `is_empty()` is
 `ref_count == 0`. An owned last release frees with `Memory::alignment` (both
 sides for CUDA/HIP Both) and resets alignment to 1; an external last release
-clears the record without freeing. Its internal layout is 40 bytes CPU-only and
-48 bytes CUDA/HIP with `alignof(Memory) == 8`; it is not part of the installed
+clears the record without freeing. Its internal layout was previously 40 bytes
+CPU-only and 48 bytes CUDA/HIP with `alignof(Memory) == 8`; the memory-policy
+migration adds the public `Long view_count = 0` after `bool is_external_memory`,
+so it grew by 8 bytes to 48 bytes CPU-only and 56 bytes CUDA/HIP (measured in
+build 7 by the recompiled sizeof probe; `alignof(Memory) == 8`); it is not part
+of the installed
 surface, and `alloc_mem`/`free_mem` are called only by `Memory` (and tests).
 `Memory::set_mem_type` is a private storage-only friend of `MemoryView`: it
 rejects external memory with `qerr` (including same-type/zero-size calls),
@@ -134,7 +140,9 @@ The `Memory` cppclass is removed from `everything.pxd`; `vector[T]` exposes
 standard-layout and not trivially copyable, and is not declared to Cython. Its
 bank-facing public declarations are `get_slot_mem_type`, `set_mem_type`,
 `set_slot_mem_type` (compatibility alias), `get_slot_size`,
-`get_slot_ref_count`, `is_slot_owned`, `is_slot_external`, `is_slot_empty`,
+`get_slot_ref_count`, `get_view_count`, `acquire_view`, `release_view`,
+`assert_no_host_views(operation)`, `check_set_mem_type(mem_type)`,
+`is_slot_owned`, `is_slot_external`, `is_slot_empty`,
 `can_write_slot`, `get_storage_p`, `get_storage_p_acc`, `sync_to_acc`,
 `sync_to_cpu`, `clear_owned_storage`, `check_consistency`, static `sync_bank`,
 the host factory `adopt_owned(Long size, MemType, Long alignment=1)` and
@@ -152,6 +160,16 @@ non-plain elements it calls `relocate_non_plain_elements` (temporary CPU
 copies, destroy old, `MemoryView::set_mem_type`, placement-construct target,
 failure cleanup/restore, and `std::terminate` on a restore failure), while
 non-plain `boxGeneric` has no element-lifetime support (use `vectorGeneric`).
+`get_view_count()` returns the shared slot's host-view pin count (0 for a
+slotless/unregistered handle); `acquire_view()`/`release_view()` increment/
+decrement it (normal release is non-throwing); `assert_no_host_views(operation)`
+throws the tagged `BufferError`; `check_set_mem_type(target)` is the
+non-mutating preflight for the external-`RuntimeError`/active-view
+`BufferError` checks. A positive `Memory.view_count` blocks a relocating
+`set_mem_type` with the tagged
+`BufferError: Memory::set_mem_type: cannot change memory type from ... to ...
+while N host view(s) are active` (external memory throws first; same-type is a
+no-op).
 `adopt_external` validates size,
 positive power-of-two alignment within `Int`, and non-NULL storage for nonempty
 data; it creates an external `Memory` record with `ref_count=1`, marks
@@ -174,8 +192,16 @@ map; device copies copy raw fields with no map/refcount work. All `MemoryAcc`,
 A source-wide audit of 83 `.pyx`/`.pxd` files (no `.pyx.in`/`.pxd.in` templates) finds zero
 `p_acc`, `memory_bank_alignment`, `memory_bank_`, `memory_index`, `MemoryView`
 or `cppclass Memory`; the qlat-utils guard checks all six tokens in its package,
-and the qlat guard checks `p_acc`. The qlat-utils `test_memtype_both.py` has six
-tests (the C++ public-API contract, the public-surface token/inline-policy guard
+and the qlat guard checks `p_acc`. The qlat-utils `test_memtype_both.py` now
+has eight tests (the six below plus `test_constant_boxes_use_both_not_uvm` and
+`test_cython_memtype_and_latdata_surface`; the memory-policy migration adds
+the `test_view_count_lifecycle_and_guard`,
+`test_non_plain_device_rejection_and_both_trait`,
+`test_accessibility_and_staging_helpers` and
+`test_latdata_host_only_cpu_and_views` C++ sections, the
+`test_memtype_parser.py` module (4 tests) and
+`test_view_count_backed_by_cpp_is_readonly` in `test_lat_data.py`): the C++
+public-API contract, the public-surface token/inline-policy guard
 reading installed `memory.h` + `memory-device.h`, the API/static-state
 out-of-line guard, the standalone `memory.h` compile probe, the
 `test_memory_device_header_self_contained` `memory-device.h` self-contained
@@ -187,8 +213,11 @@ alignments are positive. The public layouts measured in the previous Memory
 ownership pass remain `MemoryView` 16/24, `vector` 24/32, `box` 16/24 and typed
 `FieldT`/`SelectedFieldT`/`FieldSelection` 56/64/168 CPU-only and 72/80/216
 CUDA/HIP (the current generic `Field`/`SelectedField`/`SelectedPoints` handles
-are separate type-erased classes, not re-measured here); the internal `Memory`
-record is 40/48 bytes and is not part of the installed surface. Under the task-262 API/static policy,
+are separate type-erased classes); the internal `Memory`
+record grew from 40/48 bytes to 48 bytes CPU-only and 56 bytes CUDA/HIP with the
+public `Long view_count` (measured in build 7 by the recompiled sizeof probe;
+`alignof(Memory) == 8`) and is not part of the installed surface. Under the
+task-262 API/static policy,
 installed headers declare stateful getters as `API` declarations with
 out-of-line definitions and must not define `API inline` or `API static`
 function bodies; the `test_api_functions_with_static_state_are_out_of_line`
@@ -199,7 +228,31 @@ QUDA-only headers, CPS-only `cps-pio.h`/`cps-utils.h`, the broken
 `TIMER*`/`SYNC_NODE`/`Qcheck`, the legacy/unbuilt `qlat-analysis.h`, `old/`,
 `qlat-grid`/`qlat-cps`, and Cython/PXD.
 
-No Python name or signature changes; see
+The memory-policy migration adds Python `set_mem_type(str)`/`get_mem_type()`/
+`view_count` on the field/selection handles (`LatData` keeps `view_count` only)
+and removes `Uvm` selection outside `qlat/qlat/include/qlat/vector_utils`; the
+process default `q_default_mem_type` is now `cpu` (accepted:
+`cpu`/`acc`/`uvm`/`comm`/`comm_acc`; `both` rejected). C++ field/selection
+assignment/move/init and selection share/replacement preflights throw tagged
+`BufferError` only when the operation would release the **last** reference to
+a viewed slot (dropping a shared reference is allowed; test
+`test_shared_viewed_selection_metadata_replacement_succeeds`); many Cython
+structural helpers check `get_view_count() > 0` unconditionally and `LatData`
+mutators raise unconditionally while `view_count > 0`; in-place writes under a
+view remain allowed. The final memory-policy build (build 7,
+`tmp/integration/runs/20261224-190906`, source fingerprint `9d3f28cf...`)
+reports qlat-utils **709 tests / 3357 subtests** in the Nix install check
+(cached; direct **709/3368**) and qlat **278 tests / 1071 subtests** (Nix
+**278 passed, 1071 subtests** in both default and cudasupport environments, 0
+skipped; direct 278/1071), with qlat-ref **444/423**; 40/40 example runs pass,
+the default `--group tests` gate exits 0 in 252.2 s (11 builds), and lint flags
+only five pre-existing items. Known residual limitations: the legacy
+`qlat/qlat/include/qlat/vector_utils/` helpers keep explicit internal `Uvm`
+staging and are not migrated to `Both`; raw host-pointer extraction in
+`vector_utils`, MPI and QUDAs paths remains follow-up; external non-owned
+payloads (`adopt_external`, `set_field_from_pointer`, `FieldG` raw-pointer
+aliases) are non-owning and `Memory::set_mem_type` refuses external memory
+(including same-type calls); no HIP toolchain was available. See
 [the C++ structure guide](../contents/cpp-structure.md) for the header
 ownership and include graph.
 

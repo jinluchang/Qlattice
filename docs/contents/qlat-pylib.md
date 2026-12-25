@@ -3,6 +3,8 @@
 # Qlat python bindings
 
 > **Historical design sketch:** the pseudocode on this page records the earlier binding design. The current clean public API is `DataType`-only with generic `Field`/`SelectedField`/`SelectedPoints` classes; see `docs/qlat/qlat_field_types.md` and `docs/qlat/qlat_field_base.md`. Old element-descriptor names below are retained only as historical design notes.
+>
+> The `view_count`/`set_mem_type`/`get_mem_type` comments and the `LatData` host-only `Cpu` note are current memory-policy annotations; see `docs/contents/qlat-core.md`.
 
 [TOC]
 
@@ -43,13 +45,14 @@ def geo_eo(geo, eo = 0):
 
 ## LatData
 
-Single class for all six `DataType` storage values (`DataType.ComplexD`
+Single class for all seven `DataType` storage values (`DataType.ComplexD`
 default, `DataType.RealD`, `DataType.ComplexF`, `DataType.RealF`,
-`DataType.Long`, `DataType.Int`); `dtype` is a read-only `DataType` singleton
+`DataType.Long`, `DataType.Int`, `DataType.Char`); `dtype` is a read-only
+`DataType` singleton
 and `shape` is a read-only tuple. There is no unshaped state, no
 `is_complex=` input, and no dtype alias strings: `dtype=` accepts `DataType`
 values only (or `None` where optional). `DEFAULT_DTYPE` is
-`DataType.ComplexD` and `SUPPORTED_DTYPES` is the tuple of the six `DataType`
+`DataType.ComplexD` and `SUPPORTED_DTYPES` is the tuple of the seven `DataType`
 singletons. `to_numpy().dtype` and `np.asarray(ld).dtype` are `np.dtype`
 objects. The old typed-name shims (`LatDataRealF`, `LatDataInt`,
 `LatDataLong`) and typed factories/loaders are removed; use `DataType` with
@@ -67,7 +70,7 @@ and must not be used for in-place arithmetic. `__array_ufunc__ = None` remains
 ```python
 class LatData:
     # properties: dtype (read-only DataType), shape (read-only tuple),
-    # view_count (read-only diagnostic)
+    # view_count (read-only C++ Memory host-view pin)
     def __init__(self, *, dtype = None):
         # shape-() scalar zero; dtype defaults to DataType.ComplexD
     # shape predicates / queries
@@ -104,7 +107,7 @@ class LatData:
         # collective: node 0 reads, then broadcasts
     def save_str(self):
     def load_str(self, content, *, dtype = None):
-    # MPI collectives (all six dtypes)
+    # MPI collectives (all seven dtypes)
     def bcast(self, root = 0):
         # whole-object broadcast; all ranks adopt root dtype/shape/metadata
     def glb_sum_in_place(self):
@@ -112,7 +115,7 @@ class LatData:
     # display, norm and whole-object copy; arithmetic goes through the NumPy view
     def show(self):
     def qnorm(self):
-        # float for all six dtypes (approximate-only double accumulator)
+        # float for all seven dtypes (approximate-only double accumulator)
     # metadata mutation
     def set_dim_sizes(self, dim_sizes, *, dtype = None):
     def set_dim_name(self, dim, name, indices = None):
@@ -137,6 +140,16 @@ class LatData:
         # v1 4-tuple state: ("v1", DataType member name, dims, ndarray or None);
         # old dict/5-element/typed/unversioned/canonical-string pickles are rejected
 ```
+
+`LatData` is host-only `Cpu` and has no `set_mem_type`/`get_mem_type`; its
+`view_count` is the C++ `Memory` slot pin (a read-only property) and a live
+buffer view blocks replacement with a tagged `BufferError` (its mutators check
+`view_count > 0` unconditionally; the C++ last-reference-only relaxation applies
+to field/selection containers and selection share/replacement preflights, where
+dropping a shared reference to a viewed slot is allowed while in-place writes
+under a view remain permitted). Python field and
+selection handles are described below; the memory-type policy is in
+`docs/contents/qlat-core.md`.
 
 ```python
 def mk_lat_data(info_list, *, dtype = None):
@@ -234,6 +247,8 @@ def check_all_files_crc32_info(path):
 class PointSelection:
     # self.geo
     # self.cdata
+    # view_count (read-only C++ Memory pin)
+    # set_mem_type(name) / get_mem_type()
     def __init__(self, coordinate_list = None, geo = None):
     def __imatmul__(self, v1):
     def copy(self):
@@ -257,6 +272,8 @@ def get_psel_tslice(total_site):
 ```python
 class FieldSelection:
     # self.cdata
+    # view_count (read-only C++ Memory pin)
+    # set_mem_type(name) / get_mem_type()
     def __init__(self, total_site = None, n_per_tslice = -1, rs = None, psel = None):
     def __imatmul__(self, v1):
     def copy(self):
@@ -304,6 +321,7 @@ def is_matching_fsel(fsel1, fsel2):
 class Field:
 	# self.dtype
     # self.cdata
+    # view_count (read-only C++ Memory pin), set_mem_type(name), get_mem_type()
     def __init__(self, dtype, geo = None, multiplicity = None):
     def __imatmul__(self, f1):
         # f1 can be Field, SelectedField, SelectedPoints
@@ -380,6 +398,7 @@ class SelectedField:
     # self.dtype
     # self.fsel
     # self.cdata
+    # view_count (read-only C++ Memory pin), set_mem_type(name), get_mem_type()
     def __init__(self, dtype, fsel, multiplicity = None):
     def __imatmul__(self, f1):
         # won't change self.fsel
@@ -436,6 +455,7 @@ class SelectedPoints:
     # self.dtype
     # self.psel
     # self.cdata
+    # view_count (read-only C++ Memory pin), set_mem_type(name), get_mem_type()
     def __init__(self, dtype, psel, multiplicity = None):
     def __imatmul__(self, f1):
         # won't change self.psel

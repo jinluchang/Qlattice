@@ -539,7 +539,7 @@ struct API SpinMatrixConstantsT {
   {
     static boxGeneric<SpinMatrixConstantsT<T>> smcs =
         boxGeneric<SpinMatrixConstantsT<T>>(SpinMatrixConstantsT<T>(),
-                                            MemType::Uvm);
+                                            MemType::Both);
     return smcs;
   }
   //

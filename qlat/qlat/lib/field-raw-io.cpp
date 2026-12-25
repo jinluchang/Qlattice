@@ -6,6 +6,7 @@
 #include <qlat/field-meta.h>
 #include <qlat/field-ops.h>
 #include <qlat/field-shuffle.h>
+#include <qlat/field.h>
 #include <qlat/selected-field.h>
 
 #include <algorithm>
@@ -42,6 +43,75 @@ namespace
 [[noreturn]] void raw_throw_value(const std::string& message)
 {
   throw std::invalid_argument("ValueError: " + message);
+}
+
+// Host staging for the type-erased field handles.  File IO/archive helpers
+// are host operations:
+// - read-only inputs are read through HostFieldRead (Acc is staged into an
+//   owned Cpu copy; Both is read on its host side after sync_to_cpu; the
+//   source is never changed),
+// - in-place targets are written through with_host_field (the target keeps
+//   its memory type: Both syncs back to Acc, Acc stages a Cpu copy and copies
+//   the payload back, Cpu/Uvm/Comm run directly),
+// - freshly created/loaded fields are Cpu.
+
+template <typename Fn>
+void raw_with_host_field(Field& f, Fn&& fn)
+{
+  std::visit([&](auto& x) { with_host_field(x, fn); }, f.data);
+}
+
+template <typename Fn>
+void raw_with_host_field(SelectedField& sf, Fn&& fn)
+{
+  std::visit([&](auto& x) { with_host_field(x, fn); }, sf.data);
+}
+
+template <typename T>
+std::vector<char> raw_field_like_bytes(const T& f)
+// Owned bytes from a host-accessible view of a FieldT/SelectedFieldT;
+// read-only source left untouched.
+{
+  if (not is_initialized(f)) {
+    return {};
+  }
+  HostFieldRead<T> host(f);
+  const T& c = host.get();
+  const Long n = c.field.data_size();
+  std::vector<char> ret((size_t)n);
+  if (n > 0) {
+    std::memcpy(ret.data(), c.field.data(), (size_t)n);
+  }
+  return ret;
+}
+
+template <typename T>
+std::vector<char> raw_points_like_bytes(const T& sp)
+// Owned bytes from a host-accessible view of a SelectedPointsT; read-only
+// source left untouched.
+{
+  if (not is_initialized(sp)) {
+    return {};
+  }
+  HostFieldRead<T> host(sp);
+  const T& c = host.get();
+  const Long n = c.points.data_size();
+  std::vector<char> ret((size_t)n);
+  if (n > 0) {
+    std::memcpy(ret.data(), c.points.data(), (size_t)n);
+  }
+  return ret;
+}
+
+inline MemType raw_host_dest_mem_type(const MemType target)
+// In-place IO/archive destination: keep an explicit Acc/Both target label;
+// Cpu and legacy Uvm/Comm targets resolve to Cpu so no Uvm/Comm storage is
+// created for loaded or returned payloads.
+{
+  if (target == MemType::Acc or target == MemType::Both) {
+    return target;
+  }
+  return MemType::Cpu;
 }
 
 void raw_choose_endian(const FieldEndian endian, const bool stored_big,
@@ -229,7 +299,11 @@ void raw_shuffle_field_back(Field& f, const std::vector<Field>& fs,
   if (is_no_shuffle(sp)) {
     qassert(fs.size() == 1);
     qassert(fs[0].is_initialized());
+    const MemType dst_mem_type = raw_host_dest_mem_type(f.get_mem_type());
     f = fs[0];
+    if (f.get_mem_type() != dst_mem_type) {
+      f.set_mem_type(dst_mem_type);
+    }
     return;
   }
   SYNC_NODE();
@@ -254,14 +328,19 @@ void raw_shuffle_field_back(Field& f, const std::vector<Field>& fs,
   raw_shuffle_comm_back(send_buffer, recv_buffer, sp.scp, block_bytes);
   recv_buffer.clear();
   recv_buffer.shrink_to_fit();
-  f.set_mem_type(MemType::Cpu);
-  DataView v = f.view();
-  for (size_t i = 0; i < sp.send_pack_infos.size(); ++i) {
-    const ShufflePlanSendPackInfo& pi = sp.send_pack_infos[i];
-    memcpy((char*)v.data_mut + pi.field_idx * block_bytes,
-           send_buffer.data() + pi.buffer_idx * block_bytes,
-           pi.size * block_bytes);
-  }
+  // In-place target: write its payload through a host view while preserving
+  // the field's memory type.
+  raw_with_host_field(f, [&](auto& fc) {
+    const Long nbytes = fc.field.data_size();
+    char* const dp = nbytes == 0 ? NULL : (char*)fc.field.data();
+    for (size_t i = 0; i < sp.send_pack_infos.size(); ++i) {
+      const ShufflePlanSendPackInfo& pi = sp.send_pack_infos[i];
+      qassert((Long)(pi.field_idx + pi.size) * block_bytes <= nbytes);
+      memcpy(dp + pi.field_idx * block_bytes,
+             send_buffer.data() + pi.buffer_idx * block_bytes,
+             pi.size * block_bytes);
+    }
+  });
   SYNC_NODE();
 }
 
@@ -270,12 +349,10 @@ void raw_shuffle_field_back(Field& f, const std::vector<Field>& fs,
 crc32_t raw_field_simple_checksum(const Field& f)
 {
   TIMER("raw_field_simple_checksum");
-  Field c = field_copy(f);
-  c.set_mem_type(MemType::Cpu);
-  const DataView v = c.view();
-  const Long nbytes = (Long)v.element_count * (Long)v.itemsize;
+  const std::vector<char> bytes = raw_field_bytes(f);
+  const Long nbytes = (Long)bytes.size();
   qassert(nbytes % 4 == 0);
-  const uint32_t* p = (const uint32_t*)v.data;
+  const uint32_t* p = (const uint32_t*)bytes.data();
   crc32_t ret = 0;
   for (Long i = 0; i < nbytes / 4; ++i) {
     ret += p[i];
@@ -313,15 +390,8 @@ std::vector<char> raw_field_bytes(const Field& f)
   if (!f.is_initialized()) {
     return {};
   }
-  Field c = field_copy(f);
-  c.set_mem_type(MemType::Cpu);
-  const DataView v = c.view();
-  const std::size_t n = v.element_count * v.itemsize;
-  std::vector<char> ret(n);
-  if (n > 0) {
-    memcpy(ret.data(), v.data, n);
-  }
-  return ret;
+  return std::visit([](const auto& x) { return raw_field_like_bytes(x); },
+                    f.data);
 }
 
 Field raw_field_from_bytes(const Geometry& geo, const Int multiplicity,
@@ -346,30 +416,32 @@ void raw_field_swap_endian(Field& f, const int word_size, const bool stored_big,
   if (!do_swap || word_size == 1) {
     return;
   }
-  f.set_mem_type(MemType::Cpu);
-  DataView v = f.view();
-  void* data = v.data_mut;
-  const std::size_t data_size = v.element_count * v.itemsize;
-  if (data == nullptr || data_size == 0) {
-    return;
-  }
-  if (word_size == 4) {
-    if (stored_big) {
-      to_from_big_endian<4>(data, data_size, false);
-    } else {
-      to_from_little_endian<4>(data, data_size, false);
+  // In-place target: swap bytes through a host view while preserving the
+  // field's memory type.
+  raw_with_host_field(f, [&](auto& fc) {
+    const Long data_size = fc.field.data_size();
+    if (data_size == 0) {
+      return;
     }
-    return;
-  }
-  if (word_size == 8) {
-    if (stored_big) {
-      to_from_big_endian<8>(data, data_size, false);
-    } else {
-      to_from_little_endian<8>(data, data_size, false);
+    void* data = (void*)fc.field.data();
+    if (word_size == 4) {
+      if (stored_big) {
+        to_from_big_endian<4>(data, data_size, false);
+      } else {
+        to_from_little_endian<4>(data, data_size, false);
+      }
+      return;
     }
-    return;
-  }
-  raw_throw_value("raw_field_swap_endian: unsupported word size");
+    if (word_size == 8) {
+      if (stored_big) {
+        to_from_big_endian<8>(data, data_size, false);
+      } else {
+        to_from_little_endian<8>(data, data_size, false);
+      }
+      return;
+    }
+    raw_throw_value("raw_field_swap_endian: unsupported word size");
+  });
 }
 
 Field raw_field_to_float_words(const Field& f)
@@ -927,7 +999,13 @@ static Long raw_field_dist_read(const std::string& path,
   }
   const Int read_mult = (disk_mult * disk_sizeof_M) / read_sizeof;
   std::vector<Geometry> geos = make_dist_io_geos(total_site, size_node);
-  std::vector<Field> fs(geos.size(), Field(read_dtype));
+  // Construct each shard independently: copying one Field into all elements
+  // would share its payload slot (MemoryView).
+  std::vector<Field> fs;
+  fs.reserve(geos.size());
+  for (size_t i = 0; i < geos.size(); ++i) {
+    fs.emplace_back(read_dtype);
+  }
   Long total_bytes = 0;
   std::vector<crc32_t> crcs(new_num_node, 0);
   for (size_t i = 0; i < geos.size(); ++i) {
@@ -1181,15 +1259,8 @@ std::vector<char> raw_selected_field_bytes(const SelectedField& sf)
   if (!sf.is_initialized()) {
     return {};
   }
-  SelectedField c = selected_field_copy(sf);
-  c.set_mem_type(MemType::Cpu);
-  DataView v = c.view();
-  const std::size_t n = v.element_count * v.itemsize;
-  std::vector<char> ret(n);
-  if (n > 0) {
-    memcpy(ret.data(), v.data, n);
-  }
-  return ret;
+  return std::visit([](const auto& x) { return raw_field_like_bytes(x); },
+                    sf.data);
 }
 
 static SelectedField raw_selected_field_from_bytes(
@@ -1215,30 +1286,32 @@ void raw_selected_field_swap_endian(SelectedField& sf, const int word_size,
   if (!sf.is_initialized() or !do_swap || word_size == 1) {
     return;
   }
-  sf.set_mem_type(MemType::Cpu);
-  DataView v = sf.view();
-  void* data = v.data_mut;
-  const std::size_t data_size = v.element_count * v.itemsize;
-  if (data == nullptr || data_size == 0) {
-    return;
-  }
-  if (word_size == 4) {
-    if (stored_big) {
-      to_from_big_endian<4>(data, data_size, false);
-    } else {
-      to_from_little_endian<4>(data, data_size, false);
+  // In-place target: swap bytes through a host view while preserving the
+  // field's memory type.
+  raw_with_host_field(sf, [&](auto& fc) {
+    const Long data_size = fc.field.data_size();
+    if (data_size == 0) {
+      return;
     }
-    return;
-  }
-  if (word_size == 8) {
-    if (stored_big) {
-      to_from_big_endian<8>(data, data_size, false);
-    } else {
-      to_from_little_endian<8>(data, data_size, false);
+    void* data = (void*)fc.field.data();
+    if (word_size == 4) {
+      if (stored_big) {
+        to_from_big_endian<4>(data, data_size, false);
+      } else {
+        to_from_little_endian<4>(data, data_size, false);
+      }
+      return;
     }
-    return;
-  }
-  raw_throw_value("raw_selected_field_swap_endian: unsupported word size");
+    if (word_size == 8) {
+      if (stored_big) {
+        to_from_big_endian<8>(data, data_size, false);
+      } else {
+        to_from_little_endian<8>(data, data_size, false);
+      }
+      return;
+    }
+    raw_throw_value("raw_selected_field_swap_endian: unsupported word size");
+  });
 }
 
 SelectedField raw_selected_field_to_float_words(const SelectedField& sf)
@@ -1421,7 +1494,11 @@ static void raw_shuffle_selected_field_back(
   qassert(is_initialized(sp));
   if (is_no_shuffle(sp)) {
     qassert(fs.size() == 1);
+    const MemType dst_mem_type = raw_host_dest_mem_type(f.get_mem_type());
     f = fs[0];
+    if (f.get_mem_type() != dst_mem_type) {
+      f.set_mem_type(dst_mem_type);
+    }
     return;
   }
   SYNC_NODE();
@@ -1445,14 +1522,19 @@ static void raw_shuffle_selected_field_back(
   raw_shuffle_comm_back(send_buffer, recv_buffer, sp.scp, block_bytes);
   recv_buffer.clear();
   recv_buffer.shrink_to_fit();
-  f.set_mem_type(MemType::Cpu);
-  DataView v = f.view();
-  for (size_t i = 0; i < sp.send_pack_infos.size(); ++i) {
-    const ShufflePlanSendPackInfo& pi = sp.send_pack_infos[i];
-    memcpy((char*)v.data_mut + pi.field_idx * block_bytes,
-           send_buffer.data() + pi.buffer_idx * block_bytes,
-           pi.size * block_bytes);
-  }
+  // In-place target: write its payload through a host view while preserving
+  // the field's memory type.
+  raw_with_host_field(f, [&](auto& fc) {
+    const Long nbytes = fc.field.data_size();
+    char* const dp = nbytes == 0 ? NULL : (char*)fc.field.data();
+    for (size_t i = 0; i < sp.send_pack_infos.size(); ++i) {
+      const ShufflePlanSendPackInfo& pi = sp.send_pack_infos[i];
+      qassert((Long)(pi.field_idx + pi.size) * block_bytes <= nbytes);
+      memcpy(dp + pi.field_idx * block_bytes,
+             send_buffer.data() + pi.buffer_idx * block_bytes,
+             pi.size * block_bytes);
+    }
+  });
   SYNC_NODE();
 }
 
@@ -1939,7 +2021,14 @@ static Long raw_archive_read_field_shards(
   }
   total_site = Coordinate();
   multiplicity = 0;
-  fs.assign(n, Field(read_dtype));
+  // Construct each shard independently: std::vector::assign(n, value) copies
+  // one value n times, which shares qlat MemoryView slots; later per-shard
+  // deep assignment could not write into the shared destination.
+  fs.clear();
+  fs.reserve(n);
+  for (size_t i = 0; i < n; ++i) {
+    fs.emplace_back(read_dtype);
+  }
   const Int sizeof_read = (Int)field_elem_type_info(read_dtype).sizeof_m;
   for (size_t i = 0; i < n; ++i) {
     if (counts[i] == 0) {
@@ -2189,9 +2278,21 @@ static Long raw_archive_read_selected_shards(
   total_site = Coordinate();
   mult = 0;
   const Int sizeof_read = (Int)field_elem_type_info(read_dtype).sizeof_m;
-  sfs.assign(n, SelectedField(read_dtype));
-  fsels.assign(n, FieldSelection());
-  rank_shards.assign(n, Field(read_dtype));
+  // Construct each shard independently: std::vector::assign(n, value) copies
+  // one value n times, which shares qlat MemoryView slots; the later
+  // per-shard deep assignment (fsels[i] = ...) would then fail
+  // can_write_memory() on the shared destination.
+  sfs.clear();
+  sfs.reserve(n);
+  fsels.clear();
+  fsels.reserve(n);
+  rank_shards.clear();
+  rank_shards.reserve(n);
+  for (size_t i = 0; i < n; ++i) {
+    sfs.emplace_back(read_dtype);
+    fsels.emplace_back();
+    rank_shards.emplace_back(read_dtype);
+  }
   for (size_t i = 0; i < n; ++i) {
     if (counts[i] == 0) {
       continue;
@@ -2217,10 +2318,13 @@ static Long raw_archive_read_selected_shards(
         Field rank_shard(geo_shard, 1, DataType::Long);
         rank_shard.set_mem_type(MemType::Cpu);
         DataView rv = rank_shard.view();
-        const Vector<Long> rsrc = get_data(sfsel.f_rank);
+        const std::vector<char> rbytes = raw_field_like_bytes(
+            static_cast<const FieldT<int64_t>&>(sfsel.f_rank));
         qassert((Long)rv.element_count * (Long)rv.itemsize ==
-                (Long)rsrc.data_size());
-        memcpy(rv.data_mut, rsrc.data(), rsrc.data_size());
+                (Long)rbytes.size());
+        if (!rbytes.empty()) {
+          memcpy(rv.data_mut, rbytes.data(), rbytes.size());
+        }
         rank_shards[i] = rank_shard;
       } else {
         fsels[i] = known_sbs->fsels[i];
@@ -2254,8 +2358,11 @@ static Long raw_archive_read_selected_shards(
         }
       }
       DataView v = s.view();
-      for (Long k = 0; k < shard_fsel.indices.size(); ++k) {
-        const Long l = shard_fsel.indices[k];
+      // Selection metadata is dual Both on CUDA/HIP (or explicit Acc):
+      // stage a read-only host view before indexing the metadata payload.
+      HostReadView<Long> indices_view(shard_fsel.indices);
+      for (Long k = 0; k < indices_view.size(); ++k) {
+        const Long l = indices_view[k];
         qassert(0 <= l && l < local_volume);
         const Long p = pos_of_local[l];
         if (p < 0) {
@@ -2283,10 +2390,13 @@ static Long raw_archive_read_selected_shards(
       Field rank_shard(geo_shard, 1, DataType::Long);
       rank_shard.set_mem_type(MemType::Cpu);
       DataView rv = rank_shard.view();
-      const Vector<Long> rsrc = get_data(sfsel.f_rank);
+      const std::vector<char> rbytes = raw_field_like_bytes(
+          static_cast<const FieldT<int64_t>&>(sfsel.f_rank));
       qassert((Long)rv.element_count * (Long)rv.itemsize ==
-              (Long)rsrc.data_size());
-      memcpy(rv.data_mut, rsrc.data(), rsrc.data_size());
+              (Long)rbytes.size());
+      if (!rbytes.empty()) {
+        memcpy(rv.data_mut, rbytes.data(), rbytes.size());
+      }
       rank_shards[i] = rank_shard;
     }
   }
@@ -2375,10 +2485,18 @@ Long raw_selected_field_archive_load(SelectedField& out,
     raw_shuffle_field_back(rank_global, rank_shards, sp);
     recovered.f_rank.init(geo, 1);
     DataView rv = rank_global.view();
-    const Vector<Long> rdst = get_data(recovered.f_rank);
-    qassert((Long)rv.element_count * (Long)rv.itemsize ==
-            (Long)rdst.data_size());
-    memcpy((void*)rdst.data(), rv.data, rdst.data_size());
+    // recovered.f_rank is selection metadata (dual Both on CUDA/HIP): write
+    // through the host view so the copied ranks are flushed back to Acc
+    // before update_field_selection stages its read-only host view.
+    with_host_field(static_cast<FieldT<int64_t>&>(recovered.f_rank),
+                    [&](FieldT<int64_t>& f_rank_host) {
+                      const Long n = f_rank_host.field.data_size();
+                      qassert((Long)rv.element_count * (Long)rv.itemsize == n);
+                      if (n > 0) {
+                        memcpy((void*)f_rank_host.field.data(), rv.data,
+                               (size_t)n);
+                      }
+                    });
     update_field_selection(recovered);
     use_fsel = &recovered;
   }
@@ -2460,17 +2578,8 @@ LatData raw_selected_points_to_lat_data(const SelectedPoints& sp)
   linfo.push_back(raw_lat_dim_number("m", 0, m_dim - 1));
   linfo.push_back(raw_lat_dim_number("v", 0, n_v - 1));
   LatData ld = LatData::from_info(linfo, lat_dtype);
-  const std::vector<char> bytes = [&]() {
-    SelectedPoints c = selected_points_copy(sp);
-    c.set_mem_type(MemType::Cpu);
-    DataView v = c.view();
-    const std::size_t n = v.element_count * v.itemsize;
-    std::vector<char> ret(n);
-    if (n > 0) {
-      memcpy(ret.data(), v.data, n);
-    }
-    return ret;
-  }();
+  const std::vector<char> bytes = std::visit(
+      [](const auto& x) { return raw_points_like_bytes(x); }, sp.data);
   DataView lv = ld.view();
   qassert((Long)lv.element_count * (Long)lv.itemsize == (Long)bytes.size());
   if (!bytes.empty()) {
@@ -2558,14 +2667,8 @@ static void raw_selected_points_bcast(SelectedPoints& sp, const Int root)
   }
   std::vector<char> bytes;
   if (get_id_node() == root) {
-    SelectedPoints c = selected_points_copy(sp);
-    c.set_mem_type(MemType::Cpu);
-    DataView v = c.view();
-    const std::size_t n = v.element_count * v.itemsize;
-    bytes.resize(n);
-    if (n > 0) {
-      memcpy(bytes.data(), v.data, n);
-    }
+    bytes = std::visit([](const auto& x) { return raw_points_like_bytes(x); },
+                       sp.data);
   } else {
     DataView v = sp.view();
     bytes.resize(v.element_count * v.itemsize);

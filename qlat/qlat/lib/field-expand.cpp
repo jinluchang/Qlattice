@@ -19,15 +19,17 @@ void set_marks_field_all(CommMarks& marks, const Geometry& geo,
   (void)tag;
   marks.init();
   marks.init(geo, multiplicity);
-  set_zero(marks);
+  with_host_field(marks, [&](CommMarks& m) {
+    set_zero(m);
 #pragma omp parallel for
-  for (Long offset = 0; offset < geo.local_volume_expanded() * multiplicity;
-       ++offset) {
-    const Coordinate xl = geo.coordinate_from_offset(offset, multiplicity);
-    if (not geo.is_local(xl)) {
-      marks.get_elem_offset(offset) = 1;
+    for (Long offset = 0; offset < geo.local_volume_expanded() * multiplicity;
+         ++offset) {
+      const Coordinate xl = geo.coordinate_from_offset(offset, multiplicity);
+      if (not geo.is_local(xl)) {
+        m.get_elem_offset(offset) = 1;
+      }
     }
-  }
+  });
 }
 
 void set_marks_field_1(CommMarks& marks, const Geometry& geo,
@@ -38,22 +40,24 @@ void set_marks_field_1(CommMarks& marks, const Geometry& geo,
   (void)tag;
   marks.init();
   marks.init(geo, multiplicity);
-  set_zero(marks);
   Geometry geo_full = geo;
   geo_full.eo = 0;
+  with_host_field(marks, [&](CommMarks& m0) {
+    set_zero(m0);
 #pragma omp parallel for
-  for (Long index = 0; index < geo_full.local_volume(); ++index) {
-    const Coordinate xl = geo_full.coordinate_from_index(index);
-    for (Int dir = -4; dir < 4; ++dir) {
-      const Coordinate xl1 = coordinate_shifts(xl, dir);
-      if (geo.is_on_node(xl1) and !geo.is_local(xl1)) {
-        Vector<int8_t> v = marks.get_elems(xl1);
-        for (Int m = 0; m < multiplicity; ++m) {
-          v[m] = 1;
+    for (Long index = 0; index < geo_full.local_volume(); ++index) {
+      const Coordinate xl = geo_full.coordinate_from_index(index);
+      for (Int dir = -4; dir < 4; ++dir) {
+        const Coordinate xl1 = coordinate_shifts(xl, dir);
+        if (geo.is_on_node(xl1) and !geo.is_local(xl1)) {
+          Vector<int8_t> v = m0.get_elems(xl1);
+          for (Int m = 0; m < multiplicity; ++m) {
+            v[m] = 1;
+          }
         }
       }
     }
-  }
+  });
 }
 
 void g_offset_id_node_from_offset(Long& g_offset, int& id_node,
@@ -121,8 +125,10 @@ Long offset_recv_from_g_offset(const Long g_offset, const Geometry& geo,
 CommPlan make_comm_plan(const CommMarks& marks)
 {
   TIMER_VERBOSE("make_comm_plan");
-  const Geometry& geo = marks.geo();
-  const Int multiplicity = marks.multiplicity;
+  HostFieldRead<FieldT<int8_t>> marks_read(marks);
+  const FieldT<int8_t>& marks0 = marks_read.get();
+  const Geometry& geo = marks0.geo();
+  const Int multiplicity = marks0.multiplicity;
   CommPlan ret;
   ret.total_send_size = 0;
   ret.total_recv_size = 0;
@@ -131,7 +137,7 @@ CommPlan make_comm_plan(const CommMarks& marks)
       src_id_node_g_offsets;  // src node id ; vector of g_offset
   for (Long offset = 0; offset < geo.local_volume_expanded() * multiplicity;
        ++offset) {
-    const int8_t r = marks.get_elem_offset(offset);
+    const int8_t r = marks0.get_elem_offset(offset);
     if (r != 0) {
       Int id_node;
       Long g_offset;
@@ -339,25 +345,25 @@ void set_marks_field_gf_hamilton(CommMarks& marks, const Geometry& geo,
   Qassert(multiplicity == 4);
   marks.init();
   marks.init(geo, multiplicity);
-  set_zero(marks);
+  with_host_field(marks, [&](CommMarks& m) {
+    set_zero(m);
 #pragma omp parallel for
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    const Coordinate xl = geo.coordinate_from_index(index);
-    for (Int mu = 0; mu < 3; ++mu) {
-      for (Int nu = mu + 1; nu < 4; ++nu) {
-        set_marks_field_path(marks, xl,
-                             make_array<int>(mu, nu, -mu - 1, -nu - 1));
-        if (tag == "plaq+rect") {
-          set_marks_field_path(
-              marks, xl,
-              make_array<int>(mu, mu, nu, -mu - 1, -mu - 1, -nu - 1));
-          set_marks_field_path(
-              marks, xl,
-              make_array<int>(nu, nu, mu, -nu - 1, -nu - 1, -mu - 1));
+    for (Long index = 0; index < geo.local_volume(); ++index) {
+      const Coordinate xl = geo.coordinate_from_index(index);
+      for (Int mu = 0; mu < 3; ++mu) {
+        for (Int nu = mu + 1; nu < 4; ++nu) {
+          set_marks_field_path(m, xl,
+                               make_array<int>(mu, nu, -mu - 1, -nu - 1));
+          if (tag == "plaq+rect") {
+            set_marks_field_path(
+                m, xl, make_array<int>(mu, mu, nu, -mu - 1, -mu - 1, -nu - 1));
+            set_marks_field_path(
+                m, xl, make_array<int>(nu, nu, mu, -nu - 1, -nu - 1, -mu - 1));
+          }
         }
       }
     }
-  }
+  });
 }
 
 void set_marks_field_gm_force(CommMarks& marks, const Geometry& geo,
@@ -367,27 +373,29 @@ void set_marks_field_gm_force(CommMarks& marks, const Geometry& geo,
   Qassert(multiplicity == 4);
   marks.init();
   marks.init(geo, multiplicity);
-  set_zero(marks);
+  with_host_field(marks, [&](CommMarks& m) {
+    set_zero(m);
 #pragma omp parallel for
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    const Coordinate xl = geo.coordinate_from_index(index);
-    for (Int mu = 0; mu < 4; ++mu) {
-      for (Int nu = -4; nu < 4; ++nu) {
-        if (nu == mu or -nu - 1 == mu) {
-          continue;
-        }
-        set_marks_field_path(marks, xl, make_array<int>(nu, mu, -nu - 1));
-        if (tag == "plaq+rect") {
-          set_marks_field_path(marks, xl,
-                               make_array<int>(nu, nu, mu, -nu - 1, -nu - 1));
-          set_marks_field_path(marks, xl,
-                               make_array<int>(nu, mu, mu, -nu - 1, -mu - 1));
-          set_marks_field_path(marks, xl,
-                               make_array<int>(-mu - 1, nu, mu, mu, -nu - 1));
+    for (Long index = 0; index < geo.local_volume(); ++index) {
+      const Coordinate xl = geo.coordinate_from_index(index);
+      for (Int mu = 0; mu < 4; ++mu) {
+        for (Int nu = -4; nu < 4; ++nu) {
+          if (nu == mu or -nu - 1 == mu) {
+            continue;
+          }
+          set_marks_field_path(m, xl, make_array<int>(nu, mu, -nu - 1));
+          if (tag == "plaq+rect") {
+            set_marks_field_path(m, xl,
+                                 make_array<int>(nu, nu, mu, -nu - 1, -nu - 1));
+            set_marks_field_path(m, xl,
+                                 make_array<int>(nu, mu, mu, -nu - 1, -mu - 1));
+            set_marks_field_path(m, xl,
+                                 make_array<int>(-mu - 1, nu, mu, mu, -nu - 1));
+          }
         }
       }
     }
-  }
+  });
 }
 
 }  // namespace qlat

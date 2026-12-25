@@ -294,7 +294,8 @@ inline Long load_configuration(GaugeField& gf, const std::string& job_tag,
   gf.init(geo);
   if (job_tag.substr(0, 5) == "free-") {
     set_unit(gf);
-    file_size += geo.geon.num_node * get_data_size(gf);
+    file_size += geo.geon.num_node *
+                 get_data_size(static_cast<const FieldT<ColorMatrix>&>(gf));
   } else if (job_tag.substr(0, 5) == "test-") {
     set_unit(gf);
     const RngState rs =
@@ -303,7 +304,8 @@ inline Long load_configuration(GaugeField& gf, const std::string& job_tag,
     for (Int i = 0; i < 5; ++i) {
       gf_ape_smear(gf, gf, 0.5);
     }
-    file_size += geo.geon.num_node * get_data_size(gf);
+    file_size += geo.geon.num_node *
+                 get_data_size(static_cast<const FieldT<ColorMatrix>&>(gf));
   } else {
     Field hgf(DataType::ColorMatrix);
     file_size += load_gauge_field(hgf, get_config_fn(job_tag, traj));

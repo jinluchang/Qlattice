@@ -66,12 +66,15 @@ inline PselProp contract_wall_snk_prop(const SelProp& prop,
   const Coordinate total_site = geo.total_site();
   vector<WilsonMatrix> gwm_ts(omp_get_max_threads() * total_site[3]);
   set_zero(gwm_ts);
+  HostFieldRead<SelProp> prop_host(prop);
+  const SelProp& prop_h = prop_host.get();
 #pragma omp parallel for
   for (Long idx = 0; idx < (Long)fsel.indices.size(); ++idx) {
     const Long index = fsel.indices[idx];
     const Coordinate xl = geo.coordinate_from_index(index);
     const Coordinate xg = geo.coordinate_g_from_l(xl);
-    gwm_ts[omp_get_thread_num() * total_site[3] + xg[3]] += prop.get_elem(idx);
+    gwm_ts[omp_get_thread_num() * total_site[3] + xg[3]] +=
+        prop_h.get_elem(idx);
   }
   PselProp ret;
   ret.init(total_site[3], 1, PointsDistType::Global);
@@ -81,7 +84,7 @@ inline PselProp contract_wall_snk_prop(const SelProp& prop,
       ret.get_elem(t) += gwm_ts[i * total_site[3] + t];
     }
   }
-  glb_sum_in_place(get_data(ret));
+  glb_sum_in_place(ret.points);
   const double ratio = 1.0 / get_fsel_prob(fsel);
   ret *= ratio;
   return ret;

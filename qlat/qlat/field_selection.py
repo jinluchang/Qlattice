@@ -2,7 +2,16 @@
 Module ``qlat.field_selection``
 ===============================\n
 Public pure-Python ``PointsSelection`` and ``FieldSelection`` classes over
-the private non-template Cython selection handles.
+the private non-template Cython selection handles.\n
+Memory-type boundary rule: see ``qlat.field``.  Python host access to the
+selection metadata goes through the buffer protocol (``np.asarray(self)`` and
+``self[...]``), where the Cython core moves ``Acc``/``Comm``/``CommAcc`` to
+``Cpu`` and pins the C++ view count.  A dual-buffer ``Both`` metadata slot
+(the normal selection-metadata type on CUDA) is synced host<->device around
+the view instead of being converted to ``Cpu``; that metadata exception is
+intentional.  Payloads of ``SelectedField``/``SelectedPoints`` follow the
+same host-access rule as ``Field`` data.  Direct C++-backed Cython calls are
+not pure-Python operations and follow C++ memory-type policy.
 """
 
 import numpy as np
@@ -474,6 +483,11 @@ class FieldSelection(FieldSelectionCore):
             li = geo.index_from_coordinate(xl)
             if ranks[li] < 0 or ranks[li] > rank_value:
                 ranks[li] = rank_value
+        # Release the metadata host view before update(): the view pins the
+        # f_rank C++ slot, and update_field_selection() reads/syncs the
+        # metadata (a dual Both slot must be written back through
+        # release_buffer first, and a view would block any relocation).
+        del ranks, arr
         self.update()
         return self
 
@@ -492,6 +506,8 @@ class FieldSelection(FieldSelectionCore):
             r = int(rank)
             if ranks[i] < 0 or ranks[i] > r:
                 ranks[i] = r
+        # Release the metadata host view before update() (see add_psel).
+        del ranks, arr
         self.update()
         return self
 

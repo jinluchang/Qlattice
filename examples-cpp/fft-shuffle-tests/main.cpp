@@ -55,8 +55,13 @@ bool expect_invalid(const std::string& label, F&& f)
 }
 
 template <typename M>
-RealD diff_qnorm(const FieldT<M>& a, const FieldT<M>& b)
+RealD diff_qnorm(FieldT<M> a, FieldT<M> b)
 {
+  // Host-side comparison.  FieldT copies share the payload slot, so the
+  // conversion below also updates a shared Acc slot (compute outputs are Acc
+  // on CUDA/HIP builds); a no-op for Cpu.
+  a.set_mem_type(MemType::Cpu);
+  b.set_mem_type(MemType::Cpu);
   Qassert(a.multiplicity == b.multiplicity);
   FieldT<M> d;
   d.init(a.geo(), a.multiplicity);
@@ -324,6 +329,10 @@ void test_erased_fft(const Geometry& geo, const Geometry& geo2)
     check(vec[0].get_multiplicity() == 3, "FFT RealD output mult");
     std::vector<bool> bwd{false, false, false, false};
     fft_complex_fields(vec, dirs, bwd, true);
+    // Host reads of the compute output and the RealD input (converted in
+    // place to Acc on CUDA/HIP builds) need the Cpu side.
+    vec[0].as_typed<ComplexD>().set_mem_type(MemType::Cpu);
+    fr.set_mem_type(MemType::Cpu);
     const FieldT<ComplexD>& out = vec[0].as_typed<ComplexD>();
     for (Long idx = 0; idx < geo.local_volume(); ++idx) {
       for (Int m = 0; m < 3; ++m) {
@@ -554,45 +563,48 @@ void test_plan_builder_and_char_shuffle(const Geometry& geo)
 std::string mem_type_name(const MemType mt) { return show(mt); }
 
 MemType expected_fft_output_mem_type(const std::vector<MemType>& raw)
+// FFT is a GPU-kernel compute operation: CUDA/HIP builds make every output
+// Acc (and convert inputs to Acc); CPU-only builds keep Cpu.
 {
-#ifdef QLAT_USE_ACC
-  bool all_cpu = true;
-  bool all_acc = true;
-  for (const MemType mt : raw) {
-    all_cpu = all_cpu && mt == MemType::Cpu;
-    all_acc = all_acc && mt == MemType::Acc;
-  }
-  if (all_cpu) {
-    return MemType::Cpu;
-  }
-  if (all_acc) {
-    return MemType::Acc;
-  }
-  return MemType::Both;
-#else
   (void)raw;
+#ifdef QLAT_USE_ACC
+  return MemType::Acc;
+#else
   return MemType::Cpu;
 #endif
 }
 
-MemType expected_split_merge_output_mem_type(const std::vector<MemType>& raw)
+MemType expected_fft_input_mem_type(const MemType raw)
+// CUDA/HIP FFT converts Cpu inputs in place to Acc; Both stays Both (synced
+// to Acc), Acc stays Acc, legacy Uvm stays Uvm (owned Acc working copy).
+// CPU-only builds leave inputs unchanged.
 {
 #ifdef QLAT_USE_ACC
-  bool all_cpu = true;
-  bool all_acc = true;
-  for (const MemType mt : raw) {
-    all_cpu = all_cpu && mt == MemType::Cpu;
-    all_acc = all_acc && mt == MemType::Acc;
-  }
-  if (all_cpu) {
-    return MemType::Cpu;
-  }
-  if (all_acc) {
+  if (raw == MemType::Cpu) {
     return MemType::Acc;
   }
-  return MemType::Both;
+  return raw;
 #else
+  return raw;
+#endif
+}
+
+MemType expected_split_merge_output_mem_type(const std::vector<MemType>& raw)
+// Cheap split/merge: Acc only for an Acc split source or all-Acc merge inputs;
+// Cpu, Both, legacy Uvm/Comm and mixed inputs produce Cpu; CPU-only -> Cpu.
+{
   (void)raw;
+#ifdef QLAT_USE_ACC
+  if (raw.empty()) {
+    return MemType::Cpu;
+  }
+  for (const MemType mt : raw) {
+    if (mt != MemType::Acc) {
+      return MemType::Cpu;
+    }
+  }
+  return MemType::Acc;
+#else
   return MemType::Cpu;
 #endif
 }
@@ -757,13 +769,14 @@ void check_mem_output(FieldT<M> out, const FieldT<M>& baseline,
 
 template <typename M>
 void check_mem_input(FieldT<M>& input, const FieldT<M>& expected,
-                     const MemType raw, const std::string& label)
+                     const MemType expected_mt, const std::string& label)
 {
   const MemType got = input.get_mem_type();
-  check(got == raw, label + " input mem_type changed: got " +
-                        mem_type_name(got) + " expected " + mem_type_name(raw));
+  check(got == expected_mt, label + " input mem_type changed: got " +
+                                mem_type_name(got) + " expected " +
+                                mem_type_name(expected_mt));
   const RealD tol = mem_tol<M>();
-  if (raw == MemType::Both) {
+  if (got == MemType::Both) {
     const RealD d_host = diff_mem_qnorm(input, expected);
     check(d_host <= tol,
           label + " input Both host-side changed: " + std::to_string(d_host));
@@ -773,7 +786,7 @@ void check_mem_input(FieldT<M>& input, const FieldT<M>& expected,
     check(d_acc <= tol,
           label + " input Both acc-side changed: " + std::to_string(d_acc));
 #endif
-  } else if (raw == MemType::Acc) {
+  } else if (got == MemType::Acc) {
     input.set_mem_type(MemType::Cpu);
     const RealD d = diff_mem_qnorm(input, expected);
     check(d <= tol, label + " input values changed: " + std::to_string(d));
@@ -793,8 +806,12 @@ FieldT<OutM> reference_fft_cpu(const Geometry& geo, const Int mult,
   const std::vector<bool> fwd(dirs.size(), true);
   fft_complex_fields(vec, dirs, fwd, is_normalizing);
   FieldT<OutM> out = vec[0].as_typed<OutM>();
-  check(out.get_mem_type() == MemType::Cpu,
-        "reference FFT output mem_type is not Cpu");
+  check(out.get_mem_type() == expected_fft_output_mem_type({MemType::Cpu}),
+        "reference FFT output mem_type is not the expected FFT output type");
+  if (out.get_mem_type() == MemType::Acc) {
+    // Host-readable baseline for the host-side comparisons.
+    out.set_mem_type(MemType::Cpu);
+  }
   return out;
 }
 
@@ -814,7 +831,8 @@ void test_fft_mem_case(const Geometry& geo, const std::string& label,
   FieldT<OutM> out = vec[0].as_typed<OutM>();
   check_mem_output<OutM>(out, baseline, expected_fft_output_mem_type({raw}),
                          label);
-  check_mem_input(input, expected_input, raw, label);
+  check_mem_input(input, expected_input, expected_fft_input_mem_type(raw),
+                  label);
 }
 
 void test_mem_mixed(const Geometry& geo, const std::vector<MemType>& raws,
@@ -846,7 +864,8 @@ void test_mem_mixed(const Geometry& geo, const std::vector<MemType>& raws,
         label + "/" + std::to_string(i) + "/" + mem_type_name(raws[i]);
     FieldT<ComplexD> out = vec[i].as_typed<ComplexD>();
     check_mem_output<ComplexD>(out, baselines[i], exp_mt, ilabel);
-    check_mem_input(inputs[i], expected_inputs[i], raws[i], ilabel);
+    check_mem_input(inputs[i], expected_inputs[i],
+                    expected_fft_input_mem_type(raws[i]), ilabel);
   }
 }
 
@@ -874,6 +893,7 @@ void test_split_merge_mem(const Geometry& geo)
       FieldT<ComplexD> base_part = base_parts[i].as_typed<ComplexD>();
       check_mem_output<ComplexD>(part, base_part, exp_mt, plabel);
     }
+    // Split is cheap data movement: input type/values unchanged.
     check_mem_input(input, expected_input, raw, ilabel);
     seed += 3;
   }

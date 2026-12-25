@@ -251,7 +251,11 @@ struct vector_gpu {
       GPU_mem = GPU_set;
     }
     T* src = (T*)get_vector_data_ptr(vp);
-    const Int GPU_ori = vp.get_mem_type() == MemType::Cpu ? 0 : 1;
+    // Select the source side from the effective memory type: Cpu/Comm are
+    // host, Acc/Acc-side CommAcc are device, legacy Uvm is unified (-1).
+    const MemType eff = get_eff_mem_type(vp.get_mem_type());
+    const Int GPU_ori =
+        eff == MemType::Acc ? 1 : (eff == MemType::Uvm ? -1 : 0);
     copy_from(src, vp.size(), GPU_mem, GPU_ori);
   }
 

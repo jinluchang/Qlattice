@@ -80,6 +80,13 @@ cdef extern from "qlat/core.h" namespace "qlat":
         Coordinate* data()
         Coordinate& operator[](Long i) except +qlat_latdata_handler
         DataView view() except +qlat_latdata_handler
+        void set_mem_type(const MemType mem_type) except +qlat_latdata_handler
+        MemType get_mem_type() except +qlat_latdata_handler
+        void acquire_view() except +qlat_latdata_handler
+        void release_view() except +qlat_latdata_handler
+        Long get_view_count() except +qlat_latdata_handler
+        void sync_to_cpu() except +qlat_latdata_handler
+        void sync_to_acc() except +qlat_latdata_handler
     bool operator==(const PointsSelection& psel1, const PointsSelection& psel2) except +qlat_latdata_handler
     bool operator!=(const PointsSelection& psel1, const PointsSelection& psel2) except +qlat_latdata_handler
     void qswap(PointsSelection& x, PointsSelection& y) except +qlat_latdata_handler
@@ -92,6 +99,13 @@ cdef extern from "qlat/core.h" namespace "qlat":
         void init()
         Geometry get_geo() except +qlat_latdata_handler
         DataView view() except +qlat_latdata_handler
+        void set_mem_type(const MemType mem_type) except +qlat_latdata_handler
+        MemType get_mem_type() except +qlat_latdata_handler
+        void acquire_view() except +qlat_latdata_handler
+        void release_view() except +qlat_latdata_handler
+        Long get_view_count() except +qlat_latdata_handler
+        void sync_to_cpu() except +qlat_latdata_handler
+        void sync_to_acc() except +qlat_latdata_handler
     void set_psel_from_fsel(PointsSelection& psel, const FieldSelection& fsel) except +qlat_latdata_handler
     void set_fsel_from_psel(FieldSelection& fsel, const PointsSelection& psel, const Geometry& geo, const Long rank_psel) except +qlat_latdata_handler
     Geometry make_geo_from_psel(const PointsSelection& psel) except +qlat_latdata_handler
@@ -438,6 +452,13 @@ cdef extern from "qlat/core.h" namespace "qlat":
         Int get_multiplicity() except +qlat_latdata_handler
         Geometry get_geo() except +qlat_latdata_handler
         DataView view() except +qlat_latdata_handler
+        void set_mem_type(const MemType mem_type) except +qlat_latdata_handler
+        MemType get_mem_type() except +qlat_latdata_handler
+        void acquire_view() except +qlat_latdata_handler
+        void release_view() except +qlat_latdata_handler
+        Long get_view_count() except +qlat_latdata_handler
+        void sync_to_cpu() except +qlat_latdata_handler
+        void sync_to_acc() except +qlat_latdata_handler
     cdef cppclass SelectedField:
         SelectedField()
         SelectedField(const FieldElemType) except +qlat_latdata_handler
@@ -451,6 +472,13 @@ cdef extern from "qlat/core.h" namespace "qlat":
         DataView view() except +qlat_latdata_handler
         FieldSelection& get_fsel() except +qlat_latdata_handler
         const FieldSelection& get_fsel() except +qlat_latdata_handler
+        void set_mem_type(const MemType mem_type) except +qlat_latdata_handler
+        MemType get_mem_type() except +qlat_latdata_handler
+        void acquire_view() except +qlat_latdata_handler
+        void release_view() except +qlat_latdata_handler
+        Long get_view_count() except +qlat_latdata_handler
+        void sync_to_cpu() except +qlat_latdata_handler
+        void sync_to_acc() except +qlat_latdata_handler
     cdef cppclass SelectedPoints:
         SelectedPoints()
         SelectedPoints(const FieldElemType) except +qlat_latdata_handler
@@ -467,6 +495,13 @@ cdef extern from "qlat/core.h" namespace "qlat":
         DataView view() except +qlat_latdata_handler
         PointsSelection& get_psel() except +qlat_latdata_handler
         const PointsSelection& get_psel() except +qlat_latdata_handler
+        void set_mem_type(const MemType mem_type) except +qlat_latdata_handler
+        MemType get_mem_type() except +qlat_latdata_handler
+        void acquire_view() except +qlat_latdata_handler
+        void release_view() except +qlat_latdata_handler
+        Long get_view_count() except +qlat_latdata_handler
+        void sync_to_cpu() except +qlat_latdata_handler
+        void sync_to_acc() except +qlat_latdata_handler
     void share_selected_field_selection(SelectedField& sf, const FieldSelection& fsel) except +qlat_latdata_handler
     void clear_selected_field_selection(SelectedField& sf) except +qlat_latdata_handler
     void share_selected_points_selection(SelectedPoints& sp, const PointsSelection& psel) except +qlat_latdata_handler

@@ -23,6 +23,8 @@ void mk_field_selection(FieldRank& f_rank, const Geometry& geo_,
   TIMER_VERBOSE("mk_field_selection(f_rank,geo,val)");
   const Geometry geo = geo_resize(geo_);
   f_rank.init();
+  // Selection metadata is Both on CUDA/HIP (Cpu label on CPU-only builds).
+  f_rank.set_mem_type(selection_metadata_mem_type());
   f_rank.init(geo, 1);
   qassert(f_rank.geo().is_only_local);
   const MemType exec_mem_type = f_rank.field.get_mem_type();
@@ -57,16 +59,20 @@ void mk_field_selection(FieldRank& f_rank, const Coordinate& total_site,
 void set_selected_gindex(SelectedFieldT<Long>& sfgi, const FieldSelection& fsel)
 {
   TIMER_VERBOSE("set_selected_gindex");
-  fsel.sync_to_cpu();
+  HostReadView<Long> indices_view(fsel.indices);
   const Geometry& geo = fsel.f_rank.geo();
   const Coordinate total_site = geo.total_site();
   sfgi.init(fsel, 1);
-  qthread_for(idx, fsel.n_elems, {
-    const Long index = fsel.indices[idx];
-    const Coordinate xl = geo.coordinate_from_index(index);
-    const Coordinate xg = geo.coordinate_g_from_l(xl);
-    const Long gindex = index_from_coordinate(xg, total_site);
-    sfgi.get_elem(idx) = gindex;
+  // Host-only payload write: preserve sfgi's memory type (Cpu default, Acc
+  // staged through an owned Cpu copy and copied back).
+  with_host_field(sfgi, [&](SelectedFieldT<Long>& sfgi_host) {
+    qthread_for(idx, fsel.n_elems, {
+      const Long index = indices_view[idx];
+      const Coordinate xl = geo.coordinate_from_index(index);
+      const Coordinate xg = geo.coordinate_g_from_l(xl);
+      const Long gindex = index_from_coordinate(xg, total_site);
+      sfgi_host.get_elem(idx) = gindex;
+    });
   });
   sfgi.sync_to_acc();
 }
@@ -85,6 +91,7 @@ void mk_grid_field_selection(FieldRank& f_rank, const Coordinate& total_site,
   tmp.set_mem_type(MemType::Cpu);
   mk_grid_field_selection_cpu(tmp, total_site, n_per_tslice_, rs);
   f_rank.init();
+  f_rank.set_mem_type(selection_metadata_mem_type());
   f_rank = tmp;
   f_rank.sync_to_cpu();
   return;
@@ -222,17 +229,44 @@ void add_field_selection(FieldRank& f_rank, const PointsSelection& psel,
 {
   TIMER_VERBOSE("add_field_selection(f_rank,psel,rank_psel)");
   const Geometry& geo = f_rank.geo();
-  const MemType exec_mem_type = get_copy_exec_mem_type(f_rank.field, psel.xgs);
-  qmem_for(i, (Long)psel.size(), exec_mem_type, {
-    const Coordinate xl = geo.coordinate_l_from_g(psel[i]);
-    if (geo.is_local(xl)) {
-      int64_t& rank = f_rank.get_elem(xl);
-      if ((rank < 0) or (rank > rank_psel)) {
-        rank = rank_psel;
-      }
+  // Metadata update: preserve the target f_rank memory type.  Run a device
+  // pass only when both the payload and the selection metadata are
+  // device-accessible; otherwise stage host views/with_host_field.
+  const bool use_device = is_device_accessible(f_rank.get_mem_type()) and
+                          is_device_accessible(psel.xgs.get_mem_type());
+  if (use_device) {
+    psel.sync_to_acc();
+    if (is_both_dual_mem_type(f_rank.get_mem_type())) {
+      f_rank.sync_to_acc();
     }
-  });
-  sync_after_write(f_rank.field, exec_mem_type);
+    qacc_for(i, (Long)psel.size(), {
+      const Coordinate xl = geo.coordinate_l_from_g(psel[i]);
+      if (geo.is_local(xl)) {
+        int64_t& rank = f_rank.get_elem(xl);
+        if ((rank < 0) or (rank > rank_psel)) {
+          rank = rank_psel;
+        }
+      }
+    });
+    if (is_both_dual_mem_type(f_rank.get_mem_type())) {
+      sync_after_write(f_rank.field, MemType::Acc);
+    }
+  } else {
+    HostReadView<Coordinate> psel_xgs(psel.xgs);
+    with_host_field(static_cast<FieldT<int64_t>&>(f_rank),
+                    [&](FieldT<int64_t>& f_rank_host) {
+                      qthread_for(i, (Long)psel.size(), {
+                        const Coordinate xl =
+                            geo.coordinate_l_from_g(psel_xgs[i]);
+                        if (geo.is_local(xl)) {
+                          int64_t& rank = f_rank_host.get_elem(xl);
+                          if ((rank < 0) or (rank > rank_psel)) {
+                            rank = rank_psel;
+                          }
+                        }
+                      });
+                    });
+  }
 }
 
 void add_field_selection(FieldRank& f_rank, const FieldSelection& fsel)
@@ -241,17 +275,40 @@ void add_field_selection(FieldRank& f_rank, const FieldSelection& fsel)
 // add fsel points to f_rank. (only lower rank if already selected)
 {
   TIMER_VERBOSE("add_field_selection(f_rank,fsel)");
-  const MemType exec_mem_type =
-      get_copy_exec_mem_type(f_rank.field, fsel.indices);
-  qmem_for(idx, fsel.n_elems, exec_mem_type, {
-    const Long index = fsel.indices[idx];
-    const int64_t rank_fsel = fsel.ranks[idx];
-    int64_t& rank = f_rank.get_elem(index);
-    if ((rank < 0) or (rank > rank_fsel)) {
-      rank = rank_fsel;
+  const bool use_device = is_device_accessible(f_rank.get_mem_type()) and
+                          is_device_accessible(fsel.indices.get_mem_type()) and
+                          is_device_accessible(fsel.ranks.get_mem_type());
+  if (use_device) {
+    fsel.sync_to_acc();
+    if (is_both_dual_mem_type(f_rank.get_mem_type())) {
+      f_rank.sync_to_acc();
     }
-  });
-  sync_after_write(f_rank.field, exec_mem_type);
+    qacc_for(idx, fsel.n_elems, {
+      const Long index = fsel.indices[idx];
+      const int64_t rank_fsel = fsel.ranks[idx];
+      int64_t& rank = f_rank.get_elem(index);
+      if ((rank < 0) or (rank > rank_fsel)) {
+        rank = rank_fsel;
+      }
+    });
+    if (is_both_dual_mem_type(f_rank.get_mem_type())) {
+      sync_after_write(f_rank.field, MemType::Acc);
+    }
+  } else {
+    HostReadView<Long> indices_view(fsel.indices);
+    HostReadView<int64_t> ranks_view(fsel.ranks);
+    with_host_field(static_cast<FieldT<int64_t>&>(f_rank),
+                    [&](FieldT<int64_t>& f_rank_host) {
+                      qthread_for(idx, fsel.n_elems, {
+                        const Long index = indices_view[idx];
+                        const int64_t rank_fsel = ranks_view[idx];
+                        int64_t& rank = f_rank_host.get_elem(index);
+                        if ((rank < 0) or (rank > rank_fsel)) {
+                          rank = rank_fsel;
+                        }
+                      });
+                    });
+  }
 }
 
 void select_rank_range(FieldRank& f_rank, const Long rank_start,
@@ -264,6 +321,7 @@ void select_rank_range(FieldRank& f_rank, const Long rank_start,
   const Geometry& geo = f_rank.geo();
   qassert(geo.is_only_local);
   // const Coordinate total_site = geo.total_site();
+  f_rank.sync_to_acc();
   const MemType exec_mem_type = f_rank.field.get_mem_type();
   qmem_for(index, geo.local_volume(), exec_mem_type, {
     int64_t& rank = f_rank.get_elem(index);
@@ -285,6 +343,7 @@ void select_t_range(FieldRank& f_rank, const Long t_start, const Long t_stop)
   const Geometry& geo = f_rank.geo();
   qassert(geo.is_only_local);
   // const Coordinate total_site = geo.total_site();
+  f_rank.sync_to_acc();
   const MemType exec_mem_type = f_rank.field.get_mem_type();
   qmem_for(index, geo.local_volume(), exec_mem_type, {
     const Coordinate xl = geo.coordinate_from_index(index);
@@ -318,6 +377,7 @@ void set_n_per_tslice(FieldRank& f_rank, const Long n_per_tslice)
   const Long spatial_vol = total_site[0] * total_site[1] * total_site[2];
   qassert(n_per_tslice == -1 or
           (0 <= n_per_tslice and n_per_tslice <= spatial_vol));
+  f_rank.sync_to_acc();
   const MemType exec_mem_type = f_rank.field.get_mem_type();
   qmem_for(index, geo.local_volume(), exec_mem_type, {
     int64_t& rank = f_rank.get_elem(index);
@@ -337,29 +397,44 @@ void update_field_selection(FieldSelection& fsel)
   TIMER("update_field_selection");
   const Geometry& geo = fsel.f_rank.geo();
   qassert(geo.is_only_local);
-  fsel.f_local_idx.init();
-  fsel.f_local_idx.init(geo);
+  // Host-only metadata maintenance: stage the read-only f_rank payload and
+  // preserve each metadata container's memory type while writing.
+  HostFieldRead<FieldT<int64_t>> f_rank_view(
+      static_cast<const FieldT<int64_t>&>(fsel.f_rank));
+  const FieldT<int64_t>& f_rank0 = f_rank_view.get();
+  const Long local_volume = geo.local_volume();
+  std::vector<Long> fli_vec(local_volume);
   Long n_elems = 0;
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    const int64_t& rank = fsel.f_rank.get_elem(index);
-    Long& idx = fsel.f_local_idx.get_elem(index);
+  for (Long index = 0; index < local_volume; ++index) {
+    const int64_t rank = f_rank0.get_elem(index);
     if (0 <= rank) {
-      idx = n_elems;
+      fli_vec[index] = n_elems;
       n_elems += 1;
     } else {
-      idx = -1;
+      fli_vec[index] = -1;
     }
   }
+  fsel.f_local_idx.init();
+  fsel.f_local_idx.init(geo);
+  with_host_field(static_cast<FieldT<Long>&>(fsel.f_local_idx),
+                  [&](FieldT<Long>& f_local_idx_host) {
+                    for (Long index = 0; index < local_volume; ++index) {
+                      f_local_idx_host.get_elem(index) = fli_vec[index];
+                    }
+                  });
   fsel.n_elems = n_elems;
   fsel.ranks.resize(fsel.n_elems);
   fsel.indices.resize(fsel.n_elems);
-  qthread_for(index, geo.local_volume(), {
-    const Long idx = fsel.f_local_idx.get_elem(index);
-    if (idx >= 0) {
-      const Long rank = fsel.f_rank.get_elem(index);
-      fsel.ranks[idx] = rank;
-      fsel.indices[idx] = index;
-    }
+  with_host_write(fsel.ranks, [&](vectorGeneric<int64_t>& ranks_host) {
+    with_host_write(fsel.indices, [&](vectorGeneric<Long>& indices_host) {
+      qthread_for(index, local_volume, {
+        const Long idx = fli_vec[index];
+        if (idx >= 0) {
+          ranks_host[idx] = f_rank0.get_elem(index);
+          indices_host[idx] = index;
+        }
+      });
+    });
   });
   fsel.sync_to_acc();
 }
@@ -382,6 +457,7 @@ void set_field_selection(FieldSelection& fsel, const FieldRank& f_rank)
   fsel.init();
   FieldRank& dst = fsel.f_rank;
   dst = f_rank;
+  dst.set_mem_type(selection_metadata_mem_type());
   dst.sync_to_cpu();
   update_field_selection(fsel);
 }
@@ -429,8 +505,10 @@ bool is_matching_fsel(const FieldSelection& fsel1, const FieldSelection& fsel2)
   const vector<Long>& indices2 = fsel2.indices;
   qassert(indices1.size() == n_elems);
   qassert(indices2.size() == n_elems);
+  HostReadView<Long> indices1_view(indices1);
+  HostReadView<Long> indices2_view(indices2);
   qthread_for(idx, n_elems, {
-    if (indices1[idx] != indices2[idx]) {
+    if (indices1_view[idx] != indices2_view[idx]) {
       is_same = false;
     }
   });
@@ -448,8 +526,10 @@ bool is_containing(const PointsSelection& psel,
   const Long n_points0 = psel.size();
   Long n_missing_points = 0;
   Long idx_last = -1;
+  HostReadView<Long> indices_view(fsel_small.indices);
+  HostReadView<Coordinate> psel_xgs(psel.xgs);
   qfor(idx, fsel_small.indices.size(), {
-    const Long index = fsel_small.indices[idx];
+    const Long index = indices_view[idx];
     const Coordinate xl = geo.coordinate_from_index(index);
     const Coordinate xg = geo.coordinate_g_from_l(xl);
     bool is_found = false;
@@ -458,7 +538,7 @@ bool is_containing(const PointsSelection& psel,
       if (idx_last >= n_points0) {
         idx_last = idx_last % n_points0;
       }
-      const Coordinate& xg0 = psel[idx_last];
+      const Coordinate& xg0 = psel_xgs[idx_last];
       if (xg0 == xg) {
         is_found = true;
         break;
@@ -492,15 +572,17 @@ bool is_containing(const PointsSelection& psel,
   const Long n_points0 = psel.size();
   Long n_missing_points = 0;
   Long idx_last = -1;
+  HostReadView<Coordinate> psel_xgs(psel.xgs);
+  HostReadView<Coordinate> psel_small_xgs(psel_small.xgs);
   qfor(idx, n_points, {
-    const Coordinate& xg = psel_small[idx];
+    const Coordinate& xg = psel_small_xgs[idx];
     bool is_found = false;
     for (Long i = 0; i < n_points0; ++i) {
       idx_last += 1;
       if (idx_last >= n_points0) {
         idx_last = idx_last % n_points0;
       }
-      const Coordinate& xg0 = psel[idx_last];
+      const Coordinate& xg0 = psel_xgs[idx_last];
       if (xg0 == xg) {
         is_found = true;
         break;
@@ -527,9 +609,12 @@ bool is_containing(const FieldSelection& fsel, const FieldSelection& fsel_small)
   fsel.sync_to_cpu();
   fsel_small.sync_to_cpu();
   Long n_missing_points = 0;
+  HostReadView<Long> indices_view(fsel_small.indices);
+  HostFieldRead<FieldT<int64_t>> f_rank_view(
+      static_cast<const FieldT<int64_t>&>(fsel.f_rank));
   qthread_for(idx, fsel_small.indices.size(), {
-    const Long index = fsel_small.indices[idx];
-    const int64_t rank = fsel.f_rank.get_elem(index);
+    const Long index = indices_view[idx];
+    const int64_t rank = f_rank_view.get().get_elem(index);
     if (rank < 0) {
       // May miscount due to race condition.
       // But we only need to know if it is zero or not.
@@ -550,10 +635,13 @@ bool is_containing(const FieldSelection& fsel,
   const Geometry& geo = fsel.f_rank.geo();
   qassert(geo.is_only_local);
   Long n_missing_points = 0;
+  HostReadView<Coordinate> psel_xgs(psel_small.xgs);
+  HostFieldRead<FieldT<int64_t>> f_rank_view(
+      static_cast<const FieldT<int64_t>&>(fsel.f_rank));
   qthread_for(i, (Long)psel_small.size(), {
-    const Coordinate xl = geo.coordinate_l_from_g(psel_small[i]);
+    const Coordinate xl = geo.coordinate_l_from_g(psel_xgs[i]);
     if (geo.is_local(xl)) {
-      const int64_t rank = fsel.f_rank.get_elem(xl);
+      const int64_t rank = f_rank_view.get().get_elem(xl);
       if (rank < 0) {
         // May miscount due to race condition.
         // But we only need to know if it is zero or not.
@@ -572,13 +660,20 @@ void intersect_with(FieldSelection& fsel, const FieldSelection& fsel1)
   fsel1.sync_to_cpu();
   const Geometry& geo = fsel.f_rank.geo();
   Qassert(geo == fsel1.f_rank.geo());
-  qthread_for(idx, fsel.indices.size(), {
-    const Long index = fsel.indices[idx];
-    const int64_t rank = fsel1.f_rank.get_elem(index);
-    if (rank < 0) {
-      fsel.f_rank.get_elem(index) = -1;
-    }
-  });
+  HostReadView<Long> indices_view(fsel.indices);
+  HostFieldRead<FieldT<int64_t>> fsel1_rank_view(
+      static_cast<const FieldT<int64_t>&>(fsel1.f_rank));
+  with_host_field(static_cast<FieldT<int64_t>&>(fsel.f_rank),
+                  [&](FieldT<int64_t>& f_rank_host) {
+                    qthread_for(idx, fsel.indices.size(), {
+                      const Long index = indices_view[idx];
+                      const int64_t rank =
+                          fsel1_rank_view.get().get_elem(index);
+                      if (rank < 0) {
+                        f_rank_host.get_elem(index) = -1;
+                      }
+                    });
+                  });
   fsel.f_rank.sync_to_acc();
   update_field_selection(fsel);
 }
@@ -595,10 +690,13 @@ PointsSelection intersect(const FieldSelection& fsel,
   qassert(psel.points_dist_type == PointsDistType::Global);
   vector<Int> is_psel_in_fsel(psel.size());
   set_zero(is_psel_in_fsel);
+  HostReadView<Coordinate> psel_xgs(psel.xgs);
+  HostFieldRead<FieldT<int64_t>> f_rank_view(
+      static_cast<const FieldT<int64_t>&>(fsel.f_rank));
   qthread_for(i, (Long)psel.size(), {
-    const Coordinate xl = geo.coordinate_l_from_g(psel[i]);
+    const Coordinate xl = geo.coordinate_l_from_g(psel_xgs[i]);
     if (geo.is_local(xl)) {
-      const int64_t rank = fsel.f_rank.get_elem(xl);
+      const int64_t rank = f_rank_view.get().get_elem(xl);
       if (rank < 0) {
         is_psel_in_fsel[i] = 1;
       }
@@ -616,7 +714,7 @@ PointsSelection intersect(const FieldSelection& fsel,
   qfor(i, is_psel_in_fsel.size(), {
     if (is_psel_in_fsel[i] == 0) {
       qassert(n_points < (Long)psel_new.size());
-      psel_new[n_points] = psel[i];
+      psel_new[n_points] = psel_xgs[i];
       n_points += 1;
     }
   });
@@ -643,16 +741,17 @@ PointsSelection psel_from_fsel(const FieldSelection& fsel)
     idx_offset += vec[i];
   }
   qassert(idx_offset <= total_n_elems);
+  HostReadView<Long> indices_view(fsel.indices);
   vector<Long> vec_gindex(total_n_elems);
   set_zero(vec_gindex);
   qthread_for(idx, n_elems, {
-    const Long index = fsel.indices[idx];
+    const Long index = indices_view[idx];
     const Coordinate xl = geo.coordinate_from_index(index);
     const Coordinate xg = geo.coordinate_g_from_l(xl);
     const Long gindex = index_from_coordinate(xg, total_site);
     vec_gindex[idx_offset + idx] = gindex;
   });
-  glb_sum_in_place(get_data(vec_gindex));
+  glb_sum_in_place(vec_gindex);
   PointsSelection psel(total_site, total_n_elems);
   qthread_for(idx, (Long)psel.size(), {
     Long gindex = vec_gindex[idx];
@@ -671,8 +770,9 @@ PointsSelection psel_from_fsel_local(const FieldSelection& fsel)
   const Long n_elems = fsel.n_elems;
   PointsSelection psel(total_site, n_elems);
   psel.points_dist_type = PointsDistType::Local;
+  HostReadView<Long> indices_view(fsel.indices);
   qthread_for(idx, (Long)psel.size(), {
-    const Long index = fsel.indices[idx];
+    const Long index = indices_view[idx];
     const Coordinate xl = geo.coordinate_from_index(index);
     const Coordinate xg = geo.coordinate_g_from_l(xl);
     psel[idx] = xg;
@@ -716,7 +816,9 @@ Long idx_from_xg(const Coordinate& xg, const FieldSelection& fsel)
     return -2;
   }
   const Long index = geo.index_from_coordinate(xl);
-  const Long idx = fsel.f_local_idx.get_elem(index);
+  HostFieldRead<FieldT<Long>> f_local_idx_view(
+      static_cast<const FieldT<Long>&>(fsel.f_local_idx));
+  const Long idx = f_local_idx_view.get().get_elem(index);
   return idx;
 }
 
@@ -803,6 +905,13 @@ bool is_selected_field(const std::string& path)
 void set_sqrt_field(SelectedFieldT<RealD>& f, const SelectedFieldT<RealD>& f1)
 {
   TIMER("set_sqrt_field(f,f1)");
+  // Compute op: convert read-only operands/in-place targets to Acc on CUDA/HIP
+  // (no-op on CPU-only builds) and produce an Acc output.
+  ensure_acc(f1);
+  ensure_acc(f);
+  if (is_both_dual_mem_type(f1.get_mem_type())) {
+    f1.sync_to_acc();
+  }
   const Geometry& geo = f1.geo();
   const Int multiplicity = f1.multiplicity;
   f.init(geo, f1.n_elems, multiplicity);
@@ -813,6 +922,9 @@ void set_sqrt_field(SelectedFieldT<RealD>& f, const SelectedFieldT<RealD>& f1)
       fv[m] = std::sqrt(f1v[m]);
     }
   });
+  if (is_both_dual_mem_type(f.get_mem_type())) {
+    sync_after_write(f.field, MemType::Acc);
+  }
 }
 
 }  // namespace qlat

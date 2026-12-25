@@ -104,6 +104,8 @@ bool dist_repartition(const Coordinate& new_size_node, const std::string& path,
   }
   TIMER_VERBOSE("dist_repartition");
   Field f(DataType::RealF);
+  // IO working field is host side (loaded data is Cpu).
+  f.set_mem_type(MemType::Cpu);
   raw_field_load_local(f, npath, FieldPrecision::Native, FieldEndian::Native,
                        Coordinate());
   if (get_incorrect_field_read_sizeof_M() != 0) {

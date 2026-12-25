@@ -497,6 +497,62 @@ qacc bool is_matching_geo_included(const Geometry& geo1, const Geometry& geo2)
   return include;
 }
 
+template <typename FT>
+inline bool field_needs_storage_replace(const FT& dst, const FT& src)
+// True when a FieldT copy assignment replaces or reallocates dst's payload
+// storage instead of writing an equal-size payload in place.  In-place writes
+// remain allowed while a host view is pinned; replacement paths preflight
+// assert_no_host_views() so a live view raises a catchable BufferError instead
+// of hitting the noexcept release path.
+{
+  if (not dst.initialized or not src.initialized) {
+    return true;
+  }
+  const Geometry geo_local = geo_resize(src.geo.get());
+  return dst.multiplicity != src.multiplicity or
+         not is_matching_geo_included(geo_local, dst.get_geo());
+}
+
+inline void assert_slot_releases_no_host_views(
+    const std::vector<const MemoryView*>& slots, const char* operation)
+// Preflight the destination storage containers an operation will release.
+// Throwing is required only when the operation would drop the last reference
+// to a slot that still has live host views: a shared slot (its
+// get_slot_ref_count() exceeds the number of releases listed here) keeps its
+// storage alive through the remaining handles, and Memory::release_ref only
+// asserts view_count == 0 on the last release.  Counting every released
+// handle also covers aliased destination containers sharing one slot.
+{
+  for (const MemoryView* const slot : slots) {
+    if (slot->memory_index < 0 or slot->get_view_count() == 0) {
+      continue;
+    }
+    Long n_releases = 0;
+    for (const MemoryView* const other : slots) {
+      if (other->memory_index == slot->memory_index) {
+        ++n_releases;
+      }
+    }
+    if (slot->get_slot_ref_count() <= n_releases) {
+      slot->assert_no_host_views(operation);
+    }
+  }
+}
+
+template <typename V>
+inline void assert_slot_release_no_host_views(const V& v, const char* operation)
+{
+  assert_slot_releases_no_host_views({&v.memory_view}, operation);
+}
+
+template <typename FT>
+inline void assert_field_release_no_host_views(const FT& f,
+                                               const char* operation)
+{
+  assert_slot_releases_no_host_views({&f.field.memory_view, &f.geo.memory_view},
+                                     operation);
+}
+
 inline void set_geo_box(box<Geometry>& geo_box, const Geometry& geo_new,
                         const MemType mem_type)
 // Replace the box handle with a fresh owning Geometry.  The old boxed
@@ -542,6 +598,16 @@ inline void swap_geo_boxes(box<Geometry>& geo_box1, box<Geometry>& geo_box2)
   swap_box_handles(geo_box1, geo_box2);
   ensure_geo_box_both(geo_box1);
   ensure_geo_box_both(geo_box2);
+}
+
+inline MemType selection_metadata_mem_type()
+// Memory type for selection metadata (PointsSelection::xgs and the four
+// FieldSelection metadata containers).  Selection metadata is dual-buffer
+// Both on CUDA/HIP so host builders and device kernels stay in sync through
+// sync_to_cpu/sync_to_acc; CPU-only builds use the explicit Cpu label (Both
+// has a single Cpu buffer there anyway).
+{
+  return is_both_dual_mem_type(MemType::Both) ? MemType::Both : MemType::Cpu;
 }
 
 // --------------------
@@ -591,12 +657,20 @@ struct API PointsSelection {
   void init(const Coordinate& total_site_,
             const SelectedPointsT<Coordinate>& spx);
   //
-  PointsSelection& operator=(const PointsSelection& psel) = default;
-  PointsSelection& operator=(PointsSelection&& psel) noexcept = default;
+  PointsSelection& operator=(const PointsSelection& psel);
+  PointsSelection& operator=(PointsSelection&& psel);
   //
   void set_mem_type(const MemType mem_type) const
   {
     xgs.set_mem_type(mem_type);
+  }
+  MemType get_mem_type() const { return xgs.get_mem_type(); }
+  void acquire_view() const { xgs.acquire_view(); }
+  void release_view() const { xgs.release_view(); }
+  Long get_view_count() const { return xgs.get_view_count(); }
+  void assert_no_host_views(const char* operation) const
+  {
+    xgs.assert_no_host_views(operation);
   }
   void sync_to_acc(const Long offset = 0, const Long count = -1) const
   {
@@ -638,6 +712,53 @@ struct API PointsSelection {
   //
   void push_back_slow(const Coordinate& xg);  // Try to avoid. Very inefficient.
 };
+
+inline PointsSelection& PointsSelection::operator=(const PointsSelection& psel)
+{
+  if (this == &psel) {
+    return *this;
+  }
+  const char* const operation = "PointsSelection::operator=";
+  // A same-size copy into an unshared destination writes in place and stays
+  // allowed under a view.  Every other path releases/reallocates xgs.
+  const bool in_place = xgs.get_memory_index() >= 0 and
+                        xgs.size() == psel.xgs.size() and
+                        xgs.can_write_memory();
+  if (not in_place) {
+    assert_slot_release_no_host_views(xgs, operation);
+  }
+  initialized = psel.initialized;
+  points_dist_type = psel.points_dist_type;
+  total_site = psel.total_site;
+  detach_shared_buffer(xgs);
+  xgs = psel.xgs;
+  return *this;
+}
+
+inline PointsSelection& PointsSelection::operator=(PointsSelection&& psel)
+{
+  if (this == &psel) {
+    return *this;
+  }
+  assert_slot_release_no_host_views(xgs, "PointsSelection::operator=");
+  initialized = psel.initialized;
+  points_dist_type = psel.points_dist_type;
+  total_site = psel.total_site;
+  xgs = std::move(psel.xgs);
+  return *this;
+}
+
+template <typename SP>
+inline void assert_selected_points_release_no_host_views(
+    const SP& sp, const char* operation, const bool include_points = true)
+{
+  std::vector<const MemoryView*> slots;
+  if (include_points) {
+    slots.push_back(&sp.points.memory_view);
+  }
+  slots.push_back(&sp.psel.xgs.memory_view);
+  assert_slot_releases_no_host_views(slots, operation);
+}
 
 void qswap(PointsSelection& f1, PointsSelection& f2);
 
@@ -702,6 +823,25 @@ struct API SelectedPointsT {
     if (this == &other) {
       return *this;
     }
+    const char* const operation = "SelectedPointsT::operator=";
+    // Same-size in-place payload copies under a view stay allowed; resizing,
+    // detaching a shared buffer, or growing a fresh vector replaces storage.
+    const bool replace_points = points.get_memory_index() < 0 or
+                                points.size() != other.points.size() or
+                                not points.can_write_memory();
+    // The selection handle is always reassigned; reject before touching any
+    // member so a refused assignment leaves *this intact.  A shared
+    // destination slot is safe to release; only the last reference to a
+    // viewed slot is rejected.
+    assert_selected_points_release_no_host_views(*this, operation,
+                                                 replace_points);
+    // A fresh, default-typed destination adopts the source payload type before
+    // its first allocation (cheap copy).  An initialized or explicitly typed
+    // destination keeps its type; the deep copy stages across types.
+    if (points.get_memory_index() < 0 and
+        other.points.get_mem_type() != points.get_mem_type()) {
+      points.set_mem_type(other.points.get_mem_type());
+    }
     initialized = other.initialized;
     points_dist_type = other.points_dist_type;
     multiplicity = other.multiplicity;
@@ -711,11 +851,33 @@ struct API SelectedPointsT {
     share_points_selection(psel, other.psel);
     return *this;
   }
-  SelectedPointsT& operator=(SelectedPointsT&&) noexcept = default;
+  SelectedPointsT& operator=(SelectedPointsT&& other)
+  {
+    if (this == &other) {
+      return *this;
+    }
+    const char* const operation = "SelectedPointsT::operator=";
+    assert_selected_points_release_no_host_views(*this, operation);
+    initialized = other.initialized;
+    points_dist_type = other.points_dist_type;
+    multiplicity = other.multiplicity;
+    n_points = other.n_points;
+    points = std::move(other.points);
+    psel = std::move(other.psel);
+    return *this;
+  }
   //
   void set_mem_type(const MemType mem_type) const
   {
     points.set_mem_type(mem_type);
+  }
+  MemType get_mem_type() const { return points.get_mem_type(); }
+  void acquire_view() const { points.acquire_view(); }
+  void release_view() const { points.release_view(); }
+  Long get_view_count() const { return points.get_view_count(); }
+  void assert_no_host_views(const char* operation) const
+  {
+    points.assert_no_host_views(operation);
   }
   void sync_to_acc(const Long offset = 0, const Long count = -1) const
   {
@@ -804,6 +966,7 @@ struct API SelectedPointsT {
 template <typename M, QLAT_ENABLE_IF_ND(IsBasicFieldType<M>::value) B>
 void SelectedPointsT<M, B>::init()
 {
+  assert_selected_points_release_no_host_views(*this, "SelectedPointsT::init");
   initialized = false;
   points_dist_type = PointsDistType::Global;
   multiplicity = 0;
@@ -861,6 +1024,9 @@ void SelectedPointsT<M, B>::init_zero(const Long n_points_,
     TIMER("SelectedPointsT::init_zero(np,mult,dist)")
     init();
     initialized = true;
+    // Allocate at the container's current memory type.  Compute callers pick
+    // Acc explicitly with ensure_acc()/init_for_compute() before calling;
+    // cheap callers (zeros_like/assign) pre-set the source type here.
     points_dist_type = points_dist_type_;
     multiplicity = multiplicity_;
     n_points = n_points_;
@@ -1012,11 +1178,15 @@ struct API FieldT {
   void init_zero(const Geometry& geo_, const Int multiplicity_);
   //
   FieldT& operator=(const FieldT& f);
-  FieldT& operator=(FieldT&& f) noexcept
+  FieldT& operator=(FieldT&& f)
   {
     if (this == &f) {
       return *this;
     }
+    // Replacing a destination that owns the last reference to a viewed slot
+    // would release pinned storage.  A shared destination slot keeps its
+    // storage alive through the other handles and is safe to drop.
+    assert_field_release_no_host_views(*this, "FieldT::operator=");
     initialized = f.initialized;
     multiplicity = f.multiplicity;
     mem_order = f.mem_order;
@@ -1031,6 +1201,13 @@ struct API FieldT {
     field.set_mem_type(mem_type);
   }
   MemType get_mem_type() const { return field.get_mem_type(); }
+  void acquire_view() const { field.acquire_view(); }
+  void release_view() const { field.release_view(); }
+  Long get_view_count() const { return field.get_view_count(); }
+  void assert_no_host_views(const char* operation) const
+  {
+    field.assert_no_host_views(operation);
+  }
   void sync_to_acc(const Long offset = 0, const Long count = -1) const
   {
     field.sync_to_acc(offset, count);
@@ -1099,6 +1276,7 @@ struct API FieldT {
   // resized; the new geometry must describe the same expanded data layout.
   {
     Qassert(initialized);
+    assert_slot_release_no_host_views(geo, "FieldT::set_geo");
     const Geometry geo_old = get_geo();
     Qassert(geo_new.initialized);
     Qassert(is_matching_geo(geo_new, geo_old));
@@ -1282,8 +1460,7 @@ struct API FieldM : FieldT<M> {
     Qassert(multiplicity == f.multiplicity);
     FieldT<M>::init(f);
   }
-  FieldM<M, multiplicity>& operator=(FieldM<M, multiplicity>&&) noexcept =
-      default;
+  FieldM<M, multiplicity>& operator=(FieldM<M, multiplicity>&&) = default;
   //
   FieldM<M, multiplicity>& operator=(const FieldM<M, multiplicity>& f)
   {
@@ -1296,6 +1473,7 @@ struct API FieldM : FieldT<M> {
 template <typename M, QLAT_ENABLE_IF_ND(IsBasicFieldType<M>::value) B>
 void FieldT<M, B>::init()
 {
+  assert_field_release_no_host_views(*this, "FieldT::init");
   initialized = false;
   multiplicity = 0;
   mem_order = MemOrder::TZYXM;
@@ -1349,10 +1527,12 @@ void FieldT<M, B>::init(const FieldT<M, B>& f)
   if (initialized) {
     (*this) = f;
   } else {
+    assert_field_release_no_host_views(*this, "FieldT::init");
     TIMER("FieldT::init(f)");
     // The geometry box is always Both, independently from the data payload.
     // A default target data vector adopts the source payload label so
     // explicit source memory types are preserved.
+    detach_shared_buffer(field);
     if (f.initialized and field.get_mem_type() == get_default_mem_type() and
         f.field.get_mem_type() != field.get_mem_type()) {
       field.set_mem_type(f.field.get_mem_type());
@@ -1361,6 +1541,9 @@ void FieldT<M, B>::init(const FieldT<M, B>& f)
     multiplicity = f.multiplicity;
     mem_order = f.mem_order;
     if (f.initialized) {
+      if (not geo.can_write_memory()) {
+        geo.init();
+      }
       copy_geo_box_both(geo, f.geo);
     } else {
       geo.init();
@@ -1392,6 +1575,9 @@ void FieldT<M, B>::init_zero(const Geometry& geo_, const Int multiplicity_)
     TIMER("FieldT::init_zero(geo,mult)");
     init();
     initialized = true;
+    // Allocate at the container's current memory type.  Compute callers pick
+    // Acc explicitly with ensure_acc()/init_for_compute() before calling;
+    // cheap callers (zeros_like/assign) pre-set the source type here.
     multiplicity = multiplicity_;
     mem_order = MemOrder::TZYXM;
     set_geo_box(geo, geo_, MemType::Both);
@@ -1406,7 +1592,9 @@ FieldT<M, B>& FieldT<M, B>::operator=(const FieldT<M, B>& f)
 // otherwise:
 // 1. assert f is initialized
 // 2. init with geo_resize(f.geo())
-// 3. copy content
+// 3. copy content preserving the destination memory type (cheap data movement
+//    with cross-type staging; a fresh default-typed destination adopts the
+//    source type before allocation)
 {
   if (this == &f) {
     return *this;
@@ -1414,19 +1602,115 @@ FieldT<M, B>& FieldT<M, B>::operator=(const FieldT<M, B>& f)
   TIMER_FLOPS("FieldT::operator=");
   Qassert(f.initialized);
   const Geometry geo_local = geo_resize(f.geo.get());
+  const bool fresh = not initialized;
+  const bool replace_storage = field_needs_storage_replace(*this, f);
+  if (replace_storage) {
+    assert_field_release_no_host_views(*this, "FieldT::operator=");
+  }
+  // An initialized destination whose geometry/multiplicity no longer matches
+  // the source (e.g. a host-side operation replaced the value through
+  // with_host_field) is reinitialized in place, keeping its own memory type.
+  if (initialized and (multiplicity != f.multiplicity or
+                       not is_matching_geo_included(geo_local, get_geo()))) {
+    initialized = false;
+    multiplicity = 0;
+  }
+  // Cheap data movement preserves the destination memory type.  A fresh
+  // destination still at the default type adopts the source type before the
+  // first allocation, so no cross-type conversion is needed.
+  if (fresh) {
+    detach_shared_buffer(field);
+  }
+  if (fresh and field.get_mem_type() == get_default_mem_type() and
+      f.field.get_mem_type() != field.get_mem_type()) {
+    field.set_mem_type(f.field.get_mem_type());
+  }
   init(geo_local, f.multiplicity);
   FieldT<M, B>& f0 = *this;
+  const Int mult = f0.multiplicity;
+  const Long n_sites = geo_local.local_volume();
+  const MemType dst_type = f0.field.get_mem_type();
+  const MemType src_type = f.field.get_mem_type();
+#ifdef QLAT_USE_ACC
+  if (is_both_dual_mem_type(dst_type)) {
+    // Dual destination: one qmem_for loop on the copy execution side reaches
+    // both operands (host for host-only sources, device for device sources).
+    const MemType exec_mem_type = get_copy_exec_mem_type(dst_type, src_type);
+    qmem_for(index, n_sites, exec_mem_type, {
+      const Geometry& geo_v = f0.geo();
+      const Coordinate xl = geo_v.coordinate_from_index(index);
+      const Long dst_off = geo_v.offset_from_coordinate(xl, mult);
+      const Long src_off = f.geo().offset_from_coordinate(xl, mult);
+      for (Int m = 0; m < mult; ++m) {
+        f0.field[dst_off + m] = f.field[src_off + m];
+      }
+    });
+    sync_after_write(f0.field, exec_mem_type);
+  } else if (is_host_accessible(dst_type)) {
+    // Host-side destination: run a host loop and read the source through a
+    // host read view (syncs a dual source; stages a device-only source).
+    HostReadView<M> src_view(f.field);
+    M* const dp = f0.field.data();
+    const M* const sp = src_view.data();
+    for (Long index = 0; index < n_sites; ++index) {
+      const Geometry& geo_v = f0.geo();
+      const Coordinate xl = geo_v.coordinate_from_index(index);
+      const Long dst_off = geo_v.offset_from_coordinate(xl, mult);
+      const Long src_off = f.geo().offset_from_coordinate(xl, mult);
+      for (Int m = 0; m < mult; ++m) {
+        dp[dst_off + m] = sp[src_off + m];
+      }
+    }
+    sync_after_write(f0.field, MemType::Cpu);
+  } else if (is_device_accessible(src_type)) {
+    // Device-side destination and source: copy on the device side.
+    if (is_both_dual_mem_type(src_type)) {
+      f.sync_to_acc();
+    }
+    M* const dp = f0.field.data_acc();
+    const M* const sp = f.field.data_acc();
+    qmem_for(index, n_sites, MemType::Acc, {
+      const Geometry& geo_v = f0.geo();
+      const Coordinate xl = geo_v.coordinate_from_index(index);
+      const Long dst_off = geo_v.offset_from_coordinate(xl, mult);
+      const Long src_off = f.geo().offset_from_coordinate(xl, mult);
+      for (Int m = 0; m < mult; ++m) {
+        dp[dst_off + m] = sp[src_off + m];
+      }
+    });
+    sync_after_write(f0.field, MemType::Acc);
+  } else {
+    // Device-side destination from a host-only source: stage the source into
+    // an Acc working copy and copy on the device side.
+    const auto staged = stage_acc_copy(f.field);
+    M* const dp = f0.field.data_acc();
+    const M* const sp = staged.data_acc();
+    qmem_for(index, n_sites, MemType::Acc, {
+      const Geometry& geo_v = f0.geo();
+      const Coordinate xl = geo_v.coordinate_from_index(index);
+      const Long dst_off = geo_v.offset_from_coordinate(xl, mult);
+      const Long src_off = f.geo().offset_from_coordinate(xl, mult);
+      for (Int m = 0; m < mult; ++m) {
+        dp[dst_off + m] = sp[src_off + m];
+      }
+    });
+    sync_after_write(f0.field, MemType::Acc);
+  }
+#else
+  // CPU-only: every label is backed by host memory, so one qmem_for loop
+  // (which maps Acc labels onto a host loop here) reaches both operands.
   const MemType exec_mem_type = get_copy_exec_mem_type(f0.field, f.field);
-  qmem_for(index, geo_local.local_volume(), exec_mem_type, {
+  qmem_for(index, n_sites, exec_mem_type, {
     const Geometry& geo_v = f0.geo();
     const Coordinate xl = geo_v.coordinate_from_index(index);
-    const ConstVector<M> v = f.get_elems_const(xl);
-    Vector<M> v0 = f0.get_elems(xl);
-    for (Int m = 0; m < f0.multiplicity; ++m) {
-      v0[m] = v[m];
+    const Long dst_off = geo_v.offset_from_coordinate(xl, mult);
+    const Long src_off = f.geo().offset_from_coordinate(xl, mult);
+    for (Int m = 0; m < mult; ++m) {
+      f0.field[dst_off + m] = f.field[src_off + m];
     }
   });
   sync_after_write(f0.field, exec_mem_type);
+#endif
   timer.flops += f0.field.data_size();
   ensure_geo_box_both(geo);
   return *this;
@@ -1444,7 +1728,12 @@ void set_unit(FieldT<M>& f, const ComplexD& coef = 1.0)
 {
   TIMER("set_unit(FieldT)");
   vector<M>& xx = f.field;
-  qmem_for(idx, xx.size(), xx.get_mem_type(), { set_unit(xx[idx], coef); });
+  // Device-kernel compute in place: convert the target to Acc on CUDA/HIP;
+  // CPU-only ensure_acc is a no-op and keeps the Cpu label.
+  ensure_acc(xx);
+  const MemType exec_mem_type = xx.get_mem_type();
+  qmem_for(idx, xx.size(), exec_mem_type, { set_unit(xx[idx], coef); });
+  sync_after_write(xx, exec_mem_type);
 }
 
 template <typename M>
@@ -1633,14 +1922,29 @@ struct API FieldSelection {
   FieldSelection() { init(); }
   FieldSelection(const FieldSelection&) = default;
   FieldSelection(FieldSelection&&) noexcept = default;
-  FieldSelection& operator=(const FieldSelection&) = default;
-  FieldSelection& operator=(FieldSelection&&) noexcept = default;
+  FieldSelection& operator=(const FieldSelection& fsel);
+  FieldSelection& operator=(FieldSelection&& fsel);
   //
   void init();
   //
   qacc Geometry get_geo() const { return f_rank.geo.get(); }
   //
   void set_mem_type(const MemType mem_type) const;
+  MemType get_mem_type() const { return f_rank.field.get_mem_type(); }
+  void acquire_view() const { f_rank.field.acquire_view(); }
+  void release_view() const { f_rank.field.release_view(); }
+  Long get_view_count() const
+  {
+    return f_rank.field.get_view_count() + f_local_idx.field.get_view_count() +
+           ranks.get_view_count() + indices.get_view_count();
+  }
+  void assert_no_host_views(const char* operation) const
+  {
+    f_rank.field.assert_no_host_views(operation);
+    f_local_idx.field.assert_no_host_views(operation);
+    ranks.assert_no_host_views(operation);
+    indices.assert_no_host_views(operation);
+  }
   //
   void sync_to_acc() const
   {
@@ -1674,6 +1978,41 @@ struct API FieldSelection {
   }
   //
 };
+
+inline void append_fsel_storage_slots(const FieldSelection& fsel,
+                                      std::vector<const MemoryView*>& slots)
+{
+  slots.push_back(&fsel.f_rank.field.memory_view);
+  slots.push_back(&fsel.f_rank.geo.memory_view);
+  slots.push_back(&fsel.f_local_idx.field.memory_view);
+  slots.push_back(&fsel.f_local_idx.geo.memory_view);
+  slots.push_back(&fsel.ranks.memory_view);
+  slots.push_back(&fsel.indices.memory_view);
+}
+
+inline void assert_fsel_release_no_host_views(const FieldSelection& fsel,
+                                              const char* operation)
+// Preflight every storage container of a FieldSelection that a wholesale
+// replacement would release (including the two FieldT geometry boxes).
+// Shared destination slots are safe to drop and are not rejected here.
+{
+  std::vector<const MemoryView*> slots;
+  append_fsel_storage_slots(fsel, slots);
+  assert_slot_releases_no_host_views(slots, operation);
+}
+
+template <typename SF>
+inline void assert_selected_field_release_no_host_views(
+    const SF& sf, const char* operation, const bool include_field = true)
+{
+  std::vector<const MemoryView*> slots;
+  append_fsel_storage_slots(sf.fsel, slots);
+  if (include_field) {
+    slots.push_back(&sf.field.memory_view);
+  }
+  slots.push_back(&sf.geo.memory_view);
+  assert_slot_releases_no_host_views(slots, operation);
+}
 
 inline void share_field_selection(FieldSelection& dst,
                                   const FieldSelection& src)
@@ -1759,6 +2098,26 @@ struct API SelectedFieldT {
     if (this == &sf) {
       return *this;
     }
+    const char* const operation = "SelectedFieldT::operator=";
+    // Same-size in-place payload copies into an unshared destination stay
+    // allowed under a view; resizing or detaching a shared buffer replaces
+    // storage.
+    const bool replace_field = field.get_memory_index() < 0 or
+                               field.size() != sf.field.size() or
+                               not field.can_write_memory();
+    // The selection handle is always reassigned and the geometry box is
+    // always replaced with a fresh box; reject before touching any member so
+    // a refused assignment leaves *this intact.  Shared destination slots are
+    // safe to release; only the last reference to a viewed slot is rejected.
+    assert_selected_field_release_no_host_views(*this, operation,
+                                                replace_field);
+    // A fresh, default-typed destination adopts the source payload type before
+    // its first allocation (cheap copy).  An initialized or explicitly typed
+    // destination keeps its type; the deep copy stages across types.
+    if (field.get_memory_index() < 0 and
+        sf.field.get_mem_type() != field.get_mem_type()) {
+      field.set_mem_type(sf.field.get_mem_type());
+    }
     initialized = sf.initialized;
     n_elems = sf.n_elems;
     multiplicity = sf.multiplicity;
@@ -1774,11 +2133,13 @@ struct API SelectedFieldT {
     ensure_geo_box_both(geo);
     return *this;
   }
-  SelectedFieldT& operator=(SelectedFieldT&& sf) noexcept
+  SelectedFieldT& operator=(SelectedFieldT&& sf)
   {
     if (this == &sf) {
       return *this;
     }
+    const char* const operation = "SelectedFieldT::operator=";
+    assert_selected_field_release_no_host_views(*this, operation);
     initialized = sf.initialized;
     n_elems = sf.n_elems;
     multiplicity = sf.multiplicity;
@@ -1794,6 +2155,13 @@ struct API SelectedFieldT {
     field.set_mem_type(mem_type);
   }
   MemType get_mem_type() const { return field.get_mem_type(); }
+  void acquire_view() const { field.acquire_view(); }
+  void release_view() const { field.release_view(); }
+  Long get_view_count() const { return field.get_view_count(); }
+  void assert_no_host_views(const char* operation) const
+  {
+    field.assert_no_host_views(operation);
+  }
   void sync_to_acc(const Long offset = 0, const Long count = -1) const
   {
     field.sync_to_acc(offset, count);
@@ -1857,6 +2225,7 @@ struct API SelectedFieldT {
   // is not resized; the new geometry must describe the same expanded layout.
   {
     Qassert(initialized);
+    assert_slot_release_no_host_views(geo, "SelectedFieldT::set_geo");
     const Geometry geo_old = get_geo();
     Qassert(geo_new.initialized);
     Qassert(is_matching_geo(geo_new, geo_old));
@@ -1918,6 +2287,7 @@ struct API SelectedFieldT {
 template <typename M, QLAT_ENABLE_IF_ND(IsBasicFieldType<M>::value) B>
 void SelectedFieldT<M, B>::init()
 {
+  assert_selected_field_release_no_host_views(*this, "SelectedFieldT::init");
   initialized = false;
   n_elems = 0;
   multiplicity = 0;
@@ -1980,6 +2350,9 @@ void SelectedFieldT<M, B>::init_zero(const Geometry& geo_, const Long n_elems_,
     Qassert(multiplicity_ != 0);
     init();
     initialized = true;
+    // Allocate at the container's current memory type.  Compute callers pick
+    // Acc explicitly with ensure_acc()/init_for_compute() before calling;
+    // cheap callers (zeros_like/assign) pre-set the source type here.
     set_geo_box(geo, geo_, MemType::Both);
     n_elems = n_elems_;
     multiplicity = multiplicity_;
@@ -2188,17 +2561,23 @@ void set_u_rand(FieldT<M>& f, const RngState& rs, const RealD lower = -1.0,
 {
   TIMER("set_u_rand(f,rs,lower,upper)");
   using Elem = typename IsDataValueType<M>::ElementaryType;
-  qthread_for(index, f.geo().local_volume(), {
-    const Geometry& geo = f.geo();
-    const Coordinate xl = geo.coordinate_from_index(index);
-    const Coordinate xg = geo.coordinate_g_from_l(xl);
-    const Long gindex = geo.g_index_from_g_coordinate(xg);
-    RngState rsi = rs.newtype(gindex);
-    Vector<M> v = f.get_elems(xl);
-    Vector<Elem> dv((Elem*)v.data(), v.data_size() / sizeof(Elem));
-    for (Int m = 0; m < dv.size(); ++m) {
-      dv[m] = u_rand_gen(rsi, lower, upper);
-    }
+  const Int mult = f.multiplicity;
+  const Long n_elem = (Long)mult * (Long)sizeof(M) / (Long)sizeof(Elem);
+  const Geometry& geo = f.geo();
+  // Host-only RNG fill: preserve the container memory type (Both syncs around
+  // the loop, Acc stages through an owned Cpu copy and copies back).
+  with_host_write(f.field, [&](vectorGeneric<M>& hf) {
+    qthread_for(index, geo.local_volume(), {
+      const Coordinate xl = geo.coordinate_from_index(index);
+      const Coordinate xg = geo.coordinate_g_from_l(xl);
+      const Long gindex = geo.g_index_from_g_coordinate(xg);
+      RngState rsi = rs.newtype(gindex);
+      const Long offset = geo.offset_from_coordinate(xl, mult);
+      Vector<Elem> dv((Elem*)&hf[offset], n_elem);
+      for (Long m = 0; m < dv.size(); ++m) {
+        dv[m] = u_rand_gen(rsi, lower, upper);
+      }
+    });
   });
 }
 
@@ -2225,17 +2604,22 @@ void set_g_rand(FieldT<M>& f, const RngState& rs, const RealD center = 0.0,
     return;
   }
   using Elem = typename IsDataValueType<M>::ElementaryType;
+  const Int mult = f.multiplicity;
+  const Long n_elem = (Long)mult * (Long)sizeof(M) / (Long)sizeof(Elem);
   const Geometry& geo = f.geo();
-  qthread_for(index, geo.local_volume(), {
-    const Coordinate xl = geo.coordinate_from_index(index);
-    const Coordinate xg = geo.coordinate_g_from_l(xl);
-    const Long gindex = geo.g_index_from_g_coordinate(xg);
-    RngState rsi = rs.newtype(gindex);
-    Vector<M> v = f.get_elems(xl);
-    Vector<Elem> dv((Elem*)v.data(), v.data_size() / sizeof(Elem));
-    for (Int m = 0; m < dv.size(); ++m) {
-      dv[m] = g_rand_gen(rsi, center, sigma);
-    }
+  // Host-only RNG fill: preserve the container memory type.
+  with_host_write(f.field, [&](vectorGeneric<M>& hf) {
+    qthread_for(index, geo.local_volume(), {
+      const Coordinate xl = geo.coordinate_from_index(index);
+      const Coordinate xg = geo.coordinate_g_from_l(xl);
+      const Long gindex = geo.g_index_from_g_coordinate(xg);
+      RngState rsi = rs.newtype(gindex);
+      const Long offset = geo.offset_from_coordinate(xl, mult);
+      Vector<Elem> dv((Elem*)&hf[offset], n_elem);
+      for (Long m = 0; m < dv.size(); ++m) {
+        dv[m] = g_rand_gen(rsi, center, sigma);
+      }
+    });
   });
 }
 
@@ -2288,10 +2672,16 @@ struct API Field {
   Field(Field&&) noexcept = default;
   ~Field() = default;
   Field& operator=(const Field& other);
-  Field& operator=(Field&&) noexcept = default;
+  Field& operator=(Field&& other);
   //
   void set_mem_type(const MemType mem_type) const;
   MemType get_mem_type() const;
+  void acquire_view() const;
+  void release_view() const;
+  Long get_view_count() const;
+  void assert_no_host_views(const char* operation) const;
+  void sync_to_cpu() const;
+  void sync_to_acc() const;
   //
   template <typename M>
   static Field from_typed(const FieldT<M>& f);
@@ -2324,10 +2714,16 @@ struct API SelectedField {
   SelectedField(SelectedField&&) noexcept = default;
   ~SelectedField() = default;
   SelectedField& operator=(const SelectedField& other);
-  SelectedField& operator=(SelectedField&&) noexcept = default;
+  SelectedField& operator=(SelectedField&& other);
   //
   void set_mem_type(const MemType mem_type) const;
   MemType get_mem_type() const;
+  void acquire_view() const;
+  void release_view() const;
+  Long get_view_count() const;
+  void assert_no_host_views(const char* operation) const;
+  void sync_to_cpu() const;
+  void sync_to_acc() const;
   //
   template <typename M>
   static SelectedField from_typed(const SelectedFieldT<M>& sf);
@@ -2366,10 +2762,16 @@ struct API SelectedPoints {
   SelectedPoints(SelectedPoints&&) noexcept = default;
   ~SelectedPoints() = default;
   SelectedPoints& operator=(const SelectedPoints& other);
-  SelectedPoints& operator=(SelectedPoints&&) noexcept = default;
+  SelectedPoints& operator=(SelectedPoints&& other);
   //
   void set_mem_type(const MemType mem_type) const;
   MemType get_mem_type() const;
+  void acquire_view() const;
+  void release_view() const;
+  Long get_view_count() const;
+  void assert_no_host_views(const char* operation) const;
+  void sync_to_cpu() const;
+  void sync_to_acc() const;
   //
   template <typename M>
   static SelectedPoints from_typed(const SelectedPointsT<M>& sp);

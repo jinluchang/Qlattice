@@ -1070,7 +1070,13 @@ def partial_refresh_momentum_mode(gm, rng, c_field):
         xi = q.GaugeMomentum(geo)
         xi.set_rand(rng, 1.0)
         gm_arr = np.asarray(gm)
-        gm_arr[...] = float(keep.flat[0]) * gm_arr + c_uni * np.asarray(xi)
+        xi_arr = np.asarray(xi)
+        gm_arr[...] = float(keep.flat[0]) * gm_arr + c_uni * xi_arr
+        # Release the host views before the C++ compute below: a live numpy
+        # view pins the C++ slot (view_count), and gm_hamilton_node() calls
+        # ensure_acc(gm), which relocates a Cpu field to Acc and is rejected
+        # with BufferError while a view is pinned.
+        del xi_arr, gm_arr
         q.field_sync_to_acc_core(gm)
     else:
         info["path"] = "fourier (mode-dependent c)"
@@ -1087,6 +1093,10 @@ def partial_refresh_momentum_mode(gm, rng, c_field):
             keep.reshape((-1,) + (1,) * (p_k_arr.ndim - 1)) * p_k_arr
             + c_loc.reshape((-1,) + (1,) * (p_k_arr.ndim - 1)) * x_k_arr
         )
+        # Release the host views before the C++ compute below: fft_b * p_k
+        # calls ensure_acc(p_k), which relocates a Cpu p_k to Acc and is
+        # rejected with BufferError while a host view pins its slot.
+        del p_k_arr, x_k_arr
         q.field_sync_to_acc_core(p_k)
         gm.assign(fft_b * p_k)
     k_after = float(q.gm_hamilton_node(gm))

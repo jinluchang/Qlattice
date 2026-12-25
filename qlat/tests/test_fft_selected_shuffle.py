@@ -15,6 +15,7 @@ existing CGFHMC integration; the C++ contract and MPI example cover the erased
 C++ signatures and the SelectedShuffle full-field plan directly.
 """
 
+import gc
 import unittest
 
 import numpy as np
@@ -272,6 +273,9 @@ class TestFftConvention(FftTestBase):
                     raw = np.asarray(field)
                     vals = np.arange(raw.size, dtype=np.float64).reshape(raw.shape)
                     raw[...] = (vals % 97).astype(raw.dtype)
+                    # Drop the host view before the FFT compute may convert
+                    # the field storage in place to Acc (CUDA/HIP builds).
+                    del raw
                     before = np.asarray(field).copy()
                     n_components = mult * ADJOINT_REAL_COMPONENTS
                     input_real = self.gather_adjoint_components(field, n_components)
@@ -444,17 +448,16 @@ class TestFftConvention(FftTestBase):
                         "mutating result must not affect input field",
                     )
 
-    def test_both_acc_side_and_explicit_host_write_sync(self):
-        """Acc-side C++ writes on Both results survive a following FFT, and an
-        explicit host write plus targeted Cpu->Acc sync is seen by FFT."""
-        from qlat.field_utils_core import field_sync_to_acc_core
-        #
+    def test_acc_output_followup_and_explicit_host_write(self):
+        """FFT outputs are Acc on CUDA/HIP builds and stay usable for following
+        compute/split/merge without a stale host side, and an explicit host
+        write through a numpy view is seen by a following FFT."""
         fft = q.FastFourierTransform(
             [(0, True), (1, True), (2, True), (3, True)],
             is_normalizing=True,
         )
         field = self.make_field(q.DataType.ComplexD, 4, "both-host-sync")
-        # A C++ Acc-only write on a Both result must not be overwritten by the
+        # A C++ compute write on the Acc result must not be overwritten by a
         # stale host side when a following FFT consumes it.
         out = fft * field
         out *= 0.0
@@ -470,16 +473,21 @@ class TestFftConvention(FftTestBase):
         merged = q.Field(q.DataType.ComplexD, self.geo, 4)
         q.merge_fields(merged, parts)
         self.assertEqual(float(np.max(np.abs(np.asarray(merged)))), 0.0)
-        # Explicit host write + targeted sync boundary then FFT.
+        # Explicit host write through the numpy buffer then FFT.  Reading the
+        # buffer auto-converts the Acc output to Cpu; release the view before
+        # the FFT may convert the Cpu storage back to Acc.
         out = fft * field
         host = np.asarray(out)
         host[...] = (
             np.arange(host.size, dtype=np.float64).reshape(host.shape) % 13
         ) + 0.5j
-        field_sync_to_acc_core(out)
+        host_copy = host.copy()
+        del host
+        gc.collect()
+        self.assertEqual(out.view_count, 0)
         res = fft * out
         ref_in = q.Field(q.DataType.ComplexD, self.geo, 4)
-        np.asarray(ref_in)[...] = host
+        np.asarray(ref_in)[...] = host_copy
         ref_res = fft * ref_in
         self.assertLessEqual(
             float(np.max(np.abs(np.asarray(res) - np.asarray(ref_res)))),

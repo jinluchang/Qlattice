@@ -286,6 +286,10 @@ void init_compressed_eigen_system_data(CompressedEigenSystemData& cesd,
   cesd.end_offset = cesd.coefs_offset + cesi.neig * cesd.coef_size;
   const Geometry geo_full = get_geo_from_cesi(cesi, id_node, new_size_node);
   const Geometry geo = block_geometry(geo_full, cesi.block_site);
+  // Loaded/created compressed-eigen payload is a host-side (Cpu) container.
+  if (not cesd.initialized) {
+    cesd.set_mem_type(MemType::Cpu);
+  }
   cesd.init(geo, cesd.end_offset);
 }
 
@@ -307,6 +311,8 @@ void init_compressed_eigen_system_bases(CompressedEigenSystemBases& cesb,
   cesb.geo_full = geo_full;
   cesb.block_site = block_site;
   cesb.init();
+  // Loaded/created compressed-eigen payload is a host-side (Cpu) container.
+  cesb.set_mem_type(MemType::Cpu);
   cesb.init(geo, n_basis * cesb.c_size_vec);
 }
 
@@ -338,6 +344,8 @@ void init_compressed_eigen_system_coefs(CompressedEigenSystemCoefs& cesc,
   cesc.block_site = block_site;
   cesc.ls = ls;
   cesc.init();
+  // Loaded/created compressed-eigen payload is a host-side (Cpu) container.
+  cesc.set_mem_type(MemType::Cpu);
   cesc.init(geo, n_vec * cesc.c_size_vec);
 }
 
@@ -539,12 +547,15 @@ Int vseek(VFile& fp, const Long offset, const Int whence)
 
 Long vtell(const VFile& fp) { return fp.pos; }
 
-void load_block_data(CompressedEigenSystemData& cesd, const Coordinate& xl,
-                     const CompressedEigenSystemInfo& cesi, VFile& fp,
-                     const Coordinate& xl_file)
+static void load_block_data_host(FieldT<Char>& h_cesd,
+                                 const CompressedEigenSystemData& cesd,
+                                 const Coordinate& xl,
+                                 const CompressedEigenSystemInfo& cesi,
+                                 VFile& fp, const Coordinate& xl_file)
+// Host-side decode of one block into an already host-visible payload view
+// `h_cesd`; layout metadata is read from the original container.
 {
-  TIMER("load_block_data");
-  Vector<Char> data_char = cesd.get_elems(xl);
+  Vector<Char> data_char = h_cesd.get_elems(xl);
   Vector<uint8_t> data((uint8_t*)data_char.data(), data_char.size());
   const Int block_idx = index_from_coordinate(xl_file, cesi.node_block);
   const Int block_size = volume(cesi.node_block);
@@ -577,12 +588,26 @@ void load_block_data(CompressedEigenSystemData& cesd, const Coordinate& xl,
   }
 }
 
-void save_block_data(const CompressedEigenSystemData& cesd,
-                     const Coordinate& xl,
-                     const CompressedEigenSystemInfo& cesi, VFile& fp)
+void load_block_data(CompressedEigenSystemData& cesd, const Coordinate& xl,
+                     const CompressedEigenSystemInfo& cesi, VFile& fp,
+                     const Coordinate& xl_file)
 {
   TIMER("load_block_data");
-  const ConstVector<Char> data_char = cesd.get_elems_const(xl);
+  // In-place target: write the loaded bytes through a host view of the
+  // payload while preserving the container's memory type.
+  with_host_field(static_cast<FieldT<Char>&>(cesd), [&](FieldT<Char>& h_cesd) {
+    load_block_data_host(h_cesd, cesd, xl, cesi, fp, xl_file);
+  });
+}
+
+static void save_block_data_host(const FieldT<Char>& h_cesd,
+                                 const CompressedEigenSystemData& cesd,
+                                 const Coordinate& xl,
+                                 const CompressedEigenSystemInfo& cesi,
+                                 VFile& fp)
+// Host-side encode of one block from an already host-visible payload view.
+{
+  const ConstVector<Char> data_char = h_cesd.get_elems_const(xl);
   const ConstVector<uint8_t> data((const uint8_t*)data_char.data(),
                                   data_char.size());
   const Int block_idx = index_from_coordinate(xl, cesi.node_block);
@@ -613,14 +638,26 @@ void save_block_data(const CompressedEigenSystemData& cesd,
   }
 }
 
-crc32_t block_data_crc(const CompressedEigenSystemData& cesd,
-                       const Coordinate& xl,
-                       const CompressedEigenSystemInfo& cesi,
-                       const Coordinate& xl_file)
+void save_block_data(const CompressedEigenSystemData& cesd,
+                     const Coordinate& xl,
+                     const CompressedEigenSystemInfo& cesi, VFile& fp)
 {
-  TIMER("block_data_crc");
+  TIMER("load_block_data");
+  // Read-only host staging (Acc input is staged to an owned Cpu copy; Both
+  // is read on its host side).
+  HostFieldRead<FieldT<Char>> host(static_cast<const FieldT<Char>&>(cesd));
+  save_block_data_host(host.get(), cesd, xl, cesi, fp);
+}
+
+static crc32_t block_data_crc_host(const FieldT<Char>& h_cesd,
+                                   const CompressedEigenSystemData& cesd,
+                                   const Coordinate& xl,
+                                   const CompressedEigenSystemInfo& cesi,
+                                   const Coordinate& xl_file)
+// Host-side CRC of one block from an already host-visible payload view.
+{
   crc32_t crc = 0;
-  const ConstVector<Char> data_char = cesd.get_elems_const(xl);
+  const ConstVector<Char> data_char = h_cesd.get_elems_const(xl);
   const ConstVector<uint8_t> data((const uint8_t*)data_char.data(),
                                   data_char.size());
   const Int block_idx = index_from_coordinate(xl_file, cesi.node_block);
@@ -655,6 +692,16 @@ crc32_t block_data_crc(const CompressedEigenSystemData& cesd,
   return crc;
 }
 
+crc32_t block_data_crc(const CompressedEigenSystemData& cesd,
+                       const Coordinate& xl,
+                       const CompressedEigenSystemInfo& cesi,
+                       const Coordinate& xl_file)
+{
+  TIMER("block_data_crc");
+  HostFieldRead<FieldT<Char>> host(static_cast<const FieldT<Char>&>(cesd));
+  return block_data_crc_host(host.get(), cesd, xl, cesi, xl_file);
+}
+
 std::vector<crc32_t> load_node_data(CompressedEigenSystemData& cesd,
                                     const CompressedEigenSystemInfo& cesi,
                                     const std::string& path)
@@ -678,21 +725,28 @@ std::vector<crc32_t> load_node_data(CompressedEigenSystemData& cesd,
     fps[idx] =
         vopen(path + ssprintf("/%02d/%010d.compressed", dir_idx, idx), "r");
   }
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    const Coordinate xl = geo.coordinate_from_index(index);
-    const Coordinate xg = geo.coordinate_g_from_l(xl);
-    const Coordinate xl_file = xg % cesi.node_block;
-    const Int idx =
-        index_from_coordinate(xg / cesi.node_block, cesi.total_node);
-    qassert(0 <= idx && idx < idx_size);
-    displayln_info(2, "load: fn='" + fps[idx].fn + "' ; index=" + show(index) +
-                          "/" + show(geo.local_volume()) + " ; xl=" + show(xl) +
-                          "/" + show(geo.node_site));
-    load_block_data(cesd, xl, cesi, fps[idx], xl_file);
-  }
+  // Stage the write target once for all blocks (the container keeps its
+  // memory type).
+  with_host_field(static_cast<FieldT<Char>&>(cesd), [&](FieldT<Char>& h_cesd) {
+    for (Long index = 0; index < geo.local_volume(); ++index) {
+      const Coordinate xl = geo.coordinate_from_index(index);
+      const Coordinate xg = geo.coordinate_g_from_l(xl);
+      const Coordinate xl_file = xg % cesi.node_block;
+      const Int idx =
+          index_from_coordinate(xg / cesi.node_block, cesi.total_node);
+      qassert(0 <= idx && idx < idx_size);
+      displayln_info(2, "load: fn='" + fps[idx].fn + "' ; index=" +
+                            show(index) + "/" + show(geo.local_volume()) +
+                            " ; xl=" + show(xl) + "/" + show(geo.node_site));
+      load_block_data_host(h_cesd, cesd, xl, cesi, fps[idx], xl_file);
+    }
+  });
   for (Int idx = 0; idx < idx_size; ++idx) {
     vclose(fps[idx]);
   }
+  // Stage the read-only payload once for the CRC pass.
+  HostFieldRead<FieldT<Char>> host_data(static_cast<const FieldT<Char>&>(cesd));
+  const FieldT<Char>& h_cesd = host_data.get();
 #pragma omp parallel for
   for (Long index = 0; index < geo.local_volume(); ++index) {
     const Coordinate xl = geo.coordinate_from_index(index);
@@ -701,7 +755,7 @@ std::vector<crc32_t> load_node_data(CompressedEigenSystemData& cesd,
     const Int idx =
         index_from_coordinate(xg / cesi.node_block, cesi.total_node);
     qassert(0 <= idx && idx < idx_size);
-    crc32_t crc = block_data_crc(cesd, xl, cesi, xl_file);
+    crc32_t crc = block_data_crc_host(h_cesd, cesd, xl, cesi, xl_file);
 #pragma omp critical
     crcs[idx] ^= crc;
   }
@@ -738,33 +792,42 @@ crc32_t save_node_data(const CompressedEigenSystemData& cesd,
   qmkdir(path + ssprintf("/%02d", dir_idx));
   VFile fp =
       vopen(path + ssprintf("/%02d/%010d.compressed", dir_idx, idx), "w");
+  // Stage the read-only payload once for both the save and CRC passes.
+  HostFieldRead<FieldT<Char>> host_data(static_cast<const FieldT<Char>&>(cesd));
+  const FieldT<Char>& h_cesd = host_data.get();
   for (Long index = 0; index < geo.local_volume(); ++index) {
     const Coordinate xl = geo.coordinate_from_index(index);
     displayln_info(0, "save: fn='" + fp.fn + "' ; index=" + show(index) + "/" +
                           show(geo.local_volume()) + " ; xl=" + show(xl) + "/" +
                           show(geo.node_site));
-    save_block_data(cesd, xl, cesi, fp);
+    save_block_data_host(h_cesd, cesd, xl, cesi, fp);
   }
   vclose(fp);
 #pragma omp parallel for
   for (Long index = 0; index < geo.local_volume(); ++index) {
     const Coordinate xl = geo.coordinate_from_index(index);
-    crc32_t crc = block_data_crc(cesd, xl, cesi, xl);
+    crc32_t crc = block_data_crc_host(h_cesd, cesd, xl, cesi, xl);
 #pragma omp critical
     crc_node ^= crc;
   }
   return crc_node;
 }
 
-void load_block(CompressedEigenSystemBases& cesb,
-                CompressedEigenSystemCoefs& cesc,
-                const CompressedEigenSystemData& cesd, const Coordinate& xl,
-                const CompressedEigenSystemInfo& cesi)
+static void load_block_host(FieldT<ComplexF>& h_bases,
+                            FieldT<ComplexF>& h_coefs,
+                            const FieldT<Char>& h_data,
+                            const CompressedEigenSystemBases& cesb,
+                            const CompressedEigenSystemCoefs& cesc,
+                            const CompressedEigenSystemData& cesd,
+                            const Coordinate& xl,
+                            const CompressedEigenSystemInfo& cesi)
+// Host-side block decode into already host-visible payload views (h_bases/
+// h_coefs writes, h_data read).  Metadata is read from the original
+// containers; the container memory types are untouched.
 {
-  TIMER_VERBOSE("load_block");
-  Vector<ComplexF> bases = cesb.get_elems(xl);
-  Vector<ComplexF> coefs = cesc.get_elems(xl);
-  const ConstVector<Char> data_char = cesd.get_elems_const(xl);
+  Vector<ComplexF> bases = h_bases.get_elems(xl);
+  Vector<ComplexF> coefs = h_coefs.get_elems(xl);
+  const ConstVector<Char> data_char = h_data.get_elems_const(xl);
   const ConstVector<uint8_t> data((const uint8_t*)data_char.data(),
                                   data_char.size());
   {
@@ -812,6 +875,26 @@ void load_block(CompressedEigenSystemBases& cesb,
   }
 }
 
+void load_block(CompressedEigenSystemBases& cesb,
+                CompressedEigenSystemCoefs& cesc,
+                const CompressedEigenSystemData& cesd, const Coordinate& xl,
+                const CompressedEigenSystemInfo& cesi)
+{
+  TIMER_VERBOSE("load_block");
+  // In-place targets cesb/cesc keep their memory type; the read-only payload
+  // cesd is staged to a host view.
+  with_host_field(
+      static_cast<FieldT<ComplexF>&>(cesb), [&](FieldT<ComplexF>& h_bases) {
+        with_host_field(static_cast<FieldT<ComplexF>&>(cesc),
+                        [&](FieldT<ComplexF>& h_coefs) {
+                          HostFieldRead<FieldT<Char>> host_data(
+                              static_cast<const FieldT<Char>&>(cesd));
+                          load_block_host(h_bases, h_coefs, host_data.get(),
+                                          cesb, cesc, cesd, xl, cesi);
+                        });
+      });
+}
+
 std::vector<crc32_t> load_node(CompressedEigenSystemBases& cesb,
                                CompressedEigenSystemCoefs& cesc,
                                const CompressedEigenSystemInfo& cesi,
@@ -839,11 +922,25 @@ std::vector<crc32_t> load_node(CompressedEigenSystemBases& cesb,
   }
   Qassert(cesb.geo() == cesc.geo());
   const Geometry& geo = cesb.geo();
+  // Stage the three containers once for the whole parallel loop: the
+  // in-place bases/coefs targets keep their memory type, and the read-only
+  // data payload is read through a host view.
+  with_host_field(
+      static_cast<FieldT<ComplexF>&>(cesb), [&](FieldT<ComplexF>& h_bases) {
+        with_host_field(
+            static_cast<FieldT<ComplexF>&>(cesc),
+            [&](FieldT<ComplexF>& h_coefs) {
+              HostFieldRead<FieldT<Char>> host_data(
+                  static_cast<const FieldT<Char>&>(cesd));
+              const FieldT<Char>& h_data = host_data.get();
 #pragma omp parallel for
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    const Coordinate xl = geo.coordinate_from_index(index);
-    load_block(cesb, cesc, cesd, xl, cesi);
-  }
+              for (Long index = 0; index < geo.local_volume(); ++index) {
+                const Coordinate xl = geo.coordinate_from_index(index);
+                load_block_host(h_bases, h_coefs, h_data, cesb, cesc, cesd, xl,
+                                cesi);
+              }
+            });
+      });
   return crcs;
 }
 
@@ -883,6 +980,8 @@ void init_blocked_half_vector(BlockedHalfVector& bhv, const Geometry& geo_full,
   bhv.geo_full = geo_full;
   bhv.block_site = block_site;
   bhv.init();
+  // Decoded/created eigen-vector payload is a host-side (Cpu) container.
+  bhv.set_mem_type(MemType::Cpu);
   bhv.init(geo, bhv.block_vol_eo * ls * HalfVector::c_size);
 }
 
@@ -916,20 +1015,25 @@ void decompress_eigen_system(std::vector<BlockedHalfVector>& bhvs,
   Qassert(n_basis == cesc.n_basis);
   const Geometry& geo = bhvs[0].geo();
   Qassert(block_size == bhvs[0].multiplicity);
+  // Read-only inputs cesb/cesc are staged to host views once for the whole
+  // loop; the freshly initialized Cpu bhv outputs are written host-side.
+  HostFieldRead<FieldT<ComplexF>> host_bases(
+      static_cast<const FieldT<ComplexF>&>(cesb));
+  HostFieldRead<FieldT<ComplexF>> host_coefs(
+      static_cast<const FieldT<ComplexF>&>(cesc));
+  const FieldT<ComplexF>& h_bases = host_bases.get();
+  const FieldT<ComplexF>& h_coefs = host_coefs.get();
   for (Long index = 0; index < geo.local_volume(); ++index) {
-    const ConstVector<ComplexF> bases = cesb.get_elems_const(index);
-    const ConstVector<ComplexF> coefs = cesc.get_elems_const(index);
-    std::vector<Vector<ComplexF>> blocks(n_vec);
-    for (Int i = 0; i < n_vec; ++i) {
-      blocks[i] = bhvs[i].get_elems(index);
-    }
+    const ConstVector<ComplexF> bases = h_bases.get_elems_const(index);
+    const ConstVector<ComplexF> coefs = h_coefs.get_elems_const(index);
     TIMER_VERBOSE_FLOPS("decompress_eigen_system-block");
     timer.flops += n_vec * n_basis * block_size * 8;
 #pragma omp parallel for
     for (Int i = 0; i < n_vec; ++i) {
+      Vector<ComplexF> block = bhvs[i].get_elems(index);
       for (Int j = 0; j < n_basis; ++j) {
-        caxpy_single(blocks[i].data(), coefs[i * n_basis + j],
-                     &bases[j * block_size], blocks[i].data(), block_size);
+        caxpy_single(block.data(), coefs[i * n_basis + j],
+                     &bases[j * block_size], block.data(), block_size);
       }
     }
   }
@@ -942,6 +1046,9 @@ void convert_half_vector(BlockedHalfVector& bhv, const HalfVector& hv,
   TIMER("convert_half_vector");
   const Int ls = hv.ls;
   init_blocked_half_vector(bhv, geo_resize(hv.geo()), block_site, ls);
+  HostFieldRead<FieldT<ComplexF>> host_hv(
+      static_cast<const FieldT<ComplexF>&>(hv));
+  const FieldT<ComplexF>& h_hv = host_hv.get();
   const Geometry& geo = hv.geo();
   const Coordinate node_block = geo.node_site / block_site;
   Qassert(geo.is_only_local);
@@ -951,7 +1058,7 @@ void convert_half_vector(BlockedHalfVector& bhv, const HalfVector& hv,
     qassert((xl[0] + xl[1] + xl[2] + xl[3]) % 2 == 2 - geo.eo);
     const Coordinate bxl = xl / block_site;
     const Long bindex = index_from_coordinate(bxl, node_block);
-    const ConstVector<ComplexF> site = hv.get_elems_const(index);
+    const ConstVector<ComplexF> site = h_hv.get_elems_const(index);
     qassert(site.size() == ls * HalfVector::c_size);
     const Long bidx = index_from_coordinate(xl % block_site, block_site) / 2;
     memcpy(&bhv.get_elems(bindex)[bidx * site.size()], site.data(),
@@ -966,21 +1073,29 @@ void convert_half_vector(HalfVector& hv, const BlockedHalfVector& bhv)
   const Coordinate& block_site = bhv.block_site;
   const Int ls = bhv.ls;
   init_half_vector(hv, bhv.geo_full, ls);
+  HostFieldRead<FieldT<ComplexF>> host_bhv(
+      static_cast<const FieldT<ComplexF>&>(bhv));
+  const FieldT<ComplexF>& h_bhv = host_bhv.get();
   const Geometry& geo = hv.geo();
   const Coordinate node_block = geo.node_site / block_site;
   Qassert(geo.is_only_local);
+  with_host_field(
+      static_cast<FieldT<ComplexF>&>(hv), [&](FieldT<ComplexF>& h_hv) {
 #pragma omp parallel for
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    const Coordinate xl = geo.coordinate_from_index(index);
-    qassert((xl[0] + xl[1] + xl[2] + xl[3]) % 2 == 2 - geo.eo);
-    const Coordinate bxl = xl / block_site;
-    const Long bindex = index_from_coordinate(bxl, node_block);
-    Vector<ComplexF> site = hv.get_elems(index);
-    qassert(site.size() == ls * HalfVector::c_size);
-    const Long bidx = index_from_coordinate(xl % block_site, block_site) / 2;
-    memcpy(site.data(), &bhv.get_elems_const(bindex)[bidx * site.size()],
-           site.data_size());
-  }
+        for (Long index = 0; index < geo.local_volume(); ++index) {
+          const Coordinate xl = geo.coordinate_from_index(index);
+          qassert((xl[0] + xl[1] + xl[2] + xl[3]) % 2 == 2 - geo.eo);
+          const Coordinate bxl = xl / block_site;
+          const Long bindex = index_from_coordinate(bxl, node_block);
+          Vector<ComplexF> site = h_hv.get_elems(index);
+          qassert(site.size() == ls * HalfVector::c_size);
+          const Long bidx =
+              index_from_coordinate(xl % block_site, block_site) / 2;
+          memcpy(site.data(),
+                 &h_bhv.get_elems_const(bindex)[bidx * site.size()],
+                 site.data_size());
+        }
+      });
 }
 
 void convert_half_vectors(std::vector<HalfVector>& hvs,
@@ -1006,12 +1121,15 @@ void convert_half_vector_bfm_format(Vector<ComplexF> bfm_data,
 {
   TIMER("convert_half_vector_bfm_format");
   const Long size = bfm_data.size();
+  HostFieldRead<FieldT<ComplexF>> host_hv(
+      static_cast<const FieldT<ComplexF>&>(hv));
+  const vector<ComplexF>& field = host_hv.get().field;
   Qassert(hv.geo().is_only_local);
-  Qassert((Long)hv.field.size() == size);
+  Qassert((Long)field.size() == size);
 #pragma omp parallel for
   for (Long m = 0; m < size / 2; ++m) {
-    bfm_data[m * 2] = hv.field[m];
-    bfm_data[m * 2 + 1] = hv.field[size / 2 + m];
+    bfm_data[m * 2] = field[m];
+    bfm_data[m * 2 + 1] = field[size / 2 + m];
   }
 }
 

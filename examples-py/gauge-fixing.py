@@ -194,6 +194,8 @@ def check_unitarity_error_accepted_types(fname, geo, rs):
     arr_gt_scaled = np.asarray(gt_scaled)
     for mu in range(4):
         arr_gf_scaled[:, mu] = arr_gt_scaled[:, 0]
+    # Release the host views before unitarity checks convert the fields.
+    del arr_gf_scaled, arr_gt_scaled
     err_gf_unit = q.get_unitarity_error(gf)
     err_gt_scaled = q.get_unitarity_error(gt_scaled)
     err_gf_scaled = q.get_unitarity_error(gf_scaled)

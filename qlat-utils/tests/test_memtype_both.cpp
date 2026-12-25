@@ -1,3 +1,5 @@
+#include <qlat-utils/lat-data-func.h>
+#include <qlat-utils/matrix-hmc.h>
 #include <qlat-utils/memory.h>
 #include <qlat-utils/vector.h>
 #ifdef QLAT_USE_ACC
@@ -247,6 +249,29 @@ static bool throws(F f)
     f();
   } catch (...) {
     return true;
+  }
+  return false;
+}
+
+template <typename F>
+static bool throws_tagged(F f, const char* tag, const char* needle)
+{
+  try {
+    f();
+  } catch (const std::exception& e) {
+    const std::string msg(e.what());
+    if (msg.rfind(tag, 0) != 0) {
+      std::printf("unexpected exception tag (wanted %s): %s\n", tag,
+                  msg.c_str());
+      return false;
+    }
+    if (needle != NULL and msg.find(needle) == std::string::npos) {
+      std::printf("exception message lacks '%s': %s\n", needle, msg.c_str());
+      return false;
+    }
+    return true;
+  } catch (...) {
+    return false;
   }
   return false;
 }
@@ -1640,15 +1665,686 @@ static void test_non_plain_vector_shared_type_change()
   CHECK(NonPlainElement::live_count == 0);
 }
 
-int main()
+struct PlainNonData {
+  int a;
+  double b;
+};
+
+static_assert(is_plain_vector_element<PlainNonData>::value);
+static_assert(not IsDataValueType<PlainNonData>::value);
+
+static void test_view_count_lifecycle_and_guard()
 {
   const MemType default_mt = get_default_mem_type();
+  {
+    vector<int> v(4, MemType::Cpu);
+    for (int i = 0; i < 4; ++i) {
+      v[i] = 10 + i;
+    }
+    CHECK(v.get_view_count() == 0);
+    CHECK(v.memory_view.get_view_count() == 0);
+    v.assert_no_host_views("probe");
+    v.acquire_view();
+    CHECK(v.get_view_count() == 1);
+    CHECK(v.memory_view.get_view_count() == 1);
+    {
+      vector<int> alias = v;
+      CHECK(alias.get_view_count() == 1);
+      alias.acquire_view();
+      CHECK(v.get_view_count() == 2);
+      alias.release_view();
+      CHECK(v.get_view_count() == 1);
+      CHECK(v.memory_view.get_slot_ref_count() == 2);
+      // Any changed target is rejected from any alias of the shared slot.
+      CHECK(throws_tagged([&]() { alias.set_mem_type(MemType::Acc); },
+                          "BufferError: ", "host view"));
+      CHECK(v.get_mem_type() == MemType::Cpu);
+      CHECK(throws_tagged([&]() { v.set_mem_type(MemType::Comm); },
+                          "BufferError: ", "host view"));
+      CHECK(v.get_mem_type() == MemType::Cpu);
+    }
+    CHECK(v.get_view_count() == 1);
+    CHECK(v.memory_view.get_slot_ref_count() == 1);
+    // Same-target requests are no-ops even while a view is live.
+    v.set_mem_type(MemType::Cpu);
+    v.memory_view.check_set_mem_type(MemType::Cpu);
+    CHECK(v.get_mem_type() == MemType::Cpu);
+    CHECK(throws_tagged([&]() { v.assert_no_host_views("probe"); },
+                        "BufferError: probe:", "host view"));
+    CHECK(throws_tagged(
+        [&]() { v.memory_view.check_set_mem_type(MemType::Comm); },
+        "BufferError: ", "host view"));
+    // Storage release / reallocation is blocked while a view is live.
+    CHECK(throws_tagged([&]() { v.clear(); },
+                        "BufferError: vector::clear:", "host view"));
+    CHECK(v.get_mem_type() == MemType::Cpu and v.size() == 4 and v[0] == 10);
+    CHECK(throws_tagged([&]() { v.resize(8, MemType::Cpu); },
+                        "BufferError: vector::resize:", "host view"));
+    CHECK(v.size() == 4 and v[0] == 10);
+    CHECK(throws_tagged([&]() { v.resize(2, MemType::Cpu); },
+                        "BufferError: vector::resize:", "host view"));
+    CHECK(v.size() == 4);
+    CHECK(throws_tagged(
+        [&]() { v.memory_view.clear_owned_storage(MemType::Cpu); },
+        "BufferError: ", "host view"));
+    CHECK(v.size() == 4 and v[0] == 10);
+    // Same-size writes remain allowed and the alias observes them.
+    v[1] = 99;
+    CHECK(v[1] == 99);
+    v.release_view();
+    CHECK(v.get_view_count() == 0);
+    CHECK(throws([&]() { v.release_view(); }));
+    // Without views type changes and resizes work again.
+    v.set_mem_type(MemType::Comm);
+    CHECK(v.get_mem_type() == MemType::Comm);
+    v.set_mem_type(MemType::Cpu);
+    CHECK(v.get_mem_type() == MemType::Cpu);
+    v.resize(6, MemType::Cpu);
+    CHECK(v.size() == 6 and v[0] == 10 and v[1] == 99);
+  }
+  // Empty slotless vectors auto-register a zero-size typed slot on acquire.
+  {
+    vector<int> e;
+    CHECK(e.get_memory_index() == -1);
+    CHECK(e.get_view_count() == 0);
+    e.acquire_view();
+    CHECK(e.get_memory_index() >= 0);
+    CHECK(e.size() == 0 and e.n == 0);
+    CHECK(e.get_view_count() == 1);
+    CHECK(e.get_mem_type() == default_mt);
+    CHECK(e.memory_view.get_slot_size() == 0);
+    CHECK(throws_tagged([&]() { e.set_mem_type(MemType::Comm); },
+                        "BufferError: ", "host view"));
+    // Clearing an empty typed slot of the same type keeps its views valid.
+    e.clear();
+    CHECK(e.get_view_count() == 1);
+    CHECK(e.get_memory_index() >= 0);
+    CHECK(throws_tagged([&]() { e.resize(1, MemType::Cpu); },
+                        "BufferError: vector::resize:", "host view"));
+    CHECK(e.size() == 0);
+    e.release_view();
+    CHECK(e.get_view_count() == 0);
+    CHECK(e.get_memory_index() >= 0);
+    CHECK(e.size() == 0 and e.n == 0);
+  }
+  // Box pins work the same way.
+  {
+    box<int> e;
+    CHECK(e.get_memory_index() == -1);
+    CHECK(e.get_view_count() == 0);
+    e.acquire_view();
+    CHECK(e.get_memory_index() >= 0);
+    CHECK(e.null());
+    CHECK(e.get_view_count() == 1);
+    CHECK(e.get_mem_type() == MemType::Both);
+    CHECK(e.memory_view.get_slot_size() == 0);
+    CHECK(throws_tagged([&]() { e.set_mem_type(MemType::Cpu); },
+                        "BufferError: ", "host view"));
+    e.clear();
+    CHECK(e.get_view_count() == 1);
+    CHECK(throws_tagged([&]() { e.set(5); },
+                        "BufferError: box::alloc:", "host view"));
+    CHECK(e.null());
+    e.release_view();
+    CHECK(e.get_view_count() == 0);
+    box<int> b(7);
+    b.acquire_view();
+    CHECK(b.get_view_count() == 1);
+    CHECK(throws_tagged([&]() { b.set_mem_type(MemType::Cpu); },
+                        "BufferError: ", "host view"));
+    CHECK(b.get_mem_type() == MemType::Both and b.get() == 7);
+    CHECK(throws_tagged([&]() { b.clear(); },
+                        "BufferError: box::clear:", "host view"));
+    CHECK(b.get() == 7);
+    b.release_view();
+    b.set_mem_type(MemType::Cpu);
+    CHECK(b.get_mem_type() == MemType::Cpu and b.get() == 7);
+  }
+  // Move transfers the slot and its view count; aliases share the slot count.
+  {
+    vectorGeneric<int> a(2, MemType::Cpu);
+    a[0] = 1;
+    a[1] = 2;
+    a.acquire_view();
+    vectorGeneric<int> b = std::move(a);
+    CHECK(a.get_view_count() == 0);
+    CHECK(b.get_view_count() == 1);
+    CHECK(b.memory_view.get_slot_ref_count() == 1);
+    b.release_view();
+    CHECK(b.get_view_count() == 0);
+  }
+  // External memory keeps its RuntimeError and also honors view pins.
+  {
+    alignas(16) int raw[4] = {1, 2, 3, 4};
+    MemoryView mv = MemoryView::adopt_external(raw, NULL, 16, MemType::Cpu, 16);
+    mv.acquire_view();
+    CHECK(mv.get_view_count() == 1);
+    CHECK(throws_tagged([&]() { mv.set_mem_type(MemType::Cpu); },
+                        "RuntimeError: ", "external"));
+    CHECK(throws_tagged([&]() { mv.assert_no_host_views("probe"); },
+                        "BufferError: probe:", "host view"));
+    mv.release_view();
+    CHECK(mv.get_view_count() == 0);
+    CHECK(mv.get_slot_mem_type() == MemType::Cpu);
+  }
+}
+
+static void test_non_plain_device_rejection_and_both_trait()
+{
+  CHECK(!is_plain_vector_element<NonPlainElement>::value);
+  NonPlainElement::live_count = 0;
+  NonPlainElement::copies_until_throw = -1;
+  {
+    vectorGeneric<NonPlainElement> v(2, MemType::Cpu);
+    v[0].value = 4;
+    v[1].value = 5;
+    CHECK(v.get_mem_type() == MemType::Cpu);
+    for (const MemType target :
+         {MemType::Acc, MemType::CommAcc, MemType::Both}) {
+      CHECK(throws_tagged([&]() { v.set_mem_type(target); },
+                          "ValueError: ", "non-plain"));
+      CHECK(v.get_mem_type() == MemType::Cpu);
+      CHECK(v[0].value == 4 and v[1].value == 5);
+    }
+    // Explicit legacy Uvm and Comm host storage remain allowed.
+    v.set_mem_type(MemType::Uvm);
+    CHECK(v.get_mem_type() == MemType::Uvm);
+    v.set_mem_type(MemType::Comm);
+    CHECK(v.get_mem_type() == MemType::Comm);
+    v.set_mem_type(MemType::Cpu);
+    CHECK(v.get_mem_type() == MemType::Cpu);
+    CHECK(throws_tagged(
+        [&]() { vectorGeneric<NonPlainElement> bad(2, MemType::Acc); },
+        "ValueError: ", "non-plain"));
+    CHECK(throws_tagged(
+        [&]() { vectorGeneric<NonPlainElement> bad(0, MemType::Both); },
+        "ValueError: ", "non-plain"));
+    CHECK(throws_tagged(
+        [&]() { vectorGeneric<NonPlainElement> bad(0, MemType::CommAcc); },
+        "ValueError: ", "non-plain"));
+    vectorGeneric<NonPlainElement> u(2, MemType::Uvm);
+    CHECK(u.get_mem_type() == MemType::Uvm);
+    u[0].value = 8;
+    CHECK(u[0].value == 8);
+  }
+  CHECK(NonPlainElement::live_count == 0);
+  {
+    boxGeneric<NonPlainElement> b(NonPlainElement(5), MemType::Cpu);
+    CHECK(b.get_mem_type() == MemType::Cpu);
+    CHECK(b().value == 5);
+    CHECK(throws_tagged([&]() { b.set_mem_type(MemType::Acc); },
+                        "ValueError: ", "non-plain"));
+    CHECK(throws_tagged([&]() { b.set_mem_type(MemType::Both); },
+                        "ValueError: ", "non-plain"));
+    CHECK(throws_tagged(
+        [&]() {
+          boxGeneric<NonPlainElement> bad(NonPlainElement(1), MemType::Acc);
+        },
+        "ValueError: ", "non-plain"));
+    b.set_mem_type(MemType::Uvm);
+    CHECK(b.get_mem_type() == MemType::Uvm);
+    CHECK(b().value == 5);
+  }
+  CHECK(NonPlainElement::live_count == 0);
+  // Plain non-data structs are Both-eligible (relaxed from data-value).
+  {
+    PlainNonData x{3, 4.5};
+    boxGeneric<PlainNonData> b(x, MemType::Both);
+    CHECK(b.get_mem_type() == MemType::Both);
+    CHECK(b().a == 3 and b().b == 4.5);
+    vectorGeneric<PlainNonData> vp(3, MemType::Both);
+    vp[0] = x;
+    vp[1].a = 7;
+    vp[2].b = 8.5;
+    CHECK(vp.get_mem_type() == MemType::Both);
+    CHECK(vp.size() == 3);
+    CHECK(vp[0].a == 3 and vp[0].b == 4.5);
+    CHECK(vp[1].a == 7 and vp[2].b == 8.5);
+#ifdef QLAT_USE_ACC
+    CHECK(vp.data() != NULL and vp.data_acc() != NULL);
+    CHECK(b.memory_view.p != NULL and b.memory_view.get_p_acc() != NULL);
+#endif
+  }
+  // Read-only constant boxes are Both (not legacy Uvm).
+  {
+    const auto& smcs = SpinMatrixConstantsT<double>::get_instance_box();
+    CHECK(smcs.get_mem_type() == MemType::Both);
+    const auto& cmcs = ColorMatrixConstants::get_instance_box();
+    CHECK(cmcs.get_mem_type() == MemType::Both);
+    CHECK(smcs().unit(0, 0) == ComplexT<double>(1.0));
+    CHECK(cmcs().unit(0, 0) == ComplexT<double>(1.0));
+#ifdef QLAT_USE_ACC
+    CHECK(smcs.memory_view.get_p_acc() != NULL);
+    CHECK(cmcs.memory_view.get_p_acc() != NULL);
+#endif
+  }
+}
+
+static void test_accessibility_and_staging_helpers()
+{
+  const bool comm_acc = get_mem_type_comm_use_acc();
+  CHECK(is_host_accessible(MemType::Cpu));
+  CHECK(not is_device_accessible(MemType::Cpu));
+  CHECK(not is_host_accessible(MemType::Acc));
+  CHECK(is_host_accessible(MemType::Uvm));
+  CHECK(is_host_accessible(MemType::Both));
+  CHECK(is_host_accessible(MemType::Comm));
+  CHECK(not is_device_accessible(MemType::Comm));
+  CHECK(is_host_accessible(MemType::CommAcc) == (not comm_acc));
+#ifdef QLAT_USE_ACC
+  CHECK(is_device_accessible(MemType::Acc));
+  CHECK(is_device_accessible(MemType::Uvm));
+  CHECK(is_device_accessible(MemType::Both));
+  CHECK(is_device_accessible(MemType::CommAcc) == comm_acc);
+#else
+  CHECK(not is_device_accessible(MemType::Acc));
+  CHECK(not is_device_accessible(MemType::Uvm));
+  CHECK(not is_device_accessible(MemType::Both));
+  CHECK(not is_device_accessible(MemType::CommAcc));
+#endif
+  // Cpu vector: ensure_acc/ensure_cpu conversions.
+  {
+    vector<int> v(3, MemType::Cpu);
+    v[0] = 1;
+    v[1] = 2;
+    v[2] = 3;
+    CHECK(is_host_accessible(v));
+    CHECK(not is_device_accessible(v));
+    CHECK(get_device_ptr(v) == NULL);
+    ensure_cpu(v);
+    CHECK(v.get_mem_type() == MemType::Cpu);
+    vector<int> cp = stage_cpu_copy(v);
+    CHECK(cp.get_mem_type() == MemType::Cpu);
+    CHECK(cp.data() != v.data());
+    CHECK(cp[1] == 2);
+    ensure_acc(v);
+#ifdef QLAT_USE_ACC
+    CHECK(v.get_mem_type() == MemType::Acc);
+    CHECK(is_device_accessible(v));
+    CHECK(not is_host_accessible(v));
+    CHECK(get_device_ptr(v) != NULL);
+    CHECK(read_acc(v) == (std::vector<int>{1, 2, 3}));
+    ensure_cpu(v);
+    CHECK(v.get_mem_type() == MemType::Cpu);
+    CHECK(is_host_accessible(v));
+    CHECK(v[0] == 1 and v[2] == 3);
+#else
+    CHECK(v.get_mem_type() == MemType::Cpu);
+    CHECK(get_device_ptr(v) == NULL);
+#endif
+  }
+  // Uvm and Both stay device-accessible under ensure_acc; ensure_cpu syncs.
+  {
+    vector<int> u(2, MemType::Uvm);
+    u[0] = 11;
+    u[1] = 12;
+    ensure_acc(u);
+    CHECK(u.get_mem_type() == MemType::Uvm);
+    ensure_cpu(u);
+    CHECK(u.get_mem_type() == MemType::Uvm);
+    CHECK(u[0] == 11 and u[1] == 12);
+    vector<int> b(2, MemType::Both);
+    b[0] = 7;
+    b[1] = 8;
+    b.sync_to_acc();
+    ensure_acc(b);
+    CHECK(b.get_mem_type() == MemType::Both);
+#ifdef QLAT_USE_ACC
+    CHECK(get_device_ptr(b) != NULL);
+    {
+      int value = 70;
+      copy_mem(b.data_acc(), MemType::Acc, &value, MemType::Cpu, sizeof(int));
+    }
+    ensure_cpu(b);
+    CHECK(b.get_mem_type() == MemType::Both);
+    CHECK(b[0] == 70 and b[1] == 8);
+#else
+    CHECK(get_device_ptr(b) == NULL);
+    ensure_cpu(b);
+    CHECK(b.get_mem_type() == MemType::Both);
+    CHECK(b[0] == 7 and b[1] == 8);
+#endif
+  }
+  // stage_acc_copy from Cpu/Both/Acc and stage_cpu_copy from Both/Acc.
+  {
+    vector<int> src(4, MemType::Cpu);
+    for (int i = 0; i < 4; ++i) {
+      src[i] = 20 + i;
+    }
+    vector<int> staged = stage_acc_copy(src);
+#ifdef QLAT_USE_ACC
+    CHECK(staged.get_mem_type() == MemType::Acc);
+    CHECK(read_acc(staged) == (std::vector<int>{20, 21, 22, 23}));
+#else
+    CHECK(staged.get_mem_type() == MemType::Cpu);
+    CHECK(staged[0] == 20 and staged[3] == 23);
+#endif
+    CHECK(src.get_mem_type() == MemType::Cpu);
+    CHECK(src[0] == 20 and src[3] == 23);
+    vector<int> bb(2, MemType::Both);
+    bb[0] = 5;
+    bb[1] = 6;
+    bb.sync_to_acc();
+    vector<int> staged_both = stage_acc_copy(bb);
+    CHECK(staged_both.get_mem_type() == MemType::Both);
+    CHECK(staged_both.size() == 2);
+    CHECK(staged_both[0] == 5 and staged_both[1] == 6);
+    vector<int> empty;
+    vector<int> staged_empty = stage_acc_copy(empty);
+    CHECK(staged_empty.size() == 0);
+#ifdef QLAT_USE_ACC
+    vector<int> acc(3, MemType::Acc);
+    write_acc(acc, std::vector<int>{31, 32, 33});
+    vector<int> staged_acc = stage_acc_copy(acc);
+    CHECK(staged_acc.get_mem_type() == MemType::Acc);
+    CHECK(read_acc(staged_acc) == (std::vector<int>{31, 32, 33}));
+    vector<int> cp_acc = stage_cpu_copy(acc);
+    CHECK(cp_acc.get_mem_type() == MemType::Cpu);
+    CHECK(cp_acc[0] == 31 and cp_acc[2] == 33);
+    CHECK(acc.get_mem_type() == MemType::Acc);
+    // ensure_acc/ensure_cpu respect the view guard.
+    vector<int> viewed(2, MemType::Cpu);
+    viewed.acquire_view();
+    CHECK(throws_tagged([&]() { ensure_acc(viewed); },
+                        "BufferError: ", "host view"));
+    CHECK(viewed.get_mem_type() == MemType::Cpu);
+    viewed.release_view();
+    ensure_acc(viewed);
+    CHECK(viewed.get_mem_type() == MemType::Acc);
+    viewed.acquire_view();
+    CHECK(throws_tagged([&]() { ensure_cpu(viewed); },
+                        "BufferError: ", "host view"));
+    CHECK(viewed.get_mem_type() == MemType::Acc);
+    viewed.release_view();
+    ensure_cpu(viewed);
+    CHECK(viewed.get_mem_type() == MemType::Cpu);
+#endif
+  }
+  // HostReadView aliases host-accessible data and stages Acc data.
+  {
+    vector<int> v(3, MemType::Cpu);
+    v[0] = 1;
+    v[1] = 2;
+    v[2] = 3;
+    HostReadView<int> hr(v);
+    CHECK(hr.alias == &v);
+    CHECK(hr.size() == 3);
+    CHECK(hr.data() == v.data());
+    CHECK(hr[1] == 2);
+    vector<int> b(2, MemType::Both);
+    b[0] = 9;
+    b[1] = 10;
+    b.sync_to_acc();
+    HostReadView<int> hrb(b);
+    CHECK(hrb.alias == &b);
+    CHECK(hrb[0] == 9 and hrb[1] == 10);
+#ifdef QLAT_USE_ACC
+    vector<int> acc(2, MemType::Acc);
+    write_acc(acc, std::vector<int>{41, 42});
+    HostReadView<int> hra(acc);
+    CHECK(hra.alias == NULL);
+    CHECK(hra.size() == 2);
+    CHECK(hra[0] == 41 and hra[1] == 42);
+#endif
+  }
+  // Empty sources give a usable empty view without asserting on storage.
+  {
+    vector<int> empty_default;
+    HostReadView<int> hr_empty_default(empty_default);
+    CHECK(hr_empty_default.size() == 0);
+    CHECK(hr_empty_default.data() == NULL);
+    vector<int> empty_both(0, MemType::Both);
+    HostReadView<int> hr_empty_both(empty_both);
+    CHECK(hr_empty_both.size() == 0);
+    CHECK(hr_empty_both.data() == NULL);
+    vector<int> empty_acc(0, MemType::Acc);
+    HostReadView<int> hr_empty_acc(empty_acc);
+    CHECK(hr_empty_acc.size() == 0);
+    CHECK(hr_empty_acc.data() == NULL);
+  }
+  // with_host_write preserves the memory type on every side.
+  {
+    vector<int> v(3, MemType::Cpu);
+    v[0] = 1;
+    v[1] = 2;
+    v[2] = 3;
+    with_host_write(v, [](vector<int>& x) { x[0] = 41; });
+    CHECK(v.get_mem_type() == MemType::Cpu and v[0] == 41);
+    with_host_write(v, [](auto& x) { x[1] = 42; });
+    CHECK(v.get_mem_type() == MemType::Cpu and v[1] == 42);
+    vector<int> b(2, MemType::Both);
+    b[0] = 1;
+    b[1] = 2;
+    b.sync_to_acc();
+    with_host_write(b, [](vector<int>& x) {
+      x[0] = 51;
+      x[1] = 52;
+    });
+    CHECK(b.get_mem_type() == MemType::Both);
+    CHECK(b[0] == 51 and b[1] == 52);
+#ifdef QLAT_USE_ACC
+    CHECK(read_acc(b) == (std::vector<int>{51, 52}));
+    vector<int> acc(2, MemType::Acc);
+    write_acc(acc, std::vector<int>{61, 62});
+    with_host_write(acc, [](vector<int>& x) {
+      x[0] = 71;
+      x[1] = 72;
+    });
+    CHECK(acc.get_mem_type() == MemType::Acc);
+    CHECK(read_acc(acc) == (std::vector<int>{71, 72}));
+#endif
+    vector<int> empty_both(0, MemType::Both);
+    bool empty_called = false;
+    with_host_write(empty_both, [&](vector<int>& x) {
+      empty_called = true;
+      CHECK(x.size() == 0);
+    });
+    CHECK(empty_called and empty_both.size() == 0);
+  }
+}
+
+static LatInfo make_test_lat_info(const std::string& name, const Long size)
+{
+  LatDim dim;
+  dim.name = name;
+  dim.size = size;
+  LatInfo info;
+  info.push_back(dim);
+  return info;
+}
+
+template <typename T>
+static bool lat_data_payload_is_cpu(const LatData& ld)
+{
+  return ld.as_typed<T>().res.get_mem_type() == MemType::Cpu;
+}
+
+static void test_latdata_host_only_cpu_and_views()
+{
+  const LatInfo info = make_test_lat_info("x", 3);
+  {
+    LatData scalar;
+    CHECK(lat_data_payload_is_cpu<ComplexD>(scalar));
+    LatData scalar_long(DataType::Long);
+    CHECK(lat_data_payload_is_cpu<Long>(scalar_long));
+  }
+  LatData ld = LatData::from_info(info, DataType::RealD);
+  CHECK(lat_data_payload_is_cpu<RealD>(ld));
+  CHECK(ld.get_view_count() == 0);
+  for (Long i = 0; i < 3; ++i) {
+    ld.as_typed<RealD>().res[i] = (RealD)(1.5 + i);
+  }
+  CHECK(ld.as_typed<RealD>().res[2] == 3.5);
+  // Deep copy assignment keeps Cpu storage and is independent.
+  {
+    LatData cp;
+    cp = ld;
+    CHECK(lat_data_payload_is_cpu<RealD>(cp));
+    CHECK(cp.as_typed<RealD>().res[0] == 1.5 and
+          cp.as_typed<RealD>().res[2] == 3.5);
+    cp.as_typed<RealD>().res[0] = 9.5;
+    CHECK(ld.as_typed<RealD>().res[0] == 1.5);
+  }
+  // from_typed with a legacy Uvm payload produces a Cpu LatData payload.
+  {
+    LatDataT<RealD> raw;
+    raw.info = info;
+    raw.res.resize(3, MemType::Cpu);
+    for (Long i = 0; i < 3; ++i) {
+      raw.res[i] = (RealD)(2.0 + i);
+    }
+    raw.res.set_mem_type(MemType::Uvm);
+    CHECK(raw.res.get_mem_type() == MemType::Uvm);
+    LatData from_u = LatData::from_typed(raw);
+    CHECK(lat_data_payload_is_cpu<RealD>(from_u));
+    CHECK(from_u.as_typed<RealD>().res[0] == 2.0 and
+          from_u.as_typed<RealD>().res[2] == 4.0);
+  }
+  // Legacy non-Cpu payloads are staged to Cpu by copy assignment, cast and
+  // serialization; the input payload is not mutated.
+  {
+    LatData legacy = LatData::from_info(info, DataType::RealD);
+    for (Long i = 0; i < 3; ++i) {
+      legacy.as_typed<RealD>().res[i] = (RealD)(4.5 + i);
+    }
+    legacy.as_typed<RealD>().res.set_mem_type(MemType::Uvm);
+    CHECK(legacy.as_typed<RealD>().res.get_mem_type() == MemType::Uvm);
+    LatData cp;
+    cp = legacy;
+    CHECK(lat_data_payload_is_cpu<RealD>(cp));
+    CHECK(cp.as_typed<RealD>().res[0] == 4.5 and
+          cp.as_typed<RealD>().res[2] == 6.5);
+    LatData c = cast(legacy, DataType::ComplexD, false);
+    CHECK(lat_data_payload_is_cpu<ComplexD>(c));
+    CHECK(c.as_typed<ComplexD>().res[0] == ComplexD(4.5, 0.0));
+    CHECK(c.as_typed<ComplexD>().res[2] == ComplexD(6.5, 0.0));
+    CHECK(legacy.as_typed<RealD>().res.get_mem_type() == MemType::Uvm);
+    const std::string content = legacy.save_str();
+    LatData loaded;
+    std::string buf = content;
+    loaded.load_str(buf);
+    CHECK(lat_data_payload_is_cpu<RealD>(loaded));
+    CHECK(loaded.as_typed<RealD>().res[0] == 4.5);
+#ifdef QLAT_USE_ACC
+    legacy.as_typed<RealD>().res.set_mem_type(MemType::Acc);
+    CHECK(legacy.as_typed<RealD>().res.get_mem_type() == MemType::Acc);
+    LatData c_acc = cast(legacy, DataType::ComplexD, false);
+    CHECK(lat_data_payload_is_cpu<ComplexD>(c_acc));
+    CHECK(c_acc.as_typed<ComplexD>().res[2] == ComplexD(6.5, 0.0));
+    LatData cp_acc;
+    cp_acc = legacy;
+    CHECK(lat_data_payload_is_cpu<RealD>(cp_acc));
+    CHECK(cp_acc.as_typed<RealD>().res[1] == 5.5);
+#endif
+  }
+  // Views: C++ pin count is shared by aliases; empty payloads auto-register
+  // a zero-size Cpu slot.
+  {
+    LatData v = LatData::from_info(info, DataType::ComplexD);
+    CHECK(v.get_view_count() == 0);
+    v.acquire_view();
+    CHECK(v.get_view_count() == 1);
+    CHECK(lat_data_payload_is_cpu<ComplexD>(v));
+    CHECK(throws_tagged([&]() { v.assert_no_host_views("probe"); },
+                        "BufferError: probe:", "host view"));
+    LatData alias = v;
+    CHECK(alias.get_view_count() == 1);
+    alias.release_view();
+    CHECK(v.get_view_count() == 0);
+    CHECK(throws([&]() { v.release_view(); }));
+    // Assigning over a pinned payload is rejected from either side; self
+    // assignment and assignments after release still work.
+    LatData replacement = LatData::from_info(info, DataType::RealD);
+    replacement.acquire_view();
+    LatData other = LatData::from_info(info, DataType::RealD);
+    other.as_typed<RealD>().res[0] = (RealD)7.25;
+    CHECK(throws_tagged([&]() { replacement = other; },
+                        "BufferError: LatData::operator=:", "host view"));
+    CHECK(throws_tagged([&]() { replacement = std::move(other); },
+                        "BufferError: LatData::operator=:", "host view"));
+    CHECK(replacement.get_view_count() == 1);
+    CHECK(lat_data_payload_is_cpu<RealD>(replacement));
+    CHECK(other.as_typed<RealD>().res[0] == 7.25);
+    replacement = replacement;
+    CHECK(replacement.get_view_count() == 1);
+    replacement.release_view();
+    replacement = other;
+    CHECK(replacement.get_view_count() == 0);
+    CHECK(lat_data_payload_is_cpu<RealD>(replacement));
+    CHECK(replacement.as_typed<RealD>().res[0] == 7.25);
+  }
+  {
+    const LatInfo empty_info = make_test_lat_info("x", 0);
+    LatData e = LatData::from_info(empty_info, DataType::RealD);
+    CHECK(lat_data_payload_is_cpu<RealD>(e));
+    CHECK(e.get_view_count() == 0);
+    e.acquire_view();
+    CHECK(e.get_view_count() == 1);
+    CHECK(lat_data_payload_is_cpu<RealD>(e));
+    CHECK(e.as_typed<RealD>().res.get_memory_index() >= 0);
+    e.release_view();
+    CHECK(e.get_view_count() == 0);
+  }
+  {
+    // A moved-from payload is slotless; acquiring a view registers a Cpu slot.
+    LatData src = LatData::from_info(info, DataType::RealD);
+    LatData dst = std::move(src);
+    CHECK(lat_data_payload_is_cpu<RealD>(dst));
+    src.acquire_view();
+    CHECK(src.get_view_count() == 1);
+    CHECK(lat_data_payload_is_cpu<RealD>(src));
+    src.release_view();
+    CHECK(src.get_view_count() == 0);
+  }
+  // glb_sum_in_place converts a legacy non-Cpu payload to Cpu first.
+  {
+    LatData g = LatData::from_info(info, DataType::RealD);
+    for (Long i = 0; i < 3; ++i) {
+      g.as_typed<RealD>().res[i] = (RealD)(3.0 + i);
+    }
+    g.as_typed<RealD>().res.set_mem_type(MemType::Uvm);
+    CHECK(g.as_typed<RealD>().res.get_mem_type() == MemType::Uvm);
+    glb_sum_in_place(g);
+    CHECK(lat_data_payload_is_cpu<RealD>(g));
+    CHECK(g.as_typed<RealD>().res[0] == 3.0 and
+          g.as_typed<RealD>().res[2] == 5.0);
+  }
+}
+
+int main()
+{
+  // The process default is Cpu unless q_default_mem_type overrides it.
+  const char* saved_default_env = getenv("q_default_mem_type");
+  const std::string saved_default_value = saved_default_env == NULL
+                                              ? std::string()
+                                              : std::string(saved_default_env);
+  const bool had_saved_default_env = saved_default_env != NULL;
+  unsetenv("q_default_mem_type");
+  CHECK(read_default_mem_type() == MemType::Cpu);
+  const MemType default_mt = get_default_mem_type();
+  CHECK(default_mt == MemType::Cpu);
   CHECK(default_mt != MemType::Both);
   CHECK(show(MemType::Both) == "both");
   CHECK(read_mem_type("both") == MemType::Both);
+  setenv("q_default_mem_type", "cpu", 1);
+  CHECK(read_default_mem_type() == MemType::Cpu);
+  setenv("q_default_mem_type", "acc", 1);
+  CHECK(read_default_mem_type() == MemType::Acc);
+  setenv("q_default_mem_type", "uvm", 1);
+  CHECK(read_default_mem_type() == MemType::Uvm);
+  setenv("q_default_mem_type", "comm", 1);
+  CHECK(read_default_mem_type() == MemType::Comm);
+  setenv("q_default_mem_type", "comm_acc", 1);
+  CHECK(read_default_mem_type() == MemType::CommAcc);
   setenv("q_default_mem_type", "both", 1);
   CHECK(throws([]() { read_default_mem_type(); }));
-  unsetenv("q_default_mem_type");
+  setenv("q_default_mem_type", "bogus", 1);
+  CHECK(throws([]() { read_default_mem_type(); }));
+  if (had_saved_default_env) {
+    setenv("q_default_mem_type", saved_default_value.c_str(), 1);
+  } else {
+    unsetenv("q_default_mem_type");
+  }
   bool test_ok = false;
   try {
     test_basic_lifecycle();
@@ -1663,6 +2359,10 @@ int main()
     test_external_memory();
     test_memory_type_change_ownership_rules();
     test_non_plain_vector_shared_type_change();
+    test_view_count_lifecycle_and_guard();
+    test_non_plain_device_rejection_and_both_trait();
+    test_accessibility_and_staging_helpers();
+    test_latdata_host_only_cpu_and_views();
     test_ok = true;
   } catch (const std::exception& e) {
     std::printf("Unexpected exception: %s\n", e.what());

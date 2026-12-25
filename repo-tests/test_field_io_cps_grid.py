@@ -66,12 +66,17 @@ arr = np.asarray(prop)
 idx = np.arange(arr.size, dtype=np.int64)
 vals = (0.25 * (idx % 17) - 1.0) + 1j * (0.125 * (idx % 13) - 0.5)
 arr.reshape(-1)[...] = vals.astype(arr.dtype)
+# A live host view pins the destination slot; release it before the loader
+# replaces the whole field.
+del arr
 q.load_cps_prop_double(prop, str(fixture))
 expected = np.empty(entry_json["values"]["shape"], dtype=np.dtype(entry_json["values"]["numpy_dtype"]))
 flat = expected.reshape(-1)
 vals2 = (0.25 * (idx % 17) - 1.0) + 1j * (0.125 * (idx % 13) - 0.5)
 flat[...] = vals2.astype(flat.dtype)
-assert np.array_equal(np.asarray(prop), expected)
+loaded = np.asarray(prop)
+assert np.array_equal(loaded, expected)
+del loaded
 out = out_dir / "cps_prop_double.out"
 q.save_cps_prop_double(prop, str(out))
 def canonical_bytes(data):
@@ -99,6 +104,9 @@ arr = np.asarray(prop)
 idx = np.arange(arr.size, dtype=np.int64)
 vals = (0.25 * (idx % 17) - 1.0) + 1j * (0.125 * (idx % 13) - 0.5)
 arr.reshape(-1)[...] = vals.astype(arr.dtype)
+# A live host view pins the destination slot; release it before the loader
+# replaces the whole field.
+del arr
 kind = entry_json["id"].rsplit("_", 1)[-1]
 save_fn = getattr(q, "save_grid_prop_" + kind)
 load_fn = getattr(q, "load_grid_prop_" + kind)
@@ -106,7 +114,9 @@ load_fn(prop, str(fixture))
 expected = np.empty(entry_json["values"]["shape"], dtype=np.dtype(entry_json["values"]["numpy_dtype"]))
 flat = expected.reshape(-1)
 flat[...] = vals.astype(flat.dtype)
-assert np.array_equal(np.asarray(prop), expected)
+loaded = np.asarray(prop)
+assert np.array_equal(loaded, expected)
+del loaded
 out = out_dir / ("grid_prop_" + kind + ".out")
 save_fn(prop, str(out))
 def _grid_records(data):

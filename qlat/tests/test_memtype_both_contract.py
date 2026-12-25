@@ -157,8 +157,20 @@ class TestMemTypeBothContract(unittest.TestCase):
         self.assertNotIn("field.mem_type", self.core_text)
         self.assertNotIn("qassert(field.mem_type", self.core_text)
         self.assertIn("get_mem_type()", self.core_text)
-        self.assertEqual(self.selected_field_text.count("MemType::Both"), 0)
-        self.assertEqual(self.core_lib_text.count("MemType::Both"), 0)
+        # Selection metadata (PointsSelection::xgs and the four FieldSelection
+        # containers) is explicitly dual-buffer Both on CUDA/HIP so host
+        # builders and device kernels stay in sync.  The metadata-selection
+        # pattern is `is_both_dual_mem_type(MemType::Both) ? Both : Cpu`
+        # (or the shared selection_metadata_mem_type() helper); that is the
+        # only allowed mention of Both in these files.  Payload wrappers must
+        # still never probe, set, or compare a payload to Both.
+        both_pattern = re.compile(r"is_both_dual_mem_type\(\s*MemType::Both\s*\)")
+        for text, name in (
+            (self.selected_field_text, "lib/selected-field.cpp"),
+            (self.core_lib_text, "lib/core.cpp"),
+        ):
+            leftover = both_pattern.sub("", text)
+            self.assertNotIn("MemType::Both", leftover, name)
         self.assertNotRegex(self.selected_field_text, r"\.(field|geo)\.mem_type\b")
         self.assertNotRegex(self.core_lib_text, r"\.mem_type\b")
         self.assertIn("sync_after_write", self.selected_field_text)

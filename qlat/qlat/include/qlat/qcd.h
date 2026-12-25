@@ -169,14 +169,17 @@ void twist_boundary_at_boundary(GaugeFieldT<T>& gf, double lmom, Int mu)
   const Geometry& geo = gf.geo();
   const double amp = 2.0 * PI * lmom;
   const Int len = geo.total_site()[mu];
-  for (Int index = 0; index < geo.local_volume(); index++) {
-    Coordinate xl = geo.coordinate_from_index(index);
-    Coordinate xg = geo.coordinate_g_from_l(xl);
-    if (xg[mu] == len - 1) {
-      ColorMatrixT<T>& mat = gf.get_elem(xl, mu);
-      mat *= ComplexT<T>(qpolar(1.0, amp));
+  // Host-only mutation: preserve gf's memory type and stage Cpu when needed.
+  with_host_field(gf, [&](GaugeFieldT<T>& gf_host) {
+    for (Int index = 0; index < geo.local_volume(); index++) {
+      Coordinate xl = geo.coordinate_from_index(index);
+      Coordinate xg = geo.coordinate_g_from_l(xl);
+      if (xg[mu] == len - 1) {
+        ColorMatrixT<T>& mat = gf_host.get_elem(xl, mu);
+        mat *= ComplexT<T>(qpolar(1.0, amp));
+      }
     }
-  }
+  });
 }
 
 // GaugeTransform IO

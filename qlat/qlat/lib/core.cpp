@@ -107,38 +107,76 @@ PointsDistType read_points_dist_type(const std::string& points_dist_type_str)
   }
 }
 
+static bool selection_xgs_can_copy_in_place(const vector<Coordinate>& xgs,
+                                            const Long src_size)
+// A same-size copy into an unshared xgs with the metadata memory type writes
+// in place and is allowed while a host view is pinned (matching the vector
+// guard contract).  Every other case releases or reallocates the storage.
+{
+  return xgs.get_memory_index() >= 0 and xgs.size() == src_size and
+         xgs.can_write_memory() and
+         xgs.get_mem_type() == selection_metadata_mem_type();
+}
+
+static void preflight_points_selection_xgs_copy_init(
+    const vector<Coordinate>& xgs, const Long src_size)
+{
+  if (selection_xgs_can_copy_in_place(xgs, src_size)) {
+    return;
+  }
+  // The copy-init path converts the destination to the metadata type before
+  // detaching/copying.  A viewed shared slot cannot change type in place, so
+  // keep the strict guard for that case; otherwise only a release of the
+  // last reference to a viewed slot must be rejected.
+  if (xgs.get_mem_type() != selection_metadata_mem_type()) {
+    xgs.assert_no_host_views("PointsSelection::init");
+    return;
+  }
+  assert_slot_release_no_host_views(xgs, "PointsSelection::init");
+}
+
 void PointsSelection::init()
 {
+  assert_slot_release_no_host_views(xgs, "PointsSelection::init");
   initialized = false;
   points_dist_type = PointsDistType::Global;
   xgs.init();
+  xgs.set_mem_type(selection_metadata_mem_type());
 }
 
 void PointsSelection::init(const Coordinate& total_site_, const Long n_points_,
                            const PointsDistType points_dist_type_)
 {
+  assert_slot_release_no_host_views(xgs, "PointsSelection::init");
   initialized = true;
   points_dist_type = points_dist_type_;
   total_site = total_site_;
   xgs.clear();
+  xgs.set_mem_type(selection_metadata_mem_type());
   xgs.resize(n_points_);
 }
 
 void PointsSelection::init(const Coordinate& total_site_,
                            const std::vector<Coordinate>& xgs_)
 {
+  preflight_points_selection_xgs_copy_init(xgs, (Long)xgs_.size());
   initialized = true;
   points_dist_type = PointsDistType::Global;
   total_site = total_site_;
+  xgs.set_mem_type(selection_metadata_mem_type());
+  detach_shared_buffer(xgs);
   xgs = xgs_;
 }
 
 void PointsSelection::init(const Coordinate& total_site_,
                            const vector<Coordinate>& xgs_)
 {
+  preflight_points_selection_xgs_copy_init(xgs, xgs_.size());
   initialized = true;
   points_dist_type = PointsDistType::Global;
   total_site = total_site_;
+  xgs.set_mem_type(selection_metadata_mem_type());
+  detach_shared_buffer(xgs);
   xgs = xgs_;
 }
 
@@ -146,9 +184,12 @@ void PointsSelection::init(const Coordinate& total_site_,
                            const SelectedPointsT<Coordinate>& spx)
 {
   Qassert(spx.multiplicity == 1);
+  preflight_points_selection_xgs_copy_init(xgs, spx.points.size());
   initialized = spx.initialized;
   points_dist_type = spx.points_dist_type;
   total_site = total_site_;
+  xgs.set_mem_type(selection_metadata_mem_type());
+  detach_shared_buffer(xgs);
   xgs = spx.points;
 }
 
@@ -162,6 +203,7 @@ SelectedPointsT<Coordinate> PointsSelection::as_selected_points() const
   f.points_dist_type = points_dist_type;
   f.multiplicity = 1;
   f.n_points = xgs.size();
+  f.points.set_mem_type(selection_metadata_mem_type());
   f.points = xgs;
   return f;
 }
@@ -199,8 +241,12 @@ bool operator==(const PointsSelection& psel1, const PointsSelection& psel2)
   if (psel1.xgs.size() != psel2.xgs.size()) {
     return false;
   }
+  // Host comparison reads the point coordinates; stage device-only or
+  // explicit Acc metadata to a Cpu temporary without changing its type.
+  HostReadView<Coordinate> xgs1(psel1.xgs);
+  HostReadView<Coordinate> xgs2(psel2.xgs);
   for (Long i = 0; i < psel1.xgs.size(); ++i) {
-    if (psel1.xgs[i] != psel2.xgs[i]) {
+    if (xgs1[i] != xgs2[i]) {
       return false;
     }
   }
@@ -246,15 +292,87 @@ void set_field_m(FieldT<Char>& f, const FieldT<Char>& f1, const Int m,
 
 void FieldSelection::init()
 {
+  assert_fsel_release_no_host_views(*this, "FieldSelection::init");
+  const MemType metadata_mem_type = selection_metadata_mem_type();
   f_rank.init();
   f_local_idx.init();
   n_elems = 0;
   ranks.init();
   indices.init();
+  f_rank.set_mem_type(metadata_mem_type);
+  f_local_idx.set_mem_type(metadata_mem_type);
+  ranks.set_mem_type(metadata_mem_type);
+  indices.set_mem_type(metadata_mem_type);
+}
+
+FieldSelection& FieldSelection::operator=(const FieldSelection& fsel)
+{
+  if (this == &fsel) {
+    return *this;
+  }
+  const char* const operation = "FieldSelection::operator=";
+  std::vector<const MemoryView*> release_slots;
+  if (field_needs_storage_replace(f_rank, fsel.f_rank)) {
+    release_slots.push_back(&f_rank.field.memory_view);
+    release_slots.push_back(&f_rank.geo.memory_view);
+  }
+  if (field_needs_storage_replace(f_local_idx, fsel.f_local_idx)) {
+    release_slots.push_back(&f_local_idx.field.memory_view);
+    release_slots.push_back(&f_local_idx.geo.memory_view);
+  }
+  const bool replace_ranks = ranks.get_memory_index() < 0 or
+                             ranks.size() != fsel.ranks.size() or
+                             not ranks.can_write_memory();
+  if (replace_ranks) {
+    release_slots.push_back(&ranks.memory_view);
+  }
+  const bool replace_indices = indices.get_memory_index() < 0 or
+                               indices.size() != fsel.indices.size() or
+                               not indices.can_write_memory();
+  if (replace_indices) {
+    release_slots.push_back(&indices.memory_view);
+  }
+  assert_slot_releases_no_host_views(release_slots, operation);
+  f_rank = fsel.f_rank;
+  n_elems = fsel.n_elems;
+  f_local_idx = fsel.f_local_idx;
+  detach_shared_buffer(ranks);
+  ranks = fsel.ranks;
+  detach_shared_buffer(indices);
+  indices = fsel.indices;
+  return *this;
+}
+
+FieldSelection& FieldSelection::operator=(FieldSelection&& fsel)
+{
+  if (this == &fsel) {
+    return *this;
+  }
+  assert_fsel_release_no_host_views(*this, "FieldSelection::operator=");
+  f_rank = std::move(fsel.f_rank);
+  n_elems = fsel.n_elems;
+  f_local_idx = std::move(fsel.f_local_idx);
+  ranks = std::move(fsel.ranks);
+  indices = std::move(fsel.indices);
+  return *this;
 }
 
 void FieldSelection::set_mem_type(const MemType mem_type) const
 {
+  // All four metadata containers are updated together; preflight the host
+  // view guard before touching any of them so a refused change cannot leave
+  // a partially converted selection. A same-type request is a no-op even
+  // while views are active (matching Memory::set_mem_type semantics).
+  if (get_view_count() > 0) {
+    const bool all_same = f_rank.get_mem_type() == mem_type and
+                          f_local_idx.get_mem_type() == mem_type and
+                          ranks.get_mem_type() == mem_type and
+                          indices.get_mem_type() == mem_type;
+    if (all_same) {
+      return;
+    }
+    assert_no_host_views("FieldSelection::set_mem_type");
+  }
   f_rank.set_mem_type(mem_type);
   f_local_idx.set_mem_type(mem_type);
   ranks.set_mem_type(mem_type);
@@ -267,13 +385,18 @@ void set_psel_from_fsel(PointsSelection& psel, const FieldSelection& fsel)
   TIMER("set_psel_from_fsel(psel,fsel)");
   Qassert(fsel.f_rank.initialized);
   fsel.sync_to_cpu();
+  // Read-only host view of the selection indices: aliases host-accessible
+  // metadata (after the Both sync above) and stages explicit Acc/device-only
+  // metadata to a Cpu temporary without changing fsel's type.
+  HostReadView<Long> indices_view(fsel.indices);
+  const Long* const indices_p = indices_view.data();
   const Geometry& geo = fsel.f_rank.geo();
   const Coordinate total_site = geo.total_site();
   const Long n_points = fsel.n_elems;
   psel.init(total_site, n_points);
   psel.points_dist_type = PointsDistType::Local;
   qthread_for(idx, n_points, {
-    const Long index = fsel.indices[idx];
+    const Long index = indices_p[idx];
     const Coordinate xl = geo.coordinate_from_index(index);
     const Coordinate xg = geo.coordinate_g_from_l(xl);
     psel[idx] = xg;
@@ -297,8 +420,13 @@ void set_fsel_from_psel(FieldSelection& fsel, const PointsSelection& psel,
   fsel.init();
   mk_field_selection(fsel.f_rank, geo, -1);
   psel.sync_to_cpu();
+  // Read-only host view of the point coordinates: aliases host-accessible
+  // metadata (after the Both sync above) and stages explicit Acc/device-only
+  // metadata to a Cpu temporary without changing psel's type.
+  HostReadView<Coordinate> xgs_view(psel.xgs);
+  const Coordinate* const xgs_p = xgs_view.data();
   qthread_for(idx, psel.size(), {
-    const Coordinate xg = psel[idx];
+    const Coordinate xg = xgs_p[idx];
     const Coordinate xl = geo.coordinate_l_from_g(xg);
     if (geo.is_local(xl)) {
       fsel.f_rank.get_elem(xl) = rank_psel;

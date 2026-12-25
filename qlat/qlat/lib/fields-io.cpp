@@ -47,13 +47,20 @@ void BitSet::set_f_rank(FieldRank& f_rank, const int64_t rank)
   Qassert(geo.local_volume() == (Long)N);
   Qassert(geo.is_only_local);
   Qassert(multiplicity == 1);
-  for (size_t i = 0; i < N; i++) {
-    if (get(i)) {
-      f_rank.get_elem(i) = rank;
-    } else {
-      f_rank.get_elem(i) = -1;
-    }
-  }
+  // Selection metadata (f_rank) is dual Both on CUDA/HIP.  Write through the
+  // host view so the host edits are flushed back to Acc; later host-staged
+  // reads (e.g. update_field_selection's HostFieldRead sync_to_cpu) then see
+  // the new ranks instead of overwriting the host side with stale Acc data.
+  with_host_field(static_cast<FieldT<int64_t>&>(f_rank),
+                  [&](FieldT<int64_t>& f_rank_host) {
+                    for (size_t i = 0; i < N; i++) {
+                      if (get(i)) {
+                        f_rank_host.get_elem(i) = rank;
+                      } else {
+                        f_rank_host.get_elem(i) = -1;
+                      }
+                    }
+                  });
 }
 
 bool BitSet::check_f_rank(const FieldRank& f_rank)
@@ -66,13 +73,18 @@ bool BitSet::check_f_rank(const FieldRank& f_rank)
   if (not(geo.local_volume() == (Long)N)) {
     return false;
   }
+  // Read-only host view: syncs a dual Both f_rank and stages a device-only
+  // (Acc) f_rank into an owned Cpu copy.
+  HostFieldRead<FieldT<int64_t>> f_rank_read(
+      static_cast<const FieldT<int64_t>&>(f_rank));
+  const FieldT<int64_t>& f_rank_host = f_rank_read.get();
   for (size_t i = 0; i < N; i++) {
     if (get(i)) {
-      if (not(f_rank.get_elem(i) >= 0)) {
+      if (not(f_rank_host.get_elem(i) >= 0)) {
         return false;
       }
     } else {
-      if (not(f_rank.get_elem(i) == -1)) {
+      if (not(f_rank_host.get_elem(i) == -1)) {
         return false;
       }
     }
@@ -137,8 +149,13 @@ BitSet mk_bitset_from_field_rank(const FieldRank& f_rank)
   const Geometry& geo = f_rank.geo();
   BitSet bs(geo.local_volume());
   Qassert(geo.is_only_local);
+  // Read-only host view: syncs a dual Both f_rank and stages a device-only
+  // (Acc) f_rank into an owned Cpu copy.
+  HostFieldRead<FieldT<int64_t>> f_rank_read(
+      static_cast<const FieldT<int64_t>&>(f_rank));
+  const FieldT<int64_t>& f_rank_host = f_rank_read.get();
   for (Long index = 0; index < geo.local_volume(); ++index) {
-    const int64_t rank = f_rank.get_elem(index);
+    const int64_t rank = f_rank_host.get_elem(index);
     if (0 <= rank) {
       bs.set(index, true);
     } else {

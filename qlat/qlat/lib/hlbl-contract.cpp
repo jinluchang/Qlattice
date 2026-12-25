@@ -38,17 +38,19 @@ void set_m_z_field_tag(SelectedPointsT<RealD>& smf_d,
           (int)sizeof(ManyMagneticMoments));
   smf_d.init(psel_d, multiplicity);
   const Coordinate total_site = geo.total_site();
-  qthread_for(idx, psel_d.size(), {
-    const Coordinate xg_z = psel_d[idx];  // z location
-    const ManyMagneticMoments mmm =
-        get_muon_line_m_extra_lat(xg_x, xg_y, xg_z, total_site, a, tag);
-    Vector<RealD> v = smf_d.get_elems(idx);
-    Qassert((Long)v.size() == (Long)multiplicity);
-    for (Int i = 0; i < 4 * 4 * 4; ++i) {
-      for (Int j = 0; j < 3; ++j) {
-        v[3 * i + j] = mmm[i][j];
+  with_host_field(smf_d, [&](SelectedPointsT<RealD>& smf_h) {
+    qthread_for(idx, psel_d.size(), {
+      const Coordinate xg_z = psel_d[idx];  // z location
+      const ManyMagneticMoments mmm =
+          get_muon_line_m_extra_lat(xg_x, xg_y, xg_z, total_site, a, tag);
+      Vector<RealD> v = smf_h.get_elems(idx);
+      Qassert((Long)v.size() == (Long)multiplicity);
+      for (Int i = 0; i < 4 * 4 * 4; ++i) {
+        for (Int j = 0; j < 3; ++j) {
+          v[3 * i + j] = mmm[i][j];
+        }
       }
-    }
+    });
   });
 }
 
@@ -63,6 +65,9 @@ void set_local_current_from_props(SelectedPointsT<WilsonMatrix>& scf,
   TIMER_VERBOSE("set_local_current_from_props");
   const array<SpinMatrix, 4>& gammas = SpinMatrixConstants::get_cps_gammas();
   const SpinMatrix& gamma5 = SpinMatrixConstants::get_gamma5();
+  ensure_acc(scf);
+  ensure_acc(sprop1);
+  ensure_acc(sprop2);
   scf.init(psel_d, 4);
   set_zero(scf);
   qacc_for(idx, psel_d.size(), {
@@ -89,8 +94,10 @@ RealD set_psel_d_prob_xy(SelectedPointsT<RealD>& psel_d_prob_xy,
   psel_d_prob_xy = psel_d_prob;
   Qassert(0 <= idx_xg_x and idx_xg_x < (Long)psel.size());
   Qassert(0 <= idx_xg_y and idx_xg_y < (Long)psel.size());
-  const RealD prob_xg_x = psel_prob.get_elem(idx_xg_x);
-  const RealD prob_xg_y = psel_prob.get_elem(idx_xg_y);
+  HostFieldRead<SelectedPointsT<RealD>> psel_prob_host(psel_prob);
+  const SelectedPointsT<RealD>& psel_prob_h = psel_prob_host.get();
+  const RealD prob_xg_x = psel_prob_h.get_elem(idx_xg_x);
+  const RealD prob_xg_y = psel_prob_h.get_elem(idx_xg_y);
   const Coordinate& xg_x = psel[idx_xg_x];
   const Coordinate& xg_y = psel[idx_xg_y];
   RealD prob_pair = 0.0;
@@ -98,27 +105,32 @@ RealD set_psel_d_prob_xy(SelectedPointsT<RealD>& psel_d_prob_xy,
     Qassert(idx_xg_x == idx_xg_y);
     Qassert(prob_xg_x == prob_xg_y);
     prob_pair = prob_xg_x;
-    qthread_for(idx, psel_d.size(), {
-      const Coordinate xg_z = psel_d[idx];
-      if (xg_z == xg_x) {
-        Qassert(xg_z == xg_y);
-        const RealD prob = psel_d_prob_xy.get_elem(idx);
-        psel_d_prob_xy.get_elem(idx) = std::min(1.0, prob / prob_xg_x);
-      }
-    });
   } else {
     prob_pair = prob_xg_x * prob_xg_y;
-    qthread_for(idx, psel_d.size(), {
-      const Coordinate xg_z = psel_d[idx];
-      if (xg_z == xg_x) {
-        const RealD prob = psel_d_prob_xy.get_elem(idx);
-        psel_d_prob_xy.get_elem(idx) = std::min(1.0, prob / prob_xg_x);
-      } else if (xg_z == xg_y) {
-        const RealD prob = psel_d_prob_xy.get_elem(idx);
-        psel_d_prob_xy.get_elem(idx) = std::min(1.0, prob / prob_xg_y);
-      }
-    });
   }
+  with_host_field(psel_d_prob_xy, [&](SelectedPointsT<RealD>& pxy_h) {
+    if (xg_x == xg_y) {
+      qthread_for(idx, psel_d.size(), {
+        const Coordinate xg_z = psel_d[idx];
+        if (xg_z == xg_x) {
+          Qassert(xg_z == xg_y);
+          const RealD prob = pxy_h.get_elem(idx);
+          pxy_h.get_elem(idx) = std::min(1.0, prob / prob_xg_x);
+        }
+      });
+    } else {
+      qthread_for(idx, psel_d.size(), {
+        const Coordinate xg_z = psel_d[idx];
+        if (xg_z == xg_x) {
+          const RealD prob = pxy_h.get_elem(idx);
+          pxy_h.get_elem(idx) = std::min(1.0, prob / prob_xg_x);
+        } else if (xg_z == xg_y) {
+          const RealD prob = pxy_h.get_elem(idx);
+          pxy_h.get_elem(idx) = std::min(1.0, prob / prob_xg_y);
+        }
+      });
+    }
+  });
   return prob_pair;
 }
 
@@ -133,19 +145,25 @@ void set_current_moments_from_current_par(
   const Int lsize =
       std::max(total_site[0], std::max(total_site[1], total_site[2]));
   cm.init(lsize);
-  qthread_for(xg_op_j, lsize, {
-    qfor(idx, psel_d.size(), {
-      const Coordinate& xg_op = psel_d[idx];  // z location
-      for (Int j = 0; j < 3; ++j) {
-        if (xg_op[j] == xg_op_j) {
-          const ConstVector<WilsonMatrix> v = current.get_elems_const(idx);
-          const RealD prob = psel_d_prob_xy.get_elem(idx);
-          const ComplexD weight = 1.0 / prob;
-          for (Int k = 0; k < 3; ++k) {
-            cm.d[xg_op_j][3 * j + k] += weight * v[k];
+  HostFieldRead<SelectedPointsT<WilsonMatrix>> current_host(current);
+  HostFieldRead<SelectedPointsT<RealD>> psel_d_prob_host(psel_d_prob_xy);
+  const SelectedPointsT<WilsonMatrix>& current_h = current_host.get();
+  const SelectedPointsT<RealD>& psel_d_prob_h = psel_d_prob_host.get();
+  with_host_write(cm.d, [&](auto& d) {
+    qthread_for(xg_op_j, lsize, {
+      qfor(idx, psel_d.size(), {
+        const Coordinate& xg_op = psel_d[idx];  // z location
+        for (Int j = 0; j < 3; ++j) {
+          if (xg_op[j] == xg_op_j) {
+            const ConstVector<WilsonMatrix> v = current_h.get_elems_const(idx);
+            const RealD prob = psel_d_prob_h.get_elem(idx);
+            const ComplexD weight = 1.0 / prob;
+            for (Int k = 0; k < 3; ++k) {
+              d[xg_op_j][3 * j + k] += weight * v[k];
+            }
           }
         }
-      }
+      });
     });
   });
 }
@@ -161,19 +179,25 @@ void set_current_moments_from_current_nopar(
   const Int lsize =
       std::max(total_site[0], std::max(total_site[1], total_site[2]));
   cm.init(lsize);
-  qfor(idx, psel_d.size(), {
-    const Coordinate& xg_op = psel_d[idx];  // z location
-    const ConstVector<WilsonMatrix> v = current.get_elems_const(idx);
-    const RealD prob = psel_d_prob_xy.get_elem(idx);
-    const ComplexD weight = 1.0 / prob;
-    for (Int j = 0; j < 3; ++j) {
-      const Int xg_op_j = xg_op[j];
-      if (xg_op[j] == xg_op_j) {
-        for (Int k = 0; k < 3; ++k) {
-          cm.d[xg_op_j][3 * j + k] += weight * v[k];
+  HostFieldRead<SelectedPointsT<WilsonMatrix>> current_host(current);
+  HostFieldRead<SelectedPointsT<RealD>> psel_d_prob_host(psel_d_prob_xy);
+  const SelectedPointsT<WilsonMatrix>& current_h = current_host.get();
+  const SelectedPointsT<RealD>& psel_d_prob_h = psel_d_prob_host.get();
+  with_host_write(cm.d, [&](auto& d) {
+    qfor(idx, psel_d.size(), {
+      const Coordinate& xg_op = psel_d[idx];  // z location
+      const ConstVector<WilsonMatrix> v = current_h.get_elems_const(idx);
+      const RealD prob = psel_d_prob_h.get_elem(idx);
+      const ComplexD weight = 1.0 / prob;
+      for (Int j = 0; j < 3; ++j) {
+        const Int xg_op_j = xg_op[j];
+        if (xg_op[j] == xg_op_j) {
+          for (Int k = 0; k < 3; ++k) {
+            d[xg_op_j][3 * j + k] += weight * v[k];
+          }
         }
       }
-    }
+    });
   });
 }
 
@@ -217,60 +241,78 @@ void contract_four_loop(SelectedPointsT<ComplexD>& f_loop_i_rho_sigma_lambda,
   f_sm_xy_g.init(psel_d, 3 * 4);
   f_vc_yx_g.init(psel_d, 4 * 4);
   f_vc_xy_g.init(psel_d, 4 * 4);
-  qacc_for_debug(idx, psel_d.size(), {
-    const array<SpinMatrix, 4>& gammas = smc().cps_gammas;
-    const RealD prob = psel_d_prob_xy.get_elem(idx);
-    const RealD weight = 1.0 / prob;
-    const ComplexD final_coef = coef * weight;
-    const Coordinate xg_z = psel_d[idx];
-    if (sqr(smod(xg_z - xg_x, total_site)) <= r_sq_limit and
-        sqr(smod(xg_z - xg_y, total_site)) <= r_sq_limit) {
-      const CoordinateD xgref =
-          choose_reference(xg_x, xg_y, xg_z, total_site, cr_label);
-      const array<WilsonMatrix, 3> sm_yx = simple_moment_with_contact_subtract(
-          cm_yx, xgref, total_site, c_yx, psel_d, psel_d_prob_xy, idx);
-      const array<WilsonMatrix, 3> sm_xy = simple_moment_with_contact_subtract(
-          cm_xy, xgref, total_site, c_xy, psel_d, psel_d_prob_xy, idx);
-      const ConstVector<WilsonMatrix> vc_xy = c_xy.get_elems_const(idx);
-      const ConstVector<WilsonMatrix> vc_yx = c_yx.get_elems_const(idx);
-      Vector<ComplexD> v_loop = f_loop_i_rho_sigma_lambda.get_elems(idx);
-      // matrix_trace(sm_yx[i] * gammas[rho], vc_xy[lambda] * gammas[sigma])
-      // matrix_trace(sm_xy[i] * gammas[sigma], vc_yx[lambda] * gammas[rho])
-      Vector<WilsonMatrix> sm_yx_g = f_sm_yx_g.get_elems(idx);
-      Vector<WilsonMatrix> sm_xy_g = f_sm_xy_g.get_elems(idx);
-      // array<WilsonMatrix, 3 * 4> sm_yx_g;
-      // array<WilsonMatrix, 3 * 4> sm_xy_g;
-      for (Int i = 0; i < 3; ++i) {
-        for (Int rho = 0; rho < 4; ++rho) {
-          sm_yx_g[i * 4 + rho] = sm_yx[i] * gammas[rho];
-          sm_xy_g[i * 4 + rho] = sm_xy[i] * gammas[rho];
-        }
-      }
-      Vector<WilsonMatrix> vc_yx_g = f_vc_yx_g.get_elems(idx);
-      Vector<WilsonMatrix> vc_xy_g = f_vc_xy_g.get_elems(idx);
-      // array<WilsonMatrix, 4 * 4> vc_yx_g;
-      // array<WilsonMatrix, 4 * 4> vc_xy_g;
-      for (Int lambda = 0; lambda < 4; ++lambda) {
-        for (Int sigma = 0; sigma < 4; ++sigma) {
-          vc_xy_g[lambda * 4 + sigma] = vc_xy[lambda] * gammas[sigma];
-          vc_yx_g[lambda * 4 + sigma] = vc_yx[lambda] * gammas[sigma];
-        }
-      }
-      for (Int i = 0; i < 3; ++i) {
-        for (Int rho = 0; rho < 4; ++rho) {
-          for (Int sigma = 0; sigma < 4; ++sigma) {
+  HostFieldRead<SelectedPointsT<WilsonMatrix>> c_xy_host(c_xy);
+  HostFieldRead<SelectedPointsT<WilsonMatrix>> c_yx_host(c_yx);
+  HostFieldRead<SelectedPointsT<RealD>> psel_d_prob_host(psel_d_prob_xy);
+  const SelectedPointsT<WilsonMatrix>& c_xy_h = c_xy_host.get();
+  const SelectedPointsT<WilsonMatrix>& c_yx_h = c_yx_host.get();
+  const SelectedPointsT<RealD>& psel_d_prob_h = psel_d_prob_host.get();
+  CurrentMoments<WilsonMatrix> cm_xy_cpu, cm_yx_cpu;
+  cm_xy_cpu.d = cm_xy.d;
+  cm_yx_cpu.d = cm_yx.d;
+  with_host_field(
+      f_loop_i_rho_sigma_lambda, [&](SelectedPointsT<ComplexD>& f_loop_h) {
+        qacc_for_debug(idx, psel_d.size(), {
+          const array<SpinMatrix, 4>& gammas = smc().cps_gammas;
+          const RealD prob = psel_d_prob_h.get_elem(idx);
+          const RealD weight = 1.0 / prob;
+          const ComplexD final_coef = coef * weight;
+          const Coordinate xg_z = psel_d[idx];
+          if (sqr(smod(xg_z - xg_x, total_site)) <= r_sq_limit and
+              sqr(smod(xg_z - xg_y, total_site)) <= r_sq_limit) {
+            const CoordinateD xgref =
+                choose_reference(xg_x, xg_y, xg_z, total_site, cr_label);
+            const array<WilsonMatrix, 3> sm_yx =
+                simple_moment_with_contact_subtract(cm_yx_cpu, xgref,
+                                                    total_site, c_yx_h, psel_d,
+                                                    psel_d_prob_h, idx);
+            const array<WilsonMatrix, 3> sm_xy =
+                simple_moment_with_contact_subtract(cm_xy_cpu, xgref,
+                                                    total_site, c_xy_h, psel_d,
+                                                    psel_d_prob_h, idx);
+            const ConstVector<WilsonMatrix> vc_xy = c_xy_h.get_elems_const(idx);
+            const ConstVector<WilsonMatrix> vc_yx = c_yx_h.get_elems_const(idx);
+            Vector<ComplexD> v_loop = f_loop_h.get_elems(idx);
+            // matrix_trace(sm_yx[i] * gammas[rho], vc_xy[lambda] *
+            // gammas[sigma]) matrix_trace(sm_xy[i] * gammas[sigma],
+            // vc_yx[lambda] * gammas[rho])
+            Vector<WilsonMatrix> sm_yx_g = f_sm_yx_g.get_elems(idx);
+            Vector<WilsonMatrix> sm_xy_g = f_sm_xy_g.get_elems(idx);
+            // array<WilsonMatrix, 3 * 4> sm_yx_g;
+            // array<WilsonMatrix, 3 * 4> sm_xy_g;
+            for (Int i = 0; i < 3; ++i) {
+              for (Int rho = 0; rho < 4; ++rho) {
+                sm_yx_g[i * 4 + rho] = sm_yx[i] * gammas[rho];
+                sm_xy_g[i * 4 + rho] = sm_xy[i] * gammas[rho];
+              }
+            }
+            Vector<WilsonMatrix> vc_yx_g = f_vc_yx_g.get_elems(idx);
+            Vector<WilsonMatrix> vc_xy_g = f_vc_xy_g.get_elems(idx);
+            // array<WilsonMatrix, 4 * 4> vc_yx_g;
+            // array<WilsonMatrix, 4 * 4> vc_xy_g;
             for (Int lambda = 0; lambda < 4; ++lambda) {
-              v_loop[64 * i + 16 * rho + 4 * sigma + lambda] +=
-                  final_coef * (matrix_trace(sm_yx_g[i * 4 + rho],
-                                             vc_xy_g[lambda * 4 + sigma]) +
-                                matrix_trace(sm_xy_g[i * 4 + sigma],
-                                             vc_yx_g[lambda * 4 + rho]));
+              for (Int sigma = 0; sigma < 4; ++sigma) {
+                vc_xy_g[lambda * 4 + sigma] = vc_xy[lambda] * gammas[sigma];
+                vc_yx_g[lambda * 4 + sigma] = vc_yx[lambda] * gammas[sigma];
+              }
+            }
+            for (Int i = 0; i < 3; ++i) {
+              for (Int rho = 0; rho < 4; ++rho) {
+                for (Int sigma = 0; sigma < 4; ++sigma) {
+                  for (Int lambda = 0; lambda < 4; ++lambda) {
+                    v_loop[64 * i + 16 * rho + 4 * sigma + lambda] +=
+                        final_coef *
+                        (matrix_trace(sm_yx_g[i * 4 + rho],
+                                      vc_xy_g[lambda * 4 + sigma]) +
+                         matrix_trace(sm_xy_g[i * 4 + sigma],
+                                      vc_yx_g[lambda * 4 + rho]));
+                  }
+                }
+              }
             }
           }
-        }
-      }
-    }
-  });
+        });
+      });
 }
 
 void contract_four_combine(
@@ -285,8 +327,10 @@ void contract_four_combine(
   Qassert(f_loop_i_rho_sigma_lambda.multiplicity == 3 * 4 * 4 * 4);
   Qassert(smf.multiplicity == 4 * 4 * 4 * 3);
   const Coordinate total_site = geo.total_site();
+  ensure_acc(f_loop_i_rho_sigma_lambda);
+  ensure_acc(smf);
   SelectedPointsT<ComplexD> fsum;
-  fsum.init(psel_d, 2);
+  init_for_compute(fsum, psel_d, 2);
   set_zero(fsum);
   qacc_for(idx, psel_d.size(), {
     const Coordinate xg_z = psel_d[idx];
@@ -328,9 +372,11 @@ void contract_four_combine(
   });
   t.init(total_site);
   t_pi.init(total_site);
+  HostFieldRead<SelectedPointsT<ComplexD>> fsum_host(fsum);
+  const SelectedPointsT<ComplexD>& fsum_h = fsum_host.get();
   qfor(idx, psel_d.size(), {
     const Coordinate xg_z = psel_d[idx];
-    const ConstVector<ComplexD> sums = fsum.get_elems_const(idx);
+    const ConstVector<ComplexD> sums = fsum_h.get_elems_const(idx);
     const ComplexD& sum = sums[0];
     const ComplexD& sum_pi = sums[1];
     add_to_sl_table(t, sum, xg_x, xg_y, xg_z, total_site);
@@ -425,8 +471,16 @@ std::vector<SlTable> contract_two_plus_two_pair_no_glb_sum(
   Qassert(lps_hvp_x.n_points == (Long)psel_lps.size());
   Qassert(edl_list_c.multiplicity == 3 * 4);
   Qassert(edl_list_c.n_points == (Long)psel.size());
+  HostFieldRead<SelectedPointsT<RealD>> psel_prob_host(psel_prob);
+  HostFieldRead<SelectedPointsT<RealD>> psel_lps_prob_host(psel_lps_prob);
+  HostFieldRead<SelectedPointsT<ComplexD>> lps_hvp_host(lps_hvp_x);
+  HostFieldRead<SelectedPointsT<ComplexD>> edl_host(edl_list_c);
+  const SelectedPointsT<RealD>& psel_prob_h = psel_prob_host.get();
+  const SelectedPointsT<RealD>& psel_lps_prob_h = psel_lps_prob_host.get();
+  const SelectedPointsT<ComplexD>& lps_hvp_h = lps_hvp_host.get();
+  const SelectedPointsT<ComplexD>& edl_h = edl_host.get();
   const Coordinate& xg_x = psel[idx_xg_x];
-  const RealD prob_xg_x = psel_prob.get_elem(idx_xg_x);
+  const RealD prob_xg_x = psel_prob_h.get_elem(idx_xg_x);
   n_points_selected = 0;
   n_points_computed = 0;
   const Long total_volume = geo.total_volume();
@@ -483,9 +537,9 @@ std::vector<SlTable> contract_two_plus_two_pair_no_glb_sum(
       continue;
     }
     n_points_computed += 1;
-    const ConstVector<ComplexD> vhvp = lps_hvp_x.get_elems_const(idx);
+    const ConstVector<ComplexD> vhvp = lps_hvp_h.get_elems_const(idx);
     qassert(vhvp.size() == 16);
-    const RealD prob_xg_y = psel_lps_prob.get_elem(idx);
+    const RealD prob_xg_y = psel_lps_prob_h.get_elem(idx);
     qassert(prob_xg_y > 0.0 and 1.0 >= prob_xg_y);
     set_zero(sums_sub);
     set_zero(sums_dsub);
@@ -495,8 +549,8 @@ std::vector<SlTable> contract_two_plus_two_pair_no_glb_sum(
     set_zero(sums_dsub_pi_pisl);
     qthread_for(k, n_points, {
       const Coordinate& xg_z = psel[k];
-      const RealD prob_xg_z = psel_prob.get_elem(k);
-      const ConstVector<ComplexD> edl = edl_list_c.get_elems_const(k);
+      const RealD prob_xg_z = psel_prob_h.get_elem(k);
+      const ConstVector<ComplexD> edl = edl_h.get_elems_const(k);
       qassert(edl.size() == 3 * 4);
       if (sqr(smod(xg_z - xg_x, total_site)) > r_sq_limit or
           sqr(smod(xg_z - xg_y, total_site)) > r_sq_limit) {

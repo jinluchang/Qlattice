@@ -140,6 +140,18 @@ cdef extern from *:
     """
     void qlat_latdata_handler() except+
 
+cdef extern from "qlat-utils/qacc.h" namespace "qlat":
+
+    cdef enum class MemType:
+        Cpu
+        Acc
+        Uvm
+        Both
+        Comm
+        CommAcc
+        SIZE
+    std_string show(const MemType mem_type) except +qlat_latdata_handler
+
 cdef extern from "qlat-utils/mat-vec.h" namespace "qlat":
 
     cdef cppclass ColorMatrix:
@@ -565,6 +577,10 @@ cdef extern from "qlat-utils/lat-data.h" namespace "qlat":
         bool is_complex() except +qlat_latdata_handler
         LatInfo info() except +qlat_latdata_handler
         DataView view() except +qlat_latdata_handler
+        Long get_view_count() except +qlat_latdata_handler
+        void acquire_view() except +qlat_latdata_handler
+        void release_view() except +qlat_latdata_handler
+        void assert_no_host_views(const char* operation) except +qlat_latdata_handler
         void set_info_in_place(const LatInfo& info) except +qlat_latdata_handler
         void save(const std_string& path) except +qlat_latdata_handler
         void save_node(const std_string& path) except +qlat_latdata_handler

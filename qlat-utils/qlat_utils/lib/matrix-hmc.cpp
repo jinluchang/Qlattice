@@ -6,7 +6,7 @@ namespace qlat
 const boxGeneric<ColorMatrixConstants>& ColorMatrixConstants::get_instance_box()
 {
   static boxGeneric<ColorMatrixConstants> cmcs =
-      boxGeneric<ColorMatrixConstants>(ColorMatrixConstants(), MemType::Uvm);
+      boxGeneric<ColorMatrixConstants>(ColorMatrixConstants(), MemType::Both);
   return cmcs;
 }
 

@@ -32,17 +32,24 @@ void set_propagator_from_fermion_fields(
   for (Int i = 0; i < 4 * NUM_COLOR; ++i) {
     qassert(geo == ffs[i].geo());
   }
-  prop.init(geo_resize(geo));
-  qassert(prop.geo() == geo);
-#pragma omp parallel for
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    const Coordinate xl = geo.coordinate_from_index(index);
-    array<ConstHandle<WilsonVectorT<T>>, 4 * NUM_COLOR> cols;
-    for (Int k = 0; k < 4 * NUM_COLOR; ++k) {
-      cols[k].init(ffs[k].get_elem(xl));
-    }
-    prop.get_elem(xl) = make_wilson_matrix_from_vectors(cols);
+  // Host-only conversion: preserve the output type and stage Cpu.
+  array<HostFieldRead<FermionField4dT<T>>, 4 * NUM_COLOR> ffs_read;
+  for (Int k = 0; k < 4 * NUM_COLOR; ++k) {
+    ffs_read[k].init(ffs[k]);
   }
+  with_host_field(prop, [&](Propagator4dT<T>& prop_h) {
+    prop_h.init(geo_resize(geo));
+    qassert(prop_h.geo() == geo);
+#pragma omp parallel for
+    for (Long index = 0; index < geo.local_volume(); ++index) {
+      const Coordinate xl = geo.coordinate_from_index(index);
+      array<ConstHandle<WilsonVectorT<T>>, 4 * NUM_COLOR> cols;
+      for (Int k = 0; k < 4 * NUM_COLOR; ++k) {
+        cols[k].init(ffs_read[k].get().get_elem(xl));
+      }
+      prop_h.get_elem(xl) = make_wilson_matrix_from_vectors(cols);
+    }
+  });
 }
 
 template <typename T>
@@ -62,11 +69,17 @@ void set_propagator_col_from_fermion_field(Propagator4dT<T>& prop,
   TIMER("set_propagator_col_from_fermion_field");
   const Geometry& geo = ff.geo();
   qassert(geo == prop.geo());
+  // Host-only conversion: preserve the output type and stage Cpu.
+  HostFieldRead<FermionField4dT<T>> ff_read(ff);
+  const FermionField4dT<T>& ff_c = ff_read.get();
+  with_host_field(prop, [&](Propagator4dT<T>& prop_h) {
 #pragma omp parallel for
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    const Coordinate xl = geo.coordinate_from_index(index);
-    set_wilson_matrix_col_from_vector(prop.get_elem(xl), idx, ff.get_elem(xl));
-  }
+    for (Long index = 0; index < geo.local_volume(); ++index) {
+      const Coordinate xl = geo.coordinate_from_index(index);
+      set_wilson_matrix_col_from_vector(prop_h.get_elem(xl), idx,
+                                        ff_c.get_elem(xl));
+    }
+  });
 }
 
 template <typename T>
@@ -86,13 +99,19 @@ void set_fermion_field_from_propagator_col(FermionField4dT<T>& ff,
 {
   TIMER("set_fermion_field_from_propagator_col");
   const Geometry& geo = prop.geo();
-  ff.init(geo_resize(geo));
-  qassert(geo == ff.geo());
+  // Host-only conversion: preserve the output type and stage Cpu.
+  HostFieldRead<Propagator4dT<T>> prop_read(prop);
+  const Propagator4dT<T>& prop_c = prop_read.get();
+  with_host_field(ff, [&](FermionField4dT<T>& ff_h) {
+    ff_h.init(geo_resize(geo));
+    qassert(geo == ff_h.geo());
 #pragma omp parallel for
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    const Coordinate xl = geo.coordinate_from_index(index);
-    set_wilson_vector_from_matrix_col(ff.get_elem(xl), prop.get_elem(xl), idx);
-  }
+    for (Long index = 0; index < geo.local_volume(); ++index) {
+      const Coordinate xl = geo.coordinate_from_index(index);
+      set_wilson_vector_from_matrix_col(ff_h.get_elem(xl), prop_c.get_elem(xl),
+                                        idx);
+    }
+  });
 }
 
 template <typename T>
@@ -104,17 +123,22 @@ void fermion_field_5d_from_4d(FermionField5dT<T>& ff5d,
 // lower componets are left handed
 {
   TIMER("fermion_field_5d_from_4d");
-  const Geometry& geo = ff5d.geo();
-  set_zero(ff5d);
-  const Int sizewvh = sizeof(WilsonVectorT<T>) / 2;
+  // Host-only conversion: preserve the output type and stage Cpu.
+  HostFieldRead<FermionField4dT<T>> ff4d_read(ff4d);
+  const FermionField4dT<T>& ff4d_c = ff4d_read.get();
+  with_host_field(ff5d, [&](FermionField5dT<T>& ff5d_h) {
+    const Geometry& geo = ff5d_h.geo();
+    set_zero(ff5d_h);
+    const Int sizewvh = sizeof(WilsonVectorT<T>) / 2;
 #pragma omp parallel for
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    Coordinate x = geo.coordinate_from_index(index);
-    memcpy((char*)&(ff5d.get_elem(x, upper)), (const char*)&(ff4d.get_elem(x)),
-           sizewvh);
-    memcpy((char*)&(ff5d.get_elem(x, lower)) + sizewvh,
-           (const char*)&(ff4d.get_elem(x)) + sizewvh, sizewvh);
-  }
+    for (Long index = 0; index < geo.local_volume(); ++index) {
+      Coordinate x = geo.coordinate_from_index(index);
+      memcpy((char*)&(ff5d_h.get_elem(x, upper)),
+             (const char*)&(ff4d_c.get_elem(x)), sizewvh);
+      memcpy((char*)&(ff5d_h.get_elem(x, lower)) + sizewvh,
+             (const char*)&(ff4d_c.get_elem(x)) + sizewvh, sizewvh);
+    }
+  });
 }
 
 template <typename T>
@@ -125,18 +149,23 @@ void fermion_field_4d_from_5d(FermionField4dT<T>& ff4d,
 // lower componets are left handed
 {
   TIMER("fermion_field_4d_from_5d");
-  const Geometry& geo = ff5d.geo();
-  ff4d.init(geo_resize(geo));
-  set_zero(ff4d);
-  const Int sizewvh = sizeof(WilsonVectorT<T>) / 2;
+  // Host-only conversion: preserve the output type and stage Cpu.
+  HostFieldRead<FermionField5dT<T>> ff5d_read(ff5d);
+  const FermionField5dT<T>& ff5d_c = ff5d_read.get();
+  const Geometry& geo = ff5d_c.geo();
+  with_host_field(ff4d, [&](FermionField4dT<T>& ff4d_h) {
+    ff4d_h.init(geo_resize(geo));
+    set_zero(ff4d_h);
+    const Int sizewvh = sizeof(WilsonVectorT<T>) / 2;
 #pragma omp parallel for
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    Coordinate x = geo.coordinate_from_index(index);
-    memcpy((char*)&(ff4d.get_elem(x)), (const char*)&(ff5d.get_elem(x, upper)),
-           sizewvh);
-    memcpy((char*)&(ff4d.get_elem(x)) + sizewvh,
-           (const char*)&(ff5d.get_elem(x, lower)) + sizewvh, sizewvh);
-  }
+    for (Long index = 0; index < geo.local_volume(); ++index) {
+      Coordinate x = geo.coordinate_from_index(index);
+      memcpy((char*)&(ff4d_h.get_elem(x)),
+             (const char*)&(ff5d_c.get_elem(x, upper)), sizewvh);
+      memcpy((char*)&(ff4d_h.get_elem(x)) + sizewvh,
+             (const char*)&(ff5d_c.get_elem(x, lower)) + sizewvh, sizewvh);
+    }
+  });
 }
 
 void set_ff_vec_from_prop(std::vector<FermionField4d>& ff_vec,
@@ -300,51 +329,57 @@ void free_mom_invert(Propagator4dT<T>& sol, const Propagator4dT<T>& src,
 {
   TIMER("free_mom_invert");
   sol.init(src);
-  const Geometry& geo = src.geo();
+  // Host-only per-momentum kernel (no GPU work): preserve sol's memory type
+  // and stage Cpu for the host loop.  `src` may alias `sol` (free_invert),
+  // so the read-only view is staged before the read-modify-write.
+  HostFieldRead<Propagator4dT<T>> src_read(src);
+  const Propagator4dT<T>& src_c = src_read.get();
+  const Geometry& geo = src_c.geo();
+  with_host_field(sol, [&](Propagator4dT<T>& sol_h) {
 #pragma omp parallel for
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    Coordinate kl = geo.coordinate_from_index(index);
-    Coordinate kg = geo.coordinate_g_from_l(kl);
-    array<double, DIMN> kk, ks;
-    double p2 = 0.0;
-    double wp = 1.0 - m5;
-    SpinMatrixT<T> pg;
-    set_zero(pg);
-    for (Int i = 0; i < DIMN; ++i) {
-      Coordinate total_site = geo.total_site();
-      kg[i] = smod(kg[i], total_site[i]);
-      kk[i] = 2.0 * PI * (kg[i] + momtwist[i]) / (double)total_site[i];
-      ks[i] = sin(kk[i]);
-      pg += SpinMatrixConstantsT<T>::get_cps_gammas()[i] * (ComplexT<T>)ks[i];
-      p2 += sqr(ks[i]);
-      wp += 2.0 * sqr(sin(kk[i] / 2.0));
+    for (Long index = 0; index < geo.local_volume(); ++index) {
+      Coordinate kl = geo.coordinate_from_index(index);
+      Coordinate kg = geo.coordinate_g_from_l(kl);
+      array<double, DIMN> kk, ks;
+      double p2 = 0.0;
+      double wp = 1.0 - m5;
+      SpinMatrixT<T> pg;
+      set_zero(pg);
+      for (Int i = 0; i < DIMN; ++i) {
+        Coordinate total_site = geo.total_site();
+        kg[i] = smod(kg[i], total_site[i]);
+        kk[i] = 2.0 * PI * (kg[i] + momtwist[i]) / (double)total_site[i];
+        ks[i] = sin(kk[i]);
+        pg += SpinMatrixConstantsT<T>::get_cps_gammas()[i] * (ComplexT<T>)ks[i];
+        p2 += sqr(ks[i]);
+        wp += 2.0 * sqr(sin(kk[i] / 2.0));
+      }
+      const double calpha = (1.0 + sqr(wp) + p2) / 2.0 / wp;
+      const double alpha = acosh(calpha);
+      const double lwa = 1.0 - wp * exp(-alpha);
+      SpinMatrixT<T> m;
+      set_unit(m, mass * lwa);
+      SpinMatrixT<T> ipgm = pg;
+      ipgm *= (ComplexT<T>)(-ii);
+      ipgm += m;
+      ipgm *= lwa / (p2 + sqr(mass * lwa));
+      WilsonMatrixT<T>& wm_sol = sol_h.get_elem(kl);
+      if (1.0e-10 > p2 && 1.0e-10 > lwa) {
+        // if (0.0 != qnorm(ipgm)) {
+        //   Display(cname, fname, "kg = %s\n", show(kg).c_str());
+        //   Display(cname, fname, "p2         = %13.5E\n", p2);
+        //   Display(cname, fname, "wp         = %13.5E\n", wp);
+        //   Display(cname, fname, "alpha      = %13.5E\n", alpha);
+        //   Display(cname, fname, "lwa        = %13.5E\n", lwa);
+        //   Display(cname, fname, "qnorm(ipgm) = %13.5E\n", qnorm(ipgm));
+        // }
+        set_zero(wm_sol);
+      } else {
+        const WilsonMatrixT<T>& wm_src = src_c.get_elem(kl);
+        wm_sol = ipgm * wm_src;
+      }
     }
-    const double calpha = (1.0 + sqr(wp) + p2) / 2.0 / wp;
-    const double alpha = acosh(calpha);
-    const double lwa = 1.0 - wp * exp(-alpha);
-    SpinMatrixT<T> m;
-    set_unit(m, mass * lwa);
-    SpinMatrixT<T> ipgm = pg;
-    ipgm *= (ComplexT<T>)(-ii);
-    ipgm += m;
-    ipgm *= lwa / (p2 + sqr(mass * lwa));
-    WilsonMatrixT<T>& wm_sol = sol.get_elem(kl);
-    if (1.0e-10 > p2 && 1.0e-10 > lwa) {
-      // if (0.0 != qnorm(ipgm)) {
-      //   Display(cname, fname, "kg = %s\n", show(kg).c_str());
-      //   Display(cname, fname, "p2         = %13.5E\n", p2);
-      //   Display(cname, fname, "wp         = %13.5E\n", wp);
-      //   Display(cname, fname, "alpha      = %13.5E\n", alpha);
-      //   Display(cname, fname, "lwa        = %13.5E\n", lwa);
-      //   Display(cname, fname, "qnorm(ipgm) = %13.5E\n", qnorm(ipgm));
-      // }
-      set_zero(wm_sol);
-    } else {
-      const WilsonMatrixT<T>& wm_src = src.get_elem(kl);
-      wm_sol = ipgm * wm_src;
-    }
-  }
-  sync_after_write(sol.field, MemType::Cpu);
+  });
 }
 
 template <typename T>
@@ -355,6 +390,10 @@ void free_invert(Propagator4dT<T>& sol, const Propagator4dT<T>& src,
   TIMER_VERBOSE("free_invert");
   const Geometry& geo = src.geo();
   sol.init(src);
+  // Hybrid: the FFTs are device compute (Acc); the host momentum kernel
+  // (free_mom_invert) stages Cpu internally and preserves sol's Acc type, so
+  // no explicit Cpu conversion is needed between the phases and the final
+  // result stays Acc.
   fft_complex_field(sol, true);
   free_mom_invert(sol, sol, mass, m5, momtwist);
   fft_complex_field(sol, false);

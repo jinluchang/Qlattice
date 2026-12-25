@@ -1615,12 +1615,17 @@ void ov_prop_L(std::vector<FieldG<Ty>>& res, std::vector<FieldG<Ty>>& src,
   Int src_ini = 0;
   vector<Int> src_time;
   vector<Int> src_t_order;
+  // The qacc kernel below indexes src_time on the device side on CUDA/HIP
+  // builds; stage the host-filled table and use a device-accessible pointer.
+  qlat::vector<Int> src_time_stage;
+  const Int* src_timeP = NULL;
   if (Nbuf_T == 2) {
     src_dT = sec_info[0];
     src_ini = sec_info[1];
     vector<Int> map_sec;
     get_map_sec(map_sec, src_ini, src_dT, fd.nt);
     get_src_times(src_time, src_t_order, map_sec, src_ini, src_dT);
+    src_timeP = smear_get_const_compute_ptr(src_time, src_time_stage);
   }
   //
   std::vector<std::vector<Int>> tbufL;
@@ -1732,7 +1737,7 @@ void ov_prop_L(std::vector<FieldG<Ty>>& res, std::vector<FieldG<Ty>>& src,
           //  treat final sections
           // const Int src_num = (( seci + 1 ) / 2 ) % Nsrc_perT;
           // if(src_num == int(ti))
-          if (src_time[t0] == curr_src_time) {
+          if (src_timeP[t0] == curr_src_time) {
             buf_res[isp] = buf_res1[isp];
           }
         });

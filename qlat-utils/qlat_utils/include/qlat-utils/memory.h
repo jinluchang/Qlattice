@@ -51,6 +51,17 @@ API MemType get_eff_mem_type(const MemType mem_type);
 // reject Both itself; container code maps its storage via
 // get_storage_mem_type().
 
+API bool is_host_accessible(const MemType mem_type);
+// True when the container has a live host-side pointer: Cpu, Uvm, Comm and
+// Both (Both always has a host side, in both builds), plus CommAcc when its
+// effective type is Cpu.  False for Acc and for CommAcc when communication
+// uses Acc.
+
+API bool is_device_accessible(const MemType mem_type);
+// True when the container has a live accelerator-side pointer: in CUDA/HIP
+// builds Acc, Uvm, Both (dual storage) and CommAcc when communication uses
+// Acc.  Always false in CPU-only builds.
+
 // assume always have Acc memeory to compare even on CPU
 API MemType get_comm_mem_type(const MemType mem_type);
 
@@ -126,6 +137,24 @@ struct API MemoryView {
   API void set_slot_mem_type(const MemType mem_type) const;
   API Long get_slot_size() const;
   API Long get_slot_ref_count() const;
+  // Host-view pins.  Memory counts live explicit host views (Python buffer
+  // exports and explicit C++ pins) on the shared slot; the count is shared by
+  // every MemoryView handle of that slot and is independent of ref_count.
+  // get_view_count() returns 0 for a slotless/unregistered handle;
+  // acquire_view() increments the count (the slot must be registered);
+  // release_view() decrements it; assert_no_host_views() throws a tagged
+  // std::runtime_error "BufferError: ..." when the count is positive.
+  // A positive count blocks any memory-type change or storage release so a
+  // live host pointer cannot become dangling.
+  API Long get_view_count() const;
+  API void acquire_view() const;
+  API void release_view() const;
+  API void assert_no_host_views(const char* operation) const;
+  // Preflight for set_mem_type without mutating the slot: throws the same
+  // tagged errors that a type change would raise (external RuntimeError;
+  // active host views BufferError).  A slotless handle and an owned
+  // same-target request are accepted.
+  API void check_set_mem_type(const MemType mem_type) const;
   API bool is_slot_owned() const;
   API bool is_slot_external() const;
   API bool is_slot_empty() const;

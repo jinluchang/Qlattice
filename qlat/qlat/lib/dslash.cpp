@@ -87,9 +87,17 @@ void set_u_rand(LowModes& lm, const RngState& rs)
   TIMER_VERBOSE("set_u_rand(lm,rs)");
   Qassert(lm.initialized);
   force_low_modes(lm);
-  set_u_rand(get_data(lm.eigen_values), rs.split("eigen_values"));
-  set_u_rand(lm.cesb, rs.split("cesb"));
-  set_u_rand(lm.cesc, rs.split("cesc"));
+  with_host_write(lm.eigen_values, [&](vector<double>& eigen_values) {
+    set_u_rand(get_data(eigen_values), rs.split("eigen_values"));
+  });
+  FieldT<ComplexF>& cesb_base = lm.cesb;
+  FieldT<ComplexF>& cesc_base = lm.cesc;
+  with_host_field(cesb_base, [&](FieldT<ComplexF>& cesb_h) {
+    set_u_rand(cesb_h, rs.split("cesb"));
+  });
+  with_host_field(cesc_base, [&](FieldT<ComplexF>& cesc_h) {
+    set_u_rand(cesc_h, rs.split("cesc"));
+  });
 }
 
 Long save_low_modes_decompress(LowModes& lm, const std::string& path)
@@ -176,87 +184,94 @@ void deflate(HalfVector& hv_out, const HalfVector& hv_in, LowModes& lm)
   phv.init(geo, n_vec);
   set_zero(chv);
   set_zero(phv);
-  {
-    TIMER("deflate-project");
+  HostFieldRead<FieldT<ComplexF>> cesb_host(lm.cesb);
+  HostFieldRead<FieldT<ComplexF>> cesc_host(lm.cesc);
+  const FieldT<ComplexF>& cesb_h = cesb_host.get();
+  const FieldT<ComplexF>& cesc_h = cesc_host.get();
+  FieldT<ComplexF>& bhv_base = bhv;
+  with_host_field(bhv_base, [&](FieldT<ComplexF>& bhv_h) {
+    {
+      TIMER("deflate-project");
 #pragma omp parallel for
-    for (Long index = 0; index < geo.local_volume(); ++index) {
-      // const Coordinate xl = geo.coordinate_from_index(index);
-      const ConstVector<ComplexF> vb = bhv.get_elems_const(index);
-      const ConstVector<ComplexF> vbs = lm.cesb.get_elems_const(index);
-      const ConstVector<ComplexF> vcs = lm.cesc.get_elems_const(index);
-      // project to coarse grid
-      Vector<ComplexD> vc = chv.get_elems(index);
-      for (Int j = 0; j < n_basis; ++j) {
-        ComplexD& vc_j = vc.p[j];
-        const Vector<ComplexF> vbs_j(vbs.p + j * block_size, block_size);
-        for (Long k = 0; k < block_size; ++k) {
-          const ComplexF& vb_k = vb.p[k];
-          vc_j += qconj(vbs_j.p[k]) * vb_k;
-        }
-      }
-      // compute inner products
-      Vector<ComplexD> vp = phv.get_elems(index);
-      for (Int i = 0; i < n_vec; ++i) {
-        ComplexD& vp_i = vp.p[i];
-        const Vector<ComplexF> vcs_i(vcs.p + i * n_basis, n_basis);
-        for (Int j = 0; j < n_basis; ++j) {
-          const ComplexD& vc_j = vc.p[j];
-          vp_i += (ComplexD)qconj(vcs_i.p[j]) * vc_j;
-        }
-      }
-    }
-  }
-  std::vector<ComplexD> phv_sum(n_vec, 0.0);
-  {
-    TIMER("deflate-glbsum");
-    // glb sum inner products
-    for (Long index = 0; index < geo.local_volume(); ++index) {
-      // const Coordinate xl = geo.coordinate_from_index(index);
-      Vector<ComplexD> vp = phv.get_elems(index);
-#pragma omp parallel for
-      for (Int i = 0; i < n_vec; ++i) {
-        phv_sum[i] += vp[i];
-      }
-    }
-    phv.init();
-    glb_sum_in_place(phv_sum);
-    // scale by eigen values
-#pragma omp parallel for
-    for (Int i = 0; i < n_vec; ++i) {
-      phv_sum[i] /= lm.eigen_values[i];
-    }
-  }
-  {
-    TIMER("deflate-produce");
-    // producing coarse space vector
-    set_zero(chv);
-#pragma omp parallel for
-    for (Long index = 0; index < geo.local_volume(); ++index) {
-      // const Coordinate xl = geo.coordinate_from_index(index);
-      const ConstVector<ComplexF> vbs = lm.cesb.get_elems_const(index);
-      const ConstVector<ComplexF> vcs = lm.cesc.get_elems_const(index);
-      // compute inner products
-      Vector<ComplexD> vc = chv.get_elems(index);
-      for (Int i = 0; i < n_vec; ++i) {
-        const ComplexD& phv_sum_i = phv_sum[i];
-        const Vector<ComplexF> vcs_i(vcs.p + i * n_basis, n_basis);
+      for (Long index = 0; index < geo.local_volume(); ++index) {
+        // const Coordinate xl = geo.coordinate_from_index(index);
+        const ConstVector<ComplexF> vb = bhv_h.get_elems_const(index);
+        const ConstVector<ComplexF> vbs = cesb_h.get_elems_const(index);
+        const ConstVector<ComplexF> vcs = cesc_h.get_elems_const(index);
+        // project to coarse grid
+        Vector<ComplexD> vc = chv.get_elems(index);
         for (Int j = 0; j < n_basis; ++j) {
           ComplexD& vc_j = vc.p[j];
-          vc_j += (ComplexD)(vcs_i.p[j]) * phv_sum_i;
+          const Vector<ComplexF> vbs_j(vbs.p + j * block_size, block_size);
+          for (Long k = 0; k < block_size; ++k) {
+            const ComplexF& vb_k = vb.p[k];
+            vc_j += qconj(vbs_j.p[k]) * vb_k;
+          }
         }
-      }
-      // project to fine grid
-      Vector<ComplexF> vb = bhv.get_elems(index);
-      for (Int j = 0; j < n_basis; ++j) {
-        const ComplexF& vc_j = (ComplexF)vc[j];
-        const Vector<ComplexF> vbs_j(vbs.p + j * block_size, block_size);
-        for (Long k = 0; k < block_size; ++k) {
-          ComplexF& vb_k = vb.p[k];
-          vb_k += vbs_j.p[k] * vc_j;
+        // compute inner products
+        Vector<ComplexD> vp = phv.get_elems(index);
+        for (Int i = 0; i < n_vec; ++i) {
+          ComplexD& vp_i = vp.p[i];
+          const Vector<ComplexF> vcs_i(vcs.p + i * n_basis, n_basis);
+          for (Int j = 0; j < n_basis; ++j) {
+            const ComplexD& vc_j = vc.p[j];
+            vp_i += (ComplexD)qconj(vcs_i.p[j]) * vc_j;
+          }
         }
       }
     }
-  }
+    std::vector<ComplexD> phv_sum(n_vec, 0.0);
+    {
+      TIMER("deflate-glbsum");
+      // glb sum inner products
+      for (Long index = 0; index < geo.local_volume(); ++index) {
+        // const Coordinate xl = geo.coordinate_from_index(index);
+        Vector<ComplexD> vp = phv.get_elems(index);
+#pragma omp parallel for
+        for (Int i = 0; i < n_vec; ++i) {
+          phv_sum[i] += vp[i];
+        }
+      }
+      phv.init();
+      glb_sum_in_place(phv_sum);
+      // scale by eigen values
+#pragma omp parallel for
+      for (Int i = 0; i < n_vec; ++i) {
+        phv_sum[i] /= lm.eigen_values[i];
+      }
+    }
+    {
+      TIMER("deflate-produce");
+      // producing coarse space vector
+      set_zero(chv);
+#pragma omp parallel for
+      for (Long index = 0; index < geo.local_volume(); ++index) {
+        // const Coordinate xl = geo.coordinate_from_index(index);
+        const ConstVector<ComplexF> vbs = cesb_h.get_elems_const(index);
+        const ConstVector<ComplexF> vcs = cesc_h.get_elems_const(index);
+        // compute inner products
+        Vector<ComplexD> vc = chv.get_elems(index);
+        for (Int i = 0; i < n_vec; ++i) {
+          const ComplexD& phv_sum_i = phv_sum[i];
+          const Vector<ComplexF> vcs_i(vcs.p + i * n_basis, n_basis);
+          for (Int j = 0; j < n_basis; ++j) {
+            ComplexD& vc_j = vc.p[j];
+            vc_j += (ComplexD)(vcs_i.p[j]) * phv_sum_i;
+          }
+        }
+        // project to fine grid
+        Vector<ComplexF> vb = bhv_h.get_elems(index);
+        for (Int j = 0; j < n_basis; ++j) {
+          const ComplexF& vc_j = (ComplexF)vc[j];
+          const Vector<ComplexF> vbs_j(vbs.p + j * block_size, block_size);
+          for (Long k = 0; k < block_size; ++k) {
+            ComplexF& vb_k = vb.p[k];
+            vb_k += vbs_j.p[k] * vc_j;
+          }
+        }
+      }
+    }
+  });
   convert_half_vector(hv_out, bhv);
 }
 
@@ -274,6 +289,8 @@ void deflate(FermionField5d& out, const FermionField5d& in, LowModes& lm)
   Qassert(geo.eo == 1 or geo.eo == 2);
   const Int ls = in.multiplicity;
   Qassert(ls == lm.cesi.ls);
+  HostFieldRead<FermionField5d> in_host(in);
+  const FermionField5d& in_h = in_host.get();
   HalfVector hv;
   init_half_vector(hv, geo, ls);
 #pragma omp parallel for
@@ -282,7 +299,7 @@ void deflate(FermionField5d& out, const FermionField5d& in, LowModes& lm)
     (void)xl;
     qassert((xl[0] + xl[1] + xl[2] + xl[3]) % 2 == 2 - geo.eo);
     Vector<ComplexF> vhv = hv.get_elems(index);
-    const ConstVector<WilsonVector> vin = in.get_elems_const(index);
+    const ConstVector<WilsonVector> vin = in_h.get_elems_const(index);
     qassert(vhv.size() ==
             vin.size() * (Long)sizeof(WilsonVector) / (Long)sizeof(ComplexD));
     const Vector<ComplexD> vff((const ComplexD*)vin.data(), vhv.size());
@@ -296,20 +313,22 @@ void deflate(FermionField5d& out, const FermionField5d& in, LowModes& lm)
   }
   out.init(geo, in.multiplicity);
   Qassert(out.geo().eo == geo.eo);
+  with_host_field(out, [&](FermionField5d& out_h) {
 #pragma omp parallel for
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    const Coordinate xl = geo.coordinate_from_index(index);
-    (void)xl;
-    qassert((xl[0] + xl[1] + xl[2] + xl[3]) % 2 == 2 - geo.eo);
-    const Vector<ComplexF> vhv = hv.get_elems(index);
-    Vector<WilsonVector> vout = out.get_elems(index);
-    qassert(vhv.size() ==
-            vout.size() * (Long)sizeof(WilsonVector) / (Long)sizeof(ComplexD));
-    Vector<ComplexD> vff((ComplexD*)vout.data(), vhv.size());
-    for (Int m = 0; m < vhv.size(); ++m) {
-      vff[m] = vhv[m];
+    for (Long index = 0; index < geo.local_volume(); ++index) {
+      const Coordinate xl = geo.coordinate_from_index(index);
+      (void)xl;
+      qassert((xl[0] + xl[1] + xl[2] + xl[3]) % 2 == 2 - geo.eo);
+      const Vector<ComplexF> vhv = hv.get_elems(index);
+      Vector<WilsonVector> vout = out_h.get_elems(index);
+      qassert(vhv.size() == vout.size() * (Long)sizeof(WilsonVector) /
+                                (Long)sizeof(ComplexD));
+      Vector<ComplexD> vff((ComplexD*)vout.data(), vhv.size());
+      for (Int m = 0; m < vhv.size(); ++m) {
+        vff[m] = vhv[m];
+      }
     }
-  }
+  });
 }
 
 void benchmark_deflate(const Geometry& geo, const Int ls,
@@ -365,35 +384,42 @@ void multiply_m_dwf_no_comm(FermionField5d& out, const FermionField5d& in,
     p_mu_p[mu] = (ComplexD)0.5 * (unit + gammas[mu]);
     p_mu_m[mu] = (ComplexD)0.5 * (unit - gammas[mu]);
   }
+  HostFieldRead<FermionField5d> in_host(in);
+  const FermionField5d& in_h = in_host.get();
+  HostFieldRead<FieldT<ColorMatrix>> gf_host(gf);
+  const FieldT<ColorMatrix>& gf_h = gf_host.get();
+  with_host_field(out, [&](FermionField5d& out_h) {
 #pragma omp parallel for
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    const Coordinate xl = geo.coordinate_from_index(index);
-    Vector<WilsonVector> v = out.get_elems(xl);
-    {
-      const ConstVector<WilsonVector> iv = in.get_elems_const(xl);
-      for (Int m = 0; m < fa.ls; ++m) {
-        v[m] = (ComplexD)(5.0 - fa.m5) * iv[m];
-        v[m] -= p_m * (m < fa.ls - 1
-                           ? iv[m + 1]
-                           : (WilsonVector)((ComplexD)(-fa.mass) * iv[0]));
-        v[m] -= p_p *
-                (m > 0 ? iv[m - 1]
-                       : (WilsonVector)((ComplexD)(-fa.mass) * iv[fa.ls - 1]));
+    for (Long index = 0; index < geo.local_volume(); ++index) {
+      const Coordinate xl = geo.coordinate_from_index(index);
+      Vector<WilsonVector> v = out_h.get_elems(xl);
+      {
+        const ConstVector<WilsonVector> iv = in_h.get_elems_const(xl);
+        for (Int m = 0; m < fa.ls; ++m) {
+          v[m] = (ComplexD)(5.0 - fa.m5) * iv[m];
+          v[m] -= p_m * (m < fa.ls - 1
+                             ? iv[m + 1]
+                             : (WilsonVector)((ComplexD)(-fa.mass) * iv[0]));
+          v[m] -=
+              p_p *
+              (m > 0 ? iv[m - 1]
+                     : (WilsonVector)((ComplexD)(-fa.mass) * iv[fa.ls - 1]));
+        }
+      }
+      for (Int mu = 0; mu < 4; ++mu) {
+        const Coordinate xl_p = coordinate_shifts(xl, mu);
+        const Coordinate xl_m = coordinate_shifts(xl, -mu - 1);
+        const ColorMatrix u_p = gf_h.get_elem(xl, mu);
+        const ColorMatrix u_m = matrix_adjoint(gf_h.get_elem(xl_m, mu));
+        const ConstVector<WilsonVector> iv_p = in_h.get_elems_const(xl_p);
+        const ConstVector<WilsonVector> iv_m = in_h.get_elems_const(xl_m);
+        for (Int m = 0; m < fa.ls; ++m) {
+          v[m] -= u_p * (p_mu_m[mu] * iv_p[m]);
+          v[m] -= u_m * (p_mu_p[mu] * iv_m[m]);
+        }
       }
     }
-    for (Int mu = 0; mu < 4; ++mu) {
-      const Coordinate xl_p = coordinate_shifts(xl, mu);
-      const Coordinate xl_m = coordinate_shifts(xl, -mu - 1);
-      const ColorMatrix u_p = gf.get_elem(xl, mu);
-      const ColorMatrix u_m = matrix_adjoint(gf.get_elem(xl_m, mu));
-      const ConstVector<WilsonVector> iv_p = in.get_elems_const(xl_p);
-      const ConstVector<WilsonVector> iv_m = in.get_elems_const(xl_m);
-      for (Int m = 0; m < fa.ls; ++m) {
-        v[m] -= u_p * (p_mu_m[mu] * iv_p[m]);
-        v[m] -= u_m * (p_mu_p[mu] * iv_m[m]);
-      }
-    }
-  }
+  });
 }
 
 void multiply_m_dwf(FermionField5d& out, const FermionField5d& in,
@@ -404,7 +430,10 @@ void multiply_m_dwf(FermionField5d& out, const FermionField5d& in,
   const Geometry geo1 = geo_resize(in.geo(), 1);
   FermionField5d in1;
   in1.init(geo1, in.multiplicity);
-  in1 = in;
+  {
+    HostFieldRead<FermionField5d> in_host(in);
+    in1 = in_host.get();
+  }
   refresh_expanded_1(in1);
   multiply_m_dwf_no_comm(out, in1, inv);
 }
@@ -432,29 +461,35 @@ void multiply_wilson_d_no_comm(FermionField5d& out, const FermionField5d& in,
     p_mu_p[mu] = (ComplexD)0.5 * (unit + gammas[mu]);
     p_mu_m[mu] = (ComplexD)0.5 * (unit - gammas[mu]);
   }
+  HostFieldRead<FermionField5d> in_host(in);
+  const FermionField5d& in_h = in_host.get();
+  HostFieldRead<FieldT<ColorMatrix>> gf_host(gf);
+  const FieldT<ColorMatrix>& gf_h = gf_host.get();
+  with_host_field(out, [&](FermionField5d& out_h) {
 #pragma omp parallel for
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    const Coordinate xl = geo.coordinate_from_index(index);
-    Vector<WilsonVector> v = out.get_elems(xl);
-    {
-      const ConstVector<WilsonVector> iv = in.get_elems_const(xl);
-      for (Int m = 0; m < ls; ++m) {
-        v[m] = (ComplexD)(4.0 + mass) * iv[m];
+    for (Long index = 0; index < geo.local_volume(); ++index) {
+      const Coordinate xl = geo.coordinate_from_index(index);
+      Vector<WilsonVector> v = out_h.get_elems(xl);
+      {
+        const ConstVector<WilsonVector> iv = in_h.get_elems_const(xl);
+        for (Int m = 0; m < ls; ++m) {
+          v[m] = (ComplexD)(4.0 + mass) * iv[m];
+        }
+      }
+      for (Int mu = 0; mu < 4; ++mu) {
+        const Coordinate xl_p = coordinate_shifts(xl, mu);
+        const Coordinate xl_m = coordinate_shifts(xl, -mu - 1);
+        const ColorMatrix u_p = gf_h.get_elem(xl, mu);
+        const ColorMatrix u_m = matrix_adjoint(gf_h.get_elem(xl_m, mu));
+        const ConstVector<WilsonVector> iv_p = in_h.get_elems_const(xl_p);
+        const ConstVector<WilsonVector> iv_m = in_h.get_elems_const(xl_m);
+        for (Int m = 0; m < ls; ++m) {
+          v[m] -= u_p * (p_mu_m[mu] * iv_p[m]);
+          v[m] -= u_m * (p_mu_p[mu] * iv_m[m]);
+        }
       }
     }
-    for (Int mu = 0; mu < 4; ++mu) {
-      const Coordinate xl_p = coordinate_shifts(xl, mu);
-      const Coordinate xl_m = coordinate_shifts(xl, -mu - 1);
-      const ColorMatrix u_p = gf.get_elem(xl, mu);
-      const ColorMatrix u_m = matrix_adjoint(gf.get_elem(xl_m, mu));
-      const ConstVector<WilsonVector> iv_p = in.get_elems_const(xl_p);
-      const ConstVector<WilsonVector> iv_m = in.get_elems_const(xl_m);
-      for (Int m = 0; m < ls; ++m) {
-        v[m] -= u_p * (p_mu_m[mu] * iv_p[m]);
-        v[m] -= u_m * (p_mu_p[mu] * iv_m[m]);
-      }
-    }
-  }
+  });
 }
 
 void multiply_d_minus(FermionField5d& out, const FermionField5d& in,
@@ -471,12 +506,14 @@ void multiply_d_minus(FermionField5d& out, const FermionField5d& in,
   FermionField5d in1, out1;
   in1.init(geo1, in.multiplicity);
   out1.init(geo, in.multiplicity);
+  HostFieldRead<FermionField5d> in_host(in);
+  const FermionField5d& in_h = in_host.get();
 #pragma omp parallel for
   for (Long index = 0; index < geo.local_volume(); ++index) {
     const Coordinate xl = geo.coordinate_from_index(index);
     Vector<WilsonVector> v = out1.get_elems(xl);
     Vector<WilsonVector> v1 = in1.get_elems(xl);
-    const ConstVector<WilsonVector> iv = in.get_elems_const(xl);
+    const ConstVector<WilsonVector> iv = in_h.get_elems_const(xl);
     for (Int m = 0; m < fa.ls; ++m) {
       const ComplexD& c = fa.cs[m];
       v1[m] = (ComplexD)(-c) * iv[m];
@@ -524,10 +561,12 @@ void multiply_m_full(FermionField5d& out, const FermionField5d& in,
   FermionField5d in1, fftmp;
   in1.init(geo1, in.multiplicity);
   fftmp.init(geo, in.multiplicity);
+  HostFieldRead<FermionField5d> in_host(in);
+  const FermionField5d& in_h = in_host.get();
 #pragma omp parallel for
   for (Long index = 0; index < geo.local_volume(); ++index) {
     const Coordinate xl = geo.coordinate_from_index(index);
-    const ConstVector<WilsonVector> iv = in.get_elems_const(xl);
+    const ConstVector<WilsonVector> iv = in_h.get_elems_const(xl);
     Vector<WilsonVector> v = fftmp.get_elems(xl);
     Vector<WilsonVector> v1 = in1.get_elems(xl);
     for (Int m = 0; m < fa.ls; ++m) {
@@ -563,11 +602,15 @@ void get_half_fermion(FermionField5d& half, const FermionField5d& ff,
   Qassert(half.geo().eo == eo);
   Qassert(ff.geo().eo == 0);
   Qassert(is_matching_geo(ff.geo(), half.geo()));
+  HostFieldRead<FermionField5d> ff_host(ff);
+  const FermionField5d& ff_h = ff_host.get();
+  with_host_field(half, [&](FermionField5d& half_h) {
 #pragma omp parallel for
-  for (Long index = 0; index < geoh.local_volume(); ++index) {
-    const Coordinate xl = geoh.coordinate_from_index(index);
-    assign(half.get_elems(xl), ff.get_elems_const(xl));
-  }
+    for (Long index = 0; index < geoh.local_volume(); ++index) {
+      const Coordinate xl = geoh.coordinate_from_index(index);
+      assign(half_h.get_elems(xl), ff_h.get_elems_const(xl));
+    }
+  });
 }
 
 void set_half_fermion(FermionField5d& ff, const FermionField5d& half,
@@ -583,11 +626,15 @@ void set_half_fermion(FermionField5d& ff, const FermionField5d& half,
   Qassert(half.geo().eo == eo);
   Qassert(ff.geo().eo == 0);
   Qassert(is_matching_geo(ff.geo(), half.geo()));
+  HostFieldRead<FermionField5d> half_host(half);
+  const FermionField5d& half_h = half_host.get();
+  with_host_field(ff, [&](FermionField5d& ff_h) {
 #pragma omp parallel for
-  for (Long index = 0; index < geoh.local_volume(); ++index) {
-    const Coordinate xl = geoh.coordinate_from_index(index);
-    assign(ff.get_elems(xl), half.get_elems_const(xl));
-  }
+    for (Long index = 0; index < geoh.local_volume(); ++index) {
+      const Coordinate xl = geoh.coordinate_from_index(index);
+      assign(ff_h.get_elems(xl), half_h.get_elems_const(xl));
+    }
+  });
 }
 
 void project_eo(FermionField5d& ff, const Int eo)
@@ -616,14 +663,13 @@ void multiply_m_e_e(FermionField5d& out, const FermionField5d& in,
   const SpinMatrix& unit = SpinMatrixConstants::get_unit();
   const SpinMatrix p_p = (ComplexD)0.5 * (unit + gamma5);
   const SpinMatrix p_m = (ComplexD)0.5 * (unit - gamma5);
+  HostFieldRead<FermionField5d> in_host(in);
   FermionField5d in_copy;
-  ConstHandleGeneric<FermionField5d> hin;
-  if (&out != &in) {
-    hin.init(in);
-  } else {
+  const FermionField5d* in_h = &in_host.get();
+  if (&out == &in) {
     in_copy.init(geo_resize(in.geo()), in.multiplicity);
-    in_copy = in;
-    hin.init(in_copy);
+    in_copy = in_host.get();
+    in_h = &in_copy;
   }
   const Geometry& geo = out.geo();
   std::vector<ComplexD> bee(fa.ls), cee(fa.ls);
@@ -631,23 +677,25 @@ void multiply_m_e_e(FermionField5d& out, const FermionField5d& in,
     bee[m] = 1.0 + fa.bs[m] * (4.0 - fa.m5);
     cee[m] = 1.0 - fa.cs[m] * (4.0 - fa.m5);
   }
+  with_host_field(out, [&](FermionField5d& out_h) {
 #pragma omp parallel for
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    const Coordinate xl = geo.coordinate_from_index(index);
-    const ConstVector<WilsonVector> iv = hin().get_elems_const(xl);
-    Vector<WilsonVector> v = out.get_elems(xl);
-    for (Int m = 0; m < fa.ls; ++m) {
-      v[m] = (ComplexD)bee[m] * iv[m];
-      const WilsonVector tmp =
-          (p_m * (m < fa.ls - 1
-                      ? iv[m + 1]
-                      : (WilsonVector)((ComplexD)(-fa.mass) * iv[0]))) +
-          (p_p * (m > 0
-                      ? iv[m - 1]
-                      : (WilsonVector)((ComplexD)(-fa.mass) * iv[fa.ls - 1])));
-      v[m] -= (ComplexD)cee[m] * tmp;
+    for (Long index = 0; index < geo.local_volume(); ++index) {
+      const Coordinate xl = geo.coordinate_from_index(index);
+      const ConstVector<WilsonVector> iv = in_h->get_elems_const(xl);
+      Vector<WilsonVector> v = out_h.get_elems(xl);
+      for (Int m = 0; m < fa.ls; ++m) {
+        v[m] = (ComplexD)bee[m] * iv[m];
+        const WilsonVector tmp =
+            (p_m * (m < fa.ls - 1
+                        ? iv[m + 1]
+                        : (WilsonVector)((ComplexD)(-fa.mass) * iv[0]))) +
+            (p_p *
+             (m > 0 ? iv[m - 1]
+                    : (WilsonVector)((ComplexD)(-fa.mass) * iv[fa.ls - 1])));
+        v[m] -= (ComplexD)cee[m] * tmp;
+      }
     }
-  }
+  });
 }
 
 void multiply_mdag_e_e(FermionField5d& out, const FermionField5d& in,
@@ -666,14 +714,13 @@ void multiply_mdag_e_e(FermionField5d& out, const FermionField5d& in,
   const SpinMatrix& unit = SpinMatrixConstants::get_unit();
   const SpinMatrix p_p = (ComplexD)0.5 * (unit + gamma5);
   const SpinMatrix p_m = (ComplexD)0.5 * (unit - gamma5);
+  HostFieldRead<FermionField5d> in_host(in);
   FermionField5d in_copy;
-  ConstHandleGeneric<FermionField5d> hin;
-  if (&out != &in) {
-    hin.init(in);
-  } else {
+  const FermionField5d* in_h = &in_host.get();
+  if (&out == &in) {
     in_copy.init(geo_resize(in.geo()), in.multiplicity);
-    in_copy = in;
-    hin.init(in_copy);
+    in_copy = in_host.get();
+    in_h = &in_copy;
   }
   const Geometry& geo = out.geo();
   std::vector<ComplexD> bee(fa.ls), cee(fa.ls);
@@ -681,26 +728,29 @@ void multiply_mdag_e_e(FermionField5d& out, const FermionField5d& in,
     bee[m] = qconj(1.0 + fa.bs[m] * (4.0 - fa.m5));
     cee[m] = qconj(1.0 - fa.cs[m] * (4.0 - fa.m5));
   }
+  with_host_field(out, [&](FermionField5d& out_h) {
 #pragma omp parallel for
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    const Coordinate xl = geo.coordinate_from_index(index);
-    const ConstVector<WilsonVector> iv = hin().get_elems_const(xl);
-    Vector<WilsonVector> v = out.get_elems(xl);
-    for (Int m = 0; m < fa.ls; ++m) {
-      v[m] = (ComplexD)bee[m] * iv[m];
-      const WilsonVector tmp =
-          (p_p * (m < fa.ls - 1
-                      ? (WilsonVector)((ComplexD)cee[m + 1] * iv[m + 1])
-                      : (WilsonVector)((ComplexD)(-qconj((ComplexD)fa.mass) *
-                                                  cee[0]) *
-                                       iv[0]))) +
-          (p_m * (m > 0 ? (WilsonVector)((ComplexD)cee[m - 1] * iv[m - 1])
+    for (Long index = 0; index < geo.local_volume(); ++index) {
+      const Coordinate xl = geo.coordinate_from_index(index);
+      const ConstVector<WilsonVector> iv = in_h->get_elems_const(xl);
+      Vector<WilsonVector> v = out_h.get_elems(xl);
+      for (Int m = 0; m < fa.ls; ++m) {
+        v[m] = (ComplexD)bee[m] * iv[m];
+        const WilsonVector tmp =
+            (p_p * (m < fa.ls - 1
+                        ? (WilsonVector)((ComplexD)cee[m + 1] * iv[m + 1])
+                        : (WilsonVector)((ComplexD)(-qconj((ComplexD)fa.mass) *
+                                                    cee[0]) *
+                                         iv[0]))) +
+            (p_m * (m > 0
+                        ? (WilsonVector)((ComplexD)cee[m - 1] * iv[m - 1])
                         : (WilsonVector)((ComplexD)(-qconj((ComplexD)fa.mass) *
                                                     cee[fa.ls - 1]) *
                                          iv[fa.ls - 1])));
-      v[m] -= tmp;
+        v[m] -= tmp;
+      }
     }
-  }
+  });
 }
 
 void multiply_m_e_e_inv(FermionField5d& out, const FermionField5d& in,
@@ -746,38 +796,42 @@ void multiply_m_e_e_inv(FermionField5d& out, const FermionField5d& in,
     ueem[m] =
         m == 0 ? fa.mass * cee[0] / bee[0] : ueem[m - 1] * cee[m] / bee[m];
   }
+  HostFieldRead<FermionField5d> in_host(in);
+  const FermionField5d& in_h = in_host.get();
+  with_host_field(out, [&](FermionField5d& out_h) {
 #pragma omp parallel for
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    const Coordinate xl = geo.coordinate_from_index(index);
-    const ConstVector<WilsonVector> iv = in.get_elems_const(xl);
-    Vector<WilsonVector> v = out.get_elems(xl);
-    if (v.data() != iv.data()) {
-      std::memcpy(v.data(), iv.data(), iv.data_size());
+    for (Long index = 0; index < geo.local_volume(); ++index) {
+      const Coordinate xl = geo.coordinate_from_index(index);
+      const ConstVector<WilsonVector> iv = in_h.get_elems_const(xl);
+      Vector<WilsonVector> v = out_h.get_elems(xl);
+      if (v.data() != iv.data()) {
+        std::memcpy(v.data(), iv.data(), iv.data_size());
+      }
+      WilsonVector tmp;
+      // {L^m_{ee}}^{-1}
+      set_zero(tmp);
+      for (Int m = 0; m < fa.ls - 1; ++m) {
+        tmp += (ComplexD)(-leem[m]) * v[m];
+      }
+      v[fa.ls - 1] += p_m * tmp;
+      // {L'_{ee}}^{-1}
+      for (Int m = 1; m < fa.ls; ++m) {
+        v[m] += (ComplexD)(-lee[m - 1]) * (p_p * v[m - 1]);
+      }
+      // {D_{ee}}^{-1}
+      for (Int m = 0; m < fa.ls; ++m) {
+        v[m] *= (ComplexD)(1.0 / dee[m]);
+      }
+      // {U^'_{ee}}^{-1}
+      for (Int m = fa.ls - 2; m >= 0; --m) {
+        v[m] += (ComplexD)(-uee[m]) * (p_m * v[m + 1]);
+      }
+      // {U^m_{ee}}^{-1}
+      for (Int m = 0; m < fa.ls - 1; ++m) {
+        v[m] += (ComplexD)(-ueem[m]) * (p_p * v[fa.ls - 1]);
+      }
     }
-    WilsonVector tmp;
-    // {L^m_{ee}}^{-1}
-    set_zero(tmp);
-    for (Int m = 0; m < fa.ls - 1; ++m) {
-      tmp += (ComplexD)(-leem[m]) * v[m];
-    }
-    v[fa.ls - 1] += p_m * tmp;
-    // {L'_{ee}}^{-1}
-    for (Int m = 1; m < fa.ls; ++m) {
-      v[m] += (ComplexD)(-lee[m - 1]) * (p_p * v[m - 1]);
-    }
-    // {D_{ee}}^{-1}
-    for (Int m = 0; m < fa.ls; ++m) {
-      v[m] *= (ComplexD)(1.0 / dee[m]);
-    }
-    // {U^'_{ee}}^{-1}
-    for (Int m = fa.ls - 2; m >= 0; --m) {
-      v[m] += (ComplexD)(-uee[m]) * (p_m * v[m + 1]);
-    }
-    // {U^m_{ee}}^{-1}
-    for (Int m = 0; m < fa.ls - 1; ++m) {
-      v[m] += (ComplexD)(-ueem[m]) * (p_p * v[fa.ls - 1]);
-    }
-  }
+  });
 }
 
 void multiply_mdag_e_e_inv(FermionField5d& out, const FermionField5d& in,
@@ -834,38 +888,42 @@ void multiply_mdag_e_e_inv(FermionField5d& out, const FermionField5d& in,
     uee[m] = qconj(uee[m]);
     ueem[m] = qconj(ueem[m]);
   }
+  HostFieldRead<FermionField5d> in_host(in);
+  const FermionField5d& in_h = in_host.get();
+  with_host_field(out, [&](FermionField5d& out_h) {
 #pragma omp parallel for
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    const Coordinate xl = geo.coordinate_from_index(index);
-    const ConstVector<WilsonVector> iv = in.get_elems_const(xl);
-    Vector<WilsonVector> v = out.get_elems(xl);
-    if (v.data() != iv.data()) {
-      std::memcpy(v.data(), iv.data(), iv.data_size());
+    for (Long index = 0; index < geo.local_volume(); ++index) {
+      const Coordinate xl = geo.coordinate_from_index(index);
+      const ConstVector<WilsonVector> iv = in_h.get_elems_const(xl);
+      Vector<WilsonVector> v = out_h.get_elems(xl);
+      if (v.data() != iv.data()) {
+        std::memcpy(v.data(), iv.data(), iv.data_size());
+      }
+      WilsonVector tmp;
+      // {U^m_{ee}}^\dagger^{-1}
+      set_zero(tmp);
+      for (Int m = 0; m < fa.ls - 1; ++m) {
+        tmp += (ComplexD)(-ueem[m]) * v[m];
+      }
+      v[fa.ls - 1] += p_p * tmp;
+      // {U^'_{ee}}^\dagger^{-1}
+      for (Int m = 1; m < fa.ls; ++m) {
+        v[m] += (ComplexD)(-uee[m - 1]) * (p_m * v[m - 1]);
+      }
+      // {D_{ee}}^\dagger^{-1}
+      for (Int m = 0; m < fa.ls; ++m) {
+        v[m] *= (ComplexD)(1.0 / dee[m]);
+      }
+      // {L'_{ee}}^\dagger^{-1}
+      for (Int m = fa.ls - 2; m >= 0; --m) {
+        v[m] += (ComplexD)(-lee[m]) * (p_p * v[m + 1]);
+      }
+      // {L^m_{ee}}^\dagger^{-1}
+      for (Int m = 0; m < fa.ls - 1; ++m) {
+        v[m] += (ComplexD)(-leem[m]) * (p_m * v[fa.ls - 1]);
+      }
     }
-    WilsonVector tmp;
-    // {U^m_{ee}}^\dagger^{-1}
-    set_zero(tmp);
-    for (Int m = 0; m < fa.ls - 1; ++m) {
-      tmp += (ComplexD)(-ueem[m]) * v[m];
-    }
-    v[fa.ls - 1] += p_p * tmp;
-    // {U^'_{ee}}^\dagger^{-1}
-    for (Int m = 1; m < fa.ls; ++m) {
-      v[m] += (ComplexD)(-uee[m - 1]) * (p_m * v[m - 1]);
-    }
-    // {D_{ee}}^\dagger^{-1}
-    for (Int m = 0; m < fa.ls; ++m) {
-      v[m] *= (ComplexD)(1.0 / dee[m]);
-    }
-    // {L'_{ee}}^\dagger^{-1}
-    for (Int m = fa.ls - 2; m >= 0; --m) {
-      v[m] += (ComplexD)(-lee[m]) * (p_p * v[m + 1]);
-    }
-    // {L^m_{ee}}^\dagger^{-1}
-    for (Int m = 0; m < fa.ls - 1; ++m) {
-      v[m] += (ComplexD)(-leem[m]) * (p_m * v[fa.ls - 1]);
-    }
-  }
+  });
 }
 
 void multiply_wilson_d_e_o_no_comm(FermionField5d& out,
@@ -900,23 +958,29 @@ void multiply_wilson_d_e_o_no_comm(FermionField5d& out,
     p_mu_p[mu] = (ComplexD)0.5 * (unit + gammas[mu]);
     p_mu_m[mu] = (ComplexD)0.5 * (unit - gammas[mu]);
   }
+  HostFieldRead<FermionField5d> in_host(in);
+  const FermionField5d& in_h = in_host.get();
+  HostFieldRead<FieldT<ColorMatrix>> gf_host(gf);
+  const FieldT<ColorMatrix>& gf_h = gf_host.get();
+  with_host_field(out, [&](FermionField5d& out_h) {
 #pragma omp parallel for
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    const Coordinate xl = geo.coordinate_from_index(index);
-    Vector<WilsonVector> v = out.get_elems(xl);
-    for (Int mu = 0; mu < 4; ++mu) {
-      const Coordinate xl_p = coordinate_shifts(xl, mu);
-      const Coordinate xl_m = coordinate_shifts(xl, -mu - 1);
-      const ColorMatrix u_p = gf.get_elem(xl, mu);
-      const ColorMatrix u_m = matrix_adjoint(gf.get_elem(xl_m, mu));
-      const ConstVector<WilsonVector> iv_p = in.get_elems_const(xl_p);
-      const ConstVector<WilsonVector> iv_m = in.get_elems_const(xl_m);
-      for (Int m = 0; m < ls; ++m) {
-        v[m] -= u_p * (p_mu_m[mu] * iv_p[m]);
-        v[m] -= u_m * (p_mu_p[mu] * iv_m[m]);
+    for (Long index = 0; index < geo.local_volume(); ++index) {
+      const Coordinate xl = geo.coordinate_from_index(index);
+      Vector<WilsonVector> v = out_h.get_elems(xl);
+      for (Int mu = 0; mu < 4; ++mu) {
+        const Coordinate xl_p = coordinate_shifts(xl, mu);
+        const Coordinate xl_m = coordinate_shifts(xl, -mu - 1);
+        const ColorMatrix u_p = gf_h.get_elem(xl, mu);
+        const ColorMatrix u_m = matrix_adjoint(gf_h.get_elem(xl_m, mu));
+        const ConstVector<WilsonVector> iv_p = in_h.get_elems_const(xl_p);
+        const ConstVector<WilsonVector> iv_m = in_h.get_elems_const(xl_m);
+        for (Int m = 0; m < ls; ++m) {
+          v[m] -= u_p * (p_mu_m[mu] * iv_p[m]);
+          v[m] -= u_m * (p_mu_p[mu] * iv_m[m]);
+        }
       }
     }
-  }
+  });
 }
 
 void multiply_wilson_ddag_e_o_no_comm(FermionField5d& out,
@@ -951,23 +1015,29 @@ void multiply_wilson_ddag_e_o_no_comm(FermionField5d& out,
     p_mu_p[mu] = (ComplexD)0.5 * (unit + gammas[mu]);
     p_mu_m[mu] = (ComplexD)0.5 * (unit - gammas[mu]);
   }
+  HostFieldRead<FermionField5d> in_host(in);
+  const FermionField5d& in_h = in_host.get();
+  HostFieldRead<FieldT<ColorMatrix>> gf_host(gf);
+  const FieldT<ColorMatrix>& gf_h = gf_host.get();
+  with_host_field(out, [&](FermionField5d& out_h) {
 #pragma omp parallel for
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    const Coordinate xl = geo.coordinate_from_index(index);
-    Vector<WilsonVector> v = out.get_elems(xl);
-    for (Int mu = 0; mu < 4; ++mu) {
-      const Coordinate xl_p = coordinate_shifts(xl, mu);
-      const Coordinate xl_m = coordinate_shifts(xl, -mu - 1);
-      const ColorMatrix u_p = gf.get_elem(xl, mu);
-      const ColorMatrix u_m = matrix_adjoint(gf.get_elem(xl_m, mu));
-      const ConstVector<WilsonVector> iv_p = in.get_elems_const(xl_p);
-      const ConstVector<WilsonVector> iv_m = in.get_elems_const(xl_m);
-      for (Int m = 0; m < ls; ++m) {
-        v[m] -= u_p * (p_mu_p[mu] * iv_p[m]);
-        v[m] -= u_m * (p_mu_m[mu] * iv_m[m]);
+    for (Long index = 0; index < geo.local_volume(); ++index) {
+      const Coordinate xl = geo.coordinate_from_index(index);
+      Vector<WilsonVector> v = out_h.get_elems(xl);
+      for (Int mu = 0; mu < 4; ++mu) {
+        const Coordinate xl_p = coordinate_shifts(xl, mu);
+        const Coordinate xl_m = coordinate_shifts(xl, -mu - 1);
+        const ColorMatrix u_p = gf_h.get_elem(xl, mu);
+        const ColorMatrix u_m = matrix_adjoint(gf_h.get_elem(xl_m, mu));
+        const ConstVector<WilsonVector> iv_p = in_h.get_elems_const(xl_p);
+        const ConstVector<WilsonVector> iv_m = in_h.get_elems_const(xl_m);
+        for (Int m = 0; m < ls; ++m) {
+          v[m] -= u_p * (p_mu_p[mu] * iv_p[m]);
+          v[m] -= u_m * (p_mu_m[mu] * iv_m[m]);
+        }
       }
     }
-  }
+  });
 }
 
 void multiply_m_e_o(FermionField5d& out, const FermionField5d& in,
@@ -989,10 +1059,12 @@ void multiply_m_e_o(FermionField5d& out, const FermionField5d& in,
     beo[m] = fa.bs[m];
     ceo[m] = -fa.cs[m];
   }
+  HostFieldRead<FermionField5d> in_host(in);
+  const FermionField5d& in_h = in_host.get();
 #pragma omp parallel for
   for (Long index = 0; index < geo.local_volume(); ++index) {
     const Coordinate xl = geo.coordinate_from_index(index);
-    const ConstVector<WilsonVector> iv = in.get_elems_const(xl);
+    const ConstVector<WilsonVector> iv = in_h.get_elems_const(xl);
     Vector<WilsonVector> v = in1.get_elems(xl);
     for (Int m = 0; m < fa.ls; ++m) {
       v[m] = (ComplexD)beo[m] * iv[m];
@@ -1036,7 +1108,10 @@ void multiply_mdag_e_o(FermionField5d& out, const FermionField5d& in,
   }
   FermionField5d in1;
   in1.init(geo_resize(in.geo(), 1), in.multiplicity);
-  in1 = in;
+  {
+    HostFieldRead<FermionField5d> in_host(in);
+    in1 = in_host.get();
+  }
   refresh_expanded_1(in1);
   FermionField5d out1;
   multiply_wilson_ddag_e_o_no_comm(out1, in1, gf);
@@ -1045,26 +1120,29 @@ void multiply_mdag_e_o(FermionField5d& out, const FermionField5d& in,
     out.set_geo_eo(geo.eo);
   }
   out.init(geo, in.multiplicity);
+  with_host_field(out, [&](FermionField5d& out_h) {
 #pragma omp parallel for
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    const Coordinate xl = geo.coordinate_from_index(index);
-    const ConstVector<WilsonVector> iv = out1.get_elems_const(xl);
-    Vector<WilsonVector> v = out.get_elems(xl);
-    for (Int m = 0; m < fa.ls; ++m) {
-      v[m] = (ComplexD)beo[m] * iv[m];
-      const WilsonVector tmp =
-          (p_p * (m < fa.ls - 1
-                      ? (WilsonVector)((ComplexD)ceo[m + 1] * iv[m + 1])
-                      : (WilsonVector)((ComplexD)(-qconj((ComplexD)fa.mass) *
-                                                  ceo[0]) *
-                                       iv[0]))) +
-          (p_m * (m > 0 ? (WilsonVector)((ComplexD)ceo[m - 1] * iv[m - 1])
+    for (Long index = 0; index < geo.local_volume(); ++index) {
+      const Coordinate xl = geo.coordinate_from_index(index);
+      const ConstVector<WilsonVector> iv = out1.get_elems_const(xl);
+      Vector<WilsonVector> v = out_h.get_elems(xl);
+      for (Int m = 0; m < fa.ls; ++m) {
+        v[m] = (ComplexD)beo[m] * iv[m];
+        const WilsonVector tmp =
+            (p_p * (m < fa.ls - 1
+                        ? (WilsonVector)((ComplexD)ceo[m + 1] * iv[m + 1])
+                        : (WilsonVector)((ComplexD)(-qconj((ComplexD)fa.mass) *
+                                                    ceo[0]) *
+                                         iv[0]))) +
+            (p_m * (m > 0
+                        ? (WilsonVector)((ComplexD)ceo[m - 1] * iv[m - 1])
                         : (WilsonVector)((ComplexD)(-qconj((ComplexD)fa.mass) *
                                                     ceo[fa.ls - 1]) *
                                          iv[fa.ls - 1])));
-      v[m] -= tmp;
+        v[m] -= tmp;
+      }
     }
-  }
+  });
   Qassert(is_matching_geo(out.geo(), in.geo()));
   Qassert(out.geo().eo != in_geo_eo);
   Qassert(in.geo().eo == 1 or in.geo().eo == 2);
@@ -1314,11 +1392,15 @@ ComplexD dot_product(const FermionField5d& ff1, const FermionField5d& ff2)
   Qassert(is_matching_geo(ff1.geo(), ff2.geo()));
   Qassert(ff1.geo().eo == ff2.geo().eo);
   const Geometry& geo = ff1.geo();
+  HostFieldRead<FermionField5d> ff1_host(ff1);
+  HostFieldRead<FermionField5d> ff2_host(ff2);
+  const FermionField5d& ff1_h = ff1_host.get();
+  const FermionField5d& ff2_h = ff2_host.get();
   ComplexD sum = 0.0;
   for (Long index = 0; index < geo.local_volume(); ++index) {
     const Coordinate xl = geo.coordinate_from_index(index);
-    const ConstVector<WilsonVector> v1 = ff1.get_elems_const(xl);
-    const ConstVector<WilsonVector> v2 = ff2.get_elems_const(xl);
+    const ConstVector<WilsonVector> v1 = ff1_h.get_elems_const(xl);
+    const ConstVector<WilsonVector> v2 = ff2_h.get_elems_const(xl);
     const Vector<ComplexD> cv1((const ComplexD*)v1.data(),
                                v1.data_size() / sizeof(ComplexD));
     const Vector<ComplexD> cv2((const ComplexD*)v2.data(),

@@ -172,22 +172,57 @@
 
 - `q_default_mem_type`
 
-  Default is `uvm`. Possible values include `cpu`, `acc`, `comm`, `uvm`.
-  `both` is rejected as a process default (setting `q_default_mem_type=both`
-  fails). `MemType::Both` is a container label: since task-262 `box`/
-  `boxGeneric` default to `Both` (empty and value constructors), while
-  `vector`/`vectorGeneric` keep `get_default_mem_type()` and do not gain an
-  implicit Both default. The `FieldT`/`SelectedFieldT`/`SelectedPointsT`
-  payloads (and the generic `Field`/`SelectedField`/`SelectedPoints` handles)
-  restore `get_default_mem_type()` (`Uvm` by default), matching the old
-  coherent CUDA behavior; `set_mem_type` changes only payloads, and geometry
-  boxes are always `Both`. In CUDA/HIP builds a default-`Both` box is dual
-Cpu+Acc, so write host data before constructing the box (or construct an
-explicit `Acc` box): host writes through an already-constructed box update
-only the CPU copy until sync. `prop_smear` fills `mom_factors_v` before
-constructing `mom_factors`. `LatData` keeps its `Cpu` default; explicit
-  `Uvm`/`Both` labels are preserved. `get_alignment(Both)` and the other tuning
-  helpers still reject Both.
+  Default is `cpu` in **all** builds, including CUDA/HIP. Possible values are
+  `cpu`, `acc`, `uvm`, `comm` and `comm_acc`; `both` is rejected as a process
+  default (`q_default_mem_type=both` fails with
+  `q_default_mem_type=both is not supported; Both is explicit-only`).
+  `MemType::Both` is a container label: `box`/`boxGeneric` default to `Both`
+  (empty and value constructors), while `vector`/`vectorGeneric` keep
+  `get_default_mem_type()` and do not gain an implicit Both default. The
+  `FieldT`/`SelectedFieldT`/`SelectedPointsT` payloads (and the generic
+  `Field`/`SelectedField`/`SelectedPoints` handles) and `LatData` default to
+  `Cpu`; `set_mem_type` on those handles changes only the payload, and
+  geometry boxes are always `Both`. Selection metadata (`PointsSelection::xgs`
+  and the four `FieldSelection` members) defaults to
+  `selection_metadata_mem_type()`: `Both` on CUDA/HIP and explicit `Cpu` on
+  CPU-only builds. `Uvm` remains in the `MemType` enum
+  and is accepted here as a legacy/compatibility override, but no production
+  code outside `qlat/qlat/include/qlat/vector_utils` selects or allocates
+  `Uvm` any more (explicit `Uvm` env/API use and legacy `Uvm` inputs are still
+  read; `vector_utils` may still use `Uvm` explicitly). `Both` is explicit-only
+  and used carefully — on CUDA/HIP it is dual Cpu+Acc storage (2x memory) —
+  for constant matrix boxes (`SpinMatrixConstantsT`/`ColorMatrixConstants`),
+  selection metadata, geometry
+  tables (`geo_to_nv`'s `Nv`/`nv`/`mv`, host-filled then `sync_to_acc` on
+  CUDA, `Cpu` on CPU-only) and geometry boxes. In CUDA/HIP builds a
+  default-`Both` box is dual Cpu+Acc, so write host data before constructing
+  the box (or construct an explicit `Acc` box): host writes through an
+  already-constructed box update only the CPU copy until sync. `prop_smear`
+  fills `mom_factors_v` before constructing `mom_factors`. `LatData` is
+  host-only `Cpu` (a legacy explicit non-Cpu label is staged to `Cpu` on use)
+  and has no Python memory-type API; Python field/selection handles control
+  the type with `set_mem_type(str)` / `get_mem_type()` and report the
+  C++-backed host-view pin through `view_count`. A live view pins the shared
+  slot: C++ field/selection assignment/move/init and selection
+  share/replacement preflights throw tagged `BufferError` only when the
+  operation would release the **last** reference to a viewed slot (dropping a
+  shared reference is allowed;
+  `test_shared_viewed_selection_metadata_replacement_succeeds`), many Cython
+  structural helpers check `get_view_count() > 0` unconditionally and
+  `LatData` mutators always raise while `view_count > 0`; in-place writes under
+  a view remain allowed. Cheap copies preserve `Both`/explicit `Acc`(GPU)/`Cpu`
+  and map legacy `Uvm`/`Comm`/`CommAcc` sources to `Cpu`; split output is `Acc`
+  only for an explicit `Acc` source on GPU builds, merge output only for all
+  explicit `Acc` inputs, and the selected-shuffle auto destination is `Acc`
+  only for uniform explicit-`Acc` non-empty sources else `Cpu`; non-plain
+  `vector`/`box` accept only `Cpu`/`Comm`/legacy `Uvm`. Known residual
+  limitations: legacy `qlat/qlat/include/qlat/vector_utils/` helpers keep
+  explicit internal `Uvm` staging and are not migrated to `Both`; raw
+  host-pointer extraction in `vector_utils`/MPI/QUDAs paths remains follow-up;
+  external non-owned payloads (`adopt_external`, `set_field_from_pointer`,
+  `FieldG` raw-pointer aliases) are non-owning and `Memory::set_mem_type`
+  refuses external memory; no HIP toolchain was available. `get_alignment(Both)` and
+  the other tuning helpers still reject Both.
 
 ## Useful options
 

@@ -297,7 +297,7 @@ LatData make_zero_lat_data_typed(const LatInfo& info, const std::uint64_t count)
 {
   LatDataT<Elem> raw;
   raw.info = info;
-  raw.res.resize((Long)count);
+  raw.res.resize((Long)count, MemType::Cpu);
   if (count > 0) {
     std::fill_n(raw.res.data(), (Long)count, Elem(0));
   }
@@ -455,6 +455,9 @@ LatData::LatData(LatData&& other) noexcept
 LatData& LatData::operator=(const LatData& other)
 {
   if (this != &other) {
+    // LatData storage is Cpu-only and host views pin the payload slot; never
+    // replace pinned storage.
+    assert_no_host_views("LatData::operator=");
     LatDataPayload new_data = std::visit(
         [](const auto& src) -> LatDataPayload {
           using T = std::decay_t<decltype(src)>;
@@ -470,9 +473,10 @@ LatData& LatData::operator=(const LatData& other)
   return *this;
 }
 
-LatData& LatData::operator=(LatData&& other) noexcept
+LatData& LatData::operator=(LatData&& other)
 {
   if (this != &other) {
+    assert_no_host_views("LatData::operator=");
     data = std::move(other.data);
     dtype = other.dtype;
   }
@@ -494,6 +498,39 @@ bool LatData::is_empty() const
     }
   }
   return false;
+}
+
+Long LatData::get_view_count() const
+{
+  return std::visit(
+      [](const auto& ld) -> Long { return ld.res.get_view_count(); }, data);
+}
+
+void LatData::acquire_view() const
+{
+  std::visit(
+      [](const auto& ld) {
+        auto& res = const_cast<std::decay_t<decltype(ld)>&>(ld).res;
+        if (res.get_memory_index() < 0) {
+          // A default-constructed/moved-from payload has no slot yet; register
+          // it as a zero-size Cpu slot so a LatData view is always a Cpu view.
+          res.resize(0, MemType::Cpu);
+        }
+        res.acquire_view();
+      },
+      data);
+}
+
+void LatData::release_view() const
+{
+  std::visit([](const auto& ld) { ld.res.release_view(); }, data);
+}
+
+void LatData::assert_no_host_views(const char* operation) const
+{
+  std::visit(
+      [operation](const auto& ld) { ld.res.assert_no_host_views(operation); },
+      data);
 }
 
 bool LatData::is_complex() const { return dtype_is_complex(dtype); }
@@ -528,7 +565,10 @@ bool can_cast(const DataType from, const DataType to,
 
 LatData cast(const LatData& ld, const DataType to, const bool is_unsafe)
 {
-  const DataType from = ld.dtype;
+  // LatData operations are host-only: stage a non-Cpu payload (legacy
+  // Uvm/Both or an accidentally Acc-typed payload) into Cpu storage first.
+  const LatData cpu = detail::lat_data_cpu_copy(ld);
+  const DataType from = cpu.dtype;
   if (not is_lat_data_dtype(from)) {
     detail::throw_invalid(LatDataErrorKind::InvalidDtype,
                           "cast: invalid source dtype value.");
@@ -544,17 +584,17 @@ LatData cast(const LatData& ld, const DataType to, const bool is_unsafe)
             dtype_name(to) +
             "' under same_kind casting; use casting='unsafe' if intended.");
   }
-  const LatInfo logical = ld.info();
+  const LatInfo logical = cpu.info();
   const std::uint64_t count = (std::uint64_t)lat_info_size(logical);
   const std::uint64_t expected =
       count * (std::uint64_t)detail::element_byte_size(from);
-  const DataView view = ld.view();
+  const DataView view = cpu.view();
   if ((std::uint64_t)view.element_count != count or
       (std::uint64_t) view.element_count * view.itemsize != expected) {
     detail::throw_runtime(LatDataErrorKind::InvalidState,
                           "cast: source payload size mismatch.");
   }
-  const std::string source = detail::encode_payload(ld);
+  const std::string source = detail::encode_payload(cpu);
   const std::string payload =
       encode_cast_payload(from, to, source, (size_t)count);
   return detail::decode_payload(logical, to, payload);
@@ -563,18 +603,47 @@ LatData cast(const LatData& ld, const DataType to, const bool is_unsafe)
 namespace detail
 {  //
 
+bool lat_data_is_cpu(const LatData& ld)
+{
+  return std::visit(
+      [](const auto& x) { return x.res.get_mem_type() == MemType::Cpu; },
+      ld.data);
+}
+
+LatData lat_data_cpu_copy(const LatData& ld)
+{
+  if (lat_data_is_cpu(ld)) {
+    return ld;  // read-only staging shares the Cpu payload storage
+  }
+  LatData out;
+  out = ld;  // deep LatData copy assignment builds a Cpu payload
+  return out;
+}
+
+void lat_data_ensure_cpu(LatData& ld)
+{
+  if (lat_data_is_cpu(ld)) {
+    return;
+  }
+  ld.assert_no_host_views("lat_data_ensure_cpu");
+  LatData out;
+  out = ld;
+  ld = std::move(out);
+}
+
 std::string encode_payload(const LatData& ld)
 {
-  const DataType dtype = ld.dtype;
+  const LatData cpu = lat_data_cpu_copy(ld);
+  const DataType dtype = cpu.dtype;
   if (not is_lat_data_dtype(dtype)) {
     detail::throw_invalid(LatDataErrorKind::InvalidDtype,
                           "encode_payload: invalid dtype value.");
   }
-  const LatInfo logical = ld.info();
+  const LatInfo logical = cpu.info();
   const std::uint64_t count = (std::uint64_t)lat_info_size(logical);
   const std::uint64_t expected =
       count * (std::uint64_t)detail::element_byte_size(dtype);
-  const DataView view = ld.view();
+  const DataView view = cpu.view();
   const std::size_t nbytes = view.element_count * view.itemsize;
   if ((std::uint64_t)view.element_count != count or
       (std::uint64_t) nbytes != expected) {

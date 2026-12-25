@@ -31,7 +31,12 @@ void local_sequential_source(qlat::FieldM<Ty, civ>& src,
   Qassert(src.initialized);
   const Geometry& geo = src.geo();
   const long V = geo.local_volume();
-  const Int Dim = qlat::get_data_size(src) / (sizeof(Ty) * V);
+  // Use the FieldT overload explicitly: for the derived FieldM type the
+  // generic get_data_size(const M&) exact match would otherwise win and
+  // touch the payload through the host-only get_data_const path.
+  const Int Dim =
+      qlat::get_data_size(static_cast<const qlat::FieldT<Ty>&>(src)) /
+      (sizeof(Ty) * V);
   //
   qlat::vector<Int> nv, Nv, mv;
   geo_to_nv(geo, nv, Nv, mv);
@@ -41,9 +46,18 @@ void local_sequential_source(qlat::FieldM<Ty, civ>& src,
     Qassert(tseq[i] >= 0 and tseq[i] < nv[3]);
   }
   //
-  Ty* srcP = (Ty*)qlat::get_data(src).data();
+  // The qacc kernel below reads and writes the field on the device side on
+  // CUDA/HIP builds.  Convert an owned host-only payload in place to Acc;
+  // CPU-only builds keep the host pointer.
+  Ty* srcP = (Ty*)smear_get_field_compute_ptr(src);
   const Int Nt = Nv[3];
   const Int nt = nv[3];
+  // The qacc kernel below indexes tseq on the device side on CUDA/HIP builds.
+  // Stage an owned host-only (Cpu/Comm) vector into a device-accessible copy;
+  // device payloads and CPU-only builds use its direct pointer.
+  qlat::vector<Int> tseq_stage;
+  const Int* tseqP = smear_get_const_compute_ptr(tseq, tseq_stage);
+  const long nseq = tseq.size();
   /////const long  V= Nt * Nvol;
   //
   qacc_for(xi, long(Nvol), {
@@ -52,8 +66,8 @@ void local_sequential_source(qlat::FieldM<Ty, civ>& src,
       const Coordinate xl = geo.coordinate_from_index(isp);
       const Coordinate pos = geo.coordinate_g_from_l(xl);
       bool find = false;
-      for (long tj = 0; tj < tseq.size(); tj++) {
-        if (pos[3] == (tseq[tj]) % nt) {
+      for (long tj = 0; tj < nseq; tj++) {
+        if (pos[3] == (tseqP[tj]) % nt) {
           find = true;
           break;
         }
@@ -70,6 +84,7 @@ void local_sequential_source(qlat::FieldM<Ty, civ>& src,
       }
     }
   });
+  smear_sync_host_after_compute(src);
 }
 
 template <typename Ty, Int civ>
@@ -91,8 +106,13 @@ void local_sequential_source(Propagator4dT<Td>& res, Propagator4dT<Td>& src,
   Qassert(src.initialized);
   const Geometry& geo = src.geo();
   const long V = geo.local_volume();
-  // const Int Dim = src.multiplicity;
-  const Int Dim = qlat::get_data_size(src) / (sizeof(qlat::ComplexT<Td>) * V);
+  // Use the FieldT overload explicitly: for the derived Propagator4dT type
+  // the generic get_data_size(const M&) exact match would otherwise win and
+  // touch the payload through the host-only get_data_const path.
+  const Int Dim =
+      qlat::get_data_size(
+          static_cast<const qlat::FieldT<qlat::WilsonMatrixT<Td>>&>(src)) /
+      (sizeof(qlat::ComplexT<Td>) * V);
   //
   if (!res.initialized) {
     res.init(geo);
@@ -107,11 +127,22 @@ void local_sequential_source(Propagator4dT<Td>& res, Propagator4dT<Td>& src,
   }
   Qassert(gammai >= -1 and gammai < 16);
   //
-  qlat::ComplexT<Td>* srcP = (qlat::ComplexT<Td>*)qlat::get_data(src).data();
-  qlat::ComplexT<Td>* resP = (qlat::ComplexT<Td>*)qlat::get_data(res).data();
+  // Both qacc kernels operate on the device side on CUDA/HIP builds; convert
+  // owned host-only fields in place to Acc.  CPU-only builds keep host
+  // pointers, and Both payloads use their device side with a sync below.
+  qlat::ComplexT<Td>* srcP =
+      (qlat::ComplexT<Td>*)smear_get_field_compute_ptr(src);
+  qlat::ComplexT<Td>* resP =
+      (qlat::ComplexT<Td>*)smear_get_field_compute_ptr(res);
   ////svecT.shift_vecs_dir(tmp[5], tmp[4],  3, -1  );
   const Int Nt = Nv[3];
   const Int nt = nv[3];
+  // Both qacc kernels index tseq on the device side on CUDA/HIP builds.
+  // Stage an owned host-only (Cpu/Comm) vector into a device-accessible copy;
+  // device payloads and CPU-only builds use its direct pointer.
+  qlat::vector<Int> tseq_stage;
+  const Int* tseqP = smear_get_const_compute_ptr(tseq, tseq_stage);
+  const long nseq = tseq.size();
   /////const long  V= Nt * Nvol;
   //
   qacc_for(isp, V, {
@@ -124,8 +155,8 @@ void local_sequential_source(Propagator4dT<Td>& res, Propagator4dT<Td>& src,
       const long isp = ti * Nvol + xi;
       const Coordinate xl = geo.coordinate_from_index(isp);
       const Coordinate pos = geo.coordinate_g_from_l(xl);
-      for (long tj = 0; tj < tseq.size(); tj++) {
-        if (pos[3] == (tseq[tj]) % nt) {
+      for (long tj = 0; tj < nseq; tj++) {
+        if (pos[3] == (tseqP[tj]) % nt) {
           for (Int ic = 0; ic < Dim; ic++) {
             resP[isp * Dim + ic] = srcP[isp * Dim + ic];
           }
@@ -164,6 +195,7 @@ void local_sequential_source(Propagator4dT<Td>& res, Propagator4dT<Td>& src,
     ga_M& ga = gL[gammai];
     prop4d_sink_gamma(res, ga);
   }
+  smear_sync_host_after_compute(res);
 }
 
 }  // namespace qlat

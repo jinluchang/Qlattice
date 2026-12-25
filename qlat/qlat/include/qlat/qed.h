@@ -38,17 +38,18 @@ template <typename T>
 inline void take_real_part_and_multiply_sqrt2(FieldT<T>& f)
 {
   TIMER("take_real_part_and_multiply_sqrt2");
-  const Geometry& geo = f.geo();
-  // const Int multiplicity = f.multiplicity;
+  with_host_field(f, [&](FieldT<T>& f_h) {
+    const Geometry& geo = f_h.geo();
+    // const Int multiplicity = f.multiplicity;
 #pragma omp parallel for
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    const Coordinate xl = geo.coordinate_from_index(index);
-    Vector<T> fv = f.get_elems(xl);
-    for (Int m = 0; m < f.multiplicity; ++m) {
-      fv[m] = sqrt(2.0) * fv[m].real();
+    for (Long index = 0; index < geo.local_volume(); ++index) {
+      const Coordinate xl = geo.coordinate_from_index(index);
+      Vector<T> fv = f_h.get_elems(xl);
+      for (Int m = 0; m < f_h.multiplicity; ++m) {
+        fv[m] = sqrt(2.0) * fv[m].real();
+      }
     }
-  }
-  sync_after_write(f.field, MemType::Cpu);
+  });
 }
 
 template <typename T>
@@ -61,34 +62,36 @@ inline void set_mom_stochastic_qed_field_feynman(FieldT<T>& f,
   TIMER("set_mom_stochastic_qed_field_feynman");
   f.init(geo, multiplicity);
   const RealD total_volume = geo.total_volume();
+  with_host_field(f, [&](FieldT<T>& f_h) {
+    const Geometry& geo = f_h.geo();
 #pragma omp parallel for
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    const Coordinate kl = geo.coordinate_from_index(index);
-    const Coordinate kg = geo.coordinate_g_from_l(kl);
-    const Long gindex = geo.g_index_from_g_coordinate(kg);
-    RngState rst = rs.newtype(gindex);
-    RealD s2 = 0.0;
-    array<RealD, DIMN> kk;
-    for (Int i = 0; i < DIMN; i++) {
-      const Coordinate total_site = geo.total_site();
-      kk[i] = 2.0 * PI * smod(kg[i], total_site[i]) / (RealD)total_site[i];
-      s2 += 4.0 * sqr(std::sin(kk[i] / 2.0));
-    }
-    Vector<ComplexD> fv = f.get_elems(kl);
-    if (0.0 == kk[0] && 0.0 == kk[1] && 0.0 == kk[2]) {
-      for (Int m = 0; m < multiplicity; ++m) {
-        fv[m] = 0.0;
+    for (Long index = 0; index < geo.local_volume(); ++index) {
+      const Coordinate kl = geo.coordinate_from_index(index);
+      const Coordinate kg = geo.coordinate_g_from_l(kl);
+      const Long gindex = geo.g_index_from_g_coordinate(kg);
+      RngState rst = rs.newtype(gindex);
+      RealD s2 = 0.0;
+      array<RealD, DIMN> kk;
+      for (Int i = 0; i < DIMN; i++) {
+        const Coordinate total_site = geo.total_site();
+        kk[i] = 2.0 * PI * smod(kg[i], total_site[i]) / (RealD)total_site[i];
+        s2 += 4.0 * sqr(std::sin(kk[i] / 2.0));
       }
-    } else {
-      const RealD sigma = std::sqrt(1.0 / (2.0 * total_volume * s2));
-      for (Int m = 0; m < multiplicity; ++m) {
-        const RealD re = g_rand_gen(rst, 0.0, sigma);
-        const RealD im = g_rand_gen(rst, 0.0, sigma);
-        fv[m] = T(re, im);
+      Vector<ComplexD> fv = f_h.get_elems(kl);
+      if (0.0 == kk[0] && 0.0 == kk[1] && 0.0 == kk[2]) {
+        for (Int m = 0; m < multiplicity; ++m) {
+          fv[m] = 0.0;
+        }
+      } else {
+        const RealD sigma = std::sqrt(1.0 / (2.0 * total_volume * s2));
+        for (Int m = 0; m < multiplicity; ++m) {
+          const RealD re = g_rand_gen(rst, 0.0, sigma);
+          const RealD im = g_rand_gen(rst, 0.0, sigma);
+          fv[m] = T(re, im);
+        }
       }
     }
-  }
-  sync_after_write(f.field, MemType::Cpu);
+  });
 }
 
 template <typename T>
@@ -112,28 +115,30 @@ inline void set_mom_stochastic_qed_field_mass(FieldT<T>& f, const Geometry& geo,
   TIMER("set_mom_stochastic_qed_field_mass");
   f.init(geo, multiplicity);
   const RealD total_volume = geo.total_volume();
+  with_host_field(f, [&](FieldT<T>& f_h) {
+    const Geometry& geo = f_h.geo();
 #pragma omp parallel for
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    const Coordinate kl = geo.coordinate_from_index(index);
-    const Coordinate kg = geo.coordinate_g_from_l(kl);
-    const Long gindex = geo.g_index_from_g_coordinate(kg);
-    RngState rst = rs.newtype(gindex);
-    RealD s2 = sqr(mass);
-    array<RealD, DIMN> kk;
-    for (Int i = 0; i < DIMN; i++) {
-      const Coordinate total_site = geo.total_site();
-      kk[i] = 2.0 * PI * smod(kg[i], total_site[i]) / (RealD)total_site[i];
-      s2 += 4.0 * sqr(std::sin(kk[i] / 2.0));
+    for (Long index = 0; index < geo.local_volume(); ++index) {
+      const Coordinate kl = geo.coordinate_from_index(index);
+      const Coordinate kg = geo.coordinate_g_from_l(kl);
+      const Long gindex = geo.g_index_from_g_coordinate(kg);
+      RngState rst = rs.newtype(gindex);
+      RealD s2 = sqr(mass);
+      array<RealD, DIMN> kk;
+      for (Int i = 0; i < DIMN; i++) {
+        const Coordinate total_site = geo.total_site();
+        kk[i] = 2.0 * PI * smod(kg[i], total_site[i]) / (RealD)total_site[i];
+        s2 += 4.0 * sqr(std::sin(kk[i] / 2.0));
+      }
+      Vector<ComplexD> fv = f_h.get_elems(kl);
+      const RealD sigma = std::sqrt(1.0 / (2.0 * total_volume * s2));
+      for (Int m = 0; m < multiplicity; ++m) {
+        const RealD re = g_rand_gen(rst, 0.0, sigma);
+        const RealD im = g_rand_gen(rst, 0.0, sigma);
+        fv[m] = T(re, im);
+      }
     }
-    Vector<ComplexD> fv = f.get_elems(kl);
-    const RealD sigma = std::sqrt(1.0 / (2.0 * total_volume * s2));
-    for (Int m = 0; m < multiplicity; ++m) {
-      const RealD re = g_rand_gen(rst, 0.0, sigma);
-      const RealD im = g_rand_gen(rst, 0.0, sigma);
-      fv[m] = T(re, im);
-    }
-  }
-  sync_after_write(f.field, MemType::Cpu);
+  });
 }
 
 template <typename T>
@@ -155,29 +160,31 @@ inline void prop_mom_photon_invert(QedGaugeField& egf,
   TIMER("prop_mom_photon_invert");
   const Geometry& geo = egf.geo();
   const Int multiplicity = egf.multiplicity;
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    Coordinate kl = geo.coordinate_from_index(index);
-    Coordinate kg = geo.coordinate_g_from_l(kl);
-    array<RealD, DIMN> kk;
-    RealD s2 = 0.0;
-    for (Int i = 0; i < DIMN; i++) {
-      const Coordinate total_site = geo.total_site();
-      kg[i] = smod(kg[i], total_site[i]);
-      kk[i] = 2.0 * PI * (kg[i] + momtwist[i]) / (RealD)total_site[i];
-      s2 += 4.0 * sqr(std::sin(kk[i] / 2.0));
-    }
-    if (0.0 == kk[0] && 0.0 == kk[1] && 0.0 == kk[2]) {
-      for (Int mu = 0; mu < multiplicity; ++mu) {
-        egf.get_elem(kl, mu) *= 0.0;
+  FieldT<ComplexD>& egf_base = egf;
+  with_host_field(egf_base, [&](FieldT<ComplexD>& egf_h) {
+    for (Long index = 0; index < geo.local_volume(); ++index) {
+      Coordinate kl = geo.coordinate_from_index(index);
+      Coordinate kg = geo.coordinate_g_from_l(kl);
+      array<RealD, DIMN> kk;
+      RealD s2 = 0.0;
+      for (Int i = 0; i < DIMN; i++) {
+        const Coordinate total_site = geo.total_site();
+        kg[i] = smod(kg[i], total_site[i]);
+        kk[i] = 2.0 * PI * (kg[i] + momtwist[i]) / (RealD)total_site[i];
+        s2 += 4.0 * sqr(std::sin(kk[i] / 2.0));
       }
-    } else {
-      RealD s2inv = 1.0 / s2;
-      for (Int mu = 0; mu < multiplicity; ++mu) {
-        egf.get_elem(kl, mu) *= s2inv;
+      if (0.0 == kk[0] && 0.0 == kk[1] && 0.0 == kk[2]) {
+        for (Int mu = 0; mu < multiplicity; ++mu) {
+          egf_h.get_elem(kl, mu) *= 0.0;
+        }
+      } else {
+        RealD s2inv = 1.0 / s2;
+        for (Int mu = 0; mu < multiplicity; ++mu) {
+          egf_h.get_elem(kl, mu) *= s2inv;
+        }
       }
     }
-  }
-  sync_after_write(egf.field, MemType::Cpu);
+  });
 }
 
 inline void prop_photon_invert(QedGaugeField& egf, const CoordinateD& momtwist)
@@ -200,23 +207,25 @@ inline void prop_mom_complex_scalar_invert(ComplexScalerField& csf,
   TIMER("prop_mom_complex_scalar_invert");
   const Geometry& geo = csf.geo();
   const Int multiplicity = csf.multiplicity;
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    Coordinate kl = geo.coordinate_from_index(index);
-    Coordinate kg = geo.coordinate_g_from_l(kl);
-    array<RealD, DIMN> kk;
-    RealD s2 = sqr(mass);
-    for (Int i = 0; i < DIMN; i++) {
-      Coordinate total_site = geo.total_site();
-      kg[i] = smod(kg[i], total_site[i]);
-      kk[i] = 2.0 * PI * (kg[i] + momtwist[i]) / (RealD)total_site[i];
-      s2 += 4.0 * sqr(std::sin(kk[i] / 2.0));
+  FieldT<ComplexD>& csf_base = csf;
+  with_host_field(csf_base, [&](FieldT<ComplexD>& csf_h) {
+    for (Long index = 0; index < geo.local_volume(); ++index) {
+      Coordinate kl = geo.coordinate_from_index(index);
+      Coordinate kg = geo.coordinate_g_from_l(kl);
+      array<RealD, DIMN> kk;
+      RealD s2 = sqr(mass);
+      for (Int i = 0; i < DIMN; i++) {
+        Coordinate total_site = geo.total_site();
+        kg[i] = smod(kg[i], total_site[i]);
+        kk[i] = 2.0 * PI * (kg[i] + momtwist[i]) / (RealD)total_site[i];
+        s2 += 4.0 * sqr(std::sin(kk[i] / 2.0));
+      }
+      RealD s2inv = 1.0 / s2;
+      for (Int mu = 0; mu < multiplicity; ++mu) {
+        csf_h.get_elem(kl, mu) *= s2inv;
+      }
     }
-    RealD s2inv = 1.0 / s2;
-    for (Int mu = 0; mu < multiplicity; ++mu) {
-      csf.get_elem(kl, mu) *= s2inv;
-    }
-  }
-  sync_after_write(csf.field, MemType::Cpu);
+  });
 }
 
 inline void prop_complex_scalar_invert(ComplexScalerField& csf,
@@ -240,6 +249,7 @@ inline void free_scalar_mom_invert(FieldT<ComplexD>& f, const RealD mass,
                                    const CoordinateD& momtwist)
 {
   TIMER("free_scalar_mom_invert");
+  ensure_acc(f);
   const Geometry& geo = f.geo();
   const Coordinate total_site = geo.total_site();
   const RealD m_pi_sq = 4.0 * sqr(std::sinh(mass / 2.0));
@@ -295,6 +305,7 @@ inline void free_scalar_deriv_mom(FieldT<ComplexD>& f,
 // meant to be composed with free_scalar_mom_invert, which commutes with it.
 {
   TIMER("free_scalar_deriv_mom");
+  ensure_acc(f);
   const Geometry& geo = f.geo();
   const Coordinate total_site = geo.total_site();
   qacc_for(index, geo.local_volume(), {
@@ -350,48 +361,50 @@ void prop_mom_spin_propagator4d(SpinPropagator4dT<T>& sp4d, const RealD mass,
 {
   TIMER("prop_mom_spin_propagator4d");
   const Geometry& geo = sp4d.geo();
-  qthread_for(index, geo.local_volume(), {
-    Coordinate kl = geo.coordinate_from_index(index);
-    Coordinate kg = geo.coordinate_g_from_l(kl);
-    array<RealD, DIMN> kk, ks;
-    RealD p2 = 0.0;
-    RealD wp = 1.0 - m5;
-    SpinMatrixT<T> pg;
-    set_zero(pg);
-    for (Int i = 0; i < DIMN; ++i) {
-      Coordinate total_site = geo.total_site();
-      kg[i] = smod(kg[i], total_site[i]);
-      kk[i] = 2.0 * PI * (kg[i] + momtwist[i]) / (RealD)total_site[i];
-      ks[i] = sin(kk[i]);
-      pg += SpinMatrixConstantsT<T>::get_cps_gamma(i) * (ComplexT<T>)ks[i];
-      p2 += sqr(ks[i]);
-      wp += 2.0 * sqr(sin(kk[i] / 2.0));
-    }
-    const RealD calpha = (1.0 + sqr(wp) + p2) / 2.0 / wp;
-    const RealD alpha = acosh(calpha);
-    const RealD lwa = 1.0 - wp * exp(-alpha);
-    SpinMatrixT<T> m;
-    set_unit(m, mass * lwa);
-    SpinMatrixT<T> ipgm = pg;
-    ipgm *= (ComplexT<T>)(-ii);
-    ipgm += m;
-    ipgm *= lwa / (p2 + sqr(mass * lwa));
-    if (1.0e-10 > p2 && 1.0e-10 > lwa) {
-      // if (0.0 != qnorm(ipgm)) {
-      //   Display(cname, fname, "kg = %s\n", show(kg).c_str());
-      //   Display(cname, fname, "p2         = %13.5E\n", p2);
-      //   Display(cname, fname, "wp         = %13.5E\n", wp);
-      //   Display(cname, fname, "alpha      = %13.5E\n", alpha);
-      //   Display(cname, fname, "lwa        = %13.5E\n", lwa);
-      //   Display(cname, fname, "qnorm(ipgm) = %13.5E\n", qnorm(ipgm));
-      // }
-      set_zero(sp4d.get_elem(kl));
-      continue;
-    }
-    ipgm *= sp4d.get_elem(kl);
-    sp4d.get_elem(kl) = ipgm;
+  FieldT<SpinMatrixT<T>>& sp4d_base = sp4d;
+  with_host_field(sp4d_base, [&](FieldT<SpinMatrixT<T>>& sp4d_h) {
+    qthread_for(index, geo.local_volume(), {
+      Coordinate kl = geo.coordinate_from_index(index);
+      Coordinate kg = geo.coordinate_g_from_l(kl);
+      array<RealD, DIMN> kk, ks;
+      RealD p2 = 0.0;
+      RealD wp = 1.0 - m5;
+      SpinMatrixT<T> pg;
+      set_zero(pg);
+      for (Int i = 0; i < DIMN; ++i) {
+        Coordinate total_site = geo.total_site();
+        kg[i] = smod(kg[i], total_site[i]);
+        kk[i] = 2.0 * PI * (kg[i] + momtwist[i]) / (RealD)total_site[i];
+        ks[i] = sin(kk[i]);
+        pg += SpinMatrixConstantsT<T>::get_cps_gamma(i) * (ComplexT<T>)ks[i];
+        p2 += sqr(ks[i]);
+        wp += 2.0 * sqr(sin(kk[i] / 2.0));
+      }
+      const RealD calpha = (1.0 + sqr(wp) + p2) / 2.0 / wp;
+      const RealD alpha = acosh(calpha);
+      const RealD lwa = 1.0 - wp * exp(-alpha);
+      SpinMatrixT<T> m;
+      set_unit(m, mass * lwa);
+      SpinMatrixT<T> ipgm = pg;
+      ipgm *= (ComplexT<T>)(-ii);
+      ipgm += m;
+      ipgm *= lwa / (p2 + sqr(mass * lwa));
+      if (1.0e-10 > p2 && 1.0e-10 > lwa) {
+        // if (0.0 != qnorm(ipgm)) {
+        //   Display(cname, fname, "kg = %s\n", show(kg).c_str());
+        //   Display(cname, fname, "p2         = %13.5E\n", p2);
+        //   Display(cname, fname, "wp         = %13.5E\n", wp);
+        //   Display(cname, fname, "alpha      = %13.5E\n", alpha);
+        //   Display(cname, fname, "lwa        = %13.5E\n", lwa);
+        //   Display(cname, fname, "qnorm(ipgm) = %13.5E\n", qnorm(ipgm));
+        // }
+        set_zero(sp4d_h.get_elem(kl));
+        continue;
+      }
+      ipgm *= sp4d_h.get_elem(kl);
+      sp4d_h.get_elem(kl) = ipgm;
+    });
   });
-  sync_after_write(sp4d.field, MemType::Cpu);
 }
 
 template <typename T>
@@ -413,7 +426,9 @@ inline void set_point_source_plusm(QedGaugeField& f, const ComplexD& coef,
   const Geometry& geo = f.geo();
   Coordinate xl = geo.coordinate_l_from_g(xg);
   if (geo.is_local(xl)) {
-    f.get_elem(xl, mu) += coef;
+    FieldT<ComplexD>& f_base = f;
+    with_host_field(
+        f_base, [&](FieldT<ComplexD>& f_h) { f_h.get_elem(xl, mu) += coef; });
   }
 }
 
@@ -427,14 +442,17 @@ void set_box_source_plusm(SpinPropagator4dT<T>& f, const ComplexD& coef,
   const Geometry& geo = f.geo();
   SpinMatrixT<T> sm;
   set_unit(sm, coef);
+  FieldT<SpinMatrixT<T>>& f_base = f;
+  with_host_field(f_base, [&](FieldT<SpinMatrixT<T>>& f_h) {
 #pragma omp parallel for
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    Coordinate xl = geo.coordinate_from_index(index);
-    Coordinate xg = geo.coordinate_g_from_l(xl);
-    if (xg1 <= xg && xg < xg2) {
-      f.get_elem(xl) += sm;
+    for (Long index = 0; index < geo.local_volume(); ++index) {
+      Coordinate xl = geo.coordinate_from_index(index);
+      Coordinate xg = geo.coordinate_g_from_l(xl);
+      if (xg1 <= xg && xg < xg2) {
+        f_h.get_elem(xl) += sm;
+      }
     }
-  }
+  });
 }
 
 template <typename T>
@@ -458,20 +476,27 @@ void sequential_photon_spin_propagator_plusm(SpinPropagator4dT<T>& src,
 {
   TIMER("sequential_photon_spin_propagator_plusm");
   const Geometry& geo = sol.geo();
+  FieldT<SpinMatrixT<T>>& src_base = src;
+  HostFieldRead<FieldT<ComplexD>> egf_host(egf);
+  HostFieldRead<FieldT<SpinMatrixT<T>>> sol_host(sol);
+  const FieldT<ComplexD>& egf_h = egf_host.get();
+  const FieldT<SpinMatrixT<T>>& sol_h = sol_host.get();
+  with_host_field(src_base, [&](FieldT<SpinMatrixT<T>>& src_h) {
 #pragma omp parallel for
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    Coordinate xl = geo.coordinate_from_index(index);
-    for (Int mu = 0; mu < DIMN; mu++) {
-      // a = A_\mu(x)
-      ComplexD a = egf.get_elem(xl, mu);
-      // tmp = \gamma_\mu \psi(x)
-      SpinMatrixT<T> tmp =
-          SpinMatrixConstantsT<T>::get_cps_gamma(mu) * sol.get_elem(xl);
-      // tmp = coef * \gamma_\mu A_\mu(x) \psi(x)
-      tmp *= (ComplexT<T>)(a * coef);
-      src.get_elem(xl) += tmp;
+    for (Long index = 0; index < geo.local_volume(); ++index) {
+      Coordinate xl = geo.coordinate_from_index(index);
+      for (Int mu = 0; mu < DIMN; mu++) {
+        // a = A_\mu(x)
+        ComplexD a = egf_h.get_elem(xl, mu);
+        // tmp = \gamma_\mu \psi(x)
+        SpinMatrixT<T> tmp =
+            SpinMatrixConstantsT<T>::get_cps_gamma(mu) * sol_h.get_elem(xl);
+        // tmp = coef * \gamma_\mu A_\mu(x) \psi(x)
+        tmp *= (ComplexT<T>)(a * coef);
+        src_h.get_elem(xl) += tmp;
+      }
     }
-  }
+  });
 }
 
 template <typename T>
@@ -482,6 +507,10 @@ SpinMatrixT<T> contract_spin_propagator4d(const SpinPropagator4dT<T>& snk,
   const Geometry& geo = src.geo();
   SpinMatrixT<T> sum;
   set_zero(sum);
+  HostFieldRead<FieldT<SpinMatrixT<T>>> snk_host(snk);
+  HostFieldRead<FieldT<SpinMatrixT<T>>> src_host(src);
+  const FieldT<SpinMatrixT<T>>& snk_h = snk_host.get();
+  const FieldT<SpinMatrixT<T>>& src_h = src_host.get();
 #pragma omp parallel
   {
     SpinMatrixT<T> psum;
@@ -489,7 +518,7 @@ SpinMatrixT<T> contract_spin_propagator4d(const SpinPropagator4dT<T>& snk,
 #pragma omp for nowait
     for (Long index = 0; index < geo.local_volume(); ++index) {
       Coordinate xl = geo.coordinate_from_index(index);
-      psum += matrix_adjoint(snk.get_elem(xl)) * src.get_elem(xl);
+      psum += matrix_adjoint(snk_h.get_elem(xl)) * src_h.get_elem(xl);
     }
     for (Int i = 0; i < omp_get_num_threads(); ++i) {
 #pragma omp barrier

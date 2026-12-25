@@ -86,8 +86,9 @@ prop2 = q.Prop(geo)
 fill_prop_from_global(prop2, geo, arr2_g)
 
 G5, Gs = mk_gammas()
-prop1_arr = np.asarray(prop1)[:, 0]
-prop2_arr = np.asarray(prop2)[:, 0]
+# Keep copies so no live host view pins the inputs across relocating compute.
+prop1_arr = np.asarray(prop1)[:, 0].copy()
+prop2_arr = np.asarray(prop2)[:, 0].copy()
 local_volume = geo.local_volume
 
 # --- contract_chvp_16 (via q.contract_chvp_16)
@@ -103,7 +104,9 @@ for mu in range(4):
         ref_chvp[:, mu * 4 + nu] = np.trace(wm, axis1=-2, axis2=-1)
 err_chvp = float(np.max(np.abs(chvp_arr - ref_chvp)))
 assert err_chvp < check_eps, err_chvp
-q.json_results_append(f"cqlat-contraction: contract_chvp_16 vs numpy = {err_chvp < check_eps}")
+q.json_results_append(
+    f"cqlat-contraction: contract_chvp_16 vs numpy = {err_chvp < check_eps}"
+)
 q.json_results_append(
     f"cqlat-contraction: contract_chvp_16 max error = {err_chvp < check_eps}"
 )
@@ -135,8 +138,8 @@ sp1.assign(prop1)
 sp2 = q.SelProp(fsel)
 sp2.assign(prop2)
 
-sp1_arr = np.asarray(sp1)[:, 0]
-sp2_arr = np.asarray(sp2)[:, 0]
+sp1_arr = np.asarray(sp1)[:, 0].copy()
+sp2_arr = np.asarray(sp2)[:, 0].copy()
 
 # --- contract_chvp3 (via q.contract_chvp3_field)
 ld_hvp = q.contract_chvp3_field(sp1, sp2, t_slice_src)
@@ -153,7 +156,9 @@ for idx in range(fsel.n_elems):
 ref_hvp = q.glb_sum(ref_hvp) / fsel_prob
 err_hvp = float(np.max(np.abs(hvp_arr - ref_hvp)))
 assert err_hvp < check_eps, err_hvp
-q.json_results_append(f"cqlat-contraction: contract_chvp3_field vs numpy = {err_hvp < check_eps}")
+q.json_results_append(
+    f"cqlat-contraction: contract_chvp3_field vs numpy = {err_hvp < check_eps}"
+)
 q.json_results_append(
     f"cqlat-contraction: contract_chvp3_field max error = {err_hvp < check_eps}"
 )

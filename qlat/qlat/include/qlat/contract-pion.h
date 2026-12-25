@@ -23,10 +23,12 @@ inline LatDataT<ComplexD> contract_pion(const Propagator4d& prop,
   const Coordinate total_site = geo.total_site();
   LatDataT<ComplexD> ld = mk_pion_corr_table(total_site);
   Vector<ComplexD> ldv = lat_data_get(ld);
+  HostFieldRead<Propagator4d> prop_host(prop);
+  const Propagator4d& prop_h = prop_host.get();
   for (Long index = 0; index < geo.local_volume(); ++index) {
     const Coordinate xl = geo.coordinate_from_index(index);
     const Coordinate xg = geo.coordinate_g_from_l(xl);
-    const ComplexD val = qnorm(prop.get_elem(xl));
+    const ComplexD val = qnorm(prop_h.get_elem(xl));
     const Int tsep = mod(xg[3] - tslice_src, total_site[3]);
     ldv[tsep] += val;
   }
@@ -55,9 +57,11 @@ inline LatDataT<ComplexD> contract_pion(const PselProp& prop,
   const Coordinate total_site = geo.total_site();
   LatDataT<ComplexD> ld = mk_pion_corr_table(total_site);
   Vector<ComplexD> ldv = lat_data_get(ld);
+  HostFieldRead<PselProp> prop_host(prop);
+  const PselProp& prop_h = prop_host.get();
   for (Long idx = 0; idx < n_points; ++idx) {
     const Coordinate& xg = psel[idx];
-    const ComplexD val = qnorm(prop.get_elem(idx));
+    const ComplexD val = qnorm(prop_h.get_elem(idx));
     const Int tsep = mod(xg[3] - tslice_src, total_site[3]);
     ldv[tsep] += val;
   }
@@ -74,11 +78,13 @@ inline LatDataT<ComplexD> contract_pion(const SelProp& prop,
   const Coordinate total_site = geo.total_site();
   LatDataT<ComplexD> ld = mk_pion_corr_table(total_site);
   Vector<ComplexD> ldv = lat_data_get(ld);
+  HostFieldRead<SelProp> prop_host(prop);
+  const SelProp& prop_h = prop_host.get();
   for (Long idx = 0; idx < fsel.n_elems; ++idx) {
     const Long index = fsel.indices[idx];
     const Coordinate xl = geo.coordinate_from_index(index);
     const Coordinate xg = geo.coordinate_g_from_l(xl);
-    const ComplexD val = qnorm(prop.get_elem(idx));
+    const ComplexD val = qnorm(prop_h.get_elem(idx));
     const Int tsep = mod(xg[3] - tslice_src, total_site[3]);
     ldv[tsep] += val;
   }
@@ -107,12 +113,16 @@ inline LatDataT<ComplexD> contract_kaon(const SelProp& prop1,
   const Coordinate total_site = geo.total_site();
   LatDataT<ComplexD> ld = mk_pion_corr_table(total_site);
   Vector<ComplexD> ldv = lat_data_get(ld);
+  HostFieldRead<SelProp> prop1_host(prop1);
+  HostFieldRead<SelProp> prop2_host(prop2);
+  const SelProp& prop1_h = prop1_host.get();
+  const SelProp& prop2_h = prop2_host.get();
   for (Long idx = 0; idx < fsel.n_elems; ++idx) {
     const Long index = fsel.indices[idx];
     const Coordinate xl = geo.coordinate_from_index(index);
     const Coordinate xg = geo.coordinate_g_from_l(xl);
-    const ComplexD val =
-        matrix_trace(prop1.get_elem(idx), matrix_adjoint(prop2.get_elem(idx)));
+    const ComplexD val = matrix_trace(prop1_h.get_elem(idx),
+                                      matrix_adjoint(prop2_h.get_elem(idx)));
     const Int tsep = mod(xg[3] - tslice_src, total_site[3]);
     ldv[tsep] += val;
   }
@@ -143,9 +153,11 @@ inline LatDataT<ComplexD> contract_pion_wall_snk(const SelProp& prop,
   qassert(wm_ts.n_points == (Long)total_site[3]);
   LatDataT<ComplexD> ld = mk_pion_corr_table(total_site);
   Vector<ComplexD> ldv = lat_data_get(ld);
+  HostFieldRead<PselProp> wm_ts_host(wm_ts);
+  const PselProp& wm_ts_h = wm_ts_host.get();
   for (Int t = 0; t < total_site[3]; ++t) {
     const Int tsep = mod(t - tslice_src, total_site[3]);
-    ldv[tsep] = qnorm(wm_ts.get_elem(t));
+    ldv[tsep] = qnorm(wm_ts_h.get_elem(t));
   }
   LatDataT<ComplexD> ld_ps = contract_pion(prop, tslice_src, fsel);
   ld_ps *= 1.0 - 1.0 / get_fsel_prob(fsel);
@@ -168,10 +180,14 @@ inline LatDataT<ComplexD> contract_kaon_wall_snk(const SelProp& prop1,
   qassert(wm2_ts.n_points == (Long)total_site[3]);
   LatDataT<ComplexD> ld = mk_pion_corr_table(total_site);
   Vector<ComplexD> ldv = lat_data_get(ld);
+  HostFieldRead<PselProp> wm1_ts_host(wm1_ts);
+  HostFieldRead<PselProp> wm2_ts_host(wm2_ts);
+  const PselProp& wm1_ts_h = wm1_ts_host.get();
+  const PselProp& wm2_ts_h = wm2_ts_host.get();
   for (Int t = 0; t < total_site[3]; ++t) {
     const Int tsep = mod(t - tslice_src, total_site[3]);
-    ldv[tsep] =
-        matrix_trace(wm1_ts.get_elem(t), matrix_adjoint(wm2_ts.get_elem(t)));
+    ldv[tsep] = matrix_trace(wm1_ts_h.get_elem(t),
+                             matrix_adjoint(wm2_ts_h.get_elem(t)));
   }
   LatDataT<ComplexD> ld_ps = contract_kaon(prop1, prop2, tslice_src, fsel);
   ld_ps *= 1.0 - 1.0 / get_fsel_prob(fsel);
@@ -205,15 +221,19 @@ inline LatDataT<ComplexD> contract_two_point_function(
   const Coordinate total_site = geo.total_site();
   vector<array<WilsonMatrix, 16>> gwm_ts(omp_get_max_threads() * total_site[3]);
   set_zero(gwm_ts);
+  HostFieldRead<SelProp> prop1_host(prop1);
+  HostFieldRead<SelProp> prop2_host(prop2);
+  const SelProp& prop1_h = prop1_host.get();
+  const SelProp& prop2_h = prop2_host.get();
 #pragma omp parallel for
   for (Long idx = 0; idx < (Long)fsel.indices.size(); ++idx) {
     const Long index = fsel.indices[idx];
     const Coordinate xl = geo.coordinate_from_index(index);
     const Coordinate xg = geo.coordinate_g_from_l(xl);
     const Int tsep = mod(xg[3] - tslice, total_site[3]);
-    const WilsonMatrix wm = prop1.get_elem(idx);
+    const WilsonMatrix wm = prop1_h.get_elem(idx);
     const WilsonMatrix wmd =
-        gamma5 * (WilsonMatrix)matrix_adjoint(prop2.get_elem(idx)) * gamma5;
+        gamma5 * (WilsonMatrix)matrix_adjoint(prop2_h.get_elem(idx)) * gamma5;
     for (Int op_src = 0; op_src < 16; ++op_src) {
       gwm_ts[omp_get_thread_num() * total_site[3] + tsep][op_src] +=
           wm * gms[op_src] * wmd;
@@ -263,11 +283,15 @@ inline LatDataT<ComplexD> contract_two_point_wall_snk_function(
   qassert(prop2.n_points == (Long)total_site[3]);
   vector<array<ComplexD, 16 * 16>> m_ts(total_site[3]);
   set_zero(m_ts);
+  HostFieldRead<PselProp> prop1_host(prop1);
+  HostFieldRead<PselProp> prop2_host(prop2);
+  const PselProp& prop1_h = prop1_host.get();
+  const PselProp& prop2_h = prop2_host.get();
 #pragma omp parallel for
   for (Int t = 0; t < total_site[3]; ++t) {
-    const WilsonMatrix& wm = prop1.get_elem(mod(tslice + t, total_site[3]));
+    const WilsonMatrix& wm = prop1_h.get_elem(mod(tslice + t, total_site[3]));
     const WilsonMatrix wmd = gamma5 *
-                             (WilsonMatrix)matrix_adjoint(prop2.get_elem(
+                             (WilsonMatrix)matrix_adjoint(prop2_h.get_elem(
                                  mod(tslice + t, total_site[3]))) *
                              gamma5;
     for (Int op_src = 0; op_src < 16; ++op_src) {
@@ -413,14 +437,19 @@ inline LatDataT<ComplexD> contract_three_point_function(
   qassert(is_matching_geo(prop_b.geo(), geo));
   vector<WilsonMatrix> gwm_ts(omp_get_max_threads() * total_site[3]);
   set_zero(gwm_ts);
+  HostFieldRead<SelProp> prop_a_host(prop_a);
+  HostFieldRead<SelProp> prop_b_host(prop_b);
+  const SelProp& prop_a_h = prop_a_host.get();
+  const SelProp& prop_b_h = prop_b_host.get();
 #pragma omp parallel for
   for (Long idx = 0; idx < (Long)fsel.indices.size(); ++idx) {
     const Long index = fsel.indices[idx];
     const Coordinate xl = geo.coordinate_from_index(index);
     const Coordinate xg = geo.coordinate_g_from_l(xl);
     gwm_ts[omp_get_thread_num() * total_site[3] + xg[3]] +=
-        (WilsonMatrix)(prop_a.get_elem(idx) * gamma5 * wm_ab) * gamma5 *
-        (gamma5 * (WilsonMatrix)matrix_adjoint(prop_b.get_elem(idx)) * gamma5);
+        (WilsonMatrix)(prop_a_h.get_elem(idx) * gamma5 * wm_ab) * gamma5 *
+        (gamma5 * (WilsonMatrix)matrix_adjoint(prop_b_h.get_elem(idx)) *
+         gamma5);
   }
   vector<WilsonMatrix> wm_ts(total_site[3]);
   set_zero(wm_ts);
@@ -475,29 +504,31 @@ inline LatDataT<ComplexD> contract_three_point_function(
     for (Int tsep = 0; tsep < total_site[3]; ++tsep) {
       const Int ta = tslice;
       const Int tb = mod(ta + tsep, total_site[3]);
+      HostFieldRead<PselProp> sloppy_ws_host(wsp3.sloppy_wall_snk[tb]);
+      const WilsonMatrix wm_wall_sloppy = sloppy_ws_host.get().get_elem(ta);
       LatDataT<ComplexD> ld_00, ld_10, ld_01, ld_11;
-      ld_00 = contract_three_point_function(
-          wsp1.sloppy[ta], wsp2.sloppy[tb],
-          wsp3.sloppy_wall_snk[tb].get_elem(ta), ta, tb, fsel);
+      ld_00 = contract_three_point_function(wsp1.sloppy[ta], wsp2.sloppy[tb],
+                                            wm_wall_sloppy, ta, tb, fsel);
       ld += ld_00;
       if (ta != tb) {
         if (wsp1.exact_tslice_mask[ta]) {
-          ld_10 = contract_three_point_function(
-              wsp1.exact[ta], wsp2.sloppy[tb],
-              wsp3.sloppy_wall_snk[tb].get_elem(ta), ta, tb, fsel);
+          ld_10 = contract_three_point_function(wsp1.exact[ta], wsp2.sloppy[tb],
+                                                wm_wall_sloppy, ta, tb, fsel);
           ld += wsp1.sloppy_exact_ratio_1 * (ld_10 - ld_00);
         }
         if (wsp1.exact_tslice_mask[tb]) {
-          ld_01 = contract_three_point_function(
-              wsp1.sloppy[ta], wsp2.exact[tb],
-              wsp3.exact_wall_snk[tb].get_elem(ta), ta, tb, fsel);
+          HostFieldRead<PselProp> exact_ws_host(wsp3.exact_wall_snk[tb]);
+          const WilsonMatrix wm_wall_exact = exact_ws_host.get().get_elem(ta);
+          ld_01 = contract_three_point_function(wsp1.sloppy[ta], wsp2.exact[tb],
+                                                wm_wall_exact, ta, tb, fsel);
           ld += wsp1.sloppy_exact_ratio_1 * (ld_01 - ld_00);
         }
       }
       if (wsp1.exact_tslice_mask[ta] and wsp1.exact_tslice_mask[tb]) {
-        ld_11 = contract_three_point_function(
-            wsp1.exact[ta], wsp2.exact[tb],
-            wsp3.exact_wall_snk[tb].get_elem(ta), ta, tb, fsel);
+        HostFieldRead<PselProp> exact_ws_host(wsp3.exact_wall_snk[tb]);
+        const WilsonMatrix wm_wall_exact = exact_ws_host.get().get_elem(ta);
+        ld_11 = contract_three_point_function(wsp1.exact[ta], wsp2.exact[tb],
+                                              wm_wall_exact, ta, tb, fsel);
         if (ta == tb) {
           ld += wsp1.sloppy_exact_ratio_1 * (ld_11 - ld_00);
         } else {
@@ -528,14 +559,14 @@ inline ComplexD contract_meson_snk_src(const WallSrcProps& wsp1,
                                        const Int t_src, const bool exact_src)
 {
   const SpinMatrix& gamma5 = SpinMatrixConstants::get_gamma5();
-  const WilsonMatrix& wm1_snk_src =
-      get_wsnk_prop(wsp1, t_src, exact_src).get_elem(t_snk);
-  const WilsonMatrix& wm2_snk_src =
-      get_wsnk_prop(wsp2, t_src, exact_src).get_elem(t_snk);
-  const WilsonMatrix& wm1_src_snk =
-      get_wsnk_prop(wsp1, t_snk, exact_snk).get_elem(t_src);
-  const WilsonMatrix& wm2_src_snk =
-      get_wsnk_prop(wsp2, t_snk, exact_snk).get_elem(t_src);
+  HostFieldRead<PselProp> w1_ss_host(get_wsnk_prop(wsp1, t_src, exact_src));
+  HostFieldRead<PselProp> w2_ss_host(get_wsnk_prop(wsp2, t_src, exact_src));
+  HostFieldRead<PselProp> w1_sn_host(get_wsnk_prop(wsp1, t_snk, exact_snk));
+  HostFieldRead<PselProp> w2_sn_host(get_wsnk_prop(wsp2, t_snk, exact_snk));
+  const WilsonMatrix wm1_snk_src = w1_ss_host.get().get_elem(t_snk);
+  const WilsonMatrix wm2_snk_src = w2_ss_host.get().get_elem(t_snk);
+  const WilsonMatrix wm1_src_snk = w1_sn_host.get().get_elem(t_src);
+  const WilsonMatrix wm2_src_snk = w2_sn_host.get().get_elem(t_src);
   const ComplexD v1 = matrix_trace(gamma5 * wm1_snk_src, gamma5 * wm2_src_snk);
   const ComplexD v2 = matrix_trace(gamma5 * wm2_snk_src, gamma5 * wm1_src_snk);
   return 0.5 * (v1 + qconj(v2));

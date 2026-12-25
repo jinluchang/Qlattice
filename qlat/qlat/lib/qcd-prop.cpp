@@ -3,28 +3,67 @@
 namespace qlat
 {  //
 
+static WilsonVector* get_ff_data_ptr(FermionField4d& ff)
+// Raw data pointer for device-side access through a plain pointer table under
+// the compute policy (all operands are ensured Acc first on CUDA builds).
+{
+  if (ff.field.size() == 0) {
+    return NULL;
+  }
+#ifdef QLAT_USE_ACC
+  const MemType mem_type = ff.field.get_mem_type();
+  if (get_eff_mem_type(mem_type) == MemType::Acc) {
+    return (WilsonVector*)ff.field.data_acc();
+  }
+  if (is_both_dual_mem_type(mem_type)) {
+    return (WilsonVector*)ff.field.memory_view.get_p_acc();
+  }
+#endif
+  return (WilsonVector*)ff.field.data();
+}
+
+static const WilsonVector* get_ff_data_ptr_const(const FermionField4d& ff)
+{
+  if (ff.field.size() == 0) {
+    return NULL;
+  }
+#ifdef QLAT_USE_ACC
+  const MemType mem_type = ff.field.get_mem_type();
+  if (get_eff_mem_type(mem_type) == MemType::Acc) {
+    return (const WilsonVector*)ff.field.data_acc();
+  }
+  if (is_both_dual_mem_type(mem_type)) {
+    return (const WilsonVector*)ff.field.memory_view.get_p_acc();
+  }
+#endif
+  return (const WilsonVector*)ff.field.data();
+}
+
 void set_ff_vec_from_prop(std::vector<FermionField4d>& ff_vec,
                           const Propagator4d& prop)
 {
   TIMER_FLOPS("set_ff_vec_from_prop(ff_vec,prop)");
-  timer.flops += get_data_const(prop).data_size();
+  timer.flops += prop.field.data_size();
   const Int num_field = 12;
   ff_vec.resize(num_field);
   const Geometry geo = prop.geo.get();
   qassert(geo.is_only_local);
-  vectorGeneric<FermionField4d> ffv_vec(num_field, MemType::Cpu);
-  set_zero(ffv_vec);
-  qfor(id_field, num_field, {
+  // Compute policy: convert the caller's input prop to Acc in place on CUDA
+  // builds; its values are unchanged ("should not be modified" is value-only).
+  ensure_acc(prop);
+  std::vector<WilsonVector*> ptrs_host(num_field, (WilsonVector*)NULL);
+  for (Int id_field = 0; id_field < num_field; ++id_field) {
     ff_vec[id_field].init();
-    ff_vec[id_field].set_mem_type(prop.field.get_mem_type());
+    ensure_acc(ff_vec[id_field]);
     ff_vec[id_field].init(geo);
-    ffv_vec[id_field] = FermionField4d(ff_vec[id_field]);
-  });
-  ffv_vec.set_mem_type(MemType::Acc);
+    ptrs_host[id_field] = get_ff_data_ptr(ff_vec[id_field]);
+  }
+  vectorGeneric<WilsonVector*> ff_ptrs(ptrs_host);
+  ensure_acc(ff_ptrs);
   qacc_for(index, geo.local_volume(), {
     const WilsonMatrix& wm = prop.get_elem(index);
     for (Int id_field = 0; id_field < num_field; ++id_field) {
-      WilsonVector& wv = ffv_vec[id_field].get_elem(index);
+      WilsonVector& wv = ff_ptrs[id_field][index];
       set_wilson_vector_from_matrix_col(wv, wm, id_field);
     }
   });
@@ -36,23 +75,25 @@ void set_prop_from_ff_vec(Propagator4d& prop,
   TIMER_FLOPS("set_prop_from_ff_vec(prop,ff_vec)");
   const Int num_field = 12;
   qassert(ff_vec.size() == num_field);
-  timer.flops += get_data_const(ff_vec[0]).data_size() * num_field;
+  timer.flops += ff_vec[0].field.data_size() * num_field;
   const Geometry geo = ff_vec[0].geo.get();
   qassert(geo.is_only_local);
   prop.init();
-  prop.set_mem_type(ff_vec[0].field.get_mem_type());
+  ensure_acc(prop);
   prop.init(geo);
-  vectorGeneric<FermionField4d> ffv_vec(num_field, MemType::Cpu);
-  set_zero(ffv_vec);
-  qfor(id_field, num_field, {
+  std::vector<const WilsonVector*> ptrs_host(num_field,
+                                             (const WilsonVector*)NULL);
+  for (Int id_field = 0; id_field < num_field; ++id_field) {
     qassert(ff_vec[id_field].geo.get() == geo);
-    ffv_vec[id_field] = FermionField4d(ff_vec[id_field]);
-  });
-  ffv_vec.set_mem_type(MemType::Acc);
+    ensure_acc(ff_vec[id_field]);
+    ptrs_host[id_field] = get_ff_data_ptr_const(ff_vec[id_field]);
+  }
+  vectorGeneric<const WilsonVector*> ff_ptrs(ptrs_host);
+  ensure_acc(ff_ptrs);
   qacc_for(index, geo.local_volume(), {
     WilsonMatrix& wm = prop.get_elem(index);
     for (Int id_field = 0; id_field < num_field; ++id_field) {
-      const WilsonVector& wv = ffv_vec[id_field].get_elem(index);
+      const WilsonVector& wv = ff_ptrs[id_field][index];
       set_wilson_matrix_col_from_vector(wm, id_field, wv);
     }
   });
@@ -65,12 +106,15 @@ static void set_point_src_fermion_field(FermionField4dT<T>& ff,
 // ff need to be initialized
 {
   TIMER("set_point_src_fermion_field");
-  const Geometry& geo = ff.geo();
-  set_zero(ff);
-  const Coordinate xl = geo.coordinate_l_from_g(xg);
-  if (geo.is_local(xl)) {
-    ff.get_elem(xl)(cs) = value;
-  }
+  // Host-only fill: preserve ff's mem type and stage Cpu.
+  with_host_field(ff, [&](FermionField4dT<T>& ff_h) {
+    const Geometry& geo = ff_h.geo();
+    set_zero(ff_h);
+    const Coordinate xl = geo.coordinate_l_from_g(xg);
+    if (geo.is_local(xl)) {
+      ff_h.get_elem(xl)(cs) = value;
+    }
+  });
 }
 
 template <typename T>
@@ -119,21 +163,24 @@ void set_wall_src_fermion_field(FermionField4d& ff, const Int tslice,
 // ff need to be initialized beforehand
 {
   qassert(lmom[3] == 0);
-  const Geometry& geo = ff.geo();
-  const CoordinateD mom = lmom * lattice_mom_mult(geo);
-  set_zero(ff);
+  // Host-only fill: preserve ff's mem type and stage Cpu.
+  with_host_field(ff, [&](FermionField4d& ff_h) {
+    const Geometry& geo = ff_h.geo();
+    const CoordinateD mom = lmom * lattice_mom_mult(geo);
+    set_zero(ff_h);
 #pragma omp parallel for
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    const Coordinate xl = geo.coordinate_from_index(index);
-    const Coordinate xg = geo.coordinate_g_from_l(xl);
-    if (xg[3] == tslice) {
-      double phase = 0.0;
-      for (Int i = 0; i < DIMN; ++i) {
-        phase += mom[i] * xg[i];
+    for (Long index = 0; index < geo.local_volume(); ++index) {
+      const Coordinate xl = geo.coordinate_from_index(index);
+      const Coordinate xg = geo.coordinate_g_from_l(xl);
+      if (xg[3] == tslice) {
+        double phase = 0.0;
+        for (Int i = 0; i < DIMN; ++i) {
+          phase += mom[i] * xg[i];
+        }
+        ff_h.get_elem(xl)(cs) = qpolar(1.0, phase);
       }
-      ff.get_elem(xl)(cs) = qpolar(1.0, phase);
     }
-  }
+  });
 }
 
 void set_wall_src(Propagator4d& prop, const Geometry& geo_input,
@@ -157,21 +204,27 @@ void set_rand_u1_src_psel(Propagator4d& prop, FieldM<ComplexD, 1>& fu1,
   TIMER_VERBOSE("set_rand_u1_src_psel");
   const Geometry geo = geo_resize(geo_);
   const Coordinate total_site = geo.total_site();
-  prop.init(geo);
-  fu1.init(geo);
-  set_zero(prop);
-  set_zero(fu1);
-  qthread_for(idx, (Long)psel.size(), {
-    const Coordinate xg = psel[idx];
-    const Coordinate xl = geo.coordinate_l_from_g(xg);
-    if (geo.is_local(xl)) {
-      const Long gindex = index_from_coordinate(xg, total_site);
-      RngState rst = rs.newtype(gindex);
-      const double phase = u_rand_gen(rst, -PI, PI);
-      const ComplexD u1 = qpolar(1.0, phase);
-      set_unit(prop.get_elem(xl), u1);
-      fu1.get_elem(xl) = u1;
-    }
+  // Host-only fill: preserve types and stage Cpu.
+  HostReadView<Coordinate> xgs_read(psel.xgs);
+  with_host_field(prop, [&](Propagator4d& prop_h) {
+    with_host_field(fu1, [&](FieldM<ComplexD, 1>& fu1_h) {
+      prop_h.init(geo);
+      fu1_h.init(geo);
+      set_zero(prop_h);
+      set_zero(fu1_h);
+      qthread_for(idx, (Long)psel.size(), {
+        const Coordinate xg = xgs_read[idx];
+        const Coordinate xl = geo.coordinate_l_from_g(xg);
+        if (geo.is_local(xl)) {
+          const Long gindex = index_from_coordinate(xg, total_site);
+          RngState rst = rs.newtype(gindex);
+          const double phase = u_rand_gen(rst, -PI, PI);
+          const ComplexD u1 = qpolar(1.0, phase);
+          set_unit(prop_h.get_elem(xl), u1);
+          fu1_h.get_elem(xl) = u1;
+        }
+      });
+    });
   });
 }
 
@@ -185,10 +238,15 @@ void set_rand_u1_sol_psel(SelectedPointsT<WilsonMatrix>& sp_prop,
   SelectedPointsT<ComplexD> sp_fu1;
   set_selected_points(sp_prop, prop, psel);
   set_selected_points(sp_fu1, fu1, psel);
-  qthread_for(idx, (Long)psel.size(), {
-    const ComplexD& u1 = sp_fu1.get_elem(idx);
-    WilsonMatrix& wm = sp_prop.get_elem(idx);
-    wm *= qlat::qconj(u1);
+  // Host-only loop: preserve sp_prop's type and stage Cpu.
+  HostFieldRead<SelectedPointsT<ComplexD>> sp_fu1_read(sp_fu1);
+  const SelectedPointsT<ComplexD>& sp_fu1_c = sp_fu1_read.get();
+  with_host_field(sp_prop, [&](SelectedPointsT<WilsonMatrix>& sp_prop_h) {
+    qthread_for(idx, (Long)psel.size(), {
+      const ComplexD& u1 = sp_fu1_c.get_elem(idx);
+      WilsonMatrix& wm = sp_prop_h.get_elem(idx);
+      wm *= qlat::qconj(u1);
+    });
   });
 }
 
@@ -198,21 +256,27 @@ void set_rand_u1_src_fsel(Propagator4d& prop, FieldM<ComplexD, 1>& fu1,
   TIMER_VERBOSE("set_rand_u1_src_fsel");
   const Geometry& geo = fsel.f_rank.geo();
   const Coordinate total_site = geo.total_site();
-  prop.init(geo);
-  fu1.init(geo);
-  set_zero(prop);
-  set_zero(fu1);
-  qthread_for(idx, fsel.n_elems, {
-    const Long index = fsel.indices[idx];
-    const Coordinate xl = geo.coordinate_from_index(index);
-    const Coordinate xg = geo.coordinate_g_from_l(xl);
-    qassert(geo.is_local(xl));
-    const Long gindex = index_from_coordinate(xg, total_site);
-    RngState rst = rs.newtype(gindex);
-    const double phase = u_rand_gen(rst, -PI, PI);
-    const ComplexD u1 = qpolar(1.0, phase);
-    set_unit(prop.get_elem(xl), u1);
-    fu1.get_elem(xl) = u1;
+  // Host-only fill: preserve types and stage Cpu.
+  HostReadView<Long> indices_read(fsel.indices);
+  with_host_field(prop, [&](Propagator4d& prop_h) {
+    with_host_field(fu1, [&](FieldM<ComplexD, 1>& fu1_h) {
+      prop_h.init(geo);
+      fu1_h.init(geo);
+      set_zero(prop_h);
+      set_zero(fu1_h);
+      qthread_for(idx, fsel.n_elems, {
+        const Long index = indices_read[idx];
+        const Coordinate xl = geo.coordinate_from_index(index);
+        const Coordinate xg = geo.coordinate_g_from_l(xl);
+        qassert(geo.is_local(xl));
+        const Long gindex = index_from_coordinate(xg, total_site);
+        RngState rst = rs.newtype(gindex);
+        const double phase = u_rand_gen(rst, -PI, PI);
+        const ComplexD u1 = qpolar(1.0, phase);
+        set_unit(prop_h.get_elem(xl), u1);
+        fu1_h.get_elem(xl) = u1;
+      });
+    });
   });
 }
 
@@ -226,10 +290,15 @@ void set_rand_u1_sol_fsel(SelectedFieldT<WilsonMatrix>& sf_prop,
   SelectedFieldT<ComplexD> sf_fu1;
   set_selected_field(sf_prop, prop, fsel);
   set_selected_field(sf_fu1, fu1, fsel);
-  qthread_for(idx, fsel.n_elems, {
-    const ComplexD& u1 = sf_fu1.get_elem(idx);
-    WilsonMatrix& wm = sf_prop.get_elem(idx);
-    wm *= qlat::qconj(u1);
+  // Host-only loop: preserve sf_prop's type and stage Cpu.
+  HostFieldRead<SelectedFieldT<ComplexD>> sf_fu1_read(sf_fu1);
+  const SelectedFieldT<ComplexD>& sf_fu1_c = sf_fu1_read.get();
+  with_host_field(sf_prop, [&](SelectedFieldT<WilsonMatrix>& sf_prop_h) {
+    qthread_for(idx, fsel.n_elems, {
+      const ComplexD& u1 = sf_fu1_c.get_elem(idx);
+      WilsonMatrix& wm = sf_prop_h.get_elem(idx);
+      wm *= qlat::qconj(u1);
+    });
   });
 }
 
@@ -240,20 +309,23 @@ void set_rand_vol_u1(FieldT<ComplexD>& fu1, const Geometry& geo_input,
   TIMER_VERBOSE("set_rand_vol_u1");
   const Geometry geo = geo_resize(geo_input);
   const Coordinate total_site = geo.total_site();
-  fu1.init(geo, multiplicity);
-  set_zero(fu1);
-  qthread_for(index, geo.local_volume(), {
-    const Coordinate xl = geo.coordinate_from_index(index);
-    const Coordinate xg = geo.coordinate_g_from_l(xl);
-    qassert(geo.is_local(xl));
-    const Long gindex = index_from_coordinate(xg, total_site);
-    RngState rst = rs.newtype(gindex);
-    Vector<ComplexD> fv = fu1.get_elems(xl);
-    for (Int m = 0; m < multiplicity; ++m) {
-      const RealD phase = u_rand_gen(rst, -PI, PI);
-      const ComplexD u1 = qpolar(1.0, phase);
-      fv[m] = u1;
-    }
+  // Host-only fill: preserve fu1's mem type and stage Cpu.
+  with_host_field(fu1, [&](FieldT<ComplexD>& fu1_h) {
+    fu1_h.init(geo, multiplicity);
+    set_zero(fu1_h);
+    qthread_for(index, geo.local_volume(), {
+      const Coordinate xl = geo.coordinate_from_index(index);
+      const Coordinate xg = geo.coordinate_g_from_l(xl);
+      qassert(geo.is_local(xl));
+      const Long gindex = index_from_coordinate(xg, total_site);
+      RngState rst = rs.newtype(gindex);
+      Vector<ComplexD> fv = fu1_h.get_elems(xl);
+      for (Int m = 0; m < multiplicity; ++m) {
+        const RealD phase = u_rand_gen(rst, -PI, PI);
+        const ComplexD u1 = qpolar(1.0, phase);
+        fv[m] = u1;
+      }
+    });
   });
 }
 
@@ -263,12 +335,17 @@ void set_rand_vol_u1_src(Propagator4d& prop, const FieldT<ComplexD>& fu1)
   TIMER_VERBOSE("set_rand_vol_u1_src");
   const Geometry geo = geo_resize(fu1.geo());
   qassert(fu1.multiplicity == 1);
-  prop.init(geo);
-  set_zero(prop);
-  qthread_for(index, geo.local_volume(), {
-    const Coordinate xl = geo.coordinate_from_index(index);
-    const ComplexD u1 = fu1.get_elem(xl);
-    set_unit(prop.get_elem(xl), u1);
+  // Host-only fill: preserve prop's type and stage Cpu.
+  HostFieldRead<FieldT<ComplexD>> fu1_read(fu1);
+  const FieldT<ComplexD>& fu1_c = fu1_read.get();
+  with_host_field(prop, [&](Propagator4d& prop_h) {
+    prop_h.init(geo);
+    set_zero(prop_h);
+    qthread_for(index, geo.local_volume(), {
+      const Coordinate xl = geo.coordinate_from_index(index);
+      const ComplexD u1 = fu1_c.get_elem(xl);
+      set_unit(prop_h.get_elem(xl), u1);
+    });
   });
 }
 
@@ -276,19 +353,22 @@ void set_mom_src_fermion_field(FermionField4d& ff, const CoordinateD& lmom,
                                const Int cs)
 // ff need to be initialized beforehand
 {
-  const Geometry& geo = ff.geo();
-  const CoordinateD mom = lmom * lattice_mom_mult(geo);
-  set_zero(ff);
+  // Host-only fill: preserve ff's mem type and stage Cpu.
+  with_host_field(ff, [&](FermionField4d& ff_h) {
+    const Geometry& geo = ff_h.geo();
+    const CoordinateD mom = lmom * lattice_mom_mult(geo);
+    set_zero(ff_h);
 #pragma omp parallel for
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    const Coordinate xl = geo.coordinate_from_index(index);
-    const Coordinate xg = geo.coordinate_g_from_l(xl);
-    double phase = 0.0;
-    for (Int i = 0; i < DIMN; ++i) {
-      phase += mom[i] * xg[i];
+    for (Long index = 0; index < geo.local_volume(); ++index) {
+      const Coordinate xl = geo.coordinate_from_index(index);
+      const Coordinate xg = geo.coordinate_g_from_l(xl);
+      double phase = 0.0;
+      for (Int i = 0; i < DIMN; ++i) {
+        phase += mom[i] * xg[i];
+      }
+      ff_h.get_elem(xl)(cs) = qpolar(1.0, phase);
     }
-    ff.get_elem(xl)(cs) = qpolar(1.0, phase);
-  }
+  });
 }
 
 void set_mom_src(Propagator4d& prop, const Geometry& geo_input,
@@ -324,6 +404,8 @@ void convert_wm_from_mspincolor(Propagator4d& prop_wm,
                                 const Propagator4d& prop_msc)
 {
   TIMER("convert_wm_from_mspincolor");
+  ensure_acc(prop_wm);
+  ensure_acc(prop_msc);
   const Geometry& geo = prop_msc.geo();
   prop_wm.init(geo);
   qassert(geo.is_only_local);
@@ -339,6 +421,8 @@ void convert_mspincolor_from_wm(Propagator4d& prop_msc,
                                 const Propagator4d& prop_wm)
 {
   TIMER("convert_mspincolor_from_wm");
+  ensure_acc(prop_msc);
+  ensure_acc(prop_wm);
   const Geometry& geo = prop_wm.geo();
   prop_msc.init(geo);
   qassert(geo.is_only_local);
@@ -355,6 +439,8 @@ void convert_wm_from_mspincolor(SelectedFieldT<WilsonMatrix>& prop_wm,
 {
   TIMER("convert_wm_from_mspincolor(s_prop)");
   qassert(prop_msc.multiplicity == 1);
+  ensure_acc(prop_wm);
+  ensure_acc(prop_msc);
   prop_wm.init(prop_msc.geo(), prop_msc.n_elems, 1);
   qacc_for(idx, prop_msc.n_elems, {
     WilsonMatrix& wm = prop_wm.get_elem(idx);
@@ -368,6 +454,8 @@ void convert_mspincolor_from_wm(SelectedFieldT<WilsonMatrix>& prop_msc,
 {
   TIMER("convert_mspincolor_from_wm(s_prop)");
   qassert(prop_wm.multiplicity == 1);
+  ensure_acc(prop_msc);
+  ensure_acc(prop_wm);
   prop_msc.init(prop_wm.geo(), prop_wm.n_elems, 1);
   qacc_for(idx, prop_wm.n_elems, {
     WilsonMatrix& msc = prop_msc.get_elem(idx);
@@ -381,6 +469,8 @@ void convert_wm_from_mspincolor(SelectedPointsT<WilsonMatrix>& prop_wm,
 {
   TIMER("convert_wm_from_mspincolor(sp_prop)");
   qassert(prop_msc.multiplicity == 1);
+  ensure_acc(prop_wm);
+  ensure_acc(prop_msc);
   prop_wm.init(prop_msc.n_points, 1, prop_msc.points_dist_type);
   qacc_for(idx, prop_msc.n_points, {
     WilsonMatrix& wm = prop_wm.get_elem(idx);
@@ -394,6 +484,8 @@ void convert_mspincolor_from_wm(SelectedPointsT<WilsonMatrix>& prop_msc,
 {
   TIMER("convert_mspincolor_from_wm(sp_prop)");
   qassert(prop_wm.multiplicity == 1);
+  ensure_acc(prop_msc);
+  ensure_acc(prop_wm);
   prop_msc.init(prop_wm.n_points, 1, prop_wm.points_dist_type);
   qacc_for(idx, prop_wm.n_points, {
     WilsonMatrix& msc = prop_msc.get_elem(idx);
@@ -435,13 +527,17 @@ void flip_tpbc_with_tslice(SelectedPointsT<WilsonMatrix>& ps_prop,
   qassert(ps_prop.n_points == (Long)psel.size());
   Int t_start, t_stop;
   set_t_range_flip_tpbc_with_tslice(t_start, t_stop, tslice_flip_tpbc, t_size);
-  qthread_for(idx, ps_prop.n_points, {
-    const Coordinate xg = psel[idx];
-    const Int t = xg[3];
-    qassert(t_size > t);
-    if (t_start <= t and t < t_stop) {
-      ps_prop.get_elem(idx) *= -1;
-    }
+  // Host-only in-place loop: preserve ps_prop's type and stage Cpu.
+  HostReadView<Coordinate> xgs_read(psel.xgs);
+  with_host_field(ps_prop, [&](SelectedPointsT<WilsonMatrix>& ps_prop_h) {
+    qthread_for(idx, ps_prop.n_points, {
+      const Coordinate xg = xgs_read[idx];
+      const Int t = xg[3];
+      qassert(t_size > t);
+      if (t_start <= t and t < t_stop) {
+        ps_prop_h.get_elem(idx) *= -1;
+      }
+    });
   });
 }
 
@@ -454,6 +550,7 @@ void flip_tpbc_with_tslice(SelectedFieldT<WilsonMatrix>& s_prop,
   }
   TIMER_VERBOSE("flip_tpbc_with_tslice(fsel)");
   qassert(s_prop.n_elems == (Long)fsel.n_elems);
+  ensure_acc(s_prop);
   const Geometry& geo = fsel.f_rank.geo();
   const Int t_size = geo.total_site()[3];
   Int t_start, t_stop;
@@ -474,21 +571,24 @@ void set_tslice_mom_src_fermion_field(FermionField4d& ff, const Int tslice,
 // ff need to be initialized beforehand
 {
   qassert(lmom[3] == 0);
-  const Geometry& geo = ff.geo();
-  const CoordinateD mom = lmom * lattice_mom_mult(geo);
-  set_zero(ff);
+  // Host-only fill: preserve ff's mem type and stage Cpu.
+  with_host_field(ff, [&](FermionField4d& ff_h) {
+    const Geometry& geo = ff_h.geo();
+    const CoordinateD mom = lmom * lattice_mom_mult(geo);
+    set_zero(ff_h);
 #pragma omp parallel for
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    const Coordinate xl = geo.coordinate_from_index(index);
-    const Coordinate xg = geo.coordinate_g_from_l(xl);
-    if (xg[3] == tslice) {
-      double phase = 0.0;
-      for (Int i = 0; i < DIMN; ++i) {
-        phase += mom[i] * xg[i];
+    for (Long index = 0; index < geo.local_volume(); ++index) {
+      const Coordinate xl = geo.coordinate_from_index(index);
+      const Coordinate xg = geo.coordinate_g_from_l(xl);
+      if (xg[3] == tslice) {
+        double phase = 0.0;
+        for (Int i = 0; i < DIMN; ++i) {
+          phase += mom[i] * xg[i];
+        }
+        ff_h.get_elem(xl)(cs) = qpolar(1.0, phase);
       }
-      ff.get_elem(xl)(cs) = qpolar(1.0, phase);
     }
-  }
+  });
 }
 
 void set_tslice_mom_src(Propagator4d& prop, const Geometry& geo_input,
@@ -510,19 +610,22 @@ void set_volume_src_fermion_field(FermionField4d& ff, const CoordinateD& lmom,
 // ff need to be initialized beforehand
 {
   qassert(lmom[3] == 0);
-  const Geometry& geo = ff.geo();
-  const CoordinateD mom = lmom * lattice_mom_mult(geo);
-  set_zero(ff);
+  // Host-only fill: preserve ff's mem type and stage Cpu.
+  with_host_field(ff, [&](FermionField4d& ff_h) {
+    const Geometry& geo = ff_h.geo();
+    const CoordinateD mom = lmom * lattice_mom_mult(geo);
+    set_zero(ff_h);
 #pragma omp parallel for
-  for (Long index = 0; index < geo.local_volume(); ++index) {
-    const Coordinate xl = geo.coordinate_from_index(index);
-    const Coordinate xg = geo.coordinate_g_from_l(xl);
-    double phase = 0.0;
-    for (Int i = 0; i < DIMN; ++i) {
-      phase += mom[i] * xg[i];
+    for (Long index = 0; index < geo.local_volume(); ++index) {
+      const Coordinate xl = geo.coordinate_from_index(index);
+      const Coordinate xg = geo.coordinate_g_from_l(xl);
+      double phase = 0.0;
+      for (Int i = 0; i < DIMN; ++i) {
+        phase += mom[i] * xg[i];
+      }
+      ff_h.get_elem(xl)(cs) = qpolar(1.0, phase);
     }
-    ff.get_elem(xl)(cs) = qpolar(1.0, phase);
-  }
+  });
 }
 
 void set_volume_src(Propagator4d& prop, const Geometry& geo_input,

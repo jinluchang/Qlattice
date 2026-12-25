@@ -4,6 +4,8 @@
 #include <qlat/selected-field.h>
 #include <qlat/selected-points.h>
 
+#include <optional>
+
 namespace qlat
 {  //
 
@@ -85,17 +87,30 @@ struct SelectedShufflePlan {
 Int get_multiplicity_from_selected_points(
     const std::vector<SelectedPointsT<Char>>& spc0_vec);
 
+// Destination memory policy for the typed shuffle executors.
+//
+// The shuffles are cheap data movement and preserve the source payload
+// memory type:
+// - an explicit `MemType::Cpu` or `MemType::Acc` destination is honored;
+// - the auto policy (std::nullopt, or any other value such as Both/Uvm/Comm)
+//   resolves to Acc only when every non-empty source is explicitly labeled
+//   Acc; a uniform explicit Cpu source or any mixed/legacy source resolves to
+//   Cpu.  No Uvm destination is ever selected.
+// Plan metadata is Cpu (CommAcc plan index tables are an internal
+// communication staging detail, not a destination policy).
 void shuffle_selected_points_char(
     std::vector<SelectedPointsT<Char>>& spc_vec,
     const std::vector<SelectedPointsT<Char>>& spc0_vec,
     const SelectedShufflePlan& ssp, const Int multiplicity = 0,
-    const bool reuse_dest = false, const MemType dest_mem_type = MemType::Uvm);
+    const bool reuse_dest = false,
+    const std::optional<MemType> dest_mem_type = std::nullopt);
 
 void shuffle_selected_points_back_char(
     std::vector<SelectedPointsT<Char>>& spc_vec,
     const std::vector<SelectedPointsT<Char>>& spc0_vec,
     const SelectedShufflePlan& ssp, const Int multiplicity = 0,
-    const bool reuse_dest = false, const MemType dest_mem_type = MemType::Uvm);
+    const bool reuse_dest = false,
+    const std::optional<MemType> dest_mem_type = std::nullopt);
 
 // -------------------
 
@@ -341,8 +356,16 @@ void shuffle_selected_field(SelectedPointsT<M>& sp,
   Qassert(ssp.num_selected_points_send == 1);
   Qassert(ssp.num_selected_points_recv == 1);
   SelectedPointsT<Char> spc;
-  const SelectedPointsT<Char> spc0(
-      sf0.as_selected_points().template as_type<Char>());
+  // Share sf0's payload slot so the auto destination policy sees the source
+  // memory type instead of the Cpu copy produced by as_selected_points().
+  SelectedPointsT<Char> spc0;
+  spc0.initialized = sf0.initialized;
+  spc0.points_dist_type = PointsDistType::Local;
+  const Int total_size = sf0.multiplicity * sizeof(M);
+  spc0.multiplicity = total_size / sizeof(Char);
+  Qassert(spc0.multiplicity * (Int)sizeof(Char) == total_size);
+  spc0.n_points = sf0.n_elems;
+  vector_share_cast(spc0.points, sf0.field);
   shuffle_selected_points_char(spc, spc0, ssp);
   qswap_cast(sp, spc);
 }

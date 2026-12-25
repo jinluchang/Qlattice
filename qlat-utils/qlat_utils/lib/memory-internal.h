@@ -12,6 +12,8 @@
 #include <limits>
 #include <map>
 #include <set>
+#include <stdexcept>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -124,6 +126,13 @@ struct API Memory {
   // True when p/p_acc are externally allocated and must never be freed by
   // qlat on the last MemoryView release.
   bool is_external_memory = false;
+  // Number of live explicit host views (pins) on this slot's storage.  Shared
+  // by every MemoryView handle of the slot and independent of ref_count.  Not
+  // atomic (same as ref_count and the bank): Python buffer pinning happens
+  // under the GIL and C++ callers must not concurrently change the type while
+  // pinning.  A positive count blocks any memory-type change or storage
+  // release (tagged BufferError).
+  Long view_count = 0;
   //
   // Empty bank record: allocates nothing and owns nothing.
   Memory() = default;
@@ -185,6 +194,7 @@ struct API Memory {
         mem_type(other.mem_type),
         alignment(other.alignment),
         is_external_memory(other.is_external_memory),
+        view_count(other.view_count),
         ref_count(other.ref_count)
   {
     other.reset_moved_from();
@@ -211,6 +221,7 @@ struct API Memory {
     std::swap(mem_type, other.mem_type);
     std::swap(alignment, other.alignment);
     std::swap(is_external_memory, other.is_external_memory);
+    std::swap(view_count, other.view_count);
     std::swap(ref_count, other.ref_count);
   }
   // Release owned storage (if any) and return to the empty default record.
@@ -225,6 +236,7 @@ struct API Memory {
   void clear_storage(const MemType target)
   {
     qassert(ref_count > 0);
+    assert_no_host_views("Memory::clear_storage");
     Memory fresh(0, target, 1);
     fresh.ref_count = ref_count;
     fresh.is_external_memory = is_external_memory;
@@ -249,11 +261,36 @@ struct API Memory {
     if (ref_count != 0) {
       return false;
     }
+    qassert(view_count == 0);
     clear();
     return true;
   }
   bool decrease_ref_count() { return release_ref(); }
   Long get_ref_count() const { return ref_count; }
+  //
+  // Host-view pin operations; MemoryView delegates here.
+  Long get_view_count() const { return view_count; }
+  void add_view()
+  {
+    qassert(ref_count > 0);
+    ++view_count;
+  }
+  void release_view()
+  {
+    qassert(ref_count > 0);
+    qassert(view_count > 0);
+    --view_count;
+  }
+  void assert_no_host_views(const char* operation) const
+  {
+    if (view_count > 0) {
+      throw std::runtime_error(ssprintf(
+          "BufferError: %s: cannot modify memory while %ld host view(s) are "
+          "active",
+          operation != NULL ? operation : "memory", view_count));
+    }
+  }
+  //
   bool is_owned() const { return ref_count > 0 and not is_external_memory; }
   bool is_external() const { return ref_count > 0 and is_external_memory; }
   bool is_empty() const { return ref_count == 0; }
@@ -452,6 +489,7 @@ struct API Memory {
     mem_type = get_default_mem_type();
     alignment = 1;
     is_external_memory = false;
+    view_count = 0;
     ref_count = 0;
   }
   // Memory-owned type conversion: storage operation only (no bank index, no
@@ -470,6 +508,12 @@ struct API Memory {
     }
     if (mem_type == target) {
       return;
+    }
+    if (view_count > 0) {
+      throw std::runtime_error(ssprintf(
+          "BufferError: Memory::set_mem_type: cannot change memory type from "
+          "%s to %s while %ld host view(s) are active",
+          show(mem_type).c_str(), show(target).c_str(), view_count));
     }
     if (size == 0) {
       qassert(not is_both_dual_mem_type(target) or

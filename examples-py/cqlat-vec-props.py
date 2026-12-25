@@ -271,6 +271,7 @@ assert err_noi == 0.0, err_noi
 q.json_results_append(
     f"cqlat-vec-props: save/load_gwu_noiP max err = {err_noi < 1e-12}"
 )
+del arr_a, arr_noi
 
 # --- load_gwu_link ----------------------------------------------------------
 # TODO: export a gwu link writer (save_gwu_link) so the file can be written
@@ -303,6 +304,7 @@ q.json_results_append(
     q.glb_sum(float(np.abs(arr_link).sum())),
     1e-8,
 )
+del arr_link
 
 # --- random_point_src -------------------------------------------------------
 p_rnd = q.Prop(geo)

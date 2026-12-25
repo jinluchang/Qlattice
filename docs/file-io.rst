@@ -142,7 +142,23 @@ container, and its ``view()`` returns the non-owning runtime-typed public-field
 the dtype component shape to the logical shape and derives leaf
 itemsize/format/byte strides, and its views accept host-accessible
 ``Cpu``/``Both``/``Uvm`` memory (other memory types raise tagged
-``ValueError: DataView: memory type must be Cpu, Both or Uvm; got ...``). Its
+``ValueError: DataView: memory type must be Cpu, Both or Uvm; got ...``).
+The process default memory type is now ``Cpu`` in all builds
+(``q_default_mem_type`` overridable with ``cpu``/``acc``/``uvm``/``comm``/
+``comm_acc`` and rejecting ``both``); ``LatData`` and its payloads are
+host-only ``Cpu`` (legacy non-``Cpu`` input is staged to ``Cpu``), while
+``Field``/``SelectedField``/``SelectedPoints`` payloads default to ``Cpu`` and
+selection metadata defaults to ``Both`` on CUDA/HIP (explicit ``Cpu`` on
+CPU-only builds); all expose
+``set_mem_type(str)``/``get_mem_type()``/``view_count``. A live view pins the
+shared slot: C++ field/selection assignment/move/init and selection
+share/replacement preflights reject only the release of the **last** reference
+to a viewed slot (tagged ``BufferError``), many Cython structural helpers check
+``get_view_count() > 0`` unconditionally, and ``LatData`` mutators always raise
+while ``view_count > 0``; in-place writes under a view remain allowed. Cheap
+copies preserve ``Both``/explicit ``Acc`` (GPU builds)/``Cpu`` and map legacy
+``Uvm``/``Comm``/``CommAcc`` to ``Cpu``; the selected-shuffle auto destination
+is ``Acc`` only for uniform explicit-``Acc`` non-empty sources else ``Cpu``. Its
 accessors and in-place mutator/kernel methods are removed, ``data_mut`` is null
 for a const-only/default view, and ``LatDataT<T>`` free arithmetic/``set_zero``
 are declared in installed ``lat-data-func.h`` (definitions in the private

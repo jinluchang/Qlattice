@@ -90,6 +90,12 @@ const CommPlan& get_comm_plan(const SetMarksField& set_marks_field,
 
 template <typename M>
 void refresh_expanded(FieldT<M>& f, const CommPlan& plan)
+// Refresh the expanded boundary of `f` from the other nodes while preserving
+// `f`'s memory type:
+// - Cpu/Uvm/Comm (host-accessible payload): host memcpy as before.
+// - Both: host memcpy on the Cpu side, then sync_to_acc().
+// - Acc/Acc-side CommAcc: pack/unpack through copy_mem between the Acc
+//   payload storage and the Cpu communication buffers.
 {
   const Long total_bytes =
       (plan.total_recv_size + plan.total_send_size) * sizeof(M);
@@ -98,13 +104,34 @@ void refresh_expanded(FieldT<M>& f, const CommPlan& plan)
   }
   TIMER_FLOPS("refresh_expanded");
   timer.flops += total_bytes / 2;
+  const MemType mem_type = f.field.get_mem_type();
+  const bool host_accessible =
+      field_memory_detail::is_host_accessible_payload(mem_type);
+  const bool both_dual = is_both_dual_mem_type(mem_type);
+  if (host_accessible and both_dual) {
+    f.sync_to_cpu();
+  }
   vector<M> send_buffer(plan.total_send_size, MemType::Comm);
   vector<M> recv_buffer(plan.total_recv_size, MemType::Comm);
+  if (host_accessible) {
 #pragma omp parallel for
-  for (Long i = 0; i < (Long)plan.send_pack_infos.size(); ++i) {
-    const CommPackInfo& cpi = plan.send_pack_infos[i];
-    memcpy(&send_buffer[cpi.buffer_idx], &f.get_elem_offset(cpi.offset),
-           cpi.size * sizeof(M));
+    for (Long i = 0; i < (Long)plan.send_pack_infos.size(); ++i) {
+      const CommPackInfo& cpi = plan.send_pack_infos[i];
+      memcpy(&send_buffer[cpi.buffer_idx], &f.get_elem_offset(cpi.offset),
+             cpi.size * sizeof(M));
+    }
+  } else {
+#ifdef QLAT_USE_ACC
+    char* const f_acc = (char*)f.field.data_acc();
+    qassert(f_acc != NULL);
+#pragma omp parallel for
+    for (Long i = 0; i < (Long)plan.send_pack_infos.size(); ++i) {
+      const CommPackInfo& cpi = plan.send_pack_infos[i];
+      copy_mem(&send_buffer[cpi.buffer_idx], MemType::Comm,
+               f_acc + (Long)cpi.offset * (Long)sizeof(M), MemType::Acc,
+               (Long)cpi.size * (Long)sizeof(M));
+    }
+#endif
   }
   {
     SYNC_NODE();
@@ -129,11 +156,28 @@ void refresh_expanded(FieldT<M>& f, const CommPlan& plan)
     mpi_waitall(reqs);
     SYNC_NODE();
   }
+  if (host_accessible) {
 #pragma omp parallel for
-  for (Long i = 0; i < (Long)plan.recv_pack_infos.size(); ++i) {
-    const CommPackInfo& cpi = plan.recv_pack_infos[i];
-    memcpy(&f.get_elem_offset(cpi.offset), &recv_buffer[cpi.buffer_idx],
-           cpi.size * sizeof(M));
+    for (Long i = 0; i < (Long)plan.recv_pack_infos.size(); ++i) {
+      const CommPackInfo& cpi = plan.recv_pack_infos[i];
+      memcpy(&f.get_elem_offset(cpi.offset), &recv_buffer[cpi.buffer_idx],
+             cpi.size * sizeof(M));
+    }
+    if (both_dual) {
+      f.sync_to_acc();
+    }
+  } else {
+#ifdef QLAT_USE_ACC
+    char* const f_acc = (char*)f.field.data_acc();
+    qassert(f_acc != NULL);
+#pragma omp parallel for
+    for (Long i = 0; i < (Long)plan.recv_pack_infos.size(); ++i) {
+      const CommPackInfo& cpi = plan.recv_pack_infos[i];
+      copy_mem(f_acc + (Long)cpi.offset * (Long)sizeof(M), MemType::Acc,
+               &recv_buffer[cpi.buffer_idx], MemType::Comm,
+               (Long)cpi.size * (Long)sizeof(M));
+    }
+#endif
   }
 }
 
@@ -169,11 +213,11 @@ void refresh_expanded_1(FieldT<M>& f)
 
 #define QLAT_EXTERN_TEMPLATE(TYPENAME)                              \
                                                                     \
-  QLAT_EXTERN template void refresh_expanded(FieldT<TYPENAME>& f,    \
+  QLAT_EXTERN template void refresh_expanded(FieldT<TYPENAME>& f,   \
                                              const CommPlan& plan); \
                                                                     \
   QLAT_EXTERN template void refresh_expanded(                       \
-      FieldT<TYPENAME>& f, const SetMarksField& set_marks_field,     \
+      FieldT<TYPENAME>& f, const SetMarksField& set_marks_field,    \
       const std::string& tag);                                      \
                                                                     \
   QLAT_EXTERN template void refresh_expanded_1(FieldT<TYPENAME>& f)

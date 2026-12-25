@@ -15,6 +15,7 @@
 #include <mpi.h>
 
 #include <type_traits>
+#include <utility>
 
 namespace qlat
 {  //
@@ -262,18 +263,129 @@ Int glb_min(Vector<M> recvbuf, const Vector<M>& sendbuf)
   return mpi_allreduce(sendbuf, recvbuf, MPI_MIN, get_comm());
 }
 
+namespace mpi_memory_detail
+{  //
+
+inline bool is_host_accessible_collective(const MemType mem_type)
+// Host collectives need host-accessible payload bytes.  On CPU-only builds
+// every payload lives in host memory even if an explicit Acc label was
+// requested.
+{
+#ifdef QLAT_USE_ACC
+  return is_host_accessible(mem_type);
+#else
+  (void)mem_type;
+  return true;
+#endif
+}
+
+template <typename T, typename = void>
+struct has_memory_view_and_mem_type : std::false_type {
+};
+
+template <typename T>
+struct has_memory_view_and_mem_type<
+    T, std::void_t<decltype(std::declval<T&>().memory_view),
+                   decltype(std::declval<const T&>().get_mem_type())>>
+    : std::true_type {
+};
+
+template <typename T>
+Long get_memory_view_bytes(const T& xx)
+{
+  if (xx.memory_view.memory_index < 0) {
+    return 0;
+  }
+  return xx.memory_view.get_slot_size();
+}
+
+template <typename T, typename Fn>
+Int with_collective_bytes(T& xx, Fn&& fn)
+// Run a host-only collective over the raw payload bytes of a container that
+// carries a MemoryView (vector/box), preserving its memory type:
+// - Cpu/Uvm/Comm: run directly on the host storage
+// - Both: sync_to_cpu(), run on the host side, sync_to_acc()
+// - Acc/Acc-side CommAcc: stage through an owned Cpu byte buffer and copy back
+{
+  const Long bytes = get_memory_view_bytes(xx);
+  const MemType mem_type = xx.get_mem_type();
+  if (is_host_accessible_collective(mem_type)) {
+    const bool both_dual = is_both_dual_mem_type(mem_type);
+    if (both_dual) {
+      xx.memory_view.sync_to_cpu();
+    }
+    void* const p = xx.memory_view.get_storage_p();
+    Vector<Char> vec((Char*)p, bytes);
+    const Int ret = fn(vec);
+    if (both_dual) {
+      xx.memory_view.sync_to_acc();
+    }
+    return ret;
+  }
+#ifdef QLAT_USE_ACC
+  void* const acc_p = xx.memory_view.get_p_acc();
+  qassert(acc_p != NULL or bytes == 0);
+  vector<Char> cpu_buf;
+  cpu_buf.resize(bytes, MemType::Cpu);
+  if (bytes != 0) {
+    copy_mem(cpu_buf.data(), MemType::Cpu, acc_p, MemType::Acc, bytes);
+  }
+  Vector<Char> vec(cpu_buf.data(), bytes);
+  const Int ret = fn(vec);
+  if (bytes != 0) {
+    copy_mem(acc_p, MemType::Acc, cpu_buf.data(), MemType::Cpu, bytes);
+  }
+  return ret;
+#else
+  (void)fn;
+  return -1;
+#endif
+}
+
+template <typename E>
+Int glb_collective_raw(const Vector<E>& vec, const MPI_Op op)
+{
+  vector<E> tmp_vec(vec.size(), MemType::Comm);
+  vector<E> tmp2_vec(vec.size(), MemType::Comm);
+  assign(tmp_vec, vec);
+  const Int ret =
+      mpi_allreduce(get_data(tmp_vec), get_data(tmp2_vec), op, get_comm());
+  assign(vec, tmp2_vec);
+  return ret;
+}
+
+template <typename E, typename T>
+Int glb_collective_memory_view(T& xx, const MPI_Op op)
+{
+  using M = typename IsGetDataType<T>::DataType;
+  static_assert(sizeof(M) % sizeof(E) == 0, "glb_collective_memory_view");
+  const Long bytes = get_memory_view_bytes(xx);
+  qassert(bytes % (Long)sizeof(E) == 0);
+  const Long n_E = bytes / (Long)sizeof(E);
+  return with_collective_bytes(xx, [&](Vector<Char> bvec) {
+    return glb_collective_raw<E>(Vector<E>((E*)bvec.data(), n_E), op);
+  });
+}
+
+}  // namespace mpi_memory_detail
+
 template <typename T, QLAT_ENABLE_IF(is_get_data_type<T>())>
 Int glb_sum_in_place(T& xx)
 {
   TIMER("glb_sum(T&xx)");
   using E = typename IsDataVectorType<T>::ElementaryType;
-  Vector<E> vec = get_data_in_elementary_type(xx);
-  vector<E> tmp_vec(vec.size(), MemType::Comm);
-  vector<E> tmp2_vec(vec.size(), MemType::Comm);
-  assign(tmp_vec, vec);
-  const Int ret = glb_sum(get_data(tmp2_vec), get_data(tmp_vec));
-  assign(vec, tmp2_vec);
-  return ret;
+  if constexpr (mpi_memory_detail::has_memory_view_and_mem_type<T>::value) {
+    return mpi_memory_detail::glb_collective_memory_view<E>(
+        xx, std::is_same_v<E, Char> ? MPI_BXOR : MPI_SUM);
+  } else {
+    Vector<E> vec = get_data_in_elementary_type(xx);
+    vector<E> tmp_vec(vec.size(), MemType::Comm);
+    vector<E> tmp2_vec(vec.size(), MemType::Comm);
+    assign(tmp_vec, vec);
+    const Int ret = glb_sum(get_data(tmp2_vec), get_data(tmp_vec));
+    assign(vec, tmp2_vec);
+    return ret;
+  }
 }
 
 template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>())>
@@ -300,13 +412,17 @@ Int glb_max(T& xx)
 {
   TIMER("glb_max(T&xx)");
   using E = typename IsDataVectorType<T>::ElementaryType;
-  Vector<E> vec = get_data_in_elementary_type(xx);
-  vector<E> tmp_vec(vec.size(), MemType::Comm);
-  vector<E> tmp2_vec(vec.size(), MemType::Comm);
-  assign(tmp_vec, vec);
-  const Int ret = glb_max(get_data(tmp2_vec), get_data(tmp_vec));
-  assign(vec, tmp2_vec);
-  return ret;
+  if constexpr (mpi_memory_detail::has_memory_view_and_mem_type<T>::value) {
+    return mpi_memory_detail::glb_collective_memory_view<E>(xx, MPI_MAX);
+  } else {
+    Vector<E> vec = get_data_in_elementary_type(xx);
+    vector<E> tmp_vec(vec.size(), MemType::Comm);
+    vector<E> tmp2_vec(vec.size(), MemType::Comm);
+    assign(tmp_vec, vec);
+    const Int ret = glb_max(get_data(tmp2_vec), get_data(tmp_vec));
+    assign(vec, tmp2_vec);
+    return ret;
+  }
 }
 
 template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>())>
@@ -331,13 +447,17 @@ Int glb_min(T& xx)
 {
   TIMER("glb_min(T&xx)");
   using E = typename IsDataVectorType<T>::ElementaryType;
-  Vector<E> vec = get_data_in_elementary_type(xx);
-  vector<E> tmp_vec(vec.size(), MemType::Comm);
-  vector<E> tmp2_vec(vec.size(), MemType::Comm);
-  assign(tmp_vec, vec);
-  const Int ret = glb_min(get_data(tmp2_vec), get_data(tmp_vec));
-  assign(vec, tmp2_vec);
-  return ret;
+  if constexpr (mpi_memory_detail::has_memory_view_and_mem_type<T>::value) {
+    return mpi_memory_detail::glb_collective_memory_view<E>(xx, MPI_MIN);
+  } else {
+    Vector<E> vec = get_data_in_elementary_type(xx);
+    vector<E> tmp_vec(vec.size(), MemType::Comm);
+    vector<E> tmp2_vec(vec.size(), MemType::Comm);
+    assign(tmp_vec, vec);
+    const Int ret = glb_min(get_data(tmp2_vec), get_data(tmp_vec));
+    assign(vec, tmp2_vec);
+    return ret;
+  }
 }
 
 template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>())>
@@ -366,8 +486,13 @@ Int bcast(Vector<Char> recv, const Int root = 0);
 template <typename T, QLAT_ENABLE_IF(is_get_data_type<T>())>
 Int bcast(T& xx, const Int root = 0)
 {
-  Vector<Char> vec = get_data_char(xx);
-  return bcast(vec, root);
+  if constexpr (mpi_memory_detail::has_memory_view_and_mem_type<T>::value) {
+    return mpi_memory_detail::with_collective_bytes(
+        xx, [&](Vector<Char> vec) { return bcast(vec, root); });
+  } else {
+    Vector<Char> vec = get_data_char(xx);
+    return bcast(vec, root);
+  }
 }
 
 template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>())>
@@ -405,8 +530,9 @@ Int bcast(vector<M>& recv, const Int root = 0)
   // freshly owned vector of the same memory type.  This keeps bcast safe for
   // a recv payload that is shared with another handle (e.g. a type-erased
   // handle) and never requires recv itself to satisfy can_write_memory().
-  const MemType mem_type =
-      recv.get_memory_index() >= 0 ? recv.get_mem_type() : get_default_mem_type();
+  const MemType mem_type = recv.get_memory_index() >= 0
+                               ? recv.get_mem_type()
+                               : get_default_mem_type();
   vector<M> buffer(size, MemType::Comm);
   if (get_id_node() == root) {
     buffer = recv;
@@ -482,7 +608,12 @@ Int bcast_any(T& xx, const bool b)
 // bcast to all nodes from any node if `b == true`.
 // `glb_any(b)` should be `true`, otherwise will return `-1`.
 {
-  return bcast_any(get_data_char(xx), b);
+  if constexpr (mpi_memory_detail::has_memory_view_and_mem_type<T>::value) {
+    return mpi_memory_detail::with_collective_bytes(
+        xx, [&](Vector<Char> vec) { return bcast_any(vec, b); });
+  } else {
+    return bcast_any(get_data_char(xx), b);
+  }
 }
 
 template <typename M, QLAT_ENABLE_IF(is_data_value_type<M>())>

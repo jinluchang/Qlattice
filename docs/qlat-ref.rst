@@ -15,8 +15,8 @@ attribute of `nixpkgs/q-pkgs.nix` and part of the `qlat-jhub-env` /
 `./scripts/qlat-ref.sh`.
 
 Its tests are a standard-library `unittest` suite in `qlat-ref/tests/` (not
-log-comparison examples): **423 qlat-free tests in 16 test modules**, needing
-only `numpy`.  All 423 run by default (**0 skipped, 0 xfailed; 226 subtests**);
+log-comparison examples): **444 qlat-free tests in 17 test modules**, needing
+only `numpy`.  All 444 run by default (**0 skipped, 0 xfailed; 423 subtests**);
 the 18 former slow multi-trajectory tests run with reduced trajectory counts,
 and the packaging tests fail hard if `meson.build` is missing rather than
 skipping.  They run fastest under pytest + pytest-xdist, which ship in the Nix
@@ -33,9 +33,10 @@ requirement stays `numpy` alone::
 setting the other packages use — so a module's tests share one interpreter and
 the failures stay grouped by file.
 
-In the fresh task-130 default Nix environment the default xdist run reports
-**41.74 s**; serial mode (`pytest -n 0` or `unittest discover`) remains
-supported.
+In the final memory-policy build-7 direct suite the default xdist run reports
+**444 passed, 423 subtests** (40.76 s default, 41.15 s cudasupport); the
+earlier fresh task-130 default Nix environment reported **41.74 s**.  Serial
+mode (`pytest -n 0` or `unittest discover`) remains supported.
 
 The cross-checks against a live `qlat` no longer live here: they are in
 `qlat/tests/test_ref_parity.py` (numerical parity) and
