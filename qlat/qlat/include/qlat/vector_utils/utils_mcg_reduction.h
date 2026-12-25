@@ -496,7 +496,7 @@ struct MSCGTypedReduction {
     const Int storage_rhs = mrh / channels;
     mscg_trace_selection("reduction_finish", active, storage_rhs);
     Acc* values = host.data();
-
+//
 #ifdef QLAT_USE_ACC
     {
       TIMERC("mcg reduction local completion");
