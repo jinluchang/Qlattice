@@ -1964,15 +1964,28 @@ void save_gwu_noiP(const char* filename, Propagator4dT<Td>& prop)
   qlat::FieldM<qlat::ComplexD, 1> noi;
   noi.init(prop.geo());
   qlat::set_zero(noi);
+  qlat::FieldT<qlat::ComplexD>& noi_base = noi;
+  // Dual path preserving the I/O contract: read the source in place (no
+  // ensure_acc on prop, so its memory type is unchanged), run the loop as a
+  // device kernel only when prop is device-accessible, and stage the local
+  // scratch field back to Cpu before the host save_gwu_noi I/O call.
+  const MemType prop_mem_type = prop.get_mem_type();
+  const MemType prop_eff_mem_type = qlat::get_eff_mem_type(prop_mem_type);
+  if (prop_eff_mem_type != MemType::Cpu) {
+    qlat::ensure_acc(noi_base);
+  }
+  if (is_both_dual_mem_type(prop_mem_type)) {
+    prop.sync_to_acc();
+  }
   //
   const long noden = prop.geo().local_volume();
-  qthread_for(index, noden, {
+  qmem_for(index, noden, prop_mem_type, {
     qlat::WilsonMatrixT<Td>& src = prop.get_elem_offset(index);
     double sum = 0.0;
     for (Int d1 = 0; d1 < 12; d1++)
       for (Int d0 = 0; d0 < 12; d0++) {
-        sum += std::fabs(src(d1, d0).real());
-        sum += std::fabs(src(d1, d0).imag());
+        sum += std::abs(src(d1, d0).real());
+        sum += std::abs(src(d1, d0).imag());
       }
     qlat::ComplexD phase = qlat::ComplexD(src(0, 0).real(), src(0, 0).imag());
     //
@@ -1980,6 +1993,7 @@ void save_gwu_noiP(const char* filename, Propagator4dT<Td>& prop)
       noi.get_elem_offset(index) = 1.0 * phase;
     }
   });
+  qlat::ensure_cpu(noi_base);
   //
   save_gwu_noi(filename, noi);
   ///////load_gwu_prop(filename,prop,io_use,false);

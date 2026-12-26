@@ -240,7 +240,7 @@ inline void prop_complex_scalar_invert(ComplexScalerField& csf,
   csf *= 1.0 / geo.total_volume();
 }
 
-inline RealD acosh(const RealD x)
+qacc RealD acosh(const RealD x)
 {
   return std::log(x + std::sqrt(x + 1.0) * std::sqrt(x - 1.0));
 }
@@ -362,49 +362,55 @@ void prop_mom_spin_propagator4d(SpinPropagator4dT<T>& sp4d, const RealD mass,
   TIMER("prop_mom_spin_propagator4d");
   const Geometry& geo = sp4d.geo();
   FieldT<SpinMatrixT<T>>& sp4d_base = sp4d;
-  with_host_field(sp4d_base, [&](FieldT<SpinMatrixT<T>>& sp4d_h) {
-    qthread_for(index, geo.local_volume(), {
-      Coordinate kl = geo.coordinate_from_index(index);
-      Coordinate kg = geo.coordinate_g_from_l(kl);
-      array<RealD, DIMN> kk, ks;
-      RealD p2 = 0.0;
-      RealD wp = 1.0 - m5;
-      SpinMatrixT<T> pg;
-      set_zero(pg);
-      for (Int i = 0; i < DIMN; ++i) {
-        Coordinate total_site = geo.total_site();
-        kg[i] = smod(kg[i], total_site[i]);
-        kk[i] = 2.0 * PI * (kg[i] + momtwist[i]) / (RealD)total_site[i];
-        ks[i] = sin(kk[i]);
-        pg += SpinMatrixConstantsT<T>::get_cps_gamma(i) * (ComplexT<T>)ks[i];
-        p2 += sqr(ks[i]);
-        wp += 2.0 * sqr(sin(kk[i] / 2.0));
-      }
-      const RealD calpha = (1.0 + sqr(wp) + p2) / 2.0 / wp;
-      const RealD alpha = acosh(calpha);
-      const RealD lwa = 1.0 - wp * exp(-alpha);
-      SpinMatrixT<T> m;
-      set_unit(m, mass * lwa);
-      SpinMatrixT<T> ipgm = pg;
-      ipgm *= (ComplexT<T>)(-ii);
-      ipgm += m;
-      ipgm *= lwa / (p2 + sqr(mass * lwa));
-      if (1.0e-10 > p2 && 1.0e-10 > lwa) {
-        // if (0.0 != qnorm(ipgm)) {
-        //   Display(cname, fname, "kg = %s\n", show(kg).c_str());
-        //   Display(cname, fname, "p2         = %13.5E\n", p2);
-        //   Display(cname, fname, "wp         = %13.5E\n", wp);
-        //   Display(cname, fname, "alpha      = %13.5E\n", alpha);
-        //   Display(cname, fname, "lwa        = %13.5E\n", lwa);
-        //   Display(cname, fname, "qnorm(ipgm) = %13.5E\n", qnorm(ipgm));
-        // }
-        set_zero(sp4d_h.get_elem(kl));
-        continue;
-      }
-      ipgm *= sp4d_h.get_elem(kl);
-      sp4d_h.get_elem(kl) = ipgm;
-    });
-  });
+  ensure_acc(sp4d_base);
+  // In-place kernel: on a dual Both target make the Acc side current before
+  // the read-modify-write, as other qacc compute ops do for Both inputs.
+  if (is_both_dual_mem_type(sp4d_base.get_mem_type())) {
+    sp4d_base.sync_to_acc();
+  }
+  const Coordinate total_site = geo.total_site();
+  const array<SpinMatrixT<T>, 4> cps_gammas =
+      SpinMatrixConstantsT<T>::get_cps_gammas();
+  qacc_for(index, geo.local_volume(), {
+    const Coordinate kl = geo.coordinate_from_index(index);
+    Coordinate kg = geo.coordinate_g_from_l(kl);
+    array<RealD, DIMN> kk, ks;
+    RealD p2 = 0.0;
+    RealD wp = 1.0 - m5;
+    SpinMatrixT<T> pg;
+    set_zero(pg);
+    for (Int i = 0; i < DIMN; ++i) {
+      kg[i] = smod(kg[i], total_site[i]);
+      kk[i] = 2.0 * PI * (kg[i] + momtwist[i]) / (RealD)total_site[i];
+      ks[i] = std::sin(kk[i]);
+      pg += cps_gammas[i] * (ComplexT<T>)ks[i];
+      p2 += sqr(ks[i]);
+      wp += 2.0 * sqr(std::sin(kk[i] / 2.0));
+    }
+    const RealD calpha = (1.0 + sqr(wp) + p2) / 2.0 / wp;
+    const RealD alpha = acosh(calpha);
+    const RealD lwa = 1.0 - wp * std::exp(-alpha);
+    SpinMatrixT<T> m;
+    set_unit(m, mass * lwa);
+    SpinMatrixT<T> ipgm = pg;
+    ipgm *= ComplexT<T>(0.0, -1.0);
+    ipgm += m;
+    ipgm *= lwa / (p2 + sqr(mass * lwa));
+    if (1.0e-10 > p2 && 1.0e-10 > lwa) {
+      // if (0.0 != qnorm(ipgm)) {
+      //   Display(cname, fname, "kg = %s\n", show(kg).c_str());
+      //   Display(cname, fname, "p2         = %13.5E\n", p2);
+      //   Display(cname, fname, "wp         = %13.5E\n", wp);
+      //   Display(cname, fname, "alpha      = %13.5E\n", alpha);
+      //   Display(cname, fname, "lwa        = %13.5E\n", lwa);
+      //   Display(cname, fname, "qnorm(ipgm) = %13.5E\n", qnorm(ipgm));
+      // }
+      set_zero(sp4d_base.get_elem(kl));
+      qacc_continue;
+    }
+    ipgm *= sp4d_base.get_elem(kl);
+    sp4d_base.get_elem(kl) = ipgm;
+  }) sync_after_write(sp4d_base.field, MemType::Acc);
 }
 
 template <typename T>

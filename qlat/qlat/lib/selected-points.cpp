@@ -286,23 +286,30 @@ crc32_t crc32_par(const PointsSelection& psel)
   return crc32_par(get_data_const(xgs_cpu));
 }
 
-void set_sqrt_field(SelectedPointsT<RealD>& sp, const SelectedPointsT<RealD>& sp1)
+void set_sqrt_field(SelectedPointsT<RealD>& sp,
+                    const SelectedPointsT<RealD>& sp1)
 {
   TIMER("set_sqrt_field(sp,sp1)");
+  // Compute op: convert read-only operands/in-place targets to Acc on CUDA/HIP
+  // (no-op on CPU-only builds) and produce an Acc output.
+  ensure_acc(sp1);
+  ensure_acc(sp);
+  if (is_both_dual_mem_type(sp1.get_mem_type())) {
+    sp1.sync_to_acc();
+  }
   const Long n_points = sp1.n_points;
   const Int multiplicity = sp1.multiplicity;
   sp.init(n_points, multiplicity, sp1.points_dist_type);
-  // Host-only op: preserve container memory types and stage Cpu.
-  HostFieldRead<SelectedPointsT<RealD>> sp1_view(sp1);
-  with_host_field(sp, [&](SelectedPointsT<RealD>& sp_host) {
-    qthread_for(idx, n_points, {
-      const ConstVector<RealD> spv1 = sp1_view.get().get_elems_const(idx);
-      Vector<RealD> spv = sp_host.get_elems(idx);
-      for (Int m = 0; m < multiplicity; ++m) {
-        spv[m] = std::sqrt(spv1[m]);
-      }
-    });
+  qacc_for(idx, n_points, {
+    const ConstVector<RealD> spv1 = sp1.get_elems_const(idx);
+    Vector<RealD> spv = sp.get_elems(idx);
+    for (Int m = 0; m < multiplicity; ++m) {
+      spv[m] = std::sqrt(spv1[m]);
+    }
   });
+  if (is_both_dual_mem_type(sp.get_mem_type())) {
+    sync_after_write(sp.points, MemType::Acc);
+  }
 }
 
 }  // namespace qlat
