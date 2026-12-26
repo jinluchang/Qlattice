@@ -14,7 +14,7 @@ namespace qlat
 
 inline void write_corr_zero(corr_dat<Ftype>& res,
                             qlat::vector_gpu<Complexq>& FFT_data,
-                            std::vector<bool>& Bsite, std::vector<long>& Zsite,
+                            std::vector<bool>& Bsite, std::vector<Long>& Zsite,
                             const int nt, const int nread)
 {
   ////qmessage("write data %d \n", int(off));
@@ -114,7 +114,7 @@ int main(int argc, char* argv[])
       momT[t][3] = t;
     }
     std::vector<bool> Bsite;
-    std::vector<long> Zsite;
+    std::vector<Long> Zsite;
     mdat.get_mom_pos(momT, Bsite, Zsite);
     //
     fft_desc_basic fd(geo);
