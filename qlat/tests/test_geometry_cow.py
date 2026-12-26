@@ -298,7 +298,9 @@ def find_cxx():
     # so the test object has the same ABI as libqlat.  GCC and Clang mangle
     # the bool NTTP of Field<T, true> differently, and QLAT_USE_ACC changes the
     # MemoryView/layout, so a Clang-built library needs Clang and a CUDA/HIP
-    # library needs its NVCC.py wrapper.
+    # library needs its NVCC.py wrapper.  MPI include flags are added
+    # separately by find_mpi_compile_flags(), so a plain CXX wrapper still
+    # finds mpi.h.
     compiler = _resolve_cxx_command(os.environ.get("CXX"))
     if compiler is not None:
         return compiler
@@ -377,6 +379,160 @@ def find_eigen_include_dirs():
                 return [path]
     return []
 
+def _parse_mpi_compile_flags(output, compile_only):
+    """Extract compiler options from an MPI compiler-wrapper probe output."""
+    try:
+        tokens = shlex.split(output)
+    except ValueError:
+        return []
+    flags = []
+    value_options = (
+        "-I",
+        "-isystem",
+        "-idirafter",
+        "-include",
+        "-imacros",
+        "-D",
+        "-U",
+    )
+    compile_prefixes = ("-I", "-isystem", "-idirafter", "-D", "-U", "-pthread")
+    i = 0
+    while i < len(tokens):
+        token = tokens[i]
+        if token in value_options and i + 1 < len(tokens):
+            value = tokens[i + 1]
+            if not compile_only or token in (
+                "-I",
+                "-isystem",
+                "-idirafter",
+                "-D",
+                "-U",
+            ):
+                if token == "-I":
+                    flags.append(f"-I{value}")
+                else:
+                    flags.extend([token, value])
+            i += 2
+            continue
+        if token.startswith("-") and (
+            not compile_only or token.startswith(compile_prefixes)
+        ):
+            flags.append(token)
+        i += 1
+    if not any(flag.startswith(("-I", "-isystem")) for flag in flags):
+        return []
+    return flags
+
+def _mpi_wrapper_candidates():
+    """Return MPI compiler-wrapper command prefixes to probe."""
+    candidates = []
+    mpicxx = _resolve_cxx_command(os.environ.get("MPICXX"))
+    if mpicxx is not None:
+        candidates.append(mpicxx)
+    cxx = _resolve_cxx_command(os.environ.get("CXX"))
+    if cxx is not None and "mpi" in os.path.basename(cxx[0]).lower():
+        candidates.append(cxx)
+    for name in ("mpicxx", "mpic++"):
+        path = shutil.which(name)
+        if path is not None:
+            command = _resolve_cxx_command(path)
+            if command is not None:
+                candidates.append(command)
+    unique = []
+    for command in candidates:
+        if command not in unique:
+            unique.append(command)
+    return unique
+
+def _mpi_wrapper_compile_flags(command):
+    """Return compile flags reported by one MPI wrapper (or [])."""
+    for option in ("--showme:compile", "-show"):
+        try:
+            result = subprocess.run(
+                command + [option],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return []
+        if result.returncode != 0:
+            continue
+        flags = _parse_mpi_compile_flags(
+            result.stdout, compile_only=option != "--showme:compile"
+        )
+        if flags:
+            return flags
+    return []
+
+def _pkg_config_mpi_flags():
+    """Return MPI include flags from pkg-config, if it has an MPI package."""
+    for package in ("ompi", "mpi", "mpich"):
+        try:
+            result = subprocess.run(
+                ["pkg-config", "--cflags-only-I", package],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return []
+        if result.returncode != 0:
+            continue
+        flags = _parse_mpi_compile_flags(result.stdout, compile_only=True)
+        if flags:
+            return flags
+    return []
+
+def _fallback_mpi_include_flags():
+    """Return -I flags for well-known MPI header directories."""
+    candidates = []
+    for env_name in ("MPI_HOME", "MPI_PREFIX", "OPAL_PREFIX"):
+        prefix = os.environ.get(env_name)
+        if prefix:
+            candidates.append(os.path.join(prefix, "include"))
+    candidates += [
+        "/usr/include",
+        "/usr/include/mpich",
+        "/usr/include/mpi",
+        "/usr/local/include",
+        "/opt/homebrew/include",
+        "/opt/homebrew/opt/open-mpi/include",
+        "/usr/local/opt/open-mpi/include",
+        "/opt/local/include",
+    ]
+    candidates += sorted(glob.glob("/usr/lib/*/openmpi/include"))
+    candidates += sorted(glob.glob("/nix/store/*-openmpi-*/include"))
+    for path in candidates:
+        if os.path.isfile(os.path.join(path, "mpi.h")):
+            return [f"-I{path}"]
+    return []
+
+def find_mpi_compile_flags():
+    """Return compile flags that put the MPI headers on the include path.\n
+    The flags come from the MPI C++ wrapper set by the build (``MPICXX`` /
+    ``MPICXX.sh``) or from ``mpicxx`` on PATH, even when ``CXX`` is a plain
+    compiler wrapper.  Probe ``--showme:compile`` first and ``-show`` second.
+    If no wrapper can be probed, fall back to pkg-config and to well-known
+    include locations so no test is skipped when MPI headers are present.
+    """
+    for command in _mpi_wrapper_candidates():
+        flags = _mpi_wrapper_compile_flags(command)
+        if flags:
+            unique = []
+            for flag in flags:
+                if flag not in unique:
+                    unique.append(flag)
+            return unique
+    flags = _pkg_config_mpi_flags()
+    if flags:
+        unique = []
+        for flag in flags:
+            if flag not in unique:
+                unique.append(flag)
+        return unique
+    return _fallback_mpi_include_flags()
+
 class TestGeometryCowCppContract(unittest.TestCase):
     """Compile and run the direct C++ Geometry COW contract checks."""
 
@@ -404,6 +560,7 @@ class TestGeometryCowCppContract(unittest.TestCase):
             ]
             compile_command += [f"-I{d}" for d in include_dirs]
             compile_command += [f"-I{d}" for d in find_eigen_include_dirs()]
+            compile_command += find_mpi_compile_flags()
             compile_command += [CPP_SOURCE]
             compile_command += [f"-L{d}" for d in lib_dirs]
             compile_command += [f"-Wl,-rpath,{d}" for d in lib_dirs]

@@ -18,6 +18,7 @@ from .test_geometry_cow import (
     find_cxx,
     find_eigen_include_dirs,
     find_include_and_lib_dirs,
+    find_mpi_compile_flags,
 )
 
 CPP_SOURCE = os.path.join(
@@ -257,6 +258,7 @@ class TestFftCppContract(unittest.TestCase):
                 "-fno-strict-aliasing",
             ]
             command += [f"-I{d}" for d in include_dirs]
+            command += find_mpi_compile_flags()
             command += [CPP_SOURCE]
             command += [f"-L{d}" for d in lib_dirs]
             command += [f"-Wl,-rpath,{d}" for d in lib_dirs]
