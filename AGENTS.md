@@ -2391,3 +2391,18 @@ that contains math in headless chromium and reports the failing expressions.
 - Keep unrelated changes out of the same commit; a large change that spans
   several concerns is easier to review as one commit per concern.
 - The working tree must be clean and the tests must pass before committing.
+- **ALWAYS cancel old GitHub Actions CI runs before pushing.** List the active
+  (`queued`/`in_progress`) runs for the branch and target repository you are
+  about to push to, cancel each one, and verify that it is cancelled before
+  pushing. Old runs consume scarce hosted runners — especially macOS-arm64 —
+  and contend with the new run. Cancel only runs on the repository/branch you
+  are pushing to (for `origin` here use the fork
+  `frankjinluchang/Qlattice`, not upstream or other branches):
+
+  ```bash
+  gh run list --repo <owner>/<repo> --branch master --limit 20 \
+    --json databaseId,status,conclusion,headSha,createdAt,displayTitle
+  gh run cancel <databaseId> --repo <owner>/<repo>
+  gh run view <databaseId> --repo <owner>/<repo> --json status,conclusion
+  git push origin master
+  ```
