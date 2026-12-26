@@ -18,7 +18,8 @@ void mk_field_selection(FieldRank& f_rank, const Coordinate& total_site,
                         const Long rank_xgs = 1024L * 1024L * 1024L * 1024L *
                                               1024L);
 
-void set_selected_gindex(SelectedFieldT<Long>& sfgi, const FieldSelection& fsel);
+void set_selected_gindex(SelectedFieldT<Long>& sfgi,
+                         const FieldSelection& fsel);
 
 void mk_grid_field_selection(FieldRank& f_rank, const Coordinate& total_site,
                              const Long n_per_tslice_, const RngState& rs);
@@ -292,9 +293,9 @@ void set_selected_field(SelectedFieldT<M>& sf, const FieldT<M>& f,
     sf.set_mem_type(f.get_mem_type());
   }
   sf.init(fsel, multiplicity);
-  const bool use_device =
-      selected_field_detail::device_both(sf.get_mem_type(), f.get_mem_type()) and
-      selected_field_detail::device_fsel(fsel);
+  const bool use_device = selected_field_detail::device_both(
+                              sf.get_mem_type(), f.get_mem_type()) and
+                          selected_field_detail::device_fsel(fsel);
   if (use_device) {
     fsel.sync_to_acc();
     if (is_both_dual_mem_type(f.get_mem_type())) {
@@ -363,11 +364,10 @@ void set_selected_field(SelectedFieldT<M>& sf, const SelectedFieldT<M>& sf0,
   if (not is_keeping_data or not was_initialized) {
     set_zero(sf);
   }
-  const bool use_device =
-      selected_field_detail::device_both(sf.get_mem_type(),
-                                         sf0.get_mem_type()) and
-      selected_field_detail::device_fsel(fsel) and
-      selected_field_detail::device_fsel(fsel0);
+  const bool use_device = selected_field_detail::device_both(
+                              sf.get_mem_type(), sf0.get_mem_type()) and
+                          selected_field_detail::device_fsel(fsel) and
+                          selected_field_detail::device_fsel(fsel0);
   if (use_device) {
     fsel.sync_to_acc();
     fsel0.sync_to_acc();
@@ -430,31 +430,62 @@ void set_selected_field(SelectedFieldT<M>& sf, const SelectedPointsT<M>& sp,
   if (not is_keeping_data or not was_initialized) {
     set_zero(sf);
   }
-  // Host-only gather: preserve payload types and stage Cpu.
-  fsel.sync_to_cpu();
-  psel.sync_to_cpu();
-  HostReadView<Long> fsel_fli_view(fsel.f_local_idx.field);
   const Geometry fsel_fli_geo = fsel.f_local_idx.geo();
-  HostReadView<Coordinate> psel_xgs(psel.xgs);
-  HostFieldRead<SelectedPointsT<M>> sp_view(sp);
-  with_host_field(sf, [&](SelectedFieldT<M>& sf_host) {
-    qthread_for(idx, n_points, {
-      const Coordinate& xg = psel_xgs[idx];
+  const bool use_device = selected_field_detail::device_both(
+                              sf.get_mem_type(), sp.get_mem_type()) and
+                          selected_field_detail::device_fsel(fsel) and
+                          selected_field_detail::device_psel(psel);
+  if (use_device) {
+    fsel.sync_to_acc();
+    psel.sync_to_acc();
+    if (is_both_dual_mem_type(sp.get_mem_type())) {
+      sp.sync_to_acc();
+    }
+    qacc_for(idx, n_points, {
+      const Coordinate& xg = psel[idx];
       const Coordinate xl = geo.coordinate_l_from_g(xg);
       if (geo.is_local(xl)) {
-        const Long sf_idx =
-            fsel_fli_view[fsel_fli_geo.offset_from_coordinate(xl, 1)];
+        const Long sf_idx = fsel.f_local_idx.get_elem(
+            fsel_fli_geo.offset_from_coordinate(xl, 1));
         if (sf_idx >= 0) {
-          qassert(sf_idx < sf_host.n_elems);
-          const ConstVector<M> spv = sp_view.get().get_elems_const(idx);
-          Vector<M> fv = sf_host.get_elems(sf_idx);
+          qassert(sf_idx < sf.n_elems);
+          const ConstVector<M> spv = sp.get_elems_const(idx);
+          Vector<M> fv = sf.get_elems(sf_idx);
           for (Int m = 0; m < multiplicity; ++m) {
             fv[m] = spv[m];
           }
         }
       }
     });
-  });
+    if (is_both_dual_mem_type(sf.get_mem_type())) {
+      sync_after_write(sf.field, MemType::Acc);
+    }
+  } else {
+    // Host-only gather: preserve payload types and stage Cpu.
+    fsel.sync_to_cpu();
+    psel.sync_to_cpu();
+    HostReadView<Long> fsel_fli_view(fsel.f_local_idx.field);
+    HostReadView<Coordinate> psel_xgs(psel.xgs);
+    HostFieldRead<SelectedPointsT<M>> sp_view(sp);
+    with_host_field(sf, [&](SelectedFieldT<M>& sf_host) {
+      qthread_for(idx, n_points, {
+        const Coordinate& xg = psel_xgs[idx];
+        const Coordinate xl = geo.coordinate_l_from_g(xg);
+        if (geo.is_local(xl)) {
+          const Long sf_idx =
+              fsel_fli_view[fsel_fli_geo.offset_from_coordinate(xl, 1)];
+          if (sf_idx >= 0) {
+            qassert(sf_idx < sf_host.n_elems);
+            const ConstVector<M> spv = sp_view.get().get_elems_const(idx);
+            Vector<M> fv = sf_host.get_elems(sf_idx);
+            for (Int m = 0; m < multiplicity; ++m) {
+              fv[m] = spv[m];
+            }
+          }
+        }
+      });
+    });
+  }
 }
 
 template <typename M>
@@ -480,53 +511,53 @@ void set_selected_points(SelectedPointsT<M>& sp, const SelectedFieldT<M>& sf,
   if (not is_keeping_data or not was_initialized) {
     set_zero(sp);
   }
-  // Host-only gather: preserve payload types and stage Cpu.
-  psel.sync_to_cpu();
-  fsel.sync_to_cpu();
-  HostReadView<Coordinate> psel_xgs(psel.xgs);
-  HostReadView<Long> fli_view(fsel.f_local_idx.field);
   const Geometry fli_geo = fsel.f_local_idx.geo();
-  HostFieldRead<SelectedFieldT<M>> sf_view(sf);
-  if (points_dist_type == PointsDistType::Global) {
-    SelectedPointsT<M> sp_tmp;
-    sp_tmp.set_mem_type(MemType::Cpu);
-    sp_tmp.init(psel, multiplicity);
-    set_zero(sp_tmp);
-    SelectedPointsT<int8_t> sp_count;
-    sp_count.set_mem_type(MemType::Cpu);
-    sp_count.init(psel, 1);
-    set_zero(sp_count);
-    qthread_for(idx, n_points, {
-      const Coordinate& xg = psel_xgs[idx];
+  const bool use_device = points_dist_type != PointsDistType::Global and
+                          selected_field_detail::device_both(
+                              sp.get_mem_type(), sf.get_mem_type()) and
+                          selected_field_detail::device_fsel(fsel) and
+                          selected_field_detail::device_psel(psel);
+  if (use_device) {
+    psel.sync_to_acc();
+    fsel.sync_to_acc();
+    if (is_both_dual_mem_type(sf.get_mem_type())) {
+      sf.sync_to_acc();
+    }
+    qacc_for(idx, n_points, {
+      const Coordinate& xg = psel[idx];
       const Coordinate xl = geo.coordinate_l_from_g(xg);
       if (geo.is_local(xl)) {
-        const Long sf_idx = fli_view[fli_geo.offset_from_coordinate(xl, 1)];
+        const Long sf_idx =
+            fsel.f_local_idx.get_elem(fli_geo.offset_from_coordinate(xl, 1));
         if (sf_idx >= 0) {
-          qassert(sf_idx < sf_view.get().n_elems);
-          sp_count.get_elem(idx) += 1;
-          Vector<M> spv = sp_tmp.get_elems(idx);
-          const ConstVector<M> fv = sf_view.get().get_elems_const(sf_idx);
+          qassert(sf_idx < sf.n_elems);
+          Vector<M> spv = sp.get_elems(idx);
+          const ConstVector<M> fv = sf.get_elems_const(sf_idx);
           for (Int m = 0; m < multiplicity; ++m) {
             spv[m] = fv[m];
           }
         }
       }
     });
-    glb_sum_in_place(sp_tmp.points);
-    glb_sum_in_place(sp_count.points);
-    with_host_field(sp, [&](SelectedPointsT<M>& sp_host) {
-      qthread_for(idx, n_points, {
-        if (sp_count.get_elem(idx) > 0) {
-          Vector<M> spv = sp_host.get_elems(idx);
-          const ConstVector<M> spv_tmp = sp_tmp.get_elems_const(idx);
-          for (Int m = 0; m < multiplicity; ++m) {
-            spv[m] = spv_tmp[m];
-          }
-        }
-      });
-    });
+    if (is_both_dual_mem_type(sp.get_mem_type())) {
+      sync_after_write(sp.points, MemType::Acc);
+    }
   } else {
-    with_host_field(sp, [&](SelectedPointsT<M>& sp_host) {
+    // Host-only gather: preserve payload types and stage Cpu.
+    psel.sync_to_cpu();
+    fsel.sync_to_cpu();
+    HostReadView<Coordinate> psel_xgs(psel.xgs);
+    HostReadView<Long> fli_view(fsel.f_local_idx.field);
+    HostFieldRead<SelectedFieldT<M>> sf_view(sf);
+    if (points_dist_type == PointsDistType::Global) {
+      SelectedPointsT<M> sp_tmp;
+      sp_tmp.set_mem_type(MemType::Cpu);
+      sp_tmp.init(psel, multiplicity);
+      set_zero(sp_tmp);
+      SelectedPointsT<int8_t> sp_count;
+      sp_count.set_mem_type(MemType::Cpu);
+      sp_count.init(psel, 1);
+      set_zero(sp_count);
       qthread_for(idx, n_points, {
         const Coordinate& xg = psel_xgs[idx];
         const Coordinate xl = geo.coordinate_l_from_g(xg);
@@ -534,7 +565,8 @@ void set_selected_points(SelectedPointsT<M>& sp, const SelectedFieldT<M>& sf,
           const Long sf_idx = fli_view[fli_geo.offset_from_coordinate(xl, 1)];
           if (sf_idx >= 0) {
             qassert(sf_idx < sf_view.get().n_elems);
-            Vector<M> spv = sp_host.get_elems(idx);
+            sp_count.get_elem(idx) += 1;
+            Vector<M> spv = sp_tmp.get_elems(idx);
             const ConstVector<M> fv = sf_view.get().get_elems_const(sf_idx);
             for (Int m = 0; m < multiplicity; ++m) {
               spv[m] = fv[m];
@@ -542,7 +574,38 @@ void set_selected_points(SelectedPointsT<M>& sp, const SelectedFieldT<M>& sf,
           }
         }
       });
-    });
+      glb_sum_in_place(sp_tmp.points);
+      glb_sum_in_place(sp_count.points);
+      with_host_field(sp, [&](SelectedPointsT<M>& sp_host) {
+        qthread_for(idx, n_points, {
+          if (sp_count.get_elem(idx) > 0) {
+            Vector<M> spv = sp_host.get_elems(idx);
+            const ConstVector<M> spv_tmp = sp_tmp.get_elems_const(idx);
+            for (Int m = 0; m < multiplicity; ++m) {
+              spv[m] = spv_tmp[m];
+            }
+          }
+        });
+      });
+    } else {
+      with_host_field(sp, [&](SelectedPointsT<M>& sp_host) {
+        qthread_for(idx, n_points, {
+          const Coordinate& xg = psel_xgs[idx];
+          const Coordinate xl = geo.coordinate_l_from_g(xg);
+          if (geo.is_local(xl)) {
+            const Long sf_idx = fli_view[fli_geo.offset_from_coordinate(xl, 1)];
+            if (sf_idx >= 0) {
+              qassert(sf_idx < sf_view.get().n_elems);
+              Vector<M> spv = sp_host.get_elems(idx);
+              const ConstVector<M> fv = sf_view.get().get_elems_const(sf_idx);
+              for (Int m = 0; m < multiplicity; ++m) {
+                spv[m] = fv[m];
+              }
+            }
+          }
+        });
+      });
+    }
   }
 }
 
@@ -565,9 +628,9 @@ void set_field_selected(FieldT<M>& f, const SelectedFieldT<M>& sf,
   if (not is_keeping_data or not was_initialized) {
     set_zero(f);
   }
-  const bool use_device =
-      selected_field_detail::device_both(f.get_mem_type(), sf.get_mem_type()) and
-      selected_field_detail::device_fsel(fsel);
+  const bool use_device = selected_field_detail::device_both(
+                              f.get_mem_type(), sf.get_mem_type()) and
+                          selected_field_detail::device_fsel(fsel);
   if (use_device) {
     fsel.sync_to_acc();
     if (is_both_dual_mem_type(sf.get_mem_type())) {
@@ -654,9 +717,9 @@ void acc_field(FieldT<M>& f, const SelectedFieldT<M>& sf,
   }
   qassert(multiplicity == f.multiplicity);
   qassert(sf.n_elems == fsel.n_elems);
-  const bool use_device =
-      selected_field_detail::device_both(f.get_mem_type(), sf.get_mem_type()) and
-      selected_field_detail::device_fsel(fsel);
+  const bool use_device = selected_field_detail::device_both(
+                              f.get_mem_type(), sf.get_mem_type()) and
+                          selected_field_detail::device_fsel(fsel);
   if (use_device) {
     fsel.sync_to_acc();
     if (is_both_dual_mem_type(sf.get_mem_type())) {
