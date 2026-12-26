@@ -893,11 +893,13 @@ buffer through its original path, and leave `field_gpu` a non-owning alias with
   shuffle, astype, reinterpret, IO/MPI, selection gather/scatter) preserves or
   adopts the operand/source `mem_type` (in-place destinations keep theirs;
   read-only inputs are unchanged); GPU-kernel compute (smear, flow, gauge
-  fixing, FFT, HMC force/action, contractions, propagators, field arithmetic)
-  converts its operands in place to `Acc` and produces `Acc` outputs on
-  CUDA/HIP (CPU-only builds stay `Cpu`); host-only compute (for example
-  `unitarize`, host `dslash`/`free_mom_invert`, host action/contraction loops)
-  preserves the container type and stages `Cpu` around the host math.
+  fixing, FFT, HMC force/action, including the `ScalarAction` action,
+  mass-estimate, force, field-evolution, prediction and polar-field kernels,
+  contractions, propagators, field arithmetic) converts its operands in place
+  to `Acc` and produces `Acc` outputs on CUDA/HIP (CPU-only builds stay `Cpu`);
+  host-only compute (for example `unitarize`, host
+  `dslash`/`free_mom_invert`, `QMAction` action/force loops, host contraction
+  loops) preserves the container type and stages `Cpu` around the host math.
   `LatData` is host-only `Cpu` (construction, copy assignment, `cast`,
   save/load, MPI collectives and encoding stage legacy non-`Cpu` payloads to a
   `Cpu` copy). Concretely, cheap copy/astype/zero-like outputs preserve
@@ -1293,11 +1295,13 @@ hmc-pions; all timed runs passed their guards and `hmc-pions` ended with
   wall rise (`test_env_override_matrix` ~10.4 s default;
   `test_memory_policy_cpp_contract` ~6.0 s default / ~20.4 s cudasupport).
 - **hmc-pions (2 repeats, all passed).** Default wall 32.69→34.70 s (+6.2%);
-  cudasupport 87.36→82.45 s (-5.6%).  Host-only routines (`ScalarAction`,
-  `free_mom_invert`, merge/split host branches) stage `Cpu` fields under the
-  new policy; on GPU the Acc↔Cpu staging cost is offset by faster
-  measurement/`glb_sum` in the full trajectory (`run_traj` 64.85→70.75 s
-  while `py:main` 83.65→78.65 s).
+  cudasupport 87.36→82.45 s (-5.6%).  In that benchmark, host-only routines
+  (`ScalarAction`, `free_mom_invert`, merge/split host branches) staged `Cpu`
+  fields under the new policy; since then the `ScalarAction` action/HMC loops
+  moved to `qacc_for` kernels (operation policy above), so those timings do
+  not measure the migrated kernels.  On GPU, the Acc↔Cpu staging cost there
+  was offset by faster measurement/`glb_sum` in the full trajectory
+  (`run_traj` 64.85→70.75 s while `py:main` 83.65→78.65 s).
 - **Benchmark trade-offs (GPU unless noted).** Per-call gains:
   `batch_get_xg_512` -87.7%, FFT -24 to -28%, `free_scalar_invert` -38.6%,
   `force` -20.8%, `split_merge_fields` -24.0%.  Costs: `scalar_evolve` +253%,

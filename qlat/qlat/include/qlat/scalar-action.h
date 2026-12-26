@@ -6,6 +6,17 @@
 namespace qlat
 {  //
 
+// ScalarAction compute policy
+//
+// On CUDA/HIP builds the action and HMC lattice loops below are `qacc_for`
+// device kernels.  Before each kernel every compute operand (const read-only
+// inputs, pre-initialized outputs and local scratch) goes through `ensure_acc`;
+// `Both` inputs are synced to their Acc side before the kernel and `Both`
+// outputs are synced back to Cpu after the write with `sync_after_write`.
+// Host-only helpers (`init_host_expanded_field`, `hmc_set_rand_momentum`) keep
+// their staged `Cpu` loops.  CPU-only builds expand `qacc_for` to the original
+// OpenMP loops with `Cpu` payloads, so their behavior is unchanged.
+
 struct ScalarAction {
   bool initialized;
   RealD m_sq;
@@ -97,19 +108,24 @@ struct ScalarAction {
     // Loops over every lattice point in the current node
     const Int multiplicity = sf.multiplicity;
     ScalarAction& sa = *this;
-    HostFieldRead<FieldT<RealD>> sf_host(sf);
-    const FieldT<RealD>& sf_read = sf_host.get();
-    qthread_for(index, geo_r.local_volume(), {
-      const Geometry& geo = sf_read.geo();
+    ensure_acc(sf);
+    ensure_acc(static_cast<const FieldT<RealD>&>(fd));
+    if (is_both_dual_mem_type(sf.get_mem_type())) {
+      sf.sync_to_acc();
+    }
+    qacc_for(index, geo_r.local_volume(), {
+      const Geometry& geo = sf.geo();
       const Coordinate xl = geo.coordinate_from_index(index);
-      fd.get_elem(index) = sa.action_point(sf_read, multiplicity, xl);
+      fd.get_elem(index) = sa.action_point(sf, multiplicity, xl);
     });
     // Sums over the contributions to the total action from each point
     // (this cannot be done in the previous loops because the previous
     // loop runs in parallel)
+    HostFieldRead<FieldT<RealD>> fd_host(fd);
+    const FieldT<RealD>& fd_read = fd_host.get();
     RealD sum = 0.0;
     for (Long index = 0; index < geo_r.local_volume(); ++index) {
-      sum += fd.get_elem(index);
+      sum += fd_read.get_elem(index);
     }
     return sum;
   }
@@ -153,57 +169,67 @@ struct ScalarAction {
     const Int multiplicity = field_ft.multiplicity;
     (void)multiplicity;
     // masses.init(geo);
-    with_host_field(masses, [&](FieldT<RealD>& masses_h) {
-      HostFieldRead<FieldT<ComplexD>> field_ft_host(field_ft);
-      HostFieldRead<FieldT<ComplexD>> force_ft_host(force_ft);
-      const FieldT<ComplexD>& field_ft_h = field_ft_host.get();
-      const FieldT<ComplexD>& force_ft_h = force_ft_host.get();
-      qthread_for(index, geo.local_volume(), {
-        const Geometry& geo = field_ft_h.geo();
-        const Coordinate xl = geo.coordinate_from_index(index);
-        const Coordinate xg = geo.coordinate_g_from_l(xl);
-        const Long gindex = geo.g_index_from_g_coordinate(xg);
-        Vector<RealD> masses_v = masses_h.get_elems(xl);
-        Int M = masses_v.size();
-        qassert(M == multiplicity);
-        for (Int m = 0; m < M; ++m) {
-          ComplexD fld = field_ft_h.get_elem(xl, m);
-          ComplexD frc = force_ft_h.get_elem(xl, m);
-          if (gindex == 0 && m == 0) {
-            masses_v[m] =
-                4 / (PI * PI) *
-                std::pow((frc.real() * frc.real() + frc.imag() * frc.imag()) /
-                             ((fld.real() - phi0) * (fld.real() - phi0) +
-                              fld.imag() * fld.imag()),
-                         0.5);
-          } else {
-            masses_v[m] =
-                4 / (PI * PI) *
-                std::pow(
-                    (frc.real() * frc.real() + frc.imag() * frc.imag()) /
-                        (fld.real() * fld.real() + fld.imag() * fld.imag()),
-                    0.5);
-          }
+    ensure_acc(masses);
+    ensure_acc(field_ft);
+    ensure_acc(force_ft);
+    if (is_both_dual_mem_type(field_ft.get_mem_type())) {
+      field_ft.sync_to_acc();
+    }
+    if (is_both_dual_mem_type(force_ft.get_mem_type())) {
+      force_ft.sync_to_acc();
+    }
+    qacc_for(index, geo.local_volume(), {
+      const Geometry& geo_v = field_ft.geo();
+      const Coordinate xl = geo_v.coordinate_from_index(index);
+      const Coordinate xg = geo_v.coordinate_g_from_l(xl);
+      const Long gindex = geo_v.g_index_from_g_coordinate(xg);
+      Vector<RealD> masses_v = masses.get_elems(xl);
+      Int M = masses_v.size();
+      qassert(M == multiplicity);
+      for (Int m = 0; m < M; ++m) {
+        ComplexD fld = field_ft.get_elem(xl, m);
+        ComplexD frc = force_ft.get_elem(xl, m);
+        if (gindex == 0 && m == 0) {
+          masses_v[m] =
+              4 / (PI * PI) *
+              std::pow((frc.real() * frc.real() + frc.imag() * frc.imag()) /
+                           ((fld.real() - phi0) * (fld.real() - phi0) +
+                            fld.imag() * fld.imag()),
+                       0.5);
+        } else {
+          masses_v[m] =
+              4 / (PI * PI) *
+              std::pow((frc.real() * frc.real() + frc.imag() * frc.imag()) /
+                           (fld.real() * fld.real() + fld.imag() * fld.imag()),
+                       0.5);
         }
-      });
+      }
     });
+    if (is_both_dual_mem_type(masses.get_mem_type())) {
+      sync_after_write(masses.field, MemType::Acc);
+    }
   }
 
   inline void to_mass_factor(FieldT<RealD>& sin_domega)
   {
     TIMER("ScalarAction.to_mass_factor");
     const Geometry geo = sin_domega.geo();
-    with_host_field(sin_domega, [&](FieldT<RealD>& f) {
-      qthread_for(index, geo.local_volume(), {
-        const Geometry& geo = f.geo();
-        const Coordinate xl = geo.coordinate_from_index(index);
-        Vector<RealD> v = f.get_elems(xl);
-        for (Int m = 0; m < v.size(); ++m) {
-          v[m] = 1 + 2 * std::asin(v[m]) / PI;
-          v[m] = v[m] * v[m];
-        }
-      });
+    ensure_acc(sin_domega);
+    if (is_both_dual_mem_type(sin_domega.get_mem_type())) {
+      sin_domega.sync_to_acc();
+    }
+    qacc_for(index, geo.local_volume(), {
+      const Geometry& geo_v = sin_domega.geo();
+      const Coordinate xl = geo_v.coordinate_from_index(index);
+      Vector<RealD> v = sin_domega.get_elems(xl);
+      for (Int m = 0; m < v.size(); ++m) {
+        v[m] = 1 + 2 * std::asin(v[m]) / PI;
+        v[m] = v[m] * v[m];
+      }
     });
+    if (is_both_dual_mem_type(sin_domega.get_mem_type())) {
+      sync_after_write(sin_domega.field, MemType::Acc);
+    }
   }
 
   inline RealD hmc_m_hamilton_node(const FieldT<ComplexD>& sm_complex,
@@ -229,28 +255,35 @@ struct ScalarAction {
     FieldM<RealD, 1> fd;
     fd.init(geo_r);
     // Long V = geo.total_volume();
-    HostFieldRead<FieldT<ComplexD>> sm_host(sm_complex);
-    HostFieldRead<FieldT<RealD>> masses_host(masses);
-    const FieldT<ComplexD>& sm_h = sm_host.get();
-    const FieldT<RealD>& masses_h = masses_host.get();
-    qthread_for(index, geo_r.local_volume(), {
-      const Geometry& geo = sm_h.geo();
+    ensure_acc(sm_complex);
+    ensure_acc(masses);
+    if (is_both_dual_mem_type(sm_complex.get_mem_type())) {
+      sm_complex.sync_to_acc();
+    }
+    if (is_both_dual_mem_type(masses.get_mem_type())) {
+      masses.sync_to_acc();
+    }
+    ensure_acc(static_cast<const FieldT<RealD>&>(fd));
+    qacc_for(index, geo_r.local_volume(), {
+      const Geometry& geo = sm_complex.geo();
       Coordinate xl = geo.coordinate_from_index(index);
       RealD s = 0;
       for (Int m = 0; m < multiplicity; ++m) {
-        ComplexD c = sm_h.get_elem(xl, m);
+        ComplexD c = sm_complex.get_elem(xl, m);
         s += (c.real() * c.real() + c.imag() * c.imag()) / 2 /
-             masses_h.get_elem(
-                 xl, m);  // /hmc_mass_p(L,geo.coordinate_g_from_l(xl));
+             masses.get_elem(xl,
+                             m);  // /hmc_mass_p(L,geo.coordinate_g_from_l(xl));
       }
       fd.get_elem(index) = s;
     });
     // Sums over the contributions to the sum from each point
     // (this cannot be done in the previous loops because the previous
     // loop runs in parallel)
+    HostFieldRead<FieldT<RealD>> fd_host(fd);
+    const FieldT<RealD>& fd_read = fd_host.get();
     RealD sum = 0.0;
     for (Long index = 0; index < geo.local_volume(); ++index) {
-      sum += fd.get_elem(index);
+      sum += fd_read.get_elem(index);
     }
     return sum;
   }
@@ -264,33 +297,37 @@ struct ScalarAction {
     (void)multiplicity;
     // sm_force.init(geo);
     ScalarAction& sa = *this;
-    with_host_field(sm_force, [&](FieldT<RealD>& sm_force_h) {
-      HostFieldRead<FieldT<RealD>> sf_host(sf);
-      const FieldT<RealD>& sf_h = sf_host.get();
-      qthread_for(index, geo.local_volume(), {
-        const Geometry& geo = sf_h.geo();
-        Coordinate xl = geo.coordinate_from_index(index);
-        Vector<RealD> sm_force_v = sm_force_h.get_elems(xl);
-        Int M = sm_force_v.size();
-        qassert(M == multiplicity);
-        RealD sum_mult_sq = 0.0;
-        for (Int m = 0; m < M; ++m) {
-          sum_mult_sq += pow(sf_h.get_elem(xl, m), 2);
+    ensure_acc(sm_force);
+    ensure_acc(sf);
+    if (is_both_dual_mem_type(sf.get_mem_type())) {
+      sf.sync_to_acc();
+    }
+    qacc_for(index, geo.local_volume(), {
+      const Geometry& geo_v = sf.geo();
+      Coordinate xl = geo_v.coordinate_from_index(index);
+      Vector<RealD> sm_force_v = sm_force.get_elems(xl);
+      Int M = sm_force_v.size();
+      qassert(M == multiplicity);
+      RealD sum_mult_sq = 0.0;
+      for (Int m = 0; m < M; ++m) {
+        sum_mult_sq += std::pow(sf.get_elem(xl, m), 2);
+      }
+      for (Int m = 0; m < M; ++m) {
+        sm_force_v[m] =
+            (2 * 4 + sa.m_sq + sa.lmbd / 6 * sum_mult_sq) * sf.get_elem(xl, m);
+        if (m == 0) sm_force_v[m] += sa.alpha;
+        for (Int dir = 0; dir < 4; ++dir) {
+          xl[dir] += 1;
+          sm_force_v[m] -= sf.get_elem(xl, m);
+          xl[dir] -= 2;
+          sm_force_v[m] -= sf.get_elem(xl, m);
+          xl[dir] += 1;
         }
-        for (Int m = 0; m < M; ++m) {
-          sm_force_v[m] = (2 * 4 + sa.m_sq + sa.lmbd / 6 * sum_mult_sq) *
-                          sf_h.get_elem(xl, m);
-          if (m == 0) sm_force_v[m] += sa.alpha;
-          for (Int dir = 0; dir < 4; ++dir) {
-            xl[dir] += 1;
-            sm_force_v[m] -= sf_h.get_elem(xl, m);
-            xl[dir] -= 2;
-            sm_force_v[m] -= sf_h.get_elem(xl, m);
-            xl[dir] += 1;
-          }
-        }
-      });
+      }
     });
+    if (is_both_dual_mem_type(sm_force.get_mem_type())) {
+      sync_after_write(sm_force.field, MemType::Acc);
+    }
   }
 
   inline void hmc_set_force(FieldT<RealD>& sm_force, const FieldT<RealD>& sf)
@@ -303,9 +340,10 @@ struct ScalarAction {
     const Geometry geo_ext = geo_resize(sf.geo(), expand_left, expand_right);
     FieldT<RealD> sf_ext;
     init_host_expanded_field(sf_ext, sf, geo_ext);
-    with_host_field(sm_force, [&](FieldT<RealD>& sm_force_h) {
-      hmc_set_force_no_comm(sm_force_h, sf_ext);
-    });
+    // The no-comm kernel stages its own operands and writes the real
+    // `sm_force`; wrapping it in `with_host_field` would sync the Cpu side
+    // over the freshly written Acc side of a `Both` output.
+    hmc_set_force_no_comm(sm_force, sf_ext);
   }
 
   inline void hmc_field_evolve(FieldT<ComplexD>& sf_complex,
@@ -325,22 +363,31 @@ struct ScalarAction {
     // sf_complex*=1/rt_V;
     // fft_complex_field(sm_complex,true);
     // sm_complex*=1/rt_V;
-    with_host_field(sf_complex, [&](FieldT<ComplexD>& sf_h) {
-      HostFieldRead<FieldT<ComplexD>> sm_host(sm_complex);
-      HostFieldRead<FieldT<RealD>> masses_host(masses);
-      const FieldT<ComplexD>& sm_h = sm_host.get();
-      const FieldT<RealD>& masses_h = masses_host.get();
-      qthread_for(index, geo.local_volume(), {
-        const Geometry& geo = sf_h.geo();
-        const Coordinate xl = geo.coordinate_from_index(index);
-        Vector<ComplexD> sf_v = sf_h.get_elems(xl);
-        const ConstVector<ComplexD> sm_v = sm_h.get_elems_const(xl);
-        qassert(sf_v.size() == sm_v.size());
-        for (Int m = 0; m < sf_v.size(); ++m) {
-          sf_v[m] = sf_v[m] + sm_v[m] * step_size / masses_h.get_elem(xl, m);
-        }
-      });
+    ensure_acc(sf_complex);
+    ensure_acc(sm_complex);
+    ensure_acc(masses);
+    if (is_both_dual_mem_type(sf_complex.get_mem_type())) {
+      sf_complex.sync_to_acc();
+    }
+    if (is_both_dual_mem_type(sm_complex.get_mem_type())) {
+      sm_complex.sync_to_acc();
+    }
+    if (is_both_dual_mem_type(masses.get_mem_type())) {
+      masses.sync_to_acc();
+    }
+    qacc_for(index, geo.local_volume(), {
+      const Geometry& geo_v = sf_complex.geo();
+      const Coordinate xl = geo_v.coordinate_from_index(index);
+      Vector<ComplexD> sf_v = sf_complex.get_elems(xl);
+      const ConstVector<ComplexD> sm_v = sm_complex.get_elems_const(xl);
+      qassert(sf_v.size() == sm_v.size());
+      for (Int m = 0; m < sf_v.size(); ++m) {
+        sf_v[m] = sf_v[m] + sm_v[m] * step_size / masses.get_elem(xl, m);
+      }
     });
+    if (is_both_dual_mem_type(sf_complex.get_mem_type())) {
+      sync_after_write(sf_complex.field, MemType::Acc);
+    }
     // fft_complex_field(sf_complex, false);
     // sf_complex*=1/rt_V;
     // set_double_from_complex(sf, sf_complex);
@@ -355,26 +402,30 @@ struct ScalarAction {
     (void)multiplicity;
     // const Geometry geo_r = geo_resize(geo);
     // axial_current.init(geo_r, sf.multiplicity-1);
-    with_host_field(axial_current, [&](FieldT<RealD>& ac_h) {
-      HostFieldRead<FieldT<RealD>> sf_host(sf);
-      const FieldT<RealD>& sf_h = sf_host.get();
-      qthread_for(index, geo.local_volume(), {
-        const Geometry& geo = sf_h.geo();
-        Coordinate xl = geo.coordinate_from_index(index);
-        Vector<RealD> ac_v = ac_h.get_elems(xl);
-        Int M = ac_v.size();
-        qassert(M == multiplicity - 1);
-        RealD p0;
-        RealD pi;
-        for (Int m = 0; m < M; ++m) {
-          xl[3] -= 1;
-          p0 = sf_h.get_elem(xl, 0);
-          pi = sf_h.get_elem(xl, m + 1);
-          xl[3] += 1;
-          ac_v[m] = p0 * sf_h.get_elem(xl, m + 1) - sf_h.get_elem(xl, 0) * pi;
-        }
-      });
+    ensure_acc(axial_current);
+    ensure_acc(sf);
+    if (is_both_dual_mem_type(sf.get_mem_type())) {
+      sf.sync_to_acc();
+    }
+    qacc_for(index, geo.local_volume(), {
+      const Geometry& geo_v = sf.geo();
+      Coordinate xl = geo_v.coordinate_from_index(index);
+      Vector<RealD> ac_v = axial_current.get_elems(xl);
+      Int M = ac_v.size();
+      qassert(M == multiplicity - 1);
+      RealD p0;
+      RealD pi;
+      for (Int m = 0; m < M; ++m) {
+        xl[3] -= 1;
+        p0 = sf.get_elem(xl, 0);
+        pi = sf.get_elem(xl, m + 1);
+        xl[3] += 1;
+        ac_v[m] = p0 * sf.get_elem(xl, m + 1) - sf.get_elem(xl, 0) * pi;
+      }
     });
+    if (is_both_dual_mem_type(axial_current.get_mem_type())) {
+      sync_after_write(axial_current.field, MemType::Acc);
+    }
   }
 
   inline RealD sum_sq(const FieldT<RealD>& f)
@@ -391,14 +442,16 @@ struct ScalarAction {
     // from each point
     FieldM<RealD, 1> fd;
     fd.init(geo_r);
-    HostFieldRead<FieldT<RealD>> f_host(f);
-    const FieldT<RealD>& f_h = f_host.get();
-    qthread_for(index, geo_r.local_volume(), {
-      // const Geometry& geo = f.geo();
+    ensure_acc(f);
+    ensure_acc(static_cast<const FieldT<RealD>&>(fd));
+    if (is_both_dual_mem_type(f.get_mem_type())) {
+      f.sync_to_acc();
+    }
+    qacc_for(index, geo_r.local_volume(), {
       Coordinate xl = geo_r.coordinate_from_index(index);
       RealD s = 0;
       for (Int m = 0; m < multiplicity; ++m) {
-        RealD d = f_h.get_elem(xl, m);
+        RealD d = f.get_elem(xl, m);
         s += d * d;
       }
       fd.get_elem(index) = s;
@@ -406,9 +459,11 @@ struct ScalarAction {
     // Sums over the contributions to the sum of squares from each point
     // (this cannot be done in the previous loops because the previous
     // loop runs in parallel)
+    HostFieldRead<FieldT<RealD>> fd_host(fd);
+    const FieldT<RealD>& fd_read = fd_host.get();
     RealD sum = 0;
     for (Long index = 0; index < geo_r.local_volume(); ++index) {
-      sum += fd.get_elem(index);
+      sum += fd_read.get_elem(index);
     }
     return sum;
   }
@@ -462,33 +517,39 @@ struct ScalarAction {
     const Geometry& geo = momentum_ft.geo();
     const Int multiplicity = momentum_ft.multiplicity;
     (void)multiplicity;
-    with_host_field(field_ft, [&](FieldT<ComplexD>& field_ft_h) {
-      HostFieldRead<FieldT<ComplexD>> momentum_host(momentum_ft);
-      HostFieldRead<FieldT<RealD>> masses_host(masses);
-      const FieldT<ComplexD>& momentum_h = momentum_host.get();
-      const FieldT<RealD>& masses_h = masses_host.get();
-      qthread_for(index, geo.local_volume(), {
-        const Geometry& geo = momentum_h.geo();
-        const Coordinate xl = geo.coordinate_from_index(index);
-        const Coordinate xg = geo.coordinate_g_from_l(xl);
-        const Long gindex = geo.g_index_from_g_coordinate(xg);
-        Vector<ComplexD> v = field_ft_h.get_elems(xl);
-        Int M = v.size();
-        qassert(M == multiplicity);
-        qassert(M == masses_h.multiplicity);
-        for (Int m = 0; m < M; ++m) {
-          ComplexD mom = momentum_h.get_elem(xl, m);
-          if (gindex == 0 && m == 0) {
-            v[m] = ComplexD(mom.real() / masses_h.get_elem(xl, m) / PI * 2 +
-                                vev_sigma * std::pow(geo.total_volume(), 0.5),
-                            mom.imag() / masses_h.get_elem(xl, m) / PI * 2);
-          } else {
-            v[m] = ComplexD(mom.real() / masses_h.get_elem(xl, m) / PI * 2,
-                            mom.imag() / masses_h.get_elem(xl, m) / PI * 2);
-          }
+    ensure_acc(field_ft);
+    ensure_acc(momentum_ft);
+    ensure_acc(masses);
+    if (is_both_dual_mem_type(momentum_ft.get_mem_type())) {
+      momentum_ft.sync_to_acc();
+    }
+    if (is_both_dual_mem_type(masses.get_mem_type())) {
+      masses.sync_to_acc();
+    }
+    qacc_for(index, geo.local_volume(), {
+      const Geometry& geo_v = momentum_ft.geo();
+      const Coordinate xl = geo_v.coordinate_from_index(index);
+      const Coordinate xg = geo_v.coordinate_g_from_l(xl);
+      const Long gindex = geo_v.g_index_from_g_coordinate(xg);
+      Vector<ComplexD> v = field_ft.get_elems(xl);
+      Int M = v.size();
+      qassert(M == multiplicity);
+      qassert(M == masses.multiplicity);
+      for (Int m = 0; m < M; ++m) {
+        ComplexD mom = momentum_ft.get_elem(xl, m);
+        if (gindex == 0 && m == 0) {
+          v[m] = ComplexD(mom.real() / masses.get_elem(xl, m) / PI * 2 +
+                              vev_sigma * std::pow(geo_v.total_volume(), 0.5),
+                          mom.imag() / masses.get_elem(xl, m) / PI * 2);
+        } else {
+          v[m] = ComplexD(mom.real() / masses.get_elem(xl, m) / PI * 2,
+                          mom.imag() / masses.get_elem(xl, m) / PI * 2);
         }
-      });
+      }
     });
+    if (is_both_dual_mem_type(field_ft.get_mem_type())) {
+      sync_after_write(field_ft.field, MemType::Acc);
+    }
   }
 
   inline void get_polar_field(FieldT<RealD>& polar_fields,
@@ -500,30 +561,34 @@ struct ScalarAction {
     const Geometry geo = sf.geo();
     const Int multiplicity = sf.multiplicity;
     Qassert(multiplicity == 4);
-    with_host_field(polar_fields, [&](FieldT<RealD>& pf_h) {
-      HostFieldRead<FieldT<RealD>> sf_host(sf);
-      const FieldT<RealD>& sf_h = sf_host.get();
-      qthread_for(index, geo.local_volume(), {
-        const Geometry& geo = sf_h.geo();
-        Coordinate xl = geo.coordinate_from_index(index);
-        // const Vector<RealD> sf_v = sf.get_elems_const(xl);
-        qassert(sf_h.get_elems_const(xl).size() == 4);
-        Vector<RealD> pf_v = pf_h.get_elems(xl);
-        qassert(pf_v.size() == 4);
-        RealD w = sf_h.get_elem(xl, 0);
-        RealD x = sf_h.get_elem(xl, 1);
-        RealD y = sf_h.get_elem(xl, 2);
-        RealD z = sf_h.get_elem(xl, 3);
-        // The formula to be inverted is
-        // x_0 = r * cos(phi/r)
-        // x_i = r * sin(phi/r) * phi_i/phi
-        pf_v[0] = std::pow(w * w + x * x + y * y + z * z, 0.5);
-        RealD phi = pf_v[0] * std::acos(w / pf_v[0]);
-        pf_v[1] = phi * x / (pf_v[0] * std::sin(phi / pf_v[0]));
-        pf_v[2] = phi * y / (pf_v[0] * std::sin(phi / pf_v[0]));
-        pf_v[3] = phi * z / (pf_v[0] * std::sin(phi / pf_v[0]));
-      });
+    ensure_acc(polar_fields);
+    ensure_acc(sf);
+    if (is_both_dual_mem_type(sf.get_mem_type())) {
+      sf.sync_to_acc();
+    }
+    qacc_for(index, geo.local_volume(), {
+      const Geometry& geo_v = sf.geo();
+      Coordinate xl = geo_v.coordinate_from_index(index);
+      // const Vector<RealD> sf_v = sf.get_elems_const(xl);
+      qassert(sf.get_elems_const(xl).size() == 4);
+      Vector<RealD> pf_v = polar_fields.get_elems(xl);
+      qassert(pf_v.size() == 4);
+      RealD w = sf.get_elem(xl, 0);
+      RealD x = sf.get_elem(xl, 1);
+      RealD y = sf.get_elem(xl, 2);
+      RealD z = sf.get_elem(xl, 3);
+      // The formula to be inverted is
+      // x_0 = r * cos(phi/r)
+      // x_i = r * sin(phi/r) * phi_i/phi
+      pf_v[0] = std::pow(w * w + x * x + y * y + z * z, 0.5);
+      RealD phi = pf_v[0] * std::acos(w / pf_v[0]);
+      pf_v[1] = phi * x / (pf_v[0] * std::sin(phi / pf_v[0]));
+      pf_v[2] = phi * y / (pf_v[0] * std::sin(phi / pf_v[0]));
+      pf_v[3] = phi * z / (pf_v[0] * std::sin(phi / pf_v[0]));
     });
+    if (is_both_dual_mem_type(polar_fields.get_mem_type())) {
+      sync_after_write(polar_fields.field, MemType::Acc);
+    }
   }
 };
 
