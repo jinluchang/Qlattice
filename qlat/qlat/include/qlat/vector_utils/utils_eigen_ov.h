@@ -168,8 +168,8 @@ struct eigen_ov {
     print_mem_info();
     double memV = noden * 12.0 * sizeof(Complexq) * pow(0.5, 30);
     double mem_prop = nV_prop * 12 * memV;
-    qmessage("Lattice sites on node %10lu bfac %10" PRId64 " bsize %10" PRId64
-             ", tsize %5d !\n",
+    qmessage("Lattice sites on node %10" PRIu64 " bfac %10" PRId64
+             " bsize %10" PRId64 ", tsize %5d !\n",
              noden, bfac, b_size, Nt);
     qmessage("num_zero %5d \n", num_zero);
     qmessage("bfac %10" PRId64 ", n_vec %10d, b_size %10" PRId64
@@ -240,17 +240,18 @@ void eigen_ov::setup_bfac(Long bsize0)
   //
   if (bfac % 6 != 0) {
     qmessage("Cannot understand sites on bfac %5" PRId64 ", bsize %10" PRId64
-             ", Total %10lu !\n",
+             ", Total %10" PRIu64 " !\n",
              bfac, b_size, noden * 6);
     abort_r("");
   }
   if ((noden * 6) % bfac != 0) {
-    qmessage("Cannot understand sites on node*6/Nt %10lu bfac %10" PRId64 "!\n",
+    qmessage("Cannot understand sites on node*6/Nt %10" PRIu64
+             " bfac %10" PRId64 "!\n",
              noden * 6 / Nt, bfac);
     abort_r("");
   }
   if (bfac % (Nt * 6) != 0) {
-    qmessage("Cannot understand sites on node %10lu bfac %10" PRId64
+    qmessage("Cannot understand sites on node %10" PRIu64 " bfac %10" PRId64
              ", tsize %5d!\n",
              noden, bfac, Nt);
     abort_r("");

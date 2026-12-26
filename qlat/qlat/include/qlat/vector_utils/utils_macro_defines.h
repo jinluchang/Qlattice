@@ -15,6 +15,7 @@
 #include <time.h>
 
 #include <cstdarg>
+#include <cstdint>
 #include <iterator>
 #include <typeinfo>
 
@@ -49,7 +50,7 @@ namespace qlat
 #define PRINT_TIMER 0
 #endif
 
-#define LInt unsigned long
+#define LInt uint64_t
 
 #define large_vuse Elarge_vector
 #if Enablefloat == 0

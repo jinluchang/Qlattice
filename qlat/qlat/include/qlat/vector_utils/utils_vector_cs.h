@@ -405,8 +405,8 @@ struct vector_cs {
     double memvec = double(b_size) * sizeof(Ty) / (1024.0 * 1024.0 * 1024.0);
     double total = nvec * bfac * memvec;
     // #if PRINT_TIMER>5
-    qmessage("nvec %5" PRId64 ", nsum %lu, bfac %" PRId64 ", b_size %" PRId64
-             ", bfac_group %" PRId64
+    qmessage("nvec %5" PRId64 ", nsum %" PRIu64 ", bfac %" PRId64
+             ", b_size %" PRId64 ", bfac_group %" PRId64
              ", %.8e GB, "
              "GPU %+1d \n",
              nvec, nsum, bfac, b_size, bfac_group, nvec * bfac * memvec,

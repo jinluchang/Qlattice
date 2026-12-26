@@ -7,9 +7,8 @@
 
 #pragma once
 
-#include <qlat/field-io-ops.h>
-
 #include <math.h>
+#include <qlat/field-io-ops.h>
 #include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
@@ -41,7 +40,7 @@ inline void get_mom_single_nodeA(
       Qassert(mom_off[momG][i] >= 0 and mom_off[momG][i] < nv[i]);
     }
   }
-  qlat::vector<long> momL;
+  qlat::vector<Long> momL;
   momL.resize(mom_off.size() * 4);
   for (unsigned long momG = 0; momG < mom_off.size(); momG++) {
     for (Int i = 0; i < 4; i++) {
@@ -388,8 +387,8 @@ struct momentum_dat {
   }
 
   template <typename Ty, typename Ty1>
-  Int copy_momF_to_sf(qlat::SelectedFieldT<Ty1>& sf_, qlat::vector_gpu<Ty>& srcF,
-                      Int dir = 0)
+  Int copy_momF_to_sf(qlat::SelectedFieldT<Ty1>& sf_,
+                      qlat::vector_gpu<Ty>& srcF, Int dir = 0)
   {
     TIMERA("copy_momF_to_sf");
     const Long Mvol = mapA.size();
@@ -441,7 +440,8 @@ struct momentum_dat {
   }
 
   template <typename Ty, typename Ty1>
-  Int copy_sf_to_momF(qlat::vector_gpu<Ty>& srcF, qlat::SelectedFieldT<Ty1>& sf_)
+  Int copy_sf_to_momF(qlat::vector_gpu<Ty>& srcF,
+                      qlat::SelectedFieldT<Ty1>& sf_)
   {
     return copy_momF_to_sf(sf_, srcF, 1);
   }
@@ -773,8 +773,8 @@ void fft_local_to_global(qlat::vector_gpu<Ty>& FG, qlat::vector_gpu<Ty>& FL,
 
 template <typename Ty, typename Ta>
 void copy_sparse_fields(qlat::SelectedFieldT<Ty>& res,
-                        qlat::SelectedFieldT<Ta>& src, const Int Ndc, Int nr = 0,
-                        const Int ns = 0)
+                        qlat::SelectedFieldT<Ta>& src, const Int Ndc,
+                        Int nr = 0, const Int ns = 0)
 {
   Qassert(src.initialized and res.initialized);
   Qassert(src.field.size() % Ndc == 0);
