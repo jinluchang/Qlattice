@@ -3,6 +3,8 @@
 #pragma GCC system_header
 #pragma clang system_header
 
+#include <qlat-utils/config.h>
+
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
 
