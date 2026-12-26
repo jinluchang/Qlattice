@@ -17,6 +17,18 @@ jobs:
 
   build_nix_ubuntu:
     runs-on: ubuntu-latest
+    # The Pages setup instructions printed if configure-pages fails; keep in
+    # sync with the deploy_docs job's PAGES_HELP.
+    env:
+      PAGES_HELP: |
+        GitHub Pages must be enabled for this repository and use GitHub Actions as its source.
+
+        To enable GitHub Pages for this repository (or fork):
+          1. Open https://github.com/${{ github.repository }}/settings/pages
+             (for a fork, enable Pages on the fork itself, not on the upstream repository).
+          2. Under "Build and deployment", set "Source" to "GitHub Actions".
+          3. Make sure GitHub Pages is enabled for this repository/fork and that the "github-pages" environment is available.
+          4. Re-run this workflow from the Actions tab.
     steps:
     - uses: actions/checkout@v6
     - uses: cachix/install-nix-action@v31
@@ -61,6 +73,13 @@ jobs:
         name: qlat-docs
         path: result/share/doc/qlat/html
     - uses: actions/configure-pages@v5
+      id: configure_pages
+    - name: Explain how to enable GitHub Pages if needed
+      if: failure() && steps.configure_pages.outcome == 'failure'
+      run: |
+        echo "Configuring GitHub Pages failed."
+        echo "If GitHub Pages is not enabled for ${GITHUB_REPOSITORY}, or its Source is not 'GitHub Actions', follow these steps:"
+        printf '\n%s\n' "$PAGES_HELP"
     - uses: actions/upload-pages-artifact@v4
       with:
         path: result/share/doc/qlat/html
