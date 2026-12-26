@@ -74,6 +74,11 @@ jobs:
   deploy_docs:
     # Add a dependency to the build job
     needs: build_nix_ubuntu
+    # Deploy only from the canonical repository's master push.  pull_request
+    # runs (especially from forks) have a read-only token without pages:write
+    # / id-token:write, and a fork without Pages enabled would fail here, so
+    # fork pushes skip the deployment instead of publishing to the fork Pages.
+    if: "github.event_name == 'push' && github.ref == 'refs/heads/master' && github.repository == 'jinluchang/Qlattice'"
     # Grant GITHUB_TOKEN the permissions required to make a Pages deployment
     permissions:
       pages: write      # to deploy to Pages
