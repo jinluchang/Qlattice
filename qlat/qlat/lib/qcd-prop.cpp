@@ -238,16 +238,22 @@ void set_rand_u1_sol_psel(SelectedPointsT<WilsonMatrix>& sp_prop,
   SelectedPointsT<ComplexD> sp_fu1;
   set_selected_points(sp_prop, prop, psel);
   set_selected_points(sp_fu1, fu1, psel);
-  // Host-only loop: preserve sp_prop's type and stage Cpu.
-  HostFieldRead<SelectedPointsT<ComplexD>> sp_fu1_read(sp_fu1);
-  const SelectedPointsT<ComplexD>& sp_fu1_c = sp_fu1_read.get();
-  with_host_field(sp_prop, [&](SelectedPointsT<WilsonMatrix>& sp_prop_h) {
-    qthread_for(idx, (Long)psel.size(), {
-      const ComplexD& u1 = sp_fu1_c.get_elem(idx);
-      WilsonMatrix& wm = sp_prop_h.get_elem(idx);
-      wm *= qlat::qconj(u1);
-    });
+  ensure_acc(sp_prop);
+  ensure_acc(sp_fu1);
+  if (is_both_dual_mem_type(sp_prop.get_mem_type())) {
+    sp_prop.sync_to_acc();
+  }
+  if (is_both_dual_mem_type(sp_fu1.get_mem_type())) {
+    sp_fu1.sync_to_acc();
+  }
+  qacc_for(idx, (Long)psel.size(), {
+    const ComplexD u1 = sp_fu1.get_elem(idx);
+    WilsonMatrix& wm = sp_prop.get_elem(idx);
+    wm *= qlat::qconj(u1);
   });
+  if (is_both_dual_mem_type(sp_prop.get_mem_type())) {
+    sync_after_write(sp_prop.points, MemType::Acc);
+  }
 }
 
 void set_rand_u1_src_fsel(Propagator4d& prop, FieldM<ComplexD, 1>& fu1,
@@ -290,16 +296,22 @@ void set_rand_u1_sol_fsel(SelectedFieldT<WilsonMatrix>& sf_prop,
   SelectedFieldT<ComplexD> sf_fu1;
   set_selected_field(sf_prop, prop, fsel);
   set_selected_field(sf_fu1, fu1, fsel);
-  // Host-only loop: preserve sf_prop's type and stage Cpu.
-  HostFieldRead<SelectedFieldT<ComplexD>> sf_fu1_read(sf_fu1);
-  const SelectedFieldT<ComplexD>& sf_fu1_c = sf_fu1_read.get();
-  with_host_field(sf_prop, [&](SelectedFieldT<WilsonMatrix>& sf_prop_h) {
-    qthread_for(idx, fsel.n_elems, {
-      const ComplexD& u1 = sf_fu1_c.get_elem(idx);
-      WilsonMatrix& wm = sf_prop_h.get_elem(idx);
-      wm *= qlat::qconj(u1);
-    });
+  ensure_acc(sf_prop);
+  ensure_acc(sf_fu1);
+  if (is_both_dual_mem_type(sf_prop.get_mem_type())) {
+    sf_prop.sync_to_acc();
+  }
+  if (is_both_dual_mem_type(sf_fu1.get_mem_type())) {
+    sf_fu1.sync_to_acc();
+  }
+  qacc_for(idx, fsel.n_elems, {
+    const ComplexD u1 = sf_fu1.get_elem(idx);
+    WilsonMatrix& wm = sf_prop.get_elem(idx);
+    wm *= qlat::qconj(u1);
   });
+  if (is_both_dual_mem_type(sf_prop.get_mem_type())) {
+    sync_after_write(sf_prop.field, MemType::Acc);
+  }
 }
 
 void set_rand_vol_u1(FieldT<ComplexD>& fu1, const Geometry& geo_input,
@@ -335,18 +347,21 @@ void set_rand_vol_u1_src(Propagator4d& prop, const FieldT<ComplexD>& fu1)
   TIMER_VERBOSE("set_rand_vol_u1_src");
   const Geometry geo = geo_resize(fu1.geo());
   qassert(fu1.multiplicity == 1);
-  // Host-only fill: preserve prop's type and stage Cpu.
-  HostFieldRead<FieldT<ComplexD>> fu1_read(fu1);
-  const FieldT<ComplexD>& fu1_c = fu1_read.get();
-  with_host_field(prop, [&](Propagator4d& prop_h) {
-    prop_h.init(geo);
-    set_zero(prop_h);
-    qthread_for(index, geo.local_volume(), {
-      const Coordinate xl = geo.coordinate_from_index(index);
-      const ComplexD u1 = fu1_c.get_elem(xl);
-      set_unit(prop_h.get_elem(xl), u1);
-    });
+  ensure_acc(prop);
+  ensure_acc(fu1);
+  if (is_both_dual_mem_type(fu1.get_mem_type())) {
+    fu1.sync_to_acc();
+  }
+  prop.init(geo);
+  set_zero(prop);
+  qacc_for(index, geo.local_volume(), {
+    const Coordinate xl = geo.coordinate_from_index(index);
+    const ComplexD u1 = fu1.get_elem(xl);
+    set_unit(prop.get_elem(xl), u1);
   });
+  if (is_both_dual_mem_type(prop.get_mem_type())) {
+    sync_after_write(prop.field, MemType::Acc);
+  }
 }
 
 void set_mom_src_fermion_field(FermionField4d& ff, const CoordinateD& lmom,
@@ -527,18 +542,33 @@ void flip_tpbc_with_tslice(SelectedPointsT<WilsonMatrix>& ps_prop,
   qassert(ps_prop.n_points == (Long)psel.size());
   Int t_start, t_stop;
   set_t_range_flip_tpbc_with_tslice(t_start, t_stop, tslice_flip_tpbc, t_size);
-  // Host-only in-place loop: preserve ps_prop's type and stage Cpu.
-  HostReadView<Coordinate> xgs_read(psel.xgs);
-  with_host_field(ps_prop, [&](SelectedPointsT<WilsonMatrix>& ps_prop_h) {
-    qthread_for(idx, ps_prop.n_points, {
-      const Coordinate xg = xgs_read[idx];
+  if (is_device_accessible(psel.xgs.get_mem_type())) {
+    ensure_acc(ps_prop);
+    psel.sync_to_acc();
+    qacc_for(idx, ps_prop.n_points, {
+      const Coordinate& xg = psel[idx];
       const Int t = xg[3];
-      qassert(t_size > t);
       if (t_start <= t and t < t_stop) {
-        ps_prop_h.get_elem(idx) *= -1;
+        ps_prop.get_elem(idx) *= -1;
       }
     });
-  });
+    if (is_both_dual_mem_type(ps_prop.get_mem_type())) {
+      sync_after_write(ps_prop.points, MemType::Acc);
+    }
+  } else {
+    // Host fallback: explicit host-only metadata (and CPU-only builds).
+    HostReadView<Coordinate> xgs_read(psel.xgs);
+    with_host_field(ps_prop, [&](SelectedPointsT<WilsonMatrix>& ps_prop_h) {
+      qthread_for(idx, ps_prop_h.n_points, {
+        const Coordinate xg = xgs_read[idx];
+        const Int t = xg[3];
+        qassert(t_size > t);
+        if (t_start <= t and t < t_stop) {
+          ps_prop_h.get_elem(idx) *= -1;
+        }
+      });
+    });
+  }
 }
 
 void flip_tpbc_with_tslice(SelectedFieldT<WilsonMatrix>& s_prop,
