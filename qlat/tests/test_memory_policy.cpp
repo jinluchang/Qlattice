@@ -377,6 +377,71 @@ void test_collective_staging(const Geometry& geo)
   }
 }
 
+void test_selected_points_global_gather(const Geometry& geo)
+{
+  const Coordinate total_site = geo.total_site();
+  std::vector<Coordinate> xgs;
+  xgs.push_back(Coordinate(0, 0, 0, 0));
+  xgs.push_back(Coordinate(1, 2, 3, 0));
+  xgs.push_back(Coordinate(2, 1, 0, 1));
+  FieldT<ComplexD> f;
+  f.init(geo, 2);
+  check(f.get_mem_type() == MemType::Cpu, "gather source field is Cpu");
+  set_zero(f);
+  for (Long index = 0; index < geo.local_volume(); ++index) {
+    for (Int m = 0; m < f.multiplicity; ++m) {
+      f.get_elem(index, m) =
+          ComplexD(1.0 + 0.01 * (RealD)(index * 2 + m),
+                   2.0 + 0.01 * (RealD)((index % 7) * 2 + m));
+    }
+  }
+  for (const PointsDistType pdt :
+       {PointsDistType::Global, PointsDistType::Local}) {
+    PointsSelection psel;
+    psel.init(total_site, xgs);
+    psel.points_dist_type = pdt;
+    SelectedPointsT<ComplexD> sp;
+    sp.set_mem_type(MemType::Both);
+    sp.init(psel, 2);
+    set_zero(sp);
+    set_selected_points(sp, f, psel);
+    HostFieldRead<SelectedPointsT<ComplexD>> sp_read(sp);
+    for (Long idx = 0; idx < (Long)psel.size(); ++idx) {
+      const Coordinate xl = geo.coordinate_l_from_g(psel[idx]);
+      check(geo.is_local(xl), "gather point is local");
+      const ConstVector<ComplexD> fv = f.get_elems_const(xl);
+      for (Int m = 0; m < sp.multiplicity; ++m) {
+        const ComplexD actual = sp_read.get().get_elem(idx, m);
+        if (not close_real(actual.real(), fv[m].real()) or
+            not close_real(actual.imag(), fv[m].imag())) {
+          check(false, std::string("Both ") + show(pdt) +
+                           " gather preserves Both output values");
+          break;
+        }
+      }
+    }
+  }
+  PointsSelection psel;
+  psel.init(total_site, xgs);
+  SelectedPointsT<ComplexD> sp_m;
+  sp_m.set_mem_type(MemType::Both);
+  sp_m.init(psel, 1);
+  set_zero(sp_m);
+  set_selected_points(sp_m, f, psel, 1);
+  HostFieldRead<SelectedPointsT<ComplexD>> sp_m_read(sp_m);
+  for (Long idx = 0; idx < (Long)psel.size(); ++idx) {
+    const Coordinate xl = geo.coordinate_l_from_g(psel[idx]);
+    check(geo.is_local(xl), "m-gather point is local");
+    const ComplexD actual = sp_m_read.get().get_elem(idx, 0);
+    const ComplexD expected = f.get_elem(xl, 1);
+    if (not close_real(actual.real(), expected.real()) or
+        not close_real(actual.imag(), expected.imag())) {
+      check(false, "Both Global m-gather preserves Both output values");
+      break;
+    }
+  }
+}
+
 }  // namespace
 
 int main(int argc, char* argv[])
@@ -391,6 +456,7 @@ int main(int argc, char* argv[])
   test_host_only_compute_preserves_type(geo);
   test_field_double_wrappers(geo);
   test_collective_staging(geo);
+  test_selected_points_global_gather(geo);
   const bool ok = n_failures == 0;
   if (ok) {
     std::cout << "CHECK: memory policy C++ contract passed" << std::endl;

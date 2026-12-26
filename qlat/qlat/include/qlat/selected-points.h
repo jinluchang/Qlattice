@@ -83,7 +83,8 @@ inline bool device_fsel(const FieldSelection& fsel)
 }  // namespace selected_points_detail
 
 template <typename M>
-SelectedPointsT<M>& operator+=(SelectedPointsT<M>& f, const SelectedPointsT<M>& f1)
+SelectedPointsT<M>& operator+=(SelectedPointsT<M>& f,
+                               const SelectedPointsT<M>& f1)
 {
   TIMER("sel_points_operator+=");
   Qassert(f1.initialized);
@@ -116,7 +117,8 @@ SelectedPointsT<M>& operator+=(SelectedPointsT<M>& f, const SelectedPointsT<M>& 
 }
 
 template <typename M>
-SelectedPointsT<M>& operator-=(SelectedPointsT<M>& f, const SelectedPointsT<M>& f1)
+SelectedPointsT<M>& operator-=(SelectedPointsT<M>& f,
+                               const SelectedPointsT<M>& f1)
 {
   TIMER("sel_points_operator-=");
   Qassert(f1.initialized);
@@ -181,9 +183,8 @@ void only_keep_selected_points(FieldT<M>& f, const PointsSelection& psel)
   f1.init(geo, f.multiplicity);
   set_zero(f1);
   const Long n_points = psel.size();
-  const bool use_device =
-      is_device_accessible(f_type) and
-      selected_points_detail::device_psel(psel);
+  const bool use_device = is_device_accessible(f_type) and
+                          selected_points_detail::device_psel(psel);
   if (use_device) {
     psel.sync_to_acc();
     if (is_both_dual_mem_type(f_type)) {
@@ -275,9 +276,9 @@ void set_selected_points(SelectedPointsT<M>& sp, const FieldT<M>& f,
   }
   sp.init(psel, multiplicity);
   set_zero(sp);  // has to set_zero for glb_sum
-  const bool use_device =
-      selected_points_detail::device_both(sp.get_mem_type(), f.get_mem_type()) and
-      selected_points_detail::device_psel(psel);
+  const bool use_device = selected_points_detail::device_both(
+                              sp.get_mem_type(), f.get_mem_type()) and
+                          selected_points_detail::device_psel(psel);
   if (use_device) {
     psel.sync_to_acc();
     if (is_both_dual_mem_type(f.get_mem_type())) {
@@ -320,10 +321,13 @@ void set_selected_points(SelectedPointsT<M>& sp, const FieldT<M>& f,
           }
         }
       });
-      if (points_dist_type == PointsDistType::Global) {
-        glb_sum_in_place(sp_host.points);
-      }
     });
+    // Run the collective after with_host_field has synced the filled Cpu side
+    // to Acc; otherwise with_collective_bytes() syncs the stale Acc side back
+    // over the freshly gathered Cpu values for a dual Both output.
+    if (points_dist_type == PointsDistType::Global) {
+      glb_sum_in_place(sp.points);
+    }
   }
 }
 
@@ -343,9 +347,9 @@ void set_selected_points(SelectedPointsT<M>& sp, const FieldT<M>& f,
   }
   sp.init(psel, 1);
   set_zero(sp);  // has to set_zero for glb_sum
-  const bool use_device =
-      selected_points_detail::device_both(sp.get_mem_type(), f.get_mem_type()) and
-      selected_points_detail::device_psel(psel);
+  const bool use_device = selected_points_detail::device_both(
+                              sp.get_mem_type(), f.get_mem_type()) and
+                          selected_points_detail::device_psel(psel);
   if (use_device) {
     psel.sync_to_acc();
     if (is_both_dual_mem_type(f.get_mem_type())) {
@@ -380,10 +384,13 @@ void set_selected_points(SelectedPointsT<M>& sp, const FieldT<M>& f,
           sp_host.get_elem(idx) = fv[m];
         }
       });
-      if (points_dist_type == PointsDistType::Global) {
-        glb_sum_in_place(sp_host.points);
-      }
     });
+    // Run the collective after with_host_field has synced the filled Cpu side
+    // to Acc; otherwise with_collective_bytes() syncs the stale Acc side back
+    // over the freshly gathered Cpu values for a dual Both output.
+    if (points_dist_type == PointsDistType::Global) {
+      glb_sum_in_place(sp.points);
+    }
   }
 }
 
@@ -451,9 +458,9 @@ void set_selected_points(SelectedPointsT<M>& sp, const SelectedPointsT<M>& sp0,
     sp_idx.get_elem(idx) = idx0;
   });
   sp_idx.sync_to_acc();
-  const bool use_device =
-      selected_points_detail::device_both(sp.get_mem_type(), sp0.get_mem_type()) and
-      is_device_accessible(sp_idx.get_mem_type());
+  const bool use_device = selected_points_detail::device_both(
+                              sp.get_mem_type(), sp0.get_mem_type()) and
+                          is_device_accessible(sp_idx.get_mem_type());
   if (use_device) {
     if (is_both_dual_mem_type(sp0.get_mem_type())) {
       sp0.sync_to_acc();
@@ -479,8 +486,7 @@ void set_selected_points(SelectedPointsT<M>& sp, const SelectedPointsT<M>& sp0,
         const Long idx0 = sp_idx.get_elem(idx);
         if (idx0 >= 0) {
           qassert(idx0 < n_points0);
-          const ConstVector<M> spv0 =
-              sp0_view.get().get_elems_const(idx0);
+          const ConstVector<M> spv0 = sp0_view.get().get_elems_const(idx0);
           Vector<M> spv = sp_host.get_elems(idx);
           for (Int m = 0; m < multiplicity; ++m) {
             spv[m] = spv0[m];
@@ -510,9 +516,9 @@ void set_field_selected(FieldT<M>& f, const SelectedPointsT<M>& sp,
   if (not is_keeping_data or not was_initialized) {
     set_zero(f);
   }
-  const bool use_device =
-      selected_points_detail::device_both(f.get_mem_type(), sp.get_mem_type()) and
-      selected_points_detail::device_psel(psel);
+  const bool use_device = selected_points_detail::device_both(
+                              f.get_mem_type(), sp.get_mem_type()) and
+                          selected_points_detail::device_psel(psel);
   if (use_device) {
     psel.sync_to_acc();
     if (is_both_dual_mem_type(sp.get_mem_type())) {
@@ -571,9 +577,9 @@ void set_field_selected(FieldT<M>& f, const SelectedPointsT<M>& sp,
   const Long n_points = sp.n_points;
   Qassert(n_points == (Long)psel.size());
   Qassert(sp.multiplicity == 1);
-  const bool use_device =
-      selected_points_detail::device_both(f.get_mem_type(), sp.get_mem_type()) and
-      selected_points_detail::device_psel(psel);
+  const bool use_device = selected_points_detail::device_both(
+                              f.get_mem_type(), sp.get_mem_type()) and
+                          selected_points_detail::device_psel(psel);
   if (use_device) {
     psel.sync_to_acc();
     if (is_both_dual_mem_type(sp.get_mem_type())) {
@@ -625,9 +631,9 @@ void acc_field(FieldT<M>& f, const SelectedPointsT<M>& sp, const Geometry& geo,
   if (is_new) {
     set_zero(f);
   }
-  const bool use_device =
-      selected_points_detail::device_both(f.get_mem_type(), sp.get_mem_type()) and
-      selected_points_detail::device_psel(psel);
+  const bool use_device = selected_points_detail::device_both(
+                              f.get_mem_type(), sp.get_mem_type()) and
+                          selected_points_detail::device_psel(psel);
   if (use_device) {
     psel.sync_to_acc();
     if (is_both_dual_mem_type(sp.get_mem_type())) {
@@ -789,67 +795,66 @@ void set_g_rand(SelectedPointsT<M>& sp, const PointsSelection& psel,
 #define QLAT_EXTERN extern
 #endif
 
-#define QLAT_EXTERN_TEMPLATE(TYPENAME)                                        \
-                                                                              \
-  QLAT_EXTERN template SelectedPointsT<TYPENAME>& operator+= <TYPENAME>(       \
-      SelectedPointsT<TYPENAME> & f, const SelectedPointsT<TYPENAME>& f1);      \
-                                                                              \
-  QLAT_EXTERN template SelectedPointsT<TYPENAME>& operator-= <TYPENAME>(       \
-      SelectedPointsT<TYPENAME> & f, const SelectedPointsT<TYPENAME>& f1);      \
-                                                                              \
-  QLAT_EXTERN template SelectedPointsT<TYPENAME>& operator*=                   \
-      <TYPENAME>(SelectedPointsT<TYPENAME> & f, const double factor);          \
-                                                                              \
-  QLAT_EXTERN template SelectedPointsT<TYPENAME>& operator*=                   \
-      <TYPENAME>(SelectedPointsT<TYPENAME> & f, const ComplexD factor);        \
-                                                                              \
-  QLAT_EXTERN template void only_keep_selected_points<TYPENAME>(              \
-      FieldT<TYPENAME> & f, const PointsSelection& psel);                      \
-                                                                              \
-  QLAT_EXTERN template double qnorm<TYPENAME>(                                \
-      const SelectedPointsT<TYPENAME>& sp);                                    \
-                                                                              \
-  QLAT_EXTERN template void qnorm_field<TYPENAME>(                            \
-      SelectedPointsT<double> & sp, const SelectedPointsT<TYPENAME>& sp1);      \
-                                                                              \
-  QLAT_EXTERN template void set_selected_points<TYPENAME>(                    \
-      SelectedPointsT<TYPENAME> & sp, const FieldT<TYPENAME>& f,                \
-      const PointsSelection& psel);                                           \
-                                                                              \
-  QLAT_EXTERN template void set_selected_points<TYPENAME>(                    \
-      SelectedPointsT<TYPENAME> & sp, const FieldT<TYPENAME>& f,                \
-      const PointsSelection& psel, const Int m);                              \
-                                                                              \
-  QLAT_EXTERN template void set_selected_points<TYPENAME>(                    \
-      SelectedPointsT<TYPENAME> & sp, const SelectedPointsT<TYPENAME>& sp0,     \
-      const PointsSelection& psel, const PointsSelection& psel0,              \
-      const bool is_keeping_data);                                            \
-                                                                              \
-  QLAT_EXTERN template void set_field_selected<TYPENAME>(                     \
-      FieldT<TYPENAME> & f, const SelectedPointsT<TYPENAME>& sp,                \
-      const Geometry& geo_, const PointsSelection& psel,                      \
-      const bool is_keeping_data);                                            \
-                                                                              \
-  QLAT_EXTERN template void set_field_selected<TYPENAME>(                     \
-      FieldT<TYPENAME> & f, const SelectedPointsT<TYPENAME>& sp,                \
-      const Geometry& geo_, const PointsSelection& psel,                      \
-      const Int multiplicity, const Int m, const bool is_keeping_data);       \
-                                                                              \
-  QLAT_EXTERN template void acc_field<TYPENAME>(                              \
-      FieldT<TYPENAME> & f, const SelectedPointsT<TYPENAME>& sp,                \
-      const Geometry& geo_, const PointsSelection& psel);                     \
-                                                                              \
-  QLAT_EXTERN template void field_glb_sum_tslice<TYPENAME>(                   \
-      SelectedPointsT<TYPENAME> & sp, const FieldT<TYPENAME>& f,                \
-      const Int t_dir);                                                       \
-                                                                              \
-  \
-  QLAT_EXTERN template void set_u_rand<TYPENAME>(                             \
-      SelectedPointsT<TYPENAME> & sp, const PointsSelection& psel,             \
-      const RngState& rs, const RealD lower, const RealD upper);              \
-                                                                              \
-  QLAT_EXTERN template void set_g_rand<TYPENAME>(                             \
-      SelectedPointsT<TYPENAME> & sp, const PointsSelection& psel,             \
+#define QLAT_EXTERN_TEMPLATE(TYPENAME)                                      \
+                                                                            \
+  QLAT_EXTERN template SelectedPointsT<TYPENAME>& operator+= <TYPENAME>(    \
+      SelectedPointsT<TYPENAME> & f, const SelectedPointsT<TYPENAME>& f1);  \
+                                                                            \
+  QLAT_EXTERN template SelectedPointsT<TYPENAME>& operator-= <TYPENAME>(    \
+      SelectedPointsT<TYPENAME> & f, const SelectedPointsT<TYPENAME>& f1);  \
+                                                                            \
+  QLAT_EXTERN template SelectedPointsT<TYPENAME>& operator*=                \
+      <TYPENAME>(SelectedPointsT<TYPENAME> & f, const double factor);       \
+                                                                            \
+  QLAT_EXTERN template SelectedPointsT<TYPENAME>& operator*=                \
+      <TYPENAME>(SelectedPointsT<TYPENAME> & f, const ComplexD factor);     \
+                                                                            \
+  QLAT_EXTERN template void only_keep_selected_points<TYPENAME>(            \
+      FieldT<TYPENAME> & f, const PointsSelection& psel);                   \
+                                                                            \
+  QLAT_EXTERN template double qnorm<TYPENAME>(                              \
+      const SelectedPointsT<TYPENAME>& sp);                                 \
+                                                                            \
+  QLAT_EXTERN template void qnorm_field<TYPENAME>(                          \
+      SelectedPointsT<double> & sp, const SelectedPointsT<TYPENAME>& sp1);  \
+                                                                            \
+  QLAT_EXTERN template void set_selected_points<TYPENAME>(                  \
+      SelectedPointsT<TYPENAME> & sp, const FieldT<TYPENAME>& f,            \
+      const PointsSelection& psel);                                         \
+                                                                            \
+  QLAT_EXTERN template void set_selected_points<TYPENAME>(                  \
+      SelectedPointsT<TYPENAME> & sp, const FieldT<TYPENAME>& f,            \
+      const PointsSelection& psel, const Int m);                            \
+                                                                            \
+  QLAT_EXTERN template void set_selected_points<TYPENAME>(                  \
+      SelectedPointsT<TYPENAME> & sp, const SelectedPointsT<TYPENAME>& sp0, \
+      const PointsSelection& psel, const PointsSelection& psel0,            \
+      const bool is_keeping_data);                                          \
+                                                                            \
+  QLAT_EXTERN template void set_field_selected<TYPENAME>(                   \
+      FieldT<TYPENAME> & f, const SelectedPointsT<TYPENAME>& sp,            \
+      const Geometry& geo_, const PointsSelection& psel,                    \
+      const bool is_keeping_data);                                          \
+                                                                            \
+  QLAT_EXTERN template void set_field_selected<TYPENAME>(                   \
+      FieldT<TYPENAME> & f, const SelectedPointsT<TYPENAME>& sp,            \
+      const Geometry& geo_, const PointsSelection& psel,                    \
+      const Int multiplicity, const Int m, const bool is_keeping_data);     \
+                                                                            \
+  QLAT_EXTERN template void acc_field<TYPENAME>(                            \
+      FieldT<TYPENAME> & f, const SelectedPointsT<TYPENAME>& sp,            \
+      const Geometry& geo_, const PointsSelection& psel);                   \
+                                                                            \
+  QLAT_EXTERN template void field_glb_sum_tslice<TYPENAME>(                 \
+      SelectedPointsT<TYPENAME> & sp, const FieldT<TYPENAME>& f,            \
+      const Int t_dir);                                                     \
+                                                                            \
+  QLAT_EXTERN template void set_u_rand<TYPENAME>(                           \
+      SelectedPointsT<TYPENAME> & sp, const PointsSelection& psel,          \
+      const RngState& rs, const RealD lower, const RealD upper);            \
+                                                                            \
+  QLAT_EXTERN template void set_g_rand<TYPENAME>(                           \
+      SelectedPointsT<TYPENAME> & sp, const PointsSelection& psel,          \
       const RngState& rs, const RealD center, const RealD sigma)
 
 QLAT_CALL_WITH_TYPES(QLAT_EXTERN_TEMPLATE);
