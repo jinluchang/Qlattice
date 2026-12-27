@@ -21,5 +21,6 @@
 /output_data/
 /result-py-local*
 /tmp
+/worktrees
 __pycache__
 .codex
