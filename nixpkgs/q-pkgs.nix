@@ -613,7 +613,6 @@ in let
       pdf2image
       fpdf2
       img2pdf
-      pyhanko
       reportlab
       pdfminer-six
       awkward
@@ -678,6 +677,10 @@ in let
       datasets
       tokenizers
       safetensors
+      # nixpkgs 26.11 marks pyhanko broken on Darwin (OSError: One or more
+      # parameters passed to a function were not valid;
+      # broken = stdenv.hostPlatform.isDarwin), so keep it Linux-only.
+      pyhanko
       ;
     } else {}
     )
