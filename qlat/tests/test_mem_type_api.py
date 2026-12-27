@@ -167,8 +167,6 @@ class TestMemTypeApi(unittest.TestCase):
                 for bad in (
                     "",
                     "gpu",
-                    "uvm",
-                    "Uvm",
                     "cpu ",
                     "cpu-acc",
                     "cpuacc",

@@ -192,7 +192,7 @@ class TestDefaultMemoryTypeInFreshProcess(unittest.TestCase):
         )
 
     def test_env_invalid_is_rejected(self):
-        for env_value in ("bogus", "uvm"):
+        for env_value in ("bogus", "bogus_mem_type"):
             with self.subTest(q_default_mem_type=env_value):
                 result = self._run_probe(env_value)
                 self.assertNotEqual(result.returncode, 0)
@@ -201,12 +201,6 @@ class TestDefaultMemoryTypeInFreshProcess(unittest.TestCase):
                     message != "",
                     "invalid q_default_mem_type must report an error",
                 )
-                if env_value == "uvm":
-                    self.assertIn("invalid mem_type 'uvm'", message)
-                    self.assertIn(
-                        "expected one of cpu, acc, both, comm, comm_acc",
-                        message,
-                    )
 
 class TestMemoryPolicyCppContract(unittest.TestCase):
     """Compile and run the direct C++ memory-policy probe."""

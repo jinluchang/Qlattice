@@ -2295,18 +2295,18 @@ int main()
     }
   }
   CHECK(throws_tagged(
-      []() { (void)read_mem_type("uvm"); }, "RuntimeError: ",
-      "read_mem_type: invalid mem_type 'uvm'; expected one of cpu, acc, both, "
-      "comm, comm_acc"));
+      []() { (void)read_mem_type("bogus_mem_type"); }, "RuntimeError: ",
+      "read_mem_type: invalid mem_type 'bogus_mem_type'; expected one of cpu, "
+      "acc, both, comm, comm_acc"));
   setenv("q_default_mem_type", "cpu", 1);
   CHECK(read_default_mem_type() == MemType::Cpu);
   setenv("q_default_mem_type", "acc", 1);
   CHECK(read_default_mem_type() == MemType::Acc);
-  setenv("q_default_mem_type", "uvm", 1);
+  setenv("q_default_mem_type", "bogus_mem_type", 1);
   CHECK(throws_tagged(
       []() { (void)read_default_mem_type(); }, "RuntimeError: ",
-      "read_mem_type: invalid mem_type 'uvm'; expected one of cpu, acc, both, "
-      "comm, comm_acc"));
+      "read_mem_type: invalid mem_type 'bogus_mem_type'; expected one of cpu, "
+      "acc, both, comm, comm_acc"));
   setenv("q_default_mem_type", "comm", 1);
   CHECK(read_default_mem_type() == MemType::Comm);
   setenv("q_default_mem_type", "comm_acc", 1);

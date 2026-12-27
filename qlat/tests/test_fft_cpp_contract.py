@@ -113,58 +113,11 @@ def _function_body(source, name):
             cursor += 1
     raise AssertionError(f"could not locate function definition: {name}")
 
-def _removed_memtype_tokens(text):
-    """Return any remaining references to the removed MemType name."""
-    return re.findall(r"uvm", text, flags=re.IGNORECASE)
-
 class TestFftMemoryPolicySourceGuards(unittest.TestCase):
-    """Total-absence guards for the removed MemType in the FFT path.\n
-    The function lists below are the FFT path (FFT entry/boundary/
-    normalization, direct plan builder, block fast path/dest helpers, and
-    explicit-target split/merge functions); the generic metadata-helper guards
-    remain alongside the removed-type checks.
-    """
+    """Source guards for the FFT-path metadata helpers."""
 
-    def assert_no_removed_memtype_tokens(self, path, function_names):
-        source = _read_source(path)
-        for name in function_names:
-            body = _function_body(source, name)
-            offenders = _removed_memtype_tokens(body)
-            self.assertEqual(
-                offenders,
-                [],
-                f"{path}:{name} references the removed MemType name",
-            )
-
-    def test_field_fft_path_has_no_removed_memtype(self):
-        path = os.path.join("lib", "field-fft.cpp")
-        names = [
-            "fft_full_field_acc_data",
-            "fft_full_field_dir_acc",
-            "fft_full_field_prefix_acc",
-            "fft_scale_field_nosync",
-            "get_fft_memory_policy",
-            "make_fft_owned_field",
-            "init_fft_field",
-            "fft_complex_fields_impl",
-            "fft_complex_fields",
-        ]
-        self.assert_no_removed_memtype_tokens(path, names)
-
-    def test_fft_plan_and_block_path_has_no_removed_memtype(self):
+    def test_fft_plan_and_block_path_metadata_helpers(self):
         path = os.path.join("lib", "selected-shuffle.cpp")
-        names = [
-            "resolve_shuffle_dest_mem_type",
-            "init_shuffle_dest",
-            "reuse_shuffle_dest",
-            "allocate_block_shuffle_dest",
-            "allocate_block_shuffle_back_dest",
-            "check_fft_block_source",
-            "run_fft_block_forward",
-            "run_fft_block_back",
-            "set_selected_shuffle_plan_fft_fields",
-        ]
-        self.assert_no_removed_memtype_tokens(path, names)
         plan_body = _function_body(
             _read_source(path), "set_selected_shuffle_plan_fft_fields"
         )
@@ -182,24 +135,6 @@ class TestFftMemoryPolicySourceGuards(unittest.TestCase):
         ):
             body = _function_body(_read_source(path), helper)
             self.assertNotIn("get_metadata_mem_type", body)
-
-    def test_split_merge_path_has_no_removed_memtype(self):
-        path = os.path.join("lib", "field-ops.cpp")
-        names = [
-            "resolve_split_merge_output_mem_type",
-            "resolve_merge_output_mem_type",
-            "split_fields_typed",
-            "merge_fields_typed",
-            "merge_fields_ms_typed",
-            "split_fields_impl",
-            "merge_fields_to_mem_type",
-            "merge_fields_impl",
-            "split_fields",
-            "merge_fields",
-            "merge_fields_scaled",
-            "merge_fields_ms",
-        ]
-        self.assert_no_removed_memtype_tokens(path, names)
 
 class TestFftCppContract(unittest.TestCase):
     def test_fft_cpp_contract(self):

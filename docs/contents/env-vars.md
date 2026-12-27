@@ -81,7 +81,7 @@
 
   Default is the value of `q_alignment` (`256`).
 
-  In `QLAT_USE_ACC` builds the related knobs `q_alignment_cpu`, `q_alignment_acc` and `q_alignment_comm_acc` are also available, each defaulting to `q_alignment`. The former `q_alignment_uvm`, `q_mem_chunk_size_uvm` and `q_mem_cache_max_size_uvm` variables were removed with the unified-memory `MemType`; setting them has no effect.
+  In `QLAT_USE_ACC` builds the related knobs `q_alignment_cpu`, `q_alignment_acc` and `q_alignment_comm_acc` are also available, each defaulting to `q_alignment`.
 
   There is no `q_alignment_both`, `q_mem_chunk_size_both` or other `_both`
   memory knob: `MemType::Both` reuses the existing Cpu and Acc alignment,
@@ -176,11 +176,10 @@
   `cpu`, `acc`, `comm` and `comm_acc`; `both` is rejected as a process
   default (`q_default_mem_type=both` fails with
   `q_default_mem_type=both is not supported; Both is explicit-only`) and
-  removed/invalid names such as `uvm` are rejected (`RuntimeError:
+  invalid names such as `bogus_mem_type` are rejected (`RuntimeError:
   read_mem_type: invalid mem_type '<value>'; expected one of cpu, acc, both,
   comm, comm_acc`). `MemType` has five values
-  (`Cpu=0, Acc=1, Both=2, Comm=3, CommAcc=4, SIZE=5`); the former
-  unified-memory `Uvm` member was removed (an ABI break for prebuilt code).
+  (`Cpu=0, Acc=1, Both=2, Comm=3, CommAcc=4, SIZE=5`); this enum layout is an ABI break for prebuilt code.
   `MemType::Both` is a container label: `box`/`boxGeneric` default to `Both`
   (empty and value constructors), while `vector`/`vectorGeneric` keep
   `get_default_mem_type()` and do not gain an implicit Both default. The

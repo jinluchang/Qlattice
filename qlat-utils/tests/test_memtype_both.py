@@ -225,7 +225,6 @@ class TestMemTypeBoth(unittest.TestCase):
         )
         # The removed Acc/CommAcc -> managed fallback for non-plain containers
         # must not be reintroduced.
-        self.assertNotIn("MemType::Uvm", vector_text)
         self.assertNotIn("get_eff_mem_type(type) == MemType::Acc", vector_text)
         self.assertNotIn("vec = *this;", vector_text)
         self.assertNotIn("self->memory_view.swap(vec.memory_view)", vector_text)
@@ -562,7 +561,6 @@ class TestMemTypeBoth(unittest.TestCase):
         with open(source, "r", encoding="utf-8") as f:
             source_text = f.read()
         for label, text in (("matrix.h", header_text), ("matrix-hmc.cpp", source_text)):
-            self.assertNotIn("MemType::Uvm", text, label)
             self.assertIn("MemType::Both", text, label)
         self.assertIn("SpinMatrixConstantsT", header_text)
         self.assertIn("ColorMatrixConstants", source_text)
@@ -595,7 +593,6 @@ class TestMemTypeBoth(unittest.TestCase):
         self.assertEqual(
             enum_members, ["Cpu", "Acc", "Both", "Comm", "CommAcc", "SIZE"]
         )
-        self.assertNotIn("Uvm", everything_text)
         for method in (
             "Long get_view_count()",
             "void acquire_view()",

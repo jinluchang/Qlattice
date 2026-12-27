@@ -145,7 +145,7 @@ itemsize/format/byte strides, and its views accept host-accessible
 ``ValueError: DataView: memory type must be Cpu or Both; got ...``).
 The process default memory type is now ``Cpu`` in all builds
 (``q_default_mem_type`` overridable with ``cpu``/``acc``/``comm``/``comm_acc``
-and rejecting ``both`` and removed/invalid names such as ``uvm``); ``LatData`` and its payloads are
+and rejecting ``both`` and invalid names such as ``bogus_mem_type``); ``LatData`` and its payloads are
 host-only ``Cpu`` (legacy non-``Cpu`` input is staged to ``Cpu``), while
 ``Field``/``SelectedField``/``SelectedPoints`` payloads default to ``Cpu`` and
 selection metadata defaults to ``Both`` on CUDA/HIP (explicit ``Cpu`` on

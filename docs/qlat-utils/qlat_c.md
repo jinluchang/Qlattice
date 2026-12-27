@@ -231,10 +231,9 @@ QUDA-only headers, CPS-only `cps-pio.h`/`cps-utils.h`, the broken
 The memory-policy migration adds Python `set_mem_type(str)`/`get_mem_type()`/
 `view_count` on the field/selection handles (`LatData` keeps `view_count` only)
 and defines the five `MemType` values (`Cpu=0, Acc=1, Both=2, Comm=3,
-CommAcc=4, SIZE=5`); the former unified-memory `Uvm` member was removed, which
-renumbers `Both`/`Comm`/`CommAcc`/`SIZE` and is an ABI break for prebuilt code.
+CommAcc=4, SIZE=5`); this enum layout is an ABI break for prebuilt code.
 The process default `q_default_mem_type` is now `cpu` (accepted:
-`cpu`/`acc`/`comm`/`comm_acc`; `both` and removed/invalid names such as `uvm`
+`cpu`/`acc`/`comm`/`comm_acc`; `both` and invalid names such as `bogus_mem_type`
 rejected). External managed pointers are not a qlat `MemType`: `check_mem_type`
 reports only `Cpu`/`Acc` and rejects them; the raw `qacc_MallocManaged`/
 `qacc_MemcpyDefault`/`qacc_MemoryTypeManaged` pass-through macros remain for
@@ -245,13 +244,7 @@ a viewed slot (dropping a shared reference is allowed; test
 `test_shared_viewed_selection_metadata_replacement_succeeds`); many Cython
 structural helpers check `get_view_count() > 0` unconditionally and `LatData`
 mutators raise unconditionally while `view_count > 0`; in-place writes under a
-view remain allowed. The Uvm-removal verification reports qlat-utils **709
-tests / 3359 subtests** in the Nix install check (direct **709 passed**, no
-subtest count in the runtime environment) and qlat **273 tests / 1078
-subtests** (Nix **273 passed, 1078 subtests** in default, CUDA and cudasupport
-environments, 0 skipped; direct 273 passed), with qlat-ref **444/423** and
-repo-tests **7/2**; the default `--group tests` gate exits 0, and targeted
-default/CUDA examples pass with no reference-log changes. Known residual
+view remain allowed. Current evidence is the post-cleanup default verification: the default `--group tests` gate exits 0 (all builds), and the Nix install checks report qlat-utils **709 passed, 3356 subtests**, qlat **264 passed, 1053 subtests**, qlat-ref **444 passed, 423 subtests** and repo-tests **7 passed, 2 subtests** (0 skipped). Direct suites report the same test counts (the runtime environment lacks `pytest-subtests`, so direct runs have no subtest counts). CUDA/cudasupport builds were not rerun for this tests/docs-only cleanup. `lint.py --check` on changed files reports no changes needed and `git diff --check` is clean. Known residual
 limitations: the legacy `qlat/qlat/include/qlat/vector_utils/` helpers use
 explicit `Cpu`/`Acc` storage and have no managed staging, and are not migrated
 to `Both` for payloads; raw host-pointer extraction in
