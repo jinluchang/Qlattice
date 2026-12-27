@@ -1132,8 +1132,10 @@ struct API SelectedFieldG : SelectedFieldT<M> {
 ```
 
 `vector_gpu<Ty>` owns a single allocation (`Ty* p`, `size_t n`, `Int GPU`:
-1 GPU, 0 CPU, -1 unified, and non-refcounted `is_copy`). `FieldG`/
-`SelectedFieldG` inherit `Field`/`SelectedField`; for owned `field_gpu` storage,
+1 Acc, 0 Cpu, and non-refcounted `is_copy`). It is legacy single-sided storage
+that rejects `Both`, has no unified mode, and copies host/Acc data explicitly.
+`FieldG`/`SelectedFieldG` inherit `Field`/`SelectedField`; for owned
+`field_gpu` storage,
 `set_ghost_field_pointer` allocates fresh owned `MemoryView` storage with
 `adopt_owned(size, target, alignof(M))`, sets the base `Field::n`, copies the
 legacy `field_gpu` data in (after `MemoryView::sync_bank()` and `copy_mem`),

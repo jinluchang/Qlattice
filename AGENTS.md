@@ -2071,9 +2071,11 @@ Current consolidated contract (keep these docs in sync with code):
   examples pass with no reference-log changes, and lint on changed files is clean.
 - **Legacy single-sided wrappers and unsupported Both paths:**
   `FieldG`/`SelectedFieldG` inherit `Field`/`SelectedField` and own a
-  `vector_gpu<M> field_gpu` (GPU/CPU allocation selected by its `GPU` flag
-  0/1/-1). `set_ghost_field_pointer` now distinguishes owned and raw-external
-  paths: for an owned `field_gpu` it allocates fresh owned `MemoryView` storage
+  `vector_gpu<M> field_gpu` (legacy single-sided allocation; its `GPU` flag is
+  only 0/1 for Cpu/Acc, `Both` is rejected, there is no unified mode, and
+  host/Acc transfers are explicit copies). `set_ghost_field_pointer` now
+  distinguishes owned and raw-external paths: for an owned `field_gpu` it
+  allocates fresh owned `MemoryView` storage
   with `adopt_owned(size, target, alignof(M))`, sets the base `Field::n`, copies
   the legacy `field_gpu` data in (after `MemoryView::sync_bank()` and
   `copy_mem`), releases the legacy `vector_gpu` buffer through its original

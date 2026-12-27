@@ -33,13 +33,22 @@ def has_sibling_root(root_name, repo_root=None):
         repo_root = REPO_ROOT
     return os.path.isdir(os.path.join(repo_root, root_name))
 
-# Active production and example source roots.  ``qlat-ref`` is a pure-NumPy
-# reference package, docs are prose, and tmp/build/reference trees are not
-# active source.  Unlike the old guard, ``vector_utils`` is NOT skipped and
-# there is no support or test allowlist.
+# Active production and example source roots, including every installed
+# auxiliary directory and top-level installed Python file (qlat, qlat-utils,
+# qlat-grid, qlat-cps, qlat-ref and every examples-* tree).  Docs are prose and
+# tmp/build trees are not active source.  Unlike the old guard, ``vector_utils``
+# is NOT skipped and there is no support or test allowlist.
 SCAN_ROOTS = (
     "qlat/qlat",
+    "qlat/qlat_gpt.py",
+    "qlat/qlat_config",
+    "qlat/auto_contractor",
+    "qlat/qlat_scripts",
+    "qlat/bin",
     "qlat-utils/qlat_utils",
+    "qlat-utils/qlat_utils_config",
+    "qlat-utils/bin",
+    "qlat-ref/qlat_ref",
     "qlat-grid",
     "qlat-cps",
     "examples-cpp",
@@ -47,6 +56,12 @@ SCAN_ROOTS = (
     "examples-py",
     "examples-py-gpt",
     "examples-py-cps",
+)
+
+# Installed bin/ CLI programs (mostly Python) have no filename suffix.
+SCAN_EXTENSIONLESS_ROOTS = (
+    "qlat/bin",
+    "qlat-utils/bin",
 )
 
 SKIP_DIR_NAMES = (
@@ -73,6 +88,7 @@ SCAN_SUFFIXES = (
     ".pyx",
     ".pxd",
     ".pxi",
+    ".sh",
 )
 
 _REMOVED_UVM_RE = re.compile(r"uvm", flags=re.IGNORECASE)
@@ -102,12 +118,21 @@ def iter_scanned_files(repo_root=None):
         repo_root = REPO_ROOT
     for root in SCAN_ROOTS:
         abs_root = os.path.join(repo_root, root)
+        if os.path.isfile(abs_root):
+            if abs_root.endswith(SCAN_SUFFIXES):
+                yield _rel(abs_root)
+            continue
         if not os.path.isdir(abs_root):
             continue
         for dirpath, dirnames, filenames in os.walk(abs_root):
             dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIR_NAMES)
             for filename in sorted(filenames):
-                if not filename.endswith(SCAN_SUFFIXES):
+                is_bin_script = (
+                    root in SCAN_EXTENSIONLESS_ROOTS
+                    and dirpath == abs_root
+                    and "." not in filename
+                )
+                if not filename.endswith(SCAN_SUFFIXES) and not is_bin_script:
                     continue
                 path = os.path.join(dirpath, filename)
                 yield _rel(path)
@@ -165,19 +190,32 @@ class ScannerSelfCheck(unittest.TestCase):
         self.assertEqual(find_removed_memtype_references(text), [])
 
     def test_scan_roots_cover_production_and_examples(self):
-        for root in (
-            "qlat/qlat",
-            "qlat-utils/qlat_utils",
-            "qlat-grid",
-            "qlat-cps",
-            "examples-cpp",
-            "examples-cpp-grid",
-            "examples-py",
-            "examples-py-gpt",
-            "examples-py-cps",
+        for roots in (
+            (
+                "qlat/qlat",
+                "qlat/qlat_gpt.py",
+                "qlat/qlat_config",
+                "qlat/auto_contractor",
+                "qlat/qlat_scripts",
+                "qlat/bin",
+            ),
+            (
+                "qlat-utils/qlat_utils",
+                "qlat-utils/qlat_utils_config",
+                "qlat-utils/bin",
+            ),
+            ("qlat-grid",),
+            ("qlat-cps",),
+            ("examples-cpp",),
+            ("examples-cpp-grid",),
+            ("examples-py",),
+            ("examples-py-gpt",),
+            ("examples-py-cps",),
         ):
-            with self.subTest(root=root):
-                self.assertIn(root, SCAN_ROOTS)
+            with self.subTest(root=roots[0]):
+                for root in roots:
+                    self.assertIn(root, SCAN_ROOTS)
+        self.assertIn("qlat-ref/qlat_ref", SCAN_ROOTS)
         self.assertNotIn("qlat/tests", SCAN_ROOTS)
         self.assertNotIn("vector_utils", SKIP_DIR_NAMES)
 
@@ -247,6 +285,20 @@ class RemovedMemtypeAbsentFromProduction(unittest.TestCase):
                 self.assertIn(candidate, scanned)
             checked += 1
         self.assertGreater(checked, 0)
+        for candidate in (
+            "qlat/qlat_gpt.py",
+            "qlat/qlat_config/__init__.py",
+            "qlat/auto_contractor/__init__.py",
+            "qlat/qlat_scripts/v1/__init__.py",
+            "qlat/bin/qlat-config",
+            "qlat/bin/bind-gpu-qlat.sh",
+            "qlat-utils/qlat_utils_config/__init__.py",
+            "qlat-utils/bin/qar",
+            "qlat-ref/qlat_ref/__init__.py",
+        ):
+            path = os.path.join(REPO_ROOT, candidate)
+            if os.path.isfile(path):
+                self.assertIn(candidate, scanned)
 
 if __name__ == "__main__":
     unittest.main()
