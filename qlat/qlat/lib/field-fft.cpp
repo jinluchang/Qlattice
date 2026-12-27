@@ -691,9 +691,9 @@ FftMemoryPolicy get_fft_memory_policy(const std::vector<Field>& vec)
 template <typename M>
 FieldT<M> make_fft_owned_field(const FieldT<M>& src, const MemType target)
 // Owned working copy with explicit target memory type: the payload is copied
-// through the storage helpers, so every source memory type (including an
-// explicit legacy label) is converted without allocating a new managed buffer.
-// The source field (and its memory type) is untouched.
+// through the storage helpers, so every source memory type is converted into
+// explicit target storage.  The source field (and its memory type) is
+// untouched.
 {
   FieldT<M> dst;
   dst.init();
@@ -729,7 +729,7 @@ template <typename C>
 void fft_scale_field_nosync(FieldT<C>& f, const RealD scale, bool& any_acc)
 // FFT output normalization (compute): convert the in-place target to Acc with
 // ensure_acc and scale with the device kernel when device-accessible; CPU-only
-// builds (or a host-side legacy field) use the host loop.
+// builds use the host loop.
 {
   TIMER("field_operator*=(F,D)");
   const Geometry geo = f.get_geo();
@@ -780,24 +780,17 @@ void fft_complex_fields_impl(std::vector<Field>& vec,
   const FftMemoryPolicy mem_policy = get_fft_memory_policy(vec);
   bool any_acc_work = false;
   // Compute inputs: on GPU builds every input is converted in place to Acc
-  // with ensure_acc (read-only inputs included).  An input carrying an
-  // explicit legacy label is detected only to preserve it and copy its payload
-  // into an owned Acc field.  A Both input stays device-accessible and is
-  // synced to its Acc side before the kernels read it.  CPU-only builds copy
-  // any non-target input into an owned Cpu field so the host FFT path always
-  // reads Cpu storage.  Input values are never modified.
+  // with ensure_acc (read-only inputs included).  A Both input stays
+  // device-accessible and is synced to its Acc side before the kernels read
+  // it.  CPU-only builds copy any non-target input into an owned Cpu field so
+  // the host FFT path always reads Cpu storage.  Input values are never
+  // modified.
   std::vector<Field> boundary_fields;
   boundary_fields.reserve(n_fields);
   std::vector<bool> boundary_owned(n_fields, false);
   for (std::size_t i = 0; i < n_fields; ++i) {
 #ifdef QLAT_USE_ACC
     FieldT<M>& src = vec[i].as_typed<M>();
-    if (get_eff_mem_type(src.field.get_mem_type()) == MemType::Uvm) {
-      FieldT<M> owned = make_fft_owned_field(src, mem_policy.target);
-      boundary_fields.push_back(Field::from_typed(owned));
-      boundary_owned[i] = true;
-      continue;
-    }
     ensure_acc(src);
     if (is_both_dual_mem_type(src.field.get_mem_type())) {
       src.sync_to_acc();

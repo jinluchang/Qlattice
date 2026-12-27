@@ -37,8 +37,8 @@ cdef class PointsSelectionCore:
 
     def set_mem_type(self, object mem_type):
         """Set the metadata storage memory type; returns None.\n
-        Accepts the C++ ``MemType`` names (``Cpu``/``Acc``/``Uvm``/``Both``/
-        ``Comm``/``CommAcc``) and their lowercase names, case-insensitively.
+        Accepts the C++ ``MemType`` names (``Cpu``/``Acc``/``Both``/``Comm``/
+        ``CommAcc``) and their lowercase names, case-insensitively.
         Changing the type while a host view is active raises ``BufferError``.
         """
         cdef MemType mt = parse_mem_type_name(mem_type)
@@ -358,8 +358,8 @@ cdef class FieldSelectionCore:
 
     def set_mem_type(self, object mem_type):
         """Set the metadata storage memory type; returns None.\n
-        Accepts the C++ ``MemType`` names (``Cpu``/``Acc``/``Uvm``/``Both``/
-        ``Comm``/``CommAcc``) and their lowercase names, case-insensitively.
+        Accepts the C++ ``MemType`` names (``Cpu``/``Acc``/``Both``/``Comm``/
+        ``CommAcc``) and their lowercase names, case-insensitively.
         Changing the type while a host view is active raises ``BufferError``;
         for a field selection the check is preflighted across all four
         metadata containers so a refused change never leaves a mixed state.

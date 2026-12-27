@@ -329,7 +329,7 @@ void multiply_m_dwf_qed(FieldT<ComplexD>& f_out5d,
   ensure_acc(gf1);
   if (t_wick_phase_factor_vec.size() > 0) {
     // The Wick-rotation table is read inside the device kernel; stage it to
-    // the device side in place (legacy Uvm inputs are already device-side).
+    // the device side in place.
     ensure_acc(const_cast<vector<ComplexD>&>(t_wick_phase_factor_vec));
   }
   const Coordinate expansion_left(1, 1, 1, 1);

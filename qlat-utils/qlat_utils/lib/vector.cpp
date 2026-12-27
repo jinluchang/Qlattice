@@ -23,15 +23,12 @@ Long& get_alignment(const MemType mem_type)
   static Long v = get_env_long_default("q_alignment", 256);
   static Long v_cpu = get_env_long_default("q_alignment_cpu", v);
   static Long v_acc = get_env_long_default("q_alignment_acc", v);
-  static Long v_uvm = get_env_long_default("q_alignment_uvm", v);
   static Long v_comm = get_env_long_default("q_alignment_comm", v);
   static Long v_comm_acc = get_env_long_default("q_alignment_comm_acc", v);
   if (mem_type == MemType::Cpu) {
     return v_cpu;
   } else if (mem_type == MemType::Acc) {
     return v_acc;
-  } else if (mem_type == MemType::Uvm) {
-    return v_uvm;
   } else if (mem_type == MemType::Comm) {
     return v_comm;
   } else if (mem_type == MemType::CommAcc) {
@@ -46,8 +43,6 @@ Long& get_alignment(const MemType mem_type)
   if (mem_type == MemType::Cpu) {
     return v;
   } else if (mem_type == MemType::Acc) {
-    return v;
-  } else if (mem_type == MemType::Uvm) {
     return v;
   } else if (mem_type == MemType::Comm) {
     return v_comm;
@@ -100,7 +95,7 @@ bool is_same_mem_type(const MemType t1, const MemType t2)
 }
 
 MemType get_eff_mem_type(const MemType mem_type)
-// Return only Cpu, Acc, Uvm.
+// Return only Cpu or Acc.
 // Both is a container-only label.  In CUDA/HIP builds it is a dual-buffer
 // label whose execution policy is Acc; in CPU-only builds it has a single
 // Cpu buffer and behaves as Cpu.  Low-level allocation/copy/free/memset still
@@ -136,7 +131,7 @@ bool is_device_accessible(const MemType mem_type)
     return true;
   }
   const MemType eff = get_eff_mem_type(mem_type);
-  return eff == MemType::Acc or eff == MemType::Uvm;
+  return eff == MemType::Acc;
 #else
   (void)mem_type;
   return false;
@@ -177,8 +172,6 @@ MemType get_copy_exec_mem_type(const MemType dst_mem_type,
     const MemType eff_src = get_eff_mem_type(src_mem_type);
     if (eff_src == MemType::Cpu) {
       return MemType::Cpu;
-    } else if (eff_src == MemType::Uvm) {
-      return MemType::Uvm;
     } else {
       return MemType::Acc;
     }
@@ -186,21 +179,9 @@ MemType get_copy_exec_mem_type(const MemType dst_mem_type,
   const MemType eff_dst = get_eff_mem_type(dst_mem_type);
   if (eff_dst == MemType::Cpu) {
     return MemType::Cpu;
-  } else if (eff_dst == MemType::Acc) {
-    return MemType::Acc;
   }
-  qassert(eff_dst == MemType::Uvm);
-  if (is_both_dual_mem_type(src_mem_type)) {
-    return MemType::Acc;
-  }
-  const MemType eff_src = get_eff_mem_type(src_mem_type);
-  if (eff_src == MemType::Cpu) {
-    return MemType::Cpu;
-  } else if (eff_src == MemType::Acc) {
-    return MemType::Acc;
-  } else {
-    return MemType::Uvm;
-  }
+  qassert(eff_dst == MemType::Acc);
+  return MemType::Acc;
 }
 
 void sync_after_write(MemoryView& dst, const MemType exec_mem_type)
@@ -271,26 +252,10 @@ static void* alloc_mem_alloc_impl(const Long size, const MemType mem_type,
     timer.flops += size;
     qacc_Error err = qacc_GetLastError();
     if (qacc_Success != err) {
-      qerr(fname + ssprintf(": ACC error '%s' before qacc_MallocManaged.",
+      qerr(fname + ssprintf(": ACC error '%s' before qacc_Malloc.",
                             qacc_GetErrorString(err)));
     }
     err = qacc_Malloc(&ptr, size);
-    if (qacc_Success != err) {
-      qerr(fname + ssprintf(": ACC error '%s', size=%" PRId64 ", ptr=%" PRIX64
-                            ".",
-                            qacc_GetErrorString(err), size, (uint64_t)ptr));
-    }
-    qassert(ptr != NULL);
-    set_mem(ptr, 0, size, mem_type);
-  } else if (eff_mem_type == MemType::Uvm) {
-    TIMER_FLOPS("alloc_mem_alloc(MemType::Uvm)");
-    timer.flops += size;
-    qacc_Error err = qacc_GetLastError();
-    if (qacc_Success != err) {
-      qerr(fname + ssprintf(": ACC error '%s' before qacc_MallocManaged.",
-                            qacc_GetErrorString(err)));
-    }
-    err = qacc_MallocManaged(&ptr, size);
     if (qacc_Success != err) {
       qerr(fname + ssprintf(": ACC error '%s', size=%" PRId64 ", ptr=%" PRIX64
                             ".",
@@ -338,16 +303,6 @@ void free_mem_free(void* ptr, const Long size, const MemType mem_type)
     free(ptr);
   } else if (eff_mem_type == MemType::Acc) {
     TIMER_FLOPS("free_mem_free(MemType::Acc)");
-    timer.flops += size;
-    qacc_Error err = qacc_Free(ptr);
-    if (qacc_Success != err) {
-      if (qacc_ErrorUnloading != err) {
-        qerr(fname + ssprintf(": ACC error '%s' (%d) after qacc_Free.",
-                              qacc_GetErrorString(err), err));
-      }
-    }
-  } else if (eff_mem_type == MemType::Uvm) {
-    TIMER_FLOPS("free_mem_free(MemType::Uvm)");
     timer.flops += size;
     qacc_Error err = qacc_Free(ptr);
     if (qacc_Success != err) {
@@ -525,30 +480,7 @@ void copy_mem(void* dst, const MemType mem_type_dst, const void* src,
   const MemType eff_mem_type_dst = get_eff_mem_type(mem_type_dst);
   const MemType eff_mem_type_src = get_eff_mem_type(mem_type_src);
   qacc_Error err = qacc_ErrorUnknown;
-  if (eff_mem_type_src == MemType::Uvm or eff_mem_type_dst == MemType::Uvm) {
-    bool with_cpu = false;
-    if (size < 4096) {
-      if (eff_mem_type_src == MemType::Uvm and
-          eff_mem_type_dst == MemType::Uvm) {
-        with_cpu = true;
-      }
-      if (eff_mem_type_src == MemType::Cpu or
-          eff_mem_type_dst == MemType::Cpu) {
-        with_cpu = true;
-      }
-    }
-    if (with_cpu == true) {
-      TIMER_FLOPS("copy_mem(Cpu<-Cpu)");
-      timer.flops += size;
-      std::memcpy(dst, src, size);
-      err = qacc_Success;
-    }
-    if (with_cpu == false) {
-      TIMER_FLOPS("copy_mem(Uvm)");
-      timer.flops += size;
-      err = qacc_Memcpy(dst, src, size, qacc_MemcpyDefault);
-    }
-  } else if (eff_mem_type_src == MemType::Cpu) {
+  if (eff_mem_type_src == MemType::Cpu) {
     if (eff_mem_type_dst == MemType::Cpu) {
       TIMER_FLOPS("copy_mem(Cpu<-Cpu)");
       timer.flops += size;
@@ -664,9 +596,6 @@ static void memory_view_mapping(const MemType mem_type, void* storage_p,
   const MemType eff = get_eff_mem_type(mem_type);
   if (eff == MemType::Acc) {
     host_p = NULL;
-    acc_p = storage_p;
-  } else if (eff == MemType::Uvm) {
-    host_p = storage_p;
     acc_p = storage_p;
   } else {
     host_p = storage_p;
@@ -1322,15 +1251,12 @@ Long& get_mem_chunk_size(const MemType mem_type)
   static Long v = get_env_long_default("q_mem_chunk_size", 512);
   static Long v_cpu = get_env_long_default("q_mem_chunk_size_cpu", v);
   static Long v_acc = get_env_long_default("q_mem_chunk_size_acc", 1);
-  static Long v_uvm = get_env_long_default("q_mem_chunk_size_uvm", v);
   static Long v_comm = get_env_long_default("q_mem_chunk_size_comm", 1);
   static Long v_comm_acc = get_env_long_default("q_mem_chunk_size_comm_acc", 1);
   if (storage_mem_type == MemType::Cpu) {
     return v_cpu;
   } else if (storage_mem_type == MemType::Acc) {
     return v_acc;
-  } else if (storage_mem_type == MemType::Uvm) {
-    return v_uvm;
   } else if (storage_mem_type == MemType::Comm) {
     return v_comm;
   } else if (storage_mem_type == MemType::CommAcc) {
@@ -1345,8 +1271,6 @@ Long& get_mem_chunk_size(const MemType mem_type)
   if (storage_mem_type == MemType::Cpu) {
     return v;
   } else if (storage_mem_type == MemType::Acc) {
-    return v;
-  } else if (storage_mem_type == MemType::Uvm) {
     return v;
   } else if (storage_mem_type == MemType::Comm) {
     return v_comm;
@@ -1368,8 +1292,6 @@ Long& get_mem_cache_max_size(const MemType mem_type)
       get_env_long_default("q_mem_cache_max_size_cpu", v) * 1024L * 1024L;
   static Long v_acc =
       get_env_long_default("q_mem_cache_max_size_acc", v) * 1024L * 1024L;
-  static Long v_uvm =
-      get_env_long_default("q_mem_cache_max_size_uvm", v) * 1024L * 1024L;
   static Long v_comm =
       get_env_long_default("q_mem_cache_max_size_comm", v) * 1024L * 1024L;
   static Long v_comm_acc =
@@ -1378,8 +1300,6 @@ Long& get_mem_cache_max_size(const MemType mem_type)
     return v_cpu;
   } else if (storage_mem_type == MemType::Acc) {
     return v_acc;
-  } else if (storage_mem_type == MemType::Uvm) {
-    return v_uvm;
   } else if (storage_mem_type == MemType::Comm) {
     return v_comm;
   } else if (storage_mem_type == MemType::CommAcc) {

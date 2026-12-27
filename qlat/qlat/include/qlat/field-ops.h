@@ -220,7 +220,7 @@ API void shuffle_field_back_vec(Field& f, const std::vector<Field>& fs,
 // and merge_fields_ms selects one component from each input field.
 // Cheap memory-type policy: split/merge outputs adopt Acc only when the
 // source(s) are explicitly Acc on a CUDA/HIP build; every other or mixed
-// source (Cpu, Both, legacy Uvm/Comm) produces Cpu output (never an implicit
+// source (Cpu, Both, Comm) produces Cpu output (never an implicit
 // Both promotion).  Operands keep their own types; mixed operands are staged
 // on the execution side.  CPU-only builds always produce Cpu output.
 API void split_fields(std::vector<Field>& vec, const Field& f);
@@ -363,7 +363,7 @@ API void spoints_imul_direct(SelectedPoints& x, const ComplexD& factor);
 // capability rules and selection/geometry-preservation contract; the
 // definitions are out-of-line in lib/field-ops.cpp.  Cheap ops preserve or
 // adopt memory types: copy/astype/zeros_like outputs adopt the source type
-// (explicit Acc/Both/Cpu preserved; legacy Uvm/Comm fall back to Cpu),
+// (explicit Acc/Both/Cpu preserved; Comm fall back to Cpu),
 // reinterpret preserves the source memory type, and field_assign preserves
 // the initialized destination type or adopts the source type when the
 // destination is uninitialized.  Mixed operands are staged on the destination

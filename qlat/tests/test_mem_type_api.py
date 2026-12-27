@@ -7,7 +7,7 @@ API and the C++ memory-type boundary as seen from Python:\n
 * ``view_count`` (read-only property) backed by the C++ ``Memory`` slot pin;
 * active host-view guards (tagged ``BufferError``) and same-type no-op;
 * Python buffer views auto-converting ``Acc``/``Comm``/``CommAcc`` -> ``Cpu``,
-  dual ``Both`` syncing around the view, and ``Uvm``/``Cpu`` staying as-is;
+  dual ``Both`` syncing around the view, and ``Cpu`` staying as-is;
 * the selection-metadata ``Both`` exception (``PointsSelection.xgs`` /
   ``FieldSelection``'s four containers);
 * the pure-Python Cpu boundary: a pure-Python operation converts only the
@@ -44,8 +44,6 @@ SPELLINGS = (
     ("Acc", "acc"),
     ("acc", "acc"),
     ("ACC", "acc"),
-    ("Uvm", "uvm"),
-    ("uvm", "uvm"),
     ("Both", "both"),
     ("both", "both"),
     ("Comm", "comm"),
@@ -56,7 +54,7 @@ SPELLINGS = (
     ("cOmM_aCc", "comm_acc"),
 )
 
-CANONICAL_NAMES = ("cpu", "acc", "uvm", "both", "comm", "comm_acc")
+CANONICAL_NAMES = ("cpu", "acc", "both", "comm", "comm_acc")
 
 # Types that have no host pointer on CUDA/HIP and are therefore auto-converted
 # by a Python buffer view (Both dual storage keeps both sides instead).
@@ -166,7 +164,17 @@ class TestMemTypeApi(unittest.TestCase):
                         obj.set_mem_type(bad)
                     self.assertIn("mem_type must be a str", str(cm.exception))
                     self.assertEqual(obj.get_mem_type(), "cpu")
-                for bad in ("", "gpu", "cpu ", "cpu-acc", "cpuacc", "0", "both2"):
+                for bad in (
+                    "",
+                    "gpu",
+                    "uvm",
+                    "Uvm",
+                    "cpu ",
+                    "cpu-acc",
+                    "cpuacc",
+                    "0",
+                    "both2",
+                ):
                     with self.assertRaises(ValueError) as cm:
                         obj.set_mem_type(bad)
                     self.assertIn("invalid mem_type", str(cm.exception))
@@ -192,7 +200,7 @@ class TestMemTypeApi(unittest.TestCase):
                     del got
                     gc.collect()
                     # A device-only type is converted to Cpu by the buffer
-                    # view; Both/Uvm/Cpu keep their label.
+                    # view; Both/Cpu keep their label.
                     if canon in DEVICE_ONLY_NAMES:
                         self.assertEqual(obj.get_mem_type(), "cpu")
                     else:
@@ -286,7 +294,7 @@ class TestMemTypeApi(unittest.TestCase):
                     gc.collect()
                     self.assertEqual(obj.view_count, 0)
                     self.assertEqual(obj.get_mem_type(), "cpu")
-                for canon in ("both", "uvm", "cpu"):
+                for canon in ("both", "cpu"):
                     obj.set_mem_type(canon)
                     arr = np.asarray(obj)
                     self.assertEqual(obj.get_mem_type(), canon)

@@ -631,8 +631,8 @@ class TestStaticConformance(QlatUtilsTestCase):
             "      // LatData payloads are host-only Cpu storage.\n"
             "      res.set_mem_type(MemType::Cpu);\n"
             "    }\n"
-            "    // Deep copy preserves the destination Cpu type and stages a legacy\n"
-            "    // non-Cpu source from its host side.\n"
+            "    // Deep copy preserves the destination Cpu type and stages a non-Cpu\n"
+            "    // source into Cpu storage.\n"
             "    res = other.res;",
             lat_data_impl,
         )

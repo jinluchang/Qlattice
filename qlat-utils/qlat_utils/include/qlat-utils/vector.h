@@ -31,8 +31,8 @@ struct API vectorGeneric {
   static constexpr bool is_plain_element = is_plain_vector_element<M>::value;
   static MemType get_vector_storage_mem_type(const MemType type)
   // Non-plain containers hold host handle metadata and are host-only: only
-  // Cpu, Comm (host communication storage) and legacy compatibility Uvm are
-  // allowed.  Acc, CommAcc and Both are rejected with a tagged ValueError.
+  // Cpu and Comm (host communication storage) are allowed.  Acc, CommAcc and
+  // Both are rejected with a tagged ValueError.
   {
     if constexpr (not is_plain_element) {
       if (type == MemType::Acc or type == MemType::CommAcc or
@@ -396,13 +396,9 @@ struct API vectorGeneric {
         if (eff_src == MemType::Cpu) {
           copy_mem(dp, MemType::Cpu, sp, MemType::Cpu, bytes);
           copy_mem(dpa, MemType::Acc, sp, MemType::Cpu, bytes);
-        } else if (eff_src == MemType::Acc) {
+        } else {
           copy_mem(dp, MemType::Cpu, sp, MemType::Acc, bytes);
           copy_mem(dpa, MemType::Acc, sp, MemType::Acc, bytes);
-        } else {
-          qassert(eff_src == MemType::Uvm);
-          copy_mem(dp, MemType::Cpu, sp, MemType::Uvm, bytes);
-          copy_mem(dpa, MemType::Acc, sp, MemType::Uvm, bytes);
         }
       }
     } else {
@@ -891,7 +887,7 @@ struct API boxGeneric {
   //
   static constexpr bool is_plain_element = is_plain_vector_element<M>::value;
   static MemType get_box_storage_mem_type(const MemType type)
-  // Non-plain boxes are host-only: only Cpu, Comm and legacy Uvm are allowed.
+  // Non-plain boxes are host-only: only Cpu and Comm are allowed.
   {
     if constexpr (not is_plain_element) {
       if (type == MemType::Acc or type == MemType::CommAcc or
@@ -1093,13 +1089,9 @@ struct API boxGeneric {
         if (eff_src == MemType::Cpu) {
           copy_mem(dp, MemType::Cpu, sp, MemType::Cpu, bytes);
           copy_mem(dpa, MemType::Acc, sp, MemType::Cpu, bytes);
-        } else if (eff_src == MemType::Acc) {
+        } else {
           copy_mem(dp, MemType::Cpu, sp, MemType::Acc, bytes);
           copy_mem(dpa, MemType::Acc, sp, MemType::Acc, bytes);
-        } else {
-          qassert(eff_src == MemType::Uvm);
-          copy_mem(dp, MemType::Cpu, sp, MemType::Uvm, bytes);
-          copy_mem(dpa, MemType::Acc, sp, MemType::Uvm, bytes);
         }
       }
     } else {
@@ -1396,10 +1388,10 @@ inline bool is_device_accessible(const boxGeneric<M>& v)
 template <typename M>
 void ensure_acc(vectorGeneric<M>& v)
 // Make `v` device-accessible for a compute output / in-place target.  Acc,
-// Both, Uvm (and CommAcc when communication uses Acc) are already
-// device-accessible and are left unchanged; Cpu/Comm/other CommAcc are
-// converted with set_mem_type(Acc).  Read-only inputs should not be converted
-// in place (use stage_acc_copy instead).
+// Both (and CommAcc when communication uses Acc) are already device-accessible
+// and are left unchanged; Cpu/Comm/other CommAcc are converted with
+// set_mem_type(Acc).  Read-only inputs should not be converted in place (use
+// stage_acc_copy instead).
 {
 #ifdef QLAT_USE_ACC
   if (not is_device_accessible(v.get_mem_type())) {
@@ -1426,7 +1418,7 @@ template <typename M>
 void ensure_cpu(vectorGeneric<M>& v)
 // Make `v` host-accessible.  Both is synced to its Cpu side (the dual label
 // is preserved); Acc/Acc-side CommAcc are converted to Cpu with set_mem_type
-// (copies data, keeps host views safe); Cpu/Comm/Uvm are unchanged.
+// (copies data, keeps host views safe); Cpu/Comm are unchanged.
 {
 #ifdef QLAT_USE_ACC
   const MemType mem_type = v.get_mem_type();
@@ -1613,7 +1605,7 @@ struct HostReadView {
 template <typename M, typename Fn>
 void with_host_write(vectorGeneric<M>& v, Fn&& fn)
 // Run a host-side write functor on `v` while preserving its memory type.
-// Both: sync_to_cpu, run on the host side, sync_to_acc.  Cpu/Uvm/Comm: run
+// Both: sync_to_cpu, run on the host side, sync_to_acc.  Cpu/Comm: run
 // directly.  Acc/Acc-side CommAcc: run on an owned Cpu copy and copy the bytes
 // back into `v`'s storage (the type stays unchanged).  The functor receives a
 // vectorGeneric<M>& (a vector<M> argument uses the overload below, so a

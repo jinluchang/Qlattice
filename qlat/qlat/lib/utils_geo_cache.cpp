@@ -211,7 +211,7 @@ void geo_to_nv(const Geometry& geo, vector<Int>& nv, vector<Int>& Nv,
                vector<Int>& mv)
 {
   // Host-filled geometry tables read by device kernels: Both on CUDA (host
-  // fill + sync_to_acc), plain Cpu on CPU-only builds (no Acc/Uvm label).
+  // fill + sync_to_acc), plain Cpu on CPU-only builds (no Acc label).
 #ifdef QLAT_USE_ACC
   const MemType mem_type = MemType::Both;
 #else

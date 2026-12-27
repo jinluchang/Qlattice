@@ -64,8 +64,9 @@ inline MemType check_mem_type(const void* ptr)
     find = true;
   }
   if (attr.type == qacc_MemoryTypeManaged) {
-    mem_type = MemType::Uvm;
-    find = true;
+    qerr(
+        "check_mem_type: managed memory is not a qlat MemType; use Cpu, "
+        "Acc or Both");
   }
   if (attr.type == qacc_MemoryTypeUnregistered) {
     // assume all Acc memeory is allocate by Acc and pt is not out of the range

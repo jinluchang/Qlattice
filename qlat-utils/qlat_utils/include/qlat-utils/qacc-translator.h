@@ -7,6 +7,10 @@
 #define QLAT_GPU_TRANSLATOR_H
 #pragma once
 
+// Raw CUDA/HIP runtime API wrappers.  qlat does not call qacc_MallocManaged;
+// managed pointers are not a qlat MemType (check_mem_type rejects them).  The
+// macro remains a pass-through for callers managing their own allocations.
+
 #ifdef QLAT_USE_ACC
 
 #ifdef __NVCC__

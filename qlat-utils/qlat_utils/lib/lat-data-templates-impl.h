@@ -38,8 +38,8 @@ LatDataT<T, B>& LatDataT<T, B>::operator=(const LatDataT<T, B>& other)
       // LatData payloads are host-only Cpu storage.
       res.set_mem_type(MemType::Cpu);
     }
-    // Deep copy preserves the destination Cpu type and stages a legacy
-    // non-Cpu source from its host side.
+    // Deep copy preserves the destination Cpu type and stages a non-Cpu
+    // source into Cpu storage.
     res = other.res;
   }
   return *this;
@@ -438,8 +438,8 @@ LatData LatData::from_typed(const LatDataT<T>& ld)
                 "LatData::from_typed<T> requires T to be ComplexD, RealD, "
                 "ComplexF, RealF, Long, Int, or Char");
   if constexpr (IsBasicLatDataType<T>::value) {
-    // Build a Cpu copy: a plain LatDataT copy would share a non-Cpu legacy
-    // payload slot, but LatData payloads are always host-only Cpu storage.
+    // Build an independent Cpu payload: LatData payloads are always host-only
+    // Cpu storage, including when the source is Both or Acc.
     LatDataT<T> clean;
     clean.info = ld.info;
     clean.res = ld.res;

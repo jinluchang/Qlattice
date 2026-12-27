@@ -44,7 +44,7 @@ qacc MemType get_storage_mem_type(const MemType mem_type);
 // dual-buffer branches).
 
 API MemType get_eff_mem_type(const MemType mem_type);
-// Return only Cpu, Acc, Uvm.
+// Return only Cpu or Acc.
 // Both is a container-only label.  In CUDA/HIP builds it is a dual-buffer
 // label whose execution policy is Acc; in CPU-only builds it has a single
 // Cpu buffer and behaves as Cpu.  Low-level allocation/copy/free/memset still
@@ -52,15 +52,15 @@ API MemType get_eff_mem_type(const MemType mem_type);
 // get_storage_mem_type().
 
 API bool is_host_accessible(const MemType mem_type);
-// True when the container has a live host-side pointer: Cpu, Uvm, Comm and
-// Both (Both always has a host side, in both builds), plus CommAcc when its
+// True when the container has a live host-side pointer: Cpu, Comm and Both
+// (Both always has a host side, in both builds), plus CommAcc when its
 // effective type is Cpu.  False for Acc and for CommAcc when communication
 // uses Acc.
 
 API bool is_device_accessible(const MemType mem_type);
 // True when the container has a live accelerator-side pointer: in CUDA/HIP
-// builds Acc, Uvm, Both (dual storage) and CommAcc when communication uses
-// Acc.  Always false in CPU-only builds.
+// builds Acc, Both (dual storage) and CommAcc when communication uses Acc.
+// Always false in CPU-only builds.
 
 // assume always have Acc memeory to compare even on CPU
 API MemType get_comm_mem_type(const MemType mem_type);

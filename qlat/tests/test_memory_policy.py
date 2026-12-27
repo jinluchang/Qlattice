@@ -6,7 +6,8 @@ cover:\n
 * a fresh Python process defaults every new memory-owning object to ``Cpu``
   (selection metadata keeps its CUDA ``Both`` / CPU-only ``Cpu`` type);
 * ``q_default_mem_type`` overrides that default at process startup for
-  ``cpu``/``acc``/``uvm``/``comm``/``comm_acc`` and rejects ``both``;
+  ``cpu``/``acc``/``comm``/``comm_acc`` and rejects ``both`` plus removed or
+  invalid names;
 * a direct C++ probe checks the remaining C++ policy surface: cheap copies
   and erased handles preserve the memory type, host-only ``unitarize``
   preserves the caller's type, selection metadata uses
@@ -46,7 +47,6 @@ CPP_SOURCE = os.path.join(TESTS_DIR, "test_memory_policy.cpp")
 ENV_DEFAULT_CASES = (
     ("cpu", "cpu"),
     ("acc", "acc"),
-    ("uvm", "uvm"),
     ("comm", "comm"),
     ("comm_acc", "comm_acc"),
 )
@@ -191,12 +191,21 @@ class TestDefaultMemoryTypeInFreshProcess(unittest.TestCase):
         )
 
     def test_env_invalid_is_rejected(self):
-        result = self._run_probe("bogus")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertTrue(
-            (result.stdout + result.stderr).strip() != "",
-            "invalid q_default_mem_type must report an error",
-        )
+        for env_value in ("bogus", "uvm"):
+            with self.subTest(q_default_mem_type=env_value):
+                result = self._run_probe(env_value)
+                self.assertNotEqual(result.returncode, 0)
+                message = (result.stdout + result.stderr).strip()
+                self.assertTrue(
+                    message != "",
+                    "invalid q_default_mem_type must report an error",
+                )
+                if env_value == "uvm":
+                    self.assertIn("invalid mem_type 'uvm'", message)
+                    self.assertIn(
+                        "expected one of cpu, acc, both, comm, comm_acc",
+                        message,
+                    )
 
 class TestMemoryPolicyCppContract(unittest.TestCase):
     """Compile and run the direct C++ memory-policy probe."""

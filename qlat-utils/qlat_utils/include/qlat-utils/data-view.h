@@ -61,10 +61,10 @@ struct API DataView {
   DataView(void* data, const DataType dtype, const std::vector<Long>& shape_);
 };
 
-// DataView is only available for CPU-accessible memory.  `MemType::Cpu`,
-// `MemType::Both` (via its CPU side) and legacy compatibility `MemType::Uvm`
-// are accepted; `Acc`, `Comm`, `CommAcc` and invalid types throw a tagged
-// std::invalid_argument "ValueError: DataView: ...".
+// DataView is only available for CPU-accessible memory.  `MemType::Cpu` and
+// `MemType::Both` (via its CPU side) are accepted; `Acc`, `Comm`, `CommAcc`
+// and invalid types throw a tagged std::invalid_argument
+// "ValueError: DataView: ...".
 API void check_dataview_mem_type(const MemType mem_type);
 
 }  // namespace qlat

@@ -47,8 +47,8 @@ struct ScalarAction {
   {
     sf_ext.set_mem_type(MemType::Cpu);
     sf_ext.init(geo_ext, sf.multiplicity);
-    // Host-only staging: read-only source is staged to Cpu if needed (Acc or
-    // legacy Uvm input) without changing the source memory type.
+    // Host-only staging: read-only source is staged to Cpu if needed (for
+    // example an Acc input) without changing the source memory type.
     HostFieldRead<FieldT<RealD>> sf_host(sf);
     const FieldT<RealD>& sf_read = sf_host.get();
     const Geometry& geo_src = sf_read.geo();

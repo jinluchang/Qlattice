@@ -253,7 +253,7 @@ cdef inline DataType data_type_from_enum(cqlat_utils.DataType value):
 ### -------------------------------------------------------------------
 
 # MemType name parsing helpers (cpp-level; also callable from Python for
-# tests/utilities).  parse_mem_type_name() accepts the six C++ MemType names
+# tests/utilities).  parse_mem_type_name() accepts the five C++ MemType names
 # and the lowercase show() spellings, case-insensitively, ignoring underscores;
 # mem_type_to_name() returns the lowercase canonical show() name.
 

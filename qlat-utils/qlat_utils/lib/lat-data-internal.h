@@ -127,8 +127,8 @@ namespace detail
 
 // LatData payloads are host-only and always live in Cpu storage.  These
 // helpers inspect/convert a payload: a deep copy under LatData copy
-// assignment always lands in Cpu storage (copying the host side of legacy
-// Uvm/Both payloads and staging an Acc payload to Cpu).  There is no public
+// assignment always lands in Cpu storage (copying the host side of Both
+// payloads and staging an Acc payload to Cpu).  There is no public
 // LatData set_mem_type/get_mem_type.
 __attribute__((visibility("hidden"))) bool lat_data_is_cpu(const LatData& ld);
 

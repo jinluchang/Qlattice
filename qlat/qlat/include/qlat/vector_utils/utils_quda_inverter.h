@@ -62,7 +62,6 @@ struct quda_inverter {
   QBOOL qinv_twist_link;
   bool qinv_use_recon;
   bool initialized;
-  // qlat::vector<qlat::ComplexD > quda_gf_default_uvm;
   QudaInvertParam inv_param;
   // quda::SolverParam solverParam;
   // quda::Solver *solve_cg;

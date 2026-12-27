@@ -565,8 +565,8 @@ bool can_cast(const DataType from, const DataType to,
 
 LatData cast(const LatData& ld, const DataType to, const bool is_unsafe)
 {
-  // LatData operations are host-only: stage a non-Cpu payload (legacy
-  // Uvm/Both or an accidentally Acc-typed payload) into Cpu storage first.
+  // LatData operations are host-only: stage a non-Cpu payload (Both or an
+  // accidentally Acc-typed payload) into Cpu storage first.
   const LatData cpu = detail::lat_data_cpu_copy(ld);
   const DataType from = cpu.dtype;
   if (not is_lat_data_dtype(from)) {

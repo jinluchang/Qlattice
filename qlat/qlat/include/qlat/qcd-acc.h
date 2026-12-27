@@ -14,7 +14,7 @@ namespace qlat
 // Preconditions:
 // - When called from a GPU kernel (`qacc_for` / `qmem_for` / another `qacc`
 //   function), the `GaugeField` operand must already have a live
-//   accelerator-side payload (`is_device_accessible`: Acc, Both/Uvm, or
+//   accelerator-side payload (`is_device_accessible`: Acc or Both, or
 //   CommAcc when communication uses Acc on CUDA/HIP builds).  Under the
 //   approved policy, compute callers call `ensure_acc(gf)` on the operand
 //   (including const inputs) before entering the kernel.  On CPU-only builds

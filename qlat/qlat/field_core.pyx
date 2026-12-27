@@ -103,8 +103,8 @@ cdef class FieldCore:
 
     def set_mem_type(self, object mem_type):
         """Set the storage memory type; returns None.\n
-        Accepts the C++ ``MemType`` names (``Cpu``/``Acc``/``Uvm``/``Both``/
-        ``Comm``/``CommAcc``) and their lowercase names, case-insensitively.
+        Accepts the C++ ``MemType`` names (``Cpu``/``Acc``/``Both``/``Comm``/
+        ``CommAcc``) and their lowercase names, case-insensitively.
         Changing the type while a host view is active raises ``BufferError``.
         """
         cdef MemType mt = parse_mem_type_name(mem_type)
@@ -789,7 +789,7 @@ cdef class FieldCore:
         cdef MemType mt = self.xx.get_mem_type()
         # A Python buffer is a host view: device-only types are moved to Cpu
         # first (the same policy as the C++ host boundary). Both keeps its
-        # dual storage and is synced around the view; Uvm/Cpu stay as-is.
+        # dual storage and is synced around the view; Cpu stays as-is.
         if mt == MemType.Acc or mt == MemType.Comm or mt == MemType.CommAcc:
             self.xx.set_mem_type(MemType.Cpu)
         if self.xx.get_mem_type() == MemType.Both and self.xx.get_view_count() == 0:
@@ -820,8 +820,8 @@ cdef class SelectedFieldCore:
 
     def set_mem_type(self, object mem_type):
         """Set the storage memory type; returns None.\n
-        Accepts the C++ ``MemType`` names (``Cpu``/``Acc``/``Uvm``/``Both``/
-        ``Comm``/``CommAcc``) and their lowercase names, case-insensitively.
+        Accepts the C++ ``MemType`` names (``Cpu``/``Acc``/``Both``/``Comm``/
+        ``CommAcc``) and their lowercase names, case-insensitively.
         Changing the type while a host view is active raises ``BufferError``.
         """
         cdef MemType mt = parse_mem_type_name(mem_type)
@@ -1259,8 +1259,8 @@ cdef class SelectedPointsCore:
 
     def set_mem_type(self, object mem_type):
         """Set the storage memory type; returns None.\n
-        Accepts the C++ ``MemType`` names (``Cpu``/``Acc``/``Uvm``/``Both``/
-        ``Comm``/``CommAcc``) and their lowercase names, case-insensitively.
+        Accepts the C++ ``MemType`` names (``Cpu``/``Acc``/``Both``/``Comm``/
+        ``CommAcc``) and their lowercase names, case-insensitively.
         Changing the type while a host view is active raises ``BufferError``.
         """
         cdef MemType mt = parse_mem_type_name(mem_type)

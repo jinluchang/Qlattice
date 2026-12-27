@@ -10,7 +10,7 @@ namespace qlat
 // CUDA/HIP builds every operand (including const read-only inputs and the
 // pre-initialized in-place outputs) is passed through ensure_acc before the
 // qacc_for kernel runs, so Cpu payloads become Acc in place while already
-// device-accessible Acc/Both/Uvm payloads keep their type.  These functions
+// device-accessible Acc/Both payloads keep their type.  These functions
 // never allocate or initialize a field (callers pass initialized, in-place
 // targets), so there is no fresh compute output to set up with
 // init_for_compute.  CPU-only builds make ensure_acc a no-op and keep Cpu
@@ -20,7 +20,7 @@ template <typename M>
 void set_checkers_double(FieldT<M>& f)
 // Host-parallel helper (not a qacc kernel).  Stage through with_host_field so
 // an explicit Acc payload is read-modify-written on the host side and keeps
-// its memory type; Cpu/Uvm/Comm run directly and Both syncs around the functor.
+// its memory type; Cpu/Comm run directly and Both syncs around the functor.
 {
   TIMER("set_checkers");
   with_host_field(f, [](FieldT<M>& f0) {

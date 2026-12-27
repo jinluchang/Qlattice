@@ -303,7 +303,7 @@ template <typename T, typename Fn>
 Int with_collective_bytes(T& xx, Fn&& fn)
 // Run a host-only collective over the raw payload bytes of a container that
 // carries a MemoryView (vector/box), preserving its memory type:
-// - Cpu/Uvm/Comm: run directly on the host storage
+// - Cpu/Comm: run directly on the host storage
 // - Both: sync_to_cpu(), run on the host side, sync_to_acc()
 // - Acc/Acc-side CommAcc: stage through an owned Cpu byte buffer and copy back
 {

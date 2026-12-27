@@ -141,11 +141,10 @@ DataView::DataView(void* data, const DataType dtype,
 
 void check_dataview_mem_type(const MemType mem_type)
 {
-  if (mem_type != MemType::Cpu and mem_type != MemType::Both and
-      mem_type != MemType::Uvm) {
+  if (mem_type != MemType::Cpu and mem_type != MemType::Both) {
     throw std::invalid_argument(
-        std::string("ValueError: DataView: memory type must be Cpu, Both or "
-                    "Uvm; got ") +
+        std::string(
+            "ValueError: DataView: memory type must be Cpu or Both; got ") +
         show(mem_type));
   }
 }

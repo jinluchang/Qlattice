@@ -11,10 +11,10 @@ Memory-type boundary rule (Python layer)
   Cython cores' ``__getbuffer__`` moves ``Acc``/``Comm``/``CommAcc`` storage to
   ``Cpu`` before exposing the host pointer, pins the C++ ``Memory`` view count
   for the lifetime of the buffer (``Both`` keeps its dual storage and is
-  synced around the view; ``Uvm``/``Cpu`` are left as-is), and
+  synced around the view; ``Cpu`` is left as-is), and
   ``release_buffer`` releases the pin.  Pure-Python operations that read or
   write data in NumPy are therefore covered here and end in ``Cpu`` (or keep
-  ``Both``/``Uvm``, which are already host-accessible).
+  ``Both``, which is already host-accessible).
 * A pure-Python operation only needs an explicit ``_set_cpu_core()`` when it
   needs host memory through some path other than the buffer protocol (for
   example a host-only Cython helper).  There is no such path in this module;

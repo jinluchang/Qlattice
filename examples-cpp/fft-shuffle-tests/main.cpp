@@ -576,8 +576,7 @@ MemType expected_fft_output_mem_type(const std::vector<MemType>& raw)
 
 MemType expected_fft_input_mem_type(const MemType raw)
 // CUDA/HIP FFT converts Cpu inputs in place to Acc; Both stays Both (synced
-// to Acc), Acc stays Acc, legacy Uvm stays Uvm (owned Acc working copy).
-// CPU-only builds leave inputs unchanged.
+// to Acc), Acc stays Acc. CPU-only builds leave inputs unchanged.
 {
 #ifdef QLAT_USE_ACC
   if (raw == MemType::Cpu) {
@@ -591,7 +590,7 @@ MemType expected_fft_input_mem_type(const MemType raw)
 
 MemType expected_split_merge_output_mem_type(const std::vector<MemType>& raw)
 // Cheap split/merge: Acc only for an Acc split source or all-Acc merge inputs;
-// Cpu, Both, legacy Uvm/Comm and mixed inputs produce Cpu; CPU-only -> Cpu.
+// Cpu, Both, Comm and mixed inputs produce Cpu; CPU-only -> Cpu.
 {
   (void)raw;
 #ifdef QLAT_USE_ACC
@@ -616,11 +615,9 @@ std::vector<MemType> allowed_mem_raw()
   out.push_back(MemType::Cpu);
   out.push_back(MemType::Acc);
   out.push_back(MemType::Both);
-  out.push_back(MemType::Uvm);
 #else
   out.push_back(MemType::Cpu);
   out.push_back(MemType::Both);
-  out.push_back(MemType::Uvm);
 #endif
   return out;
 }
@@ -666,10 +663,6 @@ template <typename M>
 void set_mem_field(FieldT<M>& f, const MemType mt)
 {
   if (mt == MemType::Cpu) {
-    return;
-  }
-  if (mt == MemType::Uvm) {
-    f.set_mem_type(MemType::Uvm);
     return;
   }
   if (mt == MemType::Both) {
@@ -743,7 +736,6 @@ void check_mem_output(FieldT<M> out, const FieldT<M>& baseline,
   const MemType got = out.get_mem_type();
   check(got == exp_mt, label + " output mem_type got " + mem_type_name(got) +
                            " expected " + mem_type_name(exp_mt));
-  check(got != MemType::Uvm, label + " output mem_type is Uvm");
   const RealD tol = mem_tol<M>();
   if (got == MemType::Both) {
     const RealD d_host = diff_mem_qnorm(out, baseline);
@@ -898,10 +890,10 @@ void test_split_merge_mem(const Geometry& geo)
     seed += 3;
   }
   std::vector<std::vector<MemType>> combos = {
-      {MemType::Cpu, MemType::Cpu}, {MemType::Both, MemType::Both},
-      {MemType::Uvm, MemType::Uvm}, {MemType::Cpu, MemType::Uvm},
+      {MemType::Cpu, MemType::Cpu},  {MemType::Both, MemType::Both},
 #ifdef QLAT_USE_ACC
-      {MemType::Acc, MemType::Acc}, {MemType::Cpu, MemType::Acc},
+      {MemType::Acc, MemType::Acc},  {MemType::Cpu, MemType::Acc},
+      {MemType::Cpu, MemType::Both},
 #endif
   };
   for (const std::vector<MemType>& raws : combos) {
@@ -960,13 +952,12 @@ void test_memory_policy(const Geometry& geo)
   }
   std::vector<std::vector<MemType>> mixed_combos = {
       {MemType::Cpu, MemType::Cpu},
-      {MemType::Uvm, MemType::Uvm},
-      {MemType::Cpu, MemType::Uvm},
       {MemType::Both, MemType::Both},
   };
 #ifdef QLAT_USE_ACC
   mixed_combos.push_back({MemType::Acc, MemType::Acc});
   mixed_combos.push_back({MemType::Cpu, MemType::Acc});
+  mixed_combos.push_back({MemType::Cpu, MemType::Both});
 #endif
   for (const std::vector<MemType>& combo : mixed_combos) {
     test_mem_mixed(geo, combo,

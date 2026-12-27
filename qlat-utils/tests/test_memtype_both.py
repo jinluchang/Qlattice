@@ -223,8 +223,9 @@ class TestMemTypeBoth(unittest.TestCase):
         self.assertIn(
             "ValueError: box: non-plain element type is Cpu-only", vector_text
         )
-        # The old Acc/CommAcc -> Uvm fallback for non-plain containers is gone.
-        self.assertNotIn("return MemType::Uvm;", vector_text)
+        # The removed Acc/CommAcc -> managed fallback for non-plain containers
+        # must not be reintroduced.
+        self.assertNotIn("MemType::Uvm", vector_text)
         self.assertNotIn("get_eff_mem_type(type) == MemType::Acc", vector_text)
         self.assertNotIn("vec = *this;", vector_text)
         self.assertNotIn("self->memory_view.swap(vec.memory_view)", vector_text)
@@ -550,7 +551,7 @@ class TestMemTypeBoth(unittest.TestCase):
                 f"command: {command}\n{result.stdout}\n{result.stderr}",
             )
 
-    def test_constant_boxes_use_both_not_uvm(self):
+    def test_constant_boxes_are_both(self):
         package_dir = os.path.join(os.path.dirname(TESTS_DIR), "qlat_utils")
         header = os.path.join(package_dir, "include", "qlat-utils", "matrix.h")
         source = os.path.join(package_dir, "lib", "matrix-hmc.cpp")
@@ -585,8 +586,16 @@ class TestMemTypeBoth(unittest.TestCase):
         ) as f:
             lat_data_pyx = f.read()
         self.assertIn("cdef enum class MemType:", everything_text)
-        for member in ("Cpu", "Acc", "Uvm", "Both", "Comm", "CommAcc", "SIZE"):
-            self.assertIn(member, everything_text)
+        enum_start = everything_text.index("cdef enum class MemType:")
+        enum_end = everything_text.index("std_string show(", enum_start)
+        enum_body = everything_text[enum_start:enum_end]
+        enum_members = [
+            line.strip() for line in enum_body.splitlines()[1:] if line.strip()
+        ]
+        self.assertEqual(
+            enum_members, ["Cpu", "Acc", "Both", "Comm", "CommAcc", "SIZE"]
+        )
+        self.assertNotIn("Uvm", everything_text)
         for method in (
             "Long get_view_count()",
             "void acquire_view()",

@@ -92,10 +92,10 @@ Int get_multiplicity_from_selected_points(
 // The shuffles are cheap data movement and preserve the source payload
 // memory type:
 // - an explicit `MemType::Cpu` or `MemType::Acc` destination is honored;
-// - the auto policy (std::nullopt, or any other value such as Both/Uvm/Comm)
+// - the auto policy (std::nullopt, or any other value such as Both/Comm)
 //   resolves to Acc only when every non-empty source is explicitly labeled
 //   Acc; a uniform explicit Cpu source or any mixed/legacy source resolves to
-//   Cpu.  No Uvm destination is ever selected.
+//   Cpu.
 // Plan metadata is Cpu (CommAcc plan index tables are an internal
 // communication staging detail, not a destination policy).
 void shuffle_selected_points_char(

@@ -69,10 +69,10 @@ crc32_t selected_payload_crc32(const std::vector<char>& bytes)
 
 MemType in_place_output_mem_type(const MemType target)
 // In-place IO conversion output keeps an explicit Acc/Both label; a fresh or
-// default Cpu target stays Cpu, and legacy Uvm/Comm targets fall back to Cpu
-// (no new Uvm/Comm storage is allocated).  Result fields returned to Python
-// are Cpu either because the target is fresh (default Cpu) or after the
-// Python Cpu boundary converts them.
+// default Cpu target stays Cpu, and Comm targets fall back to Cpu (no new Comm
+// storage is allocated).  Result fields returned to Python are Cpu either
+// because the target is fresh (default Cpu) or after the Python Cpu boundary
+// converts them.
 {
   if (target == MemType::Acc or target == MemType::Both) {
     return target;

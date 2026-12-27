@@ -46,9 +46,8 @@ FftComplexFieldPlan& get_fft_plan(const Geometry& geo, const Int mc,
 // Memory policy: FFT is a GPU-kernel compute operation under the approved
 // policy.  On CUDA/HIP builds every Cpu input is converted in place to Acc
 // with ensure_acc (a Both input stays Both and is synced on its Acc side;
-// an explicit legacy label is detected only to keep the input and copy its
-// payload into owned Acc work storage) and every output is Acc; CPU-only
-// builds keep Cpu inputs and outputs.
+// read-only inputs are converted too) and every output is Acc; CPU-only builds
+// keep Cpu inputs and outputs.
 API void fft_complex_fields(std::vector<Field>& vec,
                             const std::vector<Int>& fft_dirs,
                             const std::vector<bool>& fft_is_forwards,

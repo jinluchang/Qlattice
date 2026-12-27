@@ -12,8 +12,6 @@ std::string show(const MemType mem_type)
     return "cpu";
   } else if (mem_type == MemType::Acc) {
     return "acc";
-  } else if (mem_type == MemType::Uvm) {
-    return "uvm";
   } else if (mem_type == MemType::Both) {
     return "both";
   } else if (mem_type == MemType::Comm) {
@@ -32,8 +30,6 @@ MemType read_mem_type(const std::string& mem_type_str)
     return MemType::Cpu;
   } else if (mem_type_str == "acc") {
     return MemType::Acc;
-  } else if (mem_type_str == "uvm") {
-    return MemType::Uvm;
   } else if (mem_type_str == "both") {
     return MemType::Both;
   } else if (mem_type_str == "comm") {
@@ -41,13 +37,14 @@ MemType read_mem_type(const std::string& mem_type_str)
   } else if (mem_type_str == "comm_acc") {
     return MemType::CommAcc;
   } else {
-    qassert(false);
+    qerr("read_mem_type: invalid mem_type '" + mem_type_str +
+         "'; expected one of cpu, acc, both, comm, comm_acc");
     return MemType::Cpu;
   }
 }
 
 // Process default memory type: host-only Cpu unless overridden by the
-// q_default_mem_type environment variable (cpu, acc, uvm, comm, comm_acc).
+// q_default_mem_type environment variable (cpu, acc, comm, comm_acc).
 // Both is dual-storage and must be requested explicitly per container.
 MemType read_default_mem_type()
 {

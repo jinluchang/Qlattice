@@ -92,7 +92,7 @@ template <typename M>
 void refresh_expanded(FieldT<M>& f, const CommPlan& plan)
 // Refresh the expanded boundary of `f` from the other nodes while preserving
 // `f`'s memory type:
-// - Cpu/Uvm/Comm (host-accessible payload): host memcpy as before.
+// - Cpu/Comm (host-accessible payload): host memcpy as before.
 // - Both: host memcpy on the Cpu side, then sync_to_acc().
 // - Acc/Acc-side CommAcc: pack/unpack through copy_mem between the Acc
 //   payload storage and the Cpu communication buffers.

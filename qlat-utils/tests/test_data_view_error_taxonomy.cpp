@@ -622,14 +622,18 @@ void test_lat_data_view_cpu_policy()
   }
   {
     LatDataT<ComplexD> ld;
-    ld.res.resize(1, MemType::Uvm);
     ld.init();
-    expect("LatDataT explicit Uvm preserved",
-           ld.res.get_mem_type() == MemType::Uvm);
-    expect("LatDataT Uvm view allowed", ld.view().dtype == DataType::ComplexD);
+    ld.res.set_mem_type(MemType::Acc);
+    expect("LatDataT explicit Acc preserved",
+           ld.res.get_mem_type() == MemType::Acc);
+    const std::string expected =
+        "ValueError: DataView: memory type must be Cpu or Both; got acc";
+    expect_throw<std::invalid_argument>(
+        "LatDataT Acc view rejected", [&] { (void)ld.view(); }, expected);
     const LatDataT<ComplexD>& cld = ld;
-    expect("LatDataT Uvm const view allowed",
-           cld.view().dtype == DataType::ComplexD);
+    expect_throw<std::invalid_argument>(
+        "LatDataT Acc const view rejected", [&] { (void)cld.view(); },
+        expected);
   }
   {
     LatDataT<ComplexD> ld;

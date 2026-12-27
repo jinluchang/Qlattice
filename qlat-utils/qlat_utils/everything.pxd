@@ -145,7 +145,6 @@ cdef extern from "qlat-utils/qacc.h" namespace "qlat":
     cdef enum class MemType:
         Cpu
         Acc
-        Uvm
         Both
         Comm
         CommAcc

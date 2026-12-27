@@ -52,7 +52,7 @@ namespace
 //   source is never changed),
 // - in-place targets are written through with_host_field (the target keeps
 //   its memory type: Both syncs back to Acc, Acc stages a Cpu copy and copies
-//   the payload back, Cpu/Uvm/Comm run directly),
+//   the payload back, Cpu/Comm run directly),
 // - freshly created/loaded fields are Cpu.
 
 template <typename Fn>
@@ -105,8 +105,8 @@ std::vector<char> raw_points_like_bytes(const T& sp)
 
 inline MemType raw_host_dest_mem_type(const MemType target)
 // In-place IO/archive destination: keep an explicit Acc/Both target label;
-// Cpu and legacy Uvm/Comm targets resolve to Cpu so no Uvm/Comm storage is
-// created for loaded or returned payloads.
+// Cpu and Comm targets resolve to Cpu so no Comm storage is created for
+// loaded or returned payloads.
 {
   if (target == MemType::Acc or target == MemType::Both) {
     return target;

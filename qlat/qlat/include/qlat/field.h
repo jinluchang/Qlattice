@@ -70,7 +70,7 @@ inline void init_cpu_copy(SelectedPointsT<M>& dst,
 template <typename M>
 void ensure_acc(const FieldT<M>& f)
 // Convert a compute operand (read-only input, in-place target or output) to
-// Acc on CUDA/HIP builds.  Already device-accessible types (Acc, Both, Uvm,
+// Acc on CUDA/HIP builds.  Already device-accessible types (Acc, Both,
 // Acc-side CommAcc) are left unchanged; CPU-only builds are a no-op.
 {
 #ifdef QLAT_USE_ACC
@@ -128,7 +128,7 @@ template <typename M>
 void ensure_cpu(const FieldT<M>& f)
 // Make a container host-accessible while preserving its memory type:
 // Both is synced to its Cpu side (the dual label stays); Acc is converted to
-// Cpu; Cpu/Uvm/Comm are unchanged.  CPU-only builds are a no-op.
+// Cpu; Cpu/Comm are unchanged.  CPU-only builds are a no-op.
 {
 #ifdef QLAT_USE_ACC
   const MemType mem_type = f.get_mem_type();
@@ -272,7 +272,7 @@ void init_for_compute(
 template <typename T>
 struct HostFieldRead {
   // Read-only host view of a FieldT / SelectedFieldT / SelectedPointsT:
-  // - Cpu/Uvm/Comm (host-accessible): aliases the source
+  // - Cpu/Comm (host-accessible): aliases the source
   // - Both: sync_to_cpu(), then aliases the host side (dual label preserved)
   // - Acc/Acc-side CommAcc: owns a Cpu copy (the source is untouched)
   const T* alias = NULL;
@@ -298,7 +298,7 @@ struct HostFieldRead {
 template <typename T, typename Fn>
 void with_host_field(T& f, Fn&& fn)
 // Run a host-side read-modify-write functor `fn(T&)` on `f` while preserving
-// `f`'s memory type: Cpu/Uvm/Comm run directly; Both syncs Cpu -> fn ->
+// `f`'s memory type: Cpu/Comm run directly; Both syncs Cpu -> fn ->
 // sync Acc; Acc/Acc-side CommAcc run on a Cpu temporary seeded from the
 // existing payload when `f` is initialized (or left empty for a fresh output
 // that `fn` may initialize/resize), then assign it back with `f = tmp` (an

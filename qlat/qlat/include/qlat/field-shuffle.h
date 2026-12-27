@@ -209,9 +209,9 @@ namespace shuffle_host_detail
 
 inline MemType shuffle_mem_type(const MemType mem_type)
 // Memory type of a cheap shuffle output / in-place destination: an explicit
-// Acc source/target stays Acc; everything else (Cpu, and legacy Uvm/Both/
-// Comm labels) resolves to Cpu.  This keeps cheap shuffles host-side and
-// never allocates new Uvm or Comm storage.
+// Acc source/target stays Acc; everything else (Cpu, Both and Comm labels)
+// resolves to Cpu.  This keeps cheap shuffles host-side and never allocates
+// new Comm storage.
 {
   return mem_type == MemType::Acc ? MemType::Acc : MemType::Cpu;
 }
@@ -219,7 +219,7 @@ inline MemType shuffle_mem_type(const MemType mem_type)
 template <typename M>
 Vector<M> make_read_vector(const vector<M>& field, vector<M>& staged)
 // Host-visible read-only view of a field payload for the pack/unpack host
-// helpers.  Cpu/Uvm/Comm (and Both after sync_to_cpu) are aliased; Acc is
+// helpers.  Cpu/Comm (and Both after sync_to_cpu) are aliased; Acc is
 // staged into an owned Cpu copy in `staged`; `field` is never changed.
 {
   const MemType mem_type = field.get_mem_type();
@@ -248,8 +248,8 @@ void shuffle_field(std::vector<FieldT<M>>& fs, const FieldT<M>& f,
     clear(fs);
     fs.resize(1);
     fs[0] = f;
-    // Cheap shuffle outputs adopt the source type, but a legacy Uvm/Both/
-    // Comm label falls back to Cpu (never allocate legacy Uvm storage).
+    // Cheap shuffle outputs adopt the source type, but a Both/Comm label
+    // falls back to Cpu (never allocate Comm storage).
     if (fs[0].get_mem_type() != out_mem_type) {
       fs[0].set_mem_type(out_mem_type);
     }
@@ -315,8 +315,8 @@ void shuffle_field_back(FieldT<M>& f, const std::vector<FieldT<M>>& fs,
   if (is_no_shuffle(sp)) {
     qassert(fs.size() == 1);
     qassert(is_initialized(fs[0]));
-    // In-place target keeps its type (explicit Acc stays Acc; legacy
-    // Uvm/Both/Comm targets normalize to Cpu).
+    // In-place target keeps its type (explicit Acc stays Acc; Both/Comm
+    // targets normalize to Cpu).
     const MemType dst_mem_type =
         shuffle_host_detail::shuffle_mem_type(f.get_mem_type());
     f.init();

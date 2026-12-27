@@ -1903,9 +1903,8 @@ namespace field_detail
 
 MemType resolve_split_merge_output_mem_type(const MemType src_mem_type)
 // Cheap split/merge output policy: an explicit Acc source keeps Acc; every
-// other source type (Cpu, Both and legacy Uvm/Comm) falls back to Cpu, so
-// implicit split/merge never promotes to Both or Uvm.  CPU-only builds always
-// use Cpu.
+// other source type (Cpu, Both and Comm) falls back to Cpu, so implicit
+// split/merge never promotes to Both.  CPU-only builds always use Cpu.
 {
 #ifdef QLAT_USE_ACC
   if (src_mem_type == MemType::Acc) {
@@ -1919,7 +1918,7 @@ MemType resolve_split_merge_output_mem_type(const MemType src_mem_type)
 
 MemType resolve_merge_output_mem_type(const std::vector<Field>& vec)
 // Cheap merge output policy: Acc only when every input is explicitly Acc on a
-// GPU build; mixed operands (and Cpu/Both/legacy Uvm inputs) use Cpu.
+// GPU build; mixed operands (and Cpu/Both inputs) use Cpu.
 {
 #ifdef QLAT_USE_ACC
   if (vec.empty()) {
@@ -1951,8 +1950,8 @@ MemType normalize_cheap_output_mem_type(const MemType mem_type)
 
 MemType resolve_cheap_mem_type(const MemType src_mem_type)
 // Cheap copy/astype/zero_like outputs adopt the source type: explicit Acc
-// (GPU builds only), Cpu and Both are preserved; legacy Uvm/Comm/CommAcc
-// sources fall back to Cpu so no new Uvm or Comm output is created.
+// (GPU builds only), Cpu and Both are preserved; Comm/CommAcc sources fall
+// back to Cpu so no new Comm output is created.
 {
   if (src_mem_type == MemType::Both) {
     return MemType::Both;
@@ -2103,7 +2102,7 @@ void split_fields_typed(std::vector<Field>& vec, const FieldT<M>& f,
   if (use_device) {
     // Device path already executed above (QLAT_USE_ACC builds only).
   } else {
-    // Host path: outputs are host-accessible (Cpu/Both/Uvm/Comm); a device
+    // Host path: outputs are host-accessible (Cpu/Both/Comm); a device
     // source is staged into a host-readable copy.
     HostReadView<M> src_view(f.field);
     const M* src_ptr = src_view.data();
@@ -5864,7 +5863,7 @@ Field field_copy(const Field& src)
     T copied;
     copied.init(s);
     // Cheap copy: adopt the source memory type (explicit Acc/Both/Cpu are
-    // preserved; legacy Uvm/Comm fall back to Cpu).
+    // preserved; Comm fall back to Cpu).
     const MemType out_mt =
         field_detail::resolve_cheap_mem_type(s.get_mem_type());
     if (copied.field.get_mem_type() != out_mt) {
@@ -5885,7 +5884,7 @@ SelectedField selected_field_copy(const SelectedField& src)
     const MemType out_mt =
         field_detail::resolve_cheap_mem_type(s.get_mem_type());
     // Create the typed empty slot first so the assignment keeps `out_mt`
-    // (including legacy Uvm/Comm sources normalized to Cpu).
+    // (including Comm sources normalized to Cpu).
     copied.field.set_mem_type(out_mt);
     copied = s;
     if (copied.field.get_mem_type() != out_mt) {
@@ -6451,8 +6450,8 @@ void field_assign(Field& dst, const Field& src)
     }
     if (!d.initialized) {
       // Cheap assign into an uninitialized destination adopts the source
-      // memory type (explicit Acc/Both/Cpu are preserved; legacy Uvm/Comm
-      // fall back to Cpu).
+      // memory type (explicit Acc/Both/Cpu are preserved; Comm fall back to
+      // Cpu).
       const MemType out_mt =
           field_detail::resolve_cheap_mem_type(s.get_mem_type());
       if (out_mt != get_default_mem_type()) {

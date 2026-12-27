@@ -12,7 +12,7 @@ namespace contract_field_detail
 template <typename M>
 M get_vector_elem_host(const vector<M>& v, const Long offset)
 // Read a single element on the host without changing `v`'s memory type.
-// Host-accessible payloads (Cpu/Uvm/Comm) are read directly; a dual Both
+// Host-accessible payloads (Cpu/Comm) are read directly; a dual Both
 // payload syncs just the requested element; a device-only payload (Acc)
 // copies just that element from the device side.  This keeps per-element
 // contraction reads from staging an entire selection for every lookup.

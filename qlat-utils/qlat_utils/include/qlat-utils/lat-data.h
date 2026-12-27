@@ -57,10 +57,9 @@ struct API LatDataT {
   T* data();
   const T* data() const;
   //
-  // Host-accessible memory view of the payload.  Cpu, Both (via its Cpu side)
-  // and legacy compatibility Uvm are accepted; Acc/Comm/CommAcc throw
-  // std::invalid_argument with a "ValueError: DataView: ..." tag.  The view is
-  // non-owning.
+  // Host-accessible memory view of the payload.  Cpu and Both (via its Cpu
+  // side) are accepted; Acc/Comm/CommAcc throw std::invalid_argument with a
+  // "ValueError: DataView: ..." tag.  The view is non-owning.
   DataView view();
   //
   DataView view() const;
@@ -73,7 +72,7 @@ struct API LatDataT {
 // (complex elements stored as ComplexD/ComplexF).  All file I/O goes through
 // this handle.  Payloads are host-only Cpu storage (no set_mem_type /
 // get_mem_type): construction, copy assignment, cast, save/load and MPI
-// operations stage legacy non-Cpu input (Uvm/Both/Acc) into Cpu storage.
+// operations stage non-Cpu input (Both or Acc) into Cpu storage.
 
 using LatDataPayload =
     std::variant<LatDataT<ComplexD>, LatDataT<RealD>, LatDataT<ComplexF>,

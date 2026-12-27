@@ -112,39 +112,30 @@ def _function_body(source, name):
             cursor += 1
     raise AssertionError(f"could not locate function definition: {name}")
 
-def _uvm_non_detection_tokens(text):
-    """Return MemType::Uvm tokens that are not simple input-policy comparisons."""
-    offenders = []
-    for match in re.finditer(r"MemType::Uvm", text):
-        before = text[max(0, match.start() - 40) : match.start()]
-        after = text[match.end() : match.end() + 40]
-        if re.search(r"(?:==|!=)\s*$", before):
-            continue
-        if re.match(r"\s*(?:==|!=)", after):
-            continue
-        offenders.append(match.group(0))
-    return offenders
+def _removed_memtype_tokens(text):
+    """Return any remaining references to the removed MemType name."""
+    return re.findall(r"uvm", text, flags=re.IGNORECASE)
 
 class TestFftMemoryPolicySourceGuards(unittest.TestCase):
-    """Precise no-Uvm guards for the new FFT path only.\n
-    Generic SelectedShuffle/field-ops fallbacks outside the FFT path keep their
-    legacy metadata helpers; the function lists below are exactly the new FFT
-    path (FFT entry/boundary/normalization, direct plan builder, block fast
-    path/dest helpers, and explicit-target split/merge functions).
+    """Total-absence guards for the removed MemType in the FFT path.\n
+    The function lists below are the FFT path (FFT entry/boundary/
+    normalization, direct plan builder, block fast path/dest helpers, and
+    explicit-target split/merge functions); the generic metadata-helper guards
+    remain alongside the removed-type checks.
     """
 
-    def assert_no_uvm_tokens(self, path, function_names):
+    def assert_no_removed_memtype_tokens(self, path, function_names):
         source = _read_source(path)
         for name in function_names:
             body = _function_body(source, name)
-            offenders = _uvm_non_detection_tokens(body)
+            offenders = _removed_memtype_tokens(body)
             self.assertEqual(
                 offenders,
                 [],
-                f"{path}:{name} allocates/selects MemType::Uvm",
+                f"{path}:{name} references the removed MemType name",
             )
 
-    def test_field_fft_path_no_uvm(self):
+    def test_field_fft_path_has_no_removed_memtype(self):
         path = os.path.join("lib", "field-fft.cpp")
         names = [
             "fft_full_field_acc_data",
@@ -157,9 +148,9 @@ class TestFftMemoryPolicySourceGuards(unittest.TestCase):
             "fft_complex_fields_impl",
             "fft_complex_fields",
         ]
-        self.assert_no_uvm_tokens(path, names)
+        self.assert_no_removed_memtype_tokens(path, names)
 
-    def test_fft_plan_and_block_path_no_uvm(self):
+    def test_fft_plan_and_block_path_has_no_removed_memtype(self):
         path = os.path.join("lib", "selected-shuffle.cpp")
         names = [
             "resolve_shuffle_dest_mem_type",
@@ -172,7 +163,7 @@ class TestFftMemoryPolicySourceGuards(unittest.TestCase):
             "run_fft_block_back",
             "set_selected_shuffle_plan_fft_fields",
         ]
-        self.assert_no_uvm_tokens(path, names)
+        self.assert_no_removed_memtype_tokens(path, names)
         plan_body = _function_body(
             _read_source(path), "set_selected_shuffle_plan_fft_fields"
         )
@@ -191,7 +182,7 @@ class TestFftMemoryPolicySourceGuards(unittest.TestCase):
             body = _function_body(_read_source(path), helper)
             self.assertNotIn("get_metadata_mem_type", body)
 
-    def test_split_merge_path_no_uvm(self):
+    def test_split_merge_path_has_no_removed_memtype(self):
         path = os.path.join("lib", "field-ops.cpp")
         names = [
             "resolve_split_merge_output_mem_type",
@@ -207,7 +198,7 @@ class TestFftMemoryPolicySourceGuards(unittest.TestCase):
             "merge_fields_scaled",
             "merge_fields_ms",
         ]
-        self.assert_no_uvm_tokens(path, names)
+        self.assert_no_removed_memtype_tokens(path, names)
 
 class TestFftCppContract(unittest.TestCase):
     def test_fft_cpp_contract(self):

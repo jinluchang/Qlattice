@@ -67,8 +67,8 @@ MemType resolve_shuffle_dest_mem_type(
 // Resolve the shuffle destination memory type (cheap data movement):
 // an explicit Cpu or Acc request is honored; the auto policy selects Acc only
 // for uniform explicit Acc non-empty sources (so the result preserves the
-// source payload type) and Cpu for uniform Cpu, mixed, empty or legacy
-// (Both/Uvm/Comm) sources.  No Uvm destination is ever created.
+// source payload type) and Cpu for uniform Cpu, mixed, empty or Both/Comm
+// sources.
 {
   if (requested_dest_mem_type.has_value()) {
     const MemType requested = *requested_dest_mem_type;

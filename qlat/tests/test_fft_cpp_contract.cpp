@@ -473,9 +473,8 @@ std::string mem_type_name(const MemType mt) { return show(mt); }
 
 MemType expected_fft_output_mem_type(const std::vector<MemType>& raw)
 // FFT is a GPU-kernel compute operation: on CUDA/HIP builds every input is
-// converted to Acc and every output is Acc regardless of the raw input type
-// (legacy Uvm inputs are staged through an owned Acc working copy).  CPU-only
-// builds keep Cpu inputs and outputs.
+// converted to Acc and every output is Acc regardless of the raw input type.
+// CPU-only builds keep Cpu inputs and outputs.
 {
   (void)raw;
 #ifdef QLAT_USE_ACC
@@ -488,8 +487,7 @@ MemType expected_fft_output_mem_type(const std::vector<MemType>& raw)
 MemType expected_fft_input_mem_type(const MemType raw)
 // FFT input policy: on CUDA/HIP builds FFT converts Cpu inputs in place to
 // Acc (including read-only inputs; the value is never modified), Both stays
-// Both (synced to Acc), Acc stays Acc and a legacy Uvm input stays Uvm (it is
-// read through an owned Acc working copy).  CPU-only builds leave inputs
+// Both (synced to Acc) and Acc stays Acc.  CPU-only builds leave inputs
 // unchanged.
 {
 #ifdef QLAT_USE_ACC
@@ -504,8 +502,8 @@ MemType expected_fft_input_mem_type(const MemType raw)
 
 MemType expected_split_merge_output_mem_type(const std::vector<MemType>& raw)
 // Cheap split/merge output policy: Acc only when the source is explicitly
-// Acc (split) or every input is explicitly Acc (merge); Cpu, Both, legacy
-// Uvm/Comm and mixed inputs all produce Cpu.  CPU-only builds always use Cpu.
+// Acc (split) or every input is explicitly Acc (merge); Cpu, Both, Comm and
+// mixed inputs all produce Cpu.  CPU-only builds always use Cpu.
 {
   (void)raw;
 #ifdef QLAT_USE_ACC
@@ -530,11 +528,9 @@ std::vector<MemType> allowed_raw_mem_types()
   out.push_back(MemType::Cpu);
   out.push_back(MemType::Acc);
   out.push_back(MemType::Both);
-  out.push_back(MemType::Uvm);
 #else
   out.push_back(MemType::Cpu);
   out.push_back(MemType::Both);
-  out.push_back(MemType::Uvm);
 #endif
   return out;
 }
@@ -580,10 +576,6 @@ template <typename M>
 void set_field_mem_type(FieldT<M>& f, const MemType mt)
 {
   if (mt == MemType::Cpu) {
-    return;
-  }
-  if (mt == MemType::Uvm) {
-    f.set_mem_type(MemType::Uvm);
     return;
   }
   if (mt == MemType::Both) {
@@ -657,7 +649,6 @@ void check_output_mem_and_values(FieldT<M> out, const FieldT<M>& baseline,
   const MemType got = out.get_mem_type();
   check(got == exp_mt, label + " output mem_type got " + mem_type_name(got) +
                            " expected " + mem_type_name(exp_mt));
-  check(got != MemType::Uvm, label + " output mem_type is Uvm");
   const RealD tol = mem_tolerance<M>();
   if (got == MemType::Both) {
     const RealD d_host = diff_qnorm_cpu(out, baseline);
@@ -931,10 +922,9 @@ void test_memory_policy(const Geometry& geo)
   // Explicit split/merge/merge_scaled/merge_ms output memory types.
   const std::vector<std::vector<MemType>> merge_combos = {
       {MemType::Cpu, MemType::Cpu},  {MemType::Both, MemType::Both},
-      {MemType::Uvm, MemType::Uvm},
 #ifdef QLAT_USE_ACC
       {MemType::Acc, MemType::Acc},  {MemType::Cpu, MemType::Acc},
-      {MemType::Cpu, MemType::Both}, {MemType::Cpu, MemType::Uvm},
+      {MemType::Cpu, MemType::Both},
 #endif
   };
   test_split_mem<ComplexD>(geo, "memory/ComplexD");
