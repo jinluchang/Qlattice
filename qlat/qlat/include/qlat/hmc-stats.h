@@ -10,19 +10,14 @@ namespace qlat
 inline RealD get_field_max(const FieldM<RealD, 1>& fd)
 {
   TIMER("get_field_max");
-  HostFieldRead<FieldM<RealD, 1>> fd_read(fd);
-  const FieldM<RealD, 1>& fd_c = fd_read.get();
-  const Geometry& geo = fd_c.geo();
-  qassert(fd_c.geo().is_only_local);
-  RealD m = fd_c.get_elem(0);
-  for (Long index = 1; index < geo.local_volume(); ++index) {
-    m = std::max(m, fd_c.get_elem(index));
-  }
+  qassert(fd.geo().is_only_local);
+  RealD m = field_reduce_detail::field_reduce_local<
+      field_reduce_detail::FieldReduceKind::Max, RealD>(fd)[0];
   std::vector<RealD> ms(get_num_node(), 0.0);
   ms[get_id_node()] = m;
   glb_sum_in_place(get_data(ms));
   for (Int i = 0; i < (int)ms.size(); ++i) {
-    m = std::max(m, ms[i]);
+    m = field_reduce_detail::field_reduce_max_value(m, ms[i]);
   }
   return m;
 }
