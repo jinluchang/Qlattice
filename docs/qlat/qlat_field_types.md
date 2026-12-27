@@ -104,16 +104,16 @@ Fields are also returned by many library functions; those results have
 Use `f.geo`, `f.total_site`, `f.local_volume`, and `f.n_sites` to query the
 layout. `f.view_count` reports active NumPy/buffer views. `f.set_mem_type(name)`
 and `f.get_mem_type()` control the payload memory type: the default is `cpu`
-in all builds (including CUDA/HIP); `set_mem_type` accepts `Cpu`/`Acc`/`Uvm`/
-`Both`/`Comm`/`CommAcc` and their lowercase spellings case-insensitively,
+in all builds (including CUDA/HIP); `set_mem_type` accepts
+`Cpu`/`Acc`/`Both`/`Comm`/`CommAcc` and their lowercase spellings case-insensitively,
 returns `None`, raises `TypeError` for a non-`str` and `ValueError` for an
 invalid name, and raises `BufferError` while a NumPy/buffer view is live (a
 same-type request is a no-op). A NumPy/buffer view (`np.asarray(f)`,
 `memoryview(f)`, `f[:]`) first converts `Acc`/`Comm`/`CommAcc` payloads to
 `Cpu` and keeps/syncs `Both`, then pins `view_count`. Cheap operations
 (copy/assign/`astype`/selection) preserve or adopt the source memory type;
-GPU-kernel compute operations may return or leave `Acc`; legacy
-`Uvm`/`Comm`/`CommAcc` sources fall back to `Cpu`, split output is `Acc` only
+GPU-kernel compute operations may return or leave `Acc`;
+`Comm`/`CommAcc` sources fall back to `Cpu`, split output is `Acc` only
 for an explicit `Acc` source on GPU builds, merge output only for all explicit
 `Acc` inputs, and the selected-shuffle auto destination is `Acc` only for
 uniform explicit-`Acc` non-empty sources else `Cpu` (see

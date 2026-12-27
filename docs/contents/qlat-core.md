@@ -154,11 +154,11 @@ are `API` declarations in `memory.h` defined out-of-line in `lib/vector.cpp`
 under `#ifndef QLAT_IN_ACC`. `is_host_accessible(MemType)` and
 `is_device_accessible(MemType)` are out-of-line `API` helpers in
 `lib/vector.cpp` (`is_host_accessible` is true for dual `Both` or any
-effective type other than `Acc`, i.e. `Cpu`, `Uvm`, `Comm` and CPU-only
-`Both`, plus `CommAcc` only when `q_mem_type_comm_use_acc` is `false`;
+effective type other than `Acc`, i.e. `Cpu`, `Comm` and CPU-only `Both`, plus
+`CommAcc` only when `q_mem_type_comm_use_acc` is `false`;
 `is_device_accessible` is false in CPU-only builds and, on CUDA/HIP, true
-for dual `Both` or effective `Acc`/`Uvm`, i.e. `Acc`, `Uvm` and `CommAcc`
-by default). Neither installed memory
+for dual `Both` or effective `Acc`, i.e. `Acc` and `CommAcc` by default).
+Neither installed memory
 header has inline
 function definitions or `API inline`; the public-surface guard enforces this,
 requires the device definitions, and checks the allowlisted `qacc` markers and
@@ -290,11 +290,10 @@ destroy the temporary; a copy/construction failure cleans up the temporary and
 restores the old type/data in the same slot (refcount/index preserved), while a
 failure during the restore path calls `std::terminate`. Non-plain
 `vectorGeneric` storage is placement-constructed/destroyed; handle-bearing
-containers are `Cpu`-only: only `Cpu`, `Comm` and legacy `Uvm` targets are
+containers are `Cpu`-only: only `Cpu` and `Comm` targets are
 allowed; `Acc`/`CommAcc`/`Both` throw a tagged
 `"ValueError: vector: non-plain element type is Cpu-only; MemType '<name>' is
-not supported"` (the `box:` analogue for `boxGeneric`), and the old
-`Acc`/`CommAcc` -> managed-`Uvm` fallback is removed (`is_plain_vector_element`
+not supported"` (the `box:` analogue for `boxGeneric`), and the old `Acc`/`CommAcc` fallback is removed (`is_plain_vector_element`
 is trivially copyable + trivially destructible). `boxGeneric` has no
 element-lifetime support for non-plain
 `M`: it performs raw `copy_mem`/storage operations without construction or
@@ -364,8 +363,7 @@ device/Acc use `p_acc`; a missing required pointer gives a tagged host assertion
 error and device assert/abort, with no fallback to the other side and no
 `MemType`/Both probe. Cpu/Comm have host `p` only; Acc/CommAcc have `p_acc` only
 in CUDA/HIP builds (in CPU-only builds there is no `p_acc` member and
-`get_p_acc()` is NULL); Uvm has both in CUDA builds and host `p` only in
-CPU-only builds; Both has host `p` and Acc `p_acc` in CUDA builds, while
+`get_p_acc()` is NULL); Both has host `p` and Acc `p_acc` in CUDA builds, while
 CPU-only Both is host-only so Acc access errors. Typed empty/default handles
 have `size()==0` and `null() true`, and direct
 `data()`/`data_acc()`/`operator[]`/box `get()`/`operator()` error; zero-element
@@ -382,9 +380,13 @@ and no RDC. `qacc_forNB` launches directly; `qacc_for` keeps its
 reassign, move/release or change type of a slot whose `p` or `p_acc` a running
 kernel captured until synchronized; last release and `set_mem_type` wait before
 free/pointer change, while other mutations require caller sync. The default
-qacc stream is assumed. User `MemType::Uvm` normal allocation still uses
-managed storage (`qacc_MallocManaged`) and is unrelated to the removed bank
-mirror. The `MemoryAcc`/mirror machinery is removed: `MemoryAcc`, the
+qacc stream is assumed. External managed pointers are not a qlat `MemType`:
+`check_mem_type` reports only `Cpu`/`Acc` (`Cpu` in CPU-only builds) and
+rejects managed pointers with tagged `RuntimeError: check_mem_type: managed
+memory is not a qlat MemType; use Cpu, Acc or Both`; the raw
+`qacc_MallocManaged`/`qacc_MemcpyDefault`/`qacc_MemoryTypeManaged` pass-through
+macros remain in `qacc-translator.h`, and qlat itself does not call
+`qacc_MallocManaged`. The `MemoryAcc`/mirror machinery is removed: `MemoryAcc`, the
 `memory_bank_acc` mirror/shadow/dirty state, `get_memory_bank_acc`,
 `get_memory_bank_acc_host`, `get_memory_bank_acc_capacity`,
 `get_memory_bank_acc_size`, `memory_bank_acc_sync`, the per-TU
@@ -436,13 +438,15 @@ the legacy/unbuilt `qlat-analysis.h` itself; `old/` (not installed/built);
 ## Memory types and MemType::Both
 
 `MemType` is declared in `qlat-utils/qlat_utils/include/qlat-utils/qacc.h` with
-the order `Cpu, Acc, Uvm, Both, Comm, CommAcc, SIZE` (the `enum struct` has
-`Both` before `Comm`). `Both` is a container-only label whose storage and
+the five values `Cpu=0, Acc=1, Both=2, Comm=3, CommAcc=4, SIZE=5`; the former
+unified-memory `Uvm` member was removed, which renumbered
+`Both`/`Comm`/`CommAcc`/`SIZE` and is an ABI break for prebuilt C++/Cython
+users. `Both` is a container-only label whose storage and
 execution policy depend on `QLAT_USE_ACC`. The internal `Memory` record stores
 the copies, while the public `MemoryView` exposes them as `p` and conditional
 `p_acc`. In CUDA/HIP builds (`QLAT_USE_ACC` defined) Both is dual Cpu+Acc
 storage on owning `qlat::vector`/`box`: the internal `p` holds the Cpu copy and
-`p_acc` the Acc copy, never `Uvm`; `get_eff_mem_type(Both)` is `Acc`;
+`p_acc` the Acc copy; `get_eff_mem_type(Both)` is `Acc`;
 `is_same_mem_type` treats Both as the same type only with Both; the internal
 alignment/chunk-size/cache-size/`get_mem_cache`/`MemCache` queries reject Both;
 `data_acc()`, `get_data_acc`/`get_data_acc_const` and `get_data_char_acc`
@@ -450,10 +454,10 @@ return the Acc copy; `sync_to_acc`/`sync_to_cpu` perform real copies; `set_zero`
 zeroes both copies (and `set_zero(vector<M>&)` delegates directly to
 `set_zero(vectorGeneric<M>&)`, without the old device-only char path). In CPU-only builds (`QLAT_USE_ACC` undefined), Both behaves
 as Cpu: owning containers allocate one Cpu block in the internal `Memory`
-record's `p` field (CPU-only has no `p_acc` field at all), never `Uvm`;
+record's `p` field (CPU-only has no `p_acc` field at all);
 `get_eff_mem_type(Both)` is `Cpu`; `get_storage_mem_type(Both)` maps Both to
 `Cpu` and `is_both_dual_mem_type` is false; `is_same_mem_type` treats Both like
-Cpu, so Both matches Cpu/Acc/Uvm but not Comm/CommAcc; `get_alignment` rejects Both in all builds (`qassert(mem_type != MemType::Both)`), with no Both forwarding; the out-of-line helpers `get_mem_chunk_size`, `get_mem_cache_max_size`, `get_mem_cache` and `MemCache::init` (the tuning/mem-cache getters are declared `API` in `memory-internal.h`) reject dual Both (`qassert(not is_both_dual_mem_type)`) while CPU-only Both maps to Cpu through `get_storage_mem_type`, and allocation/cache
+Cpu, so Both matches Cpu/Acc but not Comm/CommAcc; `get_alignment` rejects Both in all builds (`qassert(mem_type != MemType::Both)`), with no Both forwarding; the out-of-line helpers `get_mem_chunk_size`, `get_mem_cache_max_size`, `get_mem_cache` and `MemCache::init` (the tuning/mem-cache getters are declared `API` in `memory-internal.h`) reject dual Both (`qassert(not is_both_dual_mem_type)`) while CPU-only Both maps to Cpu through `get_storage_mem_type`, and allocation/cache
 accounting uses the Cpu slot; the explicit Acc accessors
 (`data_acc()`, `get_data_acc`/`get_data_acc_const` and `get_data_char_acc`)
 require `p_acc`, which is absent in CPU-only builds (`get_p_acc()` is NULL), and
@@ -528,7 +532,7 @@ throws and non-Both alignments are positive). Its C++ sections are
 `test_memory_header_public_surface`, `test_memory_header_self_contained`,
 `test_memory_device_header_self_contained` and
 `test_memtype_both_cpp_contract`, plus
-`test_constant_boxes_use_both_not_uvm` and
+`test_constant_boxes_are_both` and
 `test_cython_memtype_and_latdata_surface`; the public-surface test reads installed
 `memory.h` and installed internal `memory-device.h`, requires `memory.h`'s
 include of `memory-device.h` and declarations only, requires the device
@@ -550,9 +554,9 @@ copy-without-data fresh-metadata check) and `test_lat_data.py` has 68 (adding
 `test_pselprop_default_multiplicity_advanced_setitem` and the
 `TestGlbSumLatData.test_glb_sum_method_preserves_source` source-preservation
 test). Final counts are qlat-utils **709** tests in 25 modules (Nix **709
-passed, 3357 subtests**, cached derivation; direct **709/3368**) and qlat **278**
-tests / 1071 subtests in 16 modules (Nix **278 passed, 1071 subtests**, 0
-skipped; direct 278/1071); the counts in the historical paragraphs below remain
+passed, 3359 subtests**; direct **709 passed**, no subtest count in the runtime
+environment) and qlat **273** tests / 1078 subtests in 16 modules (Nix **273
+passed, 1078 subtests**, 0 skipped; direct 273 passed); the counts in the historical paragraphs below remain
 previous-build evidence.
 
 ### FieldT
@@ -829,7 +833,7 @@ static guards that inspect sibling qlat-utils/examples-py trees skip in the
 qlat-only Nix source build, and direct full-tree runs have all 11 (the earlier
 task-262 two-rank run reported 184 passed, 566 subtests per rank; the previous
 task-262 memory-ownership Nix check was 184 passed, 2 skipped, 564 subtests;
-final build 7 Nix check: 278 passed, 1071 subtests, 0 skipped).
+current Uvm-removal Nix check: 273 passed, 1078 subtests, 0 skipped).
 
 Task-262 geometry handle reuse in `FieldBoxT` copy/move/assign/init and swap
 and `FieldG::set_pointer` uses cheap `box<Geometry>` copies and
@@ -857,27 +861,30 @@ raw-pointer/`vector_gpu` overload paths alias external memory via
 buffer through its original path, and leave `field_gpu` a non-owning alias with
 `is_copy=true`; Python `copy(is_copying_data=...)` is unchanged.
 
-### Memory policy: default Cpu, Uvm removal, Both and the Python memory API
+### Memory policy: default Cpu, five MemType values, Both and the Python memory API
 
 - **Default `Cpu` in all builds.** `read_default_mem_type()` in
   `qlat-utils/qlat_utils/lib/qacc.cpp` reads `q_default_mem_type` with default
-  `cpu` (previously `uvm`), accepts `cpu`, `acc`, `uvm`, `comm` and
-  `comm_acc`, and rejects `both`
-  (`q_default_mem_type=both is not supported; Both is explicit-only`).
+  `cpu` (previously `uvm`), accepts `cpu`, `acc`, `comm` and `comm_acc`, and
+  rejects `both` (`q_default_mem_type=both is not supported; Both is
+  explicit-only`) and removed/invalid names such as `uvm` (`RuntimeError:
+  read_mem_type: invalid mem_type '<value>'; expected one of cpu, acc, both,
+  comm, comm_acc`).
   `vector`/`vectorGeneric`, `FieldT`/`SelectedFieldT`/`SelectedPointsT`
   payloads and `LatData` default to `Cpu` (`set_mem_type` on the handles
   changes only the payload); `box`/`boxGeneric` empty/value constructors keep
   `Both`; selection metadata (`PointsSelection::xgs` and the four
   `FieldSelection` members) defaults to `selection_metadata_mem_type()`
   (`Both` on CUDA/HIP, explicit `Cpu` on CPU-only builds).
-- **`Uvm` selection removed outside `qlat/qlat/include/qlat/vector_utils`.**
-  No production code outside that directory selects, allocates or returns
-  `MemType::Uvm`; the remaining non-`vector_utils` mentions are legacy
-  compatibility (`field-fft.cpp`'s `get_eff_mem_type(...) == Uvm` checks,
-  `get_eff_mem_type`/`is_same_mem_type`/`read_mem_type`/`show` support and
-  read-only legacy `Uvm` inputs). `Uvm` stays in the `MemType` enum and remains
-  supported as a legacy/compatibility type (explicit env or API use, legacy
-  inputs, and explicit `vector_utils` use).
+- **Five `MemType` values; `Uvm` removed.** `MemType` (in `qacc.h`) is
+  `Cpu=0, Acc=1, Both=2, Comm=3, CommAcc=4, SIZE=5`; the former
+  unified-memory `Uvm` member was removed, which renumbered
+  `Both`/`Comm`/`CommAcc`/`SIZE` and is an ABI break for prebuilt C++/Cython
+  users. The five-type enum is mirrored in `everything.pxd` and the Python
+  parser; there are no `*_uvm` alignment/chunk/cache environment variables and
+  no `Uvm` allocation/copy/free branches. `check_mem_type` reports only
+  `Cpu`/`Acc` and rejects external managed pointers as above; the raw `qacc`
+  pass-through macros remain for callers managing their own allocations.
 - **`Both` is explicit-only and used carefully (2x memory on CUDA/HIP).** It is
   reserved for small host+device containers read on both sides: the constant
   matrix boxes (`SpinMatrixConstantsT`/`ColorMatrixConstants`), selection
@@ -901,10 +908,10 @@ buffer through its original path, and leave `field_gpu` a non-owning alias with
   `dslash`/`free_mom_invert`, `QMAction` action/force loops, host contraction
   loops) preserves the container type and stages `Cpu` around the host math.
   `LatData` is host-only `Cpu` (construction, copy assignment, `cast`,
-  save/load, MPI collectives and encoding stage legacy non-`Cpu` payloads to a
+  save/load, MPI collectives and encoding stage non-`Cpu` payloads to a
   `Cpu` copy). Concretely, cheap copy/astype/zero-like outputs preserve
-  `Both`, explicit `Acc` (GPU builds only) and `Cpu`, while legacy
-  `Uvm`/`Comm`/`CommAcc` sources fall back to `Cpu`
+  `Both`, explicit `Acc` (GPU builds only) and `Cpu`, while
+  `Comm`/`CommAcc` sources fall back to `Cpu`
   (`normalize_cheap_output_mem_type` in `field-ops.cpp`); split output is
   `Acc` only for an explicit `Acc` source on GPU builds else `Cpu`, merge
   output is `Acc` only when all inputs are explicit `Acc` on GPU builds else
@@ -914,11 +921,11 @@ buffer through its original path, and leave `field_gpu` a non-owning alias with
   destination (`resolve_shuffle_dest_mem_type` in `selected-shuffle.cpp`)
   honors an explicit `Cpu`/`Acc` request; otherwise it selects `Acc` only for
   uniform explicit-`Acc` non-empty sources and `Cpu` for uniform `Cpu`, mixed,
-  empty or legacy (`Both`/`Uvm`/`Comm`) sources, never creating `Uvm`.
+  empty or `Both`/`Comm` sources.
   `Both` eligibility is gated by `is_plain_vector_element` (trivially
   copyable and trivially destructible): non-plain
-  `vectorGeneric`/`boxGeneric` accept only `Cpu`, `Comm` and legacy `Uvm` and
-  reject `Acc`/`CommAcc`/`Both` with a tagged `ValueError`.
+  `vectorGeneric`/`boxGeneric` accept only `Cpu` and `Comm` and reject
+  `Acc`/`CommAcc`/`Both` with a tagged `ValueError`.
 - **Helpers.** `memory.h` declares out-of-line
   `is_host_accessible(MemType)`/`is_device_accessible(MemType)`;
   `vector.h` adds the vector/box predicates and the host-side templates
@@ -961,12 +968,12 @@ buffer through its original path, and leave `field_gpu` a non-owning alias with
   (lowercase `show()` name) and the read-only `view_count` property;
   `LatData` keeps only `view_count`, and `Geometry`, `CommPlan`, the matrix
   classes and plan/metadata objects expose no memory-type API. The Cython
-  parser `parse_mem_type_name` accepts `Cpu`/`Acc`/`Uvm`/`Both`/`Comm`/
-  `CommAcc` and lowercase/underscore variants case-insensitively; non-`str`
+  parser `parse_mem_type_name` accepts `Cpu`/`Acc`/`Both`/`Comm`/`CommAcc`
+  and lowercase/underscore variants case-insensitively; non-`str`
   raises `TypeError` (`set_mem_type: mem_type must be a str, got ...`) and
   invalid names raise `ValueError` (`set_mem_type: invalid mem_type '...';
-  expected one of Cpu, Acc, Uvm, Both, Comm, CommAcc`); `mem_type_to_name`
-  maps back to `cpu`/`acc`/`uvm`/`both`/`comm`/`comm_acc`. A Python
+  expected one of Cpu, Acc, Both, Comm, CommAcc`); `mem_type_to_name`
+  maps back to `cpu`/`acc`/`both`/`comm`/`comm_acc`. A Python
   buffer/NumPy view first converts `Acc`/`Comm`/`CommAcc` to `Cpu`, keeps and
   syncs `Both`, then pins the C++ `Memory` slot for the buffer lifetime;
   relocating `set_mem_type` while `view_count > 0` raises `BufferError`.
@@ -976,9 +983,10 @@ buffer through its original path, and leave `field_gpu` a non-owning alias with
   helpers (`parse_mem_type_name`/`mem_type_to_name`) and the `MemType` enum
   are declared in `qlat-utils/qlat_utils/everything.pxd`.
 - **Known residual limitations and caveats.** The legacy host-oriented
-  `qlat/qlat/include/qlat/vector_utils/` helpers are excluded from the
-  `Uvm`-selection removal, keep explicit internal `Uvm` staging, are not
-  migrated to `Both`, and representative helpers reject `Both`; raw host-pointer
+  `qlat/qlat/include/qlat/vector_utils/` helpers use explicit `Cpu`/`Acc`
+  storage (some descriptor tables are explicit `Both`), have no managed
+  staging, are not migrated to `Both` for payloads, and representative helpers
+  reject `Both`; raw host-pointer
   extraction in `vector_utils`, MPI and QUDAs paths remains follow-up, and no
   HIP toolchain was available. External non-owned payloads
   (`MemoryView::adopt_external`, `set_field_from_pointer`, `FieldG`
@@ -996,9 +1004,9 @@ buffer through its original path, and leave `field_gpu` a non-owning alias with
   and `buf = memoryview(f_qlat)` and stores the plan in the process-wide
   `cache_qlat_gpt_copy_plan` (line 120); the cached plan keeps that temporary
   field/buffer host-view pin alive for the cache lifetime (untouched by the
-  migration). The full `--group tests` gate was run default-only for build 7;
-  cudasupport was verified by its build, direct suites and 20 example runs, and
-  five pre-existing lint items remain (listed under current evidence).
+  migration). Current evidence is the final Uvm-removal verification (see the
+  test-evidence paragraphs in this document); the default gate and targeted
+  default/CUDA examples pass with no reference-log changes.
 
 ### Both propagation in Field and selections
 
@@ -1011,8 +1019,9 @@ syncs are safe for every MemType (copies only for CUDA/HIP dual Both).
 payload (`field`/`points`); the generic handles forward to that payload, and
 the embedded `box<Geometry>` is always `Both`. Field payloads follow
 `get_default_mem_type()`, which now defaults to `Cpu` in all builds
-(`q_default_mem_type` overridable with `cpu`/`acc`/`uvm`/`comm`/`comm_acc`,
-rejecting `both`; an explicit `Uvm`/`Both` label is preserved).
+(`q_default_mem_type` overridable with `cpu`/`acc`/`comm`/`comm_acc`,
+rejecting `both` and removed/invalid names such as `uvm`; an explicit
+`Both`/`Acc` label is preserved).
 `PointsSelection::set_mem_type` forwards to `xgs`; `FieldSelection::set_mem_type`
 forwards to all four members (`f_rank`, `f_local_idx`, `ranks`, `indices`).
 `box`/`boxGeneric` default to `MemType::Both` (empty and value constructors),
@@ -1102,12 +1111,12 @@ built and tested for task-236, after the task-239 `memory.h` header split
 (`vector.cpp` includes `qacc-func.h` for `qacc_ErrCheck` in CUDA builds), after
 the task-242 `Memory` refactor, for task-245 Geometry copy-on-write, for
 task-250 `Memory.size`/`vector.n`, for task-253 memory bank/refcount/CUDA
-`memory_bank_acc`, for task-257 Acc-memory `memory_bank_acc` (no UVM mirror),
+`memory_bank_acc`, for task-257 Acc-memory `memory_bank_acc` (mirror removed),
 for task-260 `MemoryView`/index map (removing `MemoryAcc` and the mirror),
 for task-262 conditional `MemoryView::p_acc`/CPU-only layouts and the FieldG
 fallback, for the task-262 public-surface simplification, the task-262 memory.h inline-policy follow-up and the task-262 memory-device header split. Clang was not
 run; cudasupport was built and its selected checks passed.
-Current evidence is the final memory-policy build 7 (2026-12-24, run dir `tmp/integration/runs/20261224-190906`, HEAD `d29cc57434d2f1adc9d77ed660b806efbe89ba95`, source fingerprint `9d3f28cffcee6c0ef9798e978a7f472e1f144141df1fd8928da202cdb825b445`): the default and cudasupport Nix builds pass (exit 0, 351.5 s / 697.7 s), producing `/nix/store/7szx2b6n2kp6jrmlm7ygvhlbyaclzd3n-qlat-jhub-env` and `/nix/store/vcwawx12wh83c1lwgx1k108j0g5n5g24-qlat-jhub-env-cudasupport`; the qlat-utils Nix install check is a cached derivation reporting **709 passed, 3357 subtests** (`tmp/integration/runs/20261224-160643/build-*.log`, unchanged since that build), the qlat Nix install check reports **278 passed, 1071 subtests** in both environments (21.26 s default, 38.49 s cudasupport, 0 skipped), and the direct suites report qlat-utils **709 passed, 3368 subtests** (11.49 s / 38.24 s), qlat **278 passed, 1071 subtests** (24.69 s / 46.81 s), qlat-ref **444 passed, 423 subtests** (40.76 s / 41.15 s) and repo-tests **7 passed, 2 subtests** (9.87 s / 10.85 s), all with 0 skipped/0 xfailed. All 40 example runs pass (20 per environment: 18 examples-py including `cqlat-vec-props`, plus `smear-tests` and `fft-shuffle-tests` in C++; cudasupport `cqlat-vec-props` PASS 3.907 s), and no reference `.log`/`.log.json` was regenerated. The full `--group tests` gate was run for the default environment only (exit 0, 19:30:53 -> 19:35:06, 252.2 s, 11 builds covering examples-py, examples-py-gpt, examples-cpp, examples-cpp-grid, examples-py-cps, repo-tests and qlat-tests; evidence `tmp/integration/gate-tests-build7.log`); cudasupport was verified by its build, direct suites and 20 example runs rather than a full gate. `lint.py --check` flags only five pre-existing lint items (`examples-py-gpt/gpt-qlat-data-gen-demo.py` full-file diff; `qlat/qlat/include/qlat/selected-field.h`, `qlat/qlat/include/qlat/selected-points.h`, `qlat/qlat/lib/qed.cpp`, `qlat/qlat/lib/selected-points.cpp`); all other changed files are clean and `git diff --check` is clean. The tree has 146 changed non-tmp paths (including `AGENTS.md`, 16 `docs/` paths, 15 test files and 16 example paths; 5 untracked non-tmp test files).
+Current evidence is the Uvm-removal verification (Phase 2 commit `02568139994ade63904972c8f3837c2f3f1b931d` plus the task-54 docs/gate refresh): the default, CUDA and cudasupport Nix builds pass (exit 0; logs `tmp/uvm-p2/final-build-*.log`), with qlat-utils **709 passed, 3359 subtests** and qlat **273 passed, 1078 subtests** in each (0 skipped); qlat-ref **444 passed, 423 subtests**; repo-tests **7 passed, 2 subtests**. The default `--group tests` gate exits 0 (log `tmp/uvm-p3/final-gate-tests.log`), and the targeted `vector-utils`, `smear-tests`, `fft-tests`, `fft-shuffle-tests`, `ldouble` and `cqlat-vec-props` examples pass on default and CUDA with no reference log changes. Direct runtime-environment suites report qlat-utils 709, qlat 273, qlat-ref 444 and repo-tests 7 passed (that environment lacks `pytest-subtests`, so direct runs have no subtest counts).
 
 Previous evidence for the CUDA-memory fix, geometry-box `Both`, LatData MPI shared-copy, smear/prop_smear box-Both, `IsBasicFieldType<uint8_t>` removal and template-Cython removal pass was the template-Cython removal build: the final default build (`tmp/task-cython-template-default2.log`, exit 0, 11 builds, result `/nix/store/ckc8jci4j42yjmkg63i20qnmfa0nry96-qlat-jhub-env`) reports qlat **195 passed, 2 skipped, 592 subtests** in 8.57 s; qlat-utils **693 passed, 3078 subtests** in 9.52 s from `tmp/task-cython-template-default1.log` (source/tests unchanged since; default2 reuses the qlat-utils store result). The template-Cython machinery is removed: `qlat/qlat/tempita.py` and `qlat-utils/qlat_utils/tempita.py` are deleted; the former `c.py` template is removed and `qlat/qlat/c.py` is now a plain checked-in loader installed directly by `qlat/qlat/meson.build` in `py_files` (no `custom_target`); there are no `.pyx.in`/`.pxd.in` templates or Tempita references left, and all Cython sources are plain `.pyx`/`.pxd`. The plain `c.py` keeps a load-bearing import order (`.mpi` before `.field_base`; `field_base -> mpi_utils -> mpi -> mpi_utils`) with `# ruff: noqa: I001`: Ruff sorting broke `pythonImportsCheck` in the intermediate build (`tmp/task-cython-template-default1.log`: `ImportError: cannot import name glb_sum`), while the final build's `pythonImportsCheck = ["qlat"]` verifies the import. Tests/guards are updated for plain `.pyx`/`.pxd` suffixes and the `lib/libqlat.so`/`lib/libqlat.dylib` built-tree marker (`_path_guard.py`, `test_path_guard.py`, `__init__.py`, `test_lat_data.py`, `test_memtype_both_contract.py`, qlat-utils `test_memtype_both.py`); `test_lat_data_compat.py` drops the `.pyx.in`/`.pxd.in` absence loop, `test_packaging.py` drops the tempita `BUILD_ONLY_MODULES` exclusion/test, and `examples-py/cqlat-fields.py` points at `c.py`. qlat-utils test count drops from 694 tests/3083 subtests to **693 tests/3078 subtests** (one tempita-only packaging test and template-only subtests removed); qlat remains **197 tests** (46 + 16 + 32 + 15 + 66 + 5 + 6 + 11; no new tests/examples). Source-state final lint and diff checks are clean (`tmp/task-cython-template-lint-final.log`: `No changes needed.`; `tmp/task-cython-template-diffcheck-final.log`); no CUDA/cudasupport builds were run for this change (default requested; the gate will verify); the full `--group tests` gate was **held**; this docs-only pass makes no source/test/example/commit edits and does not rerun builds, tests, lint, the full-tree diff or the gate. The final default build's docs derivation ran before this docs-only template-reference update; the updated pages are docs-only changes. Test details: qlat-utils remains **22 modules, 693 tests / 3078 subtests** (existing `TestExtendedDataTypeClass` 2 tests, the DataView/DataType/LatData static guards, and the uint8_t raw-byte field-trait guard remain) and qlat remains **197 tests** (8 modules: `test_ref_parity.py` 46 including `TestSmearParity.test_prop_smear_standard_constant_field_is_preserved`, `TestCoordinateContainers` 4, `TestGenericFieldCythonGuards` 2, `TestSelectedPointsAdapter.test_pselprop_default_multiplicity_advanced_setitem`, `test_geometry_cow.py` 11, and `TestGlbSumLatData.test_glb_sum_method_preserves_source`); the C++ `examples-cpp/lat-data` probe still verifies shared copy construction and independent deep assignment. Previous evidence is historical: the `IsBasicFieldType<uint8_t>` removal / compressed-eigen Char build (`tmp/task-uint8-default5.log`, exit 0, 11 builds: qlat 195+2 skipped/592 subtests in 8.58 s; qlat-utils cached from `tmp/task-uint8-default3.log` 694 passed/3083 subtests in 9.41 s; direct final-env `tmp/task-uint8-qlat-utils-final.log` 694 passed in 8.86 s; `CompressedEigenSystemData : FieldT<Char>`; probe `tmp/task-uint8-compressed-probe-run-final.log` CHECK `compressed-eigen Char storage: end_offset=18704 bytes=18704 crc=1919076941 roundtrip=true`; the uint8_t trait/test-guard updates); the smear-fix build (`tmp/task202f-smear-fix-default1.log`, `-cuda1.log`, `-cudasupport1.log`, each exit 0, 11 builds: qlat 195+2 skipped/592 subtests in 8.44/25.33/25.25 s; qlat-utils unchanged/cache-hit from LatData-MPI evidence 694/3083 in 9.12/37.94 s) with 4-rank `smear-tests` passes, 2-rank `prop-smear`/`smear-api` passes and `TestSmearParity` pre/post-fix runs; the LatData-MPI-copy build (`tmp/latdata-mpi-copy-default1.log`, exit 0, 12 builds: qlat-utils 694/3083 in 9.12 s, qlat 194+2 skipped/590 in 8.43 s; `tmp/latdata-mpi-copy-cuda1.log`, exit 0, 12 builds: qlat-utils-cuda 694/3083 in 37.94 s, qlat-cuda 194+2 skipped/590 in 24.24 s) with 2-rank `glb_sum`/`test_lat_data.py`/docs-lat_data passes; the geometry-build default/CUDA runs (`tmp/geobox-build-default4.log`: qlat-utils 694/3083 in 9.14 s, qlat 193+2 skipped/584 in 8.65 s; `tmp/geobox-build-cuda1.log`: qlat-utils-cuda 694/3083 in 39.19 s, qlat-cuda 193+2 skipped/584 in 24.26 s) and their example passes (`tmp/geobox-qtopo-cuda.log`, `tmp/geobox-lat-data-default2.log`, `tmp/geobox-lat-data-cuda2.log`); the pre-geometry build14 evidence (`tmp/build-current14.log`, `tmp/build-current14-cuda.log`: qlat-utils 694/3083 in 9.14/38.02 s, qlat 193+2 skipped/584 in 7.75/22.74 s) and the old C++ `lat-data --cuda` run in `tmp/geobox-lat-data-cuda.log` (wrapper exit 0 but 2 probe failures) are also historical; the earlier targeted serial CUDA rerun of 3 tests (build14) was not rerun for later passes. The previous build10 evidence (`tmp/build-current10.log`: qlat-utils 694/3083 in 9.81 s; qlat 192 passed, 2 skipped, 584 subtests in 7.72 s) and build20 evidence (`tmp/field-generic-build20.log`: qlat-utils 694 passed, 3083 subtests in 9.14 s; qlat 188 passed, 2 skipped, 572 subtests in 6.97 s; docs derivation failed on stale concrete-class autosummary) are historical.
 
@@ -1191,7 +1200,7 @@ its snapshot predates only the CUDA-only test fix and helper `noexcept`
 cleanup), 350.3 s for task-257, 282.3 s for task-253, 305.0 s for task-242,
 422.0 s for task-245 (13 derivations), 255.2 s for task-250 and 250.8 s for the
 task-262 public-surface update. The qlat-utils `test_memtype_both.py` had six tests in that pre-migration build (now eight: the six below plus
-`test_constant_boxes_use_both_not_uvm` and
+`test_constant_boxes_are_both` and
 `test_cython_memtype_and_latdata_surface`; the memory-policy migration also
 adds the `test_view_count_lifecycle_and_guard`,
 `test_non_plain_device_rejection_and_both_trait`,
@@ -1224,10 +1233,10 @@ Cython/PXD `p_acc` guard, plus the new
 headers forbid `API inline` and `API static` function bodies, require `API`
 declarations for the moved state/cache getters, and assert `expand_tags`/
 `get_io_vec_cache` have no inline definitions in a `.cpp`). The final build
-reports qlat **16 test modules, 278 tests / 1071 subtests** (Nix install check
-**278 passed, 1071 subtests** in both default and cudasupport environments, 0
-skipped; direct 278/1071), adding `test_mem_type_api.py` (18 tests),
-`test_no_uvm_selection.py` (12 tests) and `test_memory_policy.py` (6 tests),
+reports qlat **16 test modules, 273 tests / 1078 subtests** (Nix install check
+**273 passed, 1078 subtests** in default, CUDA and cudasupport environments, 0
+skipped; direct 273 passed with no subtest count in the runtime environment), adding `test_mem_type_api.py` (18 tests),
+`test_no_uvm_selection.py` (7 tests) and `test_memory_policy.py` (6 tests),
 with `test_lat_data.py` at 68 tests; the historical per-module counts quoted
 earlier omit `test_alias_removal.py`, `test_fft_cpp_contract.py`,
 `test_fft_selected_shuffle.py`, `test_field_io_format.py` and
@@ -1259,7 +1268,12 @@ COW contract (8 static/Cython/example guards including
 the two sibling-tree static guards skip in the qlat-only Nix source build, and
 direct full-tree runs have all 11.
 
-### Performance and memory observations (2026-12-24, build 7)
+### Performance and memory observations (2026-12-24, build 7; historical, pre-Uvm-removal)
+
+These measurements are from the pre-removal build 7 and are historical.  The
+later Phase 1/2 work removed the unified-memory `Uvm` type entirely; the
+`Uvm` text below describes that earlier build, not the current five-type
+policy.
 
 Measured AFTER (build 7: HEAD `d29cc57434d2f1adc9d77ed660b806efbe89ba95`,
 source fingerprint `9d3f28cffcee6c0ef9798e978a7f472e1f144141df1fd8928da202cdb825b445`;
@@ -1271,14 +1285,15 @@ against the pre-migration baseline (BEFORE).  Full artifacts are
 hmc-pions; all timed runs passed their guards and `hmc-pions` ended with
 `CHECK: finished successfully.`).
 
-- **Uvm elimination.** In the last `clear_mem_cache` block of `hmc-pions`,
+- **Uvm elimination (historical).** In the last `clear_mem_cache` block of `hmc-pions`,
   `uvm=0` in both environments (BEFORE 379,904 B default / 389,120 B
   cudasupport).  The per-operation probe leaves Uvm after only one of 18
   operations (BEFORE: 12 of 18): default-mode legacy `vector_utils`
   `prop_smear` (5,120 B CPU / 636,416 B GPU); `mode='standard'` and all
-  other probed operations are `uvm=0`.  Internal Uvm remains only in
+  other probed operations are `uvm=0`.  Internal Uvm remained only in
   intentional compatibility paths (`vector_utils` plus qlat-utils low-level
-  compatibility and comparison-only FFT branches).  The default `mem_type` is
+  compatibility and comparison-only FFT branches), all of which were removed
+  by the later Phase 2 change.  The default `mem_type` is
   `Cpu` in all builds; `Both` remains intentional for geometry boxes, CUDA
   selection metadata, geo caches, etc.
 - **Test suites.** `repo-tests` and `qlat-ref` are unchanged within noise
@@ -1318,7 +1333,7 @@ hmc-pions; all timed runs passed their guards and `hmc-pions` ended with
   with GPU active mean 450→322 MiB per GPU and peak 452→324 MiB (-28%).
   The focused benchmark's transient GPU peak 452→764 MiB is noisy (7
   one-second samples over a 6.7 s run; active-sample mean 428→378 MiB).
-  Focused-bench retained Uvm bytes fall 5.58 MB→~5 KB (default) and
+  Historical focused-bench retained Uvm bytes fall 5.58 MB→~5 KB (default) and
   5.61 MB→0.64 MB (cudasupport, residual default-mode `prop_smear`);
   retained cache bytes shift to `Cpu`/`Acc` (and uncounted `Both`), so
   reported totals are not a live-memory accounting and are not a leak

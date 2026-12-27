@@ -91,7 +91,7 @@ sf = q.SelectedField(q.DataType.ComplexD, fsel, 1)
 | `set_mem_type(name)` / `get_mem_type()` | Set/query the payload memory type (default `cpu`) |
 
 `set_mem_type`/`get_mem_type` follow the same rule as `Field`: names are
-accepted case-insensitively (`Cpu`/`Acc`/`Uvm`/`Both`/`Comm`/`CommAcc` and
+accepted case-insensitively (`Cpu`/`Acc`/`Both`/`Comm`/`CommAcc` and
 lowercase spellings), non-`str` raises `TypeError`, invalid names raise
 `ValueError`, and changing the type while a NumPy/buffer view pins
 `view_count` raises `BufferError`. A buffer/NumPy view converts

@@ -141,11 +141,11 @@ container, and its ``view()`` returns the non-owning runtime-typed public-field
 ``format``; it accepts all 23 valid non-``None`` ``DataType`` values, appends
 the dtype component shape to the logical shape and derives leaf
 itemsize/format/byte strides, and its views accept host-accessible
-``Cpu``/``Both``/``Uvm`` memory (other memory types raise tagged
-``ValueError: DataView: memory type must be Cpu, Both or Uvm; got ...``).
+``Cpu``/``Both`` memory (other memory types raise tagged
+``ValueError: DataView: memory type must be Cpu or Both; got ...``).
 The process default memory type is now ``Cpu`` in all builds
-(``q_default_mem_type`` overridable with ``cpu``/``acc``/``uvm``/``comm``/
-``comm_acc`` and rejecting ``both``); ``LatData`` and its payloads are
+(``q_default_mem_type`` overridable with ``cpu``/``acc``/``comm``/``comm_acc``
+and rejecting ``both`` and removed/invalid names such as ``uvm``); ``LatData`` and its payloads are
 host-only ``Cpu`` (legacy non-``Cpu`` input is staged to ``Cpu``), while
 ``Field``/``SelectedField``/``SelectedPoints`` payloads default to ``Cpu`` and
 selection metadata defaults to ``Both`` on CUDA/HIP (explicit ``Cpu`` on
@@ -156,8 +156,8 @@ share/replacement preflights reject only the release of the **last** reference
 to a viewed slot (tagged ``BufferError``), many Cython structural helpers check
 ``get_view_count() > 0`` unconditionally, and ``LatData`` mutators always raise
 while ``view_count > 0``; in-place writes under a view remain allowed. Cheap
-copies preserve ``Both``/explicit ``Acc`` (GPU builds)/``Cpu`` and map legacy
-``Uvm``/``Comm``/``CommAcc`` to ``Cpu``; the selected-shuffle auto destination
+copies preserve ``Both``/explicit ``Acc`` (GPU builds)/``Cpu`` and map
+``Comm``/``CommAcc`` to ``Cpu``; the selected-shuffle auto destination
 is ``Acc`` only for uniform explicit-``Acc`` non-empty sources else ``Cpu``. Its
 accessors and in-place mutator/kernel methods are removed, ``data_mut`` is null
 for a const-only/default view, and ``LatDataT<T>`` free arithmetic/``set_zero``

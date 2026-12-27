@@ -193,7 +193,7 @@ A source-wide audit of 83 `.pyx`/`.pxd` files (no `.pyx.in`/`.pxd.in` templates)
 `p_acc`, `memory_bank_alignment`, `memory_bank_`, `memory_index`, `MemoryView`
 or `cppclass Memory`; the qlat-utils guard checks all six tokens in its package,
 and the qlat guard checks `p_acc`. The qlat-utils `test_memtype_both.py` now
-has eight tests (the six below plus `test_constant_boxes_use_both_not_uvm` and
+has eight tests (the six below plus `test_constant_boxes_are_both` and
 `test_cython_memtype_and_latdata_surface`; the memory-policy migration adds
 the `test_view_count_lifecycle_and_guard`,
 `test_non_plain_device_rejection_and_both_trait`,
@@ -230,25 +230,31 @@ QUDA-only headers, CPS-only `cps-pio.h`/`cps-utils.h`, the broken
 
 The memory-policy migration adds Python `set_mem_type(str)`/`get_mem_type()`/
 `view_count` on the field/selection handles (`LatData` keeps `view_count` only)
-and removes `Uvm` selection outside `qlat/qlat/include/qlat/vector_utils`; the
-process default `q_default_mem_type` is now `cpu` (accepted:
-`cpu`/`acc`/`uvm`/`comm`/`comm_acc`; `both` rejected). C++ field/selection
+and defines the five `MemType` values (`Cpu=0, Acc=1, Both=2, Comm=3,
+CommAcc=4, SIZE=5`); the former unified-memory `Uvm` member was removed, which
+renumbers `Both`/`Comm`/`CommAcc`/`SIZE` and is an ABI break for prebuilt code.
+The process default `q_default_mem_type` is now `cpu` (accepted:
+`cpu`/`acc`/`comm`/`comm_acc`; `both` and removed/invalid names such as `uvm`
+rejected). External managed pointers are not a qlat `MemType`: `check_mem_type`
+reports only `Cpu`/`Acc` and rejects them; the raw `qacc_MallocManaged`/
+`qacc_MemcpyDefault`/`qacc_MemoryTypeManaged` pass-through macros remain for
+self-managed allocations, and qlat does not call `qacc_MallocManaged`. C++ field/selection
 assignment/move/init and selection share/replacement preflights throw tagged
 `BufferError` only when the operation would release the **last** reference to
 a viewed slot (dropping a shared reference is allowed; test
 `test_shared_viewed_selection_metadata_replacement_succeeds`); many Cython
 structural helpers check `get_view_count() > 0` unconditionally and `LatData`
 mutators raise unconditionally while `view_count > 0`; in-place writes under a
-view remain allowed. The final memory-policy build (build 7,
-`tmp/integration/runs/20261224-190906`, source fingerprint `9d3f28cf...`)
-reports qlat-utils **709 tests / 3357 subtests** in the Nix install check
-(cached; direct **709/3368**) and qlat **278 tests / 1071 subtests** (Nix
-**278 passed, 1071 subtests** in both default and cudasupport environments, 0
-skipped; direct 278/1071), with qlat-ref **444/423**; 40/40 example runs pass,
-the default `--group tests` gate exits 0 in 252.2 s (11 builds), and lint flags
-only five pre-existing items. Known residual limitations: the legacy
-`qlat/qlat/include/qlat/vector_utils/` helpers keep explicit internal `Uvm`
-staging and are not migrated to `Both`; raw host-pointer extraction in
+view remain allowed. The Uvm-removal verification reports qlat-utils **709
+tests / 3359 subtests** in the Nix install check (direct **709 passed**, no
+subtest count in the runtime environment) and qlat **273 tests / 1078
+subtests** (Nix **273 passed, 1078 subtests** in default, CUDA and cudasupport
+environments, 0 skipped; direct 273 passed), with qlat-ref **444/423** and
+repo-tests **7/2**; the default `--group tests` gate exits 0, and targeted
+default/CUDA examples pass with no reference-log changes. Known residual
+limitations: the legacy `qlat/qlat/include/qlat/vector_utils/` helpers use
+explicit `Cpu`/`Acc` storage and have no managed staging, and are not migrated
+to `Both` for payloads; raw host-pointer extraction in
 `vector_utils`, MPI and QUDAs paths remains follow-up; external non-owned
 payloads (`adopt_external`, `set_field_from_pointer`, `FieldG` raw-pointer
 aliases) are non-owning and `Memory::set_mem_type` refuses external memory

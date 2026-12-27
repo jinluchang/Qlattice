@@ -81,7 +81,7 @@
 
   Default is the value of `q_alignment` (`256`).
 
-  In `QLAT_USE_ACC` builds the related knobs `q_alignment_cpu`, `q_alignment_acc`, `q_alignment_uvm` and `q_alignment_comm_acc` are also available, each defaulting to `q_alignment`.
+  In `QLAT_USE_ACC` builds the related knobs `q_alignment_cpu`, `q_alignment_acc` and `q_alignment_comm_acc` are also available, each defaulting to `q_alignment`. The former `q_alignment_uvm`, `q_mem_chunk_size_uvm` and `q_mem_cache_max_size_uvm` variables were removed with the unified-memory `MemType`; setting them has no effect.
 
   There is no `q_alignment_both`, `q_mem_chunk_size_both` or other `_both`
   memory knob: `MemType::Both` reuses the existing Cpu and Acc alignment,
@@ -173,9 +173,14 @@
 - `q_default_mem_type`
 
   Default is `cpu` in **all** builds, including CUDA/HIP. Possible values are
-  `cpu`, `acc`, `uvm`, `comm` and `comm_acc`; `both` is rejected as a process
+  `cpu`, `acc`, `comm` and `comm_acc`; `both` is rejected as a process
   default (`q_default_mem_type=both` fails with
-  `q_default_mem_type=both is not supported; Both is explicit-only`).
+  `q_default_mem_type=both is not supported; Both is explicit-only`) and
+  removed/invalid names such as `uvm` are rejected (`RuntimeError:
+  read_mem_type: invalid mem_type '<value>'; expected one of cpu, acc, both,
+  comm, comm_acc`). `MemType` has five values
+  (`Cpu=0, Acc=1, Both=2, Comm=3, CommAcc=4, SIZE=5`); the former
+  unified-memory `Uvm` member was removed (an ABI break for prebuilt code).
   `MemType::Both` is a container label: `box`/`boxGeneric` default to `Both`
   (empty and value constructors), while `vector`/`vectorGeneric` keep
   `get_default_mem_type()` and do not gain an implicit Both default. The
@@ -185,11 +190,12 @@
   geometry boxes are always `Both`. Selection metadata (`PointsSelection::xgs`
   and the four `FieldSelection` members) defaults to
   `selection_metadata_mem_type()`: `Both` on CUDA/HIP and explicit `Cpu` on
-  CPU-only builds. `Uvm` remains in the `MemType` enum
-  and is accepted here as a legacy/compatibility override, but no production
-  code outside `qlat/qlat/include/qlat/vector_utils` selects or allocates
-  `Uvm` any more (explicit `Uvm` env/API use and legacy `Uvm` inputs are still
-  read; `vector_utils` may still use `Uvm` explicitly). `Both` is explicit-only
+  CPU-only builds. External managed pointers are not a qlat `MemType`:
+  `check_mem_type` reports only `Cpu`/`Acc` and rejects managed pointers with
+  tagged `RuntimeError: check_mem_type: managed memory is not a qlat MemType;
+  use Cpu, Acc or Both`; the raw `qacc_MallocManaged`/`qacc_MemcpyDefault`/
+  `qacc_MemoryTypeManaged` pass-through macros remain in `qacc-translator.h`,
+  and qlat itself does not call `qacc_MallocManaged`. `Both` is explicit-only
   and used carefully — on CUDA/HIP it is dual Cpu+Acc storage (2x memory) —
   for constant matrix boxes (`SpinMatrixConstantsT`/`ColorMatrixConstants`),
   selection metadata, geometry
@@ -211,13 +217,14 @@
   structural helpers check `get_view_count() > 0` unconditionally and
   `LatData` mutators always raise while `view_count > 0`; in-place writes under
   a view remain allowed. Cheap copies preserve `Both`/explicit `Acc`(GPU)/`Cpu`
-  and map legacy `Uvm`/`Comm`/`CommAcc` sources to `Cpu`; split output is `Acc`
+  and map `Comm`/`CommAcc` sources to `Cpu`; split output is `Acc`
   only for an explicit `Acc` source on GPU builds, merge output only for all
   explicit `Acc` inputs, and the selected-shuffle auto destination is `Acc`
   only for uniform explicit-`Acc` non-empty sources else `Cpu`; non-plain
-  `vector`/`box` accept only `Cpu`/`Comm`/legacy `Uvm`. Known residual
-  limitations: legacy `qlat/qlat/include/qlat/vector_utils/` helpers keep
-  explicit internal `Uvm` staging and are not migrated to `Both`; raw
+  `vector`/`box` accept only `Cpu`/`Comm`. Known residual
+  limitations: legacy `qlat/qlat/include/qlat/vector_utils/` helpers use
+  explicit `Cpu`/`Acc` storage and have no managed staging, and are not
+  migrated to `Both` for payloads; raw
   host-pointer extraction in `vector_utils`/MPI/QUDAs paths remains follow-up;
   external non-owned payloads (`adopt_external`, `set_field_from_pointer`,
   `FieldG` raw-pointer aliases) are non-owning and `Memory::set_mem_type`

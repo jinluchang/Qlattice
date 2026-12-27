@@ -161,7 +161,7 @@ The global coordinates of all selected points as a `(n_points, 4)` array of
 `view_count` is the read-only C++ `Memory` host-view pin count on the
 metadata storage; a NumPy/buffer view pins it and a relocating
 `set_mem_type` while it is positive raises `BufferError` (same-type is a
-no-op). `set_mem_type` accepts `Cpu`/`Acc`/`Uvm`/`Both`/`Comm`/`CommAcc` and
+no-op). `set_mem_type` accepts `Cpu`/`Acc`/`Both`/`Comm`/`CommAcc` and
 lowercase spellings case-insensitively (`TypeError` for non-`str`,
 `ValueError` for invalid names), and `get_mem_type()` returns the lowercase
 name. The default is `both` on CUDA/HIP and `cpu` on CPU-only builds:
