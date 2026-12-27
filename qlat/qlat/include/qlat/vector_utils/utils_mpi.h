@@ -375,20 +375,18 @@ void gather_all_size(Ty* res, Ty* src, const Long size, const Int root = 0,
 }
 
 // Sum size elements on the supplied intracommunicator (current when null) into
-// sav. Cpu and Acc choose the MPI memory type. Uvm selects Acc for a device
-// destination and Cpu otherwise. UVM data always passes through ordinary
-// host or device storage. __NO_GPU_DIRECT__ forces host MPI buffers.
+// sav. Cpu and Acc choose the MPI memory type; explicit legacy labels copy
+// through the selected storage. __NO_GPU_DIRECT__ forces host MPI buffers.
 // Copy src into sav when sav can be reduced in place. Otherwise reduce in
 // cached storage and copy the result back. A one-rank sum only copies if
 // needed.
 template <typename Ty>
 void sum_all_size(Ty* src, Ty* sav, Long size,
-                  MemType mpi_memory = MemType::Uvm,
+                  MemType mpi_memory = MemType::Cpu,
                   const MPI_Comm* commp = nullptr)
 {
   TIMERB("global sum sum_all_size");
-  Qassert(mpi_memory == MemType::Uvm || mpi_memory == MemType::Cpu ||
-          mpi_memory == MemType::Acc);
+  Qassert(mpi_memory == MemType::Cpu || mpi_memory == MemType::Acc);
   if (size == 0) return;
   //
   const MPI_Comm comm = commp == nullptr ? get_comm() : *commp;
@@ -398,8 +396,6 @@ void sum_all_size(Ty* src, Ty* sav, Long size,
   //
   const MemType src_memory = check_mem_type(src);
   const MemType sav_memory = src == sav ? src_memory : check_mem_type(sav);
-  if (mpi_memory == MemType::Uvm)
-    mpi_memory = sav_memory == MemType::Acc ? MemType::Acc : MemType::Cpu;
 #if !defined(QLAT_USE_ACC) || defined(__NO_GPU_DIRECT__)
   mpi_memory = MemType::Cpu;
 #endif
@@ -456,11 +452,10 @@ void sum_all_size(Ty* src, Ty* sav, Long size,
   }
 }
 
-// Replace src with its global sum. Uvm selects MPI placement from src, with
-// host staging for UVM data. A matching host or device buffer is summed
-// directly.
+// Replace src with its global sum. The default selects host staging; a
+// matching host or device buffer is summed directly.
 template <typename Ty>
-void sum_all_size(Ty* src, Long size, MemType mpi_memory = MemType::Uvm,
+void sum_all_size(Ty* src, Long size, MemType mpi_memory = MemType::Cpu,
                   const MPI_Comm* commp = nullptr)
 {
   sum_all_size(src, src, size, mpi_memory, commp);
@@ -512,13 +507,15 @@ void bcast_all_size(vector<Ty>& src, Int root = 0, MPI_Comm* commp = NULL)
   const MemType a = get_eff_mem_type(gmem);
   if (a == MemType::Cpu or a == MemType::Acc) {
     bcast_all_size(src_p, src.size(), root, commp);
-  }
-  if (a == MemType::Uvm) {
-    vector_gpu<Ty> tmp;
-    tmp.resize(src.size());
-    tmp.copy_from(src);
-    bcast_all_size(&tmp[0], tmp.size(), root, commp);
-    tmp.copy_to(src);
+  } else {
+    // Legacy explicit labels are staged through host storage.
+    vector<Ty> host;
+    host.resize(src.size());
+    copy_mem(host.data(), MemType::Cpu, src_p, a,
+             src.size() * (Long)sizeof(Ty));
+    bcast_all_size(host.data(), host.size(), root, commp);
+    copy_mem(src_p, a, host.data(), MemType::Cpu,
+             src.size() * (Long)sizeof(Ty));
   }
 }
 
@@ -884,7 +881,9 @@ inline Int get_mpi_id_node_close()
 template <typename Ty>
 void sum_all_mpi(Ty* src, const Long size, const MPI_Comm* commp = NULL)
 {
-  sum_all_size(src, size, MemType::Uvm, commp);
+  const MemType src_memory = check_mem_type(src);
+  sum_all_size(src, size,
+               src_memory == MemType::Acc ? MemType::Acc : MemType::Cpu, commp);
 }
 
 template <>
@@ -910,7 +909,7 @@ inline void sum_all_mpi(RealDD* src, const Long size, const MPI_Comm* commp)
     bufs[si * 2 + 0] = src[si].X();
     bufs[si * 2 + 1] = src[si].Y();
   });
-  // MPI works on host buffers; stage Acc/Uvm buffers through Cpu.
+  // MPI works on host buffers; stage Acc buffers through Cpu.
   vector<double> bufs_cpu;
   bufs_cpu.set_mem_type(MemType::Cpu);
   bufs_cpu.resize(size * 2);

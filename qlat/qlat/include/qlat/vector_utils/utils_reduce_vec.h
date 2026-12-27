@@ -403,7 +403,7 @@ Ty* reduce_vec_scratch(Long elements, MemType memory, vector<Ty>& temporary)
   const Long bytes = elements * sizeof(Ty);
   // Upstream rounded `bytes` up to the qlat-utils memory chunk size before
   // comparing with the 512 KiB cache cutoff. At the default chunk sizes
-  // (Acc: 1 byte, Cpu/Uvm: 512 bytes) this is equivalent to using `bytes`.
+  // (Acc: 1 byte, Cpu: 512 bytes) this is equivalent to using `bytes`.
   if (bytes <= 512 * 1024) {
     int device;
     qacc_ErrCheck(qacc_GetDevice(&device));
@@ -482,18 +482,13 @@ void reduce_vecs(const Ty* src, Ty* res, const Long n, const Int nv,
       return;
     }
     //
-    vector<Ty> temporary_device(MemType::Acc), temporary_uvm(MemType::Uvm);
-    Ty* scratch =
-        finish_on_cpu && middle == 0
-            ? reduce_vec_scratch(blocks * nv, MemType::Uvm, temporary_uvm)
-            : reduce_vec_scratch((blocks + (finish_on_cpu ? 0 : middle)) * nv,
-                                 MemType::Acc, temporary_device);
+    vector<Ty> temporary_scratch(MemType::Acc);
+    Ty* scratch = reduce_vec_scratch((blocks + middle) * nv, MemType::Acc,
+                                     temporary_scratch);
     //
     reduce_T_global6<Ty, true, false>(src, scratch, n, nv, threads, blocks);
     if (middle > 0) {
-      Ty* next = finish_on_cpu ? reduce_vec_scratch(middle * nv, MemType::Uvm,
-                                                    temporary_uvm)
-                               : scratch + blocks * nv;
+      Ty* next = scratch + blocks * nv;
       reduce_T_global6<Ty, true, false>(scratch, next, blocks, nv, threads,
                                         middle);
       scratch = next;
@@ -503,9 +498,14 @@ void reduce_vecs(const Ty* src, Ty* res, const Long n, const Int nv,
       reduce_T_global6<Ty, overwrite, false>(scratch, res, blocks, nv, 256, 1);
     qacc_ErrCheck(qacc_StreamSynchronize(nullptr));
     if (finish_on_cpu) {
+      vector<Ty> host_scratch(MemType::Cpu);
+      host_scratch.resize(blocks * nv);
+      copy_mem(host_scratch.data(), MemType::Cpu, scratch, MemType::Acc,
+               blocks * nv * (Long)sizeof(Ty));
+      const Ty* hostP = host_scratch.data();
       for (Int row = 0; row < nv; ++row) {
         Ty sum{};
-        for (Long i = 0; i < blocks; ++i) sum += scratch[row * blocks + i];
+        for (Long i = 0; i < blocks; ++i) sum += hostP[row * blocks + i];
         if constexpr (overwrite)
           res[row] = sum;
         else
@@ -523,11 +523,11 @@ Ty reduce_vecs(const vector<Ty>& src)
     return Ty();
   }
   Int GPU = 1;
-  if (src.get_mem_type() == MemType::Cpu) {
+  if (get_eff_mem_type(src.get_mem_type()) == MemType::Cpu) {
     GPU = 0;
   }
   vector<Ty> res;
-  res.resize(1);  // unified memeory
+  res.resize(1);
   // res.set_mem_type(src.mem_type);
   reduce_vecs(get_vector_data_ptr(src), get_vector_data_ptr(res), src.size(), 1,
               GPU);

@@ -317,7 +317,7 @@ struct MSCGReduction {
     grow(partial, scratch, 1);
     MCG_TEST_NAME(partial, "reduction.partial");
     grow(result, scalars, 1);
-    grow(output, output_size, -1);
+    grow(output, output_size, 0);
     MCG_TEST_NAME(output, "reduction.output");
 #else
     grow(result, scalars, 0);
@@ -355,7 +355,7 @@ struct MSCGReduction {
     }
 #ifdef QLAT_USE_ACC
     TIMERC("mcg reduction readback");
-    copy_mem(output.data(), MemType::Uvm, result.data(), MemType::Acc,
+    copy_mem(output.data(), MemType::Cpu, result.data(), MemType::Acc,
              Long(rhs) * sizeof(double));
     return output.data();
 #else
@@ -1218,7 +1218,7 @@ struct mscg_workspace {
     active_length = n;
     const Long current_coefficients = 2 * mrh + 3 * shifts * mrh;
     if (coefficients.size() < size_t(current_coefficients)) {
-      coefficients.resize(current_coefficients, -1);
+      coefficients.resize(current_coefficients, 0);
       ++resize_changes;
     }
     // Maximum grouping is one shift per entry. Retain these small scheduling
@@ -1389,7 +1389,7 @@ inline std::shared_ptr<mscg_workspace<T, U>> get_mscg_workspace(
 template <typename U>
 inline void copy_coefficient_history(double* out, const double* in, Long n)
 {
-  cpy_GPU(out, in, n, 1, -1, QFALSE);
+  cpy_GPU(out, in, n, 1, 0, QFALSE);
 }
 template <typename U>
 inline void copy_coefficient_history(float* out, const double* in, Long n)

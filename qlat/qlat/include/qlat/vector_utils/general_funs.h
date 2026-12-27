@@ -80,7 +80,7 @@ template <typename Ty>
 inline void print_numbers(Ty* src, Int size, Int GPU)
 {
   qlat::vector<Ty> buf;
-  buf.resize(size, MemType::Uvm);
+  buf.resize(size, MemType::Cpu);
   cpy_GPU(buf.data(), src, size, 0, GPU);
   for (Int i = 0; i < size; i++) {
     qmessage("i %5d, value %+.8e %+.8e \n", i, buf[i].real(), buf[i].imag());
@@ -223,7 +223,7 @@ struct move_index {
     // Callers may pass a host Cpu buffer with GPU=true (e.g. the vector-utils
     // example's qlat::vector).  The CUDA kernel and cpy_GPU paths require
     // device-accessible pointers, so fall back to the host loop when either
-    // operand is a host Cpu allocation.  Acc/Uvm device pointers keep the GPU
+    // operand is a host Cpu allocation.  Acc/Both device pointers keep the GPU
     // path; CPU-only builds compile out this block and always run the host
     // loop.
     if (GPU and (check_mem_type(src) == MemType::Cpu or
@@ -683,7 +683,7 @@ inline void print_mem_info(std::string stmp = "")
       "===CPU free %.8e GB, total %.3e GB; GPU free %.8e GB, total %.3e GB. \n",
       s_info.freeram * pow(0.5, 30), s_info.totalram * pow(0.5, 30), freeD,
       totalD);
-// Qassert(freeD / totalD > 0.08);//unified memeory expand need more memory
+// Qassert(freeD / totalD > 0.08);//managed memory expansion needs more memory
 #else
   qmessage("===CPU free %.8e GB, total %.3e GB. \n",
            s_info.freeram * pow(0.5, 30), s_info.totalram * pow(0.5, 30));
@@ -1639,9 +1639,8 @@ inline std::vector<Long> random_list(const Long n, const Long m, const Int seed)
 }
 
 /*
-  Reduce on GPU and then copy to unified memeory
-  may need to update sum_all_size to general memory types and avoid using
-  unified memeory for communication
+  Reduce on GPU and then copy to device-accessible storage.  sum_all_size
+  communicates through host staging for non-Cpu labels.
 */
 template <typename Td, typename Ty>
 inline void Reduce_mrh(Td* res, Ty* buf, const Long Ndata, const Int mrh,

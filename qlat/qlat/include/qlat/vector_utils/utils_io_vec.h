@@ -3314,6 +3314,7 @@ inline void load_eo_evecs(const char* filename, vector_cs<Ty>& even,
   io_use.do_checksum = true;  // turn on checksum and initialize files
   io_use.ini_crc(true);
   const Int DIM = 3;
+  const QMEM io_mem = even.GPU == QMGPU ? QMGPU : QMCPU;
   const bool rotate_bfac =
       true;  ////default rotate color to outside to save memory
   //
@@ -3360,7 +3361,7 @@ inline void load_eo_evecs(const char* filename, vector_cs<Ty>& even,
       }
       Qassert(nvec == Nmax);
       //
-      evals.resize(nvec, MemType::Uvm);
+      evals.resize(nvec, MemType::Cpu);
       err.resize(nvec);
       for (Int n = 0; n < nvec; n++) {
         Qassert(qlat::qnorm(values[n * 2 + 1]) < 1e-10);
@@ -3419,13 +3420,13 @@ inline void load_eo_evecs(const char* filename, vector_cs<Ty>& even,
   std::vector<qlat::vector_gpu<Ty>> eig;
   eig.resize(Ngroup);
   for (Int iv = 0; iv < Ngroup; iv++) {
-    eig[iv].resize(V * DIM, QMSYNC);  /// default on SYNC
+    eig[iv].resize(V * DIM, io_mem);
   }
   for (Int iv = 0; iv < Ngroup; iv++) {
     noises[iv] = (Ty*)qlat::get_data(eig[iv]).data();
   }
   vector_cs<Ty> tmp_end;
-  tmp_end.resize(1, QMSYNC, even);
+  tmp_end.resize(1, io_mem, even);
   qmessage("after io mem allocate");
   print_mem_info();
   //
@@ -3494,7 +3495,7 @@ inline void load_eo_evecs(const char* filename, vector_cs<Ty>& even,
         }
       //
       /////will shift file from current position
-      load_qlat_noisesT_core(file, noises, DIM, QMCPU, geo_copy, io_use, in,
+      load_qlat_noisesT_core(file, noises, DIM, io_mem, geo_copy, io_use, in,
                              nini_off, ncut + nini_off);
       ////print_mem_info();
       //

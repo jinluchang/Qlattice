@@ -356,7 +356,7 @@ void copy_eo_cs_to_fieldMT(qlat::vector_gpu<Ty>& res, const Int civ,
   const Long Vh = V / 2;
   if (dir == 1) {
     if (Long(res.size()) != civ * V) {
-      res.resize(civ * V, QMSYNC);
+      res.resize(civ * V, even.GPU);
     }
   }
   if (dir == 0) {

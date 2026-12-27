@@ -102,8 +102,7 @@ struct vector_cs {
     b_size = -1;      // volume related, continus in memeory
     bfac_group = -1;  // create large size of data or not, for GPU memories and
                       // performance
-    GPU = QMGPU;  ////default data on GPU,  GPU, -1 -- unified memory, 0 -- on
-                  /// CPU, 1 -- on GPU
+    GPU = QMGPU;      ////default data on GPU: 0 -- on CPU, 1 -- on GPU
     La = 0;
     Lb = 0;  ////parameter from bfac, La = bfac/bfac_group, Lb =
              /// bfac_group*nvec*Long(b_size);
@@ -786,7 +785,7 @@ struct vector_cs {
       Qassert(initialized and src.initialized);
       Int GPU_set = check_GPU_multi(GPU, src.GPU);
       if (GPU_set == -2) {
-        GPU_set = -1;
+        GPU_set = 0;
       }
       // Qassert(GPU_set != -2);
       VectorGPUKey gkey(0, ssprintf("vector_cs_buf"), GPU_set);
@@ -1339,9 +1338,8 @@ struct vector_cs {
     Qassert(b.nsum == a.nsum and b.b_size == a.b_size and
             b.bfac_group == a.bfac_group);
     //
-    // int GPU_multi = 0;///CPU multiplication
-    // if(a.GPU == QMSYNC or a.GPU == QMGPU){GPU_multi = 1;}////GPU
-    // multiplication
+    // CPU multiplication runs on the host; GPU multiplication runs on the
+    // device side.
     Int GPU_multi = check_GPU_multi(a.GPU, b.GPU);
     //
     if (aend == -1) {
@@ -1484,9 +1482,8 @@ struct vector_cs {
     const Long nB = bend - bini;
     const Long bfac_group = a.bfac_group;
     //
-    // int GPU_multi = 0;///CPU multiplication
-    // if(a.GPU == QMSYNC or a.GPU == QMGPU){GPU_multi = 1;}////GPU
-    // multiplication
+    // CPU multiplication runs on the host; GPU multiplication runs on the
+    // device side.
     Int GPU_multi = check_GPU_multi(a.GPU, b.GPU);
     //
     bool trans = true;  /// A(m, w) and B(w, n)
@@ -1531,9 +1528,8 @@ struct vector_cs {
   //   b.nvec));
   //   ////if(T_keep){Qassert(a.bfac % a.Nt == 0);}
   //
-  //   Int GPU_multi = 0;///CPU multiplication
-  //   if(a.GPU == QMSYNC or a.GPU == QMGPU){GPU_multi = 1;}////GPU
-  //   multiplication
+  //   CPU multiplication runs on the host; GPU multiplication runs on the
+  //   device side.
   //
   //   bool trans = true;///A(m, w) and B(w, n)
   //   const Long m = a.nvec;
@@ -1945,15 +1941,12 @@ void vector_cs_append(vector_cs<Ty>& A, vector_cs<Tb>& B, Int b0, Int b1,
   }
   Qassert(b1 <= B.nvec);
   if (!A.initialized) {
-    Qassert(GPU == 0 or GPU == 1 or GPU == -1);
+    Qassert(GPU == 0 or GPU == 1);
     if (GPU == 0) {
       A.resize(1, QMCPU, B);
     }
     if (GPU == 1) {
       A.resize(1, QMGPU, B);
-    }
-    if (GPU == -1) {
-      A.resize(1, QMSYNC, B);
     }
   }
   Qassert(A.nsum == B.nsum and A.bfac == B.bfac and

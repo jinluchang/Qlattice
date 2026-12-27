@@ -12,7 +12,8 @@ namespace qlat
 template <typename T>
 inline T* get_vector_data_ptr(vector<T>& v)
 // Raw pointer for host-side MPI/kernel dispatch: Acc-only storage exposes its
-// device pointer through data_acc(), while Cpu/Comm/Uvm keep the host side.
+// device pointer through data_acc(); dual storage exposes its device side;
+// Cpu/Comm keep the host side.
 {
 #ifdef QLAT_USE_ACC
   if (v.size() == 0) {

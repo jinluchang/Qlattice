@@ -424,7 +424,7 @@ inline void quda_clover_inverter::setup_link(
     quda_gf.set_mem_type(MemType::Cpu);
   }
   setup_link_p(get_vector_data_ptr(quda_gf));
-  // to Uvm for general operations
+  // to the caller-selected memory type for general operations
   if (gmem != quda_gf.get_mem_type()) {
     quda_gf.set_mem_type(gmem);
   }

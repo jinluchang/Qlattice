@@ -111,8 +111,10 @@ void copy_fields(qlat::FieldT<T1>& pr, const qlat::FieldT<T2>& p0)
     pr.init(p0.geo(), p0.multiplicity);
   }
   //
-  T1* res = (T1*)qlat::get_data(pr).data();
-  const T2* src = (T2*)qlat::get_data(p0).data();
+  // The qacc loop below addresses the device side of dual or Acc storage and
+  // the host side of Cpu storage.
+  T1* res = (T1*)get_vector_data_ptr(pr.field);
+  const T2* src = (const T2*)get_vector_data_ptr(p0.field);
   Qassert(pr.multiplicity == p0.multiplicity);
   const Int civ = pr.multiplicity;
   copy_fields<T1, T2>(res, src, civ, pr.geo(), p0.geo());

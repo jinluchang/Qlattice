@@ -37,31 +37,33 @@ namespace qlat
 //
 // The smear kernels are launched with qacc_for / CUDA kernels.  On CUDA/HIP
 // builds their operands need a device-accessible pointer: owned Cpu compute
-// operands are converted in place to Acc, while legacy internal index tables
-// and gauge staging copies live in unified memory (Uvm) because the same
-// storage is also read by host code.  CPU-only builds keep host pointers and
-// never select an Acc label.
+// operands are converted in place to Acc, host-filled index tables use dual
+// Both storage (host fill + sync_to_acc), and staging copies are owned Acc
+// buffers.  CPU-only builds keep host pointers and never select an Acc label.
 
 template <typename T>
-inline void smear_use_uvm(T& x)
-// Put a vector_utils internal buffer/field in unified memory on CUDA/HIP.
-// No-op on CPU-only builds (the label stays Cpu).
+inline void smear_use_both(T& x)
+// Put a host-filled internal table/field in dual Both storage on CUDA/HIP and
+// refresh its device side.  No-op on CPU-only builds.
 {
 #ifdef QLAT_USE_ACC
-  if (x.get_mem_type() != MemType::Uvm) {
-    x.set_mem_type(MemType::Uvm);
+  if (not is_both_dual_mem_type(x.get_mem_type())) {
+    x.set_mem_type(MemType::Both);
   }
+  x.sync_to_acc();
 #else
   (void)x;
 #endif
 }
 
 template <typename M>
-inline void smear_stage_uvm_field(FieldT<M>& dst, const FieldT<M>& src)
-// Owned Uvm deep copy of `src` (any memory type) for host+kernel consumers.
+inline void smear_stage_acc_field(FieldT<M>& dst, const FieldT<M>& src)
+// Owned Acc deep copy of `src` for kernel consumers; host-side Both data is
+// staged from its host side, Acc data directly.  No-op on CPU-only builds.
 {
 #ifdef QLAT_USE_ACC
-  if (is_both_dual_mem_type(src.get_mem_type())) {
+  const MemType src_type = src.get_mem_type();
+  if (is_both_dual_mem_type(src_type)) {
     src.sync_to_cpu();
   }
   const Long n = src.field.size();
@@ -70,17 +72,21 @@ inline void smear_stage_uvm_field(FieldT<M>& dst, const FieldT<M>& src)
   dst.multiplicity = src.multiplicity;
   dst.mem_order = src.mem_order;
   copy_geo_box_both(dst.geo, src.geo);
-  dst.field.resize(n, MemType::Uvm);
+  dst.field.resize(n, MemType::Acc);
   if (n != 0) {
     const void* sp = NULL;
-    MemType src_side = MemType::Cpu;
-    if (is_host_accessible(src.get_mem_type())) {
+    MemType src_side = MemType::Acc;
+    if (is_host_accessible(src_type)) {
+      src_side = get_eff_mem_type(src_type);
+      if (is_both_dual_mem_type(src_type)) {
+        src.sync_to_cpu();
+        src_side = MemType::Cpu;
+      }
       sp = (const void*)get_data_const(src).data();
     } else {
       sp = (const void*)get_data_acc_const(src).data();
-      src_side = MemType::Acc;
     }
-    copy_mem((void*)dst.field.data(), MemType::Uvm, sp, src_side,
+    copy_mem((void*)dst.field.data_acc(), MemType::Acc, sp, src_side,
              n * (Long)sizeof(M));
   }
 #else
@@ -90,9 +96,10 @@ inline void smear_stage_uvm_field(FieldT<M>& dst, const FieldT<M>& src)
 }
 
 template <typename M>
-inline void smear_stage_uvm_vector(qlat::vector<M>& dst,
+inline void smear_stage_acc_vector(qlat::vector<M>& dst,
                                    const qlat::vector<M>& src)
-// Owned Uvm copy of a host-filled vector_utils table (any memory type).
+// Owned Acc copy of a host-filled vector_utils table; Both data is staged
+// from its host side, Acc data directly.  No-op on CPU-only builds.
 {
 #ifdef QLAT_USE_ACC
   const Long n = src.size();
@@ -100,22 +107,38 @@ inline void smear_stage_uvm_vector(qlat::vector<M>& dst,
   if (n == 0) {
     return;
   }
-  dst.resize(n, MemType::Uvm);
+  dst.resize(n, MemType::Acc);
   const void* sp = NULL;
-  MemType src_side = MemType::Cpu;
-  if (is_host_accessible(src.get_mem_type())) {
-    if (is_both_dual_mem_type(src.get_mem_type())) {
+  MemType src_side = MemType::Acc;
+  const MemType src_type = src.get_mem_type();
+  if (is_host_accessible(src_type)) {
+    src_side = get_eff_mem_type(src_type);
+    if (is_both_dual_mem_type(src_type)) {
       src.sync_to_cpu();
+      src_side = MemType::Cpu;
     }
     sp = (const void*)src.data();
   } else {
     sp = (const void*)src.data_acc();
-    src_side = MemType::Acc;
   }
-  copy_mem((void*)dst.data(), MemType::Uvm, sp, src_side, n * (Long)sizeof(M));
+  copy_mem((void*)dst.data_acc(), MemType::Acc, sp, src_side,
+           n * (Long)sizeof(M));
 #else
   (void)dst;
   (void)src;
+#endif
+}
+
+template <typename T>
+inline void smear_use_acc(T& f)
+// Put an owned kernel-only field into Acc storage on CUDA/HIP builds.
+{
+#ifdef QLAT_USE_ACC
+  if (get_eff_mem_type(f.get_mem_type()) != MemType::Acc) {
+    f.set_mem_type(MemType::Acc);
+  }
+#else
+  (void)f;
 #endif
 }
 
@@ -142,22 +165,24 @@ template <typename M>
 inline const M* smear_get_const_compute_ptr(const qlat::vector<M>& v,
                                             qlat::vector<M>& stage)
 // Device-accessible pointer for a host/kernel read-only vector_utils table:
-// Uvm uses the unified pointer, Acc/Both the device side and Cpu/Comm a Uvm
-// staged copy.  CPU-only builds return the host pointer.
+// Both uses its device side after syncing from the host side, Acc the device
+// side, other device-accessible labels their usable pointer and Cpu/Comm an
+// owned Acc staged copy.  CPU-only builds return the host pointer.
 {
 #ifdef QLAT_USE_ACC
   if (v.size() == 0) {
     return NULL;
   }
   const MemType mem_type = v.get_mem_type();
-  if (mem_type == MemType::Uvm) {
-    return (const M*)get_data_const(v).data();
+  if (is_both_dual_mem_type(mem_type)) {
+    v.sync_to_acc();
+    return (const M*)v.data_acc();
   }
   if (is_device_accessible(mem_type)) {
-    return (const M*)get_data_acc_const(v).data();
+    return (const M*)get_vector_data_ptr(v);
   }
-  smear_stage_uvm_vector(stage, v);
-  return (const M*)stage.data();
+  smear_stage_acc_vector(stage, v);
+  return (const M*)stage.data_acc();
 #else
   (void)stage;
   return (const M*)get_data_const(v).data();
@@ -172,9 +197,6 @@ inline QMEM smear_get_qmem(const MemType mem_type)
   if (eff == MemType::Acc) {
     return QMGPU;
   }
-  if (eff == MemType::Uvm) {
-    return QMSYNC;
-  }
 #else
   (void)mem_type;
 #endif
@@ -184,8 +206,8 @@ inline QMEM smear_get_qmem(const MemType mem_type)
 template <typename Field>
 inline void smear_sync_host_after_compute(Field& f)
 // Compute kernels run on the device side of a dual Both payload; refresh the
-// host side when the container is a dual buffer.  No-op for Cpu/Acc/Uvm and
-// on CPU-only builds.
+// host side when the container is a dual buffer.  No-op for Cpu/Acc and
+// CPU-only builds.
 {
 #ifdef QLAT_USE_ACC
   if (is_both_dual_mem_type(f.get_mem_type())) {
@@ -199,9 +221,8 @@ inline void smear_sync_host_after_compute(Field& f)
 template <typename Td>
 inline uint64_t smear_get_gauge_address(const GaugeFieldT<Td>& gauge)
 // Allocation identity of the parent gauge field, independent of which side
-// (host, device or unified) is currently exposed.  Matches the old
-// get_data(gauge).data() address for Cpu/Uvm/Both payloads and also works for
-// Acc-only storage.
+// (host or device) is currently exposed.  Matches the get_data(gauge).data()
+// address for Cpu/Both payloads and also works for Acc-only storage.
 {
   Qassert(gauge.initialized);
   void* const p = gauge.field.memory_view.get_storage_p();
@@ -1335,17 +1356,16 @@ struct smear_fun {
     for (Long i = 0; i < Long(Nvol); i++) {
       map_index_typeI[i] = i;
     }
-    // The index tables are filled on the host and read by device kernels
-    // through their host-side addresses, so keep them in unified memory on
-    // CUDA/HIP builds (matching the old Uvm default).  CPU-only builds keep
-    // the default Cpu label.
-    smear_use_uvm(map_index_typeI);
-    smear_use_uvm(map_index_typeA0);
-    smear_use_uvm(map_index_typeA1);
-    smear_use_uvm(map_index_typeAL);
-    smear_use_uvm(map_bufD_typeA);
+    // The index tables are filled on the host and read by device kernels, so
+    // use dual Both storage and refresh the device side on CUDA/HIP builds.
+    // CPU-only builds keep the default Cpu label.
+    smear_use_both(map_index_typeI);
+    smear_use_both(map_index_typeA0);
+    smear_use_both(map_index_typeA1);
+    smear_use_both(map_index_typeAL);
+    smear_use_both(map_bufD_typeA);
     for (auto& extra : copy_extra_index) {
-      smear_use_uvm(extra);
+      smear_use_both(extra);
     }
     //
     // if(C0 != C1){abort_r("QLAT SMEARING CONTINUES FAILED!");}
@@ -1482,6 +1502,11 @@ struct smear_fun {
         // map_bufD[index*dirL*2 + (dir+dirL)] = pos;
         map_bufD_typeA[index * dirL * 2 + (dir + dirL)] = pos;
       }
+    // These index tables are rebuilt on the host; refresh their device sides.
+    smear_use_both(map_index_typeA0);
+    smear_use_both(map_index_typeA1);
+    smear_use_both(map_index_typeAL);
+    smear_use_both(map_bufD_typeA);
     //
     // geo_ext.resize(Coordinate(0, 0, 0, 0), Coordinate(0, 0, 0, 0));
     //
@@ -1642,14 +1667,6 @@ struct smear_fun {
         make_smear_two_link_field(field, two_link_halo, gf, geo, parity);
         input = &field;
       }
-#ifdef QLAT_USE_ACC
-      else if (gf.get_mem_type() != MemType::Uvm) {
-        // Cpu/Acc/Both/Comm gauges are staged into an owned Uvm copy without
-        // touching the caller's gauge field.
-        smear_stage_uvm_field(field, gf);
-        input = &field;
-      }
-#endif
       Qassert(geo.total_site() == input->geo().total_site());
       packed.resize(8 * geo.local_volume() * 9);
       if (layout == 3 || layout == 4) {
@@ -1916,10 +1933,12 @@ void pack_smear_links(T* resE, const GaugeFieldT<Td>& gf,
   const Geometry& geo = gf.geo();
   const GaugeFieldT<Td>* gf_src = &gf;
 #ifdef QLAT_USE_ACC
-  GaugeFieldT<Td> gf_uvm;
-  if (gf.get_mem_type() != MemType::Uvm) {
-    smear_stage_uvm_field(gf_uvm, gf);
-    gf_src = &gf_uvm;
+  GaugeFieldT<Td> gf_stage;
+  if (is_host_accessible(gf.get_mem_type())) {
+    // Stage host-accessible inputs (including dual Both, using its host side)
+    // into an owned Acc copy without touching the caller's gauge field.
+    smear_stage_acc_field(gf_stage, gf);
+    gf_src = &gf_stage;
   }
 #endif
   GaugeFieldT<Td> gf1;
@@ -1927,9 +1946,7 @@ void pack_smear_links(T* resE, const GaugeFieldT<Td>& gf,
   Coordinate expan_zero(0, 0, 0, 0);
   const Geometry& geo_ex = geo_resize(gf.geo(), expan_left, expan_zero);
   gf1.init(geo_ex);
-  // copy_fields and refresh_expanded_GPU pass the raw host pointers into a
-  // qacc kernel, so keep the local copy unified on CUDA/HIP builds.
-  smear_use_uvm(gf1);
+  smear_use_acc(gf1);
   copy_fields(gf1, *gf_src);
   {
     TIMER("pack_smear_links expand");
@@ -1949,11 +1966,14 @@ void pack_smear_links(T* resE, const GaugeFieldT<Td>& gf,
 #endif
   const Long Nvol = geo.local_volume();
   if (index_map.size() == 0) {
-    smear_use_uvm(index_mapR);
+#ifdef QLAT_USE_ACC
+    index_mapR.resize(Nvol, MemType::Acc);
+#else
     index_mapR.resize(Nvol);
+#endif
     qacc_for(i, Nvol, { index_mapR[i] = i; });
     // for(Long i=0;i<Nvol;i++){index_mapR[i] = i;}
-    index_mapT = index_mapR.data();
+    index_mapT = (const Long*)get_vector_data_ptr(index_mapR);
   }
   qacc_for(count, geo.local_volume(), {
     Long index = index_mapT[count];
@@ -1990,10 +2010,10 @@ void extend_links_to_vecs(
   const Geometry& geo = gf.geo();
   const GaugeFieldT<Td>* gf_src = &gf;
 #ifdef QLAT_USE_ACC
-  GaugeFieldT<Td> gf_uvm;
-  if (gf.get_mem_type() != MemType::Uvm) {
-    smear_stage_uvm_field(gf_uvm, gf);
-    gf_src = &gf_uvm;
+  GaugeFieldT<Td> gf_stage;
+  if (is_host_accessible(gf.get_mem_type())) {
+    smear_stage_acc_field(gf_stage, gf);
+    gf_src = &gf_stage;
   }
 #endif
   GaugeFieldT<Td> gf1;
@@ -2001,7 +2021,7 @@ void extend_links_to_vecs(
   Coordinate expan_zero(0, 0, 0, 0);
   const Geometry& geo_ex = geo_resize(gf.geo(), expan_left, expan_zero);
   gf1.init(geo_ex);
-  smear_use_uvm(gf1);
+  smear_use_acc(gf1);
   copy_fields(gf1, *gf_src);
   {
     TIMER("extend_links_to_vecs expand");
@@ -2015,13 +2035,13 @@ void extend_links_to_vecs(
   qlat::ComplexD* momF = NULL;
   qlat::vector<qlat::ComplexD> buf_mom;
   qlat::vector<qlat::ComplexD> mom_stage;
-  buf_mom.resize(8);
+  buf_mom.resize(8, MemType::Cpu);
   if (mom_factors.size() == 0) {
-    smear_use_uvm(buf_mom);
     for (Int i = 0; i < buf_mom.size(); i++) {
       buf_mom[i] = 1;
     }
-    momF = (qlat::ComplexD*)qlat::get_data(buf_mom).data();
+    smear_use_both(buf_mom);
+    momF = (qlat::ComplexD*)get_vector_data_ptr(buf_mom);
   }
   if (mom_factors.size() != 0) {
     Qassert(mom_factors.size() == 8);
@@ -2038,11 +2058,14 @@ void extend_links_to_vecs(
 #endif
   const Long Nvol = geo.local_volume();
   if (index_map.size() == 0) {
-    smear_use_uvm(index_mapR);
+#ifdef QLAT_USE_ACC
+    index_mapR.resize(Nvol, MemType::Acc);
+#else
     index_mapR.resize(Nvol);
+#endif
     qacc_for(i, Nvol, { index_mapR[i] = i; });
     // for(Long i=0;i<Nvol;i++){index_mapR[i] = i;}
-    index_mapT = index_mapR.data();
+    index_mapT = (const Long*)get_vector_data_ptr(index_mapR);
   }
   ////set up mom factors
   // mom_factors()[dir + 4];
@@ -2313,16 +2336,19 @@ void gauss_smear_kernel(
   // const Long* map_final = &smf.map_bufV[0][0];
   //
   // const Long* Pdir1 = (Long*) qlat::get_data(smf.map_bufD).data();
-  const Long* Pdir1 = (Long*)qlat::get_data(smf.map_bufD_typeA).data();
-  const Long* map_final = &smf.map_index_typeA1[0];
+  const Long* Pdir1 = (const Long*)get_vector_data_ptr(smf.map_bufD_typeA);
+  const Long* map_final =
+      (const Long*)get_vector_data_ptr(smf.map_index_typeA1);
   //
   T* prop_src = (T*)prop_buf0.data();
   T* prop_tmp = (T*)prop_buf0.data();
   T* prop_res = (T*)prop_buf1.data();
   //
   if (smf.redistribution_copy == 0) {
-    cpy_data_from_index(prop_src, src, &smf.map_index_typeA0[0],
-                        &smf.map_index_typeI[0], Nvol, nsites, GPU);
+    cpy_data_from_index(prop_src, src,
+                        (const Long*)get_vector_data_ptr(smf.map_index_typeA0),
+                        (const Long*)get_vector_data_ptr(smf.map_index_typeI),
+                        Nvol, nsites, GPU);
     // cpy_data_from_index(prop_src, src, &smf.map_bufV[0][0],
     // &smf.map_bufV[1][0], Nvol, nsites, GPU);
   }
@@ -2432,8 +2458,10 @@ void gauss_smear_kernel(
   }
   //
   if (smf.redistribution_copy == 0) {
-    cpy_data_from_index(src, prop_src, &smf.map_index_typeI[0],
-                        &smf.map_index_typeA0[0], Nvol, nsites, GPU);
+    cpy_data_from_index(src, prop_src,
+                        (const Long*)get_vector_data_ptr(smf.map_index_typeI),
+                        (const Long*)get_vector_data_ptr(smf.map_index_typeA0),
+                        Nvol, nsites, GPU);
     // cpy_data_from_index(src, prop_src, &smf.map_bufV[1][0],
     // &smf.map_bufV[0][0], Nvol, nsites, GPU);
   } else if (src != prop_src) {
@@ -2818,22 +2846,43 @@ void smear_outer_propagator(FieldG<Ty>& prop, Smear smear)
   Ty* outer = (Ty*)get_vector_data_ptr(prop.field);
   Ty* inner = outer;
   bool use_acc = true;
-#ifdef QLAT_USE_ACC
-  // Host propagators are transposed into managed memory for the accelerator
-  // stencil.
-  qlat::vector<Ty> host_work(MemType::Uvm);
-  if (check_mem_type(outer) == MemType::Cpu) {
-    host_work.resize(144 * volume);
-    inner = host_work.data();
-    use_acc = false;
-  }
-#endif
   move_index mv;
+#ifdef QLAT_USE_ACC
+  // Host propagators are transposed on the host, staged into an owned Acc
+  // buffer for the accelerator stencil, and copied back after the stencil.
+  qlat::vector<Ty> host_work;
+  qlat::vector<Ty> device_work;
+  const bool host_staged = check_mem_type(outer) == MemType::Cpu;
+  if (host_staged) {
+    host_work.resize(144 * volume, MemType::Cpu);
+    Ty* host_inner = (Ty*)host_work.data();
+    mv.move_civ_in(outer, host_inner, 1, 144, volume, 1, false);
+    device_work.resize(144 * volume, MemType::Acc);
+    inner = (Ty*)device_work.data_acc();
+    copy_mem(inner, MemType::Acc, host_inner, MemType::Cpu,
+             144 * volume * (Long)sizeof(Ty));
+    use_acc = false;
+  } else {
+    mv.move_civ_in(outer, inner, 1, 144, volume, 1, use_acc);
+  }
+#else
   mv.move_civ_in(outer, inner, 1, 144, volume, 1, use_acc);
+#endif
   reorder_smear_outer_colors<true>(inner, volume);
   smear(inner, geo);
   reorder_smear_outer_colors<false>(inner, volume);
+#ifdef QLAT_USE_ACC
+  if (host_staged) {
+    Ty* host_inner = (Ty*)host_work.data();
+    copy_mem(host_inner, MemType::Cpu, inner, MemType::Acc,
+             144 * volume * (Long)sizeof(Ty));
+    mv.move_civ_out(host_inner, outer, 1, volume, 144, 1, false);
+  } else {
+    mv.move_civ_out(inner, outer, 1, volume, 144, 1, use_acc);
+  }
+#else
   mv.move_civ_out(inner, outer, 1, volume, 144, 1, use_acc);
+#endif
   smear_sync_host_after_compute(prop);
 }
 
@@ -3061,11 +3110,11 @@ void make_smear_two_link_field(GaugeFieldT<Td>& coarse, GaugeField& halo,
     const Geometry fine_geo = parent.get_geo();
     halo.init(geo_resize(fine_geo, Coordinate(), Coordinate(1, 1, 1, 0)));
 #ifdef QLAT_USE_ACC
-    smear_use_uvm(halo);
-    if (parent.get_mem_type() != MemType::Uvm) {
-      GaugeFieldT<Td> parent_uvm;
-      smear_stage_uvm_field(parent_uvm, parent);
-      copy_fields(halo, parent_uvm);
+    smear_use_acc(halo);
+    if (is_host_accessible(parent.get_mem_type())) {
+      GaugeFieldT<Td> parent_stage;
+      smear_stage_acc_field(parent_stage, parent);
+      copy_fields(halo, parent_stage);
     } else
 #endif
     {
@@ -3075,8 +3124,8 @@ void make_smear_two_link_field(GaugeFieldT<Td>& coarse, GaugeField& halo,
   }
   coarse.init(coarse_geo);
   // The two-link product is written by a qacc kernel and later read by the
-  // gauge packing kernels, so keep it unified on CUDA/HIP builds.
-  smear_use_uvm(coarse);
+  // gauge packing kernels, so keep it in Acc storage on CUDA/HIP builds.
+  smear_use_acc(coarse);
   qacc_for(site, coarse_geo.local_volume(), {
     const Coordinate x = coarse.geo().coordinate_from_index(site);
     const Coordinate start(2 * x[0] + (parity & 1),

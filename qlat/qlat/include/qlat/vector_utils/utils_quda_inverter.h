@@ -1063,7 +1063,7 @@ inline void quda_inverter::setup_link(qlat::vector<qlat::ComplexD>& quda_gf,
   }
   setup_link_p(get_vector_data_ptr(quda_gf), apply_stag_phase, force_phase,
                twist_link);
-  // to Uvm for general operations
+  // to the caller-selected memory type for general operations
   if (gmem != quda_gf.get_mem_type()) {
     quda_gf.set_mem_type(gmem);
   }

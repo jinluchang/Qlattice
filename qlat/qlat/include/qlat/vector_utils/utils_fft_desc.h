@@ -60,10 +60,15 @@ struct fft_desc_basic {
     order_ch = order_ch_or;
     //
     ////Need set
-    nv.resize(4, MemType::Uvm);
-    Nv.resize(4, MemType::Uvm);
-    mv.resize(4, MemType::Uvm);
-    iniv.resize(4, MemType::Uvm);
+#ifdef QLAT_USE_ACC
+    const MemType table_mem = MemType::Both;
+#else
+    const MemType table_mem = MemType::Cpu;
+#endif
+    nv.resize(4, table_mem);
+    Nv.resize(4, table_mem);
+    mv.resize(4, table_mem);
+    iniv.resize(4, table_mem);
   }
 
   fft_desc_basic(const qlat::Geometry& geo, Int order_ch_or = 0)
@@ -91,11 +96,16 @@ struct fft_desc_basic {
     Qassert(geo.node_site != qlat::Coordinate());
     //
     ////set nv, Nv, mv, iniv
+#ifdef QLAT_USE_ACC
+    const MemType table_mem = MemType::Both;
+#else
+    const MemType table_mem = MemType::Cpu;
+#endif
     geo_to_nv(geo, nv, Nv, mv);
     //
     qlat::Coordinate ts = geo.coordinate_from_index(0);
     qlat::Coordinate gs = geo.coordinate_g_from_l(ts);
-    iniv.resize(4, MemType::Uvm);
+    iniv.resize(4, table_mem);
     for (unsigned int i = 0; i < 4; i++) {
       iniv[i] = gs[i];
     }
@@ -372,11 +382,18 @@ inline void fft_desc_basic::set_variable()
     Qassert(nv[i] > 0);
     Qassert(Nv[i] > 0);
   }
-  mv.resize(4, MemType::Uvm);
+  const MemType table_mem = nv.get_mem_type();
+  mv.resize(4, table_mem);
   for (Int i = 0; i < 4; i++) {
     mv[i] = nv[i] / Nv[i];
     Qassert(mv[i] > 0);
   }
+#ifdef QLAT_USE_ACC
+  nv.sync_to_acc();
+  Nv.sync_to_acc();
+  mv.sync_to_acc();
+  iniv.sync_to_acc();
+#endif
   // printf("rank %5d : mv %5d %5d %5d %5d, inv %5d %5d %5d %5d \n", rank,
   // mv[0], mv[1], mv[2], mv[3], iniv[0], iniv[1], iniv[2], iniv[3]);
   // printf("rank %5d : nv %5d %5d %5d %5d,  Nv %5d %5d %5d %5d \n", rank,

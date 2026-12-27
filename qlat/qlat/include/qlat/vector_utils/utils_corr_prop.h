@@ -722,7 +722,7 @@ void vec_corrE(Ty* srcE, qlat::vector<Ty>& res, qlat::fft_desc_basic& fd,
   //////sum_all_size((Ftype*) (RES.data()), 2*RES.size(), 1);
   sum_all_size(RES.data(), RES.size(), MemType::Acc);
   // Accumulate the device reduction result into `res` on whichever side that
-  // vector owns: device side for Acc/Uvm/Both, device-to-host add for Cpu.
+  // vector owns: device side for Acc/Both, device-to-host add for Cpu.
   const bool res_device = is_device_accessible(res.get_mem_type());
   Ty* resP = (Ty*)get_vector_data_ptr(res);
   cpy_data_thread(resP, RES.data(), RES.size(), res_device ? 1 : 3, QTRUE, 1.0);

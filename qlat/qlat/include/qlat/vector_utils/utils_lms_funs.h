@@ -298,13 +298,13 @@ void check_nan_GPU(qlat::vector_gpu<Ty>& resTa)
   const Long Neach = (V + Bfac - 1) / Bfac;
   qlat::vector<double> buf;
 #ifdef QLAT_USE_ACC
-  // qGPU_for runs the loop on the device side when GPU is enabled; keep the
-  // flag vector in unified memory for the host readback loop below.
-  if (GPU != 0) {
-    buf.set_mem_type(MemType::Uvm);
-  }
+  // Device kernels run only when GPU is enabled; allocate the flag vector on
+  // the device side and read it back explicitly afterwards.
+  const MemType buf_mem = GPU != 0 ? MemType::Acc : MemType::Cpu;
+#else
+  const MemType buf_mem = MemType::Cpu;
 #endif
-  buf.resize(Neach);
+  buf.resize(Neach, buf_mem);
   qGPU_for(ieach, Neach, GPU, {
     buf[ieach] = 0;
     for (Long bi = 0; bi < Bfac; bi++) {
@@ -316,9 +316,23 @@ void check_nan_GPU(qlat::vector_gpu<Ty>& resTa)
         }
       }
     }
-  }) for (Int ieach = 0; ieach < Neach; ieach++)
-  {
-    if (buf[ieach] == 1) {
+  });
+  const double* host_buf = NULL;
+#ifdef QLAT_USE_ACC
+  qlat::vector<double> readback;
+  if (GPU != 0) {
+    readback.resize(Neach, MemType::Cpu);
+    copy_mem(readback.data(), MemType::Cpu, buf.data_acc(), MemType::Acc,
+             Neach * (Long)sizeof(double));
+    host_buf = readback.data();
+  } else {
+    host_buf = buf.data();
+  }
+#else
+  host_buf = buf.data();
+#endif
+  for (Int ieach = 0; ieach < Neach; ieach++) {
+    if (host_buf[ieach] == 1) {
       qqwarn(ssprintf("WARNING: isnan corr"));
       break;
     }

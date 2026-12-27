@@ -59,7 +59,7 @@ struct Gbox_key {
   Gbox_key(const Geometry& geo_)
   {
     const MemType gmem = check_mem_type(&geo_);
-    Qassert(gmem == MemType::Uvm or gmem == MemType::Cpu);
+    Qassert(gmem == MemType::Cpu);
     copy_mem(&geo, MemType::Cpu, &geo_, gmem, sizeof(Geometry));
   }
 };

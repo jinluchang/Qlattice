@@ -23,7 +23,7 @@ struct vector_gpu {
   /// Vector<Ty > v;
   Ty* p;
   size_t n;
-  Int GPU;  /// 1 for GPU, 0 for CPU, -1 for unified
+  Int GPU;  /// 1 for GPU, 0 for CPU
   bool is_copy;
 
   vector_gpu()
@@ -73,22 +73,14 @@ struct vector_gpu {
   inline void set_mem_type(MemType mem)
   {
     Qassert(mem != MemType::Both);
-    GPU = -1;
-    if (mem == MemType::Cpu) {
-      GPU = 0;
-    }
-    if (mem == MemType::Acc) {
-      GPU = 1;
-    }
-    if (mem == MemType::Uvm) {
-      GPU = -1;
-    }
+    const MemType eff = get_eff_mem_type(mem);
+    GPU = eff == MemType::Acc ? 1 : 0;
   }
 
   inline void resize(const size_t n_set, const Int GPU_set)
   {
     Qassert(not is_copy);
-    Qassert(GPU_set == -1 or GPU_set == 0 or GPU_set == 1);
+    Qassert(GPU_set == 0 or GPU_set == 1);
     if (n_set == 0) {
       clean_mem();
       return;
@@ -201,7 +193,7 @@ struct vector_gpu {
   void copy_from(const T* src, size_t Ndata, Int GPU_set = -2, Int GPU_ori = 0)
   {
     // Qassert(GPU_ori == 0 or GPU_ori == 1);
-    Qassert(GPU_ori == 0 or GPU_ori == 1 or GPU_ori == -1);
+    Qassert(GPU_ori == 0 or GPU_ori == 1);
     Int GPU_src = GPU_ori;
     // if(GPU_ori == 0 ){GPU_src = false ;}
     // if(GPU_ori == 1 ){GPU_src = true  ;}
@@ -252,10 +244,10 @@ struct vector_gpu {
     }
     T* src = (T*)get_vector_data_ptr(vp);
     // Select the source side from the effective memory type: Cpu/Comm are
-    // host, Acc/Acc-side CommAcc are device, legacy Uvm is unified (-1).
+    // host, Acc/Acc-side CommAcc are device.  Legacy labels without a device
+    // buffer keep their host side.
     const MemType eff = get_eff_mem_type(vp.get_mem_type());
-    const Int GPU_ori =
-        eff == MemType::Acc ? 1 : (eff == MemType::Uvm ? -1 : 0);
+    const Int GPU_ori = eff == MemType::Acc ? 1 : 0;
     copy_from(src, vp.size(), GPU_mem, GPU_ori);
   }
 
@@ -308,7 +300,7 @@ struct vector_gpu {
     qGPU_for(isp, Long(n), GPU,
              { res[isp] = qlat::qconj(src[isp]) * src[isp]; });
     qlat::vector<Ty> tmp;
-    tmp.resize(2, MemType::Uvm);
+    tmp.resize(2);
     tmp[0] = 0;
     reduce_vecs(res, tmp.data(), n, 1, GPU);
     glb_sum_in_place(tmp[0]);
@@ -363,7 +355,8 @@ struct vector_gpu {
     Qassert(vp.get_mem_type() != MemType::Both);
     vp.resize(size());
     T* res = (T*)get_vector_data_ptr(vp);
-    const Int GPU_ori = vp.get_mem_type() == MemType::Cpu ? 0 : 1;
+    const Int GPU_ori =
+        get_eff_mem_type(vp.get_mem_type()) == MemType::Acc ? 1 : 0;
     copy_to(res, GPU_ori);
   }
 

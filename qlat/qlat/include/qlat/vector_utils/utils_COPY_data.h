@@ -378,13 +378,17 @@ void cpy_data_threadT(T0* Pres, const T1* Psrc, const TInt Nvol, Int GPU,
         qacc_barrier(dummy);
       }
     } else {
-      qlat::vector<T0> buf;
-      buf.resize(Nvol, MemType::Uvm);
-      T0* s0 = (T0*)qlat::get_data(buf).data();
+      qlat::vector<T0> hbuf;
+      hbuf.resize(Nvol, MemType::Cpu);
+      T0* s0 = (T0*)hbuf.data();
       /////host to host
       CPY_data_thread_basic(s0, Psrc, Nvol, 0, QTRUE, 0.0);
-      /////devic to device
-      CPY_data_thread_basic(Pres, s0, Nvol, 1, QTRUE, ADD);
+      /////host to device, then device to device
+      qlat::vector<T0> dbuf;
+      dbuf.resize(Nvol, MemType::Acc);
+      T0* d0 = (T0*)dbuf.data_acc();
+      copy_mem(d0, MemType::Acc, s0, MemType::Cpu, Nvol * (Long)sizeof(T0));
+      CPY_data_thread_basic(Pres, d0, Nvol, 1, QTRUE, ADD);
     }
     return;
   }
@@ -400,11 +404,16 @@ void cpy_data_threadT(T0* Pres, const T1* Psrc, const TInt Nvol, Int GPU,
         qacc_barrier(dummy);
       }
     } else {
-      qlat::vector<T0> buf;
-      buf.resize(Nvol, MemType::Uvm);
-      T0* s0 = (T0*)qlat::get_data(buf).data();
+      qlat::vector<T0> dbuf;
+      dbuf.resize(Nvol, MemType::Acc);
+      T0* d0 = (T0*)dbuf.data_acc();
       /////device to device
-      CPY_data_thread_basic(s0, Psrc, Nvol, 1, QTRUE, 0.0);
+      CPY_data_thread_basic(d0, Psrc, Nvol, 1, QTRUE, 0.0);
+      /////device to host
+      qlat::vector<T0> hbuf;
+      hbuf.resize(Nvol, MemType::Cpu);
+      T0* s0 = (T0*)hbuf.data();
+      copy_mem(s0, MemType::Cpu, d0, MemType::Acc, Nvol * (Long)sizeof(T0));
       /////host to host
       CPY_data_thread_basic(Pres, s0, Nvol, 0, QTRUE, ADD);
     }
@@ -452,14 +461,6 @@ void cpy_GPU(T0* Pres, const T1* Psrc, const TInt Nvol, const Int Gres = 1,
   if (Gsrc != 0 and Gres == 0) {
     GPU = 3;
   }  ////===from device to   host
-  //
-  /////overwritten if one is -1
-  if (Gsrc == -1) {
-    GPU = bool(Gres);
-  }
-  if (Gres == -1) {
-    GPU = bool(Gsrc);
-  }
   cpy_data_threadT<T0, T1, TInt, double>(Pres, Psrc, Nvol, GPU, dummy, 0.0,
                                          stream);
 }
@@ -510,11 +511,7 @@ Int cpy_GPU2D_G(T0* Pres, const T1* Psrc, const TInt Nvol, const TInt NOff,
 #endif
   //
   if (diff_cuda == 0) {
-    //////if(Gres == -1){Gori = Gsrc;}
     Int Gori = Gsrc;
-    if (Gsrc == QMSYNC) {
-      Gori = Gres;
-    }
     const Long Ndata = NOff * Nvol;
     qGPU_forNB(ik, Ndata, Gori, {
       const Long off = ik / Nvol;
@@ -572,24 +569,51 @@ void cpy_GPU2D(T0* Pres, const T1* Psrc, const TInt Nvol, const TInt NOff,
     //////qmessage("Check!\n");return ;
     size_t Ntotal = NOff * Nvol;
     if (sizeof(T0) < sizeof(T1)) {
-      qlat::vector<T0> tmp;
-      tmp.resize(Ntotal, MemType::Uvm);
-      did += cpy_GPU2D_G((T0*)tmp.data(), Psrc, Nvol, NOff, Nvol, sOff, QMSYNC,
-                         Gsrc, stream);
-      qacc_barrier(dummy);
-      did += cpy_GPU2D_G(Pres, (T0*)tmp.data(), Nvol, NOff, rOff, Nvol, Gres,
-                         QMSYNC, stream);
+      // Convert T1 -> T0 on the source side, then copy the T0 buffer to the
+      // destination side (same-size 2D transfer) and add it to Pres there.
+      if (Gsrc == QMCPU) {
+        qlat::vector<T0> tmp;
+        tmp.resize(Ntotal, MemType::Cpu);
+        T0* tmpP = (T0*)tmp.data();
+        did += cpy_GPU2D_G(tmpP, Psrc, Nvol, NOff, Nvol, sOff, QMCPU, Gsrc,
+                           stream);
+        qacc_barrier(dummy);
+        did += cpy_GPU2D_G(Pres, tmpP, Nvol, NOff, rOff, Nvol, Gres, QMCPU,
+                           stream);
+      } else {
+        qlat::vector<T0> tmp;
+        tmp.resize(Ntotal, MemType::Acc);
+        T0* tmpP = (T0*)tmp.data_acc();
+        did += cpy_GPU2D_G(tmpP, Psrc, Nvol, NOff, Nvol, sOff, QMGPU, Gsrc,
+                           stream);
+        qacc_barrier(dummy);
+        did += cpy_GPU2D_G(Pres, tmpP, Nvol, NOff, rOff, Nvol, Gres, QMGPU,
+                           stream);
+      }
       qacc_barrier(dummy);
     }
     //
     if (sizeof(T0) > sizeof(T1)) {
-      qlat::vector<T1> tmp;
-      tmp.resize(Ntotal, MemType::Uvm);
-      did += cpy_GPU2D_G((T1*)tmp.data(), Psrc, Nvol, NOff, Nvol, sOff, QMSYNC,
-                         Gsrc, stream);
-      qacc_barrier(dummy);
-      did += cpy_GPU2D_G(Pres, (T1*)tmp.data(), Nvol, NOff, rOff, Nvol, Gres,
-                         QMSYNC, stream);
+      // Copy T1 to the destination side first, then convert T1 -> T0 there.
+      if (Gres == QMCPU) {
+        qlat::vector<T1> tmp;
+        tmp.resize(Ntotal, MemType::Cpu);
+        T1* tmpP = (T1*)tmp.data();
+        did += cpy_GPU2D_G(tmpP, Psrc, Nvol, NOff, Nvol, sOff, QMCPU, Gsrc,
+                           stream);
+        qacc_barrier(dummy);
+        did += cpy_GPU2D_G(Pres, tmpP, Nvol, NOff, rOff, Nvol, Gres, QMCPU,
+                           stream);
+      } else {
+        qlat::vector<T1> tmp;
+        tmp.resize(Ntotal, MemType::Acc);
+        T1* tmpP = (T1*)tmp.data_acc();
+        did += cpy_GPU2D_G(tmpP, Psrc, Nvol, NOff, Nvol, sOff, QMGPU, Gsrc,
+                           stream);
+        qacc_barrier(dummy);
+        did += cpy_GPU2D_G(Pres, tmpP, Nvol, NOff, rOff, Nvol, Gres, QMGPU,
+                           stream);
+      }
       qacc_barrier(dummy);
     }
     Qassert(did == 2);

@@ -38,7 +38,6 @@ inline void init_vector_8(std::vector<Ta*>& RES, const Int size = 8)
     for (Int i = 0; i < size; i++) {
       if (RES[i] == NULL) {
         RES[i] = new Ta(0);
-        RES[i]->set_mem_type(MemType::Uvm);
       }
     }
   }
@@ -322,8 +321,6 @@ inline void shift_vec::init(fft_desc_basic& fds, bool GPU_set)
   Nz = fds.Nz;
   Nv = fds.Nv;
   nv = fds.nv;
-  Nv.set_mem_type(MemType::Uvm);
-  nv.set_mem_type(MemType::Uvm);
   //
   N0 = fds.Nv[fds.orderN[0]];
   N1 = fds.Nv[fds.orderN[1]];
@@ -498,6 +495,24 @@ inline void shift_vec::shift_set()
     }
     //
   }
+#ifdef QLAT_USE_ACC
+  if (GPU) {
+    // The lookup tables are filled on the host but consumed by the device copy
+    // kernels, so give them dual storage and refresh the device side.
+    for (Int diru = 0; diru < 8; diru++) {
+      buffoffa[diru]->set_mem_type(MemType::Both);
+      buffoffb[diru]->set_mem_type(MemType::Both);
+      sendoffa[diru]->set_mem_type(MemType::Both);
+      sendoffb[diru]->set_mem_type(MemType::Both);
+      sendoffx[diru]->set_mem_type(MemType::Both);
+      buffoffa[diru]->sync_to_acc();
+      buffoffb[diru]->sync_to_acc();
+      sendoffa[diru]->sync_to_acc();
+      sendoffb[diru]->sync_to_acc();
+      sendoffx[diru]->sync_to_acc();
+    }
+  }
+#endif
   flag_shift_set = true;
 }
 
@@ -607,8 +622,15 @@ void shift_vec::write_send_recv(Ty* src, Ty* res)
   /////Write Send buf
   /////TODO need update for GPU
   if (flag == 0 and sendoffa[dir_cur]->size() != 0) {
+#ifdef QLAT_USE_ACC
+    LInt* s0 = GPU ? (LInt*)get_vector_data_ptr(*sendoffa[dir_cur])
+                   : (LInt*)qlat::get_data(*sendoffa[dir_cur]).data();
+    LInt* s1 = GPU ? (LInt*)get_vector_data_ptr(*sendoffx[dir_cur])
+                   : (LInt*)qlat::get_data(*sendoffx[dir_cur]).data();
+#else
     LInt* s0 = (LInt*)qlat::get_data(*sendoffa[dir_cur]).data();
     LInt* s1 = (LInt*)qlat::get_data(*sendoffx[dir_cur]).data();
+#endif
     //
     // for(Int bi=0;bi<biva;bi++){
     // cpy_data_from_index( &s_tem[bi*writeN*civ], &src[bi*Length*civ],
@@ -620,8 +642,15 @@ void shift_vec::write_send_recv(Ty* src, Ty* res)
   //
   ////Write Result
   if (flag == 1 and sendoffb[dir_cur]->size() != 0) {
+#ifdef QLAT_USE_ACC
+    LInt* s1 = GPU ? (LInt*)get_vector_data_ptr(*sendoffb[dir_cur])
+                   : (LInt*)qlat::get_data(*sendoffb[dir_cur]).data();
+    LInt* s0 = GPU ? (LInt*)get_vector_data_ptr(*sendoffx[dir_cur])
+                   : (LInt*)qlat::get_data(*sendoffx[dir_cur]).data();
+#else
     LInt* s1 = (LInt*)qlat::get_data(*sendoffb[dir_cur]).data();
     LInt* s0 = (LInt*)qlat::get_data(*sendoffx[dir_cur]).data();
+#endif
     // for(Int bi=0;bi<biva;bi++){
     // cpy_data_from_index( &res[bi*Length*civ], &r_tem[bi*writeN*civ],
     //       s1, s0, sendoffb[dir_cur].size(), civ, GPU, QFALSE);
@@ -631,8 +660,15 @@ void shift_vec::write_send_recv(Ty* src, Ty* res)
   }
   //
   if (flag == 2 and buffoffa[dir_cur]->size() != 0) {
+#ifdef QLAT_USE_ACC
+    LInt* s1 = GPU ? (LInt*)get_vector_data_ptr(*buffoffb[dir_cur])
+                   : (LInt*)qlat::get_data(*buffoffb[dir_cur]).data();
+    LInt* s0 = GPU ? (LInt*)get_vector_data_ptr(*buffoffa[dir_cur])
+                   : (LInt*)qlat::get_data(*buffoffa[dir_cur]).data();
+#else
     LInt* s1 = (LInt*)qlat::get_data(*buffoffb[dir_cur]).data();
     LInt* s0 = (LInt*)qlat::get_data(*buffoffa[dir_cur]).data();
+#endif
     // for(Int bi=0;bi<biva;bi++){
     // cpy_data_from_index( &res[bi*Length*civ], &src[bi*Length*civ],
     //      s1, s0, buffoffa[dir_cur].size(), civ, GPU, QFALSE);
@@ -1557,12 +1593,6 @@ void symmetric_shift(shift_vec& svec, std::vector<Propagator4dT<Td>>& src,
   if (buf.size() != src.size()) {
     buf.resize(src.size());
   }
-  qlat::vectorGeneric<qlat::ComplexT<Td>*> srcP;
-  srcP.resize(src.size(), MemType::Uvm);
-  qlat::vectorGeneric<qlat::ComplexT<Td>*> resP;
-  resP.resize(src.size(), MemType::Uvm);
-  qlat::vectorGeneric<qlat::ComplexT<Td>*> bufP;
-  bufP.resize(src.size(), MemType::Uvm);
   for (unsigned int i = 0; i < res.size(); i++) {
     if (!res[i].initialized) {
       res[i].init(src[0].geo());
@@ -1570,27 +1600,59 @@ void symmetric_shift(shift_vec& svec, std::vector<Propagator4dT<Td>>& src,
     if (!buf[i].initialized) {
       buf[i].init(src[0].geo());
     }
-    srcP[i] = (qlat::ComplexT<Td>*)qlat::get_data(src[i]).data();
-    resP[i] = (qlat::ComplexT<Td>*)qlat::get_data(res[i]).data();
-    bufP[i] = (qlat::ComplexT<Td>*)qlat::get_data(buf[i]).data();
   }
-  //
-  // for(unsigned int i=0;i<res.size();i++){
-  //   qacc_for(isp, Nvol*12*12, {resP[i][isp]  = srcP[i][isp];});
-  // }
-  //
+  // The first shift converts owned host-only operands in place and fills buf.
   iDir[idir] = +1;
   shift_fieldM(svec, src, buf, iDir);
+#ifdef QLAT_USE_ACC
+  if (svec.GPU) {
+    for (unsigned int i = 0; i < res.size(); i++) {
+      shift_vector_compute_ptr(res[i].field);
+    }
+  }
+#endif
+  qlat::vectorGeneric<qlat::ComplexT<Td>*> srcP;
+  qlat::vectorGeneric<qlat::ComplexT<Td>*> resP;
+  qlat::vectorGeneric<qlat::ComplexT<Td>*> bufP;
+#ifdef QLAT_USE_ACC
+  const MemType table_mem = svec.GPU ? MemType::Both : MemType::Cpu;
+#else
+  const MemType table_mem = MemType::Cpu;
+#endif
+  srcP.resize(src.size(), table_mem);
+  resP.resize(src.size(), table_mem);
+  bufP.resize(src.size(), table_mem);
   for (unsigned int i = 0; i < res.size(); i++) {
-    qacc_for(isp, Nvol * 12 * 12, { resP[i][isp] = 0.5 * bufP[i][isp]; });
+    srcP[i] = (qlat::ComplexT<Td>*)get_vector_data_ptr(src[i].field);
+    resP[i] = (qlat::ComplexT<Td>*)get_vector_data_ptr(res[i].field);
+    bufP[i] = (qlat::ComplexT<Td>*)get_vector_data_ptr(buf[i].field);
+  }
+#ifdef QLAT_USE_ACC
+  if (svec.GPU) {
+    srcP.sync_to_acc();
+    resP.sync_to_acc();
+    bufP.sync_to_acc();
+  }
+#endif
+  for (unsigned int i = 0; i < res.size(); i++) {
+    qGPU_for(isp, Nvol * 12 * 12, svec.GPU,
+             { resP[i][isp] = 0.5 * bufP[i][isp]; });
   }
   //
   iDir[idir] = -1;
   shift_fieldM(svec, src, buf, iDir);
   //
   for (unsigned int i = 0; i < res.size(); i++) {
-    qacc_for(isp, Nvol * 12 * 12, { resP[i][isp] -= 0.5 * bufP[i][isp]; });
+    qGPU_for(isp, Nvol * 12 * 12, svec.GPU,
+             { resP[i][isp] -= 0.5 * bufP[i][isp]; });
   }
+#ifdef QLAT_USE_ACC
+  if (svec.GPU) {
+    for (unsigned int i = 0; i < res.size(); i++) {
+      shift_sync_after_compute(res[i], true);
+    }
+  }
+#endif
 }
 
 ///////src should be different than res
@@ -1801,7 +1863,7 @@ void shift_fields_gridPT(Ty** src, Ty** res, const std::vector<Int>& iDir,
   std::vector<Ty*> sPd;
   {
     TIMERB("shift_fields_grid fallback pointer setup");
-    sP.resize(biva, MemType::Uvm);
+    sP.resize(biva);
     sPd.resize(biva);
     for (Int bi = 0; bi < biva; bi++) {
       sP[bi] = res[bi];

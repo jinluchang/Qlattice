@@ -21,7 +21,7 @@ enum QBOOL {
   QTRUE,
 };
 
-enum QMEM { QMSYNC = -1, QMCPU = 0, QMGPU = 1 };
+enum QMEM { QMCPU = 0, QMGPU = 1 };
 
 enum QMEM_ORDER {
   QLAT_DEFAULT,  // default t,z,y,x : multiplicity
@@ -32,9 +32,6 @@ inline QMEM get_type_mem(QMEM g) { return g; }
 
 inline QMEM get_type_mem(Int g)
 {
-  if (g == -1) {
-    return QMSYNC;
-  }
   if (g == 0) {
     return QMCPU;
   }
@@ -46,12 +43,6 @@ inline QMEM get_type_mem(Int g)
 
 inline Int check_GPU_same(QMEM a, QMEM b)
 {
-  if (a == QMSYNC) {
-    return 1;
-  }
-  if (b == QMSYNC) {
-    return 1;
-  }
   if (a == b) {
     return 1;
   }
@@ -60,9 +51,6 @@ inline Int check_GPU_same(QMEM a, QMEM b)
 
 inline Int check_GPU_same(QMEM a, bool b)
 {
-  if (a == QMSYNC) {
-    return 1;
-  }
   if (a == QMGPU and b == 1) {
     return 1;
   }
@@ -74,12 +62,6 @@ inline Int check_GPU_same(QMEM a, bool b)
 
 inline Int check_GPU_multi(QMEM a, QMEM b)
 {
-  if (a == QMSYNC) {
-    return b;
-  }
-  if (b == QMSYNC) {
-    return a;
-  }
   if (a == b) {
     return a;
   }
@@ -88,9 +70,6 @@ inline Int check_GPU_multi(QMEM a, QMEM b)
 
 inline Int check_GPU_multi(QMEM a, bool b)
 {
-  if (a == QMSYNC) {
-    return b;
-  }
   if (a == QMGPU and b == 1) {
     return 1;
   }
@@ -105,24 +84,10 @@ inline MemType check_mem_operations(const MemType& mem0, const MemType& mem1)
 {
   const MemType a = get_eff_mem_type(mem0);
   const MemType b = get_eff_mem_type(mem1);
-  if (a == MemType::Uvm) {
-    if (b == MemType::Uvm or b == MemType::Acc) {
-      return MemType::Acc;
-    } else {
-      return MemType::Cpu;
-    }
-  }
-  if (b == MemType::Uvm) {
-    if (a == MemType::Uvm or a == MemType::Acc) {
-      return MemType::Acc;
-    } else {
-      return MemType::Cpu;
-    }
-  }
   if (a != b) {
     Qassert(false);
   }
-  return a;
+  return a == MemType::Acc ? MemType::Acc : MemType::Cpu;
 }
 
 inline void qmessage(const char* fmt, ...)
@@ -194,17 +159,14 @@ inline void free_buf(void* buf, const Int GPU)
 }
 
 #ifdef QLAT_USE_ACC
-#define gpuMalloc(bres, bsize, Ty, GPU)                           \
-  {                                                               \
-    if (int(GPU) == -1) {                                         \
-      qacc_Errchk(qacc_MallocManaged(&bres, bsize * sizeof(Ty))); \
-    }                                                             \
-    if (int(GPU) == 0) {                                          \
-      bres = (Ty*)aligned_alloc_no_acc(bsize * sizeof(Ty));       \
-    }                                                             \
-    if (int(GPU) == 1) {                                          \
-      qacc_Errchk(qacc_Malloc(&bres, bsize * sizeof(Ty)));        \
-    }                                                             \
+#define gpuMalloc(bres, bsize, Ty, GPU)                     \
+  {                                                         \
+    if (int(GPU) == 0) {                                    \
+      bres = (Ty*)aligned_alloc_no_acc(bsize * sizeof(Ty)); \
+    }                                                       \
+    if (int(GPU) == 1) {                                    \
+      qacc_Errchk(qacc_Malloc(&bres, bsize * sizeof(Ty)));  \
+    }                                                       \
   }
 #else
 #define gpuMalloc(bres, bsize, Ty, GPU)                   \
@@ -278,7 +240,7 @@ void zero_Ty(Ty* a, size_t size, Int GPU = 0, QBOOL dummy = QTRUE)
   (void)GPU;
   (void)dummy;
 #ifdef QLAT_USE_ACC
-  if (GPU == 1 or GPU == -1) {
+  if (GPU == 1) {
     qacc_ErrCheck(qacc_MemsetAsync(a, 0, size * sizeof(Ty)));
     if (dummy == QTRUE) {
       qacc_barrier(dummy);

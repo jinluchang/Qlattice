@@ -94,15 +94,9 @@ inline Vec_redistribute::Vec_redistribute(fft_desc_basic& fds, bool GPU_set)
 #else
   GPU = GPU_set;
 #endif
-  // The reorder index maps are filled on the host and read by the GPU copy
-  // kernel in re_order_recv, so keep them in unified memory on CUDA/HIP
-  // builds.  CPU-only builds keep the default Cpu label (GPU is always false).
-#ifdef QLAT_USE_ACC
-  if (GPU) {
-    map_order.set_mem_type(MemType::Uvm);
-    map_Dorder.set_mem_type(MemType::Uvm);
-  }
-#endif
+  // The reorder index maps are filled on the host and read by the device copy
+  // kernel in re_order_recv, so they use dual storage on CUDA/HIP builds and
+  // plain Cpu storage otherwise.
   //
   noden = fds.noden;
   rank = fds.rank;
@@ -240,8 +234,13 @@ inline void Vec_redistribute::set_mem(Int b0_or, Int civa_or)
   size_t svol = fd->nx * fd->ny * fd->nz;
   size_t LoopN = svol / Nv[orderN[2]];
   //
-  map_order.resize(b0 * Nts * LoopN);
-  map_Dorder.resize(b0 * Nts * LoopN);
+#ifdef QLAT_USE_ACC
+  const MemType map_mem_type = GPU ? MemType::Both : MemType::Cpu;
+#else
+  const MemType map_mem_type = MemType::Cpu;
+#endif
+  map_order.resize(b0 * Nts * LoopN, map_mem_type);
+  map_Dorder.resize(b0 * Nts * LoopN, map_mem_type);
   qthread_for(iv, Long(b0 * Nts * LoopN), {
     Int bi = iv / (Nts * LoopN);
     Int ti = (iv % (Nts * LoopN)) / LoopN;
@@ -251,6 +250,12 @@ inline void Vec_redistribute::set_mem(Int b0_or, Int civa_or)
     map_order[iv] = (Aoff + i * Nv[orderN[2]]) / Nv[orderN[2]];
     map_Dorder[iv] = (Boff + mapcur_Vtoi[i] * Nv[orderN[2]]) / Nv[orderN[2]];
   });
+#ifdef QLAT_USE_ACC
+  if (GPU) {
+    map_order.sync_to_acc();
+    map_Dorder.sync_to_acc();
+  }
+#endif
   //
   currsend.resize(Nmpi);
   currrecv.resize(Nmpi);
@@ -423,8 +428,13 @@ void Vec_redistribute::re_order_recv(Int flag)
   Ty* send = (Ty*)sendV;
   //
   Long bfac = Nv[orderN[2]] * civa;
-  LInt* m0 = (LInt*)qlat::get_data(map_order).data();
-  LInt* m1 = (LInt*)qlat::get_data(map_Dorder).data();
+#ifdef QLAT_USE_ACC
+  LInt* m0 = GPU ? (LInt*)map_order.data_acc() : (LInt*)map_order.data();
+  LInt* m1 = GPU ? (LInt*)map_Dorder.data_acc() : (LInt*)map_Dorder.data();
+#else
+  LInt* m0 = (LInt*)map_order.data();
+  LInt* m1 = (LInt*)map_Dorder.data();
+#endif
   if (flag == 0) {
     cpy_data_from_index(&send[0], &recv[0], m0, m1, map_order.size(), bfac, GPU,
                         QTRUE);

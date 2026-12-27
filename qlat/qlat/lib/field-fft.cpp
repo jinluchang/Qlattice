@@ -690,11 +690,10 @@ FftMemoryPolicy get_fft_memory_policy(const std::vector<Field>& vec)
 
 template <typename M>
 FieldT<M> make_fft_owned_field(const FieldT<M>& src, const MemType target)
-// Owned working copy / legacy Uvm boundary conversion: allocate an owned field
-// with explicit target memory type and copy the payload.  The source field
-// (and its memory type) is untouched; no Uvm target is ever requested here.
-// On GPU builds the only non-work-copy caller is the legacy Uvm input
-// compatibility path; Cpu inputs are converted in place with ensure_acc.
+// Owned working copy with explicit target memory type: the payload is copied
+// through the storage helpers, so every source memory type (including an
+// explicit legacy label) is converted without allocating a new managed buffer.
+// The source field (and its memory type) is untouched.
 {
   FieldT<M> dst;
   dst.init();
@@ -705,26 +704,6 @@ FieldT<M> make_fft_owned_field(const FieldT<M>& src, const MemType target)
   if (target != get_default_mem_type()) {
     dst.field.set_mem_type(target);
   }
-#ifdef QLAT_USE_ACC
-  if (target == MemType::Acc and
-      get_eff_mem_type(src.field.get_mem_type()) == MemType::Uvm) {
-    // Boundary conversion of a legacy Uvm input into owned Acc storage: read
-    // the Uvm source directly in a qacc kernel instead of issuing a
-    // copy_mem(Uvm) transfer.  No new Uvm storage is created.
-    dst.field.resize(src.field.size());
-    qacc_forNB(index, src.geo().local_volume(), {
-      const Geometry& g = src.geo();
-      const Coordinate xl = g.coordinate_from_index(index);
-      const ConstVector<M> sv = src.get_elems_const(xl);
-      Vector<M> dv = dst.get_elems(xl);
-      for (Int m = 0; m < src.multiplicity; ++m) {
-        dv[m] = sv[m];
-      }
-    });
-    qacc_barrier(dummy);
-    return dst;
-  }
-#endif
   dst.field = src.field;
   return dst;
 }
@@ -801,12 +780,12 @@ void fft_complex_fields_impl(std::vector<Field>& vec,
   const FftMemoryPolicy mem_policy = get_fft_memory_policy(vec);
   bool any_acc_work = false;
   // Compute inputs: on GPU builds every input is converted in place to Acc
-  // with ensure_acc (read-only inputs included), except legacy Uvm inputs
-  // which keep the compatibility owned-copy path into an owned Acc field.  A
-  // Both input stays device-accessible and is synced to its Acc side before
-  // the kernels read it.  CPU-only builds copy any non-Cpu (Both/legacy Uvm)
-  // input into an owned Cpu field so the host FFT path always reads Cpu
-  // storage.  Input values are never modified.
+  // with ensure_acc (read-only inputs included).  An input carrying an
+  // explicit legacy label is detected only to preserve it and copy its payload
+  // into an owned Acc field.  A Both input stays device-accessible and is
+  // synced to its Acc side before the kernels read it.  CPU-only builds copy
+  // any non-target input into an owned Cpu field so the host FFT path always
+  // reads Cpu storage.  Input values are never modified.
   std::vector<Field> boundary_fields;
   boundary_fields.reserve(n_fields);
   std::vector<bool> boundary_owned(n_fields, false);

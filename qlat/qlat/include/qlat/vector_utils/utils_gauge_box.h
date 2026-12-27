@@ -91,9 +91,7 @@ struct API FieldBoxT {
   {
     const MemType gmem = check_mem_type(&geo_);
     const MemType pmem = check_mem_type(&p);
-    if (gmem != MemType::Uvm) {
-      Qassert(gmem == pmem);
-    }
+    Qassert(gmem == pmem);
     Multiplicity = Multiplicity_;
     v.p = p;
     geo = box<Geometry>(geo_, MemType::Both);

@@ -355,7 +355,9 @@ struct sec_list {
       if (host_ti[i] / fd.Nt ==
           fd.init / fd.Nt)  /// host t could be not the initial time of the node
       {
-        sum_all_size(data[i].data(), data[i].size(), MemType::Uvm, xyz_comm);
+        const MemType mpi_memory =
+            data[i].GPU == QMGPU ? MemType::Acc : MemType::Cpu;
+        sum_all_size(data[i].data(), data[i].size(), mpi_memory, xyz_comm);
       }
     }
     //  MPI_Barrier(get_comm());

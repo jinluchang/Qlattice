@@ -13,7 +13,7 @@
 
 /*
   FieldT and SelectedFieldT generations
-    1. memeory could be pure GPU/CPU/Mananged
+    1. memory could be pure GPU or CPU (dual Both storage is handled by FieldT)
     2. Constract from a memeory pointer
     3. Fix `civ` for contraction vectorizations
     4. Dynamical group of vectors Int boxes
@@ -28,9 +28,6 @@ inline MemType field_gpu_get_mem_type(const Int GPU)
 {
   if (GPU == 1) {
     return MemType::Acc;
-  }
-  if (GPU == -1) {
-    return MemType::Uvm;
   }
   Qassert(GPU == 0);
   return MemType::Cpu;
@@ -119,8 +116,8 @@ struct API FieldG : FieldT<M> {
     }
     field_gpu.resize(n, GPU);
     if (copy_data) {
-      // Copy from the base field side selected by its memory type (the Cpu
-      // default, Acc, or legacy Uvm), into the field_gpu target side.
+      // Copy from the base field side selected by its memory type (Cpu or
+      // Acc), into the field_gpu target side.
       const MemType src_type = FieldT<M>::field.get_mem_type();
 #ifdef QLAT_USE_ACC
       if (is_device_accessible(src_type)) {
@@ -169,8 +166,7 @@ struct API FieldG : FieldT<M> {
           (M*)self->FieldT<M>::field.memory_view.get_storage_p();
       self->field_gpu.n = (size_t)self->FieldT<M>::field.size();
       const MemType eff = get_eff_mem_type(mem_type);
-      self->field_gpu.GPU =
-          eff == MemType::Acc ? 1 : (eff == MemType::Uvm ? -1 : 0);
+      self->field_gpu.GPU = eff == MemType::Acc ? 1 : 0;
       self->field_gpu.is_copy = true;
     }
   }
@@ -290,11 +286,10 @@ struct API FieldG : FieldT<M> {
       Nd = size;
     }
     Qassert(offset + Nd <= src.field.size());
-    // Derive the field_gpu side from the source payload type (default Cpu,
-    // Acc, or legacy Uvm) instead of assuming an accelerator source.
+    // Derive the field_gpu side from the source payload type (Cpu or Acc)
+    // instead of assuming an accelerator source.
     const MemType eff = get_eff_mem_type(src.get_mem_type());
-    const QMEM src_gpu =
-        eff == MemType::Acc ? QMGPU : (eff == MemType::Uvm ? QMSYNC : QMCPU);
+    const QMEM src_gpu = eff == MemType::Acc ? QMGPU : QMCPU;
     clear_copy();
     copy_geo_box_both(FieldT<M>::geo, src.geo);
     field_gpu.p = &p[offset];
@@ -566,8 +561,7 @@ struct API SelectedFieldG : SelectedFieldT<M> {
           (M*)self->SelectedFieldT<M>::field.memory_view.get_storage_p();
       self->field_gpu.n = (size_t)self->SelectedFieldT<M>::field.size();
       const MemType eff = get_eff_mem_type(mem_type);
-      self->field_gpu.GPU =
-          eff == MemType::Acc ? 1 : (eff == MemType::Uvm ? -1 : 0);
+      self->field_gpu.GPU = eff == MemType::Acc ? 1 : 0;
       self->field_gpu.is_copy = true;
     }
   }

@@ -449,11 +449,7 @@ template <typename Acc>
 struct MSCGTypedReduction {
   MCGBuffer<Acc> partial, result, host;
   MCGBuffer<double> output;
-#ifdef QLAT_USE_ACC
-  static constexpr Int output_memory = -1;
-#else
   static constexpr Int output_memory = 0;
-#endif
   Long blocks = 0;
   Int mrh = 0;
   Long allocations = 0;
@@ -479,11 +475,7 @@ struct MSCGTypedReduction {
     resize_one(partial, Long(blocks) * rhs, 1, "reduction.partial");
     resize_one(result, rhs, 1, "reduction.result");
 #endif
-#ifdef __NO_GPU_DIRECT__
-    const Int host_memory = std::is_same_v<Acc, RealDD> ? 0 : output_memory;
-#else
     const Int host_memory = output_memory;
-#endif
     resize_one(host, rhs, host_memory, "reduction.host");
     if constexpr (!std::is_same_v<Acc, double>)
       resize_one(output, rhs, output_memory, "reduction.output");
@@ -530,7 +522,7 @@ struct MSCGTypedReduction {
 #ifdef QLAT_USE_ACC
     if (values != host.data()) {
       TIMERC("mcg reduction readback");
-      copy_mem(host.data(), MemType::Uvm, values, MemType::Acc,
+      copy_mem(host.data(), MemType::Cpu, values, MemType::Acc,
                Long(mrh) * sizeof(Acc));
     }
 #endif
