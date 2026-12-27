@@ -3,8 +3,9 @@ Import guard that makes the ``qlat`` tests import the INSTALLED packages.\n
 Why this module exists
 ----------------------
 ``qlat/qlat/`` in a source checkout is **not importable**, because the compiled
-extension modules and the shared library ``qlat/lib/libqlat.so`` are produced
-by meson and only exist in an installed tree.\n
+extension modules and the shared library ``qlat/lib/libqlat.so`` (or
+``libqlat.dylib`` on macOS) are produced by meson and only exist in an
+installed tree.\n
 Every way of running the suite nevertheless puts the *parent* of the package on
 ``sys.path``:\n
 - ``python3 -m pytest`` inserts the CWD (``-m`` puts the current directory
@@ -34,7 +35,8 @@ exception-proof:\n
 package is pure Python, so a checkout's copy *is* importable, and testing it
 instead of the installed one is a silent correctness hazard rather than a
 crash.  Binding ``qlat_ref`` the same way removes that hazard.\n
-An entry that holds ``qlat/lib/libqlat.so`` is a genuinely built in-tree
+An entry that holds ``qlat/lib/libqlat.so`` or ``libqlat.dylib`` is a genuinely
+built in-tree
 package, not a source tree, so it is left alone: the guard can never be the
 reason a real build fails.  When a package is simply unavailable, the guard
 records it and lets the parity modules report the missing dependency as an
@@ -65,6 +67,25 @@ _QLAT_LIB_NAMES = (
 
 #: ``sys.path`` entries removed (temporarily, and recorded here) by the guard.
 REMOVED_PATH_ENTRIES = []
+
+### -------------------------------------------------------------------
+
+def resolve_shared_library(lib_dir, name, platform=None):
+    """Return the installed shared-library path for ``name``.\n
+    Meson builds ``libqlat.so`` on Linux and ``libqlat.dylib`` on macOS.  The
+    platform's preferred suffix is checked first, then the other suffix, so
+    either artifact is found.  If neither exists, the platform-preferred path
+    is returned for callers to report in their diagnostics; callers still need
+    to verify existence.
+    """
+    if platform is None:
+        platform = sys.platform
+    suffixes = (".dylib", ".so") if platform == "darwin" else (".so", ".dylib")
+    candidates = [os.path.join(lib_dir, name + suffix) for suffix in suffixes]
+    for candidate in candidates:
+        if os.path.isfile(candidate):
+            return candidate
+    return candidates[0]
 
 ### -------------------------------------------------------------------
 

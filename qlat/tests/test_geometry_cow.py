@@ -30,6 +30,7 @@ import qlat_utils as qu
 
 import qlat as q
 
+from ._path_guard import resolve_shared_library
 from .helpers import begin_mpi_once
 
 ### -------------------------------------------------------------------
@@ -219,9 +220,9 @@ def _resolve_cxx_command(value):
     return compiler
 
 def _libqlat_elf_info():
-    """Return (uses_clang, uses_acc) for the installed libqlat.so."""
+    """Return (uses_clang, uses_acc) for the installed libqlat library."""
     _include_dirs, lib_dirs = find_include_and_lib_dirs()
-    libqlat = os.path.join(lib_dirs[0], "libqlat.so")
+    libqlat = resolve_shared_library(lib_dirs[0], "libqlat")
     if not os.path.isfile(libqlat):
         return (False, False)
     is_clang = None
@@ -249,9 +250,9 @@ def _libqlat_elf_info():
             return (is_clang, uses_acc)
     except (OSError, subprocess.SubprocessError):
         pass
-    # Fallback when readelf is unavailable: scan the ELF strings.
+    # Fallback when readelf is unavailable: scan the library's strings.
     clang_needle = b"clang version"
-    acc_needles = (b"libcudart.so", b"libamdhip", b"libhip")
+    acc_needles = (b"libcudart.so", b"libcudart.dylib", b"libamdhip", b"libhip")
     max_len = max(len(n) for n in (clang_needle,) + acc_needles)
     try:
         with open(libqlat, "rb") as f:
@@ -543,14 +544,14 @@ class TestGeometryCowCppContract(unittest.TestCase):
             self.skipTest("no C++ compiler available for the Geometry COW test")
         include_dirs, lib_dirs = find_include_and_lib_dirs()
         qlat_header = os.path.join(include_dirs[0], "qlat", "qlat.h")
-        libqlat = os.path.join(lib_dirs[0], "libqlat.so")
-        libutils = os.path.join(lib_dirs[1], "libqlat-utils.so")
+        libqlat = resolve_shared_library(lib_dirs[0], "libqlat")
+        libutils = resolve_shared_library(lib_dirs[1], "libqlat-utils")
         if not os.path.isfile(qlat_header):
             self.skipTest(f"qlat C++ headers not available at {qlat_header}")
         if not os.path.isfile(libqlat):
-            self.skipTest(f"libqlat.so not available at {libqlat}")
+            self.skipTest(f"libqlat shared library not available at {libqlat}")
         if not os.path.isfile(libutils):
-            self.skipTest(f"libqlat-utils.so not available at {libutils}")
+            self.skipTest(f"libqlat-utils shared library not available at {libutils}")
         with tempfile.TemporaryDirectory(prefix="qlat-geometry-cow-cpp-") as tmpdir:
             executable = os.path.join(tmpdir, "geometry-cow")
             compile_command = compiler + [

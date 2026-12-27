@@ -14,6 +14,7 @@ import unittest
 
 import qlat as q
 
+from ._path_guard import resolve_shared_library
 from .test_geometry_cow import (
     find_cxx,
     find_eigen_include_dirs,
@@ -213,19 +214,19 @@ class TestFftCppContract(unittest.TestCase):
         )
         include_dirs, lib_dirs = find_include_and_lib_dirs()
         qlat_header = os.path.join(include_dirs[0], "qlat", "qlat.h")
-        libqlat = os.path.join(lib_dirs[0], "libqlat.so")
-        libutils = os.path.join(lib_dirs[1], "libqlat-utils.so")
+        libqlat = resolve_shared_library(lib_dirs[0], "libqlat")
+        libutils = resolve_shared_library(lib_dirs[1], "libqlat-utils")
         self.assertTrue(
             os.path.isfile(qlat_header),
             f"qlat C++ headers not available at {qlat_header}",
         )
         self.assertTrue(
             os.path.isfile(libqlat),
-            f"libqlat.so not available at {libqlat}",
+            f"libqlat shared library not available at {libqlat}",
         )
         self.assertTrue(
             os.path.isfile(libutils),
-            f"libqlat-utils.so not available at {libutils}",
+            f"libqlat-utils shared library not available at {libutils}",
         )
         # Additional installed-environment include roots (Grid/Eigen, etc.).
         qlat_package = os.path.dirname(os.path.abspath(q.__file__))

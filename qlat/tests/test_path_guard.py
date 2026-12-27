@@ -2,7 +2,8 @@
 Regression tests for the import guard that binds the installed packages.\n
 ``tests/_path_guard.py`` is the piece of the suite that makes ``import qlat``
 resolve to the *installed* package instead of the unbuilt source tree on
-``sys.path`` (a checkout has no compiled ``qlat/lib/libqlat.so``).  It rewrites
+``sys.path`` (a checkout has no compiled ``qlat/lib/libqlat.so`` or
+``libqlat.dylib``).  It rewrites
 ``sys.path``, so a bug in it is both invisible and expensive: the suite either
 tests the wrong tree or leaves the interpreter's path in a state that depends on
 how the runner spelled its entries.\n
@@ -55,8 +56,8 @@ SOURCE_ROOT = os.path.dirname(SOURCE_PACKAGE_DIR)
 
 def _make_unbuilt_source_root(testcase):
     """Create a synthetic unbuilt monorepo source root for the guard tests.\n
-    The tree has ``qlat/__init__.py`` but no compiled
-    ``qlat/lib/libqlat.so``, plus a top-level ``meson.build``.  It is removed by
+    The tree has ``qlat/__init__.py`` but no compiled ``qlat/lib/libqlat.so``
+    or ``libqlat.dylib``, plus a top-level ``meson.build``.  It is removed by
     ``testcase``'s cleanup, so the tests do not depend on whether the real
     checkout happens to be built in place.
     """

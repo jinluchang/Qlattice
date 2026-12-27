@@ -30,6 +30,7 @@ import unittest
 
 import qlat as q
 
+from ._path_guard import resolve_shared_library
 from .helpers import begin_mpi_once
 from .test_geometry_cow import (
     find_cxx,
@@ -222,15 +223,15 @@ class TestMemoryPolicyCppContract(unittest.TestCase):
             os.path.isfile(qlat_header),
             f"qlat header not available at {qlat_header}",
         )
-        libqlat = os.path.join(lib_dirs[0], "libqlat.so")
-        libutils = os.path.join(lib_dirs[1], "libqlat-utils.so")
+        libqlat = resolve_shared_library(lib_dirs[0], "libqlat")
+        libutils = resolve_shared_library(lib_dirs[1], "libqlat-utils")
         self.assertTrue(
             os.path.isfile(libqlat),
-            f"libqlat.so not available at {libqlat}",
+            f"libqlat shared library not available at {libqlat}",
         )
         self.assertTrue(
             os.path.isfile(libutils),
-            f"libqlat-utils.so not available at {libutils}",
+            f"libqlat-utils shared library not available at {libutils}",
         )
         qlat_package = os.path.dirname(os.path.abspath(q.__file__))
         env_root = os.path.abspath(os.path.join(qlat_package, "..", "..", "..", ".."))
