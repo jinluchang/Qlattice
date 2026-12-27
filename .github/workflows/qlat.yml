@@ -1,11 +1,60 @@
 name: Build and Test
 
+# CI runs automatically on pushes to master while this workflow is enabled and
+# the repository variable QLAT_CI_AUTORUN is not 'false'; it can also be
+# requested explicitly on any commit without editing this file:
+#   gh workflow run qlat.yml --repo frankjinluchang/Qlattice --ref master \
+#     -f commit=<sha-or-branch-or-tag> -f targets="build_nix_ubuntu"
+#   gh workflow run qlat.yml --repo frankjinluchang/Qlattice --ref master \
+#     -f targets="all" -f deploy_docs=true
+#   gh workflow run qlat.yml --repo frankjinluchang/Qlattice --ref master \
+#     -f targets="build_qlat_mac,build_pip_mac"
+#   gh workflow run qlat.yml --repo frankjinluchang/Qlattice --ref master \
+#     -f targets="docs"
+# A push to master runs the 9 build jobs and deploy_docs while auto runs are
+# enabled; pull_request runs are not triggered.  A manual dispatch runs the
+# selected build jobs on the requested commit and deploys docs only when
+# requested: `-f deploy_docs=true` or `-f targets=docs` (with a selection that
+# includes build_nix_ubuntu).  Explicit dispatch ignores QLAT_CI_AUTORUN.
+# To pause automatic push runs without disabling the workflow (dispatch keeps
+# working), set the repository variable QLAT_CI_AUTORUN to false:
+#   gh variable set QLAT_CI_AUTORUN --body false --repo frankjinluchang/Qlattice
+# (Settings -> Secrets and variables -> Actions -> Variables tab).  Pushes to
+# master still create a run record, but all 10 jobs are skipped (no runner
+# minutes); explicit `gh workflow run` requests still work.  Any value other
+# than `false` (or leaving the variable unset) enables automatic push runs.
+# To resume automatic push runs (unset is the enabled default):
+#   gh variable set QLAT_CI_AUTORUN --body true --repo frankjinluchang/Qlattice
+#   gh variable delete QLAT_CI_AUTORUN --repo frankjinluchang/Qlattice
+# Do not use "Disable workflow" for this: a disabled workflow also rejects
+# `gh workflow run` (re-enable it first), and re-enabling does not replay
+# pushes made while it was disabled.
+# `targets` (default `all`) is a space- and/or comma-separated list of groups
+# (`all`, `ubuntu`, `mac`, `nix`, `docs`) and/or exact job names.  `all` runs
+# the 9 build jobs (not `deploy_docs`); `docs` runs `build_nix_ubuntu` plus
+# `deploy_docs`; `deploy_docs` (default false) also enables `deploy_docs` once
+# `build_nix_ubuntu` succeeds.  `commit` (default empty) is the commit, branch
+# or tag to check out; empty checks out the pushed/dispatched ref (`github.sha`).
 on:
   push:
     branches: [ master ]
-  pull_request:
-    branches: [ master ]
   workflow_dispatch:
+    inputs:
+      commit:
+        description: 'Commit SHA, branch or tag to test (empty = the dispatched ref)'
+        required: false
+        type: string
+        default: ''
+      targets:
+        description: 'Space/comma-separated jobs or groups to run: all, ubuntu, mac, nix, docs, or exact job names'
+        required: false
+        type: string
+        default: all
+      deploy_docs:
+        description: 'Deploy docs after build_nix_ubuntu succeeds (implied by targets=docs)'
+        required: false
+        type: boolean
+        default: false
 
 env:
   # Print a native Python traceback on fatal signals (SIGSEGV/SIGABRT/SIGTRAP)
@@ -16,6 +65,13 @@ env:
 jobs:
 
   build_nix_ubuntu:
+    if: >-
+      ${{ (github.event_name != 'push' || vars.QLAT_CI_AUTORUN != 'false')
+      && (contains(format(' {0} ', inputs.targets || 'all'), ' all ') || contains(format(' {0} ', inputs.targets || 'all'), ' all,') || contains(format(' {0} ', inputs.targets || 'all'), ',all ') || contains(format(' {0} ', inputs.targets || 'all'), ',all,')
+      || contains(format(' {0} ', inputs.targets || 'all'), ' ubuntu ') || contains(format(' {0} ', inputs.targets || 'all'), ' ubuntu,') || contains(format(' {0} ', inputs.targets || 'all'), ',ubuntu ') || contains(format(' {0} ', inputs.targets || 'all'), ',ubuntu,')
+      || contains(format(' {0} ', inputs.targets || 'all'), ' nix ') || contains(format(' {0} ', inputs.targets || 'all'), ' nix,') || contains(format(' {0} ', inputs.targets || 'all'), ',nix ') || contains(format(' {0} ', inputs.targets || 'all'), ',nix,')
+      || contains(format(' {0} ', inputs.targets || 'all'), ' docs ') || contains(format(' {0} ', inputs.targets || 'all'), ' docs,') || contains(format(' {0} ', inputs.targets || 'all'), ',docs ') || contains(format(' {0} ', inputs.targets || 'all'), ',docs,')
+      || contains(format(' {0} ', inputs.targets || 'all'), ' build_nix_ubuntu ') || contains(format(' {0} ', inputs.targets || 'all'), ' build_nix_ubuntu,') || contains(format(' {0} ', inputs.targets || 'all'), ',build_nix_ubuntu ') || contains(format(' {0} ', inputs.targets || 'all'), ',build_nix_ubuntu,')) }}
     runs-on: ubuntu-latest
     # The Pages setup instructions printed if configure-pages fails; keep in
     # sync with the deploy_docs job's PAGES_HELP.
@@ -31,6 +87,8 @@ jobs:
           4. Re-run this workflow from the Actions tab.
     steps:
     - uses: actions/checkout@v6
+      with:
+        ref: ${{ inputs.commit != '' && inputs.commit || github.sha }}
     - uses: cachix/install-nix-action@v31
       with:
         nix_path: nixpkgs=channel:nixos-26.11
@@ -91,13 +149,26 @@ jobs:
       run: df -h
 
   deploy_docs:
-    # Add a dependency to the build job
+    # Deploy the docs artifact built by build_nix_ubuntu (its Pages artifact
+    # upload step).  Runs automatically on a push to master while auto runs
+    # are enabled (QLAT_CI_AUTORUN is not 'false'); when paused, the push run
+    # skips this job too.  For manual dispatch it runs only when explicitly
+    # requested: `deploy_docs` is true or `targets` includes `docs`.  The
+    # selection must also run build_nix_ubuntu (all / ubuntu / nix / docs /
+    # build_nix_ubuntu).  Pull requests do not trigger a run.  A fork must have
+    # GitHub Pages enabled on the fork itself (not the upstream repository); the
+    # steps below explain how to set that up when it is missing or not
+    # configured for GitHub Actions.
     needs: build_nix_ubuntu
-    # Deploy on any repository's master push, including forks.  pull_request
-    # runs still have a read-only token/OIDC and are skipped.  A fork must have
-    # GitHub Pages enabled on the fork itself; the steps below explain how to
-    # set that up when it is missing or not configured for GitHub Actions.
-    if: "github.event_name == 'push' && github.ref == 'refs/heads/master'"
+    if: >-
+      ${{ (github.event_name != 'push' || vars.QLAT_CI_AUTORUN != 'false')
+      && (github.event_name == 'push' || inputs.deploy_docs
+      || contains(format(' {0} ', inputs.targets || 'all'), ' docs ') || contains(format(' {0} ', inputs.targets || 'all'), ' docs,') || contains(format(' {0} ', inputs.targets || 'all'), ',docs ') || contains(format(' {0} ', inputs.targets || 'all'), ',docs,'))
+      && (contains(format(' {0} ', inputs.targets || 'all'), ' all ') || contains(format(' {0} ', inputs.targets || 'all'), ' all,') || contains(format(' {0} ', inputs.targets || 'all'), ',all ') || contains(format(' {0} ', inputs.targets || 'all'), ',all,')
+      || contains(format(' {0} ', inputs.targets || 'all'), ' ubuntu ') || contains(format(' {0} ', inputs.targets || 'all'), ' ubuntu,') || contains(format(' {0} ', inputs.targets || 'all'), ',ubuntu ') || contains(format(' {0} ', inputs.targets || 'all'), ',ubuntu,')
+      || contains(format(' {0} ', inputs.targets || 'all'), ' nix ') || contains(format(' {0} ', inputs.targets || 'all'), ' nix,') || contains(format(' {0} ', inputs.targets || 'all'), ',nix ') || contains(format(' {0} ', inputs.targets || 'all'), ',nix,')
+      || contains(format(' {0} ', inputs.targets || 'all'), ' docs ') || contains(format(' {0} ', inputs.targets || 'all'), ' docs,') || contains(format(' {0} ', inputs.targets || 'all'), ',docs ') || contains(format(' {0} ', inputs.targets || 'all'), ',docs,')
+      || contains(format(' {0} ', inputs.targets || 'all'), ' build_nix_ubuntu ') || contains(format(' {0} ', inputs.targets || 'all'), ' build_nix_ubuntu,') || contains(format(' {0} ', inputs.targets || 'all'), ',build_nix_ubuntu ') || contains(format(' {0} ', inputs.targets || 'all'), ',build_nix_ubuntu,')) }}
     # Grant GITHUB_TOKEN the permissions required to make a Pages deployment
     permissions:
       pages: write      # to deploy to Pages
@@ -173,9 +244,17 @@ jobs:
           printf '\n%s\n' "$PAGES_HELP"
 
   build_nix_ubuntu_clang:
+    if: >-
+      ${{ (github.event_name != 'push' || vars.QLAT_CI_AUTORUN != 'false')
+      && (contains(format(' {0} ', inputs.targets || 'all'), ' all ') || contains(format(' {0} ', inputs.targets || 'all'), ' all,') || contains(format(' {0} ', inputs.targets || 'all'), ',all ') || contains(format(' {0} ', inputs.targets || 'all'), ',all,')
+      || contains(format(' {0} ', inputs.targets || 'all'), ' ubuntu ') || contains(format(' {0} ', inputs.targets || 'all'), ' ubuntu,') || contains(format(' {0} ', inputs.targets || 'all'), ',ubuntu ') || contains(format(' {0} ', inputs.targets || 'all'), ',ubuntu,')
+      || contains(format(' {0} ', inputs.targets || 'all'), ' nix ') || contains(format(' {0} ', inputs.targets || 'all'), ' nix,') || contains(format(' {0} ', inputs.targets || 'all'), ',nix ') || contains(format(' {0} ', inputs.targets || 'all'), ',nix,')
+      || contains(format(' {0} ', inputs.targets || 'all'), ' build_nix_ubuntu_clang ') || contains(format(' {0} ', inputs.targets || 'all'), ' build_nix_ubuntu_clang,') || contains(format(' {0} ', inputs.targets || 'all'), ',build_nix_ubuntu_clang ') || contains(format(' {0} ', inputs.targets || 'all'), ',build_nix_ubuntu_clang,')) }}
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v6
+      with:
+        ref: ${{ inputs.commit != '' && inputs.commit || github.sha }}
     - uses: cachix/install-nix-action@v31
       with:
         nix_path: nixpkgs=channel:nixos-26.11
@@ -203,9 +282,16 @@ jobs:
       run: df -h
 
   build_qlat_ubuntu:
+    if: >-
+      ${{ (github.event_name != 'push' || vars.QLAT_CI_AUTORUN != 'false')
+      && (contains(format(' {0} ', inputs.targets || 'all'), ' all ') || contains(format(' {0} ', inputs.targets || 'all'), ' all,') || contains(format(' {0} ', inputs.targets || 'all'), ',all ') || contains(format(' {0} ', inputs.targets || 'all'), ',all,')
+      || contains(format(' {0} ', inputs.targets || 'all'), ' ubuntu ') || contains(format(' {0} ', inputs.targets || 'all'), ' ubuntu,') || contains(format(' {0} ', inputs.targets || 'all'), ',ubuntu ') || contains(format(' {0} ', inputs.targets || 'all'), ',ubuntu,')
+      || contains(format(' {0} ', inputs.targets || 'all'), ' build_qlat_ubuntu ') || contains(format(' {0} ', inputs.targets || 'all'), ' build_qlat_ubuntu,') || contains(format(' {0} ', inputs.targets || 'all'), ',build_qlat_ubuntu ') || contains(format(' {0} ', inputs.targets || 'all'), ',build_qlat_ubuntu,')) }}
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v6
+      with:
+        ref: ${{ inputs.commit != '' && inputs.commit || github.sha }}
     - name: Show info
       run: |
         whoami
@@ -294,9 +380,16 @@ jobs:
         if-no-files-found: ignore
         retention-days: 14
   build_qlat_gpt_ubuntu:
+    if: >-
+      ${{ (github.event_name != 'push' || vars.QLAT_CI_AUTORUN != 'false')
+      && (contains(format(' {0} ', inputs.targets || 'all'), ' all ') || contains(format(' {0} ', inputs.targets || 'all'), ' all,') || contains(format(' {0} ', inputs.targets || 'all'), ',all ') || contains(format(' {0} ', inputs.targets || 'all'), ',all,')
+      || contains(format(' {0} ', inputs.targets || 'all'), ' ubuntu ') || contains(format(' {0} ', inputs.targets || 'all'), ' ubuntu,') || contains(format(' {0} ', inputs.targets || 'all'), ',ubuntu ') || contains(format(' {0} ', inputs.targets || 'all'), ',ubuntu,')
+      || contains(format(' {0} ', inputs.targets || 'all'), ' build_qlat_gpt_ubuntu ') || contains(format(' {0} ', inputs.targets || 'all'), ' build_qlat_gpt_ubuntu,') || contains(format(' {0} ', inputs.targets || 'all'), ',build_qlat_gpt_ubuntu ') || contains(format(' {0} ', inputs.targets || 'all'), ',build_qlat_gpt_ubuntu,')) }}
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v6
+      with:
+        ref: ${{ inputs.commit != '' && inputs.commit || github.sha }}
     - name: Show info
       run: |
         whoami
@@ -430,9 +523,16 @@ jobs:
         if-no-files-found: ignore
         retention-days: 14
   build_pip_ubuntu:
+    if: >-
+      ${{ (github.event_name != 'push' || vars.QLAT_CI_AUTORUN != 'false')
+      && (contains(format(' {0} ', inputs.targets || 'all'), ' all ') || contains(format(' {0} ', inputs.targets || 'all'), ' all,') || contains(format(' {0} ', inputs.targets || 'all'), ',all ') || contains(format(' {0} ', inputs.targets || 'all'), ',all,')
+      || contains(format(' {0} ', inputs.targets || 'all'), ' ubuntu ') || contains(format(' {0} ', inputs.targets || 'all'), ' ubuntu,') || contains(format(' {0} ', inputs.targets || 'all'), ',ubuntu ') || contains(format(' {0} ', inputs.targets || 'all'), ',ubuntu,')
+      || contains(format(' {0} ', inputs.targets || 'all'), ' build_pip_ubuntu ') || contains(format(' {0} ', inputs.targets || 'all'), ' build_pip_ubuntu,') || contains(format(' {0} ', inputs.targets || 'all'), ',build_pip_ubuntu ') || contains(format(' {0} ', inputs.targets || 'all'), ',build_pip_ubuntu,')) }}
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v6
+      with:
+        ref: ${{ inputs.commit != '' && inputs.commit || github.sha }}
     - name: Show info
       run: |
         whoami
@@ -618,9 +718,17 @@ jobs:
         if-no-files-found: ignore
         retention-days: 14
   build_nix_mac_clang:
+    if: >-
+      ${{ (github.event_name != 'push' || vars.QLAT_CI_AUTORUN != 'false')
+      && (contains(format(' {0} ', inputs.targets || 'all'), ' all ') || contains(format(' {0} ', inputs.targets || 'all'), ' all,') || contains(format(' {0} ', inputs.targets || 'all'), ',all ') || contains(format(' {0} ', inputs.targets || 'all'), ',all,')
+      || contains(format(' {0} ', inputs.targets || 'all'), ' mac ') || contains(format(' {0} ', inputs.targets || 'all'), ' mac,') || contains(format(' {0} ', inputs.targets || 'all'), ',mac ') || contains(format(' {0} ', inputs.targets || 'all'), ',mac,')
+      || contains(format(' {0} ', inputs.targets || 'all'), ' nix ') || contains(format(' {0} ', inputs.targets || 'all'), ' nix,') || contains(format(' {0} ', inputs.targets || 'all'), ',nix ') || contains(format(' {0} ', inputs.targets || 'all'), ',nix,')
+      || contains(format(' {0} ', inputs.targets || 'all'), ' build_nix_mac_clang ') || contains(format(' {0} ', inputs.targets || 'all'), ' build_nix_mac_clang,') || contains(format(' {0} ', inputs.targets || 'all'), ',build_nix_mac_clang ') || contains(format(' {0} ', inputs.targets || 'all'), ',build_nix_mac_clang,')) }}
     runs-on: macos-latest
     steps:
     - uses: actions/checkout@v6
+      with:
+        ref: ${{ inputs.commit != '' && inputs.commit || github.sha }}
     - uses: cachix/install-nix-action@v31
       with:
         nix_path: nixpkgs=channel:nixos-26.11
@@ -729,9 +837,16 @@ jobs:
       run: bash scripts/ci-debug-mac-nix-gpt.sh "$RUNNER_TEMP/qlat-debug"
 
   build_qlat_mac:
+    if: >-
+      ${{ (github.event_name != 'push' || vars.QLAT_CI_AUTORUN != 'false')
+      && (contains(format(' {0} ', inputs.targets || 'all'), ' all ') || contains(format(' {0} ', inputs.targets || 'all'), ' all,') || contains(format(' {0} ', inputs.targets || 'all'), ',all ') || contains(format(' {0} ', inputs.targets || 'all'), ',all,')
+      || contains(format(' {0} ', inputs.targets || 'all'), ' mac ') || contains(format(' {0} ', inputs.targets || 'all'), ' mac,') || contains(format(' {0} ', inputs.targets || 'all'), ',mac ') || contains(format(' {0} ', inputs.targets || 'all'), ',mac,')
+      || contains(format(' {0} ', inputs.targets || 'all'), ' build_qlat_mac ') || contains(format(' {0} ', inputs.targets || 'all'), ' build_qlat_mac,') || contains(format(' {0} ', inputs.targets || 'all'), ',build_qlat_mac ') || contains(format(' {0} ', inputs.targets || 'all'), ',build_qlat_mac,')) }}
     runs-on: macos-latest
     steps:
     - uses: actions/checkout@v6
+      with:
+        ref: ${{ inputs.commit != '' && inputs.commit || github.sha }}
     - name: Show info
       run: |
         whoami
@@ -784,9 +899,16 @@ jobs:
         ! git diff | grep '^[+-]CHECK: '
 
   build_qlat_gpt_mac:
+    if: >-
+      ${{ (github.event_name != 'push' || vars.QLAT_CI_AUTORUN != 'false')
+      && (contains(format(' {0} ', inputs.targets || 'all'), ' all ') || contains(format(' {0} ', inputs.targets || 'all'), ' all,') || contains(format(' {0} ', inputs.targets || 'all'), ',all ') || contains(format(' {0} ', inputs.targets || 'all'), ',all,')
+      || contains(format(' {0} ', inputs.targets || 'all'), ' mac ') || contains(format(' {0} ', inputs.targets || 'all'), ' mac,') || contains(format(' {0} ', inputs.targets || 'all'), ',mac ') || contains(format(' {0} ', inputs.targets || 'all'), ',mac,')
+      || contains(format(' {0} ', inputs.targets || 'all'), ' build_qlat_gpt_mac ') || contains(format(' {0} ', inputs.targets || 'all'), ' build_qlat_gpt_mac,') || contains(format(' {0} ', inputs.targets || 'all'), ',build_qlat_gpt_mac ') || contains(format(' {0} ', inputs.targets || 'all'), ',build_qlat_gpt_mac,')) }}
     runs-on: macos-latest
     steps:
     - uses: actions/checkout@v6
+      with:
+        ref: ${{ inputs.commit != '' && inputs.commit || github.sha }}
     - name: Show info
       run: |
         whoami
@@ -890,9 +1012,16 @@ jobs:
         for path in $HOME/qlat-build/{default/gpt/lib/python3/dist-packages/{cgpt.so,gpt/__init__.py},{default/Grid-clehner,hadrons/Grid,tblum/Grid-tblum}/{lib/libGrid.a,bin/{grid-config,Benchmark_dwf_fp32}},{hadrons/Hadrons,tblum/Hadrons-tblum}/{lib/libHadrons.a,bin/{hadrons-config,HadronsXmlRun,HadronsContractor}}} ; do if [ -e "$path" ] ; then echo "Build '$path' successfully." ; else echo "Failed to build '$path'." ; fi ; done
 
   build_pip_mac:
+    if: >-
+      ${{ (github.event_name != 'push' || vars.QLAT_CI_AUTORUN != 'false')
+      && (contains(format(' {0} ', inputs.targets || 'all'), ' all ') || contains(format(' {0} ', inputs.targets || 'all'), ' all,') || contains(format(' {0} ', inputs.targets || 'all'), ',all ') || contains(format(' {0} ', inputs.targets || 'all'), ',all,')
+      || contains(format(' {0} ', inputs.targets || 'all'), ' mac ') || contains(format(' {0} ', inputs.targets || 'all'), ' mac,') || contains(format(' {0} ', inputs.targets || 'all'), ',mac ') || contains(format(' {0} ', inputs.targets || 'all'), ',mac,')
+      || contains(format(' {0} ', inputs.targets || 'all'), ' build_pip_mac ') || contains(format(' {0} ', inputs.targets || 'all'), ' build_pip_mac,') || contains(format(' {0} ', inputs.targets || 'all'), ',build_pip_mac ') || contains(format(' {0} ', inputs.targets || 'all'), ',build_pip_mac,')) }}
     runs-on: macos-latest
     steps:
     - uses: actions/checkout@v6
+      with:
+        ref: ${{ inputs.commit != '' && inputs.commit || github.sha }}
     - name: Show info
       run: |
         whoami

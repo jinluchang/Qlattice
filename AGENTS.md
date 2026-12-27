@@ -2384,7 +2384,7 @@ that contains math in headless chromium and reports the failing expressions.
 
 - Do not commit changes to `.log` / `.log.json` reference files unless intentionally updating test expectations (see "Add or update an example test")
 - MPI is required for most tests (`mpi4py`, `mpiexec`)
-- CI (`.github/workflows/qlat.yml`) runs on push/PR to `master`: it builds `nixpkgs/q-pkgs.nix` attributes (`pkgs-std-ucxless.qlat-env`/`qlat-tests`, then the GPT/CPS and jhub-env variants), so any change must survive a full nix build and the whole test suite; it also publishes the docs and the PyPI packages
+- CI (`.github/workflows/qlat.yml`) triggers on **push to `master`** and **`workflow_dispatch`**; pull requests do not trigger it. Automatic push runs are controlled by the repository variable `QLAT_CI_AUTORUN`: when it is `false`, pushes still create a run record but all 10 jobs are skipped (no runner minutes); when it is unset or any value other than `false` (the default), a push to `master` runs the 9 build jobs plus `deploy_docs`. Pause auto push runs with `gh variable set QLAT_CI_AUTORUN --body false --repo frankjinluchang/Qlattice` and resume with `--body true` or `gh variable delete QLAT_CI_AUTORUN --repo frankjinluchang/Qlattice` (also Settings -> Secrets and variables -> Actions -> Variables tab). Explicit `gh workflow run` requests ignore `QLAT_CI_AUTORUN` and work whenever the workflow is enabled; they need no file edits for per-job/per-commit runs: `gh workflow run qlat.yml --repo frankjinluchang/Qlattice --ref master -f commit=<sha-or-branch-or-tag> -f targets=<selection>` (a manual dispatch runs only the selected build jobs and deploys docs only when requested, with `-f deploy_docs=true` or `-f targets=docs`). `targets` (default `all`) is a space- and/or comma-separated list of the groups `all` (the 9 build jobs, not `deploy_docs`), `ubuntu`, `mac`, `nix`, `docs` (`build_nix_ubuntu` plus `deploy_docs`) and/or exact job names; `commit` defaults to the current ref's commit (`github.sha`). Do not disable the workflow to stop push runs: disabling also blocks dispatch (re-enable first) and re-enabling does not replay pushes made while it was disabled. A run still builds `nixpkgs/q-pkgs.nix` attributes (`pkgs-std-ucxless.qlat-env`/`qlat-tests`, then the GPT/CPS and jhub-env variants), so any change must survive a full nix build and the whole test suite; it also publishes the PyPI packages and deploys the docs (on enabled push, or when requested on manual dispatch)
 - Nix is available for reproducible builds (`nix-build` in `nixpkgs/`); the result links (`result*`) and `tmp/` are git-ignored
 - Custom macros are prefixed `QLAT_` or `qacc_`
 - Keep the `examples-*` directories up to date with API changes and run their tests routinely; they are the canonical, trustworthy reference for current usage
@@ -2399,18 +2399,32 @@ that contains math in headless chromium and reports the failing expressions.
 - Keep unrelated changes out of the same commit; a large change that spans
   several concerns is easier to review as one commit per concern.
 - The working tree must be clean and the tests must pass before committing.
-- **ALWAYS cancel old GitHub Actions CI runs before pushing.** List the active
-  (`queued`/`in_progress`) runs for the branch and target repository you are
-  about to push to, cancel each one, and verify that it is cancelled before
-  pushing. Old runs consume scarce hosted runners — especially macOS-arm64 —
-  and contend with the new run. Cancel only runs on the repository/branch you
-  are pushing to (for `origin` here use the fork
-  `frankjinluchang/Qlattice`, not upstream or other branches):
+- **Cancel stale GitHub Actions CI runs you no longer need.** Pushes to
+  `master` still start CI runs (and deploy docs) while auto push runs are
+  enabled (`QLAT_CI_AUTORUN` unset or not `false`), and explicit
+  `gh workflow run` requests also create runs. Before pushing or
+  dispatching, list the active (`queued`/`in_progress`) runs for the branch
+  and target repository you are about to use, cancel any run you no longer
+  need, and verify that it is cancelled. Old runs consume scarce hosted
+  runners — especially macOS-arm64 — and contend with new runs. To pause
+  automatic push runs while keeping dispatch working, set the repository
+  variable `QLAT_CI_AUTORUN` to `false` (`gh variable set QLAT_CI_AUTORUN
+  --body false --repo frankjinluchang/Qlattice`, or Settings -> Secrets and
+  variables -> Actions -> Variables tab); resume with `--body true` or
+  `gh variable delete QLAT_CI_AUTORUN --repo frankjinluchang/Qlattice`.
+  Do not use "Disable workflow" for this: disabling also blocks dispatch,
+  and re-enabling does not replay pushes made while it was disabled. Cancel
+  only runs on the repository/branch you are about to push to or dispatch
+  on (for `origin` here use the fork `frankjinluchang/Qlattice`, not
+  upstream or other branches):
 
   ```bash
   gh run list --repo <owner>/<repo> --branch master --limit 20 \
     --json databaseId,status,conclusion,headSha,createdAt,displayTitle
   gh run cancel <databaseId> --repo <owner>/<repo>
   gh run view <databaseId> --repo <owner>/<repo> --json status,conclusion
+  # Dispatch a new manual run on a specific commit (workflow from master):
+  gh workflow run qlat.yml --repo <owner>/<repo> --ref master \
+    -f commit=<sha-or-branch-or-tag> -f targets="build_nix_ubuntu"
   git push origin master
   ```
