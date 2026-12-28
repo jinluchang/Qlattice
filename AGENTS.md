@@ -2399,6 +2399,19 @@ that contains math in headless chromium and reports the failing expressions.
 - Keep unrelated changes out of the same commit; a large change that spans
   several concerns is easier to review as one commit per concern.
 - The working tree must be clean and the tests must pass before committing.
+- **Push `master` to `origin` after every commit** once the working tree is
+  clean and verification has passed, without waiting for a separate request.
+  `origin` is the fork `frankjinluchang/Qlattice`; the upstream remotes
+  (`github`, `gitee`) are never pushed without an explicit user request.
+  Automatic push-triggered CI on the fork is currently paused by the
+  repository variable `QLAT_CI_AUTORUN=false`, so a push creates a run record
+  whose jobs are all skipped (no runner minutes) — this is expected. To test
+  a commit, request a run explicitly with `gh workflow run qlat.yml --repo
+  frankjinluchang/Qlattice --ref master -f commit=<sha> -f
+  targets=<selection>` (the workflow must be enabled; explicit dispatch
+  ignores the variable). The cancel-before-push rule below still applies:
+  list the queued/in-progress runs for the target repo/branch and cancel any
+  you no longer need before pushing.
 - **Cancel stale GitHub Actions CI runs you no longer need.** Pushes to
   `master` still start CI runs (and deploy docs) while auto push runs are
   enabled (`QLAT_CI_AUTORUN` unset or not `false`), and explicit
