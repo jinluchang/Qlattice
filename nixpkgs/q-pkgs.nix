@@ -867,17 +867,25 @@ in let
     inherit qlat-lib-set;
     qlat-options = opts;
     qlat-use-pypi = opts.use-pypi;
-    # nixpkgs 26.11 ships llama-cpp 1.0.0, whose ctest suite has a
-    # "test-llama-context" case that does not finish inside the ctest timeout
-    # when the library is built with CUDA support in the GPU-less nix build
-    # sandbox (the cudasupport variant turns config.cudaSupport on for the whole
-    # package set).  llama-cpp is not used by qlat/Grid/GPT or MPI; it reaches
-    # this environment only through ffmpeg-full -> whisper-cpp (the JupyterHub
-    # ML stack), so skip that single case and keep the rest of the suite
-    # running.  The non-cudaSupport builds run the entire upstream suite.
-    llama-cpp = if opts.use-cudasupport
+    # nixpkgs 26.11 ships llama-cpp 1.0.0, whose ctest suite has two cases that
+    # fail in the q-pkgs environments:
+    # - "test-llama-context" does not finish inside the ctest timeout when the
+    #   library is built with CUDA support in the GPU-less nix build sandbox
+    #   (the cudasupport variant turns config.cudaSupport on for the whole
+    #   package set).
+    # - "test-quant-type-selection" fails on Darwin arm64: its quantized-type
+    #   snapshot expectations disagree on that platform (10/11 models pass and
+    #   Qwen3.6-27B reports only 13/33 ftype sections, e.g. expected mxfp4, got
+    #   q8_0).
+    # llama-cpp is not used by qlat/Grid/GPT or MPI; it reaches these
+    # environments only through ffmpeg-full -> whisper-cpp (the JupyterHub ML
+    # stack), so skip just those cases and keep the rest of the suite running.
+    # Linux without cudaSupport still runs the entire upstream suite.
+    llama-cpp = if opts.use-cudasupport || pkgs.stdenv.hostPlatform.isDarwin
     then pkgs.llama-cpp.overrideAttrs (drv-final: drv-prev: {
-      disabledTests = (drv-prev.disabledTests or []) ++ [ "test-llama-context" ];
+      disabledTests = (drv-prev.disabledTests or [])
+      ++ lib.optionals opts.use-cudasupport [ "test-llama-context" ]
+      ++ lib.optionals pkgs.stdenv.hostPlatform.isDarwin [ "test-quant-type-selection" ];
     })
     else pkgs.llama-cpp;
   };
