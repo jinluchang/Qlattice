@@ -1,5 +1,5 @@
 project('qlat-utils', 'cpp', 'cython',
-  version: '1.23',
+  version: '1.24',
   license: 'GPL-3.0-or-later',
   default_options: [
     'warning_level=3',
